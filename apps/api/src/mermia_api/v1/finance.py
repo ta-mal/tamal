@@ -31,7 +31,7 @@ from tamal_contracts.common import ErrorCode, ErrorDetail, Page
 from tamal_contracts.permissions import Permission as P
 
 from .core import perm
-from .errors import ApiError, forbidden, not_found
+from .errors import ApiError, forbidden, not_found, unavailable
 from .inventory import _REFUSED_BY_CATALOG, _RESPONSES, CHECK_ES, IncludeInactive, _no_nulls
 from .pages import CursorParam, Limit, after, page
 from .session import Session, UserSession
@@ -40,6 +40,8 @@ from .writes import IdempotencyKey, idempotent
 log = logging.getLogger(__name__)
 router = APIRouter()
 TAG = "Finance"
+STATEMENT_TIMEOUT = "10s"  # as the POS shift report: a slow answer is a 503, not a hung request
+RETRY_AFTER = 5
 
 CATEGORY_IN_USE_ES = (
     "Esta categoría ya tiene gastos. Desactívala en lugar de borrarla:"
@@ -632,11 +634,25 @@ def get_income_statement(
     granularity: Annotated[f.Granularity, Query()] = f.Granularity.total,
 ) -> f.IncomeStatement:
     _need(s, P.finance_read, "income statement")
-    row = _run(
-        s, "location", location_id, CHECK_ES,
-        lambda: s.conn.execute(
-            "select app.read_income_statement(%s, %s, %s, %s)",
-            (start, end, location_id, granularity.value),
-        ).fetchone(),
-    )  # fmt: skip
+
+    def read() -> Any:
+        try:
+            s.conn.execute(f"set local statement_timeout = '{STATEMENT_TIMEOUT}'")
+            return s.conn.execute(
+                "select app.read_income_statement(%s, %s, %s, %s)",
+                (start, end, location_id, granularity.value),
+            ).fetchone()
+        except psycopg.errors.QueryCanceled:
+            log.warning("finance: income statement ran past %s, answered 503", STATEMENT_TIMEOUT)
+            raise unavailable(RETRY_AFTER) from None
+        except psycopg.errors.InvalidParameterValue as exc:  # only the range is checked there
+            raise ApiError(
+                422,
+                ErrorCode.validation_error,
+                "The date range is not valid.",
+                exc.diag.message_hint or CHECK_ES,
+                details=[ErrorDetail(field=exc.diag.message_detail, message="refused")],
+            ) from None
+
+    row = _run(s, "location", location_id, CHECK_ES, read)
     return f.IncomeStatement.model_validate(row[0])

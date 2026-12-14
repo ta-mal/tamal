@@ -1,8 +1,10 @@
 """TM-196: the income statement over the API (`GET /v1/finance/income-statement`), against the database.
 
-One fixed month of the test's OWN tenant, March 2099 (a Sunday the 1st), never depending on today. Its POS rows are written
-straight into the tables as the owner (the push, its devices and PINs, belong to the POS and are not touched); every number
-the statement must give is written BY HAND below, with its arithmetic, and the routes are asserted against those literals.
+One fixed month of the test's OWN tenant, March 2026 (a Sunday the 1st; a past month, as the payroll check stops at each location's
+business today). Its POS rows (orders, lines, payments) and the sales facts the product reads (`sale_ticket`, `sale_line`, what a
+push projects; app.v_daily_sales) are written straight into the tables as the owner: the push, its devices and PINs belong to the
+POS and are not touched. Every number the statement must give is written BY HAND below, with its arithmetic, and the routes are
+asserted against those literals.
 
 The month, Mon-Sun weeks cut to the month: W1 = Sun 1, W2 = 2-8, W3 = 9-15, W4 = 16-22, W5 = 23-29, W6 = 30-31. The dishes: X and
 Y have a recipe, Z has none. IVA is 16 %: a line's gross 11600 is 10000 without IVA and 1600 of IVA.
@@ -10,8 +12,9 @@ Y have a recipe, Z has none. IVA is 16 %: a line's gross 11600 is 10000 without 
 
 # ruff: noqa: E501
 
+import calendar
 from collections.abc import Sequence
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime, timedelta
 from decimal import Decimal
 from typing import Any
 from uuid import UUID, uuid4
@@ -24,11 +27,26 @@ from route_rig import auth
 pytestmark = pytest.mark.db
 
 URL = "/v1/finance/income-statement"
-MONTH = {"start": "2099-03-01", "end": "2099-03-31"}
+ES_MONTHS = [
+    "enero",
+    "febrero",
+    "marzo",
+    "abril",
+    "mayo",
+    "junio",
+    "julio",
+    "agosto",
+    "septiembre",
+    "octubre",
+    "noviembre",
+    "diciembre",
+]
+FEE_PCT = Decimal("3.5")  # the tenant's default card fee (app.card_fee_pct): 3.5 % + 16 % IVA on it
+MONTH = {"start": "2026-03-01", "end": "2026-03-31"}
 
 
 def d(day: int) -> str:
-    return f"2099-03-{day:02d}"
+    return f"2026-03-{day:02d}"
 
 
 class Sales:
@@ -37,6 +55,7 @@ class Sales:
     def __init__(self, w: World) -> None:
         self.w = w
         self.items: dict[str, UUID] = {}
+        self.orders: dict[UUID, tuple[UUID, int, list[dict[str, Any]], dict[str, UUID]]] = {}
         self.ing = self.one(
             "insert into public.ingredient (tenant_id, name, base_unit) values (%s, 'Maiz', 'g') returning id",
             w.mine.tenant,
@@ -67,11 +86,14 @@ class Sales:
         pays: Sequence[dict[str, Any]] = (),
         *,
         status: str = "closed",
+        facts: bool = True,
     ) -> dict[str, UUID]:
-        """lines: dish, gross, disc (own discount), void. net = gross - disc and the IVA inside it, as the POS stores them."""
+        """lines: dish, gross, disc (own discount), void. net = gross - disc and the IVA inside it, as the POS stores them.
+        A closed or cancelled order also gets its sales facts (a paid / cancelled ticket and its lines), unless facts=False: a held order,
+        whose facts are not written until a person clears it; an open order has none until `close`."""
         w, t, order = self.w, self.w.mine.tenant, uuid4()
         check, dev, staff = uuid4(), uuid4(), uuid4()
-        opened = datetime(2099, 3, day, 18, 0, tzinfo=UTC)
+        opened = datetime(2026, 3, day, 18, 0, tzinfo=UTC)
         w.admin.execute(
             """insert into public.pos_order (id, tenant_id, location_id, business_date, folio, channel, status, opened_at, opened_by,
                                              assigned_to, device_id, cancelled_at, closed_at, client_updated_at, change_seq)
@@ -108,22 +130,81 @@ class Sales:
                  opened if p.get("reversed") else None, staff if p.get("reversed") else None,
                  "error" if p.get("reversed") else None),
             )  # fmt: skip
+        self.orders[order] = (loc, day, lines, ids)
+        if facts and status in ("closed", "cancelled"):
+            self.write_facts(order, status)
         return ids | {"order": order}
 
+    def write_facts(self, order: UUID, status: str) -> None:
+        """What the push projects of an order into the sales facts (app.pos_sales_project): a paid ticket whose total is the live nets."""
+        w, t = self.w, self.w.mine.tenant
+        loc, day, lines, ids = self.orders[order]
+        nets = [ln["gross"] - ln.get("disc", 0) for ln in lines]
+        live = [n for n, ln in zip(nets, lines, strict=True) if not ln.get("void")]
+        taxes = [n - round(n / 1.16) for n in live]
+        source, batch = w.admin.execute(
+            "select source_id, batch_id from app.pos_sales_batch(%s, %s, %s)", (t, loc, d(day))
+        ).fetchone()  # type: ignore[misc]
+        ticket = self.one(
+            """insert into public.sale_ticket (tenant_id, location_id, source_id, external_id, batch_id, business_date, subtotal, discount,
+                   tax, tip, total, status)
+               values (%s, %s, %s, %s, %s, %s, %s, 0, %s, 0, %s, %s::app.ticket_status) returning id""",
+            t, loc, source, str(order), batch, d(day), sum(live) - sum(taxes), sum(taxes), sum(live),
+            "paid" if status == "closed" else "cancelled",
+        )  # fmt: skip
+        for n, ln in enumerate(lines):
+            net = nets[n]
+            w.admin.execute(
+                """insert into public.sale_line (tenant_id, location_id, source_id, batch_id, ticket_id, menu_item_id, qty, unit_price,
+                       discount, tax, net, is_void)
+                   values (%s, %s, %s, %s, %s, %s, 1, %s, %s, %s, %s, %s)""",
+                (t, loc, source, batch, ticket, self.items[ln["dish"]], ln["gross"], ln.get("disc", 0),
+                 0 if ln.get("void") else net - round(net / 1.16), net, bool(ln.get("void"))),
+            )  # fmt: skip
+        _ = ids
+
+    def close(self, order: UUID) -> None:
+        """An open order is paid and closed: its facts are written now."""
+        w = self.w
+        w.admin.execute(
+            "update public.pos_order set status = 'closed', closed_at = opened_at + interval '1 hour' where id = %s",
+            (order,),
+        )
+        self.write_facts(order, "closed")
+
     def move(
-        self, loc: UUID, kind: str, day: int, qty: int, cost: int, *, line: UUID | None = None
+        self,
+        loc: UUID,
+        kind: str,
+        day: int,
+        qty: int,
+        cost: int,
+        *,
+        line: UUID | None = None,
+        order: UUID | None = None,
     ) -> None:
         """A stock movement: qty units at `cost` pesos each (value in centavos, negative when it goes out)."""
         sign = 1 if kind in ("sale_return", "purchase") else -1
+        if (
+            order is None and line is not None
+        ):  # a line's movement is the order's, as the depletion writes it
+            order = next(o for o, (_, _, _, ids) in self.orders.items() if line in ids.values())
         t = self.w.mine.tenant
         self.w.admin.execute(
             """insert into public.stock_movement (tenant_id, location_id, ingredient_id, kind, qty_delta, unit_cost, value, occurred_at,
                    business_date, source_type, source_id, source_line_id)
                values (%s, %s, %s, %s::app.stock_movement_kind, %s, %s, %s, %s, %s, %s, %s, %s)""",
             (t, loc, self.ing, kind, sign * qty, cost, sign * qty * cost * 100,
-             datetime(2099, 3, day, 18, 0, tzinfo=UTC), d(day),
-             "waste" if kind == "waste" else "order_line", uuid4(), None if kind == "waste" else line),
+             datetime(2026, 3, day, 18, 0, tzinfo=UTC), d(day),
+             "waste" if kind == "waste" else "order_line", order or uuid4(), None if kind == "waste" else line),
         )  # fmt: skip
+
+
+def _payroll(w: World, loc: UUID, start: int, end: int, amount: int) -> None:
+    w.admin.execute(
+        "insert into public.payroll_entry (tenant_id, location_id, period_start, period_end, amount) values (%s, %s, %s, %s, %s)",
+        (w.mine.tenant, loc, d(start), d(end), amount),
+    )
 
 
 def month_a(w: World) -> Sales:
@@ -173,20 +254,20 @@ def month_a(w: World) -> Sales:
     s.move(a, "waste", 9, 1, 9)  # spoilage on the 9th: 900
     _ = o1, o2
     # Expenses: the drawer's cash out (Maintenance 2500, Tue 4), two by hand (Supplies 800 on the 10th, 200 on the 20th)
-    w.cash("cash_out", 2500, category=w.cat("Mantenimiento"), at="2099-03-04T15:00:00Z")
+    w.cash("cash_out", 2500, category=w.cat("Mantenimiento"), at="2026-03-04T15:00:00Z")
     for day, amount in ((10, 800), (20, 200)):
         r = w.api.post("/v1/finance/expenses", headers=w.as_(w.mine), json={
             "location_id": str(a), "category_id": str(w.cat("Insumos")), "amount": amount, "business_date": d(day), "payment_method": "cash"})  # fmt: skip
         assert r.status_code == 201, r.text
     # Rent 31007 a month (a leftover of 7 centavos): 1000 a day for 30 days and 1007 on the 31st
-    r = w.api.post("/v1/finance/recurring-expenses", headers=w.as_(w.mine), json={
-        "location_id": str(a), "category_id": str(w.cat("Renta")), "name": "Renta", "amount": 31007, "starts_on": d(1)})  # fmt: skip
-    assert r.status_code == 201, r.text
+    # (a past month is closed to the routes, so the rent and the payroll are written as the owner)
+    w.admin.execute(
+        "insert into public.recurring_expense (tenant_id, location_id, category_id, name, amount, period, starts_on) values (%s, %s, %s, 'Renta', 31007, 'monthly', %s)",
+        (w.mine.tenant, a, w.cat("Renta"), d(1)),
+    )
     # Payroll for two weeks only: 40000 over Mon 2-Sun 8 (5714 x 6 + 5716), 21000 over Mon 16-Sun 22 (3000 a day)
     for start, end, amount in ((2, 8, 40000), (16, 22, 21000)):
-        r = w.api.post("/v1/finance/payroll", headers=w.as_(w.mine), json={
-            "location_id": str(a), "period_start": d(start), "period_end": d(end), "amount": amount})  # fmt: skip
-        assert r.status_code == 201, r.text
+        _payroll(w, a, start, end, amount)
     return s
 
 
@@ -199,6 +280,23 @@ def month_b(w: World, s: Sales) -> None:
         "insert into public.expense (tenant_id, location_id, category_id, amount, business_date) values (%s, %s, %s, 500, %s)",
         (w.mine.tenant, b, w.cat("Otros"), d(5)),
     )
+
+
+def name_of(w: World, loc: UUID) -> str:
+    row = w.admin.execute("select name from public.location where id = %s", (loc,)).fetchone()
+    assert row is not None
+    return str(row[0])
+
+
+def missing_sentences(w: World, runs: list[tuple[UUID, int, int]]) -> list[str]:
+    """The sentences of runs (location, first day, last day of March) when several locations are summed, by first day then name."""
+    ordered = sorted(runs, key=lambda r: (r[1], name_of(w, r[0])))
+    return [
+        f"Falta la nómina de {name_of(w, loc)} del {a} de marzo"
+        if a == z
+        else f"Falta la nómina de {name_of(w, loc)} del {a} al {z} de marzo"
+        for loc, a, z in ordered
+    ]
 
 
 def get(w: World, who: Any = None, **params: Any) -> Any:
@@ -243,14 +341,14 @@ def test_the_demo_month_matches_the_hand_numbers_line_by_line(w: World) -> None:
     body = r.json()
     assert (body["location_id"], body["start"], body["end"], body["granularity"]) == (
         str(w.loc),
-        "2099-03-01",
-        "2099-03-31",
+        "2026-03-01",
+        "2026-03-31",
         "total",
     )
     assert body["periods"] == [body["total"]] and (
         body["total"]["start"],
         body["total"]["end"],
-    ) == ("2099-03-01", "2099-03-31")
+    ) == ("2026-03-01", "2026-03-31")
     assert lines_of(body["total"]) == MONTH_A
     q = body["total"]["quality"]
     assert q["cogs_basis"] == "theoretical" and q["sales_without_recipe_pct"] == "18.8947"
@@ -269,12 +367,12 @@ def test_the_demo_month_matches_the_hand_numbers_line_by_line(w: World) -> None:
 #   card_fees   0 | 723 | 934+305 = 1239 | 0 | 0 | 0                                              (sum 1962)
 #   net_profit  -1000 | 44500-10500-9500-40000-723 = -16223 | 27241-4500-7800-1239 = 13702 | -28200 | -7000 | 5000-1500-2007 = 1493   (sum -37228)
 WEEKS = [
-    ("2099-03-01", "2099-03-01", 0, 0, 1000, 0, 0, -1000, ["Falta la nómina del 1 de marzo"]),
-    ("2099-03-02", "2099-03-08", 44500, 10500, 9500, 40000, 723, -16223, ["Margen poco confiable: 10 % de las ventas no tiene receta"]),
-    ("2099-03-09", "2099-03-15", 27241, 4500, 7800, 0, 1239, 13702, ["Falta la nómina del 9 al 15 de marzo", "Margen poco confiable: 37 % de las ventas no tiene receta"]),
-    ("2099-03-16", "2099-03-22", 0, 0, 7200, 21000, 0, -28200, []),
-    ("2099-03-23", "2099-03-29", 0, 0, 7000, 0, 0, -7000, ["Falta la nómina del 23 al 29 de marzo"]),
-    ("2099-03-30", "2099-03-31", 5000, 1500, 2007, 0, 0, 1493, ["Falta la nómina del 30 al 31 de marzo"]),
+    ("2026-03-01", "2026-03-01", 0, 0, 1000, 0, 0, -1000, ["Falta la nómina del 1 de marzo"]),
+    ("2026-03-02", "2026-03-08", 44500, 10500, 9500, 40000, 723, -16223, ["Margen poco confiable: 10 % de las ventas no tiene receta"]),
+    ("2026-03-09", "2026-03-15", 27241, 4500, 7800, 0, 1239, 13702, ["Falta la nómina del 9 al 15 de marzo", "Margen poco confiable: 37 % de las ventas no tiene receta"]),
+    ("2026-03-16", "2026-03-22", 0, 0, 7200, 21000, 0, -28200, []),
+    ("2026-03-23", "2026-03-29", 0, 0, 7000, 0, 0, -7000, ["Falta la nómina del 23 al 29 de marzo"]),
+    ("2026-03-30", "2026-03-31", 5000, 1500, 2007, 0, 0, 1493, ["Falta la nómina del 30 al 31 de marzo"]),
 ]  # fmt: skip
 SUM_KEYS = (
     "net_sales",
@@ -353,9 +451,9 @@ def test_days_and_the_month_hold_the_same_identity_and_the_days_add_up_to_the_mo
     # the month granularity is one period equal to the total; a range inside a month is cut to it
     assert month["periods"] == [month["total"]] and lines_of(month["total"]) == MONTH_A
     part = get(
-        w, location_id=str(w.loc), start="2099-03-10", end="2099-03-12", granularity="week"
+        w, location_id=str(w.loc), start="2026-03-10", end="2026-03-12", granularity="week"
     ).json()
-    assert [(p["start"], p["end"]) for p in part["periods"]] == [("2099-03-10", "2099-03-12")]
+    assert [(p["start"], p["end"]) for p in part["periods"]] == [("2026-03-10", "2026-03-12")]
 
 
 def test_without_a_location_it_is_the_sum_of_every_location_and_location_id_is_null(
@@ -392,8 +490,10 @@ def test_without_a_location_it_is_the_sum_of_every_location_and_location_id_is_n
         471,
         500 + 1000,
     )  # A's rent that day is 1000
-    # payroll is missing where neither location has it: the same days as A alone
-    assert both["total"]["quality"]["missing_es"][:3] == MISSING_MONTH
+    # payroll is missing per location: A's three runs and all of B's month, each naming its location
+    assert both["total"]["quality"]["missing_es"][:4] == missing_sentences(
+        w, [(w.loc, 1, 1), (w.loc2, 1, 31), (w.loc, 9, 15), (w.loc, 23, 31)]
+    )
 
 
 @pytest.mark.parametrize(
@@ -444,9 +544,7 @@ def test_closed_weekdays_are_not_missing_payroll_and_a_holiday_is(w: World) -> N
     w.admin.execute(
         "update public.location set closed_weekdays = '{1}' where id = %s", (w.loc,)
     )  # closed on Mondays
-    r = w.api.post("/v1/finance/payroll", headers=w.as_(w.mine), json={
-        "location_id": str(w.loc), "period_start": "2099-03-10", "period_end": "2099-03-16", "amount": 600000})  # fmt: skip
-    assert r.status_code == 201
+    _payroll(w, w.loc, 10, 16, 600000)
     missing = get(w, location_id=str(w.loc)).json()["total"]["quality"]["missing_es"]
     # Mondays (2, 9, 16, 23, 30) are closed: the run 1..9 skips the 2nd and 9th, the next one skips the 23rd and 30th; the 10th-16th has pay
     assert missing == [
@@ -456,7 +554,7 @@ def test_closed_weekdays_are_not_missing_payroll_and_a_holiday_is(w: World) -> N
 
 
 def test_a_range_is_checked_to_366_days(w: World) -> None:
-    assert get(w, start="2099-03-05", end="2099-03-04").status_code == 422
+    assert get(w, start="2026-03-05", end="2026-03-04").status_code == 422
     assert (
         get(w, start="2096-01-01", end="2096-12-31").status_code == 200
     )  # 2096 is a leap year: 366 days
@@ -464,7 +562,7 @@ def test_a_range_is_checked_to_366_days(w: World) -> None:
     assert (r.status_code, r.json()["error"]["code"]) == (422, "validation_error"), r.text
     assert get(w, granularity="year").status_code == 422
     assert (
-        w.api.get(URL, params={"start": "2099-03-01"}, headers=w.as_(w.mine)).status_code == 422
+        w.api.get(URL, params={"start": "2026-03-01"}, headers=w.as_(w.mine)).status_code == 422
     )  # no end
 
 
@@ -501,3 +599,150 @@ def test_a_waiter_a_manager_a_cashier_kitchen_and_a_pin_session_get_403(
     pin = pins.staff_token(pins.session())
     r = pins.api.get(URL, params=MONTH, headers=auth(pin))
     assert (r.status_code, r.json()["error"]["code"]) == (403, "forbidden"), r.text
+
+
+def test_the_margin_is_judged_rounded_so_it_never_reaches_the_contract_past_999_9999(
+    w: World,
+) -> None:
+    # net sales 2,000,000 (a gross of 2,320,000) and one expense of 21,999,999: net_profit -19,999,999, a margin of -999.99995 that
+    # ROUNDS to -1000.0000, which the contract's Pct cannot hold: no margin, and a 200 (it was a 500)
+    s = Sales(w)
+    s.order(w.loc, 5, [{"dish": "X", "gross": 2_320_000}])
+    big = w.admin.execute(
+        "insert into public.expense (tenant_id, location_id, category_id, amount, business_date) values (%s, %s, %s, %s, %s) returning id",
+        (w.mine.tenant, w.loc, w.cat("Otros"), 21_999_999, d(5)),
+    ).fetchone()
+    assert big is not None
+    r = get(w, location_id=str(w.loc))
+    assert r.status_code == 200, r.text
+    lines = r.json()["total"]["lines"]
+    assert (lines["net_sales"], lines["net_profit"], lines["net_margin_pct"]) == (
+        2_000_000,
+        -19_999_999,
+        None,
+    )
+    # one centavo less and it is -999.99990 -> -999.9999, which fits and is said
+    w.admin.execute("delete from public.expense where id = %s", (big[0],))
+    w.admin.execute(
+        "insert into public.expense (tenant_id, location_id, category_id, amount, business_date) values (%s, %s, %s, %s, %s)",
+        (w.mine.tenant, w.loc, w.cat("Otros"), 21_999_998, d(5)),
+    )
+    lines = get(w, location_id=str(w.loc)).json()["total"]["lines"]
+    assert (lines["net_profit"], lines["net_margin_pct"]) == (-19_999_998, "-999.9999")
+
+
+def test_missing_payroll_names_each_location_and_a_location_with_pay_is_not_blamed(
+    w: World,
+) -> None:
+    month_a(w)  # A has pay for the 2nd-8th and the 16th-22nd
+    s = Sales(w)
+    month_b(w, s)  # B has none
+    both = get(w).json()["total"]["quality"]["missing_es"]
+    assert both[:4] == missing_sentences(
+        w, [(w.loc, 1, 1), (w.loc2, 1, 31), (w.loc, 9, 15), (w.loc, 23, 31)]
+    )
+    only_b = get(w, location_id=str(w.loc2)).json()["total"]["quality"]["missing_es"]
+    assert only_b[0] == "Falta la nómina del 1 al 31 de marzo"  # one location: the plain sentence
+    # B gets pay for the whole month: only A is named
+    _payroll(w, w.loc2, 1, 31, 100000)
+    both = get(w).json()["total"]["quality"]["missing_es"]
+    assert both[:3] == missing_sentences(w, [(w.loc, 1, 1), (w.loc, 9, 15), (w.loc, 23, 31)])
+
+
+def test_missing_payroll_stops_at_each_locations_business_today(w: World) -> None:
+    row = w.admin.execute("select app.menu_business_day(%s, %s)", (w.mine.tenant, w.loc)).fetchone()
+    assert row is not None
+    today = row[0]
+    first, last = (
+        date(today.year, today.month, 1),
+        date(today.year, today.month, calendar.monthrange(today.year, today.month)[1]),
+    )
+    r = get(w, location_id=str(w.loc), start=str(first), end=str(last))
+    assert r.status_code == 200, r.text
+    month = ES_MONTHS[today.month - 1]
+    expected = (
+        f"Falta la nómina del 1 de {month}"
+        if today.day == 1
+        else f"Falta la nómina del 1 al {today.day} de {month}"
+    )
+    assert r.json()["total"]["quality"]["missing_es"] == [
+        expected
+    ]  # the days after today are not missing
+    # a range that starts after today has nothing missing
+    tomorrow = today + timedelta(days=1)
+    r = get(w, location_id=str(w.loc), start=str(tomorrow), end=str(tomorrow + timedelta(days=5)))
+    assert r.json()["total"]["quality"]["missing_es"] == []
+
+
+def test_an_open_order_counts_nothing_until_it_closes_and_a_held_one_is_left_out(w: World) -> None:
+    s = Sales(w)
+    # open: a line (11600, 10000 w/o IVA), its stock movement (3 x 10 = 3000) and a card payment already taken
+    o = s.order(
+        w.loc,
+        5,
+        [{"dish": "X", "gross": 11600}],
+        [{"method": "card", "amount": 11600, "tip": 500}],
+        status="open",
+    )
+    s.move(w.loc, "sale", 5, 3, 10, line=o["line0"])
+    # held: a closed order whose facts are kept back (a flagged change), its stock moved and paid by card
+    h = s.order(
+        w.loc,
+        5,
+        [{"dish": "Y", "gross": 23200}],
+        [{"method": "card", "amount": 23200}],
+        facts=False,
+    )
+    s.move(w.loc, "sale", 5, 3, 15, line=h["line0"])
+    day = get(w, location_id=str(w.loc), granularity="day").json()["periods"][4]["lines"]
+    assert (day["net_sales"], day["cost_of_goods"], day["card_fees"], day["tips"]) == (0, 0, 0, 0)
+    # it closes: the sale, its cost, the card fee (11600 + 500 = 12100 x 0.0406 = 491.26 -> 491) and the tip count, on the order's day
+    s.close(o["order"])
+    day = get(w, location_id=str(w.loc), granularity="day").json()["periods"][4]["lines"]
+    assert (day["net_sales"], day["cost_of_goods"], day["tips"]) == (10000, 3000, 500)
+    assert day["card_fees"] == round(
+        Decimal(12100) * FEE_PCT / 100 * Decimal("1.16")
+    )  # the held order's 23200 still counts for nothing
+
+
+def test_a_day_of_imported_soft_restaurant_sales_shows_its_sales_and_says_it_has_no_cost_or_fees(
+    w: World,
+) -> None:
+    t, loc = w.mine.tenant, w.loc
+    src = w.admin.execute(
+        "insert into public.source (tenant_id, kind) values (%s, 'sr_report') returning id", (t,)
+    ).fetchone()
+    assert src is not None
+    # 10th, 11th and 12th (Tue-Thu): the 10th and 11th come from the import, the 12th from the POS
+    s = Sales(w)
+    for day in (10, 11):
+        batch = w.admin.execute(
+            "insert into public.import_batch (tenant_id, source_id, location_id, parser, slice_key, status) values (%s, %s, %s, 'sr_report@v1', %s, 'applied') returning id",
+            (t, src[0], loc, f"sr:{day}"),
+        ).fetchone()
+        assert batch is not None
+        # the SR day: 11600 with IVA (10000 without), as the file says it, with the dish's own row
+        w.admin.execute(
+            "insert into public.daily_sales_agg (tenant_id, location_id, source_id, batch_id, business_date, net_sales, tickets, discounts) values (%s, %s, %s, %s, %s, 11600, 3, 0)",
+            (t, loc, src[0], batch[0], d(day)),
+        )
+        w.admin.execute(
+            "insert into public.item_sales_agg (tenant_id, location_id, source_id, batch_id, period_from, period_to, menu_item_id, units, gross, net) values (%s, %s, %s, %s, %s, %s, %s, 2, 11600, 11600)",
+            (t, loc, src[0], batch[0], d(day), d(day), s.items["X"]),
+        )
+    s.order(loc, 12, [{"dish": "X", "gross": 11600}], [{"method": "card", "amount": 11600}])
+    r = get(w, location_id=str(w.loc), granularity="day")
+    days = {p["start"]: p["lines"] for p in r.json()["periods"]}
+    assert (days[d(10)]["net_sales"], days[d(10)]["cost_of_goods"], days[d(10)]["card_fees"]) == (
+        10000,
+        0,
+        0,
+    )
+    assert (days[d(11)]["net_sales"], days[d(12)]["net_sales"]) == (10000, 10000)
+    assert days[d(12)]["card_fees"] > 0  # a POS day has its fees
+    total = get(w, location_id=str(w.loc)).json()["total"]
+    assert total["lines"]["net_sales"] == 30000
+    assert (
+        "Sin costo de lo vendido ni comisiones del 10 al 11 de marzo (ventas importadas de Soft Restaurant)"
+        in total["quality"]["missing_es"]
+    )

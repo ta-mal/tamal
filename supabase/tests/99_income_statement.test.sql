@@ -1,4 +1,4 @@
--- TM-196: the day-by-day lines of the income statement (migrations/20261214190000_income_statement_api.sql). A tenant of this test's own; rolled back.
+-- TM-196: the day-by-day lines of the income statement (migrations/20261214200000_income_statement_api.sql). A tenant of this test's own; rolled back.
 begin;
 select * from no_plan();
 
@@ -26,6 +26,11 @@ insert into public.pos_payment (tenant_id, location_id, order_id, check_id, shif
 select :TA, :LOC, '0e0e0e0e-0000-7000-8000-000000000196', 'c0c0c0c0-0000-7000-8000-000000000196', gen_random_uuid(), m::app.payment_method, a, t,
        '2099-03-15 18:00+00', gen_random_uuid(), gen_random_uuid()
 from (values ('card', 7000, 500), ('cash', 4600, 0)) v (m, a, t);
+-- the payments count once the order is a fact (a paid ticket of the POS source, what the push projects); until then they do not
+select is((select card_fees from app.income_statement_days(:TA, array[:LOC]::uuid[], '2099-03-15', '2099-03-15')), 0::bigint, 'the payments of an order with no facts count for nothing');
+insert into public.sale_ticket (tenant_id, location_id, source_id, external_id, batch_id, business_date, subtotal, discount, tax, tip, total, status)
+select :TA, :LOC, x.source_id, '0e0e0e0e-0000-7000-8000-000000000196', x.batch_id, '2099-03-15', 10000, 0, 1600, 500, 11600, 'paid'
+from app.pos_sales_batch(:TA, :LOC, '2099-03-15') x;
 select is((select card_fees from app.income_statement_days(:TA, array[:LOC]::uuid[], '2099-03-15', '2099-03-15')), 305::bigint, 'the card fee rounds half up');
 select is((select tips from app.income_statement_days(:TA, array[:LOC]::uuid[], '2099-03-15', '2099-03-15')), 500::bigint, 'tips are a memo line');
 
