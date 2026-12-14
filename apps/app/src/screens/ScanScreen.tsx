@@ -5,6 +5,8 @@ import { Shell } from '../ui/Shell';
 
 interface Props {
   onCode: (code: string) => void;
+  /** No camera (or none wanted): type the manager's code instead (#319). */
+  onType: () => void;
   onCancel: () => void;
 }
 
@@ -33,7 +35,7 @@ async function makeReader(): Promise<(canvas: HTMLCanvasElement) => Promise<stri
 }
 
 /** Scans the pairing QR with the tablet's camera. Nothing is sent until the code is a Tamal one. */
-export function ScanScreen({ onCode, onCancel }: Props) {
+export function ScanScreen({ onCode, onType, onCancel }: Props) {
   const video = useRef<HTMLVideoElement>(null);
   const [problem, setProblem] = useState<Problem>(null);
   const [live, setLive] = useState(false);
@@ -137,6 +139,9 @@ export function ScanScreen({ onCode, onCancel }: Props) {
               {S.scan.retry}
             </button>
           )}
+          <button type="button" className="btn btn-outline btn-pos" onClick={onType}>
+            {S.welcome.noCamera}
+          </button>
           <button type="button" className="btn btn-outline btn-pos" onClick={onCancel}>
             {S.scan.cancel}
           </button>

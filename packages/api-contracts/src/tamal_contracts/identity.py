@@ -1,6 +1,7 @@
 """Who is using the app, where, and on which device."""
 
 import datetime as dt
+import re
 from decimal import Decimal
 from enum import StrEnum
 from typing import Annotated, Literal, Self
@@ -318,7 +319,31 @@ PAIRING_QR_PREFIX = "https://tamal.app/p#"
 """The QR is this plus the token: no server address (the app keeps its own) and no location
 (the server knows it from the token). After `#`, a phone's camera never sends it anywhere."""
 
-# TODO: #319 a register with no camera cannot scan the QR (QR only for now).
+PAIRING_TYPED_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"
+"""32 symbols: capitals and digits without 0, O, 1 and I, which are read wrong."""
+TYPED_CODE_PATTERN = r"^[A-HJ-NP-Z2-9]{4}-[A-HJ-NP-Z2-9]{4}$"
+
+
+class PairingWay(StrEnum):
+    """How a new device gets its code (v0.44.0, #319, proposed)."""
+
+    qr = "qr"
+    typed = "typed"
+
+
+TypedPairingCode = Annotated[
+    str,
+    Field(
+        pattern=TYPED_CODE_PATTERN,
+        description="One-time pairing code for a register with no camera (v0.44.0, #319, "
+        "proposed): 8 symbols of `PAIRING_TYPED_ALPHABET` in two groups of four, `K7QM-4XD2`. "
+        "Shown on the manager's phone and typed on the register; good for 5 minutes and for "
+        "one device, like the token. The app writes the dash and the capitals; the server "
+        "takes only this shape.",
+        examples=["K7QM-4XD2"],
+    ),
+]
+
 PairingToken = Annotated[
     str,
     Field(
@@ -330,6 +355,10 @@ PairingToken = Annotated[
     ),
 ]
 
+
+PairingEntry = PairingToken | TypedPairingCode
+"""What a device sends to look a code up or to pair: the token its camera read, or the code
+typed on a register with no camera."""
 
 RETRY_SECRET_PATTERN = r"^[A-Za-z0-9_-]{43}$"
 RetrySecret = Annotated[
@@ -378,19 +407,27 @@ class PairingCodeCreate(Model):
         description="The new device's name, chosen on the manager's phone ('Caja 2').",
         examples=["Caja 2"],
     )
+    way: PairingWay = Field(
+        default=PairingWay.qr,
+        description="`qr` (default): a token drawn as a QR. `typed` (v0.44.0, #319, proposed): "
+        "a short code to type, for a register with no camera. Both pair one device in 5 minutes.",
+    )
 
 
 class PairingCode(Model):
-    """A pairing QR: good for 5 minutes and for one device."""
+    """A pairing QR or typed code: good for 5 minutes and for one device."""
 
     id: UUID = Field(
-        description="Names this QR (not the token: it pairs no one). The device paired with it "
-        "has it as `Device.pairing_code_id`."
+        description="Names this code (not the code itself: it pairs no one). The device paired "
+        "with it has it as `Device.pairing_code_id`."
     )
-    code: PairingToken
-    qr_text: str = Field(
-        description="The exact text to draw as the QR: `https://tamal.app/p#` + `code`. The "
-        "server makes it, so a client never builds it.",
+    way: PairingWay = Field(default=PairingWay.qr, description="What was asked for.")
+    code: PairingEntry
+    qr_text: str | None = Field(
+        default=None,
+        description="`way` qr: the exact text to draw as the QR, `https://tamal.app/p#` + "
+        "`code`; the server makes it, so a client never builds it. `way` typed: null, nothing "
+        "to draw; show `code` to be typed.",
         examples=[
             PAIRING_QR_PREFIX + PAIRING_CODE_PREFIX + "Xq3J0vR8m2bYc7TzK1pWd9sLf4HgN6aEoUiVyB5rCkw"
         ],
@@ -400,13 +437,17 @@ class PairingCode(Model):
 
     @model_validator(mode="after")
     def _qr_is_the_code(self) -> Self:
-        if self.qr_text != PAIRING_QR_PREFIX + self.code:
+        typed = re.fullmatch(TYPED_CODE_PATTERN, self.code) is not None
+        if self.way is PairingWay.typed:
+            if not typed or self.qr_text is not None:
+                raise ValueError("a typed code is the 4-4 code and has no qr_text")
+        elif typed or self.qr_text != PAIRING_QR_PREFIX + self.code:
             raise ValueError("qr_text must be https://tamal.app/p# followed by the code")
         return self
 
 
 class PairingCodeLookup(Model):
-    code: PairingToken
+    code: PairingEntry
 
 
 class PairingCodeInfo(Model):
@@ -418,7 +459,7 @@ class PairingCodeInfo(Model):
 
 
 class PairRequest(Model):
-    code: PairingToken
+    code: PairingEntry
     device_id: UUID = Field(
         description="Generated once by the device and kept forever. The same code from the "
         "same `device_id` with the same `retry_secret` pairs again until the code expires, "

@@ -9,6 +9,7 @@ import {
   type PairingAttempt,
   type Waits,
 } from '../device/pairing';
+import { isTypedCode } from '../device/pairingLink';
 import { refreshStaff } from '../device/sync';
 import type { Paired, Secrets, Tablet } from '../device/tablet';
 import { S } from '../strings';
@@ -56,8 +57,8 @@ async function inStorage<T>(step: Promise<T>): Promise<T> {
 type Failure = Omit<Extract<Step, { k: 'error' }>, 'k'>;
 
 /** What a failed lookup or pairing says: the server's words, under a headline of ours. */
-function failureOf(error: unknown): Failure {
-  const t = S.pairing.titles;
+function failureOf(error: unknown, typed: boolean): Failure {
+  const t = typed ? { ...S.pairing.titles, ...S.pairing.titlesTyped } : S.pairing.titles;
   if (error instanceof StorageFailed) {
     return { title: t.storage, message: S.pairing.storage, again: true };
   }
@@ -85,6 +86,7 @@ const minutesLeft = (iso: string) =>
 
 /** Looks the code up, asks to confirm, pairs, and downloads the people of the location. */
 export function PairScreen({ code, tablet, onPaired, onScanAgain, onCancel }: Props) {
+  const typed = isTypedCode(code);
   const [step, setStep] = useState<Step>({ k: 'looking' });
   const [busy, setBusy] = useState(0);
   const attempt = useRef<PairingAttempt | null>(null);
@@ -147,14 +149,14 @@ export function PairScreen({ code, tablet, onPaired, onScanAgain, onCancel }: Pr
             }
           } catch (storage) {
             if (!alive()) return;
-            setStep({ k: 'error', ...failureOf(storage) });
+            setStep({ k: 'error', ...failureOf(storage, typed) });
             return;
           }
         }
-        setStep({ k: 'error', ...failureOf(error) });
+        setStep({ k: 'error', ...failureOf(error, typed) });
       }
     },
-    [code, tablet],
+    [code, tablet, typed],
   );
 
   useEffect(() => {
@@ -195,7 +197,7 @@ export function PairScreen({ code, tablet, onPaired, onScanAgain, onCancel }: Pr
       onPaired(device);
     } catch (error) {
       if (error instanceof Left || !here.current) return;
-      setStep({ k: 'error', ...failureOf(error) });
+      setStep({ k: 'error', ...failureOf(error, typed) });
     }
   }
   goRef.current = go;
@@ -218,7 +220,7 @@ export function PairScreen({ code, tablet, onPaired, onScanAgain, onCancel }: Pr
             className={step.again ? 'btn btn-outline btn-pos' : 'btn btn-primary btn-pos'}
             onClick={onScanAgain}
           >
-            {S.pairing.otherQr}
+            {typed ? S.pairing.otherTyped : S.pairing.otherQr}
           </button>
         </StatusPanel>
       </Shell>

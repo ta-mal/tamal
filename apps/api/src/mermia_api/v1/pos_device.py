@@ -46,7 +46,7 @@ from fastapi.security.utils import get_authorization_scheme_param
 
 from mermia_api.server_secret import ServerSecrets, server_secrets
 from tamal_contracts.common import ErrorCode
-from tamal_contracts.identity import PAIRING_CODE_PREFIX
+from tamal_contracts.identity import PAIRING_CODE_PREFIX, PAIRING_TYPED_ALPHABET
 
 from . import pos_config, pos_strangers
 from .caller_address import caller_address
@@ -118,6 +118,14 @@ def paired(token: str, device_id: UUID) -> None:
 def new_pairing_token() -> str:
     """A pairing token (contract 5.8): the same shape rule as a device token, another prefix."""
     return PAIRING_CODE_PREFIX + secrets.token_urlsafe(32)
+
+
+def new_typed_code() -> str:
+    """A pairing code to type (contract 5.8, #319): 8 symbols of the 32-symbol alphabet, 40
+    bits, in two groups of four. Stored as a SHA-256 like a token; it lives 5 minutes and the
+    limit on wrong codes bounds guessing."""
+    pick = [secrets.choice(PAIRING_TYPED_ALPHABET) for _ in range(8)]
+    return "".join(pick[:4]) + "-" + "".join(pick[4:])
 
 
 def well_formed(token: str) -> bool:

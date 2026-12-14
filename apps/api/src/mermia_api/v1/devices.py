@@ -51,6 +51,7 @@ from .pos_device import (
     PosSecrets,
     new_device_token,
     new_pairing_token,
+    new_typed_code,
     paired,
     secret_version_missing,
     token_hash,
@@ -206,8 +207,9 @@ def create_pairing_code(
     minutes and for one device, which gets the name chosen here. Nobody types it. It ends the
     caller's earlier unused code for the same location and device name (#624)."""
     s.require(P.devices_manage)
+    typed = body.way is i.PairingWay.typed
     for _ in range(CREATE_TRIES):
-        code = new_pairing_token()
+        code = new_typed_code() if typed else new_pairing_token()
         try:
             row = s.conn.execute(
                 "select code_id, code_expires_at from app.create_pairing_code(%s, %s, %s)",
@@ -234,8 +236,9 @@ def create_pairing_code(
     _never_cached(response)
     return i.PairingCode(
         id=row[0],
+        way=body.way,
         code=code,
-        qr_text=i.PAIRING_QR_PREFIX + code,
+        qr_text=None if typed else i.PAIRING_QR_PREFIX + code,
         location_id=body.location_id,
         expires_at=row[1],
     )

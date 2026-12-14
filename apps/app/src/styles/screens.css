@@ -729,6 +729,27 @@
   padding: 4px;
   background: #fff;
 }
+.typed-code {
+  margin: 0;
+  padding: 16px 24px;
+  border: 1px solid var(--border);
+  font-size: 44px;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  user-select: all;
+}
+.typed-code[data-expired='true'] {
+  opacity: 0.25;
+}
+.check {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+}
+.check input {
+  width: 20px;
+  height: 20px;
+}
 .qr-frame[data-expired='true'] {
   opacity: 0.25;
 }

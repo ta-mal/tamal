@@ -4,6 +4,8 @@ Owner: Guillermo (POS, `/v1/pos/*`, device pairing and PIN login). Rules: `docs/
 
 ## Now
 
+- 2026-12-14: on main with the TM-319 PR (#319, contract v0.44.0, no migration, proposed): a register with no camera pairs with a typed code the manager's phone shows (see the entry "A register with no camera pairs with a typed code from the manager's phone").
+
 Status (2026-12-13): the tablet's web app pairs with the manager's QR and opens with a staff PIN against the real API (PR #617, `apps/app`, replaces PR #263); the manager lists the paired tablets and un-pairs one (#159's device screens, see "The manager's list of tablets and un-pairing"); renaming a device is a nice-to-have contract change (#325); the dated-price start is undecided.
 
 - 2026-12-12: on main with PR #617 (TM-141, no contract change, no migration): `apps/app`, a web build (Vite + React). The tablet scans the QR or opens its `/p#<code>` link, pairs (retry secret, a new id on `409 device_id_taken`, waits as `Retry-After` says), keeps its token sealed in IndexedDB, checks PINs offline (contract 5.7), asks `POST /v1/pos/sessions` for the back-office token, and shows "Un gerente desvinculó esta tablet" on `401 device_revoked`. The manager's `/gerente` makes the QR; the sign-in is a stand-in until #140. Tested against the mock in CI (Chromium and Firefox) and by hand against the real API on a local stack. Follow-ups: #618 (hosting: same origin or CORS), #621 (a way to the settings from the pairing screen; built in the TM-621 PR, see "The way to the restaurant settings"), #624 (a new QR cancels the old one). See "The tablet's first web client" below.
@@ -55,6 +57,15 @@ Status (2026-12-13): the tablet's web app pairs with the manager's QR and opens 
 - For both founders: lock after 3 minutes idle and 60 seconds out of sight; five wrong PINs lock the person, not the whole tablet; an installed app opens on the pairing screen and a browser on the account sign-in; the diagnostics screen sits behind a PIN on a paired device. Decides: both. Discussed: PR #263, still open (p0sin approved it).
 
 ## Decisions
+
+### 2026-12-14 · A register with no camera pairs with a typed code from the manager's phone (#319, proposed)
+
+- Status: proposed (recommended default; ERMO has not answered the question in #319)
+- Recorded by: the TM-319 PR, author campolloram (Guillermo's agent); a recommended default, not an answer from ERMO or Arturo
+- Why: a PC register often has no camera, and a USB webcam only to pair once is a poor answer. The plan's option (c) had the register show the code and the manager type it on his phone; that needs a second, unauthenticated "ask for a code" call and a polling device. Instead the manager's phone, already signed in and already making the QR, makes a short code the register types: no new endpoint, no migration, and the same one-time, 5-minute, one-device rules, retry secret and limit on wrong codes as the QR token.
+- What it means: contract v0.44.0. `PairingCodeCreate.way` is `qr` (default) or `typed`. A typed code is 8 symbols of `ABCDEFGHJKLMNPQRSTUVWXYZ23456789` (no 0, O, 1, I) in two groups, `K7QM-4XD2` (40 bits, drawn with `secrets`), stored only as a SHA-256 like the token, never in the audit row or a log. `PairingCode.qr_text` is null for it. `PairingCodeLookup.code` and `PairRequest.code` take the token or the typed code; the server accepts only the written shape, the app adds the capitals and the dash. Wrong typed codes count toward the same limit as wrong tokens (5 in 10 minutes per address, then `429`, also for a right code). A new code ends the unused one before it for the same location and name. The typed code is guessable far more than the 256-bit token, so the limit, the 5 minutes and the single use are what protect it; a restaurant behind one network address that mistypes five times waits up to 10 minutes. If a pilot sees that wait, the answer is the (c) shape, not a longer code.
+- DECISION lines (Spanish, proposed): manager checkbox "Esta caja no tiene cámara" with the hint "Te damos un código para escribirlo en la caja, en lugar del QR."; button "Crear código"; "Escribe este código en la caja “<nombre>”."; "Este código ya venció. Toca “Nuevo código”."; "Nuevo código"; register button "Esta caja no tiene cámara"; screen "Escribe el código del gerente", hint "Pide al gerente que en su teléfono elija “Esta caja no tiene cámara” y te muestre el código."; field "Código"; error "Ese código no es de Tamal. Son 8 letras o números, como K7QM-4XD2."; after a failure "Este código ya se usó" / "Este código ya venció" / "Este código no sirve" and "Escribir otro código".
+- Links: issue #319, `docs/tamal/03-api-contract.md` section 5.8, `packages/api-contracts/src/tamal_contracts/identity.py`, `apps/app/src/screens/TypeCodeScreen.tsx`, `apps/app/src/manager/PairTablet.tsx`.
 
 ### 2026-12-13 · A PIN session reads no count cost or cost alert in the database either (#659, proposed)
 
@@ -401,7 +412,7 @@ Status (2026-12-13): the tablet's web app pairs with the manager's QR and opens 
 
 ### 2026-12-08 · QR only for now: a register with no camera is out of scope
 
-- Status: proposed
+- Status: superseded by [2026-12-14 · A register with no camera pairs with a typed code from the manager's phone](#2026-12-14--a-register-with-no-camera-pairs-with-a-typed-code-from-the-managers-phone-319-proposed)
 - Decided by: Agent default proposed by ERMO's agent; ERMO was told on 2026-12-07 that these stand unless he objects; no answer yet.
 - Why: a tablet or phone always has a camera; a PC register often does not. A hidden six-digit fallback would keep a guessable code alive. The plan's options were (a) QR only, (b) the six-digit code as a fallback, (c) the register shows a code and the manager types it on his phone; it recommended (a) now and (c) if a pilot restaurant has a PC register.
 - What it means: every device pairs by scanning the QR. A register with no camera uses a USB webcam until #319 decides otherwise. `# TODO: #319` sits beside `PairingToken` in `identity.py`.
