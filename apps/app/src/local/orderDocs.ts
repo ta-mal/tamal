@@ -151,8 +151,9 @@ function withSupersession(lines: readonly OrderLine[]): OrderLine[] {
     const key = find(line.id);
     families.set(key, [...(families.get(key) ?? []), line]);
   }
+  // By the instant, not the text: instants may carry different offsets.
   const newest = (a: OrderLine, b: OrderLine): number =>
-    a.created_at < b.created_at ? -1 : a.created_at > b.created_at ? 1 : a.id < b.id ? -1 : 1;
+    Date.parse(a.created_at) - Date.parse(b.created_at) || (a.id < b.id ? -1 : 1);
   const supersededBy = new Map<string, string | null>();
   for (const family of families.values()) {
     const alive = family.filter((line) => line.void == null);
@@ -372,7 +373,7 @@ function lineOf(input: LineInput, order: Order, actor: Actor, alreadyOrdered: bo
     tax_rate: item.tax_rate,
     modifiers: modifiersOf(input),
     note: textOrNull(input.note),
-    seat: input.seat ?? null,
+    seat: input.seat == null ? null : wholeQty(input.seat),
     check_id: firstCheck(order),
     station_id: item.station_id ?? null,
     created_at: instantOf(actor.now),
@@ -423,10 +424,15 @@ function put(order: Order, input: LineInput, actor: Actor, replaced: OrderLine |
   let replaces = replaced;
   if (replaces === null && input.merge === true) {
     const same = (order.lines ?? []).filter(
-      (line) => counts(line) && line.sent_at == null && sameThing(line, added),
+      (line) =>
+        counts(line) && line.sent_at == null && /^\d+$/.test(line.qty) && sameThing(line, added),
     );
     const twin = same.at(-1);
-    if (twin !== undefined) {
+    // Past the contract's count limit the tap stays a line of its own.
+    if (
+      twin !== undefined &&
+      BigInt(twin.qty) + BigInt(added.qty) <= BigInt(MONEY_LIMITS.maxCount)
+    ) {
       added.qty = String(BigInt(twin.qty) + BigInt(added.qty)) as DecimalString;
       replaces = twin;
     }
@@ -434,6 +440,10 @@ function put(order: Order, input: LineInput, actor: Actor, replaced: OrderLine |
   if (replaces !== null) {
     added.replaces_line_id = replaces.id;
     if (replaces.discount != null) added.discount = replaces.discount;
+    // The family counts its newest line: the change must be newer than the line it replaces,
+    // whatever this clock says (a tablet whose clock ran ahead made that line).
+    const before = Date.parse(replaces.created_at);
+    if (before >= Date.parse(added.created_at)) added.created_at = instantOf(before + 1);
   }
   return saved(order, added.created_at, { lines: [...(order.lines ?? []), added] });
 }

@@ -64,12 +64,29 @@ function serially<T>(work: () => Promise<T>): Promise<T> {
   return run;
 }
 
+/**
+ * The database an order may be written to. One that lives only in memory (a second tab, a
+ * browser without OPFS) would lose the sale on reload and start the folio counter again, so
+ * nothing is sold on it.
+ */
+async function writable(database: () => Promise<LocalDb>): Promise<LocalDb> {
+  const db = await database();
+  if (!db.persistent) {
+    throw new PosError('not_saved', 'this window does not keep data after it closes');
+  }
+  return db;
+}
+
 async function readState<T>(db: LocalDb, key: string): Promise<T | null> {
   const [row] = await db.query(`SELECT value FROM local_state WHERE key = ?`, [key]);
   return row === undefined ? null : (JSON.parse(String(row.value)) as T);
 }
 
-async function readDoc<T>(db: LocalDb, table: string, docId: string): Promise<T | null> {
+async function readDoc<T>(
+  db: LocalDb,
+  table: 'menu_item' | 'modifier_group' | 'floor_table',
+  docId: string,
+): Promise<T | null> {
   const [row] = await db.query(`SELECT doc FROM ${table} WHERE id = ?`, [docId]);
   return row === undefined ? null : (JSON.parse(String(row.doc)) as T);
 }
@@ -119,7 +136,7 @@ export function createOrderCommands(
     apply: (order: Order, actor: Actor, db: LocalDb) => Promise<Order> | Order,
   ): Promise<Order> {
     return serially(async () => {
-      const db = await database();
+      const db = await writable(database);
       const before = await readOrder(db, orderId);
       if (before === null)
         throw new PosError('not_found', `order ${orderId} is not on this device`);
@@ -141,7 +158,7 @@ export function createOrderCommands(
         );
       }
       return serially(async () => {
-        const db = await database();
+        const db = await writable(database);
         const now = clock();
         const actor: Actor = { by: who.staffId, deviceId: who.deviceId, now };
         // Taps that came together on a free table: the second finds the first one's order.

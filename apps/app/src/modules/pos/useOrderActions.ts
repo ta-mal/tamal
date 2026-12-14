@@ -134,7 +134,9 @@ export function useOrderActions(
     (rowKey) => {
       queue(async (cmd, now) => {
         const row = rowOf(now, rowKey);
-        if (now === null || row === undefined) return Promise.reject(new Error('no order'));
+        if (now === null) return Promise.reject(new Error('no order'));
+        // A second tap on the same trash button: it is already off.
+        if (row === undefined) return now;
         // One step: every version of a changed dish goes off the order together.
         return cmd.removeDish(now.id, row.line.id);
       });

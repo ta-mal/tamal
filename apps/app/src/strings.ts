@@ -437,6 +437,8 @@ export const S = {
       line_voided: 'Ese artículo ya no está en el pedido.',
       order_not_open: 'Este pedido ya no está abierto.',
       not_found: 'No encontramos ese platillo en el pedido.',
+      not_saved: 'Esta ventana no guarda los pedidos al cerrarse. Usa la otra ventana de Tamal.',
+      device_not_ready: 'La tablet todavía no descarga el menú. Espera un momento.',
       invalid: 'No se pudo guardar el cambio. Intenta de nuevo.',
       unknown: 'No se pudo guardar el cambio. Intenta de nuevo.',
     },

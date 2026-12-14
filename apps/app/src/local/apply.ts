@@ -130,6 +130,7 @@ const emptyAll = (keepPending = false): SqlStatement[] =>
  * The location's data, whole: everything the device held before goes in the same transaction,
  * except sales of this location that were written here and not pushed yet.
  */
+// TODO: #143 refuse a snapshot of another location while `order_pending` holds sales the server has not confirmed.
 export async function applySnapshot(db: LocalDb, snapshot: PosSnapshot): Promise<void> {
   const held = await readHeld(db);
   await db.batch([

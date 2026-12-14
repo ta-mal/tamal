@@ -11,7 +11,9 @@ const WHO = { staffId: ANA.id, deviceId: id(900), folioPrefix: 'A' };
 const TABLE_ID = id(401);
 
 async function tablet() {
-  const db = openTestDb();
+  const memory = openTestDb();
+  // The test engine lives in memory, which a real tablet's does not: say it is on a disk.
+  const db = Object.create(memory, { persistent: { value: true } }) as typeof memory;
   await migrate(db);
   await applySnapshot(db, snapshotOf());
   let clock = Date.parse('2026-12-13T18:00:00Z');
@@ -79,6 +81,19 @@ describe('the first dish of a free table', () => {
       { menuItemId: PASTOR.id },
     );
     expect(next.folio).toBe('A-0001');
+  });
+});
+
+describe('a database that only lives in memory', () => {
+  it('sells nothing on it: the sale would vanish on reload', async () => {
+    const { db } = await tablet();
+    const memory = Object.create(db, { persistent: { value: false } }) as typeof db;
+    expect(memory.persistent).toBe(false);
+    const commands = createOrderCommands(() => Promise.resolve(memory), WHO);
+    await expect(
+      commands.addDish({ orderId: null, tableId: TABLE_ID }, { menuItemId: PASTOR.id }),
+    ).rejects.toMatchObject({ code: 'not_saved' });
+    expect(await db.query(`SELECT id FROM pos_order WHERE table_id = ?`, [TABLE_ID])).toEqual([]);
   });
 });
 

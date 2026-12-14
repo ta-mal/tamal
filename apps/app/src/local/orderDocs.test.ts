@@ -167,6 +167,15 @@ describe('adding dishes', () => {
     expect(order.totals.total).toBe(7500);
   });
 
+  it('keeps a tap that would pass the quantity limit as a line of its own', () => {
+    let order = addLine(fresh(), { item: PASTOR, qty: 9999, merge: true }, ana(1));
+    order = addLine(order, { item: PASTOR, merge: true }, ana(2));
+    expect((order.lines ?? []).filter((l) => l.superseded_by == null).map((l) => l.qty)).toEqual([
+      '9999',
+      '1',
+    ]);
+  });
+
   it('keeps different dishes, notes and options as separate lines', () => {
     let order = fresh();
     order = addLine(order, { item: PASTOR, merge: true }, ana(1));
@@ -191,6 +200,16 @@ describe('changing and removing a dish nobody sent', () => {
     expect(old?.superseded_by).toBe(next?.id);
     expect(next).toMatchObject({ qty: '4', replaces_line_id: first?.id });
     expect(order.totals.total).toBe(10000);
+  });
+
+  it('a change wins over the line it replaces even when this clock is behind that line', () => {
+    let order = addLine(fresh(), { item: PASTOR }, ana(60_000));
+    order = replaceLine(order, order.lines?.[0]?.id ?? '', { item: PASTOR, qty: 4 }, ana(0));
+    order = addLine(order, { item: PASTOR, merge: true, qty: 1 }, ana(0));
+    expect((order.lines ?? []).filter((l) => l.superseded_by == null).map((l) => l.qty)).toEqual([
+      '5',
+    ]);
+    expect(order.totals.total).toBe(12500);
   });
 
   it('a second change replaces the one that counts, and the family has one line left', () => {
