@@ -1,0 +1,200 @@
+import AxeBuilder from '@axe-core/playwright';
+import { expect, type Page, test } from '@playwright/test';
+import { enter, keepSalesOnTablet, pairByLink, typePin } from './helpers';
+
+/**
+ * Reopening a closed check with a manager PIN (#727), against the mock API. Every test sells a
+ * takeout order of its own dish (no table is shared with another spec) and keeps what it sells
+ * on its own tablet (`keepSalesOnTablet`).
+ */
+
+const OWNER = { Authorization: 'Bearer mock-owner' };
+const unique = (base: string) => `${base} ${Math.random().toString(36).slice(2, 7)}`;
+
+async function plugPrinter(page: Page): Promise<void> {
+  await page.addInitScript(() => {
+    (window as unknown as { tamalPrinter: unknown }).tamalPrinter = {
+      print: () => Promise.resolve({ ok: true }),
+    };
+  });
+}
+
+const sheet = (page: Page) => page.getByRole('dialog', { name: /^Reabrir la cuenta / });
+const closedChecks = (page: Page) => page.getByTestId('closed-checks');
+
+/** A takeout order of one dish, paid in cash by the cashier (Beto) and closed. Gives the dish. */
+async function paidCheck(page: Page, push = false): Promise<string> {
+  const categories = await page.request.get('/v1/menu/categories', { headers: OWNER });
+  const [first] = ((await categories.json()) as { items: { id: string }[] }).items;
+  if (first === undefined) throw new Error('The demo menu has no categories.');
+  const name = unique('Birria');
+  const made = await page.request.post('/v1/menu/items', {
+    headers: OWNER,
+    data: { name, category_id: first.id, price: 21000 },
+  });
+  expect(made.ok()).toBe(true);
+  await plugPrinter(page);
+  if (!push) await keepSalesOnTablet(page);
+  await pairByLink(page);
+  await enter(page, 'Beto', '2222');
+  // The button that opens a new takeout, not a takeout card another test pushed.
+  await page.locator('.pos-new', { hasText: 'Para llevar' }).click();
+  const menu = page.getByRole('region', { name: 'Menú', exact: true });
+  await menu.getByRole('searchbox', { name: 'Buscar en el menú' }).fill(name);
+  await menu.getByRole('button', { name: new RegExp(name) }).click();
+  await page.getByRole('button', { name: /^Cobrar/ }).click();
+  const pay = page.getByRole('dialog', { name: 'Cobrar' });
+  await pay.getByLabel('Recibido').fill('300');
+  await pay.getByRole('button', { name: 'Cobrar $210.00' }).click();
+  await expect(page.getByTestId('closed-notice')).toContainText('Recibo impreso.');
+  await page.getByRole('button', { name: 'Listo' }).click();
+  return name;
+}
+
+async function openReopenSheet(page: Page): Promise<void> {
+  await closedChecks(page).locator('.pos-card').first().click();
+  await expect(page.getByText('Cuenta cerrada', { exact: true })).toBeVisible();
+  await page.getByRole('button', { name: 'Reabrir cuenta' }).click();
+  await expect(sheet(page)).toBeVisible();
+}
+
+test.describe('reopen a closed check (#727)', () => {
+  test('a manager reopens it with a PIN and a reason, and the check can be closed again', async ({
+    page,
+  }) => {
+    await paidCheck(page);
+    await expect(closedChecks(page)).toContainText('$210.00');
+    await openReopenSheet(page);
+    // Nothing chosen yet: the keys do nothing.
+    await expect(sheet(page).locator('.pin-key').first()).toBeDisabled();
+    await sheet(page).getByRole('radio', { name: 'El cliente pidió algo más' }).click();
+    await sheet(page).getByRole('radio', { name: 'Marisol' }).click();
+    await typePin(page, '1111');
+
+    await expect(sheet(page)).toHaveCount(0);
+    const band = page.locator('.pos-reopened');
+    await expect(band).toContainText('La cuenta reabierta ya está pagada');
+    await expect(page.getByTestId('order-total')).toHaveText('$210.00');
+    // No longer in the closed list while it is open.
+    await band.getByRole('button', { name: 'Cerrar de nuevo' }).click();
+    await expect(page.getByTestId('closed-notice')).toContainText('Cuenta cerrada');
+    await page.getByRole('button', { name: 'Listo' }).click();
+    await expect(closedChecks(page)).toContainText('$210.00');
+  });
+
+  test('a wrong PIN reopens nothing and says so; the right one still goes through', async ({
+    page,
+  }) => {
+    await paidCheck(page);
+    await openReopenSheet(page);
+    await sheet(page).getByRole('radio', { name: 'Se cobró mal' }).click();
+    await sheet(page).getByRole('radio', { name: 'Marisol' }).click();
+    await typePin(page, '9999');
+    await expect(sheet(page)).toContainText('PIN incorrecto. Te quedan 4 intentos.');
+    await expect(page.locator('.pos-reopened')).toHaveCount(0);
+    await typePin(page, '1111');
+    await expect(page.locator('.pos-reopened')).toBeVisible();
+  });
+
+  test('the reopen reaches the server with the manager and a proof, and is not flagged', async ({
+    page,
+  }) => {
+    const name = await paidCheck(page, true);
+    await openReopenSheet(page);
+    await sheet(page).getByRole('radio', { name: 'Corregir un platillo o una cantidad' }).click();
+    await sheet(page).getByRole('radio', { name: 'Marisol' }).click();
+    await typePin(page, '1111');
+    await expect(page.locator('.pos-reopened')).toBeVisible();
+
+    // The sync engine pushes at its next cycle (every 5 s).
+    await expect
+      .poll(
+        async () => {
+          const list = await page.request.get('/v1/orders?status=open&limit=200', {
+            headers: OWNER,
+          });
+          const { items } = (await list.json()) as { items: { id: string }[] };
+          for (const { id } of items) {
+            const answer = await page.request.get(`/v1/orders/${id}`, { headers: OWNER });
+            const body = (await answer.json()) as {
+              flags?: string[];
+              reopen_count?: number;
+              lines?: { name: string }[];
+              events?: {
+                kind: string;
+                authorized_by?: string | null;
+                authorization_proof?: string | null;
+                reason_code?: string | null;
+              }[];
+            };
+            if (!(body.lines ?? []).some((l) => l.name === name)) continue;
+            const event = (body.events ?? []).find((e) => e.kind === 'reopened');
+            if (event === undefined) continue;
+            return {
+              reopened: body.reopen_count,
+              reason: event.reason_code,
+              allowed: event.authorized_by != null,
+              proofLength: event.authorization_proof?.length,
+              // The dish made through the API is not in the mock's menu check (unrelated here).
+              flags: (body.flags ?? []).filter((f) => f !== 'unknown_menu_item'),
+            };
+          }
+          return null;
+        },
+        { timeout: 30_000 },
+      )
+      .toEqual({ reopened: 1, reason: 'fix_order', allowed: true, proofLength: 44, flags: [] });
+    // Close it again so no open takeout order stays on the shared mock for other tests.
+    await page.locator('.pos-reopened').getByRole('button', { name: 'Cerrar de nuevo' }).click();
+    await expect(page.getByTestId('closed-notice')).toBeVisible();
+  });
+
+  test('the reopen sheet has no accessibility violations', async ({ page }) => {
+    await paidCheck(page);
+    await openReopenSheet(page);
+    const result = await new AxeBuilder({ page }).analyze();
+    expect(result.violations).toEqual([]);
+  });
+});
+
+test.describe('the kitchen alert (#727)', () => {
+  test('a kitchen that fails shows its alert while the receipt is still printing', async ({
+    page,
+  }) => {
+    const categories = await page.request.get('/v1/menu/categories', { headers: OWNER });
+    const [first] = ((await categories.json()) as { items: { id: string }[] }).items;
+    if (first === undefined) throw new Error('The demo menu has no categories.');
+    const name = unique('Pozole');
+    await page.request.post('/v1/menu/items', {
+      headers: OWNER,
+      data: { name, category_id: first.id, price: 9000 },
+    });
+    // The kitchen ticket fails at once; the receipt takes 4 s to come out.
+    await page.addInitScript(() => {
+      (window as unknown as { tamalPrinter: unknown }).tamalPrinter = {
+        print: (job: { document?: string }) =>
+          job.document === 'receipt'
+            ? new Promise((resolve) => {
+                setTimeout(() => {
+                  resolve({ ok: true });
+                }, 4000);
+              })
+            : Promise.resolve({ ok: false, reason: 'offline' }),
+      };
+    });
+    await keepSalesOnTablet(page);
+    await pairByLink(page);
+    await enter(page, 'Beto', '2222');
+    await page.locator('.pos-new', { hasText: 'Para llevar' }).click();
+    const menu = page.getByRole('region', { name: 'Menú', exact: true });
+    await menu.getByRole('searchbox', { name: 'Buscar en el menú' }).fill(name);
+    await menu.getByRole('button', { name: new RegExp(name) }).click();
+    await page.getByRole('button', { name: /^Cobrar/ }).click();
+    const pay = page.getByRole('dialog', { name: 'Cobrar' });
+    await pay.getByLabel('Recibido').fill('100');
+    await pay.getByRole('button', { name: 'Cobrar $90.00' }).click();
+    const notice = page.getByTestId('closed-notice');
+    await expect(notice.getByText('Imprimiendo el recibo')).toBeVisible();
+    await expect(notice.getByRole('alert')).toBeVisible({ timeout: 2500 });
+  });
+});

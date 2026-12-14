@@ -1,0 +1,117 @@
+import type { PosStaff } from '@tamal/api-client';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import type { Authority } from '../../../pin/authority';
+import type { PinKeys } from '../../../pin/pinCrypto';
+import { readClock } from '../../../pin/throttle';
+import { S } from '../../../strings';
+import { messageOf } from '../useOrderActions';
+
+/**
+ * A manager's PIN typed on the pad to allow one thing (#168, #727): who, the digits, the wrong
+ * tries and the wait that carries over from the lock screen. A right PIN calls `onKeys` with the
+ * manager and the proof key for the one proof the caller makes; the digits are zeroed right
+ * after and never shown or kept. `formReady`: the rest of the form is filled in; with a manager picked the pad is `ready`.
+ */
+export function useManagerPin(
+  authority: Authority,
+  managers: readonly PosStaff[],
+  formReady: boolean,
+  onKeys: (manager: PosStaff, keys: PinKeys) => Promise<void>,
+) {
+  const [manager, setManager] = useState<PosStaff | null>(
+    managers.length === 1 ? (managers[0] ?? null) : null,
+  );
+  const [typed, setTyped] = useState(0);
+  const [busy, setBusy] = useState(false);
+  const [message, setMessage] = useState<string | null>(null);
+  const [shake, setShake] = useState(false);
+  const [waitUntil, setWaitUntil] = useState(0);
+  const [now, setNow] = useState(Date.now());
+  const digits = useRef<number[]>([]);
+  const waitMs = Math.max(0, waitUntil - now);
+  const ready = formReady && manager !== null;
+
+  useEffect(() => {
+    if (waitMs === 0) return;
+    const t = window.setInterval(() => {
+      setNow(Date.now());
+    }, 500);
+    return () => {
+      window.clearInterval(t);
+    };
+  }, [waitMs]);
+
+  // A person's wait carries over from the lock screen: read it when they are picked.
+  useEffect(() => {
+    digits.current = [];
+    setTyped(0);
+    setMessage(null);
+    if (manager === null) return;
+    let stopped = false;
+    void authority.waitOf(manager).then((left) => {
+      if (stopped) return;
+      setNow(Date.now());
+      setWaitUntil(Date.now() + left);
+    });
+    return () => {
+      stopped = true;
+    };
+  }, [manager, authority]);
+
+  const submit = useCallback(
+    async (entered: number[]) => {
+      if (manager === null) return;
+      setBusy(true);
+      try {
+        const asked = await authority.ask(manager, entered);
+        if (asked.kind === 'cantCheck') {
+          setMessage(S.lock.cantCheck);
+        } else if (asked.kind === 'blocked') {
+          setNow(readClock().wall);
+          setWaitUntil(readClock().wall + asked.waitMs);
+          setMessage(null);
+        } else if (asked.kind === 'wrong') {
+          setShake(true);
+          setNow(Date.now());
+          setWaitUntil(Date.now() + asked.waitMs);
+          setMessage(asked.waitMs > 0 ? null : S.lock.wrong(asked.triesLeft));
+        } else {
+          try {
+            await onKeys(manager, asked.keys);
+          } catch (error) {
+            setMessage(messageOf(error));
+          }
+        }
+      } catch (error) {
+        // The tablet could not count or save the try: said, never a silent sheet.
+        setMessage(messageOf(error));
+      } finally {
+        digits.current = [];
+        setTyped(0);
+        setBusy(false);
+      }
+    },
+    [authority, manager, onKeys],
+  );
+
+  const onDigit = useCallback(
+    (d: number) => {
+      if (!ready || busy || waitMs > 0) return;
+      const size = manager.pin?.digits ?? 4;
+      if (digits.current.length >= size) return;
+      digits.current.push(d);
+      setTyped(digits.current.length);
+      setShake(false);
+      if (digits.current.length === size) void submit(digits.current);
+    },
+    [ready, busy, waitMs, manager, submit],
+  );
+  const onErase = useCallback(() => {
+    // While the PIN is being checked the digits are not touched: that would cost a wrong try.
+    if (busy) return;
+    digits.current.pop();
+    setTyped(digits.current.length);
+  }, [busy]);
+
+  return { manager, setManager, ready, typed, busy, message, shake, waitMs, onDigit, onErase };
+}

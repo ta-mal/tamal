@@ -57,7 +57,7 @@ export function ClosedNotice({ orderId, hasTable }: { orderId: string; hasTable:
   const print = (run: OrderCommands) => {
     setState('printing');
     setKitchen(null);
-    void closeSteps(run, orderId, mayPrint, done.current, SAYS).then((result) => {
+    void closeSteps(run, orderId, mayPrint, done.current, SAYS, setKitchen).then((result) => {
       setKitchen(result.kitchen);
       setState(result.receipt);
     });

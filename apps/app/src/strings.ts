@@ -347,6 +347,12 @@ export const S = {
       elsewhere: 'Sin mesa',
       elsewhereCount: (n: number) => (n === 1 ? '1 pedido' : `${n} pedidos`),
       elsewhereEmpty: 'No hay pedidos para llevar ni ventas rápidas abiertas.',
+      // DECISION (proposed, 2026-12-14, #727): the closed checks of the last 12 hours, where a
+      // manager finds one to reopen.
+      closedChecks: 'Cuentas cerradas',
+      closedChecksHint: 'Las últimas 12 horas',
+      closedChecksEmpty: 'Todavía no se cierra ninguna cuenta en las últimas 12 horas.',
+      closedAt: (time: string) => `Cerrada a las ${time}`,
       noAreasTitle: 'Todavía no hay mesas',
       noAreasBody: 'Un gerente puede crear las áreas y las mesas en Administración.',
       noDataTitle: 'Esta tablet aún no tiene las mesas',
@@ -527,6 +533,32 @@ export const S = {
         'Nadie con permiso para anular tiene PIN en esta sucursal. Pide al dueño que lo configure.',
       noReasons: 'No hay motivos de anulación. Pide a un gerente que los agregue en Ajustes.',
       voidedToast: (name: string) => `${name} anulado.`,
+    },
+    // DECISION (proposed, 2026-12-14, #727): reopening a closed check. A manager allows it with
+    // their PIN and a reason; it stays on the check's trail.
+    reopenSheet: {
+      title: (folio: string) => `Reabrir la cuenta ${folio}`,
+      subtitle: 'Un gerente debe autorizarlo con su PIN. Queda en el historial de la cuenta.',
+      reason: 'Motivo',
+      reasons: [
+        { code: 'add_items', label: 'El cliente pidió algo más' },
+        { code: 'fix_order', label: 'Corregir un platillo o una cantidad' },
+        { code: 'wrong_charge', label: 'Se cobró mal' },
+        { code: 'other', label: 'Otro motivo' },
+      ] as readonly { code: string; label: string }[],
+      who: 'Gerente que autoriza',
+      choose: 'Elige el motivo y quién autoriza para escribir el PIN.',
+      typePin: (name: string) => `${name}, escribe tu PIN para reabrir.`,
+      noManagers:
+        'Nadie con permiso para reabrir tiene PIN en esta sucursal. Pide al dueño que lo configure.',
+    },
+    reopen: {
+      button: 'Reabrir cuenta',
+      closedTitle: 'Cuenta cerrada',
+      closedBody: 'Ya está pagada. Para cambiarla, un gerente puede reabrirla con su PIN.',
+      reopenedNote: 'Cuenta reabierta. Agrega o corrige lo necesario y vuelve a cobrar.',
+      paidNote: 'La cuenta reabierta ya está pagada. Ciérrala para liberar la mesa.',
+      closeAgain: 'Cerrar de nuevo',
     },
     orderScreen: {
       back: 'Volver a las mesas',
