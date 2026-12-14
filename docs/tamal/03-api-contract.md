@@ -1,6 +1,8 @@
 # 03 - Tamal API contract (v0.34)
 
-Date: 2026-12-02. Status: **proposed, v0.42.0** (`API_VERSION` 0.42.0; v0.42.0, 2026-12-14, #796, proposed:
+Date: 2026-12-02. Status: **proposed, v0.43.0** (`API_VERSION` 0.43.0; v0.43.0, 2026-12-14, #718, proposed:
+`ShiftClose.opening_float`, the opening float the close's `expected_cash` was summed from, `NonNegativeCents | None`
+default null (a close from before v0.43), additive, set once with the close (section 5.1 rule 6); v0.42.0, 2026-12-14, #796, proposed:
 `LinePriceApproval.server_verified`, the server's per-line mark that it proved the approval, `bool`
 default false; v0.41.0, 2026-12-14, #632, proposed: the finance lists take
 optional filters, all additive. `GET /v1/finance/expenses`: `location_id`, `start` and `end` (on the business date,
@@ -946,6 +948,17 @@ The details:
      and the standing recount (`recount`), or the close. The cashier's count (`close`, with the expected cash
      the device computed) is stored as sent; the server's own expected cash is in the shift
      report.
+   - **The float a close was summed from** (since v0.43, #718, proposed): a close carries
+     `opening_float`, the float that stood on the device when it closed (a clearance it had
+     pulled, else the shift's opening float), the one its `expected_cash` was summed from. It is
+     part of the close, so set once with it (the earliest close stands with its own). The cash a
+     closed shift was counted against, on a tablet that no longer holds its orders, is the
+     standing close's `expected_cash` plus the float that stands minus this one: a clearance made
+     while the shift was open is already in the sum when the device had pulled it, and is not
+     when the device closed offline before pulling it. A close from before v0.43 has none: a
+     float cleared while open (`resolution.counted_cash` null) is then taken as already in the
+     sum, and one cleared with a count as not. The server's report sums from the documents and
+     the float that stands, so it never needs it.
 7. **Cash movements** are append-only: the first version of an id is the one, with the flags
    it got when it arrived. A mistake is a new `correction` that points at it.
 8. **Things that are not here yet.** A payment or a cash movement may point at a shift the
@@ -1205,7 +1218,8 @@ For the outbox (#143) and the local database (#142). Each line is a rule the mer
    Also set `updated_at` on every change.
 4. **Set-once facts are set once.** `sent_at`, a void, a reversal, a close: write them and
    never clear them. If a pull brings a different one (another device was earlier), keep the
-   server's.
+   server's. A close carries the float its `expected_cash` was summed from (`opening_float`,
+   since v0.43): the float that stands on the device then, a clearance it pulled included.
 5. **Changing the split** is one action: set `split_mode`, decide `in_split` for every check
    in the document, give a new check the highest `seq` in the order plus one, set
    `changed_at.split`, and for every line you move set its `check_id` and its
