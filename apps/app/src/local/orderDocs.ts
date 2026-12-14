@@ -185,8 +185,7 @@ export function saved(
     ...patch,
     lines,
     events: [...(order.events ?? []), ...events],
-    // TODO: #702 compare instants (Date.parse), not text.
-    updated_at: now > order.updated_at ? now : order.updated_at,
+    updated_at: Date.parse(now) > Date.parse(order.updated_at) ? now : order.updated_at,
   });
 }
 
@@ -362,7 +361,7 @@ function firstCheck(order: Order): string {
 function lineOf(input: LineInput, order: Order, actor: Actor, alreadyOrdered: boolean): OrderLine {
   const { item } = input;
   if (item.sold_by_weight === true || item.open_price === true) {
-    // TODO: #165 dishes sold by weight or at an open price need their own entry (weight, price).
+    // TODO: #720 dishes sold by weight or at an open price need their own entry (weight, price).
     throw new PosError('invalid', `"${item.name}" is sold by weight or at an open price`);
   }
   // What is already on the order may be kept or reduced after the dish ran out.
