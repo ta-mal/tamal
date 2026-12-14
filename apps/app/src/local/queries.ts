@@ -57,6 +57,16 @@ export async function readMenu(db: LocalDb): Promise<MenuSection[]> {
     .filter((c) => c.items.length > 0);
 }
 
+/**
+ * The menu, only when the data on the device is `locationId`'s. A tablet paired to another
+ * location whose emptying failed holds the old location's menu until its snapshot lands (#697):
+ * it shows nothing rather than that.
+ */
+export async function readMenuOf(db: LocalDb, locationId: string): Promise<MenuSection[]> {
+  const [held] = await db.query(`SELECT value FROM local_state WHERE key = 'location_id'`);
+  return held?.value === locationId ? readMenu(db) : [];
+}
+
 export interface CatalogSection {
   id: string;
   name: string;

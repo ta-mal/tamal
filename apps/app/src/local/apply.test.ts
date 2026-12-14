@@ -1,4 +1,4 @@
-import { centavos, type Order, type Shift } from '@tamal/api-client';
+import { type CashMovement, centavos, type Order, type Shift } from '@tamal/api-client';
 import { describe, expect, it } from 'vitest';
 import { openTestDb } from '../db/drivers/node.testing';
 import { migrate } from '../db/schema';
@@ -17,7 +17,7 @@ import {
   T0,
   TACOS,
 } from './fixtures.testing';
-import { readMenu } from './queries';
+import { readMenu, readMenuOf } from './queries';
 
 async function fresh() {
   const db = openTestDb();
@@ -235,6 +235,44 @@ describe('a page of a pull', () => {
         ])
       ).map((r) => r.id),
     ).toEqual([order(540).id]);
+  });
+
+  it('prunes a closed shift and its cash movements once old and named by no kept order (#697)', async () => {
+    const db = await fresh();
+    await applySnapshot(db, snapshotOf());
+    const closed = (n: number, at: string) =>
+      ({ id: id(n), status: 'closed', device_id: id(700), close: { at } }) as unknown as Shift;
+    const movement = (n: number, shiftId: string) =>
+      ({ id: id(n), shift_id: shiftId }) as unknown as CashMovement;
+    const named: Order = {
+      ...order(550, 'closed'),
+      payments: [{ id: id(1550), shift_id: id(651), created_at: '2026-12-01T20:00:00Z' }],
+    } as Order;
+    await applyPull(db, {
+      ...pullOf('11'),
+      server_time: '2026-12-30T00:00:00Z',
+      changes: {
+        shifts: [
+          closed(650, '2026-12-01T20:00:00Z'), // old, unnamed: pruned
+          closed(651, '2026-12-01T20:00:00Z'), // old, named by an order kept (drawer unknown)
+          closed(652, '2026-12-20T20:00:00Z'), // recent: kept
+          { id: id(653), status: 'open', device_id: id(700), close: null } as unknown as Shift,
+        ],
+        cash_movements: [movement(660, id(650)), movement(661, id(651)), movement(662, id(652))],
+        orders: [named],
+      },
+    });
+    const ids = async (table: string) =>
+      (await db.query(`SELECT id FROM ${table} ORDER BY id`)).map((r) => r.id);
+    expect(await ids('pos_shift')).toEqual([651, 652, 653].map((n) => id(n)));
+    expect(await ids('pos_cash_movement')).toEqual([661, 662].map((n) => id(n)));
+  });
+
+  it('shows the menu only of the location the device holds (#697)', async () => {
+    const db = await fresh();
+    await applySnapshot(db, snapshotOf());
+    expect((await readMenuOf(db, LOCATION_ID)).length).toBe(2);
+    expect(await readMenuOf(db, OTHER_LOCATION_ID)).toEqual([]);
   });
 
   it('prunes only once the pull is caught up: a shift may come a page after its orders', async () => {

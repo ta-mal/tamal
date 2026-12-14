@@ -3,7 +3,7 @@ import { connectivity } from '../connectivity/store';
 import { openLocalDb } from '../db/open';
 import type { LocalDb } from '../db/types';
 import { cachedOpener } from './opener';
-import { type Floor, readFloor, readMenu, type MenuSection } from './queries';
+import { type Floor, readFloor, readMenuOf, type MenuSection } from './queries';
 import { createSyncEngine, type SyncState } from './sync';
 import { localWrites } from './writes';
 
@@ -71,14 +71,16 @@ export interface LocalMenu {
 }
 
 /** The menu on the device, read again every time the sync changed the local data. */
-// TODO: #697 show it only when the data on the device is the paired location's.
-export function useLocalMenu(): LocalMenu {
+export function useLocalMenu(locationId: string): LocalMenu {
   const { changes } = useSyncState();
   const [menu, setMenu] = useState<LocalMenu>({ sections: null, persistent: true });
   useEffect(() => {
     let stopped = false;
     void localDb()
-      .then(async (db) => ({ sections: await readMenu(db), persistent: db.persistent }))
+      .then(async (db) => ({
+        sections: await readMenuOf(db, locationId),
+        persistent: db.persistent,
+      }))
       .then(
         (next) => {
           if (!stopped) setMenu(next);
@@ -91,6 +93,6 @@ export function useLocalMenu(): LocalMenu {
     return () => {
       stopped = true;
     };
-  }, [changes]);
+  }, [changes, locationId]);
   return menu;
 }

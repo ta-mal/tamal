@@ -146,7 +146,6 @@ const emptyAll = (): SqlStatement[] =>
  */
 // An order in `order_pending` (this device's changes the server has not confirmed, pushed or
 // not: `outbox.ts` removes the row only on the server's answer) is never pruned.
-// TODO: #697 prune closed shifts and their cash movements that nothing kept needs.
 /** pos-core `NEXT_DRAWER_REACH`: the most calendar days a closed shift's next drawer may be. */
 const DRAWER_REACH_DAYS = 14;
 
@@ -173,6 +172,29 @@ function pruneOrders(serverTime: string): SqlStatement {
     // +2: a cutoff or time-zone change may put the next drawer hours past 15 days (#697).
     params: [serverTime, DRAWER_REACH_DAYS + 2],
   };
+}
+
+/**
+ * A closed shift goes, with its cash movements, once it closed more than the reach (with the
+ * orders' margin) before the server's clock and no order the device keeps has a payment that
+ * names it (#697). Open and recent closed shifts stay: they may be the drawer of a payment still
+ * to come. Runs after `pruneOrders`, on the same page.
+ */
+function pruneShifts(serverTime: string): SqlStatement[] {
+  const old = `status = 'closed'
+    AND julianday(?) - julianday(json_extract(doc, '$.close.at')) > ?
+    AND NOT EXISTS (
+      SELECT 1 FROM pos_order, json_each(pos_order.doc, '$.payments') AS payment
+      WHERE json_extract(payment.value, '$.shift_id') = pos_shift.id)`;
+  const params = [serverTime, DRAWER_REACH_DAYS + 2];
+  return [
+    {
+      sql: `DELETE FROM pos_cash_movement
+            WHERE shift_id IN (SELECT id FROM pos_shift WHERE ${old})`,
+      params,
+    },
+    { sql: `DELETE FROM pos_shift WHERE ${old}`, params },
+  ];
 }
 
 /**
@@ -230,7 +252,7 @@ export async function applyPull(db: LocalDb, page: PullResponse): Promise<void> 
     ...deletions('staff', c.staff?.deleted_ids),
     ...(c.location ? [state('location', json(c.location))] : []),
     ...(c.settings ? [state('settings', json(c.settings))] : []),
-    ...(page.has_more ? [] : [pruneOrders(page.server_time)]),
+    ...(page.has_more ? [] : [pruneOrders(page.server_time), ...pruneShifts(page.server_time)]),
     state('cursor', page.cursor),
   ]);
 }
