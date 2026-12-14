@@ -98,6 +98,7 @@ def get_pos_snapshot(location_id: Annotated[UUID, Query()], caller: ThisDevice) 
             "location": STATE.location[1],
             "settings": STATE.pos_settings(),
             "menu_items": STATE.menu_items(),
+            "modifier_groups": STATE.modifier_groups(),
             "staff": pos_staff(caller.verifier_key),
             "open_orders": STATE.open_orders(),
             "open_shifts": STATE.open_shifts(),

@@ -425,7 +425,8 @@ def list_modifier_groups(
     limit: Limit = 100,
     cursor: CursorParam = None,
 ) -> Page[c.ModifierGroup]:
-    return page([_shown_group(g, auth) for g in demo.MODIFIER_GROUPS], limit, cursor)
+    rows = [g for g in STATE.modifier_groups() if include_inactive or g.is_active]
+    return page([_shown_group(g, auth) for g in rows], limit, cursor)
 
 
 @router.post(
@@ -438,7 +439,7 @@ def list_modifier_groups(
 def create_modifier_group(
     body: c.ModifierGroupCreate, idempotency_key: IdempotencyKey = None
 ) -> c.ModifierGroup:
-    return c.ModifierGroup(
+    group = c.ModifierGroup(
         id=uuid4(),
         name=body.name,
         min_select=body.min_select,
@@ -446,6 +447,8 @@ def create_modifier_group(
         options=_options(body.options),
         version=1,
     )
+    STATE.change_group(group)  # remembered: listed, read, and sent to the devices
+    return group
 
 
 @router.get(
@@ -455,7 +458,7 @@ def create_modifier_group(
     **perm(P.catalog_read),
 )
 def get_modifier_group(id: UUID, auth: UserAuth) -> c.ModifierGroup:
-    return _shown_group(find(demo.MODIFIER_GROUPS, id, "modifier group"), auth)
+    return _shown_group(find(STATE.modifier_groups(), id, "modifier group"), auth)
 
 
 @router.patch(
@@ -465,11 +468,23 @@ def get_modifier_group(id: UUID, auth: UserAuth) -> c.ModifierGroup:
     **perm(P.catalog_write),
 )
 def update_modifier_group(id: UUID, body: c.ModifierGroupUpdate) -> c.ModifierGroup:
-    group = find(demo.MODIFIER_GROUPS, id, "modifier group")
+    group = find(STATE.modifier_groups(), id, "modifier group")
+    if body.version is not None and body.version != group.version:
+        raise ApiError(
+            409,
+            ErrorCode.version_conflict,
+            f"The modifier group is at version {group.version}.",
+            "Alguien más cambió este grupo mientras lo editabas.",
+        )
     changes = body.model_dump(exclude_unset=True, exclude={"options", "version"})
     merged = group.model_copy(update={**changes, "version": group.version + 1})
     if body.options is not None:
-        merged = merged.model_copy(update={"options": _options(body.options)})
+        kept = {o.id for o in body.options if o.id is not None}
+        left_out = [
+            o.model_copy(update={"is_active": False}) for o in group.options if o.id not in kept
+        ]
+        merged = merged.model_copy(update={"options": [*_options(body.options), *left_out]})
+    STATE.change_group(merged)
     return merged
 
 
@@ -481,7 +496,16 @@ def update_modifier_group(id: UUID, body: c.ModifierGroupUpdate) -> c.ModifierGr
     **perm(P.catalog_write),
 )
 def archive_modifier_group(id: UUID) -> Response:
-    find(demo.MODIFIER_GROUPS, id, "modifier group")
+    group = find(STATE.modifier_groups(), id, "modifier group")
+    in_use = any(m.is_active and id in m.modifier_group_ids for m in STATE.menu_items())
+    if group.is_active and in_use:
+        raise ApiError(
+            409,
+            ErrorCode.conflict,
+            "Active menu items still use this modifier group.",
+            "Este grupo todavía lo usan productos activos. Quítalo de esos productos primero.",
+        )
+    STATE.change_group(group.model_copy(update={"is_active": False, "version": group.version + 1}))
     return Response(status_code=204)
 
 

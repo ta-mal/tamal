@@ -8,7 +8,7 @@ Status (2026-12-07): Tamal is a POS and an ERP in one app; milestones M0, M1, M2
 
 - 2026-12-07: M0 (contracts and foundations) is mostly on main: contract v0.4 (#278), ERP tables (#279), design system (#281), `/v1` skeleton (#301), demo restaurant (#299), POS flows wireframe (#303).
 - 2026-12-07: M1 (POS core loop, inventory, costing, finance) is in progress. Open client PRs by Guillermo (#245 to #266) are not merged.
-- 2026-12-13: the menu editor's first slice (dishes: list, create, edit, duplicate, archive) is on main once TM-158's PR merges; modifier groups, per-location prices and bulk prices are still open on #158.
+- 2026-12-13: the menu editor's first slice (dishes: list, create, edit, duplicate, archive) is on main (#679); the second slice (modifier groups, the groups a dish asks, "Agotado" per location) is on main once TM-158's second PR merges. Per-location prices, bulk prices (#134), and the station and tax fields are still open on #158.
 - Next: M2 pilot readiness. Customer CFDI invoicing in M2 starts with a decision ticket (TM-216).
 - Waiting on: price analysis (TM-223, open).
 - 2026-12-07: the name and domain ticket TM-130 is closed (#130, 2026-12-07); the IMPI trademark filing is tracked outside GitHub by Arturo. `PRODUCT.md` "Undecided" still lists the domain and trademark as open; that text is stale.
@@ -60,6 +60,15 @@ Status (2026-12-07): Tamal is a POS and an ERP in one app; milestones M0, M1, M2
 - Why: no dependency on WhatsApp business verification for the pilot.
 - What it means: alerts and the daily summary are in-app and push. The WhatsApp channel waits for v1.1.
 - Links: `docs/tamal/00-roadmap.md` ("Where the two sources disagree").
+
+### 2026-12-13 · Menu editor: modifier groups, groups on a dish and "Agotado"
+
+- Status: proposed
+- Recorded by: TM-158, second slice (ERMO's agent); recommended default, not yet seen by either founder.
+- Why: a dish with choices (tortilla, extras, size) cannot be sold without its modifier groups, and a kitchen that runs out of something must stop selling it at once.
+- What it means: Menú has two tabs, "Platillos" and "Modificadores". A group has a name, a minimum and maximum to pick (minimum 1 or more makes it required) and options, each with an extra price in pesos (empty is free, a minus sign takes off; sent as integer centavos). Options can be moved, added and removed (a removed option is deactivated by the API, never deleted). A group is archived after a question (the API refuses while an active dish still uses it, and says so). A dish ticks the groups it asks; they are asked in the order ticked. "Marcar como agotado" / "Volver a vender" sets `is_available` at one location (a picker shows only with more than one location). The mock now remembers groups (list, read, update, archive, version conflict, and the devices' snapshot and pull).
+- Copy (all proposed): "Platillos", "Modificadores", "Nuevo grupo", "Crear grupo", "Nombre del grupo", "Mínimo por elegir", "Máximo por elegir", "Obligatorio", "Opcional", "Agregar opción", "Precio extra de la opción N", "Agrega al menos una opción con nombre.", "¿Archivar “X”?", "Si algún platillo activo todavía lo usa, no se podrá archivar: quítaselo primero. Lo ya vendido no cambia.", "El grupo “X” quedó creado.", "Modificadores que se preguntan", "Se preguntan en el orden en que los marques.", "Agotado", "Marcar como agotado", "Volver a vender", "Agotado hoy: no se puede vender.", "A la venta.", "“X” quedó agotado.", "“X” se vende otra vez."
+- Links: #158, `apps/app/src/modules/admin/`.
 
 ### 2026-12-13 · Menu editor: first slice is dishes, with a name, a category and a price
 
