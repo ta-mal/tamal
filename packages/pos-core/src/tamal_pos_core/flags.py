@@ -168,6 +168,8 @@ def reversed_while_closed(order: Order) -> bool:
         closes.append(order.closed_at)
     # A `reopen_count` raised with no `reopened` event is not read here; it raises
     # `permission_missing` on its own (#837).
+    # TODO: #848 an open order whose latest `closed` event is later than its latest `reopened`
+    # one (never stored closed) raises no flag
     opens = [e.at for e in order.events if e.kind is OrderEventKind.reopened]
     for payment in order.payments:
         if payment.reversal is None:
