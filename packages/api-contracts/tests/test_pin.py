@@ -120,3 +120,29 @@ def test_an_authorization_names_what_it_allowed() -> None:
     ]
     assert one != pin.authorization_message(STAFF, DEVICE, "reversal", LINE, T0)
     assert one != pin.authorization_message(STAFF, DEVICE, "void", SESSION, T0)
+
+
+def test_a_price_authorization_signs_the_price() -> None:
+    """#791 (proposed): the manager's PIN allowed this price for this line, not any price."""
+    one = pin.price_authorization_message(STAFF, DEVICE, LINE, T0, 10000)
+    assert one.decode("ascii").split("\n") == [
+        "tamal/pin-authorization/v2",
+        str(STAFF),
+        str(DEVICE),
+        "line_price",
+        str(LINE),
+        str(pin.instant_ms(T0)),
+        "10000",
+    ]
+    assert one != pin.price_authorization_message(STAFF, DEVICE, LINE, T0, 1)
+    assert one != pin.price_authorization_message(STAFF, DEVICE, SESSION, T0, 10000)
+    proofs = pin.proof_key(KEY, pin.pin_key("4821", SALT, 100_000))
+    proof = pin.prove(proofs, one)
+    assert not pin.verify(
+        proofs, pin.price_authorization_message(STAFF, DEVICE, LINE, T0, 1), proof
+    )
+
+
+def test_a_line_price_has_no_price_free_message() -> None:
+    with pytest.raises(ValueError, match="price"):
+        pin.authorization_message(STAFF, DEVICE, "line_price", LINE, T0)

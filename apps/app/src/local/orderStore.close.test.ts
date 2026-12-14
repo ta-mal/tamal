@@ -192,15 +192,13 @@ describe('printing the bill', () => {
     await commands.pay(order.id, cash(order, 5000));
   });
 
-  it('says why a bill did not come out and records nothing', async () => {
+  it('says why a bill did not come out and records only that it failed', async () => {
     const { driver } = printer({ ok: false, reason: 'paper_out' });
     const { db, commands, order } = await tablet(driver);
-    const before = await db.query(`SELECT rev FROM order_pending`);
     expect(await commands.printBill(order.id)).toEqual({ ok: false, reason: 'paper_out' });
-    expect((await readOrder(db, order.id))?.events?.map((e) => e.kind)).not.toContain(
-      'precheck_printed',
-    );
-    expect(await db.query(`SELECT rev FROM order_pending`)).toEqual(before);
+    const kinds = (await readOrder(db, order.id))?.events?.map((e) => e.kind) ?? [];
+    expect(kinds).not.toContain('precheck_printed');
+    expect(kinds).toContain('print_failed');
   });
 
   it('does not print the bill of a closed order', async () => {

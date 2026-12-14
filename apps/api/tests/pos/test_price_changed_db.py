@@ -133,8 +133,11 @@ def test_an_open_price_line_under_the_dishs_floor_is_held_and_stored(
     assert PRICE not in menu.push(menu.devices[-1], orders=[again]).results[0].flags
 
 
-def _approved(rig: Rig, price: int, *, wrong: bool = False) -> p.Order:
-    """The fish rung at `price` by a waiter, the price allowed by a manager's PIN (#750)."""
+def _approved(
+    rig: Rig, price: int, *, wrong: bool = False, proof_price: int | None = None
+) -> p.Order:
+    """The fish rung at `price` by a waiter, the price allowed by a manager's PIN (#750); the
+    proof is for another price when `proof_price` is given (#791)."""
     order = _rung(rig, price, by=rig.person("waiter"))
     device, manager = rig.devices[-1], rig.person("manager")
     first = order.lines[0]
@@ -143,7 +146,9 @@ def _approved(rig: Rig, price: int, *, wrong: bool = False) -> p.Order:
         manager,
         first.id,
         first.created_at,
+        price,
         proof_for=uuid4() if wrong else None,
+        proof_price=proof_price,
     )
     return edited(order, lines=[first.model_copy(update={"price_approval": approval})])
 
@@ -185,6 +190,23 @@ def test_an_approval_whose_proof_is_for_another_line_is_held_and_stored(
     menu.prove = True
     try:
         order = _approved(menu, 14000, wrong=True)
+        flags = menu.push(menu.devices[-1], orders=[order]).results[0].flags
+        assert PRICE in flags and p.SyncFlag.identity_unverified in flags
+        assert menu.stored(order.id) is not None
+    finally:
+        min_price(db_url, menu.item, None)
+
+
+def test_an_approval_whose_proof_is_for_another_price_is_held_and_stored(
+    review: Review, menu: Rig, db_url: str
+) -> None:
+    """#791 (proposed): the manager allowed 140 pesos; the tablet rang 1 peso. The proof signs
+    the price, so it does not check: stored, `price_changed` and `identity_unverified`."""
+    open_price(db_url, menu.item, True)
+    min_price(db_url, menu.item, 15000)
+    menu.prove = True
+    try:
+        order = _approved(menu, 100, proof_price=14000)
         flags = menu.push(menu.devices[-1], orders=[order]).results[0].flags
         assert PRICE in flags and p.SyncFlag.identity_unverified in flags
         assert menu.stored(order.id) is not None

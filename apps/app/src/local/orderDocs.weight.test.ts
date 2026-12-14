@@ -206,10 +206,10 @@ describe('a dish at an open price', () => {
     expect(twice.lines?.filter((l) => l.superseded_by == null)).toHaveLength(2);
   });
 
-  it('keeps no floor but whole centavos above zero when the dish has none', () => {
-    expect(addLine(fresh(), { item: PESCADO, unitPrice: 1 }, ana(1)).lines?.[0]?.price).toBe(1);
+  it('keeps the 1 peso plain floor when the dish has no floor of its own (#788)', () => {
     const cleared: MenuItem = { ...PESCADO, min_price: null };
-    expect(addLine(fresh(), { item: cleared, unitPrice: 1 }, ana(1)).lines?.[0]?.price).toBe(1);
+    expect(() => addLine(fresh(), { item: cleared, unitPrice: 99 }, ana(1))).toThrow(PosError);
+    expect(addLine(fresh(), { item: cleared, unitPrice: 100 }, ana(1)).lines?.[0]?.price).toBe(100);
   });
 
   it('merges taps only at the same price', () => {

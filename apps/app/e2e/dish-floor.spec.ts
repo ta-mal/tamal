@@ -86,7 +86,9 @@ test.describe('the price floor of an open-price dish (#750)', () => {
     await expect(page.getByTestId('order-total')).toHaveText('$100.00');
   });
 
-  test('a dish with no floor takes any price above zero', async ({ page }) => {
+  test('a dish with no floor takes 1 peso (the plain floor is in dish-floor-plain.spec.ts)', async ({
+    page,
+  }) => {
     await startCounterOrder(page, null);
     await sheet(page).getByLabel('Precio', { exact: true }).fill('1');
     await sheet(page)

@@ -1989,7 +1989,7 @@
                 "type": "null"
               }
             ],
-            "description": "None for a dish with no category (since v0.39.0).",
+            "description": "None for a dish with no category (since v0.40.0).",
             "title": "Category Id"
           },
           "confidence": {
@@ -2138,7 +2138,7 @@
                 "type": "null"
               }
             ],
-            "description": "None for a dish with no category (since v0.39.0).",
+            "description": "None for a dish with no category (since v0.40.0).",
             "title": "Category Id"
           },
           "components": {
@@ -3568,7 +3568,7 @@
       },
       "LinePriceApproval": {
         "additionalProperties": false,
-        "description": "Since v0.38.0 (#750, proposed): a manager allowed this line's open price under the dish's\nfloor (`MenuItem.min_price`, or the 1 peso floor). The manager typed their PIN on the device\nfor this one line (`tamal_contracts.pin.authorization_message`, subject `line_price`, the\nline's id, `at`); the server checks the proof like a void's. Set once with the line and fixed\nlike its price. `by` is the line's `created_by`.",
+        "description": "Since v0.38.0 (#750, proposed): a manager allowed this line's open price under the dish's\nfloor (`MenuItem.min_price`, or the 1 peso floor). The manager typed their PIN on the device\nfor this one line and price (`tamal_contracts.pin.price_authorization_message`, message\nversion v2 since v0.39.0, #791, proposed: the line's id, `at` and the line's `price`); the\nserver checks the proof like a void's. Set once with the line\nand fixed like its price. `by` is the line's `created_by`.",
         "properties": {
           "at": {
             "format": "date-time",
@@ -13926,7 +13926,7 @@
   "info": {
     "description": "\nOne API for the Tamal app: the POS and the ERP are two modules over the same data.\n\n**Conventions** (full text in `docs/tamal/03-api-contract.md`):\n- Money is an integer number of **centavos**. Quantities, unit prices, percentages and rates\n  are **decimal strings** (`\"1.5\"`). Instants carry a UTC offset.\n- Every error has the same body: `{\"error\": {\"code\", \"message\", \"message_es\", ...}}`.\n- Lists are paged: `{\"items\": [...], \"next_cursor\": \"...\"}`.\n- `x-permission` on an operation is the permission the caller needs, and `x-role-permissions`\n  at the top of this document is what each role may do (`tamal_contracts.permissions`).\n- `userAuth` is a person's session (their account, or a PIN typed on a paired device);\n  `deviceAuth` is a paired POS device.\n",
     "title": "Tamal API",
-    "version": "0.39.0"
+    "version": "0.40.0"
   },
   "openapi": "3.1.0",
   "paths": {

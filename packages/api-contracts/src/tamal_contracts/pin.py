@@ -112,9 +112,11 @@ def authorization_message(
 ) -> bytes:
     """What the proof of an authorization signs: this person allowed this one thing, on this
     device, at this instant. `subject` says what the id is: `void` and `line_discount` (a
-    line's), `line_price` (the line's, for a price under the floor, #750), `order_discount` (the
-    order's), `reversal` (the payment's), `event` (the event's), `cash_movement` (the
-    movement's)."""
+    line's), `order_discount` (the order's), `reversal` (the payment's), `event` (the event's),
+    `cash_movement` (the movement's). A price under the floor (`line_price`, #750) has its own
+    message, `price_authorization_message`, which also signs the price (#791)."""
+    if subject == "line_price":
+        raise ValueError("a line_price proof signs the price: use price_authorization_message")
     parts = (
         "tamal/pin-authorization/v1",
         staff_id,
@@ -122,6 +124,25 @@ def authorization_message(
         subject,
         subject_id,
         instant_ms(at),
+    )
+    return "\n".join(str(part) for part in parts).encode("ascii")
+
+
+def price_authorization_message(
+    staff_id: UUID, device_id: UUID, line_id: UUID, at: dt.datetime, price: int
+) -> bytes:
+    """#791 (proposed, v0.39.0): what the proof of a manager's allowing an open price under the
+    floor signs: this person allowed this price for this line, on the device that rang it, at
+    this instant. `price` is the line's `price` in whole centavos, so the proof is for that
+    price and no other."""
+    parts = (
+        "tamal/pin-authorization/v2",
+        staff_id,
+        device_id,
+        "line_price",
+        line_id,
+        instant_ms(at),
+        price,
     )
     return "\n".join(str(part) for part in parts).encode("ascii")
 

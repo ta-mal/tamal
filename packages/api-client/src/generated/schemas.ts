@@ -1,5 +1,5 @@
 /**
- * Generated from packages/api-contracts/openapi/tamal.v1.json (contract 0.39.0).
+ * Generated from packages/api-contracts/openapi/tamal.v1.json (contract 0.40.0).
  * Do not edit: run `pnpm generate:api`.
  */
 export type AdjustmentKind = 'opening_balance' | 'manual_adjustment';
@@ -791,7 +791,7 @@ export interface Discount {
 }
 
 export interface DishCost {
-  /** None for a dish with no category (since v0.39.0). */
+  /** None for a dish with no category (since v0.40.0). */
   category_id?: string | null;
   confidence: CostConfidence;
   /** Per portion. None when missing. */
@@ -816,7 +816,7 @@ export interface DishCost {
 
 export interface DishCostDetail {
   as_of: string;
-  /** None for a dish with no category (since v0.39.0). */
+  /** None for a dish with no category (since v0.40.0). */
   category_id?: string | null;
   components: CostComponent[];
   confidence: CostConfidence;
@@ -1166,9 +1166,10 @@ export interface LineModifier {
 /**
  * Since v0.38.0 (#750, proposed): a manager allowed this line's open price under the dish's
  * floor (`MenuItem.min_price`, or the 1 peso floor). The manager typed their PIN on the device
- * for this one line (`tamal_contracts.pin.authorization_message`, subject `line_price`, the
- * line's id, `at`); the server checks the proof like a void's. Set once with the line and fixed
- * like its price. `by` is the line's `created_by`.
+ * for this one line and price (`tamal_contracts.pin.price_authorization_message`, message
+ * version v2 since v0.39.0, #791, proposed: the line's id, `at` and the line's `price`); the
+ * server checks the proof like a void's. Set once with the line
+ * and fixed like its price. `by` is the line's `created_by`.
  */
 export interface LinePriceApproval {
   at: string;

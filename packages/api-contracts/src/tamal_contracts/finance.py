@@ -39,7 +39,7 @@ class DishCost(Model):
     menu_item_id: UUID
     name: str
     category_id: UUID | None = Field(
-        default=None, description="None for a dish with no category (since v0.39.0)."
+        default=None, description="None for a dish with no category (since v0.40.0)."
     )
     price: NonNegativeCents = Field(description="Menu price, with IVA.")
     price_net: NonNegativeCents = Field(description="Without IVA.")
