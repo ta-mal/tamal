@@ -653,10 +653,17 @@ function eventOf(
  */
 export function closedOnDevice(order: Order, deviceId: string | undefined): boolean {
   if (order.status !== 'closed' || deviceId === undefined) return false;
+  // Times are read as instants: the contract allows any offset and any fraction of a second.
+  // TODO: #803 this trusts each tablet's clock: a tablet minutes behind another that closed
+  // first does not print its own close; recording the close on the screen that made it would not.
   let latest: OrderEvent | null = null;
   for (const e of order.events ?? []) {
     if (e.kind !== 'closed') continue;
-    if (latest === null || e.at > latest.at || (e.at === latest.at && e.id > latest.id)) latest = e;
+    const later =
+      latest === null ||
+      Date.parse(e.at) > Date.parse(latest.at) ||
+      (Date.parse(e.at) === Date.parse(latest.at) && e.id > latest.id);
+    if (later) latest = e;
   }
   return latest?.device_id === deviceId;
 }

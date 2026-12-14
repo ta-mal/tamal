@@ -145,7 +145,8 @@ describe('closing a check', () => {
     const again = {
       ...first,
       id: id(961),
-      at: '2026-12-13T20:00:00Z',
+      // 20:30 UTC written with an offset: as text it sorts before the first close.
+      at: '2026-12-13T14:30:00-06:00',
       device_id: id(950),
     };
     // The events arrive in any order: the latest by time decides, never the list's last.
