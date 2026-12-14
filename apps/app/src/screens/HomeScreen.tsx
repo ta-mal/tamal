@@ -118,9 +118,20 @@ export function HomeScreen({
       staffId: person.id,
       deviceId: paired.deviceId,
       folioPrefix: paired.folioPrefix,
+      // The server's word once it answered; until then what the snapshot gave this person.
+      permissions: held ?? person.permissions,
       authority: createAuthority(tablet, staff, verifierKeyB64),
     }),
-    [person.id, paired.deviceId, paired.folioPrefix, tablet, staff, verifierKeyB64],
+    [
+      person.id,
+      person.permissions,
+      held,
+      paired.deviceId,
+      paired.folioPrefix,
+      tablet,
+      staff,
+      verifierKeyB64,
+    ],
   );
 
   return (

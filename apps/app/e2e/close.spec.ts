@@ -61,7 +61,7 @@ async function sit(
   await plugPrinter(page);
   await keepSalesOnTablet(page);
   await pairByLink(page);
-  await enter(page, 'Ana', '3333');
+  await enter(page, 'Beto', '2222');
   await table(page, '5').click();
   await page.getByRole('button', { name: 'Abrir pedido' }).click();
   const menu = page.getByRole('region', { name: 'Menú', exact: true });

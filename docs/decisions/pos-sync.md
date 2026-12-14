@@ -1102,6 +1102,19 @@ Status (2026-12-08): `GET /v1/pos/snapshot`, `GET /v1/pos/sync/pull` and `POST /
 - What it means: no contract change, no migration. CFDI invoicing is out (M2). Not in this slice (left on #174): reopening a closed order with a manager PIN, a reason and a trail; `print_failed` events; reprinting a receipt of an order already closed from the floor; the tip suggestions on the bill.
 - Links: issue #174, `apps/app/src/local/orderDocs.ts` (`closeIfPaid`, `recordPrint`), `orderStore.ts` (`pay`, `printBill`, `printReceipt`), `apps/app/src/modules/pos/pay/PaySheet.tsx`, `apps/app/e2e/close.spec.ts`.
 
+### 2026-12-14 · Paying and the receipt need `pos.pay`; the cash drawer opens on the tablet that took the cash (#727, proposed)
+
+- Status: proposed, the recommended default. Neither ERMO nor Arturo has answered it; ERMO's lane brief of 2026-12-14 asked for the security items of #727 with product choices recorded as proposed.
+- Recorded by: the TM-727 PR, author campolloram (Guillermo's agent). Arturo has not reviewed it.
+- Why: PR #715's security review found that any signed-in person could take a payment or print a receipt, and that a receipt printed on any tablet of a check pulsed that tablet's cash drawer even when the cash was never in it.
+- DECISION (proposed):
+  1. On the tablet, taking a payment (`pay`) and printing a receipt (first copy or reprint) need `pos.pay`, the permission the server already checks (`permission_missing` on `created_by`, contract section 5). A person without it gets no "Cobrar" button, and the commands refuse with `permission_missing` and save nothing. The bill ("Cuenta") needs no permission. The permissions are the server's word (`GET /v1/me`) once it answered, else the snapshot's.
+  2. The drawer pulse is part of the first receipt only when a cash payment on the check was taken on THIS tablet (`device_id`). A receipt printed on another tablet never opens its drawer.
+  3. A receipt job whose first try timed out may already have pulsed the drawer, so its retry prints without the pulse. Any other failure (paper out, offline, cover open, no printer) pulses on the retry. The native driver must still skip a job id it printed (#167, `# TODO` in `orderStore.ts`); the guard lasts until the page reloads.
+  4. Spanish text (proposed): `Tu puesto no puede cobrar. Pide a un cajero o gerente que lo haga.`
+- What it means: no contract change and no migration; the server already flags a payment by someone without `pos.pay`, and still stores the sale (a sale that happened is never refused). The product items of #727 stay open.
+- Links: issue #727, `apps/app/src/local/orderStore.ts` (`requirePay`, `printDocument`), `apps/app/src/modules/pos/order/OrderScreen.tsx`, `packages/pos-core/src/tamal_pos_core/flags.py`.
+
 ### 2026-12-14 · Tips over the cap across offline tablets are stored and held (#713, proposed)
 
 - Status: proposed, the recommended default. Neither founder has answered; ERMO's lane brief of 2026-12-14 asked for #713 with choices recorded as proposed.

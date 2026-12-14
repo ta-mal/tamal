@@ -37,11 +37,12 @@ async function orderOf(
   label: string,
   dishes: { name: string; price: number }[],
   push = false,
+  person: { name: string; pin: string } = { name: 'Beto', pin: '2222' },
 ): Promise<void> {
   for (const dish of dishes) await makeDish(page, dish.name, dish.price);
   if (!push) await keepSalesOnTablet(page);
   await pairByLink(page);
-  await enter(page, 'Ana', '3333');
+  await enter(page, person.name, person.pin);
   await table(page, label).click();
   await page.getByRole('button', { name: 'Abrir pedido' }).click();
   for (const dish of dishes) {
@@ -57,6 +58,18 @@ async function orderOf(
 }
 
 test.describe('payments (#173)', () => {
+  test('a waiter has no Cobrar button: only a role with pos.pay takes payments (#727)', async ({
+    page,
+  }) => {
+    await orderOf(page, '5', [{ name: unique('Costilla'), price: 21000 }], false, {
+      name: 'Ana',
+      pin: '3333',
+    });
+    await expect(page.getByTestId('order-total')).toHaveText('$210.00');
+    await expect(page.getByRole('button', { name: 'Cuenta' })).toBeVisible();
+    await expect(page.getByRole('button', { name: /^Cobrar/ })).toHaveCount(0);
+  });
+
   test('cash: $500.00 on a $430.00 check shows $70.00 of change and the check is paid', async ({
     page,
   }) => {

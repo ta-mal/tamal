@@ -1,4 +1,11 @@
-import type { Location, MenuItem, ModifierGroup, Order, Table } from '@tamal/api-client';
+import {
+  hasPermission,
+  type Location,
+  type MenuItem,
+  type ModifierGroup,
+  type Order,
+  type Table,
+} from '@tamal/api-client';
 import { useEffect, useMemo, useState, useSyncExternalStore } from 'react';
 import type { LocalDb, SqlStatement } from '../db/types';
 import { type PosContextValue, usePosContext } from '../modules/pos/PosContext';
@@ -124,7 +131,17 @@ export interface SendResult {
   failed: { stationName: string; reason: PrintFailure }[];
 }
 
-export type Who = Pick<PosContextValue, 'staffId' | 'deviceId' | 'folioPrefix'>;
+export type Who = Pick<PosContextValue, 'staffId' | 'deviceId' | 'folioPrefix' | 'permissions'>;
+
+/** Taking a payment and printing the receipt are for people whose role holds `pos.pay` (#727). */
+function requirePay(who: Who): void {
+  if (!hasPermission(who.permissions, 'pos.pay')) {
+    throw new PosError('permission_missing', 'this person may not take payments');
+  }
+}
+
+/** Receipt jobs whose first try timed out: the drawer may already have pulsed (#727, #167). */
+const drawerMaybePulsed = new Set<string>();
 
 let chain: Promise<unknown> = Promise.resolve();
 
@@ -239,35 +256,48 @@ export function createOrderCommands(
           throw new PosError('order_not_open', `order ${first.folio} is ${first.status}`);
         }
       } else {
+        requirePay(who);
         requireClosed(first);
       }
       const context = await readTicketContext(db);
       if (context === null)
         throw new PosError('device_not_ready', 'the device has no snapshot yet');
       const printedAt = new Date(clock()).toISOString();
+      // The same document of the same order is the same job: a driver that printed it and
+      // answered late can tell a retry from a new one.
+      const jobId = `${orderId}:${document}:${String(
+        (first.events ?? []).filter((e) =>
+          document === 'bill'
+            ? e.kind === 'precheck_printed'
+            : e.kind === 'receipt_printed' || e.kind === 'reprinted',
+        ).length,
+      )}`;
       // The drawer opens once, with the first receipt: a retry or a copy never opens it again.
+      // It opens only on the tablet that took the cash: that is the drawer holding it (#727).
       const firstCopy = !(first.events ?? []).some((event) => event.kind === 'receipt_printed');
       const hadCash =
-        firstCopy && (first.payments ?? []).some((p) => p.method === 'cash' && p.reversal == null);
+        firstCopy &&
+        (first.payments ?? []).some(
+          (p) => p.method === 'cash' && p.reversal == null && p.device_id === who.deviceId,
+        );
+      // A printer that timed out may have pulsed the drawer: the retry prints without it.
+      // TODO: #167 the native driver must also skip a job id it already printed.
+      const openDrawer = hadCash && !drawerMaybePulsed.has(jobId);
       const ticket =
         document === 'bill'
           ? billTicket({ order: first, printedAt, context })
-          : receiptTicket({ order: first, printedAt, context, openDrawer: hadCash });
+          : receiptTicket({ order: first, printedAt, context, openDrawer });
       const outcome = await printer().print({
-        // The same document of the same order is the same job: a driver that printed it and
-        // answered late can tell a retry from a new one.
-        id: `${orderId}:${document}:${String(
-          (first.events ?? []).filter((e) =>
-            document === 'bill'
-              ? e.kind === 'precheck_printed'
-              : e.kind === 'receipt_printed' || e.kind === 'reprinted',
-          ).length,
-        )}`,
+        id: jobId,
         stationId: 'cashier',
         stationName: 'Caja',
         document,
         ticket,
       });
+      if (openDrawer) {
+        if (!outcome.ok && outcome.reason === 'timeout') drawerMaybePulsed.add(jobId);
+        else drawerMaybePulsed.delete(jobId);
+      }
       if (!outcome.ok) return outcome;
       // Read again: the order may have moved while the printer worked.
       const current = (await readOrder(db, orderId)) ?? first;
@@ -355,6 +385,7 @@ export function createOrderCommands(
     // The payment that settles the last check closes the order in the same save.
     pay: (orderId, input) =>
       onOrder(orderId, async (order, actor, db) => {
+        requirePay(who);
         const shift = await readPaymentShift(db, who.deviceId);
         if (shift === null) {
           throw new PosError('no_open_shift', 'no cash shift is open on this location');

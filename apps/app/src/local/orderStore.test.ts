@@ -1,4 +1,4 @@
-import { centavos } from '@tamal/api-client';
+import { centavos, type Permission } from '@tamal/api-client';
 import { describe, expect, it } from 'vitest';
 import { openTestDb } from '../db/drivers/node.testing';
 import { migrate } from '../db/schema';
@@ -7,7 +7,12 @@ import { ANA, id, LOCATION_ID, PASTOR, pullOf, snapshotOf } from './fixtures.tes
 import { createOrderCommands } from './orderStore';
 import { readCatalog, readFloor, readOrder } from './queries';
 
-const WHO = { staffId: ANA.id, deviceId: id(900), folioPrefix: 'A' };
+const WHO = {
+  staffId: ANA.id,
+  deviceId: id(900),
+  folioPrefix: 'A',
+  permissions: ['pos.sell', 'pos.pay'] as Permission[],
+};
 const TABLE_ID = id(401);
 
 async function tablet() {
