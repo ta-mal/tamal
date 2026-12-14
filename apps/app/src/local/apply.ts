@@ -155,7 +155,15 @@ const emptyAll = (): SqlStatement[] =>
     if (PENDING_TABLES.has(table)) return [];
     if (table === 'pos_shift') {
       return [
-        { sql: `DELETE FROM pos_shift WHERE id NOT IN (SELECT shift_id FROM shift_pending)` },
+        {
+          // A waiting movement keeps its shift: the cash push finds the location through it
+          // (`cashOutbox.ts`), so without it the movement would never be pushed (#748).
+          // TODO: #755 this keeps the shift's old copy, which may be open on the server no more.
+          sql: `DELETE FROM pos_shift
+                WHERE id NOT IN (SELECT shift_id FROM shift_pending)
+                  AND id NOT IN (SELECT m.shift_id FROM cash_pending p
+                                 JOIN pos_cash_movement m ON m.id = p.movement_id)`,
+        },
       ];
     }
     if (table === 'pos_cash_movement') {
@@ -226,18 +234,24 @@ function pruneOrders(serverTime: string): SqlStatement {
  * names it (#697). Open and recent closed shifts stay: they may be the drawer of a payment still
  * to come. Runs after `pruneOrders`, on the same page.
  */
-// TODO: #748 keep shifts and movements that still wait for the server's confirmation.
 function pruneShifts(serverTime: string): SqlStatement[] {
   const old = `status = 'closed'
     AND julianday(?) - julianday(json_extract(doc, '$.close.at')) > ?
+    AND id NOT IN (SELECT shift_id FROM shift_pending)
+    AND id NOT IN (SELECT m.shift_id FROM cash_pending p JOIN pos_cash_movement m
+                   ON m.id = p.movement_id)
     AND NOT EXISTS (
       SELECT 1 FROM pos_order, json_each(pos_order.doc, '$.payments') AS payment
       WHERE json_extract(payment.value, '$.shift_id') = pos_shift.id)`;
   const params = [serverTime, DRAWER_REACH_DAYS + 2];
   return [
     {
+      // Like an order (`pruneOrders`): what this device wrote and the server has not confirmed
+      // (`shift_pending`, `cash_pending`, refused ones too) is never pruned, whatever the
+      // server's clock says (#748). A waiting movement keeps its shift as well.
       sql: `DELETE FROM pos_cash_movement
-            WHERE shift_id IN (SELECT id FROM pos_shift WHERE ${old})`,
+            WHERE id NOT IN (SELECT movement_id FROM cash_pending)
+              AND shift_id IN (SELECT id FROM pos_shift WHERE ${old})`,
       params,
     },
     { sql: `DELETE FROM pos_shift WHERE ${old}`, params },
