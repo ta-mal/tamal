@@ -1,4 +1,4 @@
-import { centavos, decimal, type MenuItem } from '@tamal/api-client';
+import { centavos, decimal, type MenuItem, type ModifierGroup } from '@tamal/api-client';
 import { describe, expect, it } from 'vitest';
 import { id, LOCATION_ID, PASTOR } from './fixtures.testing';
 import { type Actor, addLine, openOrder, PosError, replaceLine } from './orderDocs';
@@ -210,6 +210,84 @@ describe('a dish at an open price', () => {
     const cleared: MenuItem = { ...PESCADO, min_price: null };
     expect(() => addLine(fresh(), { item: cleared, unitPrice: 99 }, ana(1))).toThrow(PosError);
     expect(addLine(fresh(), { item: cleared, unitPrice: 100 }, ana(1)).lines?.[0]?.price).toBe(100);
+  });
+
+  describe("the line's whole charge, as the server checks it (#796)", () => {
+    // A money-off option (an expired promo is archived, so this one is live): -$40.00.
+    const PROMO: ModifierGroup = {
+      id: id(620),
+      name: 'Promo',
+      min_select: 0,
+      max_select: 1,
+      version: 1,
+      options: [{ id: id(621), name: 'Menos 40', price_delta: centavos(-4000) }],
+    };
+    const FISH: MenuItem = {
+      ...PESCADO,
+      min_price: centavos(15000),
+      modifier_group_ids: [PROMO.id],
+    };
+    const approval = {
+      authorizedBy: id(301),
+      authorizationProof: 'A'.repeat(42) + 'A=',
+      lineId: id(777),
+    };
+    const promo = [{ optionId: id(621) }];
+
+    it('refuses a line that charges under 1 peso whatever its unit price is', () => {
+      // 1 peso a unit with a 90 centavos money-off option: the unit price is fine, the line is 10 centavos.
+      const off: ModifierGroup = {
+        ...PROMO,
+        options: [{ id: id(621), name: 'Menos 90 centavos', price_delta: centavos(-90) }],
+      };
+      const market: MenuItem = { ...PESCADO, modifier_group_ids: [PROMO.id] };
+      expect(
+        refused(() =>
+          addLine(fresh(), { item: market, unitPrice: 100, groups: [off], options: promo }, ana(1)),
+        ),
+      ).toBe('charge_too_low');
+      // A part of a kilo: 0.005 kg at 50 pesos a kilo is 25 centavos.
+      expect(
+        refused(() =>
+          addLine(fresh(), { item: PESCADO_KILO, unitPrice: 5000, weightKg: '0.005' }, ana(1)),
+        ),
+      ).toBe('charge_too_low');
+      expect(
+        addLine(fresh(), { item: PESCADO_KILO, unitPrice: 5000, weightKg: '0.02' }, ana(1)).totals
+          .due,
+      ).toBe(100);
+    });
+
+    it('refuses a net unit price under the dish floor unless a manager approved it', () => {
+      // 150 pesos with a -40 option nets 110: under the 150 floor.
+      const base = { item: FISH, unitPrice: 15000, groups: [PROMO], options: promo };
+      expect(refused(() => addLine(fresh(), base, ana(1)))).toBe('price_too_low');
+      const order = addLine(fresh(), { ...base, priceApproval: approval }, ana(1));
+      expect(order.lines?.[0]?.price_approval).toMatchObject({ authorized_by: id(301) });
+      expect(order.lines?.[0]?.price).toBe(15000);
+    });
+
+    it('does not let an approval take a net price under 1 peso', () => {
+      const deep: ModifierGroup = {
+        ...PROMO,
+        options: [{ id: id(621), name: 'Menos 149', price_delta: centavos(-14950) }],
+      };
+      expect(
+        refused(() =>
+          addLine(
+            fresh(),
+            {
+              item: FISH,
+              unitPrice: 15000,
+              groups: [deep],
+              options: promo,
+              priceApproval: approval,
+            },
+            ana(1),
+          ),
+        ),
+      ).toBe('charge_too_low');
+    });
   });
 
   it('merges taps only at the same price', () => {

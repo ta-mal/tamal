@@ -158,24 +158,36 @@ function ItemForm({
   const plainFloor = Math.max(floor ?? 0, OPEN_PRICE_FLOOR);
   const typed = openPrice && typedPrice !== null && typedPrice >= 1 ? typedPrice : null;
   // Under the dish's own floor: a manager may allow it with their PIN, when the tablet knows one.
-  const belowFloor = typed !== null && floor !== null && typed >= OPEN_PRICE_FLOOR && typed < floor;
-  // TODO: #791 item 5: with no approver here, a line already approved under the floor cannot be edited.
+  // #796 (proposed): the server holds the net unit price (money-off options included) under the
+  // floor too, so a typed price at the floor with such an option also waits for a manager.
+  const netBelow = typed !== null && floor !== null && typed >= floor && typed + extras < floor;
+  const belowFloor =
+    typed !== null &&
+    floor !== null &&
+    typed >= OPEN_PRICE_FLOOR &&
+    (typed < floor || typed + extras < floor);
   const approvers = authority !== null && authority.priceApprovers.length > 0 ? authority : null;
   const needsManager = belowFloor && approvers !== null;
+  const unitPrice = openPrice ? (typedPrice ?? 0) : item.price;
+  const quantity = byWeight ? weightValue : String(count);
+  const charged =
+    quantity === null ? null : estimateCentavos({ unit: unitPrice, extras, qty: quantity });
   const priceProblem =
     openPrice && (typedPrice === null || typedPrice < 1)
       ? priceText.trim() === ''
         ? S.pos.errors.price_required
         : S.pos.errors.price_invalid
       : typed !== null && typed < plainFloor && !needsManager
-        ? S.pos.item.priceTooLowAt(formatCentavos(plainFloor))
-        : null;
-  const unitPrice = openPrice ? (typedPrice ?? 0) : item.price;
-  const quantity = byWeight ? weightValue : String(count);
-  const estimate =
-    quantity === null || priceProblem !== null
-      ? null
-      : estimateCentavos({ unit: unitPrice, extras, qty: quantity });
+        ? // #796 item 5 (proposed): a tablet with no approver says why, instead of only the floor.
+          belowFloor
+          ? S.pos.item.priceNoApprover(formatCentavos(plainFloor))
+          : S.pos.item.priceTooLowAt(formatCentavos(plainFloor))
+        : typed !== null && belowFloor && !needsManager
+          ? S.pos.item.priceNoApprover(formatCentavos(plainFloor))
+          : typed !== null && charged !== null && charged < OPEN_PRICE_FLOOR
+            ? S.pos.item.chargeTooLow(formatCentavos(OPEN_PRICE_FLOOR))
+            : null;
+  const estimate = quantity === null || priceProblem !== null ? null : charged;
 
   const submit = () => {
     const [first] = pending;
@@ -320,7 +332,9 @@ function ItemForm({
             )}
             {needsManager && (
               <p className="pos-field-hint" role="status">
-                {S.pos.item.priceNeedsManager(formatCentavos(item.min_price ?? 0))}
+                {netBelow
+                  ? S.pos.item.netNeedsManager(formatCentavos(item.min_price ?? 0))
+                  : S.pos.item.priceNeedsManager(formatCentavos(item.min_price ?? 0))}
               </p>
             )}
             {needsManager && asking && (

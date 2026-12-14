@@ -28,9 +28,10 @@ A line is off the menu (each rule but the first is proposed by ERMO's agent, not
   order's date's when not lower (#473, proposed, `_rate_ok`).
 A line of an item marked "open price" (market fish, the daily special) is held only for the
 checks above that are not its price or quantity (#746, proposed: its options and tax rate), or
-when its `price` is under `OPEN_PRICE_FLOOR` or under the item's own floor,
-`MenuItem.min_price` (#750, proposed), unless a manager's proven `price_approval`
-comes with it (`price_approved`). A line of an item
+when its `price`, or what it charges in all (`OPEN_PRICE_FLOOR`, #791), is under 1 peso (a
+manager's approval never lifts that), or its `price` or net unit price (money-off options taken
+off) is under the item's own floor, `MenuItem.min_price` (#750, proposed), unless a manager's
+proven `price_approval` comes with it (`price_approved`). A line of an item
 the catalog does not know is `unknown_menu_item`'s. A discount recorded as a discount leaves
 `price` alone and is `permission_missing`'s (`pos.discount`).
 """
@@ -223,6 +224,7 @@ def rung_off_menu(stored: Order | None, merged: Order, ctx: PushContext) -> bool
     seen = {line.id: line for line in stored.lines} if stored is not None else {}
     # #791 (proposed): an approval the server received and did not flag `identity_unverified`
     # was proven then; a line is fixed once created, so the same approval still stands.
+    # TODO: #796 trust per line, not per order: needs a per-line "proven" mark (column + contract).
     trusting = stored is not None and SyncFlag.identity_unverified not in stored.flags
     known = ctx.menu_item_ids
     unchecked = (
