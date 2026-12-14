@@ -141,6 +141,15 @@ Status (2026-12-07): Tamal is a POS and an ERP in one app; milestones M0, M1, M2
 - Copy (all proposed): "Nuevo platillo", "Crear platillo", "Guardar cambios", "Duplicar", "Archivar", "¿Archivar “X”?", "Ya no se podrá vender, pero sigue en los reportes de lo que ya se vendió.", "“X” quedó en el menú.", "Precio con IVA", "Elige una categoría", "Escribe un precio en pesos, con hasta dos decimales."
 - Links: #158, `apps/app/src/modules/admin/`.
 
+### 2026-12-14 · Menu editor: a dish archived while its form is open closes that form (#806, proposed)
+
+- Status: proposed
+- Recorded by: TM-806 (ERMO's agent); recommended default, not yet seen by either founder.
+- Why: an archive answer can arrive late, after the same dish was opened again; the form then stayed open and "Guardar cambios" would have edited a dish that left the list.
+- What it means: when a dish is archived, its form closes whichever opening it is, and the notice says it was archived. Text typed in that reopened form is dropped, since the dish is gone. A form of another dish is left as it is.
+- Copy (unchanged, already on main): DECISION “X” se archivó.
+- Links: #806, #805, #786, `apps/app/src/modules/admin/MenuEditor.tsx`.
+
 ### 2026-11-30 · Not doing
 
 - Status: active
