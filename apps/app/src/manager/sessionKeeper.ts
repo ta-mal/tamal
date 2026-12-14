@@ -45,9 +45,13 @@ interface Deps {
   onEnded: (reason: EndReason) => void;
   /** Cancels the session at the server (best effort) when the person signs out. */
   revoke?: (accessToken: string) => Promise<void>;
+  /** A fresh id for each sign-in. Default: a random UUID. */
+  newId?: () => string;
 }
 
 interface Stored {
+  /** One per sign-in: tabs that share storage tell "my session, renewed" from "another person's". */
+  sid: string;
   refreshToken: string;
   lastUsed: number;
 }
@@ -61,12 +65,25 @@ export class SessionKeeper {
   private saved = 0;
   /** The session is in storage (a write that failed leaves this false). */
   private persisted = false;
+  private sid: string;
+  private takenOver = false;
 
-  constructor(private readonly deps: Deps) {}
+  constructor(private readonly deps: Deps) {
+    this.sid = deps.newId?.() ?? crypto.randomUUID();
+  }
+
+  /** The storage event of another tab: its sign-out, or another person's sign-in, ends this one. */
+  storageChanged(key: string | null, newValue: string | null): void {
+    if (key !== null && key !== SESSION_KEY) return;
+    if (this.account?.refreshToken === undefined) return;
+    if (!this.adoptStored() || newValue === null) this.end('expired');
+  }
 
   /** A new sign-in. Demo accounts (no refresh token) are kept in memory only. */
   begin(account: Account): void {
     this.account = account;
+    this.sid = this.deps.newId?.() ?? crypto.randomUUID();
+    this.takenOver = false;
     this.lastUsed = this.deps.now();
     this.deps.store?.removeItem(PLACE_KEY); // another person may be signing in
     this.save(account.refreshToken);
@@ -99,6 +116,8 @@ export class SessionKeeper {
       return { k: 'offline' };
     }
     this.account = account;
+    this.sid = stored.sid;
+    this.takenOver = false;
     this.lastUsed = this.deps.now(); // opening the app is use
     this.save(account.refreshToken);
     return { k: 'account', account };
@@ -167,7 +186,10 @@ export class SessionKeeper {
     const had = this.account;
     this.account = null;
     this.renewing = null;
-    this.forget();
+    // A takeover leaves storage to the other sign-in; this tab only lets go of its own.
+    if (this.takenOver) this.persisted = false;
+    else this.forget();
+    this.takenOver = false;
     if (reason === 'signed-out') {
       if (had?.refreshToken !== undefined) void this.revokeNow(had, had.refreshToken);
     } else if (had !== null) {
@@ -204,6 +226,12 @@ export class SessionKeeper {
     const stored = this.parse();
     // Nothing was ever written (storage refused it): there is nothing another tab could remove.
     if (stored === null) return !this.persisted;
+    // Another person signed in in another tab: this tab's session is no longer the saved one.
+    // It ends without touching what that other sign-in saved.
+    if (stored.sid !== this.sid) {
+      this.takenOver = true;
+      return false;
+    }
     if (stored.refreshToken !== this.account.refreshToken) {
       this.account = { ...this.account, refreshToken: stored.refreshToken };
     }
@@ -227,7 +255,7 @@ export class SessionKeeper {
     }
     this.saved = this.deps.now();
     try {
-      const value: Stored = { refreshToken, lastUsed: this.lastUsed };
+      const value: Stored = { sid: this.sid, refreshToken, lastUsed: this.lastUsed };
       store.setItem(SESSION_KEY, JSON.stringify(value));
       this.persisted = true;
     } catch {
@@ -244,9 +272,15 @@ export class SessionKeeper {
     } catch {
       return null;
     }
-    const v = value as { refreshToken?: unknown; lastUsed?: unknown } | null;
-    if (typeof v?.refreshToken !== 'string' || typeof v.lastUsed !== 'number') return null;
-    return { refreshToken: v.refreshToken, lastUsed: v.lastUsed };
+    const v = value as { sid?: unknown; refreshToken?: unknown; lastUsed?: unknown } | null;
+    if (
+      typeof v?.sid !== 'string' ||
+      typeof v.refreshToken !== 'string' ||
+      typeof v.lastUsed !== 'number'
+    ) {
+      return null;
+    }
+    return { sid: v.sid, refreshToken: v.refreshToken, lastUsed: v.lastUsed };
   }
 }
 

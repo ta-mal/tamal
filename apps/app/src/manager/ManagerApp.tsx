@@ -11,7 +11,7 @@ import { S } from '../strings';
 import { Shell, Spinner } from '../ui/Shell';
 import { type Account, refreshSession, revokeSession } from './account';
 import { PlacePicker } from './PlacePicker';
-import { type EndReason, pageStore, SESSION_KEY, SessionKeeper } from './sessionKeeper';
+import { type EndReason, pageStore, SessionKeeper } from './sessionKeeper';
 import { PairTablet } from './PairTablet';
 import { Settings } from './Settings';
 import { SignIn } from './SignIn';
@@ -127,7 +127,7 @@ export function ManagerApp({ onBack }: { onBack: () => void }) {
   // Signing out in another tab ends this one too (the storage event fires only in other tabs).
   useEffect(() => {
     const onStorage = (e: StorageEvent) => {
-      if (e.key === SESSION_KEY && e.newValue === null) keeper.end('expired');
+      keeper.storageChanged(e.key, e.newValue);
     };
     window.addEventListener('storage', onStorage);
     return () => {

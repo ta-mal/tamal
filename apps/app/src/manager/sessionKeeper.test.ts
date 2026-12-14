@@ -81,7 +81,9 @@ describe('an open app, other tabs and the idle limit', () => {
     const refresh = vi.fn(() => Promise.resolve(acct({ token: 'access-3', refreshToken: 'r3' })));
     const { k, store, clock } = keeper(refresh);
     k.begin(acct());
-    store.setItem(SESSION_KEY, JSON.stringify({ refreshToken: 'r2-from-other-tab', lastUsed: T0 }));
+    // The same sign-in, renewed in another tab.
+    const saved = JSON.parse(store.getItem(SESSION_KEY) ?? '{}') as object;
+    store.setItem(SESSION_KEY, JSON.stringify({ ...saved, refreshToken: 'r2-from-other-tab' }));
     clock.t = T0 + 3600_000;
     expect(await k.token()).toBe('access-3');
     expect(refresh).toHaveBeenCalledWith('r2-from-other-tab');
@@ -110,13 +112,45 @@ describe('an open app, other tabs and the idle limit', () => {
     expect(refresh).toHaveBeenCalledWith('refresh-1');
   });
 
-  it('a tab left idle for hours does not end the session another tab is using', () => {
+  it('another person signing in in another tab ends this tab without touching their session', async () => {
     const store = memory();
     const clock = { t: T0 };
     const a = keeper(vi.fn(), store, clock);
     const b = keeper(vi.fn(), store, clock);
+    a.k.begin(acct());
+    b.k.begin(acct({ token: 'access-y', refreshToken: 'refresh-y' }));
+    const theirs = store.getItem(SESSION_KEY);
+    expect(await a.k.token()).toBeNull(); // never goes out as the other person
+    expect(a.ended).toHaveBeenCalledWith('expired');
+    expect(store.getItem(SESSION_KEY)).toBe(theirs);
+    expect(b.ended).not.toHaveBeenCalled();
+    expect(await b.k.token()).toBe('access-y');
+  });
+
+  it('the storage event of a sign-out or of another sign-in ends this tab; a renewal does not', () => {
+    const { k, store, ended } = keeper();
+    k.begin(acct());
+    const mine = store.getItem(SESSION_KEY);
+    k.storageChanged(SESSION_KEY, mine);
+    k.storageChanged('unrelated', null);
+    expect(ended).not.toHaveBeenCalled();
+    store.removeItem(SESSION_KEY);
+    k.storageChanged(SESSION_KEY, null);
+    expect(ended).toHaveBeenCalledWith('expired');
+  });
+
+  it('a tab left idle for hours does not end the session another tab is using', async () => {
+    const store = memory();
+    const clock = { t: T0 };
+    const a = keeper(vi.fn(), store, clock);
     a.k.begin(acct({ expiresAt: T0 + 100 * 3600_000 }));
-    b.k.begin(acct({ expiresAt: T0 + 100 * 3600_000 }));
+    // Tab B opened from the same saved sign-in.
+    const b = keeper(
+      vi.fn(() => Promise.resolve(acct({ expiresAt: T0 + 100 * 3600_000 }))),
+      store,
+      clock,
+    );
+    await b.k.restore();
     for (let h = 1; h <= 20; h++) {
       clock.t = T0 + h * 3600_000;
       a.k.touch(); // the manager works in tab A all day
