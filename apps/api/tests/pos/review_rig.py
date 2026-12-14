@@ -14,7 +14,7 @@ from uuid import UUID, uuid4
 import psycopg
 import pytest
 from fastapi.testclient import TestClient
-from merge_rig import merged, reversed_, void
+from merge_rig import merged, reopened, reversed_, void
 from push_rig import Rig
 from sales_rig import IVAN, LUPITA, OWNER, SALES_TODAY, edited, held_seq, on, paid_order
 from v1_rig import VERIFIER, token
@@ -125,8 +125,11 @@ class Review:
         b = paid_order(rig, tablet, cashier, on(day, 15), 3100)
         rig.push(tablet, orders=[a, b])
         late = on(day, 18)
-        emptied = edited(
+        emptied = reopened(
             a,
+            manager,
+            tablet,
+            late,
             lines=[void(x, manager, late, "cliente_cambio") for x in a.lines],
             payments=[reversed_(a.payments[0], manager, late)],
         )

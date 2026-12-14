@@ -136,6 +136,31 @@ def _order_has_permissions(order: Order, staff: Staff) -> bool:
     return all(_allowed(staff, permission, by, auth) for permission, by, auth in needs)
 
 
+def reversed_while_closed(order: Order) -> bool:
+    """A payment was reversed at an instant when the merged order stood closed: its latest
+    `closed` event (or `closed_at`) up to then is later than its latest `reopened` event. The
+    tablet asks for a reopening first, but the server does not trust that (#831). Reads the
+    merged document, so a reopening that came in the same push, or earlier, counts, whichever
+    order the devices arrived in. Facts are never removed, so once true this stays true: a
+    person's clearance (section 5.9) lifts the hold only until the order's next flagged change,
+    a named exception in contract 5.2.
+    A clock behind another tablet's can stamp a reversal before the reopening (no tolerance)."""
+    closes = [e.at for e in order.events if e.kind is OrderEventKind.closed]
+    if order.closed_at is not None:
+        closes.append(order.closed_at)
+    # TODO: #837 a `reopen_count` raised with no `reopened` event is not read here
+    opens = [e.at for e in order.events if e.kind is OrderEventKind.reopened]
+    for payment in order.payments:
+        if payment.reversal is None:
+            continue
+        when = payment.reversal.at
+        closed_before = [c for c in closes if c <= when]
+        opened_before = [o for o in opens if o <= when]
+        if closed_before and (not opened_before or max(closed_before) > max(opened_before)):
+            return True
+    return False
+
+
 def needs_a_person(order: Order) -> bool:
     """The merge kept everything, and what it kept does not fit together. Each device may have
     been right about what it knew."""
@@ -154,6 +179,8 @@ def needs_a_person(order: Order) -> bool:
         or any(not check.in_split for check in order.checks)
         # two devices each replaced the same line and each sent theirs: the kitchen has both
         or families_with_two_standing(order.lines)
+        # a payment was reversed while the order stood closed (#831): stored, never refused
+        or reversed_while_closed(order)
     )
 
 

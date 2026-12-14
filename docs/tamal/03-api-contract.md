@@ -1,9 +1,11 @@
 # 03 - Tamal API contract (v0.34)
 
-Date: 2026-12-02. Status: **proposed, v0.43.1** (`API_VERSION` 0.43.1; v0.43.1, 2026-12-14, #841, proposed: text only, no model
+Date: 2026-12-02. Status: **proposed, v0.43.2** (`API_VERSION` 0.43.2; v0.43.2, 2026-12-14, #841, proposed: text only, no model
 change: a close whose `opening_float` is a float the shift never had is stored and flagged `totals_mismatch`, and
 `same_close` ignores a missing float (section 5.1 rule 6). Deploy order: a v0.43 tablet pushing to a v0.42 API has its
-shift refused (models refuse unknown fields), so deploy the API and its migration before the app build; v0.43.0, 2026-12-14, #718, proposed:
+shift refused (models refuse unknown fields), so deploy the API and its migration before the app build; v0.43.1, 2026-12-14, #831, proposed: no
+field changes; `sync_conflict` is also raised when a payment was reversed while the merged
+order stood closed (section 5.2); v0.43.0, 2026-12-14, #718, proposed:
 `ShiftClose.opening_float`, the opening float the close's `expected_cash` was summed from, `NonNegativeCents | None`
 default null (a close from before v0.43), additive, set once with the close (section 5.1 rule 6); v0.42.0, 2026-12-14, #796, proposed:
 `LinePriceApproval.server_verified`, the server's per-line mark that it proved the approval, `bool`
@@ -962,7 +964,7 @@ The details:
      float cleared while open (`resolution.counted_cash` null) is then taken as already in the
      sum, and one cleared with a count as not. The server's report sums from the documents and
      the float that stands, so it never needs it.
-   - **A float the shift never had** (since v0.43.1, #841, proposed): a close whose
+   - **A float the shift never had** (since v0.43.2, #841, proposed): a close whose
      `opening_float` is none of the floats the server knows for the shift (the kept opening's,
      any opening in `received`, the clearance's) is stored as sent and raises `totals_mismatch`,
      once, when the server first sees that close; it never refuses. Only the latest clearance is
@@ -1069,9 +1071,10 @@ A flag that **happened** stays on the document (nothing in v0 clears it; one exc
 shift's `totals_mismatch` is cleared with the shift's clearance, section 5.9, and a replay of the
 same close does not raise it again, since v0.35). A flag that
 **describes** the document is worked out again on every push: it goes away when the document
-is right again, and it never depends on who arrived first. One exception: `sync_conflict` on a
+is right again, and it never depends on who arrived first. Two exceptions: `sync_conflict` on a
 shift stays until a person clears it (section 5.9): a device that sends the kept value again
-does not make the other one go away. Exactly when each one is raised:
+does not make the other one go away; and, since v0.43.1, `sync_conflict` on an order for a
+payment reversed while it stood closed (below), which no later fact can undo. Exactly when each one is raised:
 
 - `totals_mismatch`: (a) the amounts on the pushed document are not what the money rules give
   for that same document. They are not compared with the merged document: a device that has
@@ -1087,7 +1090,15 @@ does not make the other one go away. Exactly when each one is raised:
   closed with something still due; status cancelled with a live payment; a check with
   `in_split: false`; a check whose live tips together are more than its `total` (two tablets
   offline whose tips were each under the cap, or a void or discount that took the total below
-  the tips; stored as sent); two lines of one family that were both sent (section 5.1, rule 10).
+  the tips; stored as sent); two lines of one family that were both sent (section 5.1, rule 10);
+  since v0.43.1 (#831, proposed) a payment whose `reversal.at` falls when the merged order
+  stood closed, that is its latest `closed` event or `closed_at` up to then is later than its
+  latest `reopened` event (a reopening dated before the reversal counts as open, in the same
+  push or whenever it arrives). The reversal is stored, never refused (it still needs its
+  manager proof); the tablet reopens first. Facts are never removed, so this cause does not go
+  away by itself: a person can clear the hold (section 5.9), but the order is held again on its
+next flagged change, as for any `sync_conflict` of an order (no carry-over). A tablet
+  whose clock is behind the one that reopened can raise it by mistake.
   Each device may have been right about what it knew, and the money rules have nothing to
   report: this flag is for that.
 - `sync_conflict` on a shift: a push brought an opening or a close the server had not

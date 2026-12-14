@@ -13,6 +13,7 @@ from typing import Any
 from uuid import UUID, uuid4
 
 import pytest
+from merge_rig import reopened as _reopened
 from push_rig import Rig, at
 from sales_rig import MX, edited, found, gap, paid_order, ticket
 
@@ -102,8 +103,11 @@ def test_late_facts_change_the_ticket_on_its_own_business_date(rig: Rig) -> None
         update={"id": uuid4(), "method": p.PaymentMethod.cash, "amount": 2800, "tip": 0,
                 "reference": None, "created_at": late, "created_by": manager}
     )  # fmt: skip
-    settled = edited(
+    settled = _reopened(  # the tablet reopens before it reverses a payment (#831)
         voided,
+        manager,
+        b,
+        late,
         payments=[voided.payments[0].model_copy(update={"reversal": reversal}), cash],
     )
     rig.push(b, orders=[settled])
@@ -119,7 +123,7 @@ def test_late_facts_change_the_ticket_on_its_own_business_date(rig: Rig) -> None
     assert gap(rig, order.id) is None
 
     # reopened: no facts; closed again: the facts are back, on the same ticket
-    reopened = edited(settled, status=p.OrderStatus.open, reopen_count=1)
+    reopened = edited(settled, status=p.OrderStatus.open, reopen_count=2)
     rig.push(b, orders=[reopened])
     assert ticket(rig, order.id) is None
     assert gap(rig, order.id) is None  # an open order owes no facts

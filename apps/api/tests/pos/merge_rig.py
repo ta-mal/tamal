@@ -31,6 +31,18 @@ def reversed_(pay: p.Payment, by: UUID, when: dt.datetime) -> p.Payment:
     return pay.model_copy(update={"reversal": rev})
 
 
+def reopened(order: p.Order, by: UUID, device: UUID, when: dt.datetime, **update: Any) -> p.Order:
+    """`order` reopened by `by` at `when` the way the tablet does before it reverses a payment
+    (#831: a reversal on an order that stands closed is flagged `sync_conflict`): the
+    `reopened` event and the count, plus `update`. Date the reversal at `when` or later."""
+    event = p.OrderEvent(
+        id=uuid4(), kind=p.OrderEventKind.reopened, at=when, by=by, device_id=device
+    )
+    return edited(
+        order, reopen_count=order.reopen_count + 1, events=[*order.events, event], **update
+    )
+
+
 def merged(
     order: p.Order,
     into: UUID,
