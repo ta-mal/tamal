@@ -1,5 +1,12 @@
-import { isApiError, type Order, type PushResponse } from '@tamal/api-client';
+import {
+  type CashMovement,
+  isApiError,
+  type Order,
+  type PushResponse,
+  type Shift,
+} from '@tamal/api-client';
 import type { LocalDb } from '../db/types';
+import { forgetCashBatch, nextCashBatch, settleCash } from './cashOutbox';
 import { forgetBatch, MAX_ORDERS_IN_A_PUSH, nextBatch, settle } from './outbox';
 
 /**
@@ -14,7 +21,13 @@ import { forgetBatch, MAX_ORDERS_IN_A_PUSH, nextBatch, settle } from './outbox';
 
 /** The call the push makes, so tests can answer it without HTTP. */
 export interface PushApi {
-  push(locationId: string, orders: Order[], key: string): Promise<PushResponse>;
+  push: (locationId: string, orders: Order[], key: string) => Promise<PushResponse>;
+  /** The cash shifts and movements (#175), in a push of their own, before the orders. */
+  pushCash: (
+    locationId: string,
+    docs: { shifts: Shift[]; cashMovements: CashMovement[] },
+    key: string,
+  ) => Promise<PushResponse>;
 }
 
 /** What a cycle that did not throw says. */
@@ -56,6 +69,45 @@ export class StalledPushError extends Error {
 }
 
 /**
+ * The cash documents first (the server takes shifts before orders, and a payment names its
+ * shift), batch after batch. A failure of the whole push throws, as for orders, with the batch
+ * kept for the next try under the same key; a `409` takes a new key once. What the server
+ * refused for this device or location stays waiting; what it rejected as invalid is marked.
+ */
+async function pushCashDocs(
+  db: LocalDb,
+  api: PushApi,
+  locationId: string,
+  now: () => number,
+  stopped: () => boolean,
+): Promise<void> {
+  let conflicts = 0;
+  let progress = true;
+  for (let round = 0; round < MOST_BATCHES && progress && !stopped(); round += 1) {
+    const batch = await nextCashBatch(db, locationId, now());
+    if (batch === null) return;
+    let answer: PushResponse;
+    try {
+      answer = await api.pushCash(
+        locationId,
+        { shifts: batch.shifts, cashMovements: batch.movements },
+        batch.key,
+      );
+    } catch (error) {
+      if (isApiError(error) && error.code === 'idempotency_conflict') {
+        await forgetCashBatch(db);
+        conflicts += 1;
+        if (conflicts === 1) continue;
+      }
+      throw error;
+    }
+    const report = await settleCash(db, batch, answer.results);
+    // Nothing confirmed or marked: waiting for a pairing fix, so no point asking again now.
+    progress = report.confirmed + report.refused > 0 && batch.more;
+  }
+}
+
+/**
  * Sends every waiting order of `locationId`, or throws what stopped it (the network, the
  * server, a `422`), with the batch on its way kept for the next try under the same key. No
  * error of the whole push marks an order: a `422` is the envelope's (every local order has a
@@ -82,6 +134,29 @@ export async function pushOutbox(
   now: () => number,
   stopped: () => boolean = () => false,
   options: PushOptions = {},
+): Promise<PushCycle> {
+  // The cash goes first. A refusal of the server that is the cash push's alone (a 500, a second
+  // 409) must not hold the sales back: the orders go, then the cycle fails with the cash error.
+  // No network at all fails at once: nothing would get through.
+  let cashFailure: unknown = null;
+  try {
+    await pushCashDocs(db, api, locationId, now, stopped);
+  } catch (error) {
+    if (!isApiError(error) || error.code === 'unavailable') throw error;
+    cashFailure = error;
+  }
+  const cycle = await pushOrders(db, api, locationId, now, stopped, options);
+  if (cashFailure !== null) throw cashFailure as Error;
+  return cycle;
+}
+
+async function pushOrders(
+  db: LocalDb,
+  api: PushApi,
+  locationId: string,
+  now: () => number,
+  stopped: () => boolean,
+  options: PushOptions,
 ): Promise<PushCycle> {
   let limit = MAX_ORDERS_IN_A_PUSH;
   let conflicts = 0;
