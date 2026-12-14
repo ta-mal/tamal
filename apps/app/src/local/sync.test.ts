@@ -287,6 +287,7 @@ describe('the one word the screen shows', () => {
       oldestQueuedAt: null,
       problem: null,
       retryAt: null,
+      misplaced: 0,
     },
   };
   it.each<[Partial<SyncState>, ReturnType<typeof syncStatus>]>([

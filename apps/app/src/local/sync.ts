@@ -10,7 +10,7 @@ import { unpairedBy } from '../device/sync';
 import type { UnpairedReason } from '../device/tablet';
 import { applyPull, applySnapshot, clearLocal, readHeld } from './apply';
 import { type OutboxCounts, readOutbox } from './outbox';
-import { type PushApi, pushOutbox } from './push';
+import { type PushApi, pushOutbox, StalledPushError } from './push';
 
 /**
  * Keeps the local database in step with the server (contract section 5, #142, #143): every
@@ -88,9 +88,15 @@ export interface OutboxState extends OutboxCounts {
   problem: SyncProblem | null;
   /** When the push is tried again (device clock). Null: at the next cycle. */
   retryAt: number | null;
+  /**
+   * Orders the last push had refused for this device or location: a pairing problem to show as a
+   * warning even when other orders got through. Zero: none.
+   */
+  misplaced: number;
 }
 
 const NO_OUTBOX: OutboxState = {
+  misplaced: 0,
   waiting: 0,
   refused: 0,
   elsewhere: 0,
@@ -207,12 +213,15 @@ export function createSyncEngine(options: SyncOptions): SyncEngine {
   async function pushStep(db: LocalDb, run: SyncRun, stillMine: () => boolean): Promise<void> {
     if (now() < pushNotBefore) return;
     try {
-      await pushOutbox(db, run.api, run.locationId, now, () => !stillMine());
+      // TODO: #710 reset `misplaced` on start/forget; keep it when a 413 ends the cycle.
+      const cycle = await pushOutbox(db, run.api, run.locationId, now, () => !stillMine());
       // Stopped between two pushes: what it did not try says nothing about the server.
       if (!stillMine()) return;
       pushFailures = 0;
       pushNotBefore = 0;
-      setOutbox({ problem: null, retryAt: null });
+      // Orders refused for this device or location stay waiting while others got through: a
+      // pairing problem that the clean look of the push would hide.
+      setOutbox({ problem: null, retryAt: null, misplaced: cycle.misplaced });
     } catch (error) {
       if (unpairedBy(error) !== null) throw error;
       const problem = problemOf(error);
@@ -225,7 +234,11 @@ export function createSyncEngine(options: SyncOptions): SyncEngine {
       pushFailures += 1;
       pushNotBefore =
         now() + (asked ?? Math.min(MAX_PUSH_PAUSE_MS, PUSH_PAUSE_MS * 2 ** (pushFailures - 1)));
-      setOutbox({ problem, retryAt: pushNotBefore });
+      setOutbox({
+        problem,
+        retryAt: pushNotBefore,
+        ...(error instanceof StalledPushError ? { misplaced: error.misplaced } : {}),
+      });
     } finally {
       await countOutbox(db, run.locationId);
     }

@@ -83,13 +83,13 @@ describe('one push cycle', () => {
     expect(await waiting(db)).toBe(1);
   });
 
-  it('a push that confirmed nothing stops the cycle instead of sending it again', async () => {
+  it('a push that confirmed nothing ends in a stall, each order tried once', async () => {
     const db = await withOrders(101);
     const { api, sizes } = server(() => []);
     await expect(pushOutbox(db, api, LOCATION_ID, () => NOW)).rejects.toBeInstanceOf(
       StalledPushError,
     );
-    expect(sizes).toEqual([100]);
+    expect(sizes).toEqual([100, 1]);
   });
 
   it('one order refused for the device among others confirmed does not stop the cycle', async () => {
@@ -102,6 +102,67 @@ describe('one push cycle', () => {
       ),
     );
     await pushOutbox(db, api, LOCATION_ID, () => NOW);
+    expect(await waiting(db)).toBe(1);
+  });
+
+  it('orders refused for the device do not hold back newer ones: the cycle goes on past them', async () => {
+    const db = await withOrders(101);
+    const { api, sizes } = server((orders) =>
+      orders.length === 100
+        ? orders.map((o) => ({
+            entity: 'order',
+            id: o.id,
+            outcome: 'rejected',
+            code: 'wrong_device',
+          }))
+        : orders.map((o) => ({ entity: 'order', id: o.id, outcome: 'applied' })),
+    );
+    const cycle = await pushOutbox(db, api, LOCATION_ID, () => NOW);
+    expect(sizes).toEqual([100, 1]);
+    expect(await waiting(db)).toBe(100);
+    expect(cycle.misplaced).toBe(100);
+  });
+
+  it('unanswered orders do not hold back newer ones either', async () => {
+    const db = await withOrders(101);
+    const { api, sizes } = server((orders) =>
+      orders.length === 100
+        ? []
+        : orders.map((o) => ({ entity: 'order', id: o.id, outcome: 'applied' })),
+    );
+    await pushOutbox(db, api, LOCATION_ID, () => NOW);
+    expect(sizes).toEqual([100, 1]);
+    expect(await waiting(db)).toBe(100);
+  });
+
+  it('an oldest order too large alone (413) is skipped for the cycle, the rest goes', async () => {
+    const db = await withOrders(3);
+    const tooLarge = order(1).id;
+    const sizes: number[] = [];
+    const api: PushApi = {
+      push(_locationId, orders): Promise<PushResponse> {
+        sizes.push(orders.length);
+        if (orders.some((o) => o.id === tooLarge))
+          return Promise.reject(error('payload_too_large', 413));
+        return Promise.resolve({
+          server_time: '2026-12-13T18:00:00Z',
+          results: orders.map((o) => ({ entity: 'order', id: o.id, outcome: 'applied' })),
+        });
+      },
+    };
+    await pushOutbox(db, api, LOCATION_ID, () => NOW);
+    expect(sizes).toEqual([3, 1, 1, 1]);
+    const left = await db.query(`SELECT order_id FROM order_pending`);
+    expect(left.map((row) => String(row.order_id))).toEqual([tooLarge]);
+  });
+
+  it('a lone order too large that nothing else follows still throws the 413', async () => {
+    const db = await withOrders(1);
+    const { api, sizes } = server(undefined, [error('payload_too_large', 413)]);
+    await expect(pushOutbox(db, api, LOCATION_ID, () => NOW)).rejects.toMatchObject({
+      status: 413,
+    });
+    expect(sizes).toEqual([1]);
     expect(await waiting(db)).toBe(1);
   });
 

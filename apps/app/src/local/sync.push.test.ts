@@ -329,4 +329,69 @@ describe('the push (contract 5.3, rules 9 and 10)', () => {
     await within(cycle);
     expect(await pending()).toBe(1);
   });
+
+  it('a push that confirmed nothing pauses the push while the pull goes on', async () => {
+    const { db, server, engine } = await setup();
+    await sell(db, order(1));
+    server.api.push = (_locationId, orders) => {
+      server.asked.push(`push ${String(orders.length)}`);
+      return Promise.resolve({ server_time: '2026-12-13T18:00:00Z', results: [] });
+    };
+    await within(engine.syncNow());
+    expect(server.asked).toEqual(['push 1', 'pull 10']);
+    expect(engine.getState().outbox).toMatchObject({ waiting: 1, problem: 'failed' });
+    expect(engine.getState().outbox.retryAt).toBeGreaterThan(T);
+    expect(engine.getState().problem).toBeNull();
+    // Inside the pause the push is not tried again, the pull still is.
+    await within(engine.syncNow());
+    expect(server.asked).toEqual(['push 1', 'pull 10', 'pull 10']);
+  });
+
+  it('a cycle stopped between two pushes keeps the failures and the pause it had', async () => {
+    const { db, server, engine, stop, advance } = await setup();
+    for (let n = 1; n <= 101; n += 1) await sell(db, order(n), T + n);
+    server.failures.push(apiError('validation_error', 422));
+    await within(engine.syncNow());
+    const failed = engine.getState().outbox;
+    expect(failed).toMatchObject({ problem: 'failed' });
+    advance((failed.retryAt ?? T) - T);
+    let release: () => void = () => undefined;
+    server.control.hold = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    const cycle = engine.syncNow();
+    await within(
+      (async () => {
+        while (server.keys.length < 2) await new Promise((r) => setTimeout(r, 1));
+      })(),
+    );
+    stop();
+    server.control.hold = null;
+    release();
+    await within(cycle);
+    // Only the first batch went; the stop is not a clean push, so the problem is not cleared.
+    expect(server.asked.filter((each) => each.startsWith('push'))).toEqual([
+      'push 100',
+      'push 100',
+    ]);
+    expect(engine.getState().outbox).toMatchObject({ problem: 'failed', retryAt: failed.retryAt });
+  });
+
+  it('a push that confirms some orders and misplaces others says so', async () => {
+    const { db, server, engine } = await setup();
+    await sell(db, order(1), T + 1);
+    await sell(db, order(2), T + 2);
+    const normal = server.api.push.bind(server.api);
+    server.api.push = (locationId, orders, key) =>
+      normal(locationId, orders, key).then((answer) => ({
+        ...answer,
+        results: answer.results.map((each, index) =>
+          index === 0
+            ? { ...each, outcome: 'rejected' as const, code: 'wrong_device' as const }
+            : each,
+        ),
+      }));
+    await within(engine.syncNow());
+    expect(engine.getState().outbox).toMatchObject({ waiting: 1, misplaced: 1 });
+  });
 });
