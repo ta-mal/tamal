@@ -132,6 +132,9 @@ def needs_a_person(order: Order) -> bool:
         # paid more than it owes: two devices charged the same check, or a line was voided
         # after it was paid
         any(check.totals.due < 0 for check in order.checks)
+        # each tablet kept its tip under the cap (all the tips of a check at most its total),
+        # but paying offline together they went over it (#713)
+        or any(check.totals.tip > check.totals.total for check in order.checks)
         # "closed" means fully paid, but a line the closing device never saw is still owed
         or (order.status is OrderStatus.closed and order.totals.due != 0)
         # one device cancelled what another one charged

@@ -286,6 +286,22 @@ describe('what is refused', () => {
     expect(free.totals.tip).toBe(9000);
   });
 
+  it('a huge tip is a PosError, not a MoneyError (#713)', () => {
+    const base = orderOf90();
+    const order = addPayment(
+      base,
+      cash(base, { amount: 100, tip: 100, tendered: 200 }),
+      ana(10),
+      SHIFT,
+    );
+    // The check already carries a tip, so the sum with this one would overflow.
+    for (const tip of [Number.MAX_SAFE_INTEGER, Number.MAX_SAFE_INTEGER - 1]) {
+      expect(
+        refusal(() => addPayment(order, cash(order, { tip, tendered: 9000 }), ana(11), SHIFT)),
+      ).toBe('tip_invalid');
+    }
+  });
+
   it('a payment with no tip is never refused for the tips already on the check', () => {
     const order = orderOf90();
     const first = addPayment(

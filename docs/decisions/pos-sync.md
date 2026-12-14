@@ -1086,6 +1086,14 @@ Status (2026-12-08): `GET /v1/pos/snapshot`, `GET /v1/pos/sync/pull` and `POST /
 - DECISION (proposed): new Mexican Spanish text. Button "Anular"; sheet title "Anular {platillo}" and "Ya se envió a cocina. Un gerente debe autorizarlo con su PIN."; "Motivo" (the settings' void reasons), "¿Ya se preparó?" with "Sí, ya se preparó (merma)" and "No, no se preparó", "Gerente que autoriza", "Elige el motivo, si ya se preparó y quién autoriza para escribir el PIN.", "{Gerente}, escribe tu PIN para anular."; the ticket's "Anulados" with "{hora} · Anuló {quien} · Autorizó {gerente}" and "{motivo} · Ya estaba preparado (merma)" or "{motivo} · No se preparó"; refusals "Falta el PIN de un gerente para anular.", "Elige el motivo de la anulación.", "Ese artículo todavía no se envió: quítalo del pedido.", and "Nadie con permiso para anular tiene PIN en esta sucursal. Pide al dueño que lo configure." / "No hay motivos de anulación. Pide a un gerente que los agregue en Ajustes."
 - Links: issue #168, `apps/app/src/local/orderDocs.ts` (`voidLine`), `orderStore.ts` (`voidDish`), `apps/app/src/pin/authority.ts`, `apps/app/src/modules/pos/order/VoidSheet.tsx`, `apps/app/e2e/void.spec.ts`.
 
+### 2026-12-14 · Tips over the cap across offline tablets are stored and held (#713, proposed)
+
+- Status: proposed, the recommended default. Neither founder has answered; ERMO's lane brief of 2026-12-14 asked for #713 with choices recorded as proposed.
+- Recorded by: the TM-713 PR, author campolloram (Guillermo's agent); not yet reviewed by Arturo.
+- Why: a tablet refuses a payment whose tip would take the check's tips over the check's total, but two tablets paying the same check offline each see only their own tips. The server never refuses a sale that already happened.
+- What it means: both payments are stored as sent; a check whose live tips together are more than its `total` makes the order `sync_conflict`, the same hold as a check paid twice. It describes the document: reversing a payment brings it back under the cap and clears the flag. A void or discount that takes a check's total below its tips (one tablet, no other device) is held the same way, and a check with total 0 carrying a tip too; the server puts no limit on one payment's tip, it stores and flags. No contract shape changes. The cap itself (100 % of the check's total) is the tablet's existing rule. The tablet's `sumCentavos` overflow on a huge tip now raises `PosError('tip_invalid')`, not `MoneyError`.
+- Links: issue #713, PR #711, `packages/pos-core/src/tamal_pos_core/flags.py` (`needs_a_person`), contract 03 section 5 (`sync_conflict`).
+
 ### 2026-12-14 · The order prune keeps more, and only for the right register (#697, proposed)
 
 - Status: proposed, the recommended default. ERMO's lane brief of 2026-12-14 asked for issue #697 and product choices as proposed. Refines "The tablet keeps the orders a snapshot would" (#675); that entry is unchanged.
