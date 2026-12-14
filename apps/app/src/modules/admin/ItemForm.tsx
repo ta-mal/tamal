@@ -5,6 +5,7 @@ import {
   type Location,
   type MenuCategory,
   type MenuItem,
+  type MenuItemCreate,
   type ModifierGroup,
   type Station,
 } from '@tamal/api-client';
@@ -38,6 +39,8 @@ interface Props {
   /** The active modifier groups a dish can ask. */
   groups: readonly ModifierGroup[];
   locations: readonly Location[];
+  /** The one location a limited account makes new dishes for; none for an account that sees all. */
+  scope: Location | null;
   /** The active stations of the restaurant's one location. */
   stations: readonly Station[];
   /** Saved, duplicated or archived: the list reloads and says so. `open` is the dish to edit next. */
@@ -84,6 +87,7 @@ export function ItemForm({
   categories,
   groups,
   locations,
+  scope,
   stations,
   onDone,
   onCancel,
@@ -112,9 +116,41 @@ export function ItemForm({
 
   // One key per attempt at a create, kept while it is retried with the same data, so an answer
   // lost on the way cannot make two dishes; any edit of the form makes a new attempt.
-  const keys = useRef<{ item?: string; category?: string; copy?: string }>({});
-  const keyOf = (kind: 'item' | 'category' | 'copy'): string =>
+  const keys = useRef<{
+    item?: string;
+    category?: string;
+    copy?: string;
+    itemHere?: string;
+    copyHere?: string;
+  }>({});
+  const keyOf = (kind: 'item' | 'category' | 'copy' | 'itemHere' | 'copyHere'): string =>
     (keys.current[kind] ??= crypto.randomUUID());
+
+  /**
+   * A dish for every location first. An account limited to one of several locations is refused
+   * (403) that, and then the dish is made for its own location; the server decides, so a
+   * one-location restaurant's manager keeps making dishes for every location (TM-743).
+   */
+  async function makeDish(
+    plain: () => MenuItemCreate,
+    here: (locationId: string) => MenuItemCreate,
+    kind: 'item' | 'copy',
+  ): Promise<{ made: MenuItem; place: string | null }> {
+    try {
+      const made = await api.call('createMenuItem', {
+        body: plain(),
+        idempotencyKey: keyOf(kind),
+      });
+      return { made, place: null };
+    } catch (error) {
+      if (scope === null || !isApiError(error) || error.status !== 403) throw error;
+      const made = await api.call('createMenuItem', {
+        body: here(scope.id),
+        idempotencyKey: keyOf(kind === 'item' ? 'itemHere' : 'copyHere'),
+      });
+      return { made, place: scope.name };
+    }
+  }
 
   function set(change: Partial<Form>) {
     keys.current = {};
@@ -149,11 +185,12 @@ export function ItemForm({
       }
       const ready = { ...form, categoryId };
       if (current === null) {
-        const made = await api.call('createMenuItem', {
-          body: createBody(ready),
-          idempotencyKey: keyOf('item'),
-        });
-        onDone(S.menu.created(made.name));
+        const { made, place: only } = await makeDish(
+          () => createBody(ready),
+          (locationId) => createBody(ready, locationId),
+          'item',
+        );
+        onDone(only === null ? S.menu.created(made.name) : S.menu.createdHere(made.name, only));
         return;
       }
       const body = updateBody(current, ready, place);
@@ -185,11 +222,15 @@ export function ItemForm({
     setBusy(true);
     setProblem(null);
     try {
-      const copy = await api.call('createMenuItem', {
-        body: duplicateBody(current),
-        idempotencyKey: keyOf('copy'),
-      });
-      onDone(S.menu.duplicated(copy.name), copy);
+      const { made: copy, place: only } = await makeDish(
+        () => duplicateBody(current),
+        (locationId) => duplicateBody(current, locationId),
+        'copy',
+      );
+      onDone(
+        only === null ? S.menu.duplicated(copy.name) : S.menu.duplicatedHere(copy.name, only),
+        copy,
+      );
     } catch (error) {
       setProblem(words(error, S.menu.saveError));
     } finally {

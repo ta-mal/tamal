@@ -73,9 +73,10 @@ export function ManagerApp({ onBack }: { onBack: () => void }) {
   const places = state.k === 'ready' ? state.locations : NO_PLACES;
   const role = state.k === 'ready' ? state.me.role : 'waiter';
   const staffId = state.k === 'ready' ? (state.me.staff_id ?? null) : null;
+  const allLocations = state.k === 'ready' ? state.me.all_locations : true;
   const adminContext = useMemo(
-    () => ({ api, locations: places, role, staffId, onExpired: signOut }),
-    [api, places, role, staffId, signOut],
+    () => ({ api, locations: places, allLocations, role, staffId, onExpired: signOut }),
+    [api, places, allLocations, role, staffId, signOut],
   );
 
   useEffect(() => {

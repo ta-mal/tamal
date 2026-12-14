@@ -109,6 +109,20 @@ describe('createBody', () => {
   });
 });
 
+describe('a create for one location (TM-743)', () => {
+  const PLACE = '55555555-5555-4555-8555-555555555555';
+  it('carries the location when one is given, and none otherwise', () => {
+    const form = { name: 'Gordita', categoryId: CAT, price: '40' };
+    expect(createBody(form, PLACE)).toMatchObject({ location_id: PLACE, price: 4000 });
+    expect(createBody(form, null)).not.toHaveProperty('location_id');
+    expect(createBody(form)).not.toHaveProperty('location_id');
+  });
+  it('a copy carries the location when one is given, and none otherwise', () => {
+    expect(duplicateBody(ITEM, PLACE)).toMatchObject({ location_id: PLACE });
+    expect(duplicateBody(ITEM)).not.toHaveProperty('location_id');
+  });
+});
+
 describe('updateBody', () => {
   it('sends what changed and the version it was read at', () => {
     expect(updateBody(ITEM, { name: 'Taco de bistec', categoryId: CAT, price: '30' })).toEqual({

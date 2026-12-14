@@ -9,6 +9,8 @@ import type { ApiClient, LocationRef, Role } from '@tamal/api-client';
 export interface AdminContextValue {
   api: ApiClient;
   locations: readonly LocationRef[];
+  /** False when the account is limited to the locations it sees (`Me.all_locations`). */
+  allLocations: boolean;
   /** The account's role (`Me.role`): which roles the staff screen offers (`staff.ts`). */
   role: Role;
   /** The account's own POS person (`Me.staff_id`), if it has one. */
