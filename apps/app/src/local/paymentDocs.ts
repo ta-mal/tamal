@@ -29,7 +29,20 @@ export interface PaymentInput {
   reference?: string | null | undefined;
 }
 
-const REFERENCE_MAX = 40;
+const REFERENCE_MAX = 20;
+
+/**
+ * What a card payment keeps from the terminal's slip: the last digits or an approval code, so
+ * letters, digits, spaces and hyphens, never a card number (13 digits or more are refused: the
+ * tablet and the server must not hold one). Null when it is none or not one of those.
+ */
+export function cardReference(text: string | null | undefined): string | null {
+  const clean = (text ?? '').trim();
+  if (clean === '' || clean.length > REFERENCE_MAX) return null;
+  if (!/^[A-Za-z0-9][A-Za-z0-9 -]*$/.test(clean)) return null;
+  if (clean.replace(/\D/g, '').length >= 13) return null;
+  return clean;
+}
 
 function whole(value: number, min: number): boolean {
   return Number.isSafeInteger(value) && value >= min;
@@ -45,12 +58,15 @@ export function addPayment(
   if (order.status !== 'open') {
     throw new PosError('order_not_open', `order ${order.folio} is ${order.status}`);
   }
-  const check = order.checks.find((each) => each.id === input.checkId);
+  const check = order.checks.find((each) => each.id === input.checkId && each.in_split !== false);
   if (check === undefined) {
     throw new PosError('check_not_found', `check ${input.checkId} is not in the order`);
   }
   if (!whole(input.amount, 1)) throw new PosError('amount_invalid', 'the amount is not centavos');
   if (!whole(input.tip, 0)) throw new PosError('tip_invalid', 'the tip is not centavos');
+  // A tip is typed by hand and a card terminal never sees it: at most 100 % of what it goes with.
+  if (input.tip > input.amount)
+    throw new PosError('tip_invalid', 'the tip is more than the amount');
   if (input.amount > check.totals.due) {
     throw new PosError('over_due', `${input.amount} is more than the ${check.totals.due} due`);
   }
@@ -76,12 +92,12 @@ export function addPayment(
     tendered = input.tendered;
   }
 
-  const reference =
-    input.method === 'card' && input.reference != null && input.reference.trim() !== ''
-      ? input.reference.trim()
-      : null;
-  if (reference !== null && reference.length > REFERENCE_MAX) {
-    throw new PosError('reference_invalid', 'the reference is too long');
+  let reference: string | null = null;
+  if (input.method === 'card') {
+    reference = cardReference(input.reference);
+    if (reference === null) {
+      throw new PosError('reference_invalid', 'a card payment needs its last digits or code');
+    }
   }
 
   const at = instantOf(actor.now);

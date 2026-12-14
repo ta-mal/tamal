@@ -1,6 +1,6 @@
 import type { Centavos, DecimalString } from '@tamal/api-client';
 import { cashDifference, changeDue, sumCentavos, tipSuggestions } from '@tamal/money';
-import type { PaymentInput, TakenMethod } from '../../../local/paymentDocs';
+import { cardReference, type PaymentInput, type TakenMethod } from '../../../local/paymentDocs';
 import { parsePesos } from './pesos';
 
 /** The payment sheet's fields, as typed. */
@@ -17,11 +17,17 @@ export interface Form {
 
 /** The check being paid, as its own totals say. */
 export interface CheckDue {
-  total: number;
   due: number;
 }
 
-export type Problem = 'amount_bad' | 'amount_over' | 'tip_bad' | 'tendered_bad' | 'cash_short';
+export type Problem =
+  | 'amount_bad'
+  | 'amount_over'
+  | 'tip_bad'
+  | 'tip_over'
+  | 'tendered_bad'
+  | 'cash_short'
+  | 'reference_bad';
 
 export type Draft =
   | {
@@ -34,9 +40,13 @@ export type Draft =
     }
   | { ok: false; problem: Problem; missing?: number };
 
-/** The tip a preset percent gives on the check's total (`@tamal/money`, rule 16). */
-export function tipOf(percent: string, total: number): number {
-  const [only] = tipSuggestions(total as Centavos, [percent as DecimalString]);
+/**
+ * The tip a preset percent gives on what is charged now (`@tamal/money`, rule 16). Paying the
+ * whole check, that is the check's total; in parts, each part carries its own share, so the
+ * percent is never added twice.
+ */
+export function tipOf(percent: string, amount: number): number {
+  const [only] = tipSuggestions(amount as Centavos, [percent as DecimalString]);
   return only?.amount ?? 0;
 }
 
@@ -52,15 +62,17 @@ export function readDraft(form: Form, check: CheckDue): Draft {
     if (typed === null) return { ok: false, problem: 'tip_bad' };
     tip = typed;
   } else if (form.tip !== 'none') {
-    tip = tipOf(form.tip, check.total);
+    tip = tipOf(form.tip, amount);
   }
+  if (tip > amount) return { ok: false, problem: 'tip_over' };
   const charged = sumCentavos([amount as Centavos, tip as Centavos]);
 
   if (form.method === 'card') {
-    const reference = form.reference.trim();
+    const reference = cardReference(form.reference);
+    if (reference === null) return { ok: false, problem: 'reference_bad' };
     return {
       ok: true,
-      input: { method: 'card', amount, tip, ...(reference === '' ? {} : { reference }) },
+      input: { method: 'card', amount, tip, reference },
       charged,
       change: null,
     };

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { type Form, readDraft } from './draft';
 
-const CHECK = { total: 43000, due: 43000 };
+const CHECK = { due: 43000 };
 const form = (more: Partial<Form> = {}): Form => ({
   method: 'cash',
   amountText: '430.00',
@@ -27,7 +27,7 @@ describe('what the cashier typed, read as a payment', () => {
     expect(draft).toMatchObject({ ok: true, change: 7000, charged: 43000 });
   });
 
-  it('a tip preset is a percent of the check’s total, rounded half up, and joins what is charged', () => {
+  it('a tip preset is a percent of the amount charged, rounded half up, and joins what is charged', () => {
     // 15 % of $430.00 = $64.50
     const draft = readDraft(form({ tip: '15', tenderedText: '500' }), CHECK);
     expect(draft).toMatchObject({
@@ -38,13 +38,40 @@ describe('what the cashier typed, read as a payment', () => {
     });
   });
 
+  it('a preset tip follows what is charged now, so parts of a bill never add the percent twice', () => {
+    // $90.00 paid $30.00 + $60.00 at 10 %: $3.00 + $6.00 = $9.00, not $18.00.
+    const check = { due: 9000 };
+    const first = readDraft(form({ amountText: '30', tip: '10' }), check);
+    expect(first).toMatchObject({ ok: true, input: { tip: 300 } });
+    const second = readDraft(form({ amountText: '60', tip: '10' }), { due: 6000 });
+    expect(second).toMatchObject({ ok: true, input: { tip: 600 } });
+  });
+
+  it('a typed tip above the amount is not accepted', () => {
+    expect(readDraft(form({ tip: 'other', tipText: '430.01' }), CHECK)).toMatchObject({
+      ok: false,
+      problem: 'tip_over',
+    });
+    expect(readDraft(form({ tip: 'other', tipText: '430' }), CHECK)).toMatchObject({ ok: true });
+  });
+
+  it('a card payment needs its reference, and not a card number', () => {
+    expect(readDraft(form({ method: 'card', reference: '  ' }), CHECK)).toMatchObject({
+      ok: false,
+      problem: 'reference_bad',
+    });
+    expect(
+      readDraft(form({ method: 'card', reference: '4242 4242 4242 4242' }), CHECK),
+    ).toMatchObject({ ok: false, problem: 'reference_bad' });
+  });
+
   it('a typed tip', () => {
     const draft = readDraft(form({ tip: 'other', tipText: '58' }), CHECK);
     expect(draft).toMatchObject({ ok: true, input: { tip: 5800 }, charged: 48800 });
   });
 
   it('a partial payment: $300.00 of $580.00, the rest stays due', () => {
-    const draft = readDraft(form({ amountText: '300' }), { total: 58000, due: 58000 });
+    const draft = readDraft(form({ amountText: '300' }), { due: 58000 });
     expect(draft).toMatchObject({ ok: true, input: { amount: 30000 } });
   });
 

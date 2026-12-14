@@ -96,8 +96,10 @@ test.describe('payments (#173)', () => {
     await page.getByRole('button', { name: 'Cobrar el resto' }).click();
     await expect(pay.getByLabel('Monto a cobrar')).toHaveValue('280.00');
     await pay.getByRole('radio', { name: 'Tarjeta' }).check();
-    // 10 % of the check's $580.00, said on the chip before it is chosen.
-    await pay.getByRole('button', { name: /^10%/ }).click();
+    // A preset is a percent of what is charged now ($280.00), said on the chip before it is chosen.
+    await expect(pay.getByRole('button', { name: /^10%/ })).toContainText('$28.00');
+    await pay.getByRole('button', { name: 'Otra', exact: true }).click();
+    await pay.getByLabel('Monto de la propina').fill('58');
     await pay.getByLabel(/Últimos 4 dígitos/).fill('4242');
     await pay.getByRole('button', { name: 'Cobrar $338.00' }).click();
     await expect(page.getByTestId('pay-left')).toHaveText('La cuenta está pagada.');
@@ -139,6 +141,12 @@ test.describe('payments (#173)', () => {
     await pay.getByLabel('Monto a cobrar').fill('430.01');
     await pay.getByRole('button', { name: /^Cobrar/ }).click({ force: true });
     await expect(pay.getByRole('alert')).toHaveText('Es más de lo que falta por cobrar.');
+    await pay.getByLabel('Monto a cobrar').fill('430');
+    // A card number is never kept: only the last digits or a code.
+    await pay.getByRole('radio', { name: 'Tarjeta' }).check();
+    await pay.getByLabel(/Últimos 4 dígitos/).fill('4242424242424242');
+    await pay.getByRole('button', { name: /^Cobrar/ }).click({ force: true });
+    await expect(pay.getByRole('alert')).toContainText('Nunca el número de la tarjeta');
     await expect(page.getByTestId('order-total')).toHaveText('$430.00');
     await expect(page.getByTestId('order-paid')).toHaveCount(0);
   });

@@ -1,5 +1,5 @@
 import type { Order, Payment } from '@tamal/api-client';
-import { useEffect, useId, useMemo, useState } from 'react';
+import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import { localDb } from '../../../local/store';
 import { readTipPresets } from '../../../local/queries';
 import { useOrderCommands } from '../../../local/orderStore';
@@ -108,6 +108,7 @@ function PayForm({ order, commands, onClose, onDone }: PayFormProps) {
   const [presets, setPresets] = useState<string[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const inFlight = useRef(false);
   const [shown, setShown] = useState(false);
   const [form, setForm] = useState<Form>({
     method: 'cash',
@@ -143,27 +144,35 @@ function PayForm({ order, commands, onClose, onDone }: PayFormProps) {
     setForm((before) => ({ ...before, ...patch }));
     setError(null);
   };
-  const draft = readDraft(form, { total: check.totals.total, due: check.totals.due });
+  const draft = readDraft(form, { due: check.totals.due });
   const problem = draft.ok
     ? null
     : draft.problem === 'cash_short'
       ? T.problems.cash_short(formatCentavos(draft.missing ?? 0))
       : T.problems[draft.problem];
   const amount = parsePesos(form.amountText);
+  // What a tip preset is a percent of: what is being charged now (all that is due if unclear).
+  const chargedNow =
+    amount !== null && amount >= 1 && amount <= check.totals.due ? amount : check.totals.due;
   const need = draft.ok ? draft.charged : (amount ?? 0);
 
   const submit = () => {
     setShown(true);
-    if (!draft.ok || commands === null || busy) return;
+    // A ref, not the state: two taps in one frame both read the state before it changes, and a
+    // part payment (not refused as over-due) would be saved twice.
+    if (!draft.ok || commands === null || inFlight.current) return;
+    inFlight.current = true;
     setBusy(true);
     commands.pay(order.id, { ...draft.input, checkId: check.id }).then(
       (next) => {
         const payment = (next.payments ?? []).at(-1);
         if (payment !== undefined) onDone(payment, next);
+        inFlight.current = false;
         setBusy(false);
       },
       (failure: unknown) => {
         setError(messageOf(failure));
+        inFlight.current = false;
         setBusy(false);
       },
     );
@@ -300,7 +309,7 @@ function PayForm({ order, commands, onClose, onDone }: PayFormProps) {
                 }}
               >
                 {`${Number(percent)}%`}
-                <small>{formatCentavos(tipOf(percent, check.totals.total))}</small>
+                <small>{formatCentavos(tipOf(percent, chargedNow))}</small>
               </button>
             ))}
             <button
@@ -391,14 +400,13 @@ function PayForm({ order, commands, onClose, onDone }: PayFormProps) {
           <div className="pos-group">
             <label className="pos-label" htmlFor={`${formId}-ref`}>
               <span>{T.reference}</span>
-              <em>{T.optional}</em>
             </label>
             <input
               id={`${formId}-ref`}
               className="pos-input"
               type="text"
               autoComplete="off"
-              maxLength={40}
+              maxLength={20}
               value={form.reference}
               onChange={(event) => {
                 set({ reference: event.target.value });

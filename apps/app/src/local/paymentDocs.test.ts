@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { GRINGA, id, LOCATION_ID, PASTOR } from './fixtures.testing';
-import { addLine, type Actor, openOrder, PosError } from './orderDocs';
+import { addLine, type Actor, openOrder, PosError, removeLine, replaceLine } from './orderDocs';
 import { addPayment, type PaymentInput } from './paymentDocs';
 
 const LOCATION = {
@@ -104,15 +104,29 @@ describe('a card payment', () => {
     expect(paid.payments?.[0]?.change ?? null).toBeNull();
   });
 
-  it('reads a blank reference as none', () => {
-    const order = orderOf90();
-    const paid = addPayment(
+  const card = (order: ReturnType<typeof orderOf90>, reference: string | null | undefined) =>
+    addPayment(
       order,
-      { checkId: checkOf(order), method: 'card', amount: 9000, tip: 0, reference: '   ' },
+      { checkId: checkOf(order), method: 'card', amount: 9000, tip: 0, reference },
       ana(10),
       SHIFT,
     );
-    expect(paid.payments?.[0]?.reference ?? null).toBeNull();
+
+  it('needs a reference: a card payment with none could hide cash that was kept', () => {
+    const order = orderOf90();
+    for (const none of ['   ', '', null, undefined]) {
+      expect(refusal(() => card(order, none))).toBe('reference_invalid');
+    }
+  });
+
+  it('keeps only the last digits or an approval code, never a card number', () => {
+    const order = orderOf90();
+    expect(card(order, 'AB12-34').payments?.[0]?.reference).toBe('AB12-34');
+    expect(refusal(() => card(order, '4242424242424242'))).toBe('reference_invalid');
+    expect(refusal(() => card(order, '4242 4242 4242 4242'))).toBe('reference_invalid');
+    expect(refusal(() => card(order, '4242-4242-4242-4242'))).toBe('reference_invalid');
+    expect(refusal(() => card(order, '42\n42'))).toBe('reference_invalid');
+    expect(refusal(() => card(order, '<b>1</b>'))).toBe('reference_invalid');
   });
 });
 
@@ -153,6 +167,33 @@ describe('several payments on one check', () => {
   });
 });
 
+describe('changing the dishes of an order that has been paid', () => {
+  it('cannot take a check below what was paid on it', () => {
+    // A taco, a gringa and two more tacos: $140.00, all paid.
+    const order = addLine(orderOf90(), { item: PASTOR, qty: 2 }, ana(3));
+    const paid = addPayment(order, cash(order, { amount: 14000, tendered: 14000 }), ana(10), SHIFT);
+    const line = paid.lines?.[0];
+    expect(line).toBeDefined();
+    expect(refusal(() => removeLine(paid, line?.id ?? '', ana(11)))).toBe('paid_over_total');
+    // Fewer tacos is a new, cheaper line that replaces the old one.
+    const merged = (paid.lines ?? []).find((each) => each.qty === '2');
+    expect(merged).toBeDefined();
+    expect(
+      refusal(() => replaceLine(paid, merged?.id ?? '', { item: PASTOR, qty: 1 }, ana(11))),
+    ).toBe('paid_over_total');
+  });
+
+  it('can still add dishes, and change one when the payment stays covered', () => {
+    const order = orderOf90();
+    const part = addPayment(order, cash(order, { amount: 2500, tendered: 2500 }), ana(10), SHIFT);
+    const more = addLine(part, { item: PASTOR }, ana(11));
+    expect(more.totals).toMatchObject({ total: 11500, paid: 2500, due: 9000 });
+    const first = part.lines?.[0];
+    const removed = removeLine(part, first?.id ?? '', ana(12));
+    expect(removed.totals).toMatchObject({ total: 6500, paid: 2500, due: 4000 });
+  });
+});
+
 describe('what is refused', () => {
   const bad: [string, Partial<PaymentInput>, string][] = [
     ['an amount with centavos fractions', { amount: 10.5, tendered: 11 }, 'amount_invalid'],
@@ -165,6 +206,25 @@ describe('what is refused', () => {
   it.each(bad)('%s', (_name, patch, code) => {
     const order = orderOf90();
     expect(refusal(() => addPayment(order, cash(order, patch), ana(10), SHIFT))).toBe(code);
+  });
+
+  it('a tip bigger than the amount it goes with', () => {
+    const order = orderOf90();
+    expect(
+      refusal(() => addPayment(order, cash(order, { tip: 9001, tendered: 18001 }), ana(10), SHIFT)),
+    ).toBe('tip_invalid');
+    // 100 % is the most.
+    const paid = addPayment(order, cash(order, { tip: 9000, tendered: 18000 }), ana(10), SHIFT);
+    expect(paid.totals.tip).toBe(9000);
+  });
+
+  it('a check that is not in the split', () => {
+    const order = orderOf90();
+    const out = {
+      ...order,
+      checks: order.checks.map((check) => ({ ...check, in_split: false })),
+    };
+    expect(refusal(() => addPayment(out, cash(out, {}), ana(10), SHIFT))).toBe('check_not_found');
   });
 
   it('a payment on an order that is not open', () => {

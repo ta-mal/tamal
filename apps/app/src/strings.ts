@@ -456,8 +456,7 @@ export const S = {
       tendered: 'Recibido',
       exact: 'Exacto',
       tenderedHint: 'Déjalo vacío si el cliente paga exacto.',
-      reference: 'Últimos 4 dígitos o referencia',
-      optional: 'Opcional',
+      reference: 'Últimos 4 dígitos o código de aprobación',
       change: 'Cambio',
       noChange: 'Sin cambio',
       confirm: (amount: string) => `Cobrar ${amount}`,
@@ -474,6 +473,9 @@ export const S = {
         amount_bad: 'Escribe cuánto vas a cobrar.',
         amount_over: 'Es más de lo que falta por cobrar.',
         tip_bad: 'Escribe la propina en pesos, por ejemplo 20 o 20.50.',
+        tip_over: 'La propina no puede ser más que el monto que cobras.',
+        reference_bad:
+          'Escribe los últimos 4 dígitos o el código de aprobación del voucher. Nunca el número de la tarjeta.',
         tendered_bad: 'Escribe cuánto te dieron, por ejemplo 500.',
         cash_short: (missing: string) => `Faltan ${missing} para cubrir el cobro.`,
       },
@@ -507,7 +509,10 @@ export const S = {
       tip_invalid: 'Revisa la propina: debe ser en pesos y centavos.',
       tendered_short: 'El efectivo recibido no alcanza para el cobro.',
       check_not_found: 'No encontramos esa cuenta en el pedido.',
-      reference_invalid: 'La referencia es demasiado larga.',
+      reference_invalid:
+        'Escribe los últimos 4 dígitos o el código de aprobación del voucher. Nunca el número de la tarjeta.',
+      paid_over_total:
+        'Ese cambio dejaría la cuenta con más pagado de lo que cuesta. Cobra de menos o pide a un gerente que lo corrija.',
       invalid: 'No se pudo guardar el cambio. Intenta de nuevo.',
       unknown: 'No se pudo guardar el cambio. Intenta de nuevo.',
     },

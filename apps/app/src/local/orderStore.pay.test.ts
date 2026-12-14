@@ -89,6 +89,7 @@ describe('taking a payment on the tablet', () => {
       method: 'card',
       amount: 1000,
       tip: 0,
+      reference: '4242',
     });
     expect(a.payments?.[0]?.shift_id).toBe(id(701));
 
@@ -98,6 +99,7 @@ describe('taking a payment on the tablet', () => {
       method: 'card',
       amount: 1000,
       tip: 0,
+      reference: '4242',
     });
     expect(b.payments?.[0]?.shift_id).toBe(id(702));
   });
