@@ -1,6 +1,10 @@
 # 03 - Tamal API contract (v0.34)
 
-Date: 2026-12-02. Status: **proposed, v0.36.0** (`API_VERSION` 0.36.0; v0.36.0, 2026-12-14, #760,
+Date: 2026-12-02. Status: **proposed, v0.37.0** (`API_VERSION` 0.37.0; v0.37.0, 2026-12-14, #750, proposed: an
+open-price dish can have its own price floor, `MenuItem.min_price` (integer centavos, per kilo when
+sold by weight, set on `POST` and `PATCH /v1/menu/items`, a null clears it): the tablet refuses a
+lower price and a new line under it raises `price_changed`; the sale is stored either way, and
+with none set the 1 peso floor stays, sections 3 and 5.1; v0.36.0, 2026-12-14, #760,
 proposed: `OrderLine.sold_by_weight`, whether the item was sold by weight when the line was
 created, set once on the device, null for older lines, section 5.1 and rule 14 of the
 client list; v0.35.1, 2026-12-14, #750, text only: the open-price texts say a line under 1 peso, or with another tax rate or option, is held, #746; v0.35.0, 2026-12-14, #732,
@@ -425,7 +429,7 @@ every location sells. The writes need `catalog.write` and follow the marks' rule
   than an item's own is `422`. A new price or tax rate starts today (the location's business date)
   and never changes past sales: the price row in effect ends yesterday, or one that starts today is
   changed. A null clears `short_name`, `sku`, `station_id` and (since v0.24.0, #477)
-  `min_weight_kg`, and puts `tax_rate` back to the tenant's default; on any other field it is
+  `min_weight_kg` and (since v0.37.0, #750) `min_price`, and puts `tax_rate` back to the tenant's default; on any other field it is
   `422`. A `min_weight_kg` under 0.001 or over 1000 is `422 validation_error`. A body of the marks
   alone with a `location_id` of another location than the item's own is `422` too (since v0.24.0,
   #488). A station needs one location. A category, group
@@ -1082,7 +1086,9 @@ does not make the other one go away. Exactly when each one is raised:
   than its `max_select`. Higher or lower, any difference. A line of an item marked
   `MenuItem.open_price` ("precio abierto": market fish, the daily special) skips the price and
   quantity check only (since #746, proposed): a line of it under 1 peso (per kilo when sold by
-  weight), charging less than 1 peso in all, or with another tax rate or option than the
+  weight) or under its own `min_price` (since v0.37.0, #750, proposed: integer centavos, per
+  kilo when sold by weight, checked on the line's `price`; it never lowers the 1 peso floor),
+  charging less than 1 peso in all, or with another tax rate or option than the
   catalog's still raises it; a line of an item the catalog does not know is
   `unknown_menu_item`'s. A discount sent as a discount leaves `price` at the menu's and is
   `permission_missing`'s business (`pos.discount`). Since v0.22 (#463, proposed), when the server

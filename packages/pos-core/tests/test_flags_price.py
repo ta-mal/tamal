@@ -112,6 +112,32 @@ def test_an_open_price_line_that_charges_under_the_floor_is_flagged() -> None:
     assert free.result.flags == [SyncFlag.price_changed]
 
 
+def test_an_open_price_line_under_the_dishs_own_floor_is_flagged() -> None:
+    """#750 (proposed): an owner who set the fish's floor at 150 pesos holds a line under it, even
+    one over the 1 peso floor; at the floor it goes through. A dish with no floor of its own keeps
+    the 1 peso one, and a floor under 1 peso never lowers that one."""
+    floor = replace(PRICES, min_price={FISH: 15000})
+    own = replace(KNOWS, menu_prices=floor)
+
+    def held(document: p.Order, ctx: object = own) -> list[SyncFlag]:
+        return merge_order(None, document, ctx).result.flags  # type: ignore[arg-type]
+
+    assert held(order([line(1, 14999, item=1)])) == [SyncFlag.price_changed]
+    assert held(order([line(1, 100, item=1)])) == [SyncFlag.price_changed]
+    assert held(order([line(1, 15000, item=1)])) == []
+    assert held(order([line(1, 38000, "0.75", item=1)])) == []  # by weight: price is per kilo
+    assert held(order([line(1, 14999, item=1)]), KNOWS) == []  # no floor set: the 1 peso one
+    low = replace(KNOWS, menu_prices=replace(PRICES, min_price={FISH: 1}))
+    assert held(order([line(1, 50, item=1)]), low) == [SyncFlag.price_changed]
+    assert held(order([line(1, 100, item=1)]), low) == []
+
+
+def test_a_dishs_floor_holds_nothing_for_another_dish() -> None:
+    """A floor is of its own dish: the tacos (menu price 120) are unaffected by the fish's."""
+    own = replace(KNOWS, menu_prices=replace(PRICES, min_price={FISH: 15000}))
+    assert merge_order(None, order([line(1, 12000)]), own).result.flags == []
+
+
 def test_an_item_with_no_menu_price_that_day_is_flagged() -> None:
     """Nothing to compare with: fail safe, a manager looks at it."""
     assert flags(order([line(1, 5000, item=2)])) == [SyncFlag.price_changed]

@@ -604,6 +604,25 @@ def test_a_menu_item_is_not_sold_by_weight_unless_marked() -> None:
     assert catalog.MenuItemUpdate(sold_by_weight=True).sold_by_weight is True
 
 
+def test_a_menu_item_has_no_floor_price_unless_set() -> None:
+    """#750 (proposed): `min_price` is the least an open-price line of the dish may be rung at, in
+    integer centavos (per kilo when sold by weight); null: none set, the 1 peso floor stays."""
+    item = {"id": str(UUID(int=1)), "name": "Pescado del día", "category_id": str(UUID(int=2)),
+            "kind": "dish", "price": 0, "tax_rate": "0.16", "open_price": True,
+            "version": 1}  # fmt: skip
+    assert catalog.MenuItem.model_validate(item).min_price is None
+    got = catalog.MenuItem.model_validate({**item, "min_price": 15000})
+    assert got.model_dump(mode="json")["min_price"] == 15000
+    assert catalog.MenuItemUpdate().min_price is None
+    assert "min_price" not in catalog.MenuItemUpdate().model_fields_set
+    assert catalog.MenuItemUpdate(min_price=None).model_fields_set == {"min_price"}
+    create = {"name": "Pescado", "category_id": str(UUID(int=2)), "price": 0}
+    assert catalog.MenuItemCreate.model_validate({**create, "min_price": 15000})
+    for bad in (0, -1, "150.00", 1.5, 2**53):
+        with pytest.raises(ValidationError):
+            catalog.MenuItemUpdate.model_validate({"min_price": bad})
+
+
 def test_a_menu_item_has_no_minimum_weight_unless_set() -> None:
     """#477 (proposed): `min_weight_kg` is the least a line of an item sold by weight may weigh;
     a decimal string from 0.001 (1 g) to 1000, null for none."""

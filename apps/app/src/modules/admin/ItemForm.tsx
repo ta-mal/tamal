@@ -73,6 +73,10 @@ function start(item: MenuItem | null, perLocation: boolean): Form {
         categoryId: item.category_id,
         price: centsToPesos(item.price),
         groupIds: item.modifier_group_ids ?? [],
+        // #750: an open-price dish has a floor to set; any other has none to show.
+        ...(item.open_price === true
+          ? { minPrice: item.min_price != null ? centsToPesos(item.min_price) : '' }
+          : {}),
         ...own,
       };
 }
@@ -333,6 +337,31 @@ export function ItemForm({
           </span>
         </div>
       </div>
+      {form.minPrice !== undefined && (
+        <div className="field">
+          <label htmlFor={`${id}-minprice`}>{S.menu.minPrice}</label>
+          <div className="money-input">
+            <span aria-hidden="true">$</span>
+            <input
+              id={`${id}-minprice`}
+              inputMode="decimal"
+              autoComplete="off"
+              value={form.minPrice}
+              aria-invalid={errors.minPrice === true}
+              aria-describedby={`${id}-minprice-hint`}
+              onChange={(e) => {
+                set({ minPrice: e.target.value });
+              }}
+            />
+          </div>
+          <span
+            id={`${id}-minprice-hint`}
+            className={errors.minPrice === true ? 'field-error' : 'hint'}
+          >
+            {errors.minPrice === true ? S.menu.minPriceError : S.menu.minPriceHint}
+          </span>
+        </div>
+      )}
       {creatingCategory && (
         <div className="field">
           <label htmlFor={`${id}-newcat`}>{S.menu.newCategoryName}</label>

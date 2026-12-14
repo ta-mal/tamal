@@ -152,6 +152,30 @@ describe('a dish at an open price', () => {
     },
   );
 
+  it("refuses a price under the dish's own floor and takes it at the floor (#750)", () => {
+    const item: MenuItem = { ...PESCADO, min_price: centavos(15000) };
+    expect(refused(() => addLine(fresh(), { item, unitPrice: 14999 }, ana(1)))).toBe(
+      'price_too_low',
+    );
+    expect(refused(() => addLine(fresh(), { item, unitPrice: 100 }, ana(1)))).toBe('price_too_low');
+    const order = addLine(fresh(), { item, unitPrice: 15000, qty: 1 }, ana(1));
+    expect(order.lines?.[0]?.price).toBe(15000);
+    // The per-kilo dish: the floor is on the kilo's price, not on what the weight charges.
+    const kilo: MenuItem = { ...PESCADO_KILO, min_price: centavos(30000) };
+    expect(
+      refused(() => addLine(fresh(), { item: kilo, unitPrice: 29999, weightKg: '1' }, ana(1))),
+    ).toBe('price_too_low');
+    expect(
+      addLine(fresh(), { item: kilo, unitPrice: 30000, weightKg: '0.2' }, ana(1)).totals.due,
+    ).toBe(6000);
+  });
+
+  it('keeps no floor but whole centavos above zero when the dish has none', () => {
+    expect(addLine(fresh(), { item: PESCADO, unitPrice: 1 }, ana(1)).lines?.[0]?.price).toBe(1);
+    const cleared: MenuItem = { ...PESCADO, min_price: null };
+    expect(addLine(fresh(), { item: cleared, unitPrice: 1 }, ana(1)).lines?.[0]?.price).toBe(1);
+  });
+
   it('merges taps only at the same price', () => {
     let order = addLine(fresh(), { item: PESCADO, unitPrice: 9000, merge: true }, ana(1));
     order = addLine(order, { item: PESCADO, unitPrice: 9000, merge: true }, ana(2));

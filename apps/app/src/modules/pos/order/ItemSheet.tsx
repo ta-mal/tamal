@@ -139,12 +139,15 @@ function ItemForm({
     }
   }
   const typedPrice = openPrice ? parsePesos(priceText) : null;
+  const floor = item.min_price ?? null;
   const priceProblem =
     openPrice && (typedPrice === null || typedPrice < 1)
       ? priceText.trim() === ''
         ? S.pos.errors.price_required
         : S.pos.errors.price_invalid
-      : null;
+      : openPrice && floor !== null && typedPrice !== null && typedPrice < floor
+        ? S.pos.item.priceTooLowAt(formatCentavos(floor))
+        : null;
   const unitPrice = openPrice ? (typedPrice ?? 0) : item.price;
   const quantity = byWeight ? weightValue : String(count);
   const estimate =

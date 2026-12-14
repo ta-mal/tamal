@@ -1,5 +1,5 @@
 /**
- * Generated from packages/api-contracts/openapi/tamal.v1.json (contract 0.36.0).
+ * Generated from packages/api-contracts/openapi/tamal.v1.json (contract 0.37.0).
  * Do not edit: run `pnpm generate:api`.
  */
 export type AdjustmentKind = 'opening_balance' | 'manual_adjustment';
@@ -276,6 +276,8 @@ export interface MenuItem {
   /** False = sold out today ('86'). */
   is_available?: boolean;
   kind: MenuItemKind;
+  /** Since v0.37.0 (#750, proposed): the dish's own price floor, in centavos (per kilo when sold by weight), for an `open_price` item: the tablet refuses a lower price and a POS line under it raises `price_changed` and holds the sale for review (the sale is stored either way). It adds to the 1 peso floor, never lowers it. Null: none set. It counts only while `open_price` is true. Set by who may change the menu (`catalog.write`). */
+  min_price?: Centavos | null;
   /** Since v0.24.0 (#477, proposed): the least, in kilos, a POS line of an item sold by weight may weigh, 0.1 for 'Arrachera por kilo'. A new line under it raises `price_changed` and holds the sale for review. From 0.001 (1 g) to 1000. Null: none set, and the 1 g floor stays. It counts only while `sold_by_weight` is true. Set by who may change the menu (`catalog.write`). */
   min_weight_kg?: DecimalString | null;
   /** In the order they are asked. */
@@ -285,7 +287,7 @@ export interface MenuItem {
    * @maxLength 120
    */
   name: string;
-  /** Since v0.16 (#310): 'precio abierto', priced when it is sold (market fish, the daily special). Its price and quantity are not compared with the menu's (since #746, proposed), but a POS line of it under 1 peso (per kilo when sold by weight), or charging less than 1 peso in all, or with another tax rate or option than the catalog's, raises `price_changed` and holds the sale for review; so does a line of any other item at another price than the menu's that day. Set by who may change the menu (`catalog.write`), on the real API too since v0.18 (#462). */
+  /** Since v0.16 (#310): 'precio abierto', priced when it is sold (market fish, the daily special). Its price and quantity are not compared with the menu's (since #746, proposed), but a POS line of it under 1 peso (per kilo when sold by weight) or under its own floor `min_price` (since v0.37.0, #750), or charging less than 1 peso in all, or with another tax rate or option than the catalog's, raises `price_changed` and holds the sale for review; so does a line of any other item at another price than the menu's that day. Set by who may change the menu (`catalog.write`), on the real API too since v0.18 (#462). */
   open_price?: boolean;
   /** With IVA, for the location asked for. */
   price: Centavos;
@@ -1340,6 +1342,8 @@ export interface MenuItemCreate {
   kind?: MenuItemKind;
   /** None = the same price everywhere. */
   location_id?: string | null;
+  /** Since v0.37.0 (#750, proposed): the dish's own price floor, in centavos (per kilo when sold by weight), for an `open_price` item: the tablet refuses a lower price and a POS line under it raises `price_changed` and holds the sale for review (the sale is stored either way). It adds to the 1 peso floor, never lowers it. Null: none set. It counts only while `open_price` is true. Set by who may change the menu (`catalog.write`). */
+  min_price?: Centavos | null;
   /** Since v0.24.0 (#477, proposed): the least, in kilos, a POS line of an item sold by weight may weigh, 0.1 for 'Arrachera por kilo'. A new line under it raises `price_changed` and holds the sale for review. From 0.001 (1 g) to 1000. Null: none set, and the 1 g floor stays. It counts only while `sold_by_weight` is true. Set by who may change the menu (`catalog.write`). */
   min_weight_kg?: DecimalString | null;
   modifier_group_ids?: string[];
@@ -1348,7 +1352,7 @@ export interface MenuItemCreate {
    * @maxLength 120
    */
   name: string;
-  /** Since v0.16 (#310): 'precio abierto', priced when it is sold (market fish, the daily special). Its price and quantity are not compared with the menu's (since #746, proposed), but a POS line of it under 1 peso (per kilo when sold by weight), or charging less than 1 peso in all, or with another tax rate or option than the catalog's, raises `price_changed` and holds the sale for review; so does a line of any other item at another price than the menu's that day. Set by who may change the menu (`catalog.write`), on the real API too since v0.18 (#462). */
+  /** Since v0.16 (#310): 'precio abierto', priced when it is sold (market fish, the daily special). Its price and quantity are not compared with the menu's (since #746, proposed), but a POS line of it under 1 peso (per kilo when sold by weight) or under its own floor `min_price` (since v0.37.0, #750), or charging less than 1 peso in all, or with another tax rate or option than the catalog's, raises `price_changed` and holds the sale for review; so does a line of any other item at another price than the menu's that day. Set by who may change the menu (`catalog.write`), on the real API too since v0.18 (#462). */
   open_price?: boolean;
   /** Centavos, >= 0. */
   price: Centavos;
@@ -1369,11 +1373,13 @@ export interface MenuItemUpdate {
   kind?: MenuItemKind | null;
   /** Which location the new price, tax rate, station and is_available are for. None: the item's own location, or every location for an item every location sells. */
   location_id?: string | null;
+  /** Since v0.37.0 (#750, proposed): the dish's own price floor, in centavos (per kilo when sold by weight), for an `open_price` item: the tablet refuses a lower price and a POS line under it raises `price_changed` and holds the sale for review (the sale is stored either way). It adds to the 1 peso floor, never lowers it. Null: none set. It counts only while `open_price` is true. Set by who may change the menu (`catalog.write`). */
+  min_price?: Centavos | null;
   /** Since v0.24.0 (#477, proposed): the least, in kilos, a POS line of an item sold by weight may weigh, 0.1 for 'Arrachera por kilo'. A new line under it raises `price_changed` and holds the sale for review. From 0.001 (1 g) to 1000. Null: none set, and the 1 g floor stays. It counts only while `sold_by_weight` is true. Set by who may change the menu (`catalog.write`). */
   min_weight_kg?: DecimalString | null;
   modifier_group_ids?: string[] | null;
   name?: string | null;
-  /** Since v0.16 (#310): 'precio abierto', priced when it is sold (market fish, the daily special). Its price and quantity are not compared with the menu's (since #746, proposed), but a POS line of it under 1 peso (per kilo when sold by weight), or charging less than 1 peso in all, or with another tax rate or option than the catalog's, raises `price_changed` and holds the sale for review; so does a line of any other item at another price than the menu's that day. Set by who may change the menu (`catalog.write`), on the real API too since v0.18 (#462). */
+  /** Since v0.16 (#310): 'precio abierto', priced when it is sold (market fish, the daily special). Its price and quantity are not compared with the menu's (since #746, proposed), but a POS line of it under 1 peso (per kilo when sold by weight) or under its own floor `min_price` (since v0.37.0, #750), or charging less than 1 peso in all, or with another tax rate or option than the catalog's, raises `price_changed` and holds the sale for review; so does a line of any other item at another price than the menu's that day. Set by who may change the menu (`catalog.write`), on the real API too since v0.18 (#462). */
   open_price?: boolean | null;
   price?: Centavos | null;
   short_name?: string | null;
