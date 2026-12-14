@@ -23,6 +23,12 @@ export interface PrintJob {
   /** The station the ticket is for: the printer behind it is the device's setting. */
   stationId: string;
   stationName: string;
+  /**
+   * What the customer is handed, for the receipt printer of the device (`stationId` is then
+   * `cashier`). Left out: a ticket of a station.
+   * TODO: #167 let a device choose which printer prints the bill and the receipt.
+   */
+  document?: 'bill' | 'receipt';
   ticket: Ticket;
 }
 

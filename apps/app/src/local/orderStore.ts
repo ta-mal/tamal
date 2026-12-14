@@ -2,16 +2,24 @@ import type { Location, MenuItem, ModifierGroup, Order, Table } from '@tamal/api
 import { useEffect, useMemo, useState, useSyncExternalStore } from 'react';
 import type { LocalDb, SqlStatement } from '../db/types';
 import { type PosContextValue, usePosContext } from '../modules/pos/PosContext';
-import { kitchenTicket } from '@tamal/tickets';
+import { billTicket, kitchenTicket, receiptTicket } from '@tamal/tickets';
 import { ticketRows } from '../modules/pos/order/lines';
-import { currentPrintDriver, type PrintDriver, type PrintFailure } from '../print/queue';
+import {
+  currentPrintDriver,
+  type PrintDriver,
+  type PrintFailure,
+  type PrintOutcome,
+} from '../print/queue';
 import {
   addLine,
   type Actor,
+  closeIfPaid,
   type LineInput,
   openOrder,
   PosError,
+  recordPrint,
   removeLine,
+  requireClosed,
   replaceLine,
   sendLines,
   voidLine,
@@ -70,9 +78,21 @@ export interface OrderCommands {
   removeDish(orderId: string, lineId: string): Promise<Order>;
   /**
    * A payment on one check, saved on the tablet and queued to push. It goes into this
-   * tablet's open shift; with none open it is refused (`no_open_shift`).
+   * tablet's open shift; with none open it is refused (`no_open_shift`). The payment that
+   * leaves nothing due on any check closes the order in the same save (#174).
    */
   pay(orderId: string, input: PaymentInput): Promise<Order>;
+  /**
+   * #174: prints the bill ("Cuenta") of an open order and records `precheck_printed` when it
+   * came out. A printer that fails answers why and changes nothing.
+   */
+  printBill(orderId: string): Promise<PrintOutcome>;
+  /**
+   * #174: prints the receipt of a closed order (the cash drawer opens when cash was taken). The
+   * first copy records `receipt_printed`, later ones `reprinted`. A printer that fails answers
+   * why; the order stays closed.
+   */
+  printReceipt(orderId: string): Promise<PrintOutcome>;
   /**
    * "Enviar" (#166): groups the lines nobody sent by station, prints one kitchen ticket per
    * station through the print driver and, for each ticket that came out, marks its lines sent
@@ -201,6 +221,56 @@ export function createOrderCommands(
     });
   }
 
+  /**
+   * The bill of an open order or the receipt of a closed one, through the print driver. The
+   * order is saved with its `precheck_printed` / `receipt_printed` / `reprinted` event only
+   * when the paper came out; a printer that fails changes nothing, least of all a close.
+   */
+  function printDocument(orderId: string, document: 'bill' | 'receipt'): Promise<PrintOutcome> {
+    return serially(async () => {
+      const db = await writable(database);
+      const first = await readOrder(db, orderId);
+      if (first === null) throw new PosError('not_found', `order ${orderId} is not on this device`);
+      if (document === 'bill') {
+        if (first.status !== 'open') {
+          throw new PosError('order_not_open', `order ${first.folio} is ${first.status}`);
+        }
+      } else {
+        requireClosed(first);
+      }
+      const context = await readTicketContext(db);
+      if (context === null)
+        throw new PosError('device_not_ready', 'the device has no snapshot yet');
+      const printedAt = new Date(clock()).toISOString();
+      const hadCash = (first.payments ?? []).some((p) => p.method === 'cash' && p.reversal == null);
+      const ticket =
+        document === 'bill'
+          ? billTicket({ order: first, printedAt, context })
+          : receiptTicket({ order: first, printedAt, context, openDrawer: hadCash });
+      const outcome = await printer().print({
+        // The same document of the same order is the same job: a driver that printed it and
+        // answered late can tell a retry from a new one.
+        id: `${orderId}:${document}:${String((first.events ?? []).length)}`,
+        stationId: 'cashier',
+        stationName: 'Caja',
+        document,
+        ticket,
+      });
+      if (!outcome.ok) return outcome;
+      // Read again: the order may have moved while the printer worked.
+      const current = (await readOrder(db, orderId)) ?? first;
+      const now = clock();
+      await db.batch(
+        saveOrder(
+          recordPrint(current, document, { by: who.staffId, deviceId: who.deviceId, now }),
+          now,
+        ),
+      );
+      notifyWrite();
+      return { ok: true };
+    });
+  }
+
   return {
     addDish: (target, input, options) => {
       const merge = options?.merge === true;
@@ -270,14 +340,18 @@ export function createOrderCommands(
     removeDish: (orderId, lineId) =>
       onOrder(orderId, (order, actor) => removeLine(order, lineId, actor)),
 
+    // The payment that settles the last check closes the order in the same save.
     pay: (orderId, input) =>
       onOrder(orderId, async (order, actor, db) => {
         const shift = await readPaymentShift(db, who.deviceId);
         if (shift === null) {
           throw new PosError('no_open_shift', 'no cash shift is open on this location');
         }
-        return addPayment(order, input, actor, shift.id);
+        return closeIfPaid(addPayment(order, input, actor, shift.id), actor);
       }),
+
+    printBill: (orderId) => printDocument(orderId, 'bill'),
+    printReceipt: (orderId) => printDocument(orderId, 'receipt'),
 
     // TODO: #168 print the void ticket at the station, void a whole order, and push the PIN
     // sessions beside the orders (none are pushed yet: the server flags `identity_unverified`).

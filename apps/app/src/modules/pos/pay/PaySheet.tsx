@@ -2,10 +2,11 @@ import type { Order, Payment } from '@tamal/api-client';
 import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import { localDb } from '../../../local/store';
 import { readTipPresets } from '../../../local/queries';
-import { useOrderCommands } from '../../../local/orderStore';
+import { type OrderCommands, useOrderCommands } from '../../../local/orderStore';
 import { formatCentavos, S } from '../../../strings';
 import { Sheet } from '../floor/FloorSheet';
-import { messageOf } from '../useOrderActions';
+import { messageOf, printFailureText } from '../useOrderActions';
+import { Icon } from '../../../ui/Icon';
 import { type Form, readDraft, tipOf } from './draft';
 import { parsePesos, pesosText } from './pesos';
 import '../orderSheet.css';
@@ -30,6 +31,68 @@ export function payableChecks(order: Order) {
  * what is due leaves the rest for another payment, which is how a bill is paid in parts or
  * with two methods. After each payment the sheet says the change to give back.
  */
+type ReceiptState = 'printing' | 'ok' | { failed: string };
+
+/**
+ * The receipt of an order the last payment just closed: it prints once on its own, and a
+ * printer that fails leaves the close as it is with a button to try again.
+ */
+function ClosedNotice({ orderId }: { orderId: string }) {
+  const commands = useOrderCommands();
+  const [state, setState] = useState<ReceiptState>('printing');
+  const started = useRef(false);
+  const print = (run: OrderCommands) => {
+    setState('printing');
+    run.printReceipt(orderId).then(
+      (outcome) => {
+        setState(outcome.ok ? 'ok' : { failed: printFailureText(outcome.reason) });
+      },
+      (failure: unknown) => {
+        setState({ failed: messageOf(failure) });
+      },
+    );
+  };
+  useEffect(() => {
+    if (commands === null || started.current) return;
+    started.current = true;
+    print(commands);
+  }, [commands]);
+  return (
+    <div className="pos-closed" data-testid="closed-notice">
+      <p className="pos-closed-line">
+        <Icon name="check" />
+        {T.closed}
+      </p>
+      {state === 'printing' && (
+        <p className="pos-receipt-note" role="status">
+          {T.receiptPrinting}
+        </p>
+      )}
+      {state === 'ok' && (
+        <p className="pos-receipt-note" role="status">
+          {T.receiptPrinted}
+        </p>
+      )}
+      {typeof state === 'object' && (
+        <>
+          <p className="pos-receipt-note is-bad" role="alert">
+            {T.receiptFailed(state.failed)}
+          </p>
+          <button
+            type="button"
+            className="btn btn-outline btn-pos"
+            onClick={() => {
+              if (commands !== null) print(commands);
+            }}
+          >
+            {T.receiptRetry}
+          </button>
+        </>
+      )}
+    </div>
+  );
+}
+
 export function PaySheet({ order, onClose }: PaySheetProps) {
   const commands = useOrderCommands();
   const [done, setDone] = useState<{ payment: Payment; order: Order } | null>(null);
@@ -75,6 +138,7 @@ export function PaySheet({ order, onClose }: PaySheetProps) {
           <p className="pos-paid-note" data-testid="pay-left">
             {left > 0 ? T.remaining(formatCentavos(left)) : T.allPaid}
           </p>
+          {done.order.status === 'closed' && <ClosedNotice orderId={done.order.id} />}
         </div>
       </Sheet>
     );

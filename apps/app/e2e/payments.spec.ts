@@ -72,10 +72,10 @@ test.describe('payments (#173)', () => {
 
     await expect(page.getByTestId('change-due')).toHaveText('Da de cambio $70.00');
     await expect(page.getByTestId('pay-left')).toHaveText('La cuenta está pagada.');
+    // The last payment closes the check (#174): "Listo" goes back to the tables, table free.
+    await expect(page.getByTestId('closed-notice')).toContainText('Cuenta cerrada');
     await page.getByRole('button', { name: 'Listo' }).click();
-    await expect(page.getByTestId('order-paid')).toHaveText('$430.00');
-    await expect(page.getByTestId('order-due')).toHaveText('$0.00');
-    await expect(page.getByRole('button', { name: /^Cobrar/ })).toHaveCount(0);
+    await expect(table(page, '5')).toContainText('Libre');
   });
 
   test('a $580.00 check: $300.00 cash, then $280.00 card with a $58.00 tip, closes at zero', async ({
@@ -104,11 +104,7 @@ test.describe('payments (#173)', () => {
     await pay.getByRole('button', { name: 'Cobrar $338.00' }).click();
     await expect(page.getByTestId('pay-left')).toHaveText('La cuenta está pagada.');
     await page.getByRole('button', { name: 'Listo' }).click();
-
-    await expect(page.getByTestId('order-paid')).toHaveText('$580.00');
-    await expect(page.getByTestId('order-tip')).toHaveText('$58.00');
-    await expect(page.getByTestId('order-due')).toHaveText('$0.00');
-    await expect(page.getByTestId('order-total')).toHaveText('$580.00');
+    await expect(table(page, '5')).toContainText('Libre');
   });
 
   test('a typed tip is kept apart from the sale', async ({ page }) => {
@@ -122,8 +118,7 @@ test.describe('payments (#173)', () => {
     await pay.getByRole('button', { name: 'Cobrar $225.50' }).click();
     await expect(page.getByTestId('change-due')).toHaveText('Da de cambio $74.50');
     await page.getByRole('button', { name: 'Listo' }).click();
-    await expect(page.getByTestId('order-tip')).toHaveText('$25.50');
-    await expect(page.getByTestId('order-total')).toHaveText('$200.00');
+    await expect(table(page, '5')).toContainText('Libre');
   });
 
   test('says what to fix when the cash is short or the amount is too much', async ({ page }) => {
@@ -183,17 +178,21 @@ test.describe('payments (#173)', () => {
           for (const { id } of items) {
             const answer = await page.request.get(`/v1/orders/${id}`, { headers: OWNER });
             const order = (await answer.json()) as {
+              status?: string;
               lines?: { name: string }[];
               payments?: { method: string; amount: number; tendered: number; change: number }[];
             };
             if ((order.lines ?? []).some((line) => line.name === name)) {
-              found.push(...(order.payments ?? []));
+              found.push(...(order.payments ?? []), { status: order.status });
             }
           }
           return found;
         },
         { timeout: 30_000, intervals: [1000] },
       )
-      .toMatchObject([{ method: 'cash', amount: 43000, tendered: 50000, change: 7000 }]);
+      .toMatchObject([
+        { method: 'cash', amount: 43000, tendered: 50000, change: 7000 },
+        { status: 'closed' },
+      ]);
   });
 });

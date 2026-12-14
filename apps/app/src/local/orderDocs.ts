@@ -521,6 +521,65 @@ export function sendLines(
   );
 }
 
+function eventOf(
+  kind: OrderEvent['kind'],
+  actor: Actor,
+  at: string,
+  data: OrderEvent['data'] = {},
+): OrderEvent {
+  return {
+    id: uuidv7(actor.now),
+    kind,
+    at,
+    by: actor.by,
+    authorized_by: null,
+    device_id: actor.deviceId,
+    reason_code: null,
+    note: null,
+    data,
+  };
+}
+
+/**
+ * Closes an open order whose every check of the split is paid (contract 5.5 rule 3: `closed_at`
+ * is set once, the earliest stands; a `closed` event is added by id). An order with something
+ * still due, or with no payment at all, is returned as it was. The amounts decide, never the
+ * screen: `saved` computed each check's status from the payments.
+ */
+export function closeIfPaid(order: Order, actor: Actor): Order {
+  if (order.status !== 'open') return order;
+  const checks = order.checks.filter((check) => check.in_split !== false);
+  const standing = (order.payments ?? []).some((p) => p.reversal == null);
+  if (!standing || checks.length === 0 || checks.some((check) => check.status !== 'paid')) {
+    return order;
+  }
+  if (order.totals.due > 0) return order;
+  const at = instantOf(actor.now);
+  return saved(order, at, { status: 'closed', closed_at: at }, [eventOf('closed', actor, at)]);
+}
+
+/**
+ * Records that a customer document came out: the bill of an open order (`precheck_printed`), the
+ * receipt of a closed one (`receipt_printed` the first time, `reprinted` for each copy after).
+ */
+export function recordPrint(order: Order, document: 'bill' | 'receipt', actor: Actor): Order {
+  const at = instantOf(actor.now);
+  if (document === 'bill') {
+    requireOpen(order);
+    return saved(order, at, {}, [eventOf('precheck_printed', actor, at)]);
+  }
+  requireClosed(order);
+  const first = !(order.events ?? []).some((event) => event.kind === 'receipt_printed');
+  return saved(order, at, {}, [eventOf(first ? 'receipt_printed' : 'reprinted', actor, at)]);
+}
+
+/** The order must be closed (a receipt is for a sale that happened). */
+export function requireClosed(order: Order): void {
+  if (order.status !== 'closed') {
+    throw new PosError('order_not_closed', `order ${order.folio} is ${order.status}`);
+  }
+}
+
 /**
  * A dish changed after a payment must leave the check owing no less than nothing: a payment is
  * never rewritten, so the server would flag a check paid more than it owes.

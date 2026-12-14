@@ -1,0 +1,142 @@
+import { expect, type Page, test } from '@playwright/test';
+import { enter, keepSalesOnTablet, pairByLink } from './helpers';
+
+/**
+ * Closing a check and printing (#174), against the mock API: the bill before paying, the close
+ * on the last payment (the table is free again), the receipt, and a printer that fails without
+ * undoing the close. Sales stay on the tablet (`keepSalesOnTablet`), each test pairs its own.
+ */
+
+const OWNER = { Authorization: 'Bearer mock-owner' };
+const unique = (base: string) => `${base} ${Math.random().toString(36).slice(2, 7)}`;
+
+/** What the native shell does: records every document and can be told to fail. */
+async function plugPrinter(page: Page): Promise<void> {
+  await page.addInitScript(() => {
+    const w = window as unknown as {
+      printed: string[];
+      printerDown: string | null;
+      tamalPrinter: unknown;
+    };
+    w.printed = [];
+    w.printerDown = null;
+    w.tamalPrinter = {
+      print: (job: { document?: string; ticket: { title: string } }) => {
+        if (w.printerDown !== null) return Promise.resolve({ ok: false, reason: w.printerDown });
+        w.printed.push(`${job.document ?? 'station'}|${job.ticket.title}`);
+        return Promise.resolve({ ok: true });
+      },
+    };
+  });
+}
+const printed = (page: Page) =>
+  page.evaluate(() => (window as unknown as { printed: string[] }).printed);
+const unplug = (page: Page, reason: string | null) =>
+  page.evaluate((r) => {
+    (window as unknown as { printerDown: string | null }).printerDown = r;
+  }, reason);
+
+const table = (page: Page, label: string) =>
+  page.locator('.pos-table', {
+    has: page.locator('.pos-table-label', { hasText: new RegExp(`(^|\\s)${label}$`) }),
+  });
+
+async function sit(page: Page, name: string, price: number): Promise<void> {
+  const categories = await page.request.get('/v1/menu/categories', { headers: OWNER });
+  const [first] = ((await categories.json()) as { items: { id: string }[] }).items;
+  if (first === undefined) throw new Error('The demo menu has no categories.');
+  const made = await page.request.post('/v1/menu/items', {
+    headers: OWNER,
+    data: { name, category_id: first.id, price },
+  });
+  expect(made.ok()).toBe(true);
+  await plugPrinter(page);
+  await keepSalesOnTablet(page);
+  await pairByLink(page);
+  await enter(page, 'Ana', '3333');
+  await table(page, '5').click();
+  await page.getByRole('button', { name: 'Abrir pedido' }).click();
+  const menu = page.getByRole('region', { name: 'Menú', exact: true });
+  await menu.getByRole('searchbox', { name: 'Buscar en el menú' }).fill(name);
+  await menu.getByRole('button', { name: new RegExp(name) }).click();
+  await expect(page.getByTestId('order-total')).toHaveText(
+    `$${(price / 100).toLocaleString('en-US', { minimumFractionDigits: 2 })}`,
+  );
+}
+
+test.describe('close and print the receipt (#174)', () => {
+  test('Cuenta prints the bill and leaves the check open; paying closes it and prints the receipt', async ({
+    page,
+  }) => {
+    await sit(page, unique('Arrachera'), 25000);
+    await page.getByRole('button', { name: 'Cuenta', exact: true }).click();
+    await expect(page.getByRole('status').filter({ hasText: 'Cuenta impresa.' })).toBeVisible();
+    expect((await printed(page)).filter((p) => p.startsWith('bill|'))).toHaveLength(1);
+    // Still open and payable.
+    await page.getByRole('button', { name: /^Cobrar/ }).click();
+    const pay = page.getByRole('dialog', { name: 'Cobrar' });
+    await pay.getByLabel('Recibido').fill('300');
+    await pay.getByRole('button', { name: 'Cobrar $250.00' }).click();
+
+    const notice = page.getByTestId('closed-notice');
+    await expect(notice).toContainText('Cuenta cerrada. La mesa quedó libre.');
+    await expect(notice).toContainText('Recibo impreso.');
+    expect((await printed(page)).filter((p) => p.startsWith('receipt|'))).toHaveLength(1);
+    await page.getByRole('button', { name: 'Listo' }).click();
+    await expect(table(page, '5')).toContainText('Libre');
+  });
+
+  test('a part payment does not close the check', async ({ page }) => {
+    await sit(page, unique('Chuleta'), 30000);
+    await page.getByRole('button', { name: /^Cobrar/ }).click();
+    const pay = page.getByRole('dialog', { name: 'Cobrar' });
+    await pay.getByLabel('Monto a cobrar').fill('100');
+    await pay.getByLabel('Recibido').fill('100');
+    await pay.getByRole('button', { name: 'Cobrar $100.00' }).click();
+    await expect(page.getByTestId('pay-left')).toHaveText('Falta cobrar $200.00');
+    await expect(page.getByTestId('closed-notice')).toHaveCount(0);
+    expect((await printed(page)).filter((p) => p.startsWith('receipt|'))).toHaveLength(0);
+  });
+
+  test('a printer that fails says so, keeps the check closed, and a retry prints it', async ({
+    page,
+  }) => {
+    await sit(page, unique('Suadero'), 18000);
+    await unplug(page, 'paper_out');
+    await page.getByRole('button', { name: 'Cuenta', exact: true }).click();
+    await expect(page.getByRole('alert').filter({ hasText: 'No salió la cuenta' })).toContainText(
+      'se acabó el papel.',
+    );
+    await page.getByRole('button', { name: /^Cobrar/ }).click();
+    const pay = page.getByRole('dialog', { name: 'Cobrar' });
+    await pay.getByLabel('Recibido').fill('180');
+    await pay.getByRole('button', { name: 'Cobrar $180.00' }).click();
+
+    const notice = page.getByTestId('closed-notice');
+    await expect(notice).toContainText('Cuenta cerrada');
+    await expect(notice.getByRole('alert')).toContainText(
+      'No salió el recibo: se acabó el papel. La cuenta ya está cerrada y el cobro quedó guardado.',
+    );
+    await unplug(page, null);
+    await notice.getByRole('button', { name: 'Imprimir el recibo otra vez' }).click();
+    await expect(notice).toContainText('Recibo impreso.');
+    await page.getByRole('button', { name: 'Listo' }).click();
+    await expect(table(page, '5')).toContainText('Libre');
+  });
+
+  test('with no printer connected the close still stands', async ({ page }) => {
+    await sit(page, unique('Pastor'), 9000);
+    await page.evaluate(() => {
+      delete (window as unknown as { tamalPrinter?: unknown }).tamalPrinter;
+    });
+    await page.getByRole('button', { name: /^Cobrar/ }).click();
+    const pay = page.getByRole('dialog', { name: 'Cobrar' });
+    await pay.getByLabel('Recibido').fill('90');
+    await pay.getByRole('button', { name: 'Cobrar $90.00' }).click();
+    await expect(page.getByTestId('closed-notice').getByRole('alert')).toContainText(
+      'esta tablet no tiene una impresora conectada.',
+    );
+    await page.getByRole('button', { name: 'Listo' }).click();
+    await expect(table(page, '5')).toContainText('Libre');
+  });
+});

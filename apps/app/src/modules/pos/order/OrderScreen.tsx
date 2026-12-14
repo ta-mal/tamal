@@ -116,14 +116,28 @@ export function OrderScreen({ target, headingLevel, onLeave }: OrderScreenProps)
       : order !== null && order.status !== 'open'
         ? { title: S.pos.orderScreen.closedTitle, body: S.pos.orderScreen.closedBody }
         : null;
+  // The last payment closes the order under the pay sheet: the sheet stays (it shows the
+  // receipt) and "Listo" takes the cashier back to the tables.
   if (unavailable !== null) {
     return (
       <div className="pos-order">
         {header}
-        <div className="pos-empty" role="status">
-          <b>{unavailable.title}</b>
-          <span>{unavailable.body}</span>
-        </div>
+        {!paying && (
+          <div className="pos-empty" role="status">
+            <b>{unavailable.title}</b>
+            <span>{unavailable.body}</span>
+          </div>
+        )}
+        {paying && order !== null && (
+          <PaySheet
+            key="pay"
+            order={order}
+            onClose={() => {
+              setPaying(false);
+              onLeave();
+            }}
+          />
+        )}
       </div>
     );
   }
@@ -150,6 +164,7 @@ export function OrderScreen({ target, headingLevel, onLeave }: OrderScreenProps)
           sending={actions.sending}
           sendNote={actions.sendNote}
           onSend={actions.send}
+          onBill={actions.printBill}
           onVoid={setVoiding}
           voided={voided}
           names={voidInfo.names}
@@ -161,6 +176,7 @@ export function OrderScreen({ target, headingLevel, onLeave }: OrderScreenProps)
       </p>
       {paying && order !== null && (
         <PaySheet
+          key="pay"
           order={order}
           onClose={() => {
             setPaying(false);

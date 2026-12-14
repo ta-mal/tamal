@@ -1,0 +1,211 @@
+import { centavos, type Shift } from '@tamal/api-client';
+import { describe, expect, it } from 'vitest';
+import { openTestDb } from '../db/drivers/node.testing';
+import { migrate } from '../db/schema';
+import type { PrintDriver, PrintJob, PrintOutcome } from '../print/queue';
+import { applySnapshot } from './apply';
+import { ANA, id, LOCATION_ID, PASTOR, snapshotOf, T0 } from './fixtures.testing';
+import { createOrderCommands } from './orderStore';
+import { readOrder } from './queries';
+
+const WHO = { staffId: ANA.id, deviceId: id(900), folioPrefix: 'A' };
+const TABLE_ID = id(401);
+
+const SHIFT: Shift = {
+  id: id(700),
+  location_id: LOCATION_ID,
+  device_id: id(901),
+  business_date: '2026-12-13',
+  opened_at: T0,
+  opened_by: id(300),
+  opening_float: centavos(100000),
+  status: 'open',
+  close: null,
+  updated_at: T0,
+  flags: [],
+};
+
+function printer(answer: PrintOutcome = { ok: true }) {
+  const jobs: PrintJob[] = [];
+  const state = { answer };
+  const driver: PrintDriver = {
+    print: (job) => {
+      jobs.push(job);
+      return Promise.resolve(state.answer);
+    },
+  };
+  return { jobs, driver, state };
+}
+
+async function tablet(driver: PrintDriver) {
+  const memory = openTestDb();
+  const db = Object.create(memory, { persistent: { value: true } }) as typeof memory;
+  await migrate(db);
+  await applySnapshot(db, snapshotOf({ open_shifts: [SHIFT], staff: [ANA] }));
+  let clock = Date.parse('2026-12-13T18:00:00Z');
+  const commands = createOrderCommands(
+    () => Promise.resolve(db),
+    WHO,
+    () => (clock += 1000),
+    () => driver,
+  );
+  const order = await commands.addDish(
+    { orderId: null, tableId: TABLE_ID },
+    { menuItemId: PASTOR.id, qty: 2 },
+  );
+  return { db, commands, order };
+}
+
+const cash = (order: { checks: { id: string }[] }, amount: number, tip = 0) => ({
+  checkId: order.checks[0]?.id ?? '',
+  method: 'cash' as const,
+  amount,
+  tip,
+  tendered: amount + tip,
+});
+
+describe('closing a check', () => {
+  it('keeps the order open while something is still due', async () => {
+    const { commands, order } = await tablet(printer().driver);
+    const part = await commands.pay(order.id, cash(order, 2000));
+    expect(part.status).toBe('open');
+    expect(part.closed_at ?? null).toBeNull();
+    expect(part.events?.some((e) => e.kind === 'closed')).toBe(false);
+  });
+
+  it('closes in the same step as the payment that settles it, and queues it to push', async () => {
+    const { db, commands, order } = await tablet(printer().driver);
+    await commands.pay(order.id, cash(order, 2000));
+    const done = await commands.pay(order.id, cash(order, 3000, 500));
+    expect(done.totals.due).toBe(0);
+    expect(done.status).toBe('closed');
+    expect(done.closed_at).toBe(done.payments?.at(-1)?.created_at);
+    const closed = done.events?.filter((e) => e.kind === 'closed') ?? [];
+    expect(closed).toHaveLength(1);
+    expect(closed[0]).toMatchObject({ by: ANA.id, device_id: WHO.deviceId });
+    const stored = await db.query(`SELECT status, table_id FROM pos_order WHERE id = ?`, [
+      order.id,
+    ]);
+    expect(stored).toEqual([{ status: 'closed', table_id: TABLE_ID }]);
+    // dish (1), first payment (2), second payment and close together (3)
+    expect(await db.query(`SELECT rev FROM order_pending`)).toEqual([{ rev: 3 }]);
+  });
+
+  it('frees the table: no open order is left on it', async () => {
+    const { db, commands, order } = await tablet(printer().driver);
+    await commands.pay(order.id, cash(order, 5000));
+    expect(
+      await db.query(`SELECT id FROM pos_order WHERE status = 'open' AND table_id = ?`, [TABLE_ID]),
+    ).toEqual([]);
+    // A new dish on that table opens a new order, never one on the closed check.
+    const next = await commands.addDish(
+      { orderId: null, tableId: TABLE_ID },
+      { menuItemId: PASTOR.id },
+    );
+    expect(next.id).not.toBe(order.id);
+  });
+
+  it('refuses a change to a closed check', async () => {
+    const { commands, order } = await tablet(printer().driver);
+    await commands.pay(order.id, cash(order, 5000));
+    await expect(
+      commands.addDish({ orderId: order.id, tableId: null }, { menuItemId: PASTOR.id }),
+    ).rejects.toMatchObject({ code: 'order_not_open' });
+    await expect(commands.pay(order.id, cash(order, 100))).rejects.toMatchObject({
+      code: 'order_not_open',
+    });
+  });
+});
+
+describe('printing the bill', () => {
+  it('prints the Cuenta, records it and leaves the order open and payable', async () => {
+    const { jobs, driver } = printer();
+    const { db, commands, order } = await tablet(driver);
+    const result = await commands.printBill(order.id);
+    expect(result).toEqual({ ok: true });
+    expect(jobs).toHaveLength(1);
+    expect(jobs[0]).toMatchObject({ document: 'bill' });
+    expect(jobs[0]?.ticket.title).toMatch(/^Cuenta /);
+    const after = await readOrder(db, order.id);
+    expect(after?.status).toBe('open');
+    expect(after?.events?.filter((e) => e.kind === 'precheck_printed')).toHaveLength(1);
+    await commands.pay(order.id, cash(order, 5000));
+  });
+
+  it('says why a bill did not come out and records nothing', async () => {
+    const { driver } = printer({ ok: false, reason: 'paper_out' });
+    const { db, commands, order } = await tablet(driver);
+    const before = await db.query(`SELECT rev FROM order_pending`);
+    expect(await commands.printBill(order.id)).toEqual({ ok: false, reason: 'paper_out' });
+    expect((await readOrder(db, order.id))?.events?.map((e) => e.kind)).not.toContain(
+      'precheck_printed',
+    );
+    expect(await db.query(`SELECT rev FROM order_pending`)).toEqual(before);
+  });
+
+  it('does not print the bill of a closed order', async () => {
+    const { commands, order } = await tablet(printer().driver);
+    await commands.pay(order.id, cash(order, 5000));
+    await expect(commands.printBill(order.id)).rejects.toMatchObject({ code: 'order_not_open' });
+  });
+});
+
+describe('printing the receipt', () => {
+  it('prints it with the payments and records receipt_printed', async () => {
+    const { jobs, driver } = printer();
+    const { db, commands, order } = await tablet(driver);
+    await commands.pay(order.id, cash(order, 5000, 500));
+    expect(await commands.printReceipt(order.id)).toEqual({ ok: true });
+    expect(jobs[0]).toMatchObject({ document: 'receipt' });
+    expect(jobs[0]?.ticket.title).toMatch(/^Ticket /);
+    const kinds = (await readOrder(db, order.id))?.events?.map((e) => e.kind) ?? [];
+    expect(kinds.filter((k) => k === 'receipt_printed')).toHaveLength(1);
+    // A second copy on request is a reprint, not a second first receipt.
+    expect(await commands.printReceipt(order.id)).toEqual({ ok: true });
+    const after = (await readOrder(db, order.id))?.events?.map((e) => e.kind) ?? [];
+    expect(after.filter((k) => k === 'receipt_printed')).toHaveLength(1);
+    expect(after.filter((k) => k === 'reprinted')).toHaveLength(1);
+  });
+
+  it('a printer that fails never undoes the close, and a retry prints it', async () => {
+    const { driver, state } = printer({ ok: false, reason: 'offline' });
+    const { db, commands, order } = await tablet(driver);
+    await commands.pay(order.id, cash(order, 5000));
+    expect(await commands.printReceipt(order.id)).toEqual({ ok: false, reason: 'offline' });
+    const failed = await readOrder(db, order.id);
+    expect(failed?.status).toBe('closed');
+    expect(failed?.events?.map((e) => e.kind)).not.toContain('receipt_printed');
+    state.answer = { ok: true };
+    expect(await commands.printReceipt(order.id)).toEqual({ ok: true });
+    expect((await readOrder(db, order.id))?.events?.map((e) => e.kind)).toContain(
+      'receipt_printed',
+    );
+  });
+
+  it('refuses a receipt for an order that is not closed', async () => {
+    const { commands, order } = await tablet(printer().driver);
+    await expect(commands.printReceipt(order.id)).rejects.toMatchObject({
+      code: 'order_not_closed',
+    });
+  });
+
+  it('opens the cash drawer only when cash was taken', async () => {
+    const withCash = printer();
+    const a = await tablet(withCash.driver);
+    await a.commands.pay(a.order.id, cash(a.order, 5000));
+    await a.commands.printReceipt(a.order.id);
+    expect(withCash.jobs[0]?.ticket.openDrawer).toBe(true);
+
+    const withCard = printer();
+    const b = await tablet(withCard.driver);
+    await b.commands.pay(b.order.id, {
+      checkId: b.order.checks[0]?.id ?? '',
+      method: 'card',
+      amount: 5000,
+      tip: 0,
+      reference: '4242',
+    });
+    await b.commands.printReceipt(b.order.id);
+    expect(withCard.jobs[0]?.ticket.openDrawer).toBeUndefined();
+  });
+});
