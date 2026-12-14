@@ -282,12 +282,43 @@ test.describe('the team (#159)', () => {
     ).toBeVisible();
     await expect(pin).toHaveAttribute('aria-invalid', 'true');
     await expect(pin).toHaveValue('');
-    await pin.fill('1357');
-    await form.getByLabel('Repite el PIN').fill('1357');
+    // Sent again with no PIN (it is optional) and nothing typed: a different request, a new key.
     await form.getByRole('button', { name: 'Agregar persona' }).click();
     await expect(page.getByText('Se agregó a Paco al equipo.')).toBeVisible();
     expect(keys).toHaveLength(2);
     expect(keys[1]).not.toEqual(keys[0]);
+  });
+
+  test('a sign-in that ends while reading the person again after a PIN goes back to the sign-in', async ({
+    page,
+  }) => {
+    await openTeam(page);
+    await page.route(
+      (url) => /^\/v1\/staff\/[^/]+$/.test(url.pathname),
+      async (route) => {
+        if (route.request().method() !== 'GET') return route.fallback();
+        await route.fulfill({
+          status: 401,
+          contentType: 'application/json',
+          body: JSON.stringify({
+            error: {
+              code: 'unauthenticated',
+              message: 'expired',
+              message_es: 'Tu sesión terminó.',
+              details: [],
+            },
+          }),
+        });
+      },
+    );
+    const sent = page.waitForRequest(isStaffWrite('PUT', /\/v1\/staff\/[^/]+\/pin$/));
+    await row(page, 'Beto').getByRole('button', { name: 'Cambiar PIN de Beto' }).click();
+    const form = page.getByRole('form', { name: 'PIN de Beto' });
+    await form.getByLabel('PIN nuevo (4 a 6 números)').fill('8642');
+    await form.getByLabel('Repite el PIN').fill('8642');
+    await form.getByRole('button', { name: 'Guardar PIN' }).click();
+    await sent;
+    await expect(page.getByRole('button', { name: 'Probar como gerente' })).toBeVisible();
   });
 
   test('after a PIN is set, the next change sends the version the server has now', async ({

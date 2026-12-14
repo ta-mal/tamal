@@ -185,7 +185,8 @@ function PersonForm({
       // The PIN is gone from the form: the next try is a new request.
       key.current = newIdempotencyKey();
     }
-    if (problem.pin) setPinError(problem.text);
+    // A form with no PIN fields shows a PIN refusal with the rest, never under a field it lacks.
+    if (problem.pin && withPin) setPinError(problem.text);
     else setFormError(problem.text);
   }
 
