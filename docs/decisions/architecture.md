@@ -37,10 +37,10 @@ Status (2026-12-07): T1 to T10 accepted on 2026-12-02; T3 holds only while the A
 - Why: pay-at-table is in launch scope (`product-scope.md`, 2026-12-14); it adds the first guest-facing page, the first money taken outside a tablet, and the first order facts made by the server.
 - What it means:
   - The guest page and `/v1/guest/*` are served by the API service, with no login; a per-table token (128 random bits, stored as a hash, rotatable and revocable) sits in the QR URL's fragment.
-  - The guest reads the server's merged copy of the order. A checkout starts only when every recently seen device of the location has synced in the last 90 seconds.
+  - The guest reads the server's merged copy of the order. A checkout starts, and is captured, only when every recently seen device of the location has pulled in the last 90 seconds with an empty outbox (pulls report their outbox).
   - A provider adapter interface (Stripe first, Mercado Pago as the fallback), hosted checkout only: no card data reaches Tamal (PCI SAQ A).
-  - One active checkout per check, authorize then capture after re-reading what the check owes, a 10-minute hold; a double charge the server could not see ends as `sync_conflict` and a manager refund.
-  - A captured payment becomes a `Payment` (`method: qr`) made by the location's system actor and system device, with an id fixed when the checkout started, merged through `merge_push` like a push and never refused.
+  - One active checkout per check, a 10-minute hold, authorize then capture: under the order's lock the server re-reads what the check owes and writes the payment before it captures; a double charge the server could not see ends as `sync_conflict` and a manager refund.
+  - The payment is a `Payment` (`method: qr`) made by the location's system actor and system device, with an id fixed when the checkout started, merged through `merge_push` like a push (proof checks off for the server's own fact); captured money is never refused. Provider events are matched only by the provider's own ids, with the restaurant's account checked.
 - Links: TM-868, `docs/tamal/09-pay-at-table.md`, `docs/tamal/03-api-contract.md` section 9.
 
 ### 2026-12-14 · Staff screen follow-ups: a person moved away from a place

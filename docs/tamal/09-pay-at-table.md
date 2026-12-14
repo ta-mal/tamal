@@ -56,13 +56,22 @@ while the page is open (the contract already says real-time is a pull every few 
 The server copy can be stale: a tablet offline, or a push still in its outbox, holds lines or
 payments the server does not have. Two rules handle it.
 
-**Freshness gate (before any money moves).** The server lets a guest start a checkout only
-when every POS device of the location seen in the last 30 minutes (`pos_device.last_seen_at`,
-not revoked) has synced in the last 90 seconds. Otherwise the page still shows the bill,
-marked "Puede no estar al día", and replaces the Pay button with "Pide la cuenta a tu
-mesero". Refusing to *start* a checkout is allowed: no sale or payment has happened yet, so
-"the server never refuses a sale that already happened" is not touched. The numbers are
-settings with these defaults.
+**Freshness gate (before any money moves).** A device that keeps pulling can still hold a
+payment stuck in its outbox (devices pull every few seconds but push only when the outbox has
+something), so "seen recently" is not enough. Each pull therefore reports the device's
+outbox: how many documents are waiting and the oldest one's time (a new pull parameter,
+contract section 9). The gate is open only when every POS device of the location seen in the
+last 30 minutes (not revoked) has pulled in the last 90 seconds **and** reported an empty
+outbox on that pull. Otherwise the page still shows the bill, marked "Puede no estar al
+día", and replaces the Pay button with "Pide la cuenta a tu mesero".
+
+The gate is checked twice: when the checkout starts, and again when the authorization arrives
+(section 4, layer 4). If it fails the second time, the authorization is cancelled and the
+guest is not charged ("Tu mesero tiene cambios sin enviar. Pide la cuenta.").
+
+Refusing to *start* a checkout, or cancelling an authorization before capture, is allowed: no
+sale or payment has happened yet, so "the server never refuses a sale that already happened"
+is not touched. The numbers are settings with these defaults.
 
 **What a stale copy can still cause, and how each case ends:**
 
@@ -80,9 +89,11 @@ No case loses money silently: every one ends with the server's normal flags and 
 Five layers, from cheapest to last resort:
 
 1. **One active checkout per check.** A unique partial index on `qr_checkout (check_id) where
-   state in ('open', 'authorized')`. A second guest at the same table sees "Alguien de tu mesa
-   ya está pagando esta cuenta" and the page follows that checkout's state. Different checks of
-   a split are paid in parallel.
+   state in ('open', 'authorized', 'capturing')`. A second guest at the same table sees
+   "Alguien de tu mesa ya está pagando esta cuenta" and the page follows that checkout's
+   state. Different checks of a split are paid in parallel. So that a photo of the QR cannot
+   keep a check blocked from home, a check takes at most 3 checkout starts per 30 minutes;
+   after that the page says "Pide la cuenta a tu mesero", and the tablet can still charge.
 2. **The tablet sees it.** Starting a checkout appends an order event `qr_checkout_started`
    (data: checkout id, check id, amount, tip, hold end); it ends with `qr_checkout_ended`
    (data: checkout id, outcome). Events are append-only and merge by id, so this rides the
@@ -91,12 +102,26 @@ Five layers, from cheapest to last resort:
    the tablet may be offline).
 3. **A hold with an end.** A checkout lives at most 10 minutes; then the server expires the
    provider session through the adapter and appends `qr_checkout_ended` (outcome `expired`).
-4. **Authorize, then capture.** The checkout authorizes the card (manual capture). When the
-   provider reports the authorization, the server re-reads the merged order: if the check
-   still owes at least the checkout's amount, it captures; otherwise it **cancels the
-   authorization**, the guest is never charged, and the page says "Tu cuenta cambió. Revisa el
-   total y vuelve a intentar." This closes the race between a guest and a cashier whose push
-   reached the server first.
+   (Stripe Checkout needs `expires_at` at least 30 minutes away, so the session is created with
+   30 minutes and expired explicitly at 10.)
+4. **Authorize, then capture, one decision at a time.** The checkout authorizes the card
+   (manual capture). When the provider reports the authorization, the server takes the same
+   order lock a push takes and, inside one transaction:
+   - if the checkout is not `open` or `authorized` (it already expired or was cancelled), it
+     cancels the authorization, always;
+   - else it re-reads the merged order and checks the freshness gate again; if the check still
+     owes at least the checkout's amount and the gate is open, it **writes the `Payment` fact
+     into the order and sets the checkout to `capturing`**, then commits;
+   - otherwise it marks the checkout `cancelled`, commits, and cancels the authorization: the
+     guest is never charged, and the page says "Tu cuenta cambió. Revisa el total y vuelve a
+     intentar."
+
+   Only after the commit does it call `capture`. Because the payment is already in the order,
+   any later checkout or capture decision on the check sees it paid. If the capture fails (an
+   expired authorization, a provider error after retries), the server writes the payment's
+   reversal with the system actor and reason `capture_failed`, and the check is due again.
+   This closes the race between a guest and a cashier whose push reached the server first,
+   and between two checkouts of one check.
 5. **Flag and refund.** A double charge the server could not see (the cashier's payment was
    still offline) ends as `sync_conflict` "paid more than it owes" and a manager refunds.
 
@@ -108,27 +133,42 @@ chooses only which check and the tip; the provider session amount is set by the 
 - **Checkout row.** `qr_checkout`: `id` (UUIDv7), `tenant_id`, `location_id`, `order_id`,
   `check_id`, `payment_id` (UUIDv7, generated when the checkout is created), `amount`, `tip`,
   `provider`, `provider_account_id`, `provider_checkout_id`, `provider_payment_id`, `state`
-  (`open`, `authorized`, `captured`, `cancelled`, `expired`, `failed`), `hold_until`,
-  timestamps. One row per attempt.
+  (`open`, `authorized`, `capturing`, `captured`, `cancelled`, `expired`, `failed`),
+  `hold_until`, timestamps. One row per attempt.
 - **Events stored once.** `payment_provider_event` keeps each verified provider event by its
   provider event id (unique), so a repeated webhook is a no-op.
-- **The fact.** On capture the server builds a `Payment` with the checkout's `payment_id`,
-  `check_id`, `method: qr`, `amount` (applied to the check, without tip), `tip`,
-  `reference` (the provider payment id), `created_at` (the provider's capture time),
-  `created_by` (the location's system actor "Pago con QR") and `device_id` (the location's
-  system device "QR"). It adds it to the stored order and runs the same `merge_push` a device
-  push runs. Because the payment id is fixed per checkout, a repeated or late webhook unions
-  to the same fact: idempotent by id, as contract section 5.1 requires.
-- **Never refused.** The fact is stored whatever the order looks like: closed, cancelled,
-  merged away, or the check no longer in the split ("never drop a check that a payment points
-  at" keeps it). The server's flags say what a person must look at. Money that already moved
-  is never dropped.
-- **Shift.** A QR payment names the location's latest open shift at capture time; with none
+- **Matching an event to its checkout.** Each restaurant controls its own provider account
+  completely, and the guest page shows the checkout id, so a restaurant could create a payment
+  in its own account that names another restaurant's checkout. Therefore an event is matched
+  only by the ids the provider made for our session (`provider_checkout_id`, then
+  `provider_payment_id`), never by metadata we sent; the event's account must equal the
+  checkout row's `provider_account_id`; and before acting the server calls `fetch_payment`
+  with the checkout row's account (never the event's) and requires the amount (`amount +
+  tip`) and currency (MXN) to equal the row's. Any mismatch raises an alert and writes nothing.
+- **The fact.** At the capture decision (section 4, layer 4) the server builds a `Payment`
+  with the checkout's `payment_id`, `check_id`, `method: qr`, `amount` (applied to the check,
+  without tip), `tip`, `reference` (the provider payment id), `created_at` (the server's time
+  of the decision), `created_by` (the location's system actor "Pago con QR") and `device_id`
+  (the location's system device "QR"). It adds it to the stored order and runs the same
+  `merge_push` a device push runs, with proof checks off for this server-made fact (the stored
+  order was already checked when it arrived) and the system actor in the staff list, so it
+  gets no `identity_unverified`, `unknown_staff` or `permission_missing`. Because the payment
+  id is fixed per checkout, a repeated or late webhook unions to the same fact: idempotent by
+  id, as contract section 5.1 requires. The `captured` webhook then only moves the checkout
+  from `capturing` to `captured`.
+- **Money that moved is never dropped.** Before capture nothing has happened, so cancelling an
+  authorization refuses no sale. Once money is captured, its fact is stored whatever the order
+  looks like: closed, cancelled, merged away, or the check no longer in the split ("never drop
+  a check that a payment points at" keeps it). A capture the server did not decide (made from
+  the provider's dashboard on a checkout it had cancelled) is still written as a payment with
+  the system actor, and the order is held for a look. The server's flags say what a person
+  must look at.
+- **Shift.** A QR payment names the location's latest open shift at the capture decision; with none
   open, the location's latest opened shift, where it reads as a payment after the close
   (section 5.5 rule 3). It is not cash, so no drawer's expected cash moves; its tip is listed
   by method so the manager can pay card-like tips out.
-- **Lost webhooks.** A reconcile job asks the provider about every `open` or `authorized`
-  checkout older than its hold, and the guest page's return URL asks too. Both end in the same
+- **Lost webhooks.** A reconcile job asks the provider about every `open`, `authorized` or
+  `capturing` checkout older than its hold, and the guest page's return URL asks too. Both end in the same
   handler.
 - **Sync to tablets.** The order's `updated_at` moves, so the next pull carries it.
 
@@ -155,7 +195,8 @@ or refund id.
 
 **Stripe (first).** Connect with Standard accounts and **direct charges**: the charge is made
 on the restaurant's own Stripe account, Tamal takes no application fee, and Tamal is never in
-the money flow. Hosted Checkout with `capture_method=manual`; Apple Pay and Google Pay appear
+the money flow. Hosted Checkout with `capture_method=manual` (session `expires_at` 30 minutes, the minimum, then
+expired explicitly at the 10-minute hold); Apple Pay and Google Pay appear
 on Stripe's own domain, so no Apple Pay domain registration is needed while we stay on hosted
 Checkout. Pending: Stripe sales must confirm that a Mexico platform can onboard Mexican
 Standard accounts with direct charges, and the Connect fee for it (founder story).
@@ -180,8 +221,9 @@ no Google Pay found, sellers need KYC level 6. The interface does not change.
 
 - The guest page shows the restaurant's `PosSettings.tip_presets_pct` computed on the check's
   `total` with money rule 16, plus "otra cantidad" and "sin propina".
-- A custom tip is capped at the check's total, so the "tips more than the total" flag of
-  contract section 5.2 cannot be raised from the guest page.
+- A custom tip is capped at the check's total minus the tips already on its live payments, so
+  the "tips more than the total" flag of contract section 5.2 is not raised from the guest
+  page (a tablet that was offline can still add a tip that raises it, as today).
 - The tip is charged with the bill into the restaurant's provider account and recorded on the
   `Payment` (`tip`). How staff get it is the restaurant's practice, as with card tips today;
   the shift report lists QR tips by method.
@@ -193,8 +235,11 @@ no Google Pay found, sellers need KYC level 6. The interface does not change.
   a reversal). If the order is closed, it is reopened first (contract section 5.2, v0.43.1).
   The server calls `refund` and, when the provider confirms, writes the payment's `reversal`
   with the manager as `by` and reason `qr_refund`. The provider keeps its own fee.
-- A refund made in the provider's dashboard still arrives by webhook: the server writes the
-  reversal with the system actor and reason `provider_refund`, and flags the order for a look.
+- A refund made in the provider's dashboard still arrives by webhook. A **full** refund: the
+  server writes the reversal with the system actor and reason `provider_refund`, and holds the
+  order for a look. A **partial** one: no reversal (a reversal cancels the whole payment, which
+  would mark the check unpaid and take the whole sale out); the server raises an alert and
+  holds the order, and a manager settles it.
 - A dispute (chargeback) is stored and raises an alert; no reversal until it is lost.
 - Partial refunds need a new contract fact (a reversal is whole): after launch.
 
@@ -225,8 +270,9 @@ no Google Pay found, sellers need KYC level 6. The interface does not change.
   functions that take the token hash and return only that table's bill, under a role that can
   do nothing else; no general service-role queries in that path.
 - **Webhooks.** Signature checked on the raw body with the provider's secret (from the secret
-  store, never in code), a 5-minute replay window, dedupe by event id, and the handler trusts
-  only the amounts it reads back from the provider.
+  store, never in code), a 5-minute replay window, dedupe by event id, matching only by the
+  provider's own ids with the account checked, and the handler trusts only what it reads back
+  from the provider with the checkout row's account (section 5).
 - **URL hygiene.** The token lives in the URL fragment and a request header, so access logs,
   proxies and the provider's `Referer` never see it; `Referrer-Policy: no-referrer` anyway, the
   header is redacted from logs, strict CSP and HSTS.
@@ -240,7 +286,12 @@ no Google Pay found, sellers need KYC level 6. The interface does not change.
 - A location turns pay-at-table on in its settings only when: its provider account is
   `ready`, every paired device reports an app version that knows `method: qr` and the two new
   event kinds (an older app refuses unknown values when it reads a pulled order), and its
-  tables have tokens. The setting is off by default.
+  tables have tokens. The setting is off by default. While it is on, pairing a device whose
+  app is older is refused ("Actualiza la app antes de vincular este dispositivo"), and the
+  location gets its own minimum app version (new, contract section 9): its snapshot and pull
+  answer `426` to an older app (never a push, as today). Every paired device already passed
+  the check when QR was turned on, so this stops only an old app restored or reinstalled later,
+  never one mid-shift.
 - The pilot may start without QR if the founder steps are not done in time.
 
 ## 13. Contract sketch

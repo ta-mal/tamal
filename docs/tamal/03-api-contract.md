@@ -2319,9 +2319,15 @@ approve it there. Until then `API_VERSION` does not move.
   `hold_until` has not passed.
 - `PosSettings` gains `qr_pay_enabled` (default false), `qr_pay_hold_seconds` (600) and the
   freshness numbers (`qr_pay_device_window_seconds` 1800, `qr_pay_fresh_seconds` 90).
+- `GET /v1/pos/sync/pull` gains two optional parameters the device sends on every pull:
+  `outbox_count` (documents waiting to be pushed) and `outbox_oldest_at`. The server keeps the
+  latest per device; the guest checkout's freshness gate reads them (`09-pay-at-table.md`
+  section 3).
 - A deploy note: an app that does not know `qr` or the two event kinds refuses a pulled order
   that holds them, so a location can turn `qr_pay_enabled` on only when every paired device
-  reports an app version that knows them.
+  reports an app version that knows them. While it is on, pairing an older app is refused,
+  and the location's own minimum app version makes its snapshot and pull answer `426` to an
+  older app (never a push).
 
 **Facts the server makes.** Until now every fact of an order came from a device. A QR payment,
 its two events, and a refund's reversal come from the server, after it checked them with the
@@ -2334,16 +2340,25 @@ provider:
   cannot pair, push or pull.
 - The payment's `id` is generated when the checkout is created and kept on the checkout, so
   every repeat of the provider's webhook unions to the same fact (section 5.1).
-- `shift_id`: the location's latest open shift at capture time; with none open, the latest
-  opened shift of the location (a payment after its close, section 5.5 rule 3).
-- `created_at`: the provider's capture time. `reference`: the provider's payment id.
-- The server runs `merge_push` with the stored order plus the new fact, exactly as for a push,
-  so the money rules, the flags (`sync_conflict` for a check paid more than it owes, or a live
-  payment on a cancelled order) and the sales facts work unchanged. It never refuses one.
-- A refund made in Tamal writes the reversal with the manager's `by`, `authorized_by` and proof
-  from the refund request and reason `qr_refund`, once the provider confirms it. A refund made
-  in the provider's dashboard writes it with the system actor and reason `provider_refund`, and
-  holds the order for a look.
+- The payment is written at the capture decision, under the order's lock and before the
+  provider is asked to capture, so no second decision on the check can miss it. If the capture
+  then fails, the server reverses it with the system actor and reason `capture_failed`.
+- `shift_id`: the location's latest open shift at the capture decision; with none open, the
+  latest opened shift of the location (a payment after its close, section 5.5 rule 3).
+- `created_at`: the server's time of the capture decision. `reference`: the provider's payment id.
+- The server runs `merge_push` with the stored order plus the new fact, with proof checks off
+  (`proof_keys=UNCHECKED`: the stored order was checked when it arrived, and the new fact is
+  the server's own) and the system actor in the staff list, so the money rules, the flags
+  (`sync_conflict` for a check paid more than it owes, or a live payment on a cancelled order)
+  and the sales facts work unchanged. Money that was captured is never refused.
+- A refund made in Tamal checks the manager's proof when it is asked for, then writes the
+  reversal with the manager's `by`, `authorized_by` and proof and reason `qr_refund`, once the
+  provider confirms it. A full refund made in the provider's dashboard writes the reversal with
+  the system actor and reason `provider_refund`, and holds the order for a look; a partial one
+  writes no reversal (a reversal is whole), raises an alert and holds the order.
+- A provider event is matched to its checkout only by the provider's own ids for our session,
+  its account must equal the checkout's, and the server re-reads the payment with the
+  checkout's account and requires its amount and currency to match before writing anything.
 
 **New endpoints (sketch):**
 
