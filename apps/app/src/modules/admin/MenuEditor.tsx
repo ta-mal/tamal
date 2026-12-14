@@ -92,6 +92,7 @@ export function MenuEditor({ api, onExpired }: { api: ApiClient; onExpired: () =
   }, []);
   const names = useMemo(() => new Map(categories.map((c) => [c.id, c.name])), [categories]);
 
+  // TODO: #783 a late answer closes the form of another dish opened meanwhile.
   function done(message: string, open?: MenuItem, saved?: MenuItem) {
     setNotice(message);
     if (saved !== undefined) {
