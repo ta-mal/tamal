@@ -26,7 +26,7 @@ export function ShiftPrintStatus({ shiftId }: { shiftId: string }) {
     );
   }
   const text = {
-    waiting: T.waiting,
+    waiting: latest.tries > 0 ? T.waiting : T.printing,
     printing: T.printing,
     printed: T.printed,
     uncertain: T.uncertain,

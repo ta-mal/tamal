@@ -1,4 +1,4 @@
-import type { ShiftReport } from '@tamal/api-client';
+import { newIdempotencyKey, type ShiftReport } from '@tamal/api-client';
 import { shiftReportTicket, type TicketContext } from '@tamal/tickets';
 import type { PrintQueue } from './jobQueue';
 
@@ -28,7 +28,7 @@ export function printShiftReport(
   }
   // A new id each time nothing of this corte is in the queue: the driver remembers the ids it
   // printed, so an id that was printed and discarded would answer "printed" with no paper.
-  const id = `${prefix}${crypto.randomUUID().slice(0, 8)}`;
+  const id = `${prefix}${newIdempotencyKey().slice(0, 8)}`;
   queue.submit({
     id,
     stationId: 'cashier',

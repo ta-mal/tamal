@@ -1,3 +1,4 @@
+import { newIdempotencyKey } from '@tamal/api-client';
 import { encodeTicket, resolveProfile } from '@tamal/escpos';
 import { testTicket } from '@tamal/tickets';
 import { type PrinterConfig, type PrintingConfig, printerFor } from './config';
@@ -86,7 +87,7 @@ export function sendTestPage(
     timeZone: when.timeZone,
   });
   // Every test print is its own job: asking twice prints twice.
-  return deliver(printer, transport, `test:${printer.id}:${crypto.randomUUID()}`, ticket);
+  return deliver(printer, transport, `test:${printer.id}:${newIdempotencyKey()}`, ticket);
 }
 
 const MODEL_NAME = {

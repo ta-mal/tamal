@@ -1,7 +1,7 @@
 import AxeBuilder from '@axe-core/playwright';
 import { expect, type Page } from '@playwright/test';
 import { enter, keepSalesOnTablet, pairByLink } from './helpers';
-import { navigation } from './shell-helpers';
+import { navigation, signInDemo } from './shell-helpers';
 import { test } from './scoped';
 
 /**
@@ -157,6 +157,15 @@ test.describe('printers (#167)', () => {
       .click();
     await page.getByRole('button', { name: 'Sí, quitar' }).click();
     await expect(page.getByText('Aún no hay impresoras en esta tablet.')).toBeVisible();
+  });
+
+  test("the manager's browser has no printers to set up: it says so and keeps nothing", async ({
+    page,
+  }) => {
+    await signInDemo(page, 'dueño');
+    await navigation(page).getByRole('button', { name: 'Impresoras' }).click();
+    await expect(page.getByText('Las impresoras se configuran en cada tablet.')).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Agregar impresora' })).toHaveCount(0);
   });
 
   test('the screen has no accessibility violations', async ({ page }) => {

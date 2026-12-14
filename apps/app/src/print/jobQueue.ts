@@ -1,3 +1,4 @@
+import { newIdempotencyKey } from '@tamal/api-client';
 import type { KeyValue } from './config';
 import type { PrintDriver, PrintFailure, PrintJob } from './queue';
 
@@ -240,7 +241,7 @@ export function createPrintQueue(deps: QueueDeps): PrintQueue {
       const base = held.id.split(':copy:')[0] ?? held.id;
       // Never a number that was used: the driver remembers the id of what it printed, so a
       // reused id would answer "printed" with no paper.
-      const copyId = `${base}:copy:${crypto.randomUUID().slice(0, 8)}`;
+      const copyId = `${base}:copy:${newIdempotencyKey().slice(0, 8)}`;
       // A copy is for reading: it never opens the cash drawer.
       const rest = { ...held.job.ticket, openDrawer: false };
       commit([

@@ -1,3 +1,4 @@
+import { newIdempotencyKey } from '@tamal/api-client';
 import { PRINTER_MODELS, type PaperWidth, type PrinterModel } from '@tamal/escpos';
 import { useId, useState } from 'react';
 import { type PrinterConfig, parseHost, parsePort, RAW_PORT } from './config';
@@ -37,7 +38,7 @@ export function PrinterForm({
     setErrors(next);
     if (checkedHost === null || checkedPort === null || next.name !== undefined) return;
     onSave({
-      id: initial?.id ?? crypto.randomUUID(),
+      id: initial?.id ?? newIdempotencyKey(),
       name: name.trim(),
       host: checkedHost,
       port: checkedPort,
