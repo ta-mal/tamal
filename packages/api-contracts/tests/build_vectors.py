@@ -322,6 +322,7 @@ def build_pin() -> str:
         session_message = pin.session_message(session, staff, device, started)
         voided_line = _id(2, n)
         allowed = pin.authorization_message(staff, device, "void", voided_line, started)
+        priced = pin.price_authorization_message(staff, device, voided_line, started, 10_000 + n)
         cases.append(
             {
                 "pin": digits,
@@ -350,6 +351,16 @@ def build_pin() -> str:
                     "at": started.isoformat(),
                     "message": allowed.decode("ascii"),
                     "proof": pin.prove(proofs, allowed),
+                },
+                # #791 (proposed, v0.39.0): a line's price under the floor signs the price too.
+                "price_authorization": {
+                    "staff_id": str(staff),
+                    "device_id": str(device),
+                    "line_id": str(voided_line),
+                    "price": 10_000 + n,
+                    "at": started.isoformat(),
+                    "message": priced.decode("ascii"),
+                    "proof": pin.prove(proofs, priced),
                 },
             }
         )

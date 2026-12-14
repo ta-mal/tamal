@@ -33,7 +33,7 @@ import {
   uuidv7,
   voidLine,
 } from './orderDocs';
-import { type PinKeys, proveAuthorization } from '../pin/pinCrypto';
+import { type PinKeys, proveAuthorization, provePriceAuthorization } from '../pin/pinCrypto';
 import { addPayment, type PaymentInput } from './paymentDocs';
 import {
   type Catalog,
@@ -237,13 +237,14 @@ async function lineInput(
     const lineId = uuidv7(actor.now);
     priceApproval = {
       authorizedBy: allowed.staffId,
-      authorizationProof: await proveAuthorization(
+      // #791 (proposed): the proof signs the price, so it allows that price and no other.
+      authorizationProof: await provePriceAuthorization(
         allowed.keys,
         allowed.staffId,
         actor.deviceId,
-        'line_price',
         lineId,
         actor.now,
+        input.unitPrice ?? 0,
       ),
       lineId,
     };

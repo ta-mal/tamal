@@ -118,7 +118,50 @@ export function sessionMessage(
 }
 
 /** What a manager's PIN can allow (contract 5.7: the word of the kind of thing). */
-export type AuthorizedThing = 'void' | 'event' | 'line_price';
+export type AuthorizedThing = 'void' | 'event';
+
+/**
+ * What a manager's PIN allows for a line's price under the floor (#791, proposed, contract
+ * v0.39.0): the line's id, the price, the device that rings it and the instant.
+ */
+export function priceAuthorizationMessage(
+  staffId: string,
+  deviceId: string,
+  lineId: string,
+  atMs: number,
+  price: number,
+): string {
+  return [
+    'tamal/pin-authorization/v2',
+    staffId.toLowerCase(),
+    deviceId.toLowerCase(),
+    'line_price',
+    lineId.toLowerCase(),
+    String(Math.floor(atMs)),
+    String(price),
+  ].join('\n');
+}
+
+/** The proof of `priceAuthorizationMessage`; zeroes `keys` when done, also when it fails. */
+export async function provePriceAuthorization(
+  keys: PinKeys,
+  staffId: string,
+  deviceId: string,
+  lineId: string,
+  atMs: number,
+  price: number,
+): Promise<string> {
+  try {
+    return toBase64(
+      await hmac(
+        keys.proofKey,
+        utf8(priceAuthorizationMessage(staffId, deviceId, lineId, atMs, price)),
+      ),
+    );
+  } finally {
+    keys.proofKey.fill(0);
+  }
+}
 
 export function authorizationMessage(
   staffId: string,

@@ -1,6 +1,9 @@
 # 03 - Tamal API contract (v0.34)
 
-Date: 2026-12-02. Status: **proposed, v0.38.0** (`API_VERSION` 0.38.0; v0.38.0, 2026-12-14, #750, proposed:
+Date: 2026-12-02. Status: **proposed, v0.39.0** (`API_VERSION` 0.39.0; v0.39.0, 2026-12-14, #791, proposed: the proof of a
+`price_approval` is a new message version, `tamal/pin-authorization/v2`, that also signs the line's
+`price` (section 5.7); the server no longer checks a stored approval again on another device's push;
+v0.38.0, 2026-12-14, #750, proposed:
 `OrderLine.price_approval` (`LinePriceApproval`: `at`, `authorized_by`, `authorization_proof`), a
 manager's PIN allowing an open price under the dish's floor; the proof is for subject `line_price`
 and the line's id (section 5.7); a line under the floor with a proven approval of a person who
@@ -1693,6 +1696,14 @@ thing, the id of the thing, and the instant in milliseconds, joined by new lines
 | A payment's reversal | `reversal` | The payment's | `reversal.at` |
 | An event (a cancellation, a reopening) | `event` | The event's | `at` |
 | A cash movement | `cash_movement` | The movement's | `created_at` |
+
+A line's price under the floor (`price_approval`, #750) is the exception, since v0.39.0 (#791,
+proposed): its message is `tamal/pin-authorization/v2`, the manager's staff id, the device id,
+`line_price`, the line's id, `at` and the line's `price` in centavos. The proof is for that price
+and no other. The server checks it when it first receives the line; when a later push of another
+device checks the line again (the push that clears `unknown_menu_item`), an approval already
+received and not flagged `identity_unverified` stands, since the proof would not check with the
+other device's key.
 
 A proof made for one line does not allow another, and one made at one instant does not
 allow a later change. Ids in a message are lower case with hyphens; a proof is standard

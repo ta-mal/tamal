@@ -1,7 +1,7 @@
 import type { MenuItem, OrderLine } from '@tamal/api-client';
 import { MONEY_LIMITS } from '@tamal/money';
 import { useId, useRef, useState } from 'react';
-import { PosError, weightQty } from '../../../local/orderDocs';
+import { OPEN_PRICE_FLOOR, PosError, weightQty } from '../../../local/orderDocs';
 import type { Authority } from '../../../pin/authority';
 import type { PinKeys } from '../../../pin/pinCrypto';
 import { formatCentavos, S } from '../../../strings';
@@ -154,9 +154,12 @@ function ItemForm({
   }
   const typedPrice = openPrice ? parsePesos(priceText) : null;
   const floor = item.min_price ?? null;
-  // Under the dish's floor: a manager may allow it with their PIN, when the tablet knows one.
-  const belowFloor =
-    openPrice && floor !== null && typedPrice !== null && typedPrice >= 1 && typedPrice < floor;
+  // #788 (proposed): under 1 peso no dish takes a price, PIN or not: the plain floor.
+  const plainFloor = Math.max(floor ?? 0, OPEN_PRICE_FLOOR);
+  const typed = openPrice && typedPrice !== null && typedPrice >= 1 ? typedPrice : null;
+  // Under the dish's own floor: a manager may allow it with their PIN, when the tablet knows one.
+  const belowFloor = typed !== null && floor !== null && typed < floor;
+  // TODO: #791 item 5: with no approver here, a line already approved under the floor cannot be edited.
   const approvers = authority !== null && authority.priceApprovers.length > 0 ? authority : null;
   const needsManager = belowFloor && approvers !== null;
   const priceProblem =
@@ -164,8 +167,8 @@ function ItemForm({
       ? priceText.trim() === ''
         ? S.pos.errors.price_required
         : S.pos.errors.price_invalid
-      : belowFloor && !needsManager
-        ? S.pos.item.priceTooLowAt(formatCentavos(floor))
+      : typed !== null && typed < plainFloor && !needsManager
+        ? S.pos.item.priceTooLowAt(formatCentavos(plainFloor))
         : null;
   const unitPrice = openPrice ? (typedPrice ?? 0) : item.price;
   const quantity = byWeight ? weightValue : String(count);

@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { openTestDb } from '../db/drivers/node.testing';
 import { migrate } from '../db/schema';
 import { toBase64, utf8 } from '../lib/bytes';
-import { authorizationMessage, type PinKeys } from '../pin/pinCrypto';
+import { type PinKeys, priceAuthorizationMessage } from '../pin/pinCrypto';
 import type { PrintDriver } from '../print/queue';
 import { applySnapshot } from './apply';
 import { ANA, id, PASTOR, snapshotOf } from './fixtures.testing';
@@ -25,6 +25,9 @@ const FISH = {
   open_price: true,
   min_price: 15000,
 } as MenuItem;
+// Open price with no floor of its own, and one whose floor is under the plain 1 peso floor.
+const MARKET = { ...PASTOR, id: id(212), name: 'Pesca del mercado', open_price: true } as MenuItem;
+const CHEAP = { ...MARKET, id: id(213), name: 'Salsa suelta', min_price: 50 } as MenuItem;
 const driver: PrintDriver = { print: () => Promise.resolve({ ok: true }) };
 
 async function hmac(key: Uint8Array<ArrayBuffer>, text: string): Promise<string> {
@@ -38,7 +41,7 @@ async function tablet() {
   const memory = openTestDb();
   const db = Object.create(memory, { persistent: { value: true } }) as typeof memory;
   await migrate(db);
-  await applySnapshot(db, snapshotOf({ menu_items: [FISH], staff: [ANA] }));
+  await applySnapshot(db, snapshotOf({ menu_items: [FISH, MARKET, CHEAP], staff: [ANA] }));
   let clock = Date.parse('2026-12-13T18:00:00Z');
   const commands = createOrderCommands(
     () => Promise.resolve(db),
@@ -70,7 +73,8 @@ describe('a price under the dish floor, allowed with a manager PIN (#750)', () =
     expect(line?.price).toBe(10000);
     expect(line?.price_approval).toMatchObject({ authorized_by: MANAGER });
     const at = Date.parse(line?.price_approval?.at ?? '');
-    const message = authorizationMessage(MANAGER, WHO.deviceId, 'line_price', line?.id ?? '', at);
+    // #791: the proof signs the price (message v2) and no other price's proof is this one.
+    const message = priceAuthorizationMessage(MANAGER, WHO.deviceId, line?.id ?? '', at, 10000);
     expect(line?.price_approval?.authorization_proof).toBe(await hmac(secret, message));
     expect(keys.proofKey.every((b) => b === 0)).toBe(true);
     // On the disk, and the line is the one the proof was made for.
@@ -126,5 +130,37 @@ describe('a price under the dish floor, allowed with a manager PIN (#750)', () =
     expect(live).toHaveLength(1);
     expect(live[0]).toMatchObject({ price: 12000, price_approval: { authorized_by: MANAGER } });
     expect(keys.proofKey.every((b) => b === 0)).toBe(true);
+  });
+});
+
+describe('the 1 peso floor is the plain floor of every open-price dish (#788)', () => {
+  const ring = async (item: MenuItem, unitPrice: number, withApproval = false) => {
+    const { commands } = await tablet();
+    return commands
+      .addDish(
+        { orderId: null, tableId: id(401) },
+        {
+          menuItemId: item.id,
+          unitPrice,
+          ...(withApproval ? { priceApproval: { staffId: MANAGER, keys: proofKey() } } : {}),
+        },
+      )
+      .catch((e: unknown) => e);
+  };
+
+  it('refuses a dish with no floor of its own under 1 peso, and takes 1 peso', async () => {
+    expect(((await ring(MARKET, 99)) as PosError).code).toBe('price_too_low');
+    expect(((await ring(MARKET, 1)) as PosError).code).toBe('price_too_low');
+    expect((await ring(MARKET, 100)) as { lines: unknown[] }).toHaveProperty('lines');
+  });
+
+  it('refuses a dish whose own floor is under 1 peso below 1 peso', async () => {
+    expect(((await ring(CHEAP, 80)) as PosError).code).toBe('price_too_low');
+    expect((await ring(CHEAP, 100)) as { lines: unknown[] }).toHaveProperty('lines');
+  });
+
+  it('does not let a manager PIN stand in for a floor the dish does not have', async () => {
+    const failure = await ring(MARKET, 50, true);
+    expect((failure as PosError).code).toBe('price_too_low');
   });
 });

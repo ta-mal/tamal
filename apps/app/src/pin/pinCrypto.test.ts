@@ -7,7 +7,9 @@ import {
   assertCheckable,
   authorizationMessage,
   checkPin,
+  priceAuthorizationMessage,
   proveAuthorization,
+  provePriceAuthorization,
   proveSession,
   sessionMessage,
   UnsupportedVerifierError,
@@ -32,6 +34,15 @@ interface Case {
     device_id: string;
     subject: string;
     subject_id: string;
+    at: string;
+    message: string;
+    proof: string;
+  };
+  price_authorization: {
+    staff_id: string;
+    device_id: string;
+    line_id: string;
+    price: number;
     at: string;
     message: string;
     proof: string;
@@ -72,6 +83,19 @@ describe('the PIN sums agree with the contract vectors (03 section 5.7)', () => 
       );
       expect(
         await proveAuthorization(keys, a.staff_id, a.device_id, 'void', a.subject_id, atMs),
+      ).toBe(a.proof);
+    });
+
+    it(`makes the price authorization proof (message v2) for ${c.pin}`, async () => {
+      const keys = await checkPin(digits(c.pin), c.verifier, fromBase64(c.verifier_key_b64));
+      if (keys === null) throw new Error('The right PIN was refused.');
+      const a = c.price_authorization;
+      const atMs = Date.parse(a.at);
+      expect(priceAuthorizationMessage(a.staff_id, a.device_id, a.line_id, atMs, a.price)).toBe(
+        a.message,
+      );
+      expect(
+        await provePriceAuthorization(keys, a.staff_id, a.device_id, a.line_id, atMs, a.price),
       ).toBe(a.proof);
     });
 
