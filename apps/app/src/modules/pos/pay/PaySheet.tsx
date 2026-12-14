@@ -8,6 +8,7 @@ import { formatCentavos, S } from '../../../strings';
 import { Sheet } from '../floor/FloorSheet';
 import { messageOf, printFailureText } from '../useOrderActions';
 import { Icon } from '../../../ui/Icon';
+import { closeSteps, type ReceiptState, type Says } from './closeSteps';
 import { type Form, readDraft, tipOf } from './draft';
 import { parsePesos, pesosText } from './pesos';
 import '../orderSheet.css';
@@ -32,9 +33,13 @@ export function payableChecks(order: Order) {
  * what is due leaves the rest for another payment, which is how a bill is paid in parts or
  * with two methods. After each payment the sheet says the change to give back.
  */
-type ReceiptState = 'printing' | 'ok' | 'none' | { failed: string };
 
 // A counter pays first: what the kitchen never got is sent now, then the receipt prints.
+const SAYS: Says = {
+  kitchenFailed: T.kitchenFailed,
+  printFailure: printFailureText,
+  error: messageOf,
+};
 
 /**
  * The receipt of an order the last payment just closed: it prints once on its own, and a
@@ -52,35 +57,10 @@ export function ClosedNotice({ orderId, hasTable }: { orderId: string; hasTable:
   const print = (run: OrderCommands) => {
     setState('printing');
     setKitchen(null);
-    void (async () => {
-      if (!done.current.kitchen) {
-        try {
-          const sent = await run.sendOrder(orderId);
-          const [bad] = sent.failed;
-          if (bad === undefined) done.current.kitchen = true;
-          else setKitchen(T.kitchenFailed(printFailureText(bad.reason)));
-        } catch (failure) {
-          setKitchen(T.kitchenFailed(messageOf(failure)));
-        }
-      }
-      // A person without `pos.pay` may have closed the order (the last unsent dish taken off
-      // after a part payment): the kitchen still gets its dishes, the receipt is the cashier's.
-      if (!mayPrint) {
-        setState('none');
-        return;
-      }
-      if (done.current.receipt) {
-        setState('ok');
-        return;
-      }
-      try {
-        const outcome = await run.printReceipt(orderId);
-        done.current.receipt = outcome.ok;
-        setState(outcome.ok ? 'ok' : { failed: printFailureText(outcome.reason) });
-      } catch (failure) {
-        setState({ failed: messageOf(failure) });
-      }
-    })();
+    void closeSteps(run, orderId, mayPrint, done.current, SAYS).then((result) => {
+      setKitchen(result.kitchen);
+      setState(result.receipt);
+    });
   };
   useEffect(() => {
     if (commands === null || started.current) return;

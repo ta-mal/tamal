@@ -312,7 +312,7 @@ describe('who may take a payment and print the receipt (pos.pay, #727)', () => {
     const waiter = commandsFor(db, WAITER, printer().driver);
     const before = await db.query(`SELECT rev FROM order_pending`);
     await expect(waiter.pay(order.id, cash(order, 5000))).rejects.toMatchObject({
-      code: 'permission_missing',
+      code: 'pay_permission_missing',
     });
     expect((await readOrder(db, order.id))?.payments ?? []).toHaveLength(0);
     expect(await db.query(`SELECT rev FROM order_pending`)).toEqual(before);
@@ -325,11 +325,11 @@ describe('who may take a payment and print the receipt (pos.pay, #727)', () => {
     const quiet = printer();
     const waiter = commandsFor(db, WAITER, quiet.driver);
     await expect(waiter.printReceipt(order.id)).rejects.toMatchObject({
-      code: 'permission_missing',
+      code: 'pay_permission_missing',
     });
     await commands.printReceipt(order.id);
     await expect(waiter.printReceipt(order.id)).rejects.toMatchObject({
-      code: 'permission_missing',
+      code: 'pay_permission_missing',
     });
     expect(quiet.jobs).toHaveLength(0);
   });

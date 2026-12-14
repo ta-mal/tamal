@@ -136,7 +136,7 @@ export type Who = Pick<PosContextValue, 'staffId' | 'deviceId' | 'folioPrefix' |
 /** Taking a payment and printing the receipt are for people whose role holds `pos.pay` (#727). */
 function requirePay(who: Who): void {
   if (!hasPermission(who.permissions, 'pos.pay')) {
-    throw new PosError('permission_missing', 'this person may not take payments');
+    throw new PosError('pay_permission_missing', 'this person may not take payments');
   }
 }
 
