@@ -22,6 +22,14 @@ export function PinPad({ length, typed, disabled, shake, message, wait, onDigit,
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (disabled || e.metaKey || e.ctrlKey || e.altKey) return;
+      // A field on the same screen (a note) keeps its own keys: digits there are not a PIN.
+      const target = e.target;
+      if (
+        target instanceof HTMLElement &&
+        (target.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(target.tagName))
+      ) {
+        return;
+      }
       if (/^[0-9]$/.test(e.key)) {
         e.preventDefault();
         onDigit(Number(e.key));

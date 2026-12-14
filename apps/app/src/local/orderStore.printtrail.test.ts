@@ -189,4 +189,22 @@ describe('reprinting the receipt of a closed order', () => {
       code: 'pay_permission_missing',
     });
   });
+
+  // #803: a driver that skips job ids it already saw (#167) must not skip a copy.
+  it('a copy asked while the first receipt never printed is its own job, and still no drawer', async () => {
+    const { jobs, driver, state } = printer({ ok: false, reason: 'offline' });
+    const { commands, order } = await tablet(driver);
+    await commands.pay(order.id, cash(order, 5000));
+    await commands.printReceipt(order.id);
+    state.answer = { ok: true };
+    expect(await commands.reprintReceipt(order.id)).toEqual({ ok: true });
+    const [first, copy] = jobs;
+    expect(copy?.id).not.toBe(first?.id);
+    expect(copy?.ticket.openDrawer).toBeUndefined();
+    // The same copy tried again after a failure is one job, so a late answer can be told.
+    state.answer = { ok: false, reason: 'offline' };
+    await commands.reprintReceipt(order.id);
+    await commands.reprintReceipt(order.id);
+    expect(jobs.at(-1)?.id).toBe(jobs.at(-2)?.id);
+  });
 });
