@@ -853,3 +853,47 @@ def test_a_statement_past_the_time_cap_is_a_503_to_try_again(
         "unavailable",
         str(finance.RETRY_AFTER),
     ), r.text
+
+
+def test_an_imported_tax_larger_than_the_sale_is_not_believed_and_the_tenants_rate_is_used(
+    w: World,
+) -> None:
+    s = Sales(w)
+    sr_day(
+        s, 10, agg=(1_000, 1_600)
+    )  # a tax of 1600 on a sale of 1000 would make -600: 1000 / 1.16 = 862.07 -> 862
+    sr_day(s, 11, agg=(1_000, 0))  # a tax of 0 is possible (a day at 0 %): the file's word
+    # an imported ticket day with a tax above its total: the same
+    t, loc = w.mine.tenant, w.loc
+    src = w.admin.execute(
+        "select id from public.source where tenant_id = %s and kind = 'sr_report'", (t,)
+    ).fetchone()
+    assert src is not None
+    batch = w.admin.execute(
+        "insert into public.import_batch (tenant_id, source_id, location_id, parser, slice_key, status) values (%s, %s, %s, 'sr_report@v1', 'sr:t12', 'applied') returning id",
+        (t, src[0], loc),
+    ).fetchone()
+    assert batch is not None
+    w.admin.execute(
+        "insert into public.sale_ticket (tenant_id, location_id, source_id, external_id, batch_id, business_date, subtotal, discount, tax, tip, total, status) values (%s, %s, %s, 'T1', %s, %s, 1000, 0, 1600, 0, 1000, 'paid')",
+        (t, loc, src[0], batch[0], d(12)),
+    )
+    r = get(w, location_id=str(w.loc), granularity="day")
+    assert r.status_code == 200, r.text
+    days = r.json()["periods"]
+    assert [days[n]["lines"]["net_sales"] for n in (9, 10, 11)] == [862, 1000, 862]
+
+
+def test_a_day_with_negative_sales_counts_as_zero_and_says_to_check_the_import(w: World) -> None:
+    s = Sales(w)
+    sr_day(s, 10, agg=(-500, None))
+    sr_day(s, 11, agg=(-300, None))
+    r = get(w, location_id=str(w.loc), granularity="day")
+    assert r.status_code == 200, r.text
+    assert [p["lines"]["net_sales"] for p in r.json()["periods"][9:11]] == [0, 0]
+    sentences = get(w, location_id=str(w.loc)).json()["total"]["quality"]["missing_es"]
+    assert "Ventas negativas del 10 al 11 de marzo: revisa la importación" in sentences
+    only = get(w, location_id=str(w.loc), start=d(10), end=d(10)).json()["total"]["quality"][
+        "missing_es"
+    ]
+    assert "Ventas negativas el 10 de marzo: revisa la importación" in only
