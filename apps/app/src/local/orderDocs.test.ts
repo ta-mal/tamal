@@ -1,0 +1,253 @@
+import { centavos, type MenuItem, type ModifierGroup } from '@tamal/api-client';
+import { describe, expect, it } from 'vitest';
+import { AGUA, GRINGA, id, LOCATION_ID, PASTOR } from './fixtures.testing';
+import {
+  addLine,
+  businessDate,
+  type Actor,
+  openOrder,
+  PosError,
+  removeLine,
+  replaceLine,
+  uuidv7,
+} from './orderDocs';
+
+const LOCATION = {
+  id: LOCATION_ID,
+  timezone: 'America/Mexico_City',
+  business_day_cutoff: '04:00',
+};
+const T = Date.parse('2026-12-13T18:00:00Z');
+const ana = (offset = 0): Actor => ({ by: id(300), deviceId: id(900), now: T + offset });
+const TABLE = { id: id(401), label: '1' };
+
+const SALSAS: ModifierGroup = {
+  id: id(600),
+  name: 'Salsa',
+  min_select: 1,
+  max_select: 1,
+  version: 1,
+  options: [
+    { id: id(601), name: 'Verde', price_delta: centavos(0) },
+    { id: id(602), name: 'Roja con queso', price_delta: centavos(1000) },
+  ],
+};
+const EXTRAS: ModifierGroup = {
+  id: id(610),
+  name: 'Extras',
+  min_select: 0,
+  max_select: 2,
+  version: 1,
+  options: [{ id: id(611), name: 'Piña', price_delta: centavos(500) }],
+};
+const TACO_SALSA: MenuItem = { ...PASTOR, modifier_group_ids: [SALSAS.id, EXTRAS.id] };
+
+function fresh() {
+  return openOrder({ location: LOCATION, folio: 'A-0001', table: TABLE }, ana());
+}
+
+describe('opening an order', () => {
+  it('is a whole, empty document with the device facts and no amounts', () => {
+    const order = fresh();
+    expect(order).toMatchObject({
+      status: 'open',
+      folio: 'A-0001',
+      channel: 'dine_in',
+      table_id: TABLE.id,
+      table_label: '1',
+      device_id: id(900),
+      opened_by: id(300),
+      assigned_to: id(300),
+      business_date: '2026-12-13',
+      lines: [],
+      payments: [],
+    });
+    expect(order.checks).toHaveLength(1);
+    expect(order.events?.map((e) => e.kind)).toEqual(['opened']);
+    expect(order.totals.total).toBe(0);
+  });
+
+  it('puts a sale before the cutoff on the day before', () => {
+    // Mexico City is UTC-6: 10:30Z is 04:30 there, 09:30Z is 03:30.
+    expect(businessDate('2026-12-13T10:30:00Z', 'America/Mexico_City', '04:00')).toBe('2026-12-13');
+    expect(businessDate('2026-12-13T09:30:00Z', 'America/Mexico_City', '04:00')).toBe('2026-12-12');
+  });
+
+  it('makes ids that sort in the order they were made, even inside one millisecond', () => {
+    const ids = Array.from({ length: 50 }, () => uuidv7(T));
+    expect([...ids].sort()).toEqual(ids);
+    expect(new Set(ids).size).toBe(50);
+  });
+});
+
+describe('adding dishes', () => {
+  it('copies name, price and tax from the menu and computes the totals in centavos', () => {
+    const order = addLine(fresh(), { item: PASTOR, qty: 2 }, ana(1));
+    const [line] = order.lines ?? [];
+    expect(line).toMatchObject({
+      menu_item_id: PASTOR.id,
+      name: 'Taco al pastor',
+      price: 2500,
+      qty: '2',
+      tax_rate: '0.16',
+      sent_at: null,
+      device_id: id(900),
+    });
+    expect(order.totals.total).toBe(5000);
+    expect(order.checks[0]?.totals.total).toBe(5000);
+  });
+
+  it('adds each modifier option at its price and shows it on the line', () => {
+    const order = addLine(
+      fresh(),
+      {
+        item: TACO_SALSA,
+        groups: [SALSAS, EXTRAS],
+        options: [{ optionId: id(602) }, { optionId: id(611) }],
+      },
+      ana(1),
+    );
+    expect(order.lines?.[0]?.modifiers?.map((m) => [m.name, m.price_delta])).toEqual([
+      ['Roja con queso', 1000],
+      ['Piña', 500],
+    ]);
+    expect(order.totals.total).toBe(2500 + 1000 + 500);
+  });
+
+  it('refuses a required group left empty, too many options, and an unknown option', () => {
+    const base = { item: TACO_SALSA, groups: [SALSAS, EXTRAS] };
+    const code = (fn: () => unknown) => {
+      try {
+        fn();
+      } catch (error) {
+        return error instanceof PosError ? error.code : 'other';
+      }
+      return 'none';
+    };
+    expect(code(() => addLine(fresh(), { ...base, options: [] }, ana(1)))).toBe(
+      'modifiers_required',
+    );
+    expect(
+      code(() =>
+        addLine(
+          fresh(),
+          { ...base, options: [{ optionId: id(601) }, { optionId: id(602) }] },
+          ana(1),
+        ),
+      ),
+    ).toBe('modifiers_too_many');
+    expect(
+      code(() =>
+        addLine(
+          fresh(),
+          { ...base, options: [{ optionId: id(601) }, { optionId: id(999) }] },
+          ana(1),
+        ),
+      ),
+    ).toBe('invalid');
+  });
+
+  it('refuses a sold-out dish', () => {
+    const soldOut = { ...GRINGA, is_available: false };
+    expect(() => addLine(fresh(), { item: soldOut }, ana(1))).toThrow(PosError);
+  });
+
+  it('joins taps on the same dish into one line, by replacing, never rewriting', () => {
+    let order = fresh();
+    for (let tap = 1; tap <= 3; tap++) {
+      order = addLine(order, { item: PASTOR, merge: true }, ana(tap));
+    }
+    const counting = (order.lines ?? []).filter((l) => l.superseded_by == null && l.void == null);
+    expect(counting).toHaveLength(1);
+    expect(counting[0]?.qty).toBe('3');
+    // The first line is still there, untouched, and points to the one that took its place.
+    expect(order.lines).toHaveLength(3);
+    expect(order.lines?.[0]?.qty).toBe('1');
+    expect(order.lines?.[0]?.superseded_by).toBe(counting[0]?.id);
+    expect(order.totals.total).toBe(7500);
+  });
+
+  it('keeps a tap that would pass the quantity limit as a line of its own', () => {
+    let order = addLine(fresh(), { item: PASTOR, qty: 9999, merge: true }, ana(1));
+    order = addLine(order, { item: PASTOR, merge: true }, ana(2));
+    expect((order.lines ?? []).filter((l) => l.superseded_by == null).map((l) => l.qty)).toEqual([
+      '9999',
+      '1',
+    ]);
+  });
+
+  it('keeps different dishes, notes and options as separate lines', () => {
+    let order = fresh();
+    order = addLine(order, { item: PASTOR, merge: true }, ana(1));
+    order = addLine(order, { item: PASTOR, merge: true, note: 'sin cebolla' }, ana(2));
+    order = addLine(order, { item: AGUA, merge: true }, ana(3));
+    expect((order.lines ?? []).filter((l) => l.superseded_by == null)).toHaveLength(3);
+  });
+
+  it('refuses an order that is not open', () => {
+    const closed = { ...fresh(), status: 'closed' as const };
+    expect(() => addLine(closed, { item: PASTOR }, ana(1))).toThrow(/is closed/);
+  });
+});
+
+describe('changing and removing a dish nobody sent', () => {
+  it('a new quantity is a new line that names the one it replaces', () => {
+    let order = addLine(fresh(), { item: PASTOR }, ana(1));
+    const first = order.lines?.[0];
+    order = replaceLine(order, first?.id ?? '', { item: PASTOR, qty: 4 }, ana(2));
+    const [old, next] = order.lines ?? [];
+    expect(old?.void).toBeNull();
+    expect(old?.superseded_by).toBe(next?.id);
+    expect(next).toMatchObject({ qty: '4', replaces_line_id: first?.id });
+    expect(order.totals.total).toBe(10000);
+  });
+
+  it('a change wins over the line it replaces even when this clock is behind that line', () => {
+    let order = addLine(fresh(), { item: PASTOR }, ana(60_000));
+    order = replaceLine(order, order.lines?.[0]?.id ?? '', { item: PASTOR, qty: 4 }, ana(0));
+    order = addLine(order, { item: PASTOR, merge: true, qty: 1 }, ana(0));
+    expect((order.lines ?? []).filter((l) => l.superseded_by == null).map((l) => l.qty)).toEqual([
+      '5',
+    ]);
+    expect(order.totals.total).toBe(12500);
+  });
+
+  it('a second change replaces the one that counts, and the family has one line left', () => {
+    let order = addLine(fresh(), { item: PASTOR }, ana(1));
+    order = replaceLine(order, order.lines?.[0]?.id ?? '', { item: PASTOR, qty: 4 }, ana(2));
+    order = replaceLine(order, order.lines?.[1]?.id ?? '', { item: PASTOR, qty: 2 }, ana(3));
+    expect((order.lines ?? []).filter((l) => l.superseded_by == null)).toHaveLength(1);
+    expect(order.totals.total).toBe(5000);
+  });
+
+  it('removing voids the line with its own reason and the total drops', () => {
+    let order = addLine(fresh(), { item: PASTOR }, ana(1));
+    order = addLine(order, { item: AGUA }, ana(2));
+    order = removeLine(order, order.lines?.[0]?.id ?? '', ana(3));
+    expect(order.lines?.[0]?.void).toMatchObject({ reason_code: 'not_sent', was_prepared: false });
+    expect(order.totals.total).toBe(3000);
+    // Removing again changes nothing: the same object comes back.
+    expect(removeLine(order, order.lines?.[0]?.id ?? '', ana(4))).toBe(order);
+  });
+
+  it('removing a dish that was changed takes every version off, not just the newest', () => {
+    let order = addLine(fresh(), { item: PASTOR }, ana(1));
+    order = replaceLine(order, order.lines?.[0]?.id ?? '', { item: PASTOR, qty: 4 }, ana(2));
+    order = replaceLine(order, order.lines?.[1]?.id ?? '', { item: PASTOR, qty: 2 }, ana(3));
+    order = removeLine(order, order.lines?.[2]?.id ?? '', ana(4));
+    expect(order.lines?.every((l) => l.void != null)).toBe(true);
+    expect(order.totals.total).toBe(0);
+  });
+
+  it('refuses a line the kitchen already received', () => {
+    let order = addLine(fresh(), { item: PASTOR }, ana(1));
+    order = {
+      ...order,
+      lines: (order.lines ?? []).map((l) => ({ ...l, sent_at: '2026-12-13T18:05:00Z' })),
+    };
+    expect(() => removeLine(order, order.lines?.[0]?.id ?? '', ana(2))).toThrow(/line_sent|sent/);
+    expect(() =>
+      replaceLine(order, order.lines?.[0]?.id ?? '', { item: PASTOR, qty: 2 }, ana(2)),
+    ).toThrow();
+  });
+});

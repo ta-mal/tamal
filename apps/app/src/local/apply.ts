@@ -83,9 +83,12 @@ function staff(s: PosStaff, index: number): SqlStatement {
 }
 
 function order(o: Order): SqlStatement {
+  // An order this device changed and has not pushed (`order_pending`) is newer than the
+  // server's copy: it stays as it is until #143 pushes it and the server's merge comes back.
   return {
-    sql: `INSERT OR REPLACE INTO pos_order (id, status, table_id, doc) VALUES (?, ?, ?, ?)`,
-    params: [o.id, o.status, o.table_id ?? null, json(o)],
+    sql: `INSERT OR REPLACE INTO pos_order (id, status, table_id, doc)
+          SELECT ?, ?, ?, ? WHERE NOT EXISTS (SELECT 1 FROM order_pending WHERE order_id = ?)`,
+    params: [o.id, o.status, o.table_id ?? null, json(o), o.id],
   };
 }
 
@@ -110,6 +113,18 @@ function deletions(table: string, ids: readonly string[] | undefined): SqlStatem
   }));
 }
 
+/** Every table emptied; with `keepPending`, the orders this device has not pushed stay. */
+const emptyAll = (keepPending = false): SqlStatement[] =>
+  DATA_TABLES.flatMap((table): SqlStatement[] => {
+    if (keepPending && table === 'order_pending') return [];
+    if (keepPending && table === 'pos_order') {
+      return [
+        { sql: `DELETE FROM pos_order WHERE id NOT IN (SELECT order_id FROM order_pending)` },
+      ];
+    }
+    return [{ sql: `DELETE FROM ${table}` }];
+  });
+
 /**
  * A pull brings every order the server merged, open or not. The device keeps at least what a
  * snapshot would bring (`open_orders` and `shift_orders`, pos-core `orders_of_open_shifts`),
@@ -125,7 +140,8 @@ function deletions(table: string, ids: readonly string[] | undefined): SqlStatem
  * page), in that page's transaction and after its shifts. `json_each` and `julianday` are
  * SQLite's own, on every driver.
  */
-// TODO: #143 never prune an order with changes in the outbox the server has not confirmed.
+// An order in `order_pending` (this device's unpushed changes) is never pruned.
+// TODO: #143 also keep an order whose pushed changes the server has not confirmed yet.
 // TODO: #697 prune closed shifts and their cash movements that nothing kept needs.
 /** pos-core `NEXT_DRAWER_REACH`: the most calendar days a closed shift's next drawer may be. */
 const DRAWER_REACH_DAYS = 14;
@@ -134,6 +150,7 @@ function pruneOrders(serverTime: string): SqlStatement {
   return {
     sql: `DELETE FROM pos_order
           WHERE status IN ('closed', 'cancelled')
+            AND id NOT IN (SELECT order_id FROM order_pending)
             AND NOT EXISTS (
               SELECT 1 FROM json_each(pos_order.doc, '$.payments') AS payment
               LEFT JOIN pos_shift AS named
@@ -149,13 +166,15 @@ function pruneOrders(serverTime: string): SqlStatement {
   };
 }
 
-const emptyAll = (): SqlStatement[] =>
-  DATA_TABLES.map((table) => ({ sql: `DELETE FROM ${table}` }));
-
-/** The location's data, whole: everything the device held before goes in the same transaction. */
+/**
+ * The location's data, whole: everything the device held before goes in the same transaction,
+ * except sales of this location that were written here and not pushed yet.
+ */
+// TODO: #143 refuse a snapshot of another location while `order_pending` holds sales the server has not confirmed.
 export async function applySnapshot(db: LocalDb, snapshot: PosSnapshot): Promise<void> {
+  const held = await readHeld(db);
   await db.batch([
-    ...emptyAll(),
+    ...emptyAll(held?.locationId === snapshot.location.id),
     ...snapshot.menu_categories.map(category),
     ...snapshot.menu_items.map(menuItem),
     ...snapshot.modifier_groups.map(named('modifier_group')),

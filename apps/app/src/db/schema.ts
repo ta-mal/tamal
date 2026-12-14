@@ -52,6 +52,19 @@ const MIGRATIONS: readonly (readonly string[])[] = [
        id TEXT PRIMARY KEY, shift_id TEXT NOT NULL, doc TEXT NOT NULL) STRICT`,
     `CREATE INDEX pos_cash_movement_by_shift ON pos_cash_movement (shift_id)`,
   ],
+  // 2. #165: orders written on this device.
+  [
+    // An order this device changed and the server has not confirmed. The row of `pos_order`
+    // holds the document; this says it is not the server's copy yet, so no snapshot and no
+    // pull may replace or empty it. `rev` counts the device's changes; #143 pushes, and
+    // removes the row only when the server confirmed the revision it sent.
+    `CREATE TABLE order_pending (
+       order_id TEXT PRIMARY KEY, rev INTEGER NOT NULL, queued_at INTEGER NOT NULL
+     ) STRICT, WITHOUT ROWID`,
+    // The device's human number counter. It is not in DATA_TABLES: a new snapshot must not
+    // send it back to 0, or the device would repeat a folio.
+    `CREATE TABLE folio_counter (id INTEGER PRIMARY KEY CHECK (id = 1), value INTEGER NOT NULL) STRICT`,
+  ],
 ];
 
 /** The newest schema: what a device has after `migrate`. */
@@ -70,6 +83,7 @@ export const DATA_TABLES = [
   'pos_order',
   'pos_shift',
   'pos_cash_movement',
+  'order_pending',
 ] as const;
 
 /** Every driver's database before first use: settings of the connection, then the schema. */

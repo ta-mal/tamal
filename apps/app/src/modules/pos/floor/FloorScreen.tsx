@@ -2,6 +2,7 @@ import { useCallback, useEffect, useId, useMemo, useState } from 'react';
 import { useLocalFloor, useSyncState } from '../../../local/store';
 import type { Floor, FloorTable } from '../../../local/queries';
 import { formatCentavos, S } from '../../../strings';
+import type { OrderTarget } from '../useOrderActions';
 import { byAttention, filterAreas, openOrdersOf, summarize } from './floor';
 import { FloorSheet, type Picked } from './FloorSheet';
 import { OrderCard } from './OrderCard';
@@ -35,7 +36,7 @@ function useNow(stepMs = 30_000): number {
  * It reads the local database only, so it is the same with no network, and an order another
  * device opened appears when the next pull saves it.
  */
-export function FloorScreen() {
+export function FloorScreen({ onOrder }: { onOrder: (target: OrderTarget) => void }) {
   const { floor, failed } = useLocalFloor();
   const { hasSnapshot, phase } = useSyncState();
   if (floor === null && !failed) {
@@ -67,10 +68,10 @@ export function FloorScreen() {
       </div>
     );
   }
-  return <FloorBody floor={floor} />;
+  return <FloorBody floor={floor} onOrder={onOrder} />;
 }
 
-function FloorBody({ floor }: { floor: Floor }) {
+function FloorBody({ floor, onOrder }: { floor: Floor; onOrder: (target: OrderTarget) => void }) {
   const now = useNow();
   const [areaId, setAreaId] = useState<string | null>(null);
   const [picked, setPicked] = useState<Picked | null>(null);
@@ -204,6 +205,7 @@ function FloorBody({ floor }: { floor: Floor }) {
         onClose={() => {
           setPicked(null);
         }}
+        onOrder={onOrder}
       />
     </div>
   );
