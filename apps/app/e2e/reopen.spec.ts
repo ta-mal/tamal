@@ -82,6 +82,23 @@ test.describe('reopen a closed check (#727)', () => {
     await expect(closedChecks(page)).toContainText('$210.00');
   });
 
+  test('digits typed in the note stay in the note and never reach the PIN pad (#803)', async ({
+    page,
+  }) => {
+    await paidCheck(page);
+    await openReopenSheet(page);
+    await sheet(page).getByRole('radio', { name: 'Otro motivo' }).click();
+    await sheet(page).getByRole('radio', { name: 'Marisol' }).click();
+    const note = sheet(page).getByLabel('Nota (opcional)');
+    await note.click();
+    await note.pressSequentially('Mesa 4567');
+    await note.press('Backspace');
+    await expect(note).toHaveValue('Mesa 456');
+    // No PIN digit was typed: the dots are all off and no attempt was made.
+    await expect(sheet(page).locator('.pin-dots i.on')).toHaveCount(0);
+    await expect(sheet(page)).not.toContainText('PIN incorrecto');
+  });
+
   test('a wrong PIN reopens nothing and says so; the right one still goes through', async ({
     page,
   }) => {
@@ -102,6 +119,7 @@ test.describe('reopen a closed check (#727)', () => {
     const name = await paidCheck(page, true);
     await openReopenSheet(page);
     await sheet(page).getByRole('radio', { name: 'Corregir un platillo o una cantidad' }).click();
+    await sheet(page).getByLabel('Nota (opcional)').fill('  Faltó quitar la cebolla  ');
     await sheet(page).getByRole('radio', { name: 'Marisol' }).click();
     await typePin(page, '1111');
     await expect(page.locator('.pos-reopened')).toBeVisible();
@@ -125,6 +143,7 @@ test.describe('reopen a closed check (#727)', () => {
                 authorized_by?: string | null;
                 authorization_proof?: string | null;
                 reason_code?: string | null;
+                note?: string | null;
               }[];
             };
             if (!(body.lines ?? []).some((l) => l.name === name)) continue;
@@ -133,6 +152,7 @@ test.describe('reopen a closed check (#727)', () => {
             return {
               reopened: body.reopen_count,
               reason: event.reason_code,
+              note: event.note,
               allowed: event.authorized_by != null,
               proofLength: event.authorization_proof?.length,
               // The dish made through the API is not in the mock's menu check (unrelated here).
@@ -143,7 +163,14 @@ test.describe('reopen a closed check (#727)', () => {
         },
         { timeout: 30_000 },
       )
-      .toEqual({ reopened: 1, reason: 'fix_order', allowed: true, proofLength: 44, flags: [] });
+      .toEqual({
+        reopened: 1,
+        reason: 'fix_order',
+        note: 'Faltó quitar la cebolla',
+        allowed: true,
+        proofLength: 44,
+        flags: [],
+      });
     // Close it again so no open takeout order stays on the shared mock for other tests.
     await page.locator('.pos-reopened').getByRole('button', { name: 'Cerrar de nuevo' }).click();
     await expect(page.getByTestId('closed-notice')).toBeVisible();

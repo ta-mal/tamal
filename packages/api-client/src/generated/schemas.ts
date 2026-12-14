@@ -1,5 +1,5 @@
 /**
- * Generated from packages/api-contracts/openapi/tamal.v1.json (contract 0.41.0).
+ * Generated from packages/api-contracts/openapi/tamal.v1.json (contract 0.42.0).
  * Do not edit: run `pnpm generate:api`.
  */
 export type AdjustmentKind = 'opening_balance' | 'manual_adjustment';
@@ -1181,6 +1181,8 @@ export interface LinePriceApproval {
    */
   authorization_proof: string;
   authorized_by: string;
+  /** Since v0.42.0 (#796, proposed): the server checked this approval's proof (and that its person may discount) when it first received the line. The server's, like `flags`: a device never sets it, and what a push brings is ignored. Set once with the line; it lets another device's later push check the line again without checking a proof made with the first device's key. */
+  server_verified?: boolean;
 }
 
 export interface LineVoid {

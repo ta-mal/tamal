@@ -207,6 +207,24 @@ def _off_menu(
     )
 
 
+def with_verified_approvals(stored: Order | None, merged: Order, ctx: PushContext) -> Order:
+    """#796 (proposed): `server_verified` is the server's. A line the server holds keeps its own
+    mark (the merge keeps the stored line); a line it receives now gets the mark from
+    `price_approved` on this push, whatever the device wrote: a device cannot vouch for itself."""
+    seen = {line.id for line in stored.lines} if stored is not None else set()
+    lines = []
+    for line in merged.lines:
+        approval = line.price_approval
+        if approval is not None and line.id not in seen:
+            ok = price_approved(line, ctx)
+            if approval.server_verified != ok:
+                line = line.model_copy(
+                    update={"price_approval": approval.model_copy(update={"server_verified": ok})}
+                )
+        lines.append(line)
+    return merged.model_copy(update={"lines": lines})
+
+
 def rung_off_menu(stored: Order | None, merged: Order, ctx: PushContext) -> bool:
     """Whether a line of `merged` the server had not received before (`stored` is what it had)
     is off the menu. False when the caller passes no menu prices. A table merge's copies are
@@ -222,10 +240,9 @@ def rung_off_menu(stored: Order | None, merged: Order, ctx: PushContext) -> bool
     if prices is None:
         return False
     seen = {line.id: line for line in stored.lines} if stored is not None else {}
-    # #791 (proposed): an approval the server received and did not flag `identity_unverified`
-    # was proven then; a line is fixed once created, so the same approval still stands.
-    # TODO: #796 trust per line, not per order: needs a per-line "proven" mark (column + contract).
-    trusting = stored is not None and SyncFlag.identity_unverified not in stored.flags
+    # #791, #796 (proposed): an approval the server proved when it received the line carries
+    # `server_verified`; a line is fixed once created, so the same approval still stands, whatever
+    # else is wrong with the order.
     known = ctx.menu_item_ids
     unchecked = (
         stored is not None
@@ -239,9 +256,9 @@ def rung_off_menu(stored: Order | None, merged: Order, ctx: PushContext) -> bool
             continue
         had = seen.get(line.id)
         proven = (
-            trusting
-            and had is not None
+            had is not None
             and had.price_approval is not None
+            and had.price_approval.server_verified
             and had.price_approval == line.price_approval
             and had.price == line.price
         )

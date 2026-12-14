@@ -77,7 +77,7 @@ from tamal_pos_core.identity import (
 )
 from tamal_pos_core.merge_copies import MergedIn, copied_lines
 from tamal_pos_core.merge_voids import MergeSight, moved_lines, moved_not_wasted
-from tamal_pos_core.prices import days_checked, rung_off_menu
+from tamal_pos_core.prices import days_checked, rung_off_menu, with_verified_approvals
 from tamal_pos_core.replaced import with_superseded
 from tamal_pos_core.shift_values import (
     opening_of,
@@ -495,6 +495,7 @@ def merge_order(
         message = "the order's amounts cannot be computed"
         code = PushRejection.out_of_range
         return Merged(None, _rejected(PushEntity.order, pushed.id, code, message))
+    merged = with_verified_approvals(stored, merged, ctx)  # the server's mark (#796)
 
     # A merge's voids of lines it moved to the other order in this push are no waste (#612,
     # #626).

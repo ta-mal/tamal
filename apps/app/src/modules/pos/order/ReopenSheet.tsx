@@ -16,6 +16,8 @@ interface Props {
 }
 
 const T = S.pos.reopenSheet;
+// DECISION (proposed, 2026-12-14, #803): a reopen note is at most 200 characters.
+const NOTE_MAX = 200;
 
 /**
  * Reopening a closed check (#727): why, and a manager's PIN (`pos.reopen`). Like the void sheet,
@@ -24,13 +26,17 @@ const T = S.pos.reopenSheet;
  */
 export function ReopenSheet({ folio, authority, onConfirm, onClose }: Props) {
   const [reason, setReason] = useState<string | null>(null);
+  const [note, setNote] = useState('');
   const confirm = useCallback(
     async (who: { id: string }, keys: ReopenOrderInput['authorizer']['keys']) => {
       if (reason === null) return;
-      // TODO: #803 a free-text note on a reopen.
-      await onConfirm({ reasonCode: reason, note: null, authorizer: { staffId: who.id, keys } });
+      await onConfirm({
+        reasonCode: reason,
+        note: note.trim() === '' ? null : note.trim(),
+        authorizer: { staffId: who.id, keys },
+      });
     },
-    [onConfirm, reason],
+    [onConfirm, reason, note],
   );
   const pin = useManagerPin(authority, authority.reopeners, reason !== null, confirm);
   const { manager, ready, waitMs } = pin;
@@ -64,6 +70,25 @@ export function ReopenSheet({ folio, authority, onConfirm, onClose }: Props) {
                   </button>
                 ))}
               </div>
+            </div>
+            <div className="pos-group">
+              <label className="pos-label" htmlFor="reopen-note">
+                {T.note}
+              </label>
+              <input
+                id="reopen-note"
+                className="pos-input"
+                type="text"
+                value={note}
+                maxLength={NOTE_MAX}
+                placeholder={T.notePlaceholder}
+                autoComplete="off"
+                enterKeyHint="done"
+                disabled={pin.busy}
+                onChange={(event) => {
+                  setNote(event.target.value);
+                }}
+              />
             </div>
             <div className="pos-group" role="radiogroup" aria-labelledby="reopen-who">
               <span className="pos-label" id="reopen-who">
