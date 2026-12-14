@@ -6,6 +6,8 @@ Owner: Guillermo (POS and `/v1/pos/*`). The rules are in `docs/tamal/03-api-cont
 
 Status (2026-12-08): `GET /v1/pos/snapshot`, `GET /v1/pos/sync/pull` and `POST /v1/pos/sync/push` are wired on the real API (#307); a tablet reads the server's shift report and the back office reads orders, shifts and shift reports (TM-176), and since contract v0.9 a sale counts in one shift report, the one of its closing payment (TM-358, proposed), decided since v0.10 when the order first ends, with a closed shift keeping what its cashier counted and listing later changes (TM-377 to TM-380, proposed); a push has a time cap and runs one at a time per tablet (#329); each tablet has its own rate limits on the three routes, and a push checks its token and derives its proof keys before any lock (#330); closed orders reach the sales facts, with gaps, a reconcile, a re-project, holds a manager clears and a cut-over date per location (TM-291); contract v0.6 defines the back office's routes for held sales and the start date (TM-312 contract PR) and the #312 routes PR serves them for real with ERMO's `ownerdate` and `warn` answers of 2026-12-08, switchable in `mermia_api.pos.sales_rules` (under `ownerdate` only owners and admins clear holds until #157 links manager accounts to staff rows); `ingredient_effects`, the reset-clock, the late-fact and the settings pick-list and owner (#305) questions are open; the IVA 16 % settings default was decided on 2026-12-07.
 
+- 2026-12-14: in the TM-838 PR (no contract change, proposed): the tablet's store refuses selling commands to a person without `pos.sell`; entry "The tablet store refuses selling without pos.sell (#838, proposed)" below.
+- 2026-12-14: in the TM-172 PR (no contract change, proposed): the tablet splits a bill in equal parts or by dish, each check printed and paid on its own, fixed once a payment exists; entry "Splitting the bill: in equal parts and by dish, fixed once a payment exists (#172, proposed)" below.
 - 2026-12-14: in the TM-803 reversal PR (no contract change, proposed): the tablet reverses a payment with a reason and a manager's PIN; entry "Reversing a payment from the tablet (#803 item 1, proposed)" below.
 - 2026-12-14: in the TM-796 trust PR (contract v0.42.0, migration `20261216140000_pos_line_price_approval_verified.sql`, proposed): the server trusts a price approval line by line (`server_verified`); entry "The server trusts a price approval line by line (#796 item 1, proposed)" below.
 - 2026-12-14: in the TM-802 PR (no contract change, proposed): a cash batch of only movements no longer holds the snapshot; entry "A batch of only movements does not hold the snapshot (#802, proposed)" below.
@@ -1344,6 +1346,32 @@ Status (2026-12-08): `GET /v1/pos/snapshot`, `GET /v1/pos/sync/pull` and `POST /
 - What it means: Beto charged $210.00 in cash by mistake. A manager reopens the check ("Reabrir cuenta"), Beto taps "Revertir" on "Efectivo $210.00", picks "Se cobró mal", Marisol types her PIN, and Beto charges the right way. The history shows both payments.
 - Also (item 2, no change needed): two devices reopening the same closed check are ONE step on the server (`reopen_count` 1, open, first `closed_at`, both events); the tablet counts the same. Pinned by `test_two_devices_reopening_the_same_check_make_one_reopening_and_keep_both_events` and `orderStore.reopen.test.ts`.
 - Links: issue #803, #173, `apps/app/src/local/paymentDocs.ts` (`reversePayment`), `apps/app/src/modules/pos/order/ReversePaymentSheet.tsx`.
+
+### 2026-12-14 · Splitting the bill: in equal parts and by dish, fixed once a payment exists (#172, proposed)
+
+- Status: proposed, the recommended default. Neither ERMO nor Arturo has answered it; ERMO's lane brief of 2026-12-14 asked for #172 with product choices recorded as proposed.
+- Recorded by: the TM-172 PR, author campolloram (Guillermo's agent). Arturo has not reviewed it.
+- Why: split checks are where a POS loses centavos. Common POS (Toast, Square, SoftRestaurant) offer the same two ways: divide the total by N, or give each guest their dishes; each check is printed and paid on its own.
+- DECISION (proposed):
+  1. "Dividir cuenta" on the order screen. En partes iguales: 2 to 20 parts; the total, IVA and discount are each divided by N and the first parts take the extra centavos (contract money rule 10: $1,000.00 in 3 is $333.34, $333.33, $333.33). Por platillo: each dish sits on one check and each check sums its dishes (rule 9); every check needs at least one dish.
+  2. The split is one fact, replaced whole with its own clock (`changed_at.split`) and a `split_changed` event. Moved dishes get a new `changed_at.check`. Checks keep their ids when the count changes; "Volver a una cuenta" puts everything on check 1.
+  3. Once any payment exists on the order (reversed ones too) the split cannot change (`split_locked`): a payment is never rewritten, so what was paid must keep matching what each check owes. Left for a later slice: moving a dish between two checks nobody paid on.
+  4. A dish added after a by-dish split goes to the first check not yet paid. A check left with no dish (its dishes were voided) owes nothing and no longer stops the order from closing. In an equal split a new dish changes every part.
+  5. Each unpaid check prints its own bill ("Imprimir", `billTicket` with `checkId`); the payment sheet already pays one check at a time, and paying check 1 leaves the others open.
+  6. Spanish text (proposed): `Dividir cuenta`, `Cambiar división`, `Cada cuenta se imprime y se cobra por separado.`, `Cuentas`, `En partes iguales`, `Por platillo`, `Cómo dividir`, `Partes`, `Una parte menos`, `Una parte más`, `Agregar cuenta`, `Cuenta {n} de {total}`, `Parte {n} de {total}`, `Cuenta de {platillo}`, `Dividir`, `Guardando…`, `Volver a una cuenta`, `Ya hay un cobro en esta mesa: la división ya no se puede cambiar.`, `La cuenta {n} no tiene ningún platillo.`, `Pagada`, `Por cobrar`, `Imprimir`, `Cuenta {n} impresa.`, `Elige de 2 a 20 partes.`, `Agrega un platillo antes de dividir la cuenta.`, `Cada cuenta necesita al menos un platillo.`, `Elige la cuenta de cada platillo.`
+- What it means: a table of $1,000.00 pays in 3: the waiter taps "Dividir cuenta", "Una parte más", "Dividir"; the checks read $333.34, $333.33, $333.33. Ana pays her $333.34 in cash; the table stays open with two checks to charge. Or by dish: $90.00 of tacos on check 1 and a $140.00 jug on check 2, each printed and paid separately. No contract change, no migration.
+- Links: issue #172, `apps/app/src/local/splitDocs.ts`, `orderStore.ts` (`splitEqual`, `splitByItem`, `unsplit`, `printBill`), `apps/app/src/modules/pos/order/SplitSheet.tsx`, `ChecksStrip.tsx`, `apps/app/e2e/split.spec.ts`.
+
+### 2026-12-14 · The tablet store refuses selling without pos.sell (#838, proposed)
+
+- Status: proposed, the recommended default. Neither ERMO nor Arturo has answered it; ERMO's lane brief of 2026-12-14 asked for it (follow-up of #835).
+- Recorded by: the TM-838 PR, author campolloram (Guillermo's agent). Arturo has not reviewed it.
+- Why: only the screen route checked `pos.sell`; the store, the last guard on the device, checked only `pos.pay`. Same shape as the payment guard (#727).
+- DECISION (proposed):
+  1. Adding, changing and removing a dish, splitting, unsplitting, printing a bill and sending to the kitchen throw `sell_permission_missing` for a person whose role lacks `pos.sell`, before anything is read or saved. Voids, reopens and reversals keep their own manager PIN and `pos.pay` rules.
+  2. Spanish text (proposed): `Tu puesto no puede tomar pedidos. Pide a un mesero, cajero o gerente que lo haga.`
+- What it means: a kitchen or support login that somehow reaches the order screen cannot add a taco or send a ticket; it reads the message above and nothing is saved. Waiters and cashiers are unchanged.
+- Links: issue #838, `apps/app/src/local/orderStore.ts` (`requireSell`), `orderStore.sell.test.ts`.
 
 ### 2026-12-14 · A reversal on a closed order is stored and flagged, never refused (#831, proposed)
 

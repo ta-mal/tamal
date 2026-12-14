@@ -37,6 +37,7 @@ interface Props {
   api: ApiClient;
   /** The dish being edited; none for a new one. */
   item: MenuItem | null;
+  /** Every category, archived ones too: an archived one is offered only to the dish still in it. */
   categories: readonly MenuCategory[];
   /** The active modifier groups a dish can ask. */
   groups: readonly ModifierGroup[];
@@ -276,6 +277,10 @@ export function ItemForm({
             });
       setCurrent(fresh);
       if (priceAt !== '') setPriceSeen(here);
+      // A price retyped as the one read is replaced by the re-read one, so it is no longer
+      // "typed again" and the next save does not write the re-read price to every location.
+      // A price typed that differs from the one read is kept by the merge, and stays "typed".
+      if (form.price === centsToPesos(priced(read).price)) setPriceTyped(false);
       setForm((typed) => mergeFresh(priced(read), here, typed));
     } finally {
       setRereading(false);
@@ -479,11 +484,13 @@ export function ItemForm({
             }}
           >
             <option value="">{S.menu.pickCategory}</option>
-            {categories.map((c) => (
-              <option key={c.id} value={c.id}>
-                {c.name}
-              </option>
-            ))}
+            {categories
+              .filter((c) => c.is_active !== false || c.id === item?.category_id)
+              .map((c) => (
+                <option key={c.id} value={c.id}>
+                  {c.is_active === false ? S.menu.categoryArchived(c.name) : c.name}
+                </option>
+              ))}
             <option value={NEW_CATEGORY}>＋ {S.menu.newCategory}</option>
           </select>
           {errors.category === true && (

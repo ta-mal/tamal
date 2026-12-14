@@ -17,8 +17,10 @@ import { S } from '../../../strings';
 import { ClosedNotice, PaySheet } from '../pay/PaySheet';
 import { usePosContext } from '../PosContext';
 import { PaymentsStrip, paymentLabel } from './PaymentsStrip';
+import { ChecksStrip } from './ChecksStrip';
 import { ReopenSheet } from './ReopenSheet';
 import { ReversePaymentSheet } from './ReversePaymentSheet';
+import { SplitSheet } from './SplitSheet';
 import { VoidSheet } from './VoidSheet';
 import { messageOf, type OrderTarget, useOrderActions } from '../useOrderActions';
 import { ItemSheet, type ItemSheetTarget } from './ItemSheet';
@@ -68,6 +70,7 @@ export function OrderScreen({ target, headingLevel, onLeave }: OrderScreenProps)
   const [sheet, setSheet] = useState<ItemSheetTarget | null>(null);
   const [soldOut, setSoldOut] = useState<string | null>(null);
   const [paying, setPaying] = useState(false);
+  const [splitting, setSplitting] = useState(false);
   const [voiding, setVoiding] = useState<OrderLine | null>(null);
   const [reopening, setReopening] = useState(false);
   const [reversing, setReversing] = useState<Payment | null>(null);
@@ -279,6 +282,18 @@ export function OrderScreen({ target, headingLevel, onLeave }: OrderScreenProps)
           }
         />
       )}
+      {order !== null && order.status === 'open' && rows.length > 0 && (
+        <ChecksStrip
+          order={order}
+          busy={actions.sending}
+          onPrint={(id, seq) => {
+            actions.printBill({ id, seq });
+          }}
+          onSplit={() => {
+            setSplitting(true);
+          }}
+        />
+      )}
       <div className="pos-order-body">
         <MenuPane catalog={catalog} unsent={unsent} onTap={tapItem} />
         <Ticket
@@ -302,7 +317,9 @@ export function OrderScreen({ target, headingLevel, onLeave }: OrderScreenProps)
           sending={actions.sending}
           sendNote={actions.sendNote}
           onSend={actions.send}
-          onBill={actions.printBill}
+          onBill={() => {
+            actions.printBill();
+          }}
           onVoid={setVoiding}
           voided={voided}
           weightItems={weightItems}
@@ -319,6 +336,24 @@ export function OrderScreen({ target, headingLevel, onLeave }: OrderScreenProps)
           order={order}
           onClose={() => {
             setPaying(false);
+          }}
+        />
+      )}
+      {splitting && order !== null && commands !== null && (
+        <SplitSheet
+          order={order}
+          weightItems={weightItems}
+          onClose={() => {
+            setSplitting(false);
+          }}
+          onEqual={async (parts) => {
+            await commands.splitEqual(order.id, parts);
+          }}
+          onByItem={async (count, placement) => {
+            await commands.splitByItem(order.id, count, placement);
+          }}
+          onSingle={async () => {
+            await commands.unsplit(order.id);
           }}
         />
       )}

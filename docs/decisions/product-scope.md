@@ -10,6 +10,7 @@ Status (2026-12-07): Tamal is a POS and an ERP in one app; milestones M0, M1, M2
 - 2026-12-07: M1 (POS core loop, inventory, costing, finance) is in progress. Open client PRs by Guillermo (#245 to #266) are not merged.
 - 2026-12-13: the menu editor's first slice (dishes: list, create, edit, duplicate, archive) is on main (#679); the second slice (modifier groups, the groups a dish asks, "Agotado" per location) is on main once TM-158's second PR merges. Per-location prices and bulk prices (#134) are still open on #158. 2026-12-14: the third slice (the dish's tax rate and station) is on main once TM-158's third PR merges.
 - 2026-12-14: the POS floor's "Para llevar" and "Venta rápida" buttons are on main once the TM-164 takeout PR merges; the number of guests is still open on #164. 2026-12-14: the optional guests field when opening a table is on main once the TM-164 guests PR merges.
+- 2026-12-14: archived categories, focus when a form closes and two screen-reader fixes in the menu editor (#820, on main once its PR merges).
 - 2026-12-14: a dish archived while its form is open closes that form (#806, on main once its PR merges). A late modifier-group answer likewise touches only its own form (#813, on main once its PR merges).
 - 2026-12-14: a dish's price per location (the form's "Precio para") is on main once TM-820's PR merges (#820).
 - Next: M2 pilot readiness. Customer CFDI invoicing in M2 starts with a decision ticket (TM-216).
@@ -194,3 +195,12 @@ Status (2026-12-07): Tamal is a POS and an ERP in one app; milestones M0, M1, M2
 - Why: when two tablets open the same free table, the second one's first dish joins the first one's order; the guests the waiter typed should not vanish without a word.
 - What it means: if the joined order has no guests, the typed number is set on it (with its own clock, so sync merges it like any guests change). If it already has guests, they are kept and the typed number is dropped. Also: the first dish's seat chooser offers one seat per typed guest before the order exists, and Enter in the guests field opens the order. No new text.
 - Links: #819, #164, `apps/app/src/local/orderStore.ts`.
+
+### 2026-12-14 · Menu editor: a dish in an archived category, focus and screen-reader text
+
+- Status: proposed (recommended default)
+- Decided by: proposed by the lane; not yet confirmed by a founder
+- Why: a dish still in an archived category showed "Elige una categoría" in its form and no category in its row; closing a form or removing an option row dropped the keyboard focus; option-row errors and the order of ticked modifier groups were not read to a screen reader.
+- What it means: the form lists an archived category only for the dish still in it, marked "(archivada)", and the row shows its name. When a dish form closes, focus goes to that dish's row, or to "Nuevo platillo" if it is gone. Removing an option row moves focus to the next row (the one before when it was last), or to "Agregar opción". A re-read after a version conflict no longer writes the re-read price to every location by itself.
+- Copy (proposed): "<categoría> (archivada)", "Se pregunta en el lugar 2" (read to a screen reader, not shown).
+- Links: #820, `apps/app/src/modules/admin/MenuEditor.tsx`, `ItemForm.tsx`, `ModifierGroupForm.tsx`, `GroupPicker.tsx`.

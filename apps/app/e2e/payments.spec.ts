@@ -70,7 +70,7 @@ test.describe('payments (#173)', () => {
       pin: '3333',
     });
     await expect(page.getByTestId('order-total')).toHaveText('$210.00');
-    await expect(page.getByRole('button', { name: 'Cuenta' })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Cuenta', exact: true })).toBeVisible();
     await expect(page.getByRole('button', { name: /^Cobrar/ })).toHaveCount(0);
   });
 
