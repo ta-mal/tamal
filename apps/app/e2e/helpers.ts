@@ -19,8 +19,10 @@ export const DEMO_QR = `https://tamal.app/p#${DEMO.pairs}`;
 export async function keepSalesOnTablet(page: Page): Promise<void> {
   await page.route('**/v1/pos/sync/push', (route) =>
     route.fulfill({
-      status: 503,
-      json: { error: { code: 'unavailable', message: 'e2e', message_es: 'e2e', details: [] } },
+      // A failure of the server's own, not `unavailable` (503): that one reads as no network,
+      // which ends each cycle before its pull and shows "Sin conexión".
+      status: 500,
+      json: { error: { code: 'internal', message: 'e2e', message_es: 'e2e', details: [] } },
     }),
   );
 }

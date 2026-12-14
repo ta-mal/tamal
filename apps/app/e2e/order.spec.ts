@@ -142,7 +142,8 @@ test.describe('the order screen (#165)', () => {
   });
 
   test('what the tablet sold reaches the server, once (#143)', async ({ page }, info) => {
-    // A table no other test uses, one per browser: this order stays on the server.
+    // A table no other test uses, one per browser: this order stays on the server, so a second
+    // run against the same mock (`TAMAL_E2E_BASE_URL`) finds it taken. CI starts a fresh mock.
     const { water } = await startOrder(page, info.project.name === 'firefox' ? 'T3' : 'T2', true);
     const button = await dish(page, water);
     await button.click();
