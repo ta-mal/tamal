@@ -45,7 +45,7 @@ export interface PushOptions {
   /** Orders still in their own pause: left out of this cycle. */
   paused?: ReadonlySet<string>;
   /** Filled as the cycle goes, so an error that ends it does not lose the count. */
-  tally?: { misplaced: number };
+  tally?: { misplaced: number; stuck?: string[]; misplacedIds?: string[] };
 }
 
 /** Batches in one cycle; what is left goes in the next, after a pull. */
@@ -145,7 +145,15 @@ export async function pushOutbox(
     if (!isApiError(error) || error.code === 'unavailable') throw error;
     cashFailure = error;
   }
-  const cycle = await pushOrders(db, api, locationId, now, stopped, options);
+  let cycle: PushCycle;
+  try {
+    cycle = await pushOrders(db, api, locationId, now, stopped, options);
+  } catch (error) {
+    // Orders that confirmed nothing must not hide the cash failure that is the cycle's cause
+    // (#718); what got stuck is in `options.tally`.
+    if (cashFailure !== null && error instanceof StalledPushError) throw cashFailure as Error;
+    throw error;
+  }
   if (cashFailure !== null) throw cashFailure as Error;
   return cycle;
 }
@@ -186,6 +194,7 @@ async function pushOrders(
           stuck.add(each.id);
         }
         tooLargeAlone = error;
+        if (options.tally) options.tally.stuck = [...stuck];
         if (!batch.more) break;
         continue;
       }
@@ -201,10 +210,14 @@ async function pushOrders(
     misplaced += report.misplaced;
     for (const id of report.misplacedIds) misplacedIds.add(id);
     unanswered += report.unanswered;
-    if (options.tally) options.tally.misplaced = misplaced;
     for (const id of report.stuck) {
       skip.add(id);
       stuck.add(id);
+    }
+    if (options.tally) {
+      options.tally.misplaced = misplaced;
+      options.tally.stuck = [...stuck];
+      options.tally.misplacedIds = [...misplacedIds];
     }
     // `wrong_device` is the whole device's: the next push would be refused too. A
     // `wrong_location` is per document, so newer orders may still get through.
