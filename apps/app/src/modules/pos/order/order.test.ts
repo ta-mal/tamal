@@ -272,6 +272,7 @@ describe('the ticket rows', () => {
     expect(inputOf(base, 4)).toEqual({
       menuItemId: 'taco',
       qty: 4,
+      unitPrice: 5000,
       options: [{ optionId: 'o', qty: 2 }],
       note: 'sin cebolla',
       seat: 2,

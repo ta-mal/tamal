@@ -97,6 +97,7 @@ function OrderDetail({ order, now, who }: OrderDetailProps) {
         <ul className="pos-lines">
           {lines.map((line) => (
             <li key={line.id}>
+              {/* TODO: #749 a weight reads as a count here (and on the bill and kitchen ticket). */}
               <span className="pos-line-qty">{Number(line.qty)}</span>
               <span className="pos-line-name">
                 {line.name}
