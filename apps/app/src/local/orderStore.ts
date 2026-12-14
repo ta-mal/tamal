@@ -213,7 +213,10 @@ export function createOrderCommands(
       if (before === null)
         throw new PosError('not_found', `order ${orderId} is not on this device`);
       const now = clock();
-      const after = await apply(before, { by: who.staffId, deviceId: who.deviceId, now }, db);
+      const actor = { by: who.staffId, deviceId: who.deviceId, now };
+      // Whatever the change, an order left with every check paid and nothing due closes: a dish
+      // nobody sent taken off after a part payment would otherwise keep the table taken.
+      const after = closeIfPaid(await apply(before, actor, db), actor);
       if (after === before) return before;
       await db.batch(saveOrder(after, now));
       notifyWrite();
@@ -242,7 +245,10 @@ export function createOrderCommands(
       if (context === null)
         throw new PosError('device_not_ready', 'the device has no snapshot yet');
       const printedAt = new Date(clock()).toISOString();
-      const hadCash = (first.payments ?? []).some((p) => p.method === 'cash' && p.reversal == null);
+      // The drawer opens once, with the first receipt: a retry or a copy never opens it again.
+      const firstCopy = !(first.events ?? []).some((event) => event.kind === 'receipt_printed');
+      const hadCash =
+        firstCopy && (first.payments ?? []).some((p) => p.method === 'cash' && p.reversal == null);
       const ticket =
         document === 'bill'
           ? billTicket({ order: first, printedAt, context })
@@ -347,7 +353,7 @@ export function createOrderCommands(
         if (shift === null) {
           throw new PosError('no_open_shift', 'no cash shift is open on this location');
         }
-        return closeIfPaid(addPayment(order, input, actor, shift.id), actor);
+        return addPayment(order, input, actor, shift.id);
       }),
 
     printBill: (orderId) => printDocument(orderId, 'bill'),
@@ -393,9 +399,13 @@ export function createOrderCommands(
         if (first === null) {
           throw new PosError('not_found', `order ${orderId} is not on this device`);
         }
-        if (first.status !== 'open') {
+        if (first.status !== 'open' && first.status !== 'closed') {
           throw new PosError('order_not_open', `order ${first.folio} is ${first.status}`);
         }
+        const unsent = ticketRows(first)
+          .map((row) => row.line)
+          .filter((line) => line.sent_at == null);
+        if (unsent.length === 0) return { sent: [], failed: [] };
         const stations = await readStations(db);
         // A dish with no station is cooked: the first kitchen station, else the first one.
         const fallback = stations.find((s) => s.kind === 'kitchen') ?? stations[0];
@@ -404,9 +414,6 @@ export function createOrderCommands(
         if (context === null) {
           throw new PosError('device_not_ready', 'the device has no snapshot yet');
         }
-        const unsent = ticketRows(first)
-          .map((row) => row.line)
-          .filter((line) => line.sent_at == null);
         const result: SendResult = { sent: [], failed: [] };
         const driver = printer();
         // The kitchen first: it is the slow one.

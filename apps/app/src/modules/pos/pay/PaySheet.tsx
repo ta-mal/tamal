@@ -33,24 +33,35 @@ export function payableChecks(order: Order) {
  */
 type ReceiptState = 'printing' | 'ok' | { failed: string };
 
+// A counter pays first: what the kitchen never got is sent now, then the receipt prints.
+
 /**
  * The receipt of an order the last payment just closed: it prints once on its own, and a
  * printer that fails leaves the close as it is with a button to try again.
  */
-function ClosedNotice({ orderId }: { orderId: string }) {
+function ClosedNotice({ orderId, hasTable }: { orderId: string; hasTable: boolean }) {
   const commands = useOrderCommands();
   const [state, setState] = useState<ReceiptState>('printing');
   const started = useRef(false);
+  const [kitchen, setKitchen] = useState<string | null>(null);
   const print = (run: OrderCommands) => {
     setState('printing');
-    run.printReceipt(orderId).then(
-      (outcome) => {
+    setKitchen(null);
+    void (async () => {
+      try {
+        const sent = await run.sendOrder(orderId);
+        const [bad] = sent.failed;
+        if (bad !== undefined) setKitchen(T.kitchenFailed(printFailureText(bad.reason)));
+      } catch (failure) {
+        setKitchen(T.kitchenFailed(messageOf(failure)));
+      }
+      try {
+        const outcome = await run.printReceipt(orderId);
         setState(outcome.ok ? 'ok' : { failed: printFailureText(outcome.reason) });
-      },
-      (failure: unknown) => {
+      } catch (failure) {
         setState({ failed: messageOf(failure) });
-      },
-    );
+      }
+    })();
   };
   useEffect(() => {
     if (commands === null || started.current) return;
@@ -61,8 +72,13 @@ function ClosedNotice({ orderId }: { orderId: string }) {
     <div className="pos-closed" data-testid="closed-notice">
       <p className="pos-closed-line">
         <Icon name="check" />
-        {T.closed}
+        {hasTable ? T.closed : T.closedTakeout}
       </p>
+      {kitchen !== null && (
+        <p className="pos-receipt-note is-bad" role="alert">
+          {kitchen}
+        </p>
+      )}
       {state === 'printing' && (
         <p className="pos-receipt-note" role="status">
           {T.receiptPrinting}
@@ -73,11 +89,13 @@ function ClosedNotice({ orderId }: { orderId: string }) {
           {T.receiptPrinted}
         </p>
       )}
-      {typeof state === 'object' && (
+      {(typeof state === 'object' || kitchen !== null) && state !== 'printing' && (
         <>
-          <p className="pos-receipt-note is-bad" role="alert">
-            {T.receiptFailed(state.failed)}
-          </p>
+          {typeof state === 'object' && (
+            <p className="pos-receipt-note is-bad" role="alert">
+              {T.receiptFailed(state.failed)}
+            </p>
+          )}
           <button
             type="button"
             className="btn btn-outline btn-pos"
@@ -138,7 +156,9 @@ export function PaySheet({ order, onClose }: PaySheetProps) {
           <p className="pos-paid-note" data-testid="pay-left">
             {left > 0 ? T.remaining(formatCentavos(left)) : T.allPaid}
           </p>
-          {done.order.status === 'closed' && <ClosedNotice orderId={done.order.id} />}
+          {done.order.status === 'closed' && (
+            <ClosedNotice orderId={done.order.id} hasTable={done.order.table_id != null} />
+          )}
         </div>
       </Sheet>
     );

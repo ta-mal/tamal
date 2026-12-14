@@ -491,7 +491,8 @@ export function sendLines(
   stationId: string | null,
   actor: Actor,
 ): Order {
-  requireOpen(order);
+  // A paid, closed order may still owe the kitchen a ticket (a counter pays first).
+  if (order.status !== 'closed') requireOpen(order);
   const wanted = new Set(lineIds);
   const marked = (order.lines ?? []).filter(
     (line) => wanted.has(line.id) && counts(line) && line.sent_at == null,
@@ -565,12 +566,15 @@ export function closeIfPaid(order: Order, actor: Actor): Order {
 export function recordPrint(order: Order, document: 'bill' | 'receipt', actor: Actor): Order {
   const at = instantOf(actor.now);
   if (document === 'bill') {
-    requireOpen(order);
-    return saved(order, at, {}, [eventOf('precheck_printed', actor, at)]);
+    // A pull may have closed the order while the paper came out: nothing to record then.
+    if (order.status !== 'open') return order;
+    return saved(order, at, {}, [eventOf('precheck_printed', actor, at, { ticket: 'precheck' })]);
   }
   requireClosed(order);
   const first = !(order.events ?? []).some((event) => event.kind === 'receipt_printed');
-  return saved(order, at, {}, [eventOf(first ? 'receipt_printed' : 'reprinted', actor, at)]);
+  return saved(order, at, {}, [
+    eventOf(first ? 'receipt_printed' : 'reprinted', actor, at, { ticket: 'receipt' }),
+  ]);
 }
 
 /** The order must be closed (a receipt is for a sale that happened). */

@@ -82,6 +82,8 @@ test.describe('close and print the receipt (#174)', () => {
     await expect(notice).toContainText('Cuenta cerrada. La mesa quedó libre.');
     await expect(notice).toContainText('Recibo impreso.');
     expect((await printed(page)).filter((p) => p.startsWith('receipt|'))).toHaveLength(1);
+    // A counter pays first: the dish nobody sent still goes to its station on close.
+    expect((await printed(page)).filter((p) => p.startsWith('station|'))).toHaveLength(1);
     await page.getByRole('button', { name: 'Listo' }).click();
     await expect(table(page, '5')).toContainText('Libre');
   });
@@ -114,11 +116,11 @@ test.describe('close and print the receipt (#174)', () => {
 
     const notice = page.getByTestId('closed-notice');
     await expect(notice).toContainText('Cuenta cerrada');
-    await expect(notice.getByRole('alert')).toContainText(
+    await expect(notice.getByRole('alert').filter({ hasText: 'No salió el recibo' })).toContainText(
       'No salió el recibo: se acabó el papel. La cuenta ya está cerrada y el cobro quedó guardado.',
     );
     await unplug(page, null);
-    await notice.getByRole('button', { name: 'Imprimir el recibo otra vez' }).click();
+    await notice.getByRole('button', { name: 'Intentar otra vez' }).click();
     await expect(notice).toContainText('Recibo impreso.');
     await page.getByRole('button', { name: 'Listo' }).click();
     await expect(table(page, '5')).toContainText('Libre');
@@ -133,9 +135,12 @@ test.describe('close and print the receipt (#174)', () => {
     const pay = page.getByRole('dialog', { name: 'Cobrar' });
     await pay.getByLabel('Recibido').fill('90');
     await pay.getByRole('button', { name: 'Cobrar $90.00' }).click();
-    await expect(page.getByTestId('closed-notice').getByRole('alert')).toContainText(
-      'esta tablet no tiene una impresora conectada.',
-    );
+    await expect(
+      page
+        .getByTestId('closed-notice')
+        .getByRole('alert')
+        .filter({ hasText: 'No salió el recibo' }),
+    ).toContainText('esta tablet no tiene una impresora conectada.');
     await page.getByRole('button', { name: 'Listo' }).click();
     await expect(table(page, '5')).toContainText('Libre');
   });

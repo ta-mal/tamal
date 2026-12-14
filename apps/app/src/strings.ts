@@ -487,11 +487,14 @@ export const S = {
       // DECISION (proposed, 2026-12-13, #174): what the cashier reads when the last payment
       // closes the check. A printer that fails never undoes the close.
       closed: 'Cuenta cerrada. La mesa quedó libre.',
+      closedTakeout: 'Cuenta cerrada.',
+      kitchenFailed: (why: string) =>
+        `No salió a cocina: ${why} Esos artículos siguen sin enviar. Toca el botón para intentar otra vez.`,
       receiptPrinting: 'Imprimiendo el recibo…',
       receiptPrinted: 'Recibo impreso.',
       receiptFailed: (why: string) =>
         `No salió el recibo: ${why} La cuenta ya está cerrada y el cobro quedó guardado.`,
-      receiptRetry: 'Imprimir el recibo otra vez',
+      receiptRetry: 'Intentar otra vez',
       cashPaid: (amount: string) => `Efectivo ${amount}`,
       cardPaid: (amount: string) => `Tarjeta ${amount}`,
       problems: {

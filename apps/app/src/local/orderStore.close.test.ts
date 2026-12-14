@@ -1,4 +1,4 @@
-import { centavos, type Shift } from '@tamal/api-client';
+import { centavos, type Shift, type Station } from '@tamal/api-client';
 import { describe, expect, it } from 'vitest';
 import { openTestDb } from '../db/drivers/node.testing';
 import { migrate } from '../db/schema';
@@ -10,6 +10,14 @@ import { readOrder } from './queries';
 
 const WHO = { staffId: ANA.id, deviceId: id(900), folioPrefix: 'A' };
 const TABLE_ID = id(401);
+
+const COCINA: Station = {
+  id: id(700 + 50),
+  name: 'Cocina',
+  kind: 'kitchen',
+  location_id: LOCATION_ID,
+  version: 1,
+};
 
 const SHIFT: Shift = {
   id: id(700),
@@ -41,7 +49,7 @@ async function tablet(driver: PrintDriver) {
   const memory = openTestDb();
   const db = Object.create(memory, { persistent: { value: true } }) as typeof memory;
   await migrate(db);
-  await applySnapshot(db, snapshotOf({ open_shifts: [SHIFT], staff: [ANA] }));
+  await applySnapshot(db, snapshotOf({ open_shifts: [SHIFT], staff: [ANA], stations: [COCINA] }));
   let clock = Date.parse('2026-12-13T18:00:00Z');
   const commands = createOrderCommands(
     () => Promise.resolve(db),
@@ -114,6 +122,41 @@ describe('closing a check', () => {
     await expect(commands.pay(order.id, cash(order, 100))).rejects.toMatchObject({
       code: 'order_not_open',
     });
+  });
+});
+
+describe('a check paid in a way that leaves nothing due', () => {
+  it('closes when a dish nobody sent is taken off after a part payment', async () => {
+    const { commands, order } = await tablet(printer().driver);
+    // The first dish (2 x 25.00) is paid for; the second is unsent and still owed.
+    const two = await commands.addDish(
+      { orderId: order.id, tableId: null },
+      { menuItemId: PASTOR.id },
+    );
+    const extra = (two.lines ?? []).at(-1);
+    expect(two.totals.total).toBe(7500);
+    const part = await commands.pay(order.id, cash(order, 5000));
+    expect(part.status).toBe('open');
+    const left = await commands.removeDish(order.id, extra?.id ?? '');
+    expect(left.totals.due).toBeLessThanOrEqual(0);
+    expect(left.status).toBe('closed');
+    expect(left.events?.filter((e) => e.kind === 'closed')).toHaveLength(1);
+  });
+
+  it('still sends to the kitchen what a closed check had not sent yet', async () => {
+    const { jobs, driver } = printer();
+    const { db, commands, order } = await tablet(driver);
+    const done = await commands.pay(order.id, cash(order, 5000));
+    expect(done.status).toBe('closed');
+    const result = await commands.sendOrder(order.id);
+    expect(result.sent).toHaveLength(1);
+    expect(jobs.filter((j) => j.document === undefined)).toHaveLength(1);
+    const after = await readOrder(db, order.id);
+    expect(after?.status).toBe('closed');
+    expect((after?.lines ?? []).every((line) => line.sent_at != null)).toBe(true);
+    // Nothing left to send: no printer is asked, and it needs no station to say so.
+    expect(await commands.sendOrder(order.id)).toEqual({ sent: [], failed: [] });
+    expect(jobs.filter((j) => j.document === undefined)).toHaveLength(1);
   });
 });
 
@@ -195,6 +238,12 @@ describe('printing the receipt', () => {
     await a.commands.pay(a.order.id, cash(a.order, 5000));
     await a.commands.printReceipt(a.order.id);
     expect(withCash.jobs[0]?.ticket.openDrawer).toBe(true);
+
+    // A copy never opens the drawer again, and a reprint says which ticket it is (5.6).
+    await a.commands.printReceipt(a.order.id);
+    expect(withCash.jobs[1]?.ticket.openDrawer).toBeUndefined();
+    const copy = (await readOrder(a.db, a.order.id))?.events?.find((e) => e.kind === 'reprinted');
+    expect(copy?.data).toMatchObject({ ticket: 'receipt' });
 
     const withCard = printer();
     const b = await tablet(withCard.driver);
