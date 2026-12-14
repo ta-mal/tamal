@@ -243,16 +243,36 @@ function pruneOrders(serverTime: string): SqlStatement {
  * names it (#697). Open and recent closed shifts stay: they may be the drawer of a payment still
  * to come. Runs after `pruneOrders`, on the same page.
  */
-// TODO: #763 a shift a snapshot marked 'stale' (#755) is never pruned here; it goes at the next snapshot.
-function pruneShifts(serverTime: string): SqlStatement[] {
-  const old = `status = 'closed'
-    AND julianday(?) - julianday(json_extract(doc, '$.close.at')) > ?
-    AND id NOT IN (SELECT shift_id FROM shift_pending)
+const NOTHING_KEEPS_SHIFT = `id NOT IN (SELECT shift_id FROM shift_pending)
     AND id NOT IN (SELECT m.shift_id FROM cash_pending p JOIN pos_cash_movement m
                    ON m.id = p.movement_id)
     AND NOT EXISTS (
       SELECT 1 FROM pos_order, json_each(pos_order.doc, '$.payments') AS payment
       WHERE json_extract(payment.value, '$.shift_id') = pos_shift.id)`;
+
+/**
+ * A shift a snapshot marked 'stale' (#755) was kept only for its waiting movements (the cash
+ * push finds the location through it). It goes, with its movements, as soon as nothing keeps it:
+ * no close or movement of it waiting (refused ones too: they were never confirmed) and no order
+ * the device keeps paid into it (#763). The cash push runs this when it confirms a movement.
+ */
+export function pruneStaleShifts(): SqlStatement[] {
+  const stale = `status = 'stale' AND ${NOTHING_KEEPS_SHIFT}`;
+  return [
+    {
+      sql: `DELETE FROM pos_cash_movement
+            WHERE id NOT IN (SELECT movement_id FROM cash_pending)
+              AND shift_id IN (SELECT id FROM pos_shift WHERE ${stale})`,
+    },
+    { sql: `DELETE FROM pos_shift WHERE ${stale}` },
+  ];
+}
+
+function pruneShifts(serverTime: string): SqlStatement[] {
+  const old = `((status = 'closed'
+    AND julianday(?) - julianday(json_extract(doc, '$.close.at')) > ?)
+    OR status = 'stale')
+    AND ${NOTHING_KEEPS_SHIFT}`;
   const params = [serverTime, DRAWER_REACH_DAYS + 2];
   return [
     {
