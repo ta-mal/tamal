@@ -418,19 +418,60 @@ CASES: list[Callable[[], list[Case]]] = [
 NAMES_OF_ALL = {**NAMES, WAITER: "Pedro", CASHIER: "Ana", MANAGER: "Luis"}
 
 
+def _report(
+    shifts: list[p.Shift],
+    under_test: UUID,
+    orders: list[p.Order],
+    movements: list[p.CashMovement],
+    weekdays: list[int],
+) -> p.ShiftReport:
+    return shift_report(
+        next(s for s in shifts if s.id == under_test),
+        orders,
+        movements,
+        location_name="Centro",
+        names=NAMES_OF_ALL,
+        shifts=shifts,
+        closed_weekdays=weekdays,
+    )
+
+
+def _counted_against(
+    shifts: list[p.Shift],
+    under_test: UUID,
+    orders: list[p.Order],
+    movements: list[p.CashMovement],
+    weekdays: list[int],
+) -> list[p.Shift]:
+    """The shifts with the closed one's `expected_cash` and `difference` as its device summed
+    them when it closed: what the server sums now, less a float a person resolved since. Left as
+    built when something changed after the close (`after_close`): then the two differ by design
+    (a tablet keeps what the cashier was counted against)."""
+    mine = next(s for s in shifts if s.id == under_test)
+    if mine.close is None:
+        return shifts
+    report = _report(shifts, under_test, orders, movements, weekdays)
+    if report.after_close:
+        return shifts
+    expected = report.expected_cash - (report.opening_float - mine.opening_float)
+
+    def fixed(close: p.ShiftClose) -> p.ShiftClose:
+        diff = close.counted_cash - expected
+        return close.model_copy(update={"expected_cash": expected, "difference": diff})
+
+    recount = mine.recount
+    update: dict[str, Any] = {"close": fixed(mine.close)}
+    if recount is not None and recount.close is not None:
+        update["recount"] = recount.model_copy(update={"close": fixed(recount.close)})
+    return [s.model_copy(update=update) if s.id == under_test else s for s in shifts]
+
+
 def build() -> str:
     cases = []
     for make in CASES:
-        for name, why, under_test, shifts, orders, movements, weekdays in make():
-            report = shift_report(
-                next(s for s in shifts if s.id == under_test),
-                orders,
-                movements,
-                location_name="Centro",
-                names=NAMES_OF_ALL,
-                shifts=shifts,
-                closed_weekdays=weekdays,
-            )
+        for name, why, under_test, built, orders, movements, weekdays in make():
+            shifts = _counted_against(built, under_test, orders, movements, weekdays)
+            report = _report(shifts, under_test, orders, movements, weekdays)
             cases.append(
                 {
                     "name": name,

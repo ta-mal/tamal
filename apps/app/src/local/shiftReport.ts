@@ -14,6 +14,7 @@ import type { LocalDb } from '../db/types';
 import { readState } from './orderStore';
 import { readTicketContext } from './queries';
 import {
+  countedAgainst,
   countedPayments,
   countsAsTicket,
   expectedCashOf,
@@ -93,9 +94,7 @@ export function localShiftReport(input: LocalReportInput): ShiftReport {
   // changed after the count is the server's `after_close` (TODO: #832). While the shift is open
   // the sum is the server's (`expectedCashOf`, the same rules, proven on the shared cases).
   const expected =
-    shift.close == null
-      ? expectedCashOf(shift, taken, movements, known, weekdays)
-      : shift.close.expected_cash;
+    countedAgainst(shift) ?? expectedCashOf(shift, taken, movements, known, weekdays);
   const count = standingCount(shift);
   const people = new Set<string>([shift.opened_by, ...movements.map((m) => m.created_by)]);
   for (const m of movements) if (m.authorized_by != null) people.add(m.authorized_by);

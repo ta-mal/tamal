@@ -29,8 +29,8 @@
        }
       ],
       "counted_cash": 120000,
-      "expected_cash": 120000,
-      "difference": 0,
+      "expected_cash": 119100,
+      "difference": 900,
       "note": null,
       "recount_reason": null
      },
@@ -998,8 +998,8 @@
        }
       ],
       "counted_cash": 120000,
-      "expected_cash": 120000,
-      "difference": 0,
+      "expected_cash": 119100,
+      "difference": 900,
       "note": null,
       "recount_reason": null
      },
@@ -5117,8 +5117,8 @@
        }
       ],
       "counted_cash": 140000,
-      "expected_cash": 140000,
-      "difference": 0,
+      "expected_cash": 159000,
+      "difference": -19000,
       "note": null,
       "recount_reason": null
      },
@@ -5536,8 +5536,8 @@
        }
       ],
       "counted_cash": 140000,
-      "expected_cash": 140000,
-      "difference": 0,
+      "expected_cash": 159000,
+      "difference": -19000,
       "note": null,
       "recount_reason": null
      },
@@ -5689,8 +5689,8 @@
        }
       ],
       "counted_cash": 141000,
-      "expected_cash": 141000,
-      "difference": 0,
+      "expected_cash": 152500,
+      "difference": -11500,
       "note": null,
       "recount_reason": null
      },
@@ -5723,8 +5723,8 @@
         }
        ],
        "counted_cash": 143000,
-       "expected_cash": 143000,
-       "difference": 0,
+       "expected_cash": 152500,
+       "difference": -9500,
        "note": null,
        "recount_reason": null
       }
@@ -6065,8 +6065,8 @@
        }
       ],
       "counted_cash": 141000,
-      "expected_cash": 141000,
-      "difference": 0,
+      "expected_cash": 152500,
+      "difference": -11500,
       "note": null,
       "recount_reason": null
      },
@@ -6099,8 +6099,8 @@
         }
        ],
        "counted_cash": 143000,
-       "expected_cash": 143000,
-       "difference": 0,
+       "expected_cash": 152500,
+       "difference": -9500,
        "note": null,
        "recount_reason": null
       }

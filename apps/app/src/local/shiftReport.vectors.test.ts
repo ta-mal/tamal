@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 import type { CashMovement, Order, Shift, ShiftReport } from '@tamal/api-client';
 import { describe, expect, it } from 'vitest';
 import { localShiftReport } from './shiftReport';
-import { expectedCashOf, ordersTaken, shiftsById } from './shiftRules';
+import { countedAgainst, expectedCashOf, ordersTaken, shiftsById } from './shiftRules';
 
 /**
  * The corte of the tablet against the server's, on the same documents: the cases are worked out
@@ -65,7 +65,8 @@ describe('the corte on the tablet equals the server report (vectors/shift_report
       locationName: each.location_name,
       closedWeekdays: each.closed_weekdays,
     });
-    if (shift.close == null) {
+    const changedAfter = (each.expected.after_close ?? []).length > 0;
+    if (shift.close == null || !changedAfter) {
       expect(withoutServerOnly(report)).toEqual(withoutServerOnly(each.expected));
       return;
     }
@@ -79,7 +80,9 @@ describe('the corte on the tablet equals the server report (vectors/shift_report
         ),
       );
     expect(withoutSum(report)).toEqual(withoutSum(each.expected));
-    expect(report.expected_cash).toBe(shift.close.expected_cash);
+    const against = countedAgainst(shift);
+    expect(report.expected_cash).toBe(against);
+    expect(report.difference).toBe(Number(report.counted_cash) - Number(against));
   });
 
   it.each(cases)('$name: the rules sum the same expected cash', (each) => {

@@ -1,4 +1,12 @@
-import type { CashMovement, Centavos, Order, OrderEvent, Payment, Shift } from '@tamal/api-client';
+import type {
+  CashMovement,
+  Centavos,
+  Order,
+  OrderEvent,
+  Payment,
+  Shift,
+  ShiftClose,
+} from '@tamal/api-client';
 import { sumCentavos } from '@tamal/money';
 
 /**
@@ -60,10 +68,28 @@ export function standingFloat(shift: Shift): Centavos {
 export function standingCount(shift: Shift): Centavos | null {
   const resolution = shift.resolution;
   if (resolution != null && resolution.counted_cash !== null) return resolution.counted_cash;
+  return standingClose(shift)?.counted_cash ?? null;
+}
+
+/** The close that stands, without a resolution: the kept one while held, else the recount's. */
+export function standingClose(shift: Shift): ShiftClose | null {
   if (shift.close == null) return null;
   const held = (shift.flags ?? []).includes('sync_conflict');
-  const recount = held ? null : (shift.recount?.close ?? null);
-  return (recount ?? shift.close).counted_cash;
+  return (held ? null : shift.recount?.close) ?? shift.close;
+}
+
+/**
+ * The cash a closed shift was counted against: the expected cash of the close that stands, which
+ * the device summed when it closed, moved by a float a person resolved since. Null: still open.
+ */
+export function countedAgainst(shift: Shift): Centavos | null {
+  const close = standingClose(shift);
+  if (close === null) return null;
+  return sumCentavos([
+    close.expected_cash,
+    standingFloat(shift),
+    -Number(shift.opening_float) as Centavos,
+  ]);
 }
 
 /** Whether a shift of business date `nextOn` may be the next drawer of one closed on `closedOn`. */
