@@ -608,6 +608,42 @@ def test_a_reopening_wins_with_the_higher_reopen_count() -> None:
     assert any_order(base, closed, reopened, again).closed_at == at(30)
 
 
+def test_two_devices_reopening_the_same_check_make_one_reopening_and_keep_both_events() -> None:
+    """#803: pinned to what the tablet says (`orderStore.reopen.test.ts`, same numbers). A tablet's
+    reopen raises `reopen_count` by one from what it holds and keeps `closed_at`."""
+    base = order([line(1)])
+    closed = _closed(base, 10)
+
+    def reopen(n: int, t: float) -> p.Order:
+        return edit(
+            closed,
+            t,
+            status=p.OrderStatus.open,
+            reopen_count=1,
+            events=[event(n, "reopened", t=t, by=MANAGER)],
+        )
+
+    a, b = reopen(1, 20), reopen(2, 22)
+    merged = any_order(base, closed, a, b)
+    assert (merged.status, merged.reopen_count, merged.closed_at) == (
+        p.OrderStatus.open,
+        1,
+        at(10),
+    )
+    assert [e.kind for e in merged.events if e.kind is p.OrderEventKind.reopened] == [
+        p.OrderEventKind.reopened
+    ] * 2
+    assert merged.flags == []
+    # one of them closes it again: the check is closed for both, on its first close time
+    again = edit(a, 30, status=p.OrderStatus.closed)
+    merged = any_order(base, closed, again, b)
+    assert (merged.status, merged.reopen_count, merged.closed_at) == (
+        p.OrderStatus.closed,
+        1,
+        at(10),
+    )
+
+
 def test_a_close_beats_a_cancellation_of_the_same_order() -> None:
     base = order([line(1)])
     closed = _closed(base, 10)

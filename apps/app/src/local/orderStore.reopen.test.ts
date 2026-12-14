@@ -206,3 +206,27 @@ describe('reopening a closed check with a manager PIN (#727)', () => {
     expect((await commands.closeAgain(closed.id)).status).toBe('open');
   });
 });
+
+describe('a reopen another device made too (#803)', () => {
+  // Pinned to the server's merge, `test_two_devices_reopening_the_same_check_make_one_reopening_
+  // and_keep_both_events` in packages/pos-core/tests/test_merge_rules.py: two reopens of the same
+  // closed check are ONE step (reopen_count 1, open, closed_at kept, both events stay); a close
+  // again after it brings the check to closed on its first close time. The tablet counts the
+  // same, so its view and the server's merge agree on step, status and instants; only the other
+  // device's event and its later close arrive with the next pull.
+  it('says what the server merges: count raised by one from what it holds, first close time kept', async () => {
+    const { commands, closed } = await closedCheck();
+    const reopened = await commands.reopenOrder(closed.id, {
+      ...why,
+      authorizer: { staffId: MANAGER, keys: proofKey() },
+    });
+    expect(reopened.reopen_count).toBe(1);
+    expect(reopened.status).toBe('open');
+    expect(reopened.closed_at).toBe(closed.closed_at);
+    expect(reopened.events?.filter((e) => e.kind === 'reopened')).toHaveLength(1);
+    const again = await commands.closeAgain(closed.id);
+    expect(again.status).toBe('closed');
+    expect(again.reopen_count).toBe(1);
+    expect(again.closed_at).toBe(closed.closed_at);
+  });
+});

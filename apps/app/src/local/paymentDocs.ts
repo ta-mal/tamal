@@ -1,6 +1,6 @@
 import type { Centavos, Order, Payment } from '@tamal/api-client';
 import { changeDue, MoneyError } from '@tamal/money';
-import { type Actor, instantOf, PosError, saved, uuidv7 } from './orderDocs';
+import { type Actor, instantOf, PosError, saved, textOrNull, uuidv7 } from './orderDocs';
 
 /**
  * Taking a payment, as a pure function like the rest of `orderDocs.ts`: the order as it is, what
@@ -12,7 +12,7 @@ import { type Actor, instantOf, PosError, saved, uuidv7 } from './orderDocs';
  * every total again), the change from `changeDue`.
  */
 
-// TODO: #173, #803 transfer and other methods, payment reversals with a reason.
+// TODO: #173 transfer and other methods.
 /** What a tablet takes today; the contract also has transfer, voucher and other. */
 export type TakenMethod = 'cash' | 'card';
 
@@ -121,4 +121,57 @@ export function addPayment(
     reversal: null,
   } as Payment;
   return saved(order, at, { payments: [...(order.payments ?? []), payment] });
+}
+
+/** What reversing a payment records: why, who allowed it (`pos.void`) and the proof of that PIN. */
+export interface ReversalInput {
+  reasonCode: string;
+  note?: string | null;
+  authorizedBy: string;
+  authorizationProof: string;
+}
+
+/**
+ * The order with one payment reversed (contract 5.1: a reversal is set once and the payment
+ * stays). The check owes the money again; the order must be open, so a closed one is reopened
+ * first. The proof is made by the caller for exactly this payment (`reversal`, contract 5.7).
+ */
+export function reversePayment(
+  order: Order,
+  paymentId: string,
+  input: ReversalInput,
+  actor: Actor,
+): Order {
+  if (order.status !== 'open') {
+    throw new PosError('order_not_open', `order ${order.folio} is ${order.status}`);
+  }
+  const payment = (order.payments ?? []).find((p) => p.id === paymentId);
+  if (payment === undefined) {
+    throw new PosError('payment_not_found', `payment ${paymentId} is not on the order`);
+  }
+  if (payment.reversal != null) {
+    throw new PosError('already_reversed', `payment ${paymentId} is already reversed`);
+  }
+  if (input.authorizedBy === '' || input.authorizationProof === '') {
+    throw new PosError(
+      'authorization_needed',
+      'authorization needed: a manager must allow this reversal with their PIN',
+    );
+  }
+  if (input.reasonCode === '') throw new PosError('reason_needed', 'a reversal needs a reason');
+  const at = instantOf(actor.now);
+  const reversed: Payment = {
+    ...payment,
+    reversal: {
+      at,
+      by: actor.by,
+      authorized_by: input.authorizedBy,
+      authorization_proof: input.authorizationProof,
+      reason_code: input.reasonCode,
+      note: textOrNull(input.note),
+    },
+  };
+  return saved(order, at, {
+    payments: (order.payments ?? []).map((p) => (p.id === paymentId ? reversed : p)),
+  });
 }

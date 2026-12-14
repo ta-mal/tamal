@@ -1,4 +1,10 @@
-import { hasPermission, type MenuItem, type Order, type OrderLine } from '@tamal/api-client';
+import {
+  hasPermission,
+  type MenuItem,
+  type Order,
+  type OrderLine,
+  type Payment,
+} from '@tamal/api-client';
 import { useCallback, useMemo, useRef, useState } from 'react';
 import { canCloseAgain, closedOnDevice, PosError } from '../../../local/orderDocs';
 import {
@@ -10,7 +16,9 @@ import {
 import { S } from '../../../strings';
 import { ClosedNotice, PaySheet } from '../pay/PaySheet';
 import { usePosContext } from '../PosContext';
+import { PaymentsStrip, paymentLabel } from './PaymentsStrip';
 import { ReopenSheet } from './ReopenSheet';
+import { ReversePaymentSheet } from './ReversePaymentSheet';
 import { VoidSheet } from './VoidSheet';
 import { messageOf, type OrderTarget, useOrderActions } from '../useOrderActions';
 import { ItemSheet, type ItemSheetTarget } from './ItemSheet';
@@ -62,6 +70,7 @@ export function OrderScreen({ target, headingLevel, onLeave }: OrderScreenProps)
   const [paying, setPaying] = useState(false);
   const [voiding, setVoiding] = useState<OrderLine | null>(null);
   const [reopening, setReopening] = useState(false);
+  const [reversing, setReversing] = useState<Payment | null>(null);
   const [closeFailed, setCloseFailed] = useState<string | null>(null);
   const commands = useOrderCommands();
   // An order that closed while this screen was on it (a payment, or the last dish taken off
@@ -257,6 +266,19 @@ export function OrderScreen({ target, headingLevel, onLeave }: OrderScreenProps)
           {closeFailed !== null && <span role="alert">{closeFailed}</span>}
         </div>
       )}
+      {order !== null && (
+        <PaymentsStrip
+          order={order}
+          names={voidInfo.names}
+          onReverse={
+            pos !== null && hasPermission(pos.permissions, 'pos.pay')
+              ? (payment) => {
+                  setReversing(payment);
+                }
+              : undefined
+          }
+        />
+      )}
       <div className="pos-order-body">
         <MenuPane catalog={catalog} unsent={unsent} onTap={tapItem} />
         <Ticket
@@ -297,6 +319,21 @@ export function OrderScreen({ target, headingLevel, onLeave }: OrderScreenProps)
           order={order}
           onClose={() => {
             setPaying(false);
+          }}
+        />
+      )}
+      {reversing !== null && order !== null && pos !== null && (
+        <ReversePaymentSheet
+          folio={order.folio}
+          what={paymentLabel(reversing)}
+          authority={pos.authority}
+          onClose={() => {
+            setReversing(null);
+          }}
+          onConfirm={async (input) => {
+            if (commands === null) throw new PosError('not_found', 'the tablet has no orders');
+            await commands.reversePayment(order.id, reversing.id, input);
+            setReversing(null);
           }}
         />
       )}

@@ -10,7 +10,7 @@ import {
   sendLines,
   voidLine,
 } from './orderDocs';
-import { addPayment, type PaymentInput } from './paymentDocs';
+import { addPayment, type PaymentInput, reversePayment } from './paymentDocs';
 
 const LOCATION = {
   id: LOCATION_ID,
@@ -362,5 +362,65 @@ describe('what is refused', () => {
         ),
       ),
     ).toBe('reference_invalid');
+  });
+});
+
+describe('reversing a payment (#803)', () => {
+  const ask = {
+    reasonCode: 'charged_wrong',
+    note: null,
+    authorizedBy: id(301),
+    authorizationProof: 'proof',
+  };
+  const paidPart = () => {
+    const order = orderOf90();
+    return addPayment(order, cash(order, { amount: 4000, tendered: 4000 }), ana(10), SHIFT);
+  };
+
+  it('keeps the payment and adds who, who allowed it, why and the proof; the check owes again', () => {
+    const paid = paidPart();
+    const payment = paid.payments?.[0];
+    expect(paid.totals.due).toBe(5000);
+    const back = reversePayment(paid, payment?.id ?? '', { ...ask, note: '  Eran $40  ' }, ana(20));
+    expect(back.payments).toHaveLength(1);
+    expect(back.payments?.[0]?.reversal).toEqual({
+      at: new Date(T + 20).toISOString(),
+      by: id(300),
+      authorized_by: id(301),
+      authorization_proof: 'proof',
+      reason_code: 'charged_wrong',
+      note: 'Eran $40',
+    });
+    expect(back.totals.paid).toBe(0);
+    expect(back.totals.due).toBe(9000);
+    expect(back.checks[0]?.status).toBe('open');
+  });
+
+  it('a check paid in full owes the money again', () => {
+    const order = orderOf90();
+    const paid = addPayment(order, cash(order, {}), ana(10), SHIFT);
+    expect(paid.status).toBe('open');
+    const back = reversePayment(paid, paid.payments?.[0]?.id ?? '', ask, ana(20));
+    expect(back.totals.due).toBe(9000);
+  });
+
+  it('refuses without a manager, a reason, a known payment, an open order or twice', () => {
+    const paid = paidPart();
+    const pid = paid.payments?.[0]?.id ?? '';
+    expect(
+      refusal(() => reversePayment(paid, pid, { ...ask, authorizationProof: '' }, ana(20))),
+    ).toBe('authorization_needed');
+    expect(refusal(() => reversePayment(paid, pid, { ...ask, authorizedBy: '' }, ana(20)))).toBe(
+      'authorization_needed',
+    );
+    expect(refusal(() => reversePayment(paid, pid, { ...ask, reasonCode: '' }, ana(20)))).toBe(
+      'reason_needed',
+    );
+    expect(refusal(() => reversePayment(paid, id(999), ask, ana(20)))).toBe('payment_not_found');
+    expect(
+      refusal(() => reversePayment({ ...paid, status: 'closed' as const }, pid, ask, ana(20))),
+    ).toBe('order_not_open');
+    const once = reversePayment(paid, pid, ask, ana(20));
+    expect(refusal(() => reversePayment(once, pid, ask, ana(30)))).toBe('already_reversed');
   });
 });

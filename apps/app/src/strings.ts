@@ -598,6 +598,34 @@ export const S = {
       noManagers:
         'Nadie con permiso para reabrir tiene PIN en esta sucursal. Pide al dueño que lo configure.',
     },
+    // DECISION (proposed, 2026-12-14, #803): reversing a payment. A cashier (`pos.pay`) asks, a
+    // manager who may void (`pos.void`) allows it with their PIN and a reason; the payment stays
+    // on the check, struck out, with who and why. Only on an open check (reopen a closed one).
+    reversePayment: {
+      list: 'Cobros de la cuenta',
+      button: 'Revertir',
+      reversed: (reason: string, who: string | null) =>
+        who === null ? `Revertido: ${reason}.` : `Revertido: ${reason}. Autorizó ${who}.`,
+      methods: { cash: 'Efectivo', card: 'Tarjeta' } as Readonly<Record<string, string>>,
+      title: (folio: string, what: string) => `Revertir el cobro de ${what} en ${folio}`,
+      subtitle:
+        'Un gerente debe autorizarlo con su PIN. El cobro queda en el historial y la cuenta vuelve a deber ese dinero.',
+      reason: 'Motivo',
+      reasons: [
+        { code: 'charged_wrong', label: 'Se cobró mal' },
+        { code: 'wrong_method', label: 'Método de pago equivocado' },
+        { code: 'customer_changed', label: 'El cliente cambió de forma de pago' },
+        { code: 'other', label: 'Otro motivo' },
+      ] as readonly { code: string; label: string }[],
+      note: 'Nota (opcional)',
+      notePlaceholder: 'Qué pasó',
+      who: 'Gerente que autoriza',
+      choose: 'Elige el motivo y quién autoriza para escribir el PIN.',
+      typePin: (name: string) => `${name}, escribe tu PIN para revertir el cobro.`,
+      noManagers:
+        'Nadie con permiso para anular tiene PIN en esta sucursal. Pide al dueño que lo configure.',
+      closedHint: 'Para revertir un cobro de una cuenta cerrada, reábrela primero.',
+    },
     reopen: {
       button: 'Reabrir cuenta',
       closedTitle: 'Cuenta cerrada',
@@ -690,6 +718,8 @@ export const S = {
       pay_permission_missing: 'Tu puesto no puede cobrar. Pide a un cajero o gerente que lo haga.',
       order_not_open: 'Este pedido ya no está abierto.',
       order_not_closed: 'Este pedido todavía no está cerrado.',
+      payment_not_found: 'No encontramos ese cobro en el pedido.',
+      already_reversed: 'Ese cobro ya se revirtió.',
       not_found: 'No encontramos ese platillo en el pedido.',
       not_saved:
         'Esta pestaña no guarda los pedidos. Cierra las otras pestañas de Tamal y recarga; si sigue igual, usa Chrome.',

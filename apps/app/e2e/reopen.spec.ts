@@ -207,6 +207,66 @@ test.describe('reopen a closed check (#727)', () => {
   });
 });
 
+test.describe('reverse a payment (#803)', () => {
+  test('a cashier reverses a cash payment with a manager PIN and a reason, then charges again; it reaches the server unflagged', async ({
+    page,
+  }) => {
+    const name = await paidCheck(page, true);
+    await openReopenSheet(page);
+    await sheet(page).getByRole('radio', { name: 'Corregir un platillo o una cantidad' }).click();
+    await sheet(page).getByRole('radio', { name: 'Marisol' }).click();
+    await typePin(page, '1111');
+    const strip = page.getByRole('region', { name: 'Cobros de la cuenta' });
+    await expect(strip).toContainText('Efectivo $210.00');
+
+    await strip.getByRole('button', { name: 'Revertir' }).click();
+    const reverse = page.getByRole('dialog', { name: /^Revertir el cobro de Efectivo \$210\.00/ });
+    await expect(reverse).toBeVisible();
+    await reverse.getByRole('radio', { name: 'Se cobró mal' }).click();
+    await reverse.getByRole('radio', { name: 'Marisol' }).click();
+    await typePin(page, '1111');
+    await expect(reverse).toHaveCount(0);
+    await expect(strip).toContainText('Revertido: Se cobró mal. Autorizó Marisol.');
+    await expect(strip.getByRole('button', { name: 'Revertir' })).toHaveCount(0);
+
+    // The check owes the money again: charge it once more.
+    await page.getByRole('button', { name: /^Cobrar/ }).click();
+    const pay = page.getByRole('dialog', { name: 'Cobrar' });
+    await pay.getByLabel('Recibido').fill('300');
+    await pay.getByRole('button', { name: 'Cobrar $210.00' }).click();
+    await expect(page.getByTestId('closed-notice')).toBeVisible();
+
+    await expect
+      .poll(
+        async () => {
+          const list = await page.request.get('/v1/orders?status=closed&limit=200', {
+            headers: OWNER,
+          });
+          const { items } = (await list.json()) as { items: { id: string }[] };
+          for (const { id } of items) {
+            const answer = await page.request.get(`/v1/orders/${id}`, { headers: OWNER });
+            const body = (await answer.json()) as {
+              flags?: string[];
+              lines?: { name: string }[];
+              payments?: {
+                reversal?: { reason_code: string; authorized_by?: string | null } | null;
+              }[];
+            };
+            if (!(body.lines ?? []).some((l) => l.name === name)) continue;
+            return {
+              payments: (body.payments ?? []).map((p) => p.reversal?.reason_code ?? null),
+              allowed: body.payments?.[0]?.reversal?.authorized_by != null,
+              flags: (body.flags ?? []).filter((f) => f !== 'unknown_menu_item'),
+            };
+          }
+          return null;
+        },
+        { timeout: 30_000 },
+      )
+      .toEqual({ payments: ['charged_wrong', null], allowed: true, flags: [] });
+  });
+});
+
 test.describe('the kitchen alert (#727)', () => {
   test('a kitchen that fails shows its alert while the receipt is still printing', async ({
     page,
