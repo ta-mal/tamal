@@ -277,9 +277,10 @@ export function ItemForm({
             });
       setCurrent(fresh);
       if (priceAt !== '') setPriceSeen(here);
-      // The form now shows the dish as just read: the price is no longer "typed again", so a
-      // price retyped under "Todas" is not written on the next save unless it differs.
-      setPriceTyped(false);
+      // A price retyped as the one read is replaced by the re-read one, so it is no longer
+      // "typed again" and the next save does not write the re-read price to every location.
+      // A price typed that differs from the one read is kept by the merge, and stays "typed".
+      if (form.price === centsToPesos(priced(read).price)) setPriceTyped(false);
       setForm((typed) => mergeFresh(priced(read), here, typed));
     } finally {
       setRereading(false);

@@ -161,6 +161,9 @@ export function MenuEditor({ api, onExpired }: { api: ApiClient; onExpired: () =
     const closed = wasOpen.current;
     wasOpen.current = key === '' ? null : key;
     if (key !== '' || closed === null) return;
+    // Focus that moved elsewhere (the search box) while the answer was on its way stays there;
+    // after the form's own button went away it is on the page body.
+    if (document.activeElement !== document.body) return;
     const rows = listRef.current?.querySelectorAll<HTMLElement>('[data-dish]');
     const row = Array.from(rows ?? []).find((r) => r.dataset.dish === closed);
     (row ?? newButton.current)?.focus();
