@@ -526,15 +526,22 @@ export function replaceLine(order: Order, lineId: string, input: LineInput, acto
   requireOpen(order);
   const line = findLine(order, lineId);
   requireChangeable(line);
-  return covered(put(order, input, actor, line));
+  return covered(order, put(order, input, actor, line));
 }
 
 /**
  * A dish changed after a payment must leave the check owing no less than nothing: a payment is
  * never rewritten, so the server would flag a check paid more than it owes.
  */
-function covered(order: Order): Order {
-  if (order.checks.some((check) => check.totals.due < 0)) {
+function covered(before: Order, order: Order): Order {
+  const owed = new Map(before.checks.map((check) => [check.id, check.totals.due]));
+  // Only a change that lowers what a check owes, below nothing: an order a sync already left
+  // over-paid can still be worked on.
+  if (
+    order.checks.some(
+      (check) => check.totals.due < 0 && check.totals.due < (owed.get(check.id) ?? 0),
+    )
+  ) {
     throw new PosError('paid_over_total', 'the order was already paid more than this would cost');
   }
   return order;
@@ -583,5 +590,5 @@ export function removeLine(order: Order, lineId: string, actor: Actor): Order {
           },
         }
       : each;
-  return covered(saved(order, at, { lines: (order.lines ?? []).map(gone) }));
+  return covered(order, saved(order, at, { lines: (order.lines ?? []).map(gone) }));
 }

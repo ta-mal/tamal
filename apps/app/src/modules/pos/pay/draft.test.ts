@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { type Form, readDraft } from './draft';
 
-const CHECK = { due: 43000 };
+const CHECK = { due: 43000, total: 43000 };
 const form = (more: Partial<Form> = {}): Form => ({
   method: 'cash',
   amountText: '430.00',
@@ -40,19 +40,31 @@ describe('what the cashier typed, read as a payment', () => {
 
   it('a preset tip follows what is charged now, so parts of a bill never add the percent twice', () => {
     // $90.00 paid $30.00 + $60.00 at 10 %: $3.00 + $6.00 = $9.00, not $18.00.
-    const check = { due: 9000 };
+    const check = { due: 9000, total: 9000 };
     const first = readDraft(form({ amountText: '30', tip: '10' }), check);
     expect(first).toMatchObject({ ok: true, input: { tip: 300 } });
-    const second = readDraft(form({ amountText: '60', tip: '10' }), { due: 6000 });
+    const second = readDraft(form({ amountText: '60', tip: '10' }), {
+      due: 6000,
+      total: 9000,
+    });
     expect(second).toMatchObject({ ok: true, input: { tip: 600 } });
   });
 
-  it('a typed tip above the amount is not accepted', () => {
+  it('a typed tip above the whole check is not accepted', () => {
     expect(readDraft(form({ tip: 'other', tipText: '430.01' }), CHECK)).toMatchObject({
       ok: false,
       problem: 'tip_over',
     });
     expect(readDraft(form({ tip: 'other', tipText: '430' }), CHECK)).toMatchObject({ ok: true });
+  });
+
+  it('the last small payment of a bill can carry the tip of the whole check', () => {
+    // $500.00 check, $490.00 paid; $10.00 left by card with a $75.00 tip for the table.
+    const draft = readDraft(
+      form({ method: 'card', reference: '4242', amountText: '10', tip: 'other', tipText: '75' }),
+      { due: 1000, total: 50000 },
+    );
+    expect(draft).toMatchObject({ ok: true, input: { amount: 1000, tip: 7500 } });
   });
 
   it('a card payment needs its reference, and not a card number', () => {
@@ -71,7 +83,10 @@ describe('what the cashier typed, read as a payment', () => {
   });
 
   it('a partial payment: $300.00 of $580.00, the rest stays due', () => {
-    const draft = readDraft(form({ amountText: '300' }), { due: 58000 });
+    const draft = readDraft(form({ amountText: '300' }), {
+      due: 58000,
+      total: 58000,
+    });
     expect(draft).toMatchObject({ ok: true, input: { amount: 30000 } });
   });
 

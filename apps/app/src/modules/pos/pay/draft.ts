@@ -17,6 +17,8 @@ export interface Form {
 
 /** The check being paid, as its own totals say. */
 export interface CheckDue {
+  /** The check's total: the most a tip may be. */
+  total: number;
   due: number;
 }
 
@@ -64,7 +66,7 @@ export function readDraft(form: Form, check: CheckDue): Draft {
   } else if (form.tip !== 'none') {
     tip = tipOf(form.tip, amount);
   }
-  if (tip > amount) return { ok: false, problem: 'tip_over' };
+  if (tip > check.total) return { ok: false, problem: 'tip_over' };
   const charged = sumCentavos([amount as Centavos, tip as Centavos]);
 
   if (form.method === 'card') {

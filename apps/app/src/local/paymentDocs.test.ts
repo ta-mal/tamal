@@ -183,6 +183,24 @@ describe('changing the dishes of an order that has been paid', () => {
     ).toBe('paid_over_total');
   });
 
+  it('an order that another tablet left paid more than it costs can still get a dearer dish', () => {
+    const order = orderOf90();
+    const over = addPayment(order, cash(order, {}), ana(10), SHIFT);
+    // A second tablet's payment of $20.00 for the same check, as a sync would bring it.
+    const [first] = over.payments ?? [];
+    const synced = {
+      ...over,
+      payments: [
+        ...(over.payments ?? []),
+        { ...first, id: id(950), amount: 2000, tendered: 2000, change: 0, tip: 0 },
+      ],
+    } as typeof over;
+    const line = synced.lines?.[0];
+    // A second taco raises the total, so what the check owes goes up: allowed.
+    const more = replaceLine(synced, line?.id ?? '', { item: PASTOR, qty: 2 }, ana(11));
+    expect(more.totals.total).toBe(11500);
+  });
+
   it('can still add dishes, and change one when the payment stays covered', () => {
     const order = orderOf90();
     const part = addPayment(order, cash(order, { amount: 2500, tendered: 2500 }), ana(10), SHIFT);
@@ -208,14 +226,26 @@ describe('what is refused', () => {
     expect(refusal(() => addPayment(order, cash(order, patch), ana(10), SHIFT))).toBe(code);
   });
 
-  it('a tip bigger than the amount it goes with', () => {
+  it('a tip bigger than the check it goes with', () => {
     const order = orderOf90();
     expect(
       refusal(() => addPayment(order, cash(order, { tip: 9001, tendered: 18001 }), ana(10), SHIFT)),
     ).toBe('tip_invalid');
-    // 100 % is the most.
+    // 100 % of the check is the most.
     const paid = addPayment(order, cash(order, { tip: 9000, tendered: 18000 }), ana(10), SHIFT);
     expect(paid.totals.tip).toBe(9000);
+  });
+
+  it('the last small payment of a table can carry the tip of the whole check', () => {
+    const order = orderOf90();
+    const first = addPayment(order, cash(order, { amount: 8000, tendered: 8000 }), ana(10), SHIFT);
+    const last = addPayment(
+      first,
+      cash(first, { amount: 1000, tip: 7500, tendered: 8500 }),
+      ana(11),
+      SHIFT,
+    );
+    expect(last.totals).toMatchObject({ paid: 9000, tip: 7500, due: 0 });
   });
 
   it('a check that is not in the split', () => {

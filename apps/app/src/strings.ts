@@ -473,7 +473,7 @@ export const S = {
         amount_bad: 'Escribe cuánto vas a cobrar.',
         amount_over: 'Es más de lo que falta por cobrar.',
         tip_bad: 'Escribe la propina en pesos, por ejemplo 20 o 20.50.',
-        tip_over: 'La propina no puede ser más que el monto que cobras.',
+        tip_over: 'La propina no puede ser más que el total de la cuenta.',
         reference_bad:
           'Escribe los últimos 4 dígitos o el código de aprobación del voucher. Nunca el número de la tarjeta.',
         tendered_bad: 'Escribe cuánto te dieron, por ejemplo 500.',
