@@ -432,6 +432,14 @@ export const S = {
       // with their PIN: what the sheet says, the button, and the pad's lines.
       priceNeedsManager: (minimum: string) =>
         `El precio mínimo de este platillo es ${minimum}. Un gerente puede autorizar un precio menor con su PIN.`,
+      // DECISION (proposed, 2026-12-14, #796): the sheet checks what the line charges and the
+      // price net of money-off options, as the server does, and says when no manager can allow.
+      chargeTooLow: (minimum: string) =>
+        `Con sus opciones, este platillo cobraría menos de ${minimum}.`,
+      netNeedsManager: (minimum: string) =>
+        `Con las opciones, el precio queda bajo el mínimo de este platillo (${minimum}). Un gerente puede autorizarlo con su PIN.`,
+      priceNoApprover: (minimum: string) =>
+        `El precio mínimo de este platillo es ${minimum}. En esta tablet no hay un gerente con PIN que pueda autorizar uno menor.`,
       askManager: 'Pedir PIN de gerente',
       approvalWho: 'Gerente que autoriza',
       approvalChoose: 'Elige quién autoriza para escribir el PIN.',
@@ -662,6 +670,8 @@ export const S = {
       price_invalid: 'Revisa el precio: en pesos y centavos, mayor que cero.',
       // DECISION (proposed, 2026-12-14, #750): the tablet refuses an open price under the dish's floor.
       price_too_low: 'Ese precio es menor al mínimo de este platillo.',
+      // DECISION (proposed, 2026-12-14, #796): the line would charge under 1 peso.
+      charge_too_low: 'Con sus opciones y cantidad, este platillo cobraría menos de $1.00.',
       modifiers_required: 'Falta elegir una opción obligatoria.',
       modifiers_too_many: 'Elegiste más opciones de las permitidas.',
       modifier_unavailable: 'Una de las opciones ya no está disponible.',

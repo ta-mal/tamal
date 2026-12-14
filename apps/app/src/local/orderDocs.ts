@@ -9,7 +9,7 @@ import type {
   OrderLine,
   Totals,
 } from '@tamal/api-client';
-import { computeOrder, MONEY_LIMITS } from '@tamal/money';
+import { computeOrder, lineGross, MONEY_LIMITS } from '@tamal/money';
 
 /**
  * Every change a device makes to an order, as a pure function: the order as it is, what the
@@ -413,25 +413,25 @@ export const OPEN_PRICE_FLOOR = 100;
  * #788 (proposed): under 1 peso (`OPEN_PRICE_FLOOR`, the server's plain floor) no dish takes a
  * price, with or without a PIN: a manager's PIN allows only a price under a floor the dish has.
  */
-function openPriceOf(input: LineInput): Centavos {
+function openPriceOf(input: LineInput, extras: number): Centavos {
   const { item, unitPrice } = input;
   if (unitPrice === undefined) throw new PosError('price_required', `"${item.name}" needs a price`);
   if (!Number.isSafeInteger(unitPrice) || unitPrice < 1) {
     throw new PosError('price_invalid', 'a price is whole centavos above zero');
   }
   const own = item.min_price ?? null;
-  // A PIN lifts the dish's own floor down to 1 peso; with none of its own there is nothing to
-  // lift, and under 1 peso nothing is allowed.
-  const allowed =
-    input.priceApproval !== undefined &&
+  if (unitPrice < OPEN_PRICE_FLOOR) {
+    throw new PosError('price_too_low', `"${item.name}" is sold from ${OPEN_PRICE_FLOOR} centavos`);
+  }
+  // #796 (proposed): the server holds the net unit price (money-off options taken off) under the
+  // dish's floor too, so the floor is on the price and on the net. A PIN lifts the dish's own
+  // floor down to 1 peso; with none of its own there is nothing to lift.
+  if (
     own !== null &&
-    unitPrice >= OPEN_PRICE_FLOOR &&
-    unitPrice < own;
-  if (!allowed && unitPrice < Math.max(own ?? 0, OPEN_PRICE_FLOOR)) {
-    throw new PosError(
-      'price_too_low',
-      `"${item.name}" is sold from ${Math.max(own ?? 0, OPEN_PRICE_FLOOR)} centavos`,
-    );
+    (unitPrice < own || unitPrice + extras < own) &&
+    input.priceApproval === undefined
+  ) {
+    throw new PosError('price_too_low', `"${item.name}" is sold from ${own} centavos`);
   }
   return unitPrice as Centavos;
 }
@@ -442,8 +442,10 @@ function lineOf(input: LineInput, order: Order, actor: Actor, alreadyOrdered: bo
   if (!byWeight && input.weightKg !== undefined) {
     throw new PosError('invalid', `"${item.name}" is not sold by weight`);
   }
+  const modifiers = modifiersOf(input);
+  const extras = modifiers.reduce((sum, m) => sum + (m.price_delta ?? 0) * (m.qty ?? 1), 0);
   // A dish that is not open price sells at the menu's price whatever else was passed.
-  const price = item.open_price === true ? openPriceOf(input) : item.price;
+  const price = item.open_price === true ? openPriceOf(input, extras) : item.price;
   const qty = byWeight
     ? weightQty(item, input.weightKg)
     : (String(wholeQty(input.qty)) as DecimalString);
@@ -451,13 +453,24 @@ function lineOf(input: LineInput, order: Order, actor: Actor, alreadyOrdered: bo
   if (!alreadyOrdered && (item.is_active === false || item.is_available === false)) {
     throw new PosError('item_unavailable', `"${item.name}" cannot be sold right now`);
   }
+  // #796 (proposed): what the line charges, with its options, is at least 1 peso: the server
+  // holds a line under it, approved or not.
+  if (
+    item.open_price === true &&
+    lineGross({ qty, price, modifiers, tax_rate: item.tax_rate } as OrderLine) < OPEN_PRICE_FLOOR
+  ) {
+    throw new PosError(
+      'charge_too_low',
+      `"${item.name}" would charge under ${OPEN_PRICE_FLOOR} centavos`,
+    );
+  }
   const approval = input.priceApproval;
   const approved =
     approval !== undefined &&
     item.open_price === true &&
     item.min_price != null &&
     price >= OPEN_PRICE_FLOOR &&
-    price < item.min_price;
+    (price < item.min_price || price + extras < item.min_price);
   return {
     id: approval?.lineId ?? uuidv7(actor.now),
     menu_item_id: item.id,
@@ -475,7 +488,7 @@ function lineOf(input: LineInput, order: Order, actor: Actor, alreadyOrdered: bo
         }
       : null,
     tax_rate: item.tax_rate,
-    modifiers: modifiersOf(input),
+    modifiers,
     note: textOrNull(input.note),
     seat: input.seat == null ? null : wholeQty(input.seat),
     check_id: firstCheck(order),
