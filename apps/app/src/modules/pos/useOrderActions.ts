@@ -6,6 +6,7 @@ import {
   useOrderCommands,
   type VoidDishInput,
 } from '../../local/orderStore';
+import type { PinKeys } from '../../pin/pinCrypto';
 import { S } from '../../strings';
 import { inputOf, kilosText, ticketRows, unsentRows, wholeQty } from './order/lines';
 
@@ -87,7 +88,11 @@ export function useOrderActions(
   }, [order]);
 
   const queue = useCallback(
-    (change: (cmd: NonNullable<typeof commands>, now: Order | null) => Promise<Order> | null) => {
+    (
+      change: (cmd: NonNullable<typeof commands>, now: Order | null) => Promise<Order> | null,
+      /** A manager's proof key (#750): zeroed when the change is done, run or not. */
+      keys?: PinKeys,
+    ) => {
       waiting.current += 1;
       tail.current = tail.current.then(async () => {
         try {
@@ -100,6 +105,7 @@ export function useOrderActions(
         } catch (failure) {
           setError(messageOf(failure));
         } finally {
+          keys?.proofKey.fill(0);
           waiting.current -= 1;
         }
       });
@@ -134,7 +140,7 @@ export function useOrderActions(
             : S.pos.ticket.added(qty, item.name),
         );
         return saved;
-      });
+      }, input.priceApproval?.keys);
     },
     [queue, target.tableId, target.channel],
   );
@@ -161,7 +167,7 @@ export function useOrderActions(
           ...input,
           menuItemId: row.line.menu_item_id,
         });
-      });
+      }, input.priceApproval?.keys);
     },
     [queue],
   );

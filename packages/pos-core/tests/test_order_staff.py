@@ -13,6 +13,7 @@ from typing import Any
 from uuid import UUID
 
 from pos_documents import (
+    at,
     discount,
     event,
     line,
@@ -52,7 +53,16 @@ def _full_order() -> p.Order:
         }
     )
     return order(
-        [first, line(2, 500, by=_person(9))],
+        [
+            first,
+            line(2, 500, by=_person(9)).model_copy(
+                update={
+                    "price_approval": p.LinePriceApproval(
+                        at=at(0), authorized_by=_person(16), authorization_proof="A" * 42 + "A="
+                    )
+                }
+            ),
+        ],
         payments=[pay],
         events=[event(1, "reopened", by=_person(10), authorized_by=_person(11))],
         opened_by=_person(12),
@@ -91,7 +101,7 @@ def _staff_fields(schema: dict[str, Any]) -> set[tuple[str, str]]:
 def test_order_staff_names_every_person_the_order_names() -> None:
     doc = _full_order()
     named = set(_staff_values(doc.model_dump(mode="json")))
-    assert named == {_person(n) for n in range(1, 16)}  # the fixture fills every field
+    assert named == {_person(n) for n in range(1, 17)}  # the fixture fills every field
     assert {x for x in order_staff(doc) if x is not None} == named
 
 
@@ -102,6 +112,7 @@ def test_the_fixture_fills_every_staff_field_of_the_contract() -> None:
         ("Order", "opened_by"),
         ("Order", "assigned_to"),
         ("OrderLine", "created_by"),
+        ("LinePriceApproval", "authorized_by"),
         ("LineVoid", "by"),
         ("LineVoid", "authorized_by"),
         ("Discount", "by"),

@@ -170,6 +170,42 @@ describe('a dish at an open price', () => {
     ).toBe(6000);
   });
 
+  it("takes a price under the dish's floor when a manager's approval comes with it (#750)", () => {
+    const item: MenuItem = { ...PESCADO, min_price: centavos(15000) };
+    const approval = {
+      authorizedBy: id(301),
+      authorizationProof: 'A'.repeat(42) + 'A=',
+      lineId: id(777),
+    };
+    const order = addLine(fresh(), { item, unitPrice: 10000, priceApproval: approval }, ana(1));
+    const [line] = order.lines ?? [];
+    expect(line).toMatchObject({ id: id(777), price: 10000 });
+    // One instant: the line's and the approval's, which the proof was made for.
+    expect(line?.price_approval).toEqual({
+      at: line?.created_at,
+      authorized_by: id(301),
+      authorization_proof: approval.authorizationProof,
+    });
+    // Still whole centavos above zero: an approval does not allow a free plate.
+    expect(
+      refused(() => addLine(fresh(), { item, unitPrice: 0, priceApproval: approval }, ana(1))),
+    ).toBe('price_invalid');
+    // A price at the floor carries no approval, and an approval never joins another line.
+    const fair = addLine(fresh(), { item, unitPrice: 15000, priceApproval: approval }, ana(1));
+    expect(fair.lines?.[0]?.price_approval ?? null).toBeNull();
+    const twice = addLine(
+      addLine(fresh(), { item, unitPrice: 10000, priceApproval: approval, merge: true }, ana(1)),
+      {
+        item,
+        unitPrice: 10000,
+        priceApproval: { ...approval, lineId: id(778) },
+        merge: true,
+      },
+      ana(2),
+    );
+    expect(twice.lines?.filter((l) => l.superseded_by == null)).toHaveLength(2);
+  });
+
   it('keeps no floor but whole centavos above zero when the dish has none', () => {
     expect(addLine(fresh(), { item: PESCADO, unitPrice: 1 }, ana(1)).lines?.[0]?.price).toBe(1);
     const cleared: MenuItem = { ...PESCADO, min_price: null };

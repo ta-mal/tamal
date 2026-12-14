@@ -133,6 +133,65 @@ def test_an_open_price_line_under_the_dishs_floor_is_held_and_stored(
     assert PRICE not in menu.push(menu.devices[-1], orders=[again]).results[0].flags
 
 
+def _approved(rig: Rig, price: int, *, wrong: bool = False) -> p.Order:
+    """The fish rung at `price` by a waiter, the price allowed by a manager's PIN (#750)."""
+    order = _rung(rig, price, by=rig.person("waiter"))
+    device, manager = rig.devices[-1], rig.person("manager")
+    first = order.lines[0]
+    approval = rig.price_approval(
+        device,
+        manager,
+        first.id,
+        first.created_at,
+        proof_for=uuid4() if wrong else None,
+    )
+    return edited(order, lines=[first.model_copy(update={"price_approval": approval})])
+
+
+def test_a_manager_allowed_price_under_the_floor_is_stored_without_the_flag(
+    review: Review, menu: Rig, db_url: str
+) -> None:
+    """#750 (proposed): Pedro rings the fish at 140 under its 150 floor and a manager types their
+    PIN for that line: stored and counted, no `price_changed`, the approval kept on the line and
+    sent back as it came; the same push again changes nothing. An unapproved one is still held."""
+    open_price(db_url, menu.item, True)
+    min_price(db_url, menu.item, 15000)
+    menu.prove = True
+    try:
+        order = _approved(menu, 14000)
+        device = menu.devices[-1]
+        flags = menu.push(device, orders=[order]).results[0].flags
+        assert PRICE not in flags and p.SyncFlag.identity_unverified not in flags
+        assert gap(menu, order.id) is None
+        assert found(menu, order.id)["total"] == 14000
+        kept = menu.stored(order.id)
+        assert kept is not None
+        assert kept.lines[0].price_approval == order.lines[0].price_approval
+        again = menu.push(device, orders=[order]).results[0].flags
+        assert PRICE not in again
+        held = _rung(menu, 14000, by=menu.person("waiter"))
+        assert PRICE in menu.push(menu.devices[-1], orders=[held]).results[0].flags
+    finally:
+        min_price(db_url, menu.item, None)
+
+
+def test_an_approval_whose_proof_is_for_another_line_is_held_and_stored(
+    review: Review, menu: Rig, db_url: str
+) -> None:
+    """#750 (proposed): a proof made for another line is no proof: the sale is stored (never
+    refused), flagged `price_changed` and `identity_unverified`, and held for review."""
+    open_price(db_url, menu.item, True)
+    min_price(db_url, menu.item, 15000)
+    menu.prove = True
+    try:
+        order = _approved(menu, 14000, wrong=True)
+        flags = menu.push(menu.devices[-1], orders=[order]).results[0].flags
+        assert PRICE in flags and p.SyncFlag.identity_unverified in flags
+        assert menu.stored(order.id) is not None
+    finally:
+        min_price(db_url, menu.item, None)
+
+
 @pytest.fixture
 def by_weight(menu: Rig, db_url: str) -> Iterator[Rig]:
     """#462: the rig's item is "Arrachera por kilo", 120 pesos a kilo, sold by weight."""

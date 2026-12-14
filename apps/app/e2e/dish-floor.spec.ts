@@ -1,5 +1,5 @@
 import { expect, type Page, test } from '@playwright/test';
-import { enter, keepSalesOnTablet, pairByLink } from './helpers';
+import { enter, keepSalesOnTablet, pairByLink, typePin } from './helpers';
 
 /**
  * The price floor of an open-price dish (#750, proposed), against the mock: the tablet refuses a
@@ -46,23 +46,44 @@ async function startCounterOrder(page: Page, floor: number | null): Promise<stri
 const sheet = (page: Page) => page.getByRole('dialog');
 
 test.describe('the price floor of an open-price dish (#750)', () => {
-  test('the tablet refuses a price under the floor and takes the floor itself', async ({
+  test('a price under the floor waits for a manager PIN and the floor itself does not', async ({
     page,
   }) => {
     await startCounterOrder(page, 15000);
     const price = sheet(page).getByLabel('Precio', { exact: true });
     await price.fill('149.99');
-    await sheet(page)
-      .getByRole('button', { name: /^Agregar/ })
-      .click();
     await expect(sheet(page)).toContainText('El precio mínimo de este platillo es $150.00.');
+    await expect(sheet(page)).toContainText(
+      'Un gerente puede autorizar un precio menor con su PIN.',
+    );
+    // Nothing is added until the PIN is typed.
+    await sheet(page).getByRole('button', { name: 'Pedir PIN de gerente' }).click();
+    await expect(sheet(page).getByRole('radio', { name: 'Marisol' })).toBeVisible();
     await expect(page.getByTestId('order-total')).not.toHaveText('$149.99');
 
     await price.fill('150');
+    await expect(sheet(page)).not.toContainText('Un gerente puede autorizar');
     await sheet(page)
       .getByRole('button', { name: /^Agregar/ })
       .click();
     await expect(page.getByTestId('order-total')).toHaveText('$150.00');
+  });
+
+  test('a manager PIN allows the price under the floor; a wrong PIN allows nothing', async ({
+    page,
+  }) => {
+    await startCounterOrder(page, 15000);
+    await sheet(page).getByLabel('Precio', { exact: true }).fill('100');
+    await sheet(page).getByRole('button', { name: 'Pedir PIN de gerente' }).click();
+    await sheet(page).getByRole('radio', { name: 'Marisol' }).click();
+    await expect(sheet(page)).toContainText('Marisol, escribe tu PIN para autorizar este precio.');
+    await typePin(page, '9999');
+    await expect(sheet(page)).toContainText('PIN incorrecto');
+    await expect(page.getByTestId('order-total')).not.toHaveText('$100.00');
+
+    await typePin(page, '1111');
+    await expect(sheet(page)).toHaveCount(0);
+    await expect(page.getByTestId('order-total')).toHaveText('$100.00');
   });
 
   test('a dish with no floor takes any price above zero', async ({ page }) => {

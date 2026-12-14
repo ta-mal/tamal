@@ -563,6 +563,14 @@ select is((select sold_by_weight from public.pos_order_line where id = '11ae0000
 select throws_ok($$update public.pos_order_line set sold_by_weight = true where id = '11ae0000-0000-7000-8000-000000000001'$$,
   '42501', 'pos_order_line.sold_by_weight cannot change once written', 'it is fixed when the line is written, also when it had none');
 select throws_ok($$update public.pos_order_line set sold_by_weight = null where sold_by_weight is true$$, '42501', null, 'and cannot be taken away');
+-- TM-750 (proposed): the manager's approval of a price under the dish's floor, all three columns or none, fixed once written
+select is(pg_temp.line('{"price_approved_at": "2026-12-01T20:00:00Z", "price_approved_by": "57aff000-0000-7000-8000-000000000001", "price_authorization_proof": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA="}'), 'OK', 'a line carries the approval of its price: when, who, and the proof');
+select is(pg_temp.line('{"price_approved_at": "2026-12-01T20:00:00Z"}'), 'ERR 23514', 'an approval without who and proof is refused');
+select is(pg_temp.line('{"price_approved_by": "57aff000-0000-7000-8000-000000000001"}'), 'ERR 23514', 'a manager without a time and proof is refused');
+select is(pg_temp.line('{"price_approved_at": "2026-12-01T20:00:00Z", "price_approved_by": "57aff000-0000-7000-8000-000000000001", "price_authorization_proof": "not a proof"}'), 'ERR 23514', 'the proof has the one spelling of a proof');
+select is((select price_approved_at from public.pos_order_line where id = '11ae0000-0000-7000-8000-000000000001'), null, 'a line with no approval has none');
+select throws_ok($$update public.pos_order_line set price_approved_by = '57aff000-0000-7000-8000-000000000002' where price_approved_at is not null$$,
+  '42501', null, 'an approval is fixed once written');
 -- whole numbers that are not money stop at 9,999; a tax rate is never negative
 select is(pg_temp.line('{"seat": 1}'), 'OK', 'seat 1');
 select is(pg_temp.line('{"seat": 9999}'), 'OK', 'seat 9,999');

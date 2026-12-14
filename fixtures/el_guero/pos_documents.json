@@ -113,6 +113,7 @@
      "qty": "4",
      "sold_by_weight": null,
      "price": 6500,
+     "price_approval": null,
      "tax_rate": "0.16",
      "modifiers": [
       {
@@ -154,6 +155,7 @@
      "qty": "2",
      "sold_by_weight": null,
      "price": 7500,
+     "price_approval": null,
      "tax_rate": "0.16",
      "modifiers": [
       {
@@ -195,6 +197,7 @@
      "qty": "3",
      "sold_by_weight": null,
      "price": 3500,
+     "price_approval": null,
      "tax_rate": "0.16",
      "modifiers": [
       {
@@ -236,6 +239,7 @@
      "qty": "1",
      "sold_by_weight": null,
      "price": 4500,
+     "price_approval": null,
      "tax_rate": "0.16",
      "modifiers": [],
      "note": null,
@@ -277,6 +281,7 @@
      "qty": "1",
      "sold_by_weight": null,
      "price": 4500,
+     "price_approval": null,
      "tax_rate": "0.16",
      "modifiers": [],
      "note": null,
@@ -417,6 +422,7 @@
      "qty": "4",
      "sold_by_weight": null,
      "price": 8500,
+     "price_approval": null,
      "tax_rate": "0.16",
      "modifiers": [],
      "note": null,
@@ -450,6 +456,7 @@
      "qty": "4",
      "sold_by_weight": null,
      "price": 7500,
+     "price_approval": null,
      "tax_rate": "0.16",
      "modifiers": [
       {
@@ -491,6 +498,7 @@
      "qty": "4",
      "sold_by_weight": null,
      "price": 4500,
+     "price_approval": null,
      "tax_rate": "0.16",
      "modifiers": [],
      "note": null,
@@ -524,6 +532,7 @@
      "qty": "4.478616",
      "sold_by_weight": null,
      "price": 6500,
+     "price_approval": null,
      "tax_rate": "0.16",
      "modifiers": [
       {
