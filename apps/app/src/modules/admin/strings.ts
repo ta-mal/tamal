@@ -139,7 +139,9 @@ export const ADMIN_ES = {
     addPlaceYes: 'Sí, guardar y borrar el PIN',
     savedNoPin: (name: string) =>
       `Se guardaron los cambios de ${name}. Su PIN se borró: ponle uno nuevo.`,
-    savedMovedNoPin: (name: string) =>
-      `Se guardaron los cambios de ${name}, que ya no está en esta sucursal. Su PIN se borró: ponle uno nuevo desde su otra sucursal.`,
+    savedMovedNoPin: (name: string, otherPlaces: number) =>
+      `Se guardaron los cambios de ${name}, que ya no está en esta sucursal. Su PIN se borró: ponle uno nuevo desde ${
+        otherPlaces === 1 ? 'su otra sucursal' : 'una de sus otras sucursales'
+      }.`,
   },
 } as const;

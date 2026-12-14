@@ -657,6 +657,44 @@ test.describe('the team (#159)', () => {
       ),
     ).toBeVisible();
     await expect(page.getByRole('form', { name: 'PIN de Beto' })).toHaveCount(0);
+    // The row is gone from this list: focus is on the screen, not lost (TM-737).
+    await expect(page.locator('.admin-screen')).toBeFocused();
+  });
+
+  test('a place change refused as stale closes the form, says so, and does not come back (TM-737)', async ({
+    page,
+  }) => {
+    await twoPlaces(page);
+    await openTeam(page);
+    await row(page, 'Beto').getByRole('button', { name: 'Editar a Beto' }).click();
+    const form = page.getByRole('form', { name: 'Editar a Beto' });
+    await form.getByRole('checkbox', { name: 'Polanco' }).check();
+    await form.getByRole('button', { name: 'Guardar' }).click();
+    await expect(page.getByText('¿Agregar otra sucursal a Beto?')).toBeVisible();
+    await page.route(/\/v1\/staff\/[^/]+$/, async (route) => {
+      if (route.request().method() !== 'PATCH') return route.fallback();
+      await route.fulfill({
+        status: 409,
+        contentType: 'application/json',
+        body: JSON.stringify({
+          error: {
+            code: 'conflict',
+            message: 'Changed meanwhile.',
+            message_es: 'Esta persona cambió mientras la editabas. Revisa y vuelve a intentar.',
+          },
+        }),
+      });
+    });
+    await page.getByRole('button', { name: 'Sí, guardar y borrar el PIN' }).click();
+    await expect(page.getByText('Esta persona cambió mientras la editabas.')).toBeVisible();
+    await expect(page.getByText('¿Agregar otra sucursal a Beto?')).toHaveCount(0);
+    await expect(page.getByRole('form', { name: 'Editar a Beto' })).toHaveCount(0);
+    await expect(page.locator('.admin-screen')).toBeFocused();
+    // Editing again starts from what the list says, not from the refused change.
+    await row(page, 'Beto').getByRole('button', { name: 'Editar a Beto' }).click();
+    const again = page.getByRole('form', { name: 'Editar a Beto' });
+    await expect(again.getByRole('checkbox', { name: 'Centro' })).toBeChecked();
+    await expect(again.getByRole('checkbox', { name: 'Polanco' })).not.toBeChecked();
   });
 
   test('an abandoned place change does not come back in the next edit (TM-717)', async ({
