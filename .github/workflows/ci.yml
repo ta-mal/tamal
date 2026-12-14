@@ -121,16 +121,33 @@ jobs:
       - name: Install the mock API
         run: uv sync --locked --package tamal-mock-api
 
+      # TM-860: the browser download is cached by Playwright version, so a run that hits the cache
+      # downloads nothing and only checks the OS packages.
+      - name: Cache the browsers
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-${{ runner.os }}-${{ matrix.project }}-${{ hashFiles('pnpm-lock.yaml') }}
+
       - name: Install the browsers
         # The apt mirror sometimes crawls (runs spent 14 to 20 minutes here): stop an attempt after
         # 4 minutes and try again, so a stall costs minutes and never the tests' time.
+        # TM-860: `timeout` stops only pnpm; the apt-get it started kept running, kept the dpkg lock
+        # and made every retry fail with "Could not get lock" (exit 100). So apt now gives up on a
+        # stalled download by itself and waits for a lock, and a retry first stops the stray apt-get.
         timeout-minutes: 14
         run: |
+          printf '%s\n' 'Acquire::http::Timeout "30";' 'Acquire::https::Timeout "30";' \
+            'Acquire::Retries "3";' 'DPkg::Lock::Timeout "120";' \
+            | sudo tee /etc/apt/apt.conf.d/99ci-retry > /dev/null
           for attempt in 1 2 3; do
-            if timeout 240 pnpm --filter @tamal/app exec playwright install --with-deps ${{ matrix.project }}; then
+            if timeout --kill-after=10 240 pnpm --filter @tamal/app exec playwright install --with-deps ${{ matrix.project }}; then
               exit 0
             fi
             echo "Install attempt $attempt failed or timed out"
+            sudo pkill -x apt-get || true
+            sleep 3
+            sudo pkill -9 -x apt-get || true
             # A killed attempt can leave dpkg half-configured; mend it so the retry can run.
             sudo dpkg --configure -a || true
           done
