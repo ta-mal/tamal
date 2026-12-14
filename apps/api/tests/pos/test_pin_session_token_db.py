@@ -89,6 +89,8 @@ def test_every_back_office_read_answers_a_pin_session_within_the_contract(pins: 
     for path in reads:
         url = re.sub(r"\{[^}]+\}", str(uuid4()), path)
         params = {"location_id": str(pins.rig.here)} if path in needs_place else {}
+        if path == "/v1/finance/income-statement":  # TM-196: a range is required
+            params = {"start": "2026-12-01", "end": "2026-12-07"}
         answer = pins.api.get(url, params=params, headers=auth(token))
         assert answer.status_code in (200, 403, 404), (path, answer.status_code, answer.text)
         if paths[path]["get"].get("x-permission") in EXCLUDED:  # needs an account: never read
