@@ -618,6 +618,55 @@ export const S = {
       noReasons: 'No hay motivos de anulación. Pide a un gerente que los agregue en Ajustes.',
       voidedToast: (name: string) => `${name} anulado.`,
     },
+    // DECISION (proposed, 2026-12-14, #169): discounts and courtesies. Anyone selling may ask;
+    // a person who may discount (`pos.discount`) gives it, anyone else needs a manager's PIN.
+    // The reason is mandatory and the trail says who gave it and who allowed it.
+    discount: {
+      lineTitle: (name: string) => `Descuento en ${name}`,
+      orderTitle: 'Descuento a la cuenta',
+      lineSubtitle:
+        'Un porcentaje, un monto o una cortesía (gratis). Queda con tu nombre y el motivo.',
+      orderSubtitle:
+        'Un porcentaje o un monto sobre toda la cuenta. Queda con tu nombre y el motivo.',
+      kind: 'Tipo',
+      percent: 'Porcentaje',
+      amount: 'Monto',
+      courtesy: 'Cortesía',
+      courtesyNote: 'La cortesía deja el artículo en $0.00.',
+      percentLabel: 'Porcentaje de descuento',
+      percentOther: 'Otro porcentaje',
+      percentPlaceholder: 'Ej. 12.5',
+      amountLabel: 'Monto del descuento (pesos)',
+      amountPlaceholder: 'Ej. 50.00',
+      reason: 'Motivo',
+      noReasons: 'No hay motivos de descuento. Pide a un gerente que los agregue en Ajustes.',
+      noManagers:
+        'Tu puesto no puede dar descuentos y nadie con permiso tiene PIN en esta sucursal. Pide al dueño que lo configure.',
+      who: 'Gerente que autoriza',
+      choose: 'Elige el tipo, el motivo y quién autoriza para escribir el PIN.',
+      typePin: (name: string) => `${name}, escribe tu PIN para autorizar el descuento.`,
+      preview: (off: string, left: string) => `Descuento ${off} · quedaría en ${left}`,
+      apply: 'Aplicar descuento',
+      invalid: 'Revisa el valor del descuento.',
+      amountTooBig: 'El monto es mayor que lo que cuesta.',
+      button: 'Descuento',
+      buttonLine: (name: string) => `Descuento en ${name}`,
+      remove: 'Quitar',
+      removeLine: (name: string) => `Quitar el descuento de ${name}`,
+      orderButton: 'Descuento a la cuenta',
+      orderRemove: 'Quitar descuento a la cuenta',
+      appliedToast: (what: string) => `${what} aplicado.`,
+      removedToast: 'Descuento quitado.',
+      row: 'Descuento',
+      subtotal: 'Subtotal',
+      percentTag: (percent: string) => `${percent} %`,
+      amountTag: (amount: string) => `${amount} menos`,
+      courtesyTag: 'Cortesía',
+      trail: (by: string, allowed: string) =>
+        allowed === '' ? `Lo dio ${by}` : `Lo dio ${by} · Autorizó ${allowed}`,
+      orderTrail: (tag: string, reason: string, by: string, allowed: string) =>
+        `${tag} · ${reason} · ${allowed === '' ? `Lo dio ${by}` : `Lo dio ${by} · Autorizó ${allowed}`}`,
+    },
     // DECISION (proposed, 2026-12-14, #727): reopening a closed check. A manager allows it with
     // their PIN and a reason; it stays on the check's trail.
     reopenSheet: {
@@ -752,8 +801,11 @@ export const S = {
       line_sent: 'Ese artículo ya se envió a cocina.',
       line_voided: 'Ese artículo ya no está en el pedido.',
       line_not_sent: 'Ese artículo todavía no se envió: quítalo del pedido.',
-      authorization_needed: 'Falta el PIN de un gerente para anular.',
-      reason_needed: 'Elige el motivo de la anulación.',
+      authorization_needed: 'Falta el PIN de un gerente para autorizarlo.',
+      reason_needed: 'Elige el motivo.',
+      // DECISION (proposed, 2026-12-14, #169): refusals of a discount.
+      discount_invalid: 'Revisa el descuento: un porcentaje de 0 a 100 o un monto en pesos.',
+      line_discounted: 'Ese artículo tiene un descuento. Quítalo antes de cambiar el platillo.',
       pay_permission_missing: 'Tu puesto no puede cobrar. Pide a un cajero o gerente que lo haga.',
       sell_permission_missing:
         'Tu puesto no puede tomar pedidos. Pide a un mesero, cajero o gerente que lo haga.',
