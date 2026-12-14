@@ -2,8 +2,9 @@
 
 A close is a fact that already happened on a tablet: dropping it would leave the server's shift
 open for ever, so (as for an order) the server keeps it and says it needs a person. The tablet
-always sends the denominations it counted, so a close with none, or whose denominations do not
-add up to its `counted_cash`, is a device that is wrong about its own count."""
+always sends the denominations it counted, so a close with none is a device that did not count
+(rows that do not add up to `counted_cash` are not checked: a recount may change the total
+and keep its rows)."""
 
 from dataclasses import replace
 
@@ -33,14 +34,7 @@ def test_a_close_with_no_denominations_is_stored_and_flagged() -> None:
     assert merged.document.close is not None and merged.document.close.counted_cash == 150000
 
 
-def test_a_close_whose_denominations_do_not_add_up_is_flagged() -> None:
-    rows = [p.DenominationCount(denomination=50000, count=2)]  # 1000.00
-    merged = merge_shift(None, shift(t=10, close=close(rows, 150000)), KNOWS)
-    assert merged.result.outcome is PushOutcome.applied
-    assert merged.result.flags == [SyncFlag.totals_mismatch]
-
-
-def test_a_close_that_adds_up_raises_nothing_and_a_counted_zero_drawer_too() -> None:
+def test_a_close_with_rows_raises_nothing_and_a_counted_zero_drawer_too() -> None:
     rows = [p.DenominationCount(denomination=50000, count=3)]
     assert merge_shift(None, shift(t=10, close=close(rows, 150000)), KNOWS).result.flags == []
     zero = [p.DenominationCount(denomination=50000, count=0)]

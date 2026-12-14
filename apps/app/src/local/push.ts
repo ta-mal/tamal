@@ -194,6 +194,7 @@ async function pushOrders(
           stuck.add(each.id);
         }
         tooLargeAlone = error;
+        if (options.tally) options.tally.stuck = [...stuck];
         if (!batch.more) break;
         continue;
       }

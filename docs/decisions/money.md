@@ -28,8 +28,8 @@ Status (2026-12-08): integer centavos; prices include IVA; one totals engine; PO
 
 - Status: proposed
 - Recorded by: ERMO's agent in the PR "Part of #718"; no review by a founder. Nothing here was answered by a founder.
-- Why: a close already happened on a tablet. The tablet never sends one without denominations (see the entry above), so a close with none, or whose denominations do not add up to `counted_cash`, is a device wrong about its own count. Refusing it would leave the shift open on the server for ever while the tablet shows it closed.
-- What it means (proposed, recommended default): the server stores the close as sent and raises `totals_mismatch` on the shift, so a manager sees it; it never refuses it (contract 03 section 5.2, v0.34.1). A counted empty drawer is a row with count 0.
+- Why: a close already happened on a tablet. The tablet never sends one without denominations (see the #175 entry below), so a close with none is a device that did not count (rows that do not add up to `counted_cash` are not checked: a recount changes the total and keeps its rows). Refusing it would leave the shift open on the server for ever while the tablet shows it closed.
+- What it means (proposed, recommended default): the server stores the close as sent and raises `totals_mismatch` on the shift (the flag is on the shift's document; listing such shifts for a manager is #732); it never refuses it (contract 03 section 5.2, v0.34.1). A counted empty drawer is a row with count 0.
 - Links: issue #718, PR #714.
 
 ### 2026-12-14 · A shift never closes with nothing counted: #175
