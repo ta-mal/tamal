@@ -30,6 +30,14 @@ Status (2026-12-07): Tamal is a POS and an ERP in one app; milestones M0, M1, M2
 
 ## Decisions
 
+### 2026-12-14 · Menu editor: "Guardar cambios" after the copy's location is picked (TM-799, proposed)
+
+- Status: proposed
+- Recorded by: TM-799 (ERMO's agent); recommended default, not yet seen by either founder. Refines the TM-772 copy below.
+- Why: after a location was picked, "Guardar cambios" with nothing changed still said to pick the location.
+- Copy (proposed): "Ya elegiste la sucursal. Presiona “Duplicar” para hacer la copia."
+- Links: #799, `apps/app/src/strings.ts`.
+
 ### 2026-12-14 · Menu editor: texts after a refused copy and for who can make a category (TM-772, proposed)
 
 - Status: proposed

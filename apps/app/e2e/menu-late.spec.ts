@@ -121,6 +121,45 @@ test.describe('a late answer of the menu form (TM-786)', () => {
     await expect(page.getByLabel('Nombre', { exact: true })).toHaveValue(b);
     await expect(page.getByLabel('Precio con IVA')).toHaveValue('96');
   });
+
+  test('a copy answered late does not close the same dish opened again', async ({ page }) => {
+    await openMenu(page);
+    const a = unique('Flauta');
+    const b = unique('Elote');
+    await create(page, a, '55');
+    await create(page, b, '35');
+    await row(page, a).click();
+    const held = await hold(page, 'POST', isItems);
+    await page.getByRole('button', { name: 'Duplicar' }).click();
+    await held.sent;
+    await row(page, b).click();
+    await row(page, a).click();
+    await page.getByLabel('Precio con IVA').fill('58');
+    held.release();
+    await expect(row(page, `${a} \\(copia\\)`)).toBeVisible();
+    await expect(page.getByLabel('Nombre', { exact: true })).toHaveValue(a);
+    await expect(page.getByLabel('Precio con IVA')).toHaveValue('58');
+  });
+
+  test('an archive answered late does not close the same dish opened again', async ({ page }) => {
+    await openMenu(page);
+    const a = unique('Chilaquiles');
+    const b = unique('Birria');
+    await create(page, a, '85');
+    await create(page, b, '120');
+    await row(page, a).click();
+    await page.getByRole('button', { name: 'Archivar' }).click();
+    const held = await hold(page, 'DELETE', isItem);
+    await page.getByRole('button', { name: 'Sí, archivar' }).click();
+    await held.sent;
+    await row(page, b).click();
+    await row(page, a).click();
+    await page.getByLabel('Precio con IVA').fill('88');
+    held.release();
+    await expect(page.locator('p[role="status"]')).toContainText(`“${a}” se archivó.`);
+    await expect(page.getByLabel('Nombre', { exact: true })).toHaveValue(a);
+    await expect(page.getByLabel('Precio con IVA')).toHaveValue('88');
+  });
 });
 
 /** The account is limited to two locations: `GET /v1/me` and the list of locations say so. */
@@ -202,5 +241,60 @@ test.describe('a copy refused to a manager limited to several locations (TM-772)
     );
     expect(bodies).toHaveLength(2);
     expect(bodies[1]).toMatchObject({ location_id: places[1]?.id });
+  });
+
+  test('a second "Duplicar" with no location returns focus to the picker (#799)', async ({
+    page,
+  }) => {
+    await limitedToTwo(page);
+    await openMenu(page);
+    const name = unique('Sincronizada');
+    await create(page, name, '65');
+    await page.route('**/v1/menu/items', async (route) => {
+      if (route.request().method() !== 'POST') return route.fallback();
+      return route.fulfill({
+        status: 403,
+        contentType: 'application/json',
+        body: JSON.stringify({
+          error: { code: 'forbidden', message: 'x', message_es: 'No tienes permiso.' },
+        }),
+      });
+    });
+    await row(page, name).click();
+    await page.getByRole('button', { name: 'Duplicar' }).click();
+    const picker = page.getByLabel('Sucursal del platillo');
+    await expect(picker).toBeFocused();
+    await page.getByLabel('Precio con IVA').focus();
+    await expect(picker).not.toBeFocused();
+    await page.getByRole('button', { name: 'Duplicar' }).click();
+    await expect(page.getByRole('alert')).toContainText('“Duplicar”');
+    await expect(picker).toBeFocused();
+  });
+
+  test('after a location is picked, "Guardar cambios" does not ask for it again (#799)', async ({
+    page,
+  }) => {
+    await limitedToTwo(page);
+    await openMenu(page);
+    const name = unique('Panucho');
+    await create(page, name, '45');
+    await page.route('**/v1/menu/items', async (route) => {
+      if (route.request().method() !== 'POST') return route.fallback();
+      return route.fulfill({
+        status: 403,
+        contentType: 'application/json',
+        body: JSON.stringify({
+          error: { code: 'forbidden', message: 'x', message_es: 'No tienes permiso.' },
+        }),
+      });
+    });
+    await row(page, name).click();
+    await page.getByRole('button', { name: 'Duplicar' }).click();
+    await page.getByLabel('Sucursal del platillo').selectOption({ label: 'Centro' });
+    await page.getByRole('button', { name: 'Guardar cambios' }).click();
+    const message = page.getByRole('alert');
+    await expect(message).toContainText('Presiona “Duplicar”');
+    await expect(message).not.toContainText('elige la sucursal');
+    await expect(message).not.toContainText('No cambiaste nada');
   });
 });
