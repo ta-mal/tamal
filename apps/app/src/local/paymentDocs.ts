@@ -12,9 +12,8 @@ import { type Actor, instantOf, PosError, saved, textOrNull, uuidv7 } from './or
  * every total again), the change from `changeDue`.
  */
 
-// TODO: #173 transfer and other methods.
-/** What a tablet takes today; the contract also has transfer, voucher and other. */
-export type TakenMethod = 'cash' | 'card';
+/** What a tablet takes today; the contract also has `voucher`, which no screen offers yet. */
+export type TakenMethod = 'cash' | 'card' | 'transfer' | 'other';
 
 export interface PaymentInput {
   checkId: string;
@@ -44,6 +43,89 @@ export function cardReference(text: string | null | undefined): string | null {
   return clean;
 }
 
+const TRANSFER_REFERENCE_MAX = 30;
+
+function luhnValid(digits: string): boolean {
+  let sum = 0;
+  let double = false;
+  for (let i = digits.length - 1; i >= 0; i--) {
+    let digit = Number(digits[i]);
+    if (double) {
+      digit *= 2;
+      if (digit > 9) digit -= 9;
+    }
+    sum += digit;
+    double = !double;
+  }
+  return sum % 10 === 0;
+}
+
+function clabeValid(digits: string): boolean {
+  const weights = [3, 7, 1];
+  let sum = 0;
+  for (let i = 0; i < 17; i++) sum += (Number(digits[i]) * (weights[i % 3] ?? 0)) % 10;
+  return (10 - (sum % 10)) % 10 === Number(digits[17]);
+}
+
+/**
+ * True when the text holds a card number (13 to 19 digits that pass the Luhn check) or a CLABE
+ * (18 digits with a right check digit) written as digits alone, joined across spaces and
+ * hyphens, so "A 4242 4242 4242 4242" is found.
+ */
+function holdsAccountNumber(text: string): boolean {
+  // Tokens that are only digits, next to each other, make one number ("4242 4242", "3782-822463").
+  // A token with letters in it ("MBAN01002312140012") is a key's shape and is not tested: a Luhn
+  // test of every slice of it would refuse about 1 key in 10 that really came in.
+  let run = '';
+  for (const token of [...text.split(/[ -]+/), '']) {
+    if (/^\d+$/.test(token)) {
+      run += token;
+      continue;
+    }
+    const whole = run.length >= 13 && run.length <= 19;
+    if (whole && (luhnValid(run) || (run.length === 18 && clabeValid(run)))) return true;
+    run = '';
+  }
+  return false;
+}
+
+/**
+ * What a transfer keeps: its tracking key (clave de rastreo): ASCII letters, digits, spaces and
+ * hyphens (full-width forms are folded first, NFKC), at most 30. Refused: a key of only digits,
+ * 16 or more, and any text holding a card number or a CLABE (`holdsAccountNumber`), which the
+ * tablet and the server must not hold.
+ */
+export function transferReference(text: string | null | undefined): string | null {
+  const clean = (text ?? '').normalize('NFKC').trim();
+  if (clean === '' || clean.length > TRANSFER_REFERENCE_MAX) return null;
+  if (!/^[A-Za-z0-9][A-Za-z0-9 -]*$/.test(clean)) return null;
+  const joined = clean.replace(/[ -]/g, '');
+  if (/^\d+$/.test(joined) && joined.length >= 16) return null;
+  if (holdsAccountNumber(clean)) return null;
+  return clean;
+}
+
+/**
+ * What an "other" payment keeps: a few words that say what it was ("Vale 123"). Letters (with
+ * accents), digits, spaces, hyphens and dots, at most 30, and never 13 digits or more.
+ */
+export function otherReference(text: string | null | undefined): string | null {
+  const clean = (text ?? '').normalize('NFKC').trim();
+  if (clean === '' || clean.length > TRANSFER_REFERENCE_MAX) return null;
+  // Letters of any script, but only ASCII digits (full-width ones were folded by NFKC).
+  if (!/^[\p{L}0-9][\p{L}0-9 .-]*$/u.test(clean)) return null;
+  if (clean.replace(/\D/g, '').length >= 13) return null;
+  return clean;
+}
+
+/** The reference a method keeps, or null when the text is not allowed for it (cash has none). */
+export function referenceFor(method: TakenMethod, text: string | null | undefined): string | null {
+  if (method === 'card') return cardReference(text);
+  if (method === 'transfer') return transferReference(text);
+  if (method === 'other') return otherReference(text);
+  return null;
+}
+
 function whole(value: number, min: number): boolean {
   return Number.isSafeInteger(value) && value >= min;
 }
@@ -64,6 +146,7 @@ export function addPayment(
   }
   if (!whole(input.amount, 1)) throw new PosError('amount_invalid', 'the amount is not centavos');
   if (!whole(input.tip, 0)) throw new PosError('tip_invalid', 'the tip is not centavos');
+  // TODO: #858 a tip above the limit needs a manager's PIN.
   // A tip is typed by hand and a card terminal never sees it: all the tips of a check together
   // are at most 100 % of it. The cap is the check's, not this payment's (the last small payment
   // of a table carries the table's tip), and counts the tips already on the check.
@@ -97,10 +180,12 @@ export function addPayment(
   }
 
   let reference: string | null = null;
-  if (input.method === 'card') {
-    reference = cardReference(input.reference);
+  if (input.method !== 'cash') {
+    reference = referenceFor(input.method, input.reference);
     if (reference === null) {
-      throw new PosError('reference_invalid', 'a card payment needs its last digits or code');
+      const code =
+        input.method === 'card' ? 'reference_invalid' : `${input.method}_reference_invalid`;
+      throw new PosError(code, `a ${input.method} payment needs its reference`);
     }
   }
 

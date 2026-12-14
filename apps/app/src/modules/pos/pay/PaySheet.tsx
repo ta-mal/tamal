@@ -236,7 +236,9 @@ function PayForm({ order, commands, onClose, onDone }: PayFormProps) {
     ? null
     : draft.problem === 'cash_short'
       ? T.problems.cash_short(formatCentavos(draft.missing ?? 0))
-      : T.problems[draft.problem];
+      : draft.problem === 'reference_bad'
+        ? T.referenceBad[form.method]
+        : T.problems[draft.problem];
   const amount = parsePesos(form.amountText);
   // What a tip preset is a percent of: what is being charged now (all that is due if unclear).
   const chargedNow =
@@ -322,17 +324,18 @@ function PayForm({ order, commands, onClose, onDone }: PayFormProps) {
             <span>{T.method}</span>
           </div>
           <div className="pos-methods">
-            {(['cash', 'card'] as const).map((method) => (
+            {(['cash', 'card', 'transfer', 'other'] as const).map((method) => (
               <label key={method} className="pos-method">
                 <input
                   type="radio"
                   name={`${formId}-method`}
                   checked={form.method === method}
                   onChange={() => {
-                    set({ method });
+                    // A reference belongs to its method: a card's last digits must not pass as a key.
+                    set({ method, reference: '' });
                   }}
                 />
-                <span>{method === 'cash' ? T.cash : T.card}</span>
+                <span>{T.methodNames[method]}</span>
               </label>
             ))}
           </div>
@@ -486,14 +489,14 @@ function PayForm({ order, commands, onClose, onDone }: PayFormProps) {
         ) : (
           <div className="pos-group">
             <label className="pos-label" htmlFor={`${formId}-ref`}>
-              <span>{T.reference}</span>
+              <span>{T.referenceLabel[form.method]}</span>
             </label>
             <input
               id={`${formId}-ref`}
               className="pos-input"
               type="text"
               autoComplete="off"
-              maxLength={20}
+              maxLength={form.method === 'card' ? 20 : 30}
               value={form.reference}
               onChange={(event) => {
                 set({ reference: event.target.value });
