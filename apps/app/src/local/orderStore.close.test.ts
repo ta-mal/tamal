@@ -5,6 +5,7 @@ import { migrate } from '../db/schema';
 import type { PrintDriver, PrintJob, PrintOutcome } from '../print/queue';
 import { applySnapshot } from './apply';
 import { ANA, id, LOCATION_ID, PASTOR, snapshotOf, T0 } from './fixtures.testing';
+import { closedOnDevice } from './orderDocs';
 import { createOrderCommands } from './orderStore';
 import { readOrder } from './queries';
 
@@ -111,6 +112,17 @@ describe('closing a check', () => {
       { menuItemId: PASTOR.id },
     );
     expect(next.id).not.toBe(order.id);
+  });
+
+  it('knows which tablet made the close, so a close that arrived by sync is not printed again', async () => {
+    const { driver } = printer();
+    const { db, commands, order } = await tablet(driver);
+    expect(closedOnDevice((await readOrder(db, order.id)) ?? order, WHO.deviceId)).toBe(false);
+    await commands.pay(order.id, cash(order, 5000));
+    const closed = (await readOrder(db, order.id)) ?? order;
+    expect(closedOnDevice(closed, WHO.deviceId)).toBe(true);
+    expect(closedOnDevice(closed, id(950))).toBe(false);
+    expect(closedOnDevice(closed, undefined)).toBe(false);
   });
 
   it('refuses a change to a closed check', async () => {

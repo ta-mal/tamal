@@ -1,5 +1,6 @@
 import type { MenuItem, OrderLine } from '@tamal/api-client';
 import { useCallback, useMemo, useRef, useState } from 'react';
+import { closedOnDevice } from '../../../local/orderDocs';
 import { useLocalCatalog, useLocalOrder, useVoidInfo } from '../../../local/orderStore';
 import { S } from '../../../strings';
 import { ClosedNotice, PaySheet } from '../pay/PaySheet';
@@ -48,10 +49,7 @@ export function OrderScreen({ target, headingLevel, onLeave }: OrderScreenProps)
   const pos = usePosContext();
   // Only the tablet that made the close prints: a close that arrives from another tablet's sync
   // was printed there.
-  const closedHere =
-    order?.status === 'closed' &&
-    sawOpen.current &&
-    (order.events ?? []).some((e) => e.kind === 'closed' && e.device_id === pos?.deviceId);
+  const closedHere = order != null && sawOpen.current && closedOnDevice(order, pos?.deviceId);
   const voidInfo = useVoidInfo();
   const reasonLabels = useMemo(
     () => Object.fromEntries(voidInfo.reasons.map((r) => [r.code, r.label])),

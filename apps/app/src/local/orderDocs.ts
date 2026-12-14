@@ -540,6 +540,12 @@ function eventOf(
   };
 }
 
+/** True when this device made the close: a close that arrived by sync was printed elsewhere. */
+export function closedOnDevice(order: Order, deviceId: string | undefined): boolean {
+  if (order.status !== 'closed' || deviceId === undefined) return false;
+  return (order.events ?? []).some((e) => e.kind === 'closed' && e.device_id === deviceId);
+}
+
 /**
  * Closes an open order whose every check of the split is paid (contract 5.5 rule 3: `closed_at`
  * is set once, the earliest stands; a `closed` event is added by id). An order with something
