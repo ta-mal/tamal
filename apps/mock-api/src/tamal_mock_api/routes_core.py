@@ -141,6 +141,20 @@ crud(
 
 # Staff and devices ---------------------------------------------------------------------------
 
+_POS_ROLES = (Role.cashier, Role.waiter, Role.kitchen)
+
+
+def _staff_for(row: i.Staff, auth: UserAuth) -> i.Staff:
+    """`editable` for the caller, by the API's role rule (the mock has one location, so the scope
+    always holds): an owner any person; an admin anyone but an owner; a manager only POS roles."""
+    mine = me_of(auth.credentials if auth else "").role
+    ok = mine == Role.owner or (
+        row.role != Role.owner
+        and (mine == Role.admin or (mine == Role.manager and row.role in _POS_ROLES))
+    )
+    return row.model_copy(update={"editable": ok})
+
+
 crud(
     router,
     "/staff",
@@ -162,7 +176,9 @@ crud(
         is_active=True,
         has_pin=b.pin is not None,
         version=1,
+        editable=True,
     ),
+    shown=_staff_for,
 )
 
 

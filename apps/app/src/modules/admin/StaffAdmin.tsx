@@ -1,5 +1,11 @@
 import { type RefObject, useEffect, useId, useRef, useState } from 'react';
-import { isApiError, newIdempotencyKey, type Role, type Staff } from '@tamal/api-client';
+import {
+  isApiError,
+  type LocationRef,
+  newIdempotencyKey,
+  type Role,
+  type Staff,
+} from '@tamal/api-client';
 import { S, ROLE_ES } from '../../strings';
 import { Spinner } from '../../ui/Shell';
 import type { AdminContextValue } from './AdminContext';
@@ -14,7 +20,7 @@ import {
   useRunner,
   useServerData,
 } from './kit';
-import { checkPin, isPinTaken, mayManage, peopleAt, rolesYouMayGive } from './staff';
+import { checkPin, clearsPin, isPinTaken, peopleAt, rolesYouMayGive } from './staff';
 
 const T = S.admin.staff;
 
@@ -122,6 +128,7 @@ function PersonForm({
   formLabel,
   initial,
   roles,
+  places,
   withPin,
   button,
   focus,
@@ -131,6 +138,8 @@ function PersonForm({
 }: {
   formLabel: string;
   initial: { name: string; role: Role | null };
+  /** The places to choose from, and the ones picked now; absent: the form does not change them. */
+  places?: { options: readonly LocationRef[]; picked: readonly string[] };
   /** The roles to offer; empty for a row whose role this account does not change (its own). */
   roles: readonly Role[];
   withPin: boolean;
@@ -143,10 +152,13 @@ function PersonForm({
     role: Role | null,
     pin: string | null,
     key: string,
+    places: string[] | null,
   ) => Promise<Problem | null>;
   onCancel?: () => void;
 }) {
   const [name, setName] = useState(initial.name);
+  const [picked, setPicked] = useState<string[]>([...(places?.picked ?? [])]);
+  const [placesError, setPlacesError] = useState<string | null>(null);
   const [role, setRole] = useState<Role | null>(initial.role ?? roles[0] ?? null);
   const pins = usePinPair();
   const [nameError, setNameError] = useState<string | null>(null);
@@ -170,8 +182,16 @@ function PersonForm({
     setNameError(checked.ok ? null : T.nameError);
     setPinError(pinWrong);
     setFormError(null);
-    if (!checked.ok || pinWrong !== null) return;
-    const problem = await onSubmit(checked.value, role, pin === '' ? null : pin, key.current);
+    const noPlace = places !== undefined && picked.length === 0;
+    setPlacesError(noPlace ? T.placesError : null);
+    if (!checked.ok || pinWrong !== null || noPlace) return;
+    const problem = await onSubmit(
+      checked.value,
+      role,
+      pin === '' ? null : pin,
+      key.current,
+      places === undefined ? null : picked,
+    );
     if (problem === null) {
       pins.clear();
       if (initial.name === '') {
@@ -242,6 +262,35 @@ function PersonForm({
       <p id={`${id}-nh`} className="hint admin-error">
         {T.nameHint}
       </p>
+      {places !== undefined && (
+        <fieldset
+          className="admin-places"
+          aria-describedby={placesError === null ? undefined : `${id}-xe`}
+        >
+          <legend>{T.placesLabel}</legend>
+          {places.options.map((l) => (
+            <label key={l.id}>
+              <input
+                type="checkbox"
+                checked={picked.includes(l.id)}
+                onChange={(e) => {
+                  setPicked((now) =>
+                    e.target.checked ? [...now, l.id] : now.filter((x) => x !== l.id),
+                  );
+                  setPlacesError(null);
+                  fresh();
+                }}
+              />
+              {l.name}
+            </label>
+          ))}
+          {placesError !== null && (
+            <p id={`${id}-xe`} className="field-error admin-error" role="alert">
+              {placesError}
+            </p>
+          )}
+        </fieldset>
+      )}
       {withPin && (
         <PinFields
           id={id}
@@ -332,7 +381,15 @@ function PinForm({
   );
 }
 
-type Open = { what: 'edit' | 'pin' | 'deactivate'; id: string } | null;
+type Open = { what: 'edit' | 'pin' | 'deactivate' | 'places'; id: string } | null;
+
+/** An edit waiting for the manager's yes: it would remove the person's PIN (adds a place). */
+interface Pending {
+  id: string;
+  name: string;
+  role: Role | null;
+  places: string[];
+}
 
 /**
  * The team of one location (contract 3, "Staff and devices"): add a person with a role and a
@@ -344,25 +401,33 @@ export function StaffAdmin({ admin }: { admin: AdminContextValue }) {
   const [place, setPlace] = useState(locations[0]?.id ?? '');
   const [note, setNote] = useState<Note | null>(null);
   const [open, setOpen] = useState<Open>(null);
+  const [view, setView] = useState<'active' | 'inactive'>('active');
+  const [pending, setPending] = useState<Pending | null>(null);
   const root = useRef<HTMLDivElement>(null);
   const {
     data: staff,
     failed,
     reload,
     change,
-  } = useServerData<Staff[]>(() => api.listAll('listStaff'), api, onExpired, T.loadError);
+  } = useServerData<Staff[]>(
+    () => api.listAll('listStaff', { query: { include_inactive: true } }),
+    api,
+    onExpired,
+    T.loadError,
+  );
   const { busy, run } = useRunner(onExpired, reload, T.gone);
   const focusBack = useFocusReturn(open === null ? null : `${open.what}-${open.id}`, root);
 
   if (place === '') return <p className="notice">{S.admin.common.noPlace}</p>;
 
-  const shown = peopleAt(staff ?? [], place);
+  const shown = peopleAt(staff ?? [], place, view);
   const giveable = rolesYouMayGive(mine);
   const say = (text: string) => {
     setNote({ text, tone: 'ok' });
   };
   const close = (button?: string) => {
     if (button !== undefined) focusBack(button);
+    setPending(null);
     setOpen(null);
   };
 
@@ -417,26 +482,69 @@ export function StaffAdmin({ admin }: { admin: AdminContextValue }) {
       say(T.added(made.display_name));
     });
 
-  const edit = async (person: Staff, name: string, role: Role | null) => {
-    const button = `edit-${person.id}`;
-    const sameRole = role === null || role === person.role;
-    if (name === person.display_name && sameRole) {
-      close(button);
-      return null;
-    }
-    return fromRow(async () => {
+  /** Saves an edit. Places are sent only when they changed. */
+  const save = (person: Staff, name: string, role: Role | null, places: string[] | null) =>
+    fromRow(async () => {
       const saved = await api.call('updateStaffMember', {
         path: { id: person.id },
         body: {
           display_name: name,
           ...(role === null ? {} : { role }),
+          ...(places === null ? {} : { location_ids: places }),
           version: person.version,
         },
       });
       change((rows) => replaceRow(rows, saved));
-      say(T.saved(saved.display_name));
-      close(button);
+      if (person.has_pin && !saved.has_pin && saved.location_ids.includes(place)) {
+        // The API removed the PIN (a place was added): ask for the new one now.
+        say(T.savedNoPin(saved.display_name));
+        setPending(null);
+        setOpen({ what: 'pin', id: person.id });
+      } else {
+        say(T.saved(saved.display_name));
+        close(`edit-${person.id}`);
+      }
     });
+
+  const edit = async (person: Staff, name: string, role: Role | null, places: string[] | null) => {
+    const button = `edit-${person.id}`;
+    const sameRole = role === null || role === person.role;
+    const samePlaces =
+      places === null ||
+      (places.length === person.location_ids.length &&
+        places.every((id) => person.location_ids.includes(id)));
+    if (name === person.display_name && sameRole && samePlaces) {
+      close(button);
+      return null;
+    }
+    const sent = samePlaces ? null : places;
+    if (sent !== null && clearsPin(person, sent)) {
+      // Adding a place removes the PIN: say so and ask, before anything is sent.
+      setPending({ id: person.id, name, role, places: sent });
+      setOpen({ what: 'places', id: person.id });
+      return null;
+    }
+    return save(person, name, role, sent);
+  };
+
+  const confirmPlaces = async (person: Staff, p: Pending) => {
+    const problem = await save(person, p.name, p.role, p.places);
+    if (problem !== null) setNote({ text: problem.text, tone: 'error' });
+  };
+
+  const reactivate = async (person: Staff) => {
+    const problem = await attempt(async () => {
+      const back = await api.call('updateStaffMember', {
+        path: { id: person.id },
+        body: { is_active: true, version: person.version },
+      });
+      change((rows) => replaceRow(rows, back));
+      say(T.reactivated(back.display_name));
+      // The old PIN is gone: the new one is asked for right away, among the active people.
+      setView('active');
+      setOpen({ what: 'pin', id: person.id });
+    });
+    if (problem !== null) setNote({ text: problem.text, tone: 'error' });
   };
 
   const setPin = (person: Staff, pin: string) =>
@@ -482,6 +590,25 @@ export function StaffAdmin({ admin }: { admin: AdminContextValue }) {
           setOpen(null);
         }}
       />
+      <fieldset className="staff-view">
+        <legend>{T.viewLabel}</legend>
+        {(['active', 'inactive'] as const).map((v) => (
+          <button
+            key={v}
+            type="button"
+            className="btn btn-outline"
+            aria-pressed={view === v}
+            disabled={busy}
+            onClick={() => {
+              setView(v);
+              setNote(null);
+              close();
+            }}
+          >
+            {v === 'active' ? T.viewActive : T.viewInactive}
+          </button>
+        ))}
+      </fieldset>
       <Notes note={note} />
       {failed !== null && (
         <div className="stack">
@@ -503,12 +630,13 @@ export function StaffAdmin({ admin }: { admin: AdminContextValue }) {
       ) : (
         <>
           {shown.length === 0 ? (
-            <p className="lead">{T.empty}</p>
+            <p className="lead">{view === 'active' ? T.empty : T.emptyInactive}</p>
           ) : (
             <ul className="tablet-list" aria-label={T.list}>
               {shown.map((p) => {
                 const self = p.id === staffId;
-                const allowed = mayManage(mine, p.role);
+                const allowed = p.editable;
+                const gone = !p.is_active;
                 const isOpen = open !== null && open.id === p.id;
                 return (
                   <li key={p.id} className="tablet-row">
@@ -524,13 +652,31 @@ export function StaffAdmin({ admin }: { admin: AdminContextValue }) {
                       </p>
                       <p className="tablet-meta staff-meta">
                         <span>{ROLE_ES[p.role]}</span>
-                        <span className={p.has_pin ? 'chip chip-ok' : 'chip chip-warn'}>
-                          {p.has_pin ? T.withPin : T.noPin}
-                        </span>
+                        {gone ? (
+                          <span className="chip chip-warn">{T.inactiveChip}</span>
+                        ) : (
+                          <span className={p.has_pin ? 'chip chip-ok' : 'chip chip-warn'}>
+                            {p.has_pin ? T.withPin : T.noPin}
+                          </span>
+                        )}
                       </p>
                       {!allowed && !self && <p className="tablet-meta">{T.notYours}</p>}
                     </div>
-                    {allowed && !isOpen && (
+                    {allowed && gone && (
+                      <div className="admin-actions">
+                        <button
+                          type="button"
+                          id={`reactivate-${p.id}`}
+                          className="btn btn-outline"
+                          aria-label={T.reactivate(p.display_name)}
+                          disabled={busy}
+                          onClick={() => void reactivate(p)}
+                        >
+                          {T.reactivateWord}
+                        </button>
+                      </div>
+                    )}
+                    {allowed && !gone && !isOpen && (
                       <div className="admin-actions">
                         <button
                           type="button"
@@ -571,15 +717,40 @@ export function StaffAdmin({ admin }: { admin: AdminContextValue }) {
                     {isOpen && open.what === 'edit' && (
                       <PersonForm
                         formLabel={T.edit(p.display_name)}
-                        initial={{ name: p.display_name, role: self ? null : p.role }}
+                        initial={{
+                          name: pending?.id === p.id ? pending.name : p.display_name,
+                          role: self
+                            ? null
+                            : ((pending?.id === p.id ? pending.role : null) ?? p.role),
+                        }}
                         roles={self ? [] : giveable}
+                        {...(locations.length > 1
+                          ? {
+                              places: {
+                                options: locations,
+                                picked: pending?.id === p.id ? pending.places : p.location_ids,
+                              },
+                            }
+                          : {})}
                         withPin={false}
                         button={S.admin.common.save}
                         focus
                         busy={busy}
-                        onSubmit={(name, role) => edit(p, name, role)}
+                        onSubmit={(name, role, _pin, _key, places) => edit(p, name, role, places)}
                         onCancel={() => {
                           close(`edit-${p.id}`);
+                        }}
+                      />
+                    )}
+                    {isOpen && open.what === 'places' && pending !== null && (
+                      <ConfirmArchive
+                        title={T.addPlaceTitle(p.display_name)}
+                        body={T.addPlaceBody}
+                        yes={T.addPlaceYes}
+                        busy={busy}
+                        onYes={() => void confirmPlaces(p, pending)}
+                        onCancel={() => {
+                          setOpen({ what: 'edit', id: p.id });
                         }}
                       />
                     )}
