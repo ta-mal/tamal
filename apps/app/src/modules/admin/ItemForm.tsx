@@ -255,6 +255,22 @@ export function ItemForm({
     setProblem(null);
   }
 
+  /** Someone else changed the dish: read it again (also as the picked location sells it) and
+   * keep working from it; the form keeps what was typed and takes every field not touched. */
+  async function rereadDish(read: MenuItem) {
+    const fresh = await api.call('getMenuItem', { path: { id: read.id } });
+    const here =
+      priceAt === ''
+        ? fresh
+        : await api.call('getMenuItem', {
+            path: { id: read.id },
+            query: { location_id: priceAt },
+          });
+    setCurrent(fresh);
+    if (priceAt !== '') setPriceSeen(here);
+    setForm((typed) => mergeFresh(priced(read), here, typed));
+  }
+
   async function save(e: SyntheticEvent) {
     e.preventDefault();
     const found: ItemErrors & { newCategory?: true } = validateItem(
@@ -327,17 +343,7 @@ export function ItemForm({
       setProblem(words(error, S.menu.saveError));
       if (current !== null && isApiError(error) && error.code === 'version_conflict') {
         try {
-          const fresh = await api.call('getMenuItem', { path: { id: current.id } });
-          const here =
-            priceAt === ''
-              ? fresh
-              : await api.call('getMenuItem', {
-                  path: { id: current.id },
-                  query: { location_id: priceAt },
-                });
-          setCurrent(fresh);
-          if (priceAt !== '') setPriceSeen(here);
-          setForm((typed) => mergeFresh(priced(current), here, typed));
+          await rereadDish(current);
           setProblem(S.menu.changedMeanwhile);
         } catch {
           // The first message stands.
@@ -631,11 +637,7 @@ export function ItemForm({
           item={current}
           locations={locations}
           onStale={async () => {
-            // Read the dish whole (no location): the form keeps what was typed and takes the
-            // other person's changes for every field not touched, as after a failed save.
-            const fresh = await api.call('getMenuItem', { path: { id: current.id } });
-            setForm((typed) => mergeFresh(current, fresh, typed));
-            setCurrent(fresh);
+            await rereadDish(current);
           }}
           onSaved={(saved, notice) => {
             setCurrent((c) => (c === null ? c : afterAvailability(c, saved)));

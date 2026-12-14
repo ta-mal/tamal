@@ -146,3 +146,40 @@ test('a price that cannot be read for a location falls back to every location', 
   await expect(page.getByLabel('Precio para')).toHaveValue('');
   await expect(page.getByLabel('Precio con IVA', { exact: true })).toHaveValue(/^30(\.00)?$/);
 });
+
+test('a sold-out conflict keeps the price of the picked location', async ({ page }) => {
+  await twoLocations(page);
+  await openMenu(page);
+  const name = unique('Gordita');
+  await page.getByRole('button', { name: /Nuevo platillo/ }).click();
+  await page.getByLabel('Nombre', { exact: true }).fill(name);
+  await page.getByLabel('Categoría', { exact: true }).selectOption({ index: 1 });
+  await page.getByLabel('Precio con IVA').fill('28');
+  await page.getByRole('button', { name: 'Crear platillo' }).click();
+  await expect(page.locator('p[role="status"]')).toContainText('quedó en el menú.');
+  await page.getByRole('button', { name: new RegExp(name) }).click();
+  await page.getByLabel('Precio para').selectOption({ label: 'Polanco' });
+  await expect(page.getByLabel('Precio con IVA en Polanco')).toHaveValue(/^28(\.00)?$/);
+  // Someone raised the dish's price for every location (30) while Polanco still sells at 28,
+  // and the sold-out tap is refused as stale.
+  await page.route(/\/v1\/menu\/items\/[0-9a-f-]{36}(\?.*)?$/, async (route) => {
+    const request = route.request();
+    const where = new URL(request.url()).searchParams.get('location_id');
+    if (request.method() === 'PATCH') {
+      return route.fulfill({
+        status: 409,
+        contentType: 'application/json',
+        body: JSON.stringify({
+          error: { code: 'version_conflict', message: 'x', message_es: 'Cambió.' },
+        }),
+      });
+    }
+    if (request.method() !== 'GET' || where !== null) return route.fallback();
+    const answer = await route.fetch();
+    const item = (await answer.json()) as Record<string, unknown>;
+    await route.fulfill({ response: answer, json: { ...item, price: 3000 } });
+  });
+  await page.getByRole('button', { name: 'Marcar como agotado' }).click();
+  await expect(page.getByText('Este platillo cambió desde que lo viste.')).toBeVisible();
+  await expect(page.getByLabel('Precio con IVA en Polanco')).toHaveValue(/^28(\.00)?$/);
+});
