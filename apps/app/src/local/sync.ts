@@ -213,6 +213,7 @@ export function createSyncEngine(options: SyncOptions): SyncEngine {
   async function pushStep(db: LocalDb, run: SyncRun, stillMine: () => boolean): Promise<void> {
     if (now() < pushNotBefore) return;
     try {
+      // TODO: #710 reset `misplaced` on start/forget; keep it when a 413 ends the cycle.
       const cycle = await pushOutbox(db, run.api, run.locationId, now, () => !stillMine());
       // Stopped between two pushes: what it did not try says nothing about the server.
       if (!stillMine()) return;

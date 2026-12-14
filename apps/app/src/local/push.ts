@@ -110,6 +110,7 @@ export async function pushOutbox(
     for (const id of report.stuck) skip.add(id);
     if (!batch.more) break;
   }
+  // TODO: #710 stop early when one push misplaced everything; pause orders that stay unanswered.
   if (stopped() || progress > 0 || skip.size === 0) return { misplaced };
   if (tooLargeAlone !== null) throw tooLargeAlone as Error;
   throw new StalledPushError(misplaced, unanswered);
