@@ -20,6 +20,7 @@ type Load = { k: 'loading' } | { k: 'error'; message: string } | { k: 'ready'; i
 const SEARCH_WAIT_MS = 250;
 
 /** Which form is open: a dish's id, or 'new'. Also the form's React key. */
+// TODO: #786 a key that comes back (a second "new", a reopened dish) still matches a late answer.
 const modeKey = (m: Mode) => (m.k === 'edit' ? m.item.id : m.k === 'new' ? 'new' : '');
 
 /**
