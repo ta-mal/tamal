@@ -4,7 +4,7 @@ Regenerate with `python -m mermia_contracts.tools.gen_db_models` after
 `supabase db reset`. Source of truth: supabase/migrations.
 
 generator_version: 1
-migrations_sha256: d24cb3719796f801e1eb3952a8fc703dbdde6a70d2809521e3fde271dd2eed42
+migrations_sha256: 43a77a4f8330ff96795cb20dd7c56d124bfb5cd9c48b5b32c78e329e137852e6
 """
 
 import datetime as dt
@@ -1737,7 +1737,7 @@ class StockCountRow(RowModel):
 
 
 class StockCountExpectedRow(RowModel):
-    """Row of public.stock_count_expected. rls_class=L;loc_col=location_id;perm=inventory.write."""
+    """Row of public.stock_count_expected. rls_class=L;loc_col=location_id;perm=costing.read."""
 
     id: UUID
     tenant_id: UUID

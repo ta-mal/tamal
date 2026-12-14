@@ -214,7 +214,8 @@ insert into expected_class values
   ('stock_level','rls_class=L;loc_col=location_id;perm=inventory.read'),
   ('stock_count','rls_class=L;loc_col=location_id;perm=inventory.read'),
   ('stock_count_line','rls_class=L;loc_col=location_id;perm=inventory.read'),
-  ('stock_count_expected','rls_class=L;loc_col=location_id;perm=inventory.write'),
+  -- TM-659: a count's expected unit cost is costing data, kept from a PIN session
+  ('stock_count_expected','rls_class=L;loc_col=location_id;perm=costing.read'),
   ('waste_entry','rls_class=L;loc_col=location_id;perm=inventory.read'),
   ('production_batch','rls_class=L;loc_col=location_id;perm=inventory.read'),
   -- TM-562: what waste and production cost, apart from their quantities

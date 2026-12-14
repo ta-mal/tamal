@@ -41,6 +41,20 @@ def client(dist: Path) -> TestClient:
     return TestClient(app)
 
 
+def test_an_index_that_links_outside_the_build_is_never_served(tmp_path: Path) -> None:
+    """TM-640: the page of every app route is index.html; a link must not leak a host file."""
+    build = tmp_path / "build"
+    build.mkdir()
+    (tmp_path / "host-secret.txt").write_text("DATABASE_URL=secret")
+    (build / "index.html").symlink_to(tmp_path / "host-secret.txt")
+    app = FastAPI()
+    errors.install(app)
+    web_app.install(app, build)
+    answer = TestClient(app).get("/gerente")
+    assert "secret" not in answer.text
+    assert answer.status_code == 404
+
+
 def test_the_routers_own_answers_are_not_the_apps(client: TestClient) -> None:
     """With a build beside the API, only a GET or HEAD miss outside the API's paths is the app's."""
     for method in ("post", "put", "patch", "delete"):

@@ -75,8 +75,8 @@ def _is_api_path(path: str) -> bool:
 def install(app: FastAPI, dist: Path | None = None) -> bool:
     """Adds the app's routes if the build exists; returns whether it did."""
     root = (dist or dist_dir()).resolve()
-    index = root / "index.html"
-    if not index.is_file():
+    index = (root / "index.html").resolve()
+    if not (index.is_relative_to(root) and index.is_file()):  # a link out of the build: no app
         return False
 
     headers_of_the_page = security_headers()  # the host's env is fixed while the service runs

@@ -19,8 +19,101 @@ permissions:
   contents: read
 
 jobs:
+  # TM-640: the tablet's web app is built here, in a job that holds no secrets (it runs third-party
+  # code: Vite and its plugins), and published as a release asset named after the commit. Render's
+  # build command (scripts/build_app.sh) only downloads it, checks its checksum and unpacks it.
+  # Variable: STAGING_AUTH_ANON_KEY (the Supabase project's public anon key; baked into the page).
+  build-app:
+    name: Build the tablet app
+    if: github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'push'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.workflow_run.head_sha }}
+          persist-credentials: false
+
+      # The same address render.yaml gives the API.
+      - name: Read the Supabase address from render.yaml
+        run: |
+          url=$(grep -A1 'key: TAMAL_SUPABASE_URL' render.yaml | sed -n 's/^ *value: *//p')
+          case "$url" in https://*) ;; *) echo "no https TAMAL_SUPABASE_URL in render.yaml"; exit 1 ;; esac
+          echo "TAMAL_SUPABASE_URL=$url" >> "$GITHUB_ENV"
+
+      - name: Warn when the sign-in key is not set
+        env:
+          KEY: ${{ vars.STAGING_AUTH_ANON_KEY }}
+        run: |
+          test -n "$KEY" || echo "::warning::STAGING_AUTH_ANON_KEY is not set, so the manager's sign-in will say it is not set up"
+
+      - uses: pnpm/action-setup@v6
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .node-version
+          cache: pnpm
+
+      - run: pnpm install --frozen-lockfile
+
+      - name: Build the app
+        env:
+          TAMAL_AUTH_ANON_KEY: ${{ vars.STAGING_AUTH_ANON_KEY }}
+        run: pnpm --filter @tamal/app build
+
+      - name: Pack the app
+        run: |
+          test -f apps/app/dist/index.html
+          tar -czf tamal-app.tar.gz -C apps/app/dist .
+          sha256sum tamal-app.tar.gz > tamal-app.tar.gz.sha256
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: tamal-app
+          path: |
+            tamal-app.tar.gz
+            tamal-app.tar.gz.sha256
+          if-no-files-found: error
+
+  # The only job that may write, and it runs no repo code and no package manager: it turns the
+  # packed app into the release `app-<sha>` (kept: the newest 20).
+  publish-app:
+    name: Publish the tablet app
+    needs: build-app
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    env:
+      SHA: ${{ github.event.workflow_run.head_sha }}
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: tamal-app
+
+      - name: Publish the release
+        run: |
+          # A release (or tag) of this name made earlier, by anyone or by a failed run, is replaced
+          # by this run's own build, so what the host unpacks is always what this run built.
+          if gh release view "app-$SHA" >/dev/null 2>&1; then
+            gh release delete "app-$SHA" --cleanup-tag --yes
+          fi
+          gh release create "app-$SHA" --target "$SHA" --prerelease \
+            --title "Tablet app of $SHA" --notes "Built by the Deploy workflow (TM-640)." \
+            tamal-app.tar.gz tamal-app.tar.gz.sha256
+
+      - name: Delete older app releases
+        run: |
+          gh release list --limit 200 --json tagName -q '.[].tagName' | grep '^app-' | tail -n +21 \
+            | xargs -r -n1 gh release delete --cleanup-tag --yes
+
   staging:
     name: Staging
+    needs: publish-app
     if: github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'push'
     runs-on: ubuntu-latest
     timeout-minutes: 15
@@ -53,7 +146,7 @@ jobs:
       - name: Wait until staging runs this commit
         run: python3 scripts/smoke_health.py "${{ vars.STAGING_API_URL }}" --commit "$SHA" --timeout 480
 
-      # TM-618: the API serves the tablet's web app (built in Render's build command). Read-only.
+      # TM-618: the API serves the tablet's web app (built by `build-app` above, unpacked by Render's build command). Read-only.
       - name: Check staging serves the tablet's web app
         env:
           URL: ${{ vars.STAGING_API_URL }}

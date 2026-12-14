@@ -18,7 +18,7 @@ from dataclasses import dataclass, replace
 from typing import Literal
 from uuid import UUID
 
-from tamal_contracts.catalog import MenuItem
+from tamal_contracts.catalog import MenuCategory, MenuItem
 from tamal_contracts.identity import Location, TenantSettings
 from tamal_contracts.pos import (
     CashMovement,
@@ -81,6 +81,7 @@ class PosState:
         self.shifts: dict[UUID, tuple[int, Shift]] = {}
         self.cash: dict[UUID, tuple[int, CashMovement]] = {}
         self.menu: dict[UUID, tuple[int, MenuItem]] = {}
+        self.new_categories: list[MenuCategory] = []
         self.pin_sessions: dict[UUID, PinSession] = {}
         # When the mock first stored each payment, order event and shift, and each shift's
         # close, by its own clock: a shift report lists the sales that moved after its count
@@ -220,8 +221,11 @@ class PosState:
         self.settings = (self._next(), settings)
 
     def menu_items(self) -> list[MenuItem]:
-        """The demo's menu, with the items that were changed since the mock started."""
-        return [self.menu[m.id][1] if m.id in self.menu else m for m in demo.MENU_ITEMS]
+        """The demo's menu, with the items changed or created since the mock started."""
+        demo_ids = {m.id for m in demo.MENU_ITEMS}
+        changed = [self.menu[m.id][1] if m.id in self.menu else m for m in demo.MENU_ITEMS]
+        created = [item for key, (_, item) in self.menu.items() if key not in demo_ids]
+        return [*changed, *created]
 
     def menu_prices(self) -> MenuPrices:
         """What `price_changed` compares a pushed line with (#310). The demo has one price per
