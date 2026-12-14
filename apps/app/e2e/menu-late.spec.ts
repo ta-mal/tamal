@@ -141,7 +141,9 @@ test.describe('a late answer of the menu form (TM-786)', () => {
     await expect(page.getByLabel('Precio con IVA')).toHaveValue('58');
   });
 
-  test('an archive answered late does not close the same dish opened again', async ({ page }) => {
+  test('an archive answered late closes the form of the same dish opened again (#806)', async ({
+    page,
+  }) => {
     await openMenu(page);
     const a = unique('Chilaquiles');
     const b = unique('Birria');
@@ -156,9 +158,30 @@ test.describe('a late answer of the menu form (TM-786)', () => {
     await row(page, a).click();
     await page.getByLabel('Precio con IVA').fill('88');
     held.release();
+    // The dish is archived: its reopened form must not stay editable.
     await expect(page.locator('p[role="status"]')).toContainText(`“${a}” se archivó.`);
-    await expect(page.getByLabel('Nombre', { exact: true })).toHaveValue(a);
-    await expect(page.getByLabel('Precio con IVA')).toHaveValue('88');
+    await expect(page.getByLabel('Nombre', { exact: true })).toHaveCount(0);
+    await expect(page.getByRole('button', { name: 'Guardar cambios' })).toHaveCount(0);
+    await expect(row(page, a)).toHaveCount(0);
+  });
+
+  test('an archive answered late leaves the form of another dish open', async ({ page }) => {
+    await openMenu(page);
+    const a = unique('Pambazo');
+    const b = unique('Tostada');
+    await create(page, a, '50');
+    await create(page, b, '40');
+    await row(page, a).click();
+    await page.getByRole('button', { name: 'Archivar' }).click();
+    const held = await hold(page, 'DELETE', isItem);
+    await page.getByRole('button', { name: 'Sí, archivar' }).click();
+    await held.sent;
+    await row(page, b).click();
+    await page.getByLabel('Precio con IVA').fill('41');
+    held.release();
+    await expect(page.locator('p[role="status"]')).toContainText(`“${a}” se archivó.`);
+    await expect(page.getByLabel('Nombre', { exact: true })).toHaveValue(b);
+    await expect(page.getByLabel('Precio con IVA')).toHaveValue('41');
   });
 });
 

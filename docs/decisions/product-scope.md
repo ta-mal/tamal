@@ -10,6 +10,7 @@ Status (2026-12-07): Tamal is a POS and an ERP in one app; milestones M0, M1, M2
 - 2026-12-07: M1 (POS core loop, inventory, costing, finance) is in progress. Open client PRs by Guillermo (#245 to #266) are not merged.
 - 2026-12-13: the menu editor's first slice (dishes: list, create, edit, duplicate, archive) is on main (#679); the second slice (modifier groups, the groups a dish asks, "Agotado" per location) is on main once TM-158's second PR merges. Per-location prices and bulk prices (#134) are still open on #158. 2026-12-14: the third slice (the dish's tax rate and station) is on main once TM-158's third PR merges.
 - 2026-12-14: the POS floor's "Para llevar" and "Venta rápida" buttons are on main once the TM-164 takeout PR merges; the number of guests is still open on #164.
+- 2026-12-14: a dish archived while its form is open closes that form (#806, on main once its PR merges).
 - Next: M2 pilot readiness. Customer CFDI invoicing in M2 starts with a decision ticket (TM-216).
 - Waiting on: price analysis (TM-223, open).
 - 2026-12-07: the name and domain ticket TM-130 is closed (#130, 2026-12-07); the IMPI trademark filing is tracked outside GitHub by Arturo. `PRODUCT.md` "Undecided" still lists the domain and trademark as open; that text is stale.
@@ -29,6 +30,15 @@ Status (2026-12-07): Tamal is a POS and an ERP in one app; milestones M0, M1, M2
 - Twelve open questions are listed in `docs/tamal/00-roadmap.md` ("Pay-at-table QR"). Decides: ERMO (idea owner), then both. Asked 2026-12-03 in #280.
 
 ## Decisions
+
+### 2026-12-14 · Menu editor: a dish archived while its form is open closes that form (#806, proposed)
+
+- Status: proposed
+- Recorded by: TM-806 (ERMO's agent); recommended default, not yet seen by either founder.
+- Why: an archive answer can arrive late, after the same dish was opened again; the form then stayed open and "Guardar cambios" would have edited a dish that left the list.
+- What it means: when a dish is archived, its form closes whichever opening it is, and the notice says it was archived. Text typed in that reopened form is dropped, since the dish is gone. A form of another dish is left as it is.
+- Copy: no new text; the notice “X” se archivó. already exists.
+- Links: #806, #805, #786, `apps/app/src/modules/admin/MenuEditor.tsx`.
 
 ### 2026-12-14 · Menu editor: "Guardar cambios" after the copy's location is picked (TM-799, proposed)
 
