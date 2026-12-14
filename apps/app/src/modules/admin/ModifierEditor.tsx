@@ -1,12 +1,18 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { type ApiClient, isApiError, type ModifierGroup } from '@tamal/api-client';
 import { S } from '../../strings';
 import { Spinner } from '../../ui/Shell';
 import { ModifierGroupForm } from './ModifierGroupForm';
 
-type Mode = { k: 'none' } | { k: 'new' } | { k: 'edit'; group: ModifierGroup };
+/** `n` numbers each opening of a form: it is the form's React key and what a late answer must match. */
+type Mode =
+  { k: 'none' } | { k: 'new'; n: number } | { k: 'edit'; group: ModifierGroup; n: number };
 type Load =
   { k: 'loading' } | { k: 'error'; message: string } | { k: 'ready'; groups: ModifierGroup[] };
+
+/** Which form is open: a group's id, or 'new'. */
+const modeKey = (m: { k: 'new' } | { k: 'edit'; group: ModifierGroup } | { k: 'none' }) =>
+  m.k === 'edit' ? m.group.id : m.k === 'new' ? 'new' : '';
 
 /**
  * The menu's modifier groups (#158): a list, and a form to create one or to change its options,
@@ -45,6 +51,33 @@ export function ModifierEditor({ api, onExpired }: { api: ApiClient; onExpired: 
     setAttempt((n) => n + 1);
   }, []);
 
+  // Goes up whenever a form is opened, so a form of the same group (or a second "new") opened
+  // while an answer was on its way is told apart from the one that asked.
+  const opened = useRef(0);
+
+  // Opens a group's form, or a new one; the group already open keeps its form and its typing.
+  function openForm(next: { k: 'new' } | { k: 'edit'; group: ModifierGroup }) {
+    setNotice(null);
+    if (modeKey(next) === modeKey(mode)) return;
+    opened.current += 1;
+    setMode({ ...next, n: opened.current });
+  }
+
+  // A form's answer may arrive after the user opened another group (the list stays usable
+  // beside the form): it closes the form only if its own opening is still the open one. An
+  // archived group's form closes whichever opening it is, since the group left the list (#813).
+  function done(formN: number, message: string, archived?: string) {
+    setNotice(message);
+    setMode((current) => {
+      if (current.k === 'none') return current;
+      if (archived !== undefined && current.k === 'edit' && current.group.id === archived) {
+        return { k: 'none' };
+      }
+      return current.n === formN ? { k: 'none' } : current;
+    });
+    reload();
+  }
+
   const groups = load.k === 'ready' ? load.groups : [];
   return (
     <div className="menu-editor" data-editing={mode.k !== 'none'}>
@@ -54,8 +87,7 @@ export function ModifierEditor({ api, onExpired }: { api: ApiClient; onExpired: 
             type="button"
             className="btn btn-primary btn-pos"
             onClick={() => {
-              setNotice(null);
-              setMode({ k: 'new' });
+              openForm({ k: 'new' });
             }}
           >
             ＋ {S.modifiers.newGroup}
@@ -93,8 +125,7 @@ export function ModifierEditor({ api, onExpired }: { api: ApiClient; onExpired: 
                     className="menu-row"
                     aria-pressed={mode.k === 'edit' && mode.group.id === group.id}
                     onClick={() => {
-                      setNotice(null);
-                      setMode({ k: 'edit', group });
+                      openForm({ k: 'edit', group });
                     }}
                   >
                     <span className="menu-row-what">
@@ -116,13 +147,11 @@ export function ModifierEditor({ api, onExpired }: { api: ApiClient; onExpired: 
       {mode.k !== 'none' && (
         <div className="menu-form-side">
           <ModifierGroupForm
-            key={mode.k === 'edit' ? mode.group.id : 'new'}
+            key={mode.n}
             api={api}
             group={mode.k === 'edit' ? mode.group : null}
-            onDone={(message) => {
-              setNotice(message);
-              setMode({ k: 'none' });
-              reload();
+            onDone={(message, archived) => {
+              done(mode.n, message, archived);
             }}
             onCancel={() => {
               setMode({ k: 'none' });
