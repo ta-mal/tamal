@@ -1,0 +1,116 @@
+import { useCallback, useState } from 'react';
+import type { ReopenOrderInput } from '../../../local/orderStore';
+import type { Authority } from '../../../pin/authority';
+import { PinPad } from '../../../screens/PinPad';
+import { clock, S } from '../../../strings';
+import { Sheet } from '../floor/FloorSheet';
+import '../orderSheet.css';
+import { useManagerPin } from './useManagerPin';
+
+interface Props {
+  folio: string;
+  authority: Authority;
+  /** Saves the reopen; rejects with what the person is told. The PIN is already spent by then. */
+  onConfirm: (input: ReopenOrderInput) => Promise<void>;
+  onClose: () => void;
+}
+
+const T = S.pos.reopenSheet;
+
+/**
+ * Reopening a closed check (#727): why, and a manager's PIN (`pos.reopen`). Like the void sheet,
+ * the PIN is typed on the pad, checked on the tablet and turned into one proof for this reopen;
+ * the digits are zeroed right after and never shown, logged or kept.
+ */
+export function ReopenSheet({ folio, authority, onConfirm, onClose }: Props) {
+  const [reason, setReason] = useState<string | null>(null);
+  const confirm = useCallback(
+    async (who: { id: string }, keys: ReopenOrderInput['authorizer']['keys']) => {
+      if (reason === null) return;
+      await onConfirm({ reasonCode: reason, note: null, authorizer: { staffId: who.id, keys } });
+    },
+    [onConfirm, reason],
+  );
+  const pin = useManagerPin(authority, authority.reopeners, reason !== null, confirm);
+  const { manager, ready, waitMs } = pin;
+
+  return (
+    <Sheet onClose={onClose} title={T.title(folio)} subtitle={T.subtitle}>
+      <div className="pos-item-form pos-void">
+        {authority.reopeners.length === 0 ? (
+          <p className="pos-ticket-error" role="alert">
+            <span>{T.noManagers}</span>
+          </p>
+        ) : (
+          <>
+            <div className="pos-group" role="radiogroup" aria-labelledby="reopen-reason">
+              <span className="pos-label" id="reopen-reason">
+                {T.reason}
+              </span>
+              <div className="pos-quick">
+                {T.reasons.map((r) => (
+                  <button
+                    key={r.code}
+                    type="button"
+                    role="radio"
+                    aria-checked={reason === r.code}
+                    className="pos-chip"
+                    onClick={() => {
+                      setReason(r.code);
+                    }}
+                  >
+                    {r.label}
+                  </button>
+                ))}
+              </div>
+            </div>
+            <div className="pos-group" role="radiogroup" aria-labelledby="reopen-who">
+              <span className="pos-label" id="reopen-who">
+                {T.who}
+              </span>
+              <div className="pos-quick">
+                {authority.reopeners.map((p) => (
+                  <button
+                    key={p.id}
+                    type="button"
+                    role="radio"
+                    aria-checked={manager?.id === p.id}
+                    disabled={pin.busy}
+                    className="pos-chip"
+                    onClick={() => {
+                      pin.setManager(p);
+                    }}
+                  >
+                    {p.display_name}
+                  </button>
+                ))}
+              </div>
+            </div>
+            <section className="pos-void-pad" aria-label={T.who} data-ready={ready}>
+              <PinPad
+                length={manager?.pin?.digits ?? 4}
+                typed={pin.typed}
+                disabled={!ready || pin.busy || waitMs > 0}
+                shake={pin.shake}
+                message={
+                  pin.busy
+                    ? S.lock.checking
+                    : ready
+                      ? (pin.message ?? T.typePin(manager?.display_name ?? ''))
+                      : T.choose
+                }
+                wait={
+                  waitMs > 0 && manager !== null
+                    ? { caption: S.lock.wait(manager.display_name), time: clock(waitMs) }
+                    : null
+                }
+                onDigit={pin.onDigit}
+                onErase={pin.onErase}
+              />
+            </section>
+          </>
+        )}
+      </div>
+    </Sheet>
+  );
+}

@@ -266,6 +266,27 @@
 .pos-tline.is-voided .pos-tline-amount {
   text-decoration: line-through;
 }
+/* A reopened check (#727): a band under the header, warm like a flag on a ticket, with the one
+   action that matters (close again) at its end once the check is paid. */
+.pos-reopened {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 16px;
+  margin: 0 0 12px;
+  padding: 10px 14px;
+  border: 1px solid var(--warning-line);
+  border-left-width: 6px;
+  border-radius: var(--radius-sm);
+  background: var(--warning-soft);
+  color: var(--warning-foreground);
+  font-weight: 600;
+}
+.pos-reopened [role='alert'] {
+  flex-basis: 100%;
+  color: var(--destructive);
+}
 .pos-void-trail {
   display: block;
   font-size: 13px;

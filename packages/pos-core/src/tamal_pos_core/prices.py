@@ -160,6 +160,7 @@ def rung_off_menu(stored: Order | None, merged: Order, ctx: PushContext) -> bool
     days = days_checked(merged, ctx)
     for line in merged.lines:
         if line.menu_item_id in prices.open_price:
+            # TODO: #746 skip only the price check: options and tax_rate are still checked.
             continue
         if known is not None and line.menu_item_id not in known:
             continue

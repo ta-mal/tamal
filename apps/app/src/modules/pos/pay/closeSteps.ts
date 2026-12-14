@@ -27,6 +27,8 @@ export async function closeSteps(
   mayPrint: boolean,
   done: Done,
   says: Says,
+  /** Called as soon as the kitchen step ended, so its alert need not wait for the receipt. */
+  onKitchen?: (kitchen: string | null) => void,
 ): Promise<{ kitchen: string | null; receipt: ReceiptState }> {
   let kitchen: string | null = null;
   if (!done.kitchen) {
@@ -39,6 +41,7 @@ export async function closeSteps(
       kitchen = says.kitchenFailed(says.error(failure));
     }
   }
+  onKitchen?.(kitchen);
   if (!mayPrint) return { kitchen, receipt: 'none' };
   if (done.receipt) return { kitchen, receipt: 'ok' };
   try {

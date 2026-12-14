@@ -298,7 +298,10 @@ describe('a page of a pull', () => {
       },
     });
     await db.batch([
-      { sql: `INSERT INTO shift_pending (shift_id, rev, queued_at) VALUES (?, 1, 0)`, params: [id(670)] },
+      {
+        sql: `INSERT INTO shift_pending (shift_id, rev, queued_at) VALUES (?, 1, 0)`,
+        params: [id(670)],
+      },
       { sql: `INSERT INTO cash_pending (movement_id, queued_at) VALUES (?, 0)`, params: [id(681)] },
       {
         sql: `INSERT INTO cash_pending (movement_id, queued_at, refused) VALUES (?, 0, 'x')`,

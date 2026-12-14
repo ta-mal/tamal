@@ -64,6 +64,21 @@ describe('asking a manager PIN (#168)', () => {
     expect(authority.managers.map((p) => p.id)).toEqual(['a']);
   });
 
+  it('lists who may reopen a closed check by pos.reopen, not by pos.void (#727)', () => {
+    const authority = createAuthority(
+      counter(),
+      [
+        person({ id: 'a', permissions: ['pos.void'] }),
+        person({ id: 'b', permissions: ['pos.reopen'] }),
+        person({ id: 'c', permissions: ['pos.reopen'], is_active: false }),
+        person({ id: 'd', permissions: ['pos.reopen'], pin: null }),
+      ],
+      c.verifier_key_b64,
+    );
+    expect(authority.reopeners.map((p) => p.id)).toEqual(['b']);
+    expect(authority.managers.map((p) => p.id)).toEqual(['a']);
+  });
+
   it('gives the proof key for the right PIN and clears the count, zeroing what was typed', async () => {
     const count = counter();
     const authority = createAuthority(count, [person({})], c.verifier_key_b64);

@@ -14,6 +14,7 @@ import type {
 } from '@tamal/api-client';
 import { DATA_TABLES } from '../db/schema';
 import type { LocalDb, SqlStatement } from '../db/types';
+import { passedOverByPull, passedOverBySnapshot, WAITING_ORDERS, WAITING_SHIFTS } from './refetch';
 
 /**
  * What the server sends, into the local database: a snapshot, or one page of a pull. Each is
@@ -92,44 +93,15 @@ function order(o: Order): SqlStatement {
   };
 }
 
-/** SQL: the push on its way (`push_batch`) carries this `order_pending` row's order. */
-const IN_FLIGHT = `EXISTS (
-  SELECT 1 FROM push_batch, json_each(push_batch.sent) AS sent
-  WHERE json_extract(sent.value, '$.id') = order_pending.order_id)`;
-
 /**
- * An order a pull brings and passes over because this device changed it (`order`): the page's
- * cursor moves past that copy, so the order is marked and the cursor held before the first
- * such page is kept (`refetch_from`, set once). Also whether a push carrying the order was out
- * then: its answer may be a replay of one given before that copy (#726). When the server
- * confirms the push and wrote nothing newer, `settle` (`outbox.ts`) sends the cursor back
- * there, and the next pull brings the server's copy as it is then (contract 5.5: a pull from an
- * older cursor repeats documents as they are now). Runs before the page moves the cursor. One
- * marked by a snapshot takes a snapshot instead (#720).
+ * An order a pull brings and passes over because this device changed it (`order`): it is
+ * marked, and the cursor held before the first such page is kept, so the server's copy comes
+ * again once the push is confirmed (`refetch.ts`, #720).
  */
-function pulledOrder(o: Order): SqlStatement[] {
-  return [
-    order(o),
-    {
-      sql: `INSERT OR IGNORE INTO local_state (key, value)
-            SELECT 'refetch_from', value FROM local_state
-            WHERE key = 'cursor' AND EXISTS (
-              SELECT 1 FROM order_pending
-              WHERE order_id = ? AND skipped IS NOT 'snapshot' AND refused IS NULL)`,
-      params: [o.id],
-    },
-    {
-      // A refused order may wait for a long time: it never holds `refetch_from` (`outbox.ts`
-      // `unpin`), so a snapshot brings its copy instead, if ever needed.
-      sql: `UPDATE order_pending
-            SET skipped = COALESCE(
-                  skipped, CASE WHEN refused IS NULL THEN 'pull' ELSE 'snapshot' END),
-                skipped_in_flight = skipped_in_flight OR ${IN_FLIGHT}
-            WHERE order_id = ?`,
-      params: [o.id],
-    },
-  ];
-}
+const pulledOrder = (o: Order): SqlStatement[] => [
+  order(o),
+  ...passedOverByPull(WAITING_ORDERS, o.id),
+];
 
 function shift(s: Shift): SqlStatement {
   // Like an order: a shift this device opened or closed and has not pushed (`shift_pending`) is
@@ -140,6 +112,12 @@ function shift(s: Shift): SqlStatement {
     params: [s.id, s.status, json(s), s.id],
   };
 }
+
+/** A shift a pull passes over, as an order (`pulledOrder`, #734). */
+const pulledShift = (s: Shift): SqlStatement[] => [
+  shift(s),
+  ...passedOverByPull(WAITING_SHIFTS, s.id),
+];
 
 function cashMovement(c: CashMovement): SqlStatement {
   return {
@@ -170,17 +148,10 @@ const PENDING_TABLES: ReadonlySet<string> = new Set([
 
 const emptyAll = (): SqlStatement[] =>
   DATA_TABLES.flatMap((table): SqlStatement[] => {
-    // The new snapshot passes over each of these orders (or leaves it out), and no cursor before
-    // it is kept: when its push is confirmed with nothing newer written, only another snapshot
-    // brings the server's copy (#720).
-    if (table === 'order_pending') {
-      return [
-        {
-          sql: `UPDATE order_pending SET skipped = 'snapshot',
-                  skipped_in_flight = skipped_in_flight OR ${IN_FLIGHT}`,
-        },
-      ];
-    }
+    // The new snapshot passes over each waiting order and shift (or leaves it out), and no
+    // cursor before it is kept (`refetch.ts`, #720, #734).
+    if (table === 'order_pending') return [passedOverBySnapshot(WAITING_ORDERS)];
+    if (table === 'shift_pending') return [passedOverBySnapshot(WAITING_SHIFTS)];
     if (PENDING_TABLES.has(table)) return [];
     if (table === 'pos_shift') {
       return [
@@ -323,7 +294,7 @@ export async function applyPull(db: LocalDb, page: PullResponse): Promise<void> 
     ...(c.stations?.upserts ?? []).map(named('station')),
     ...(c.staff?.upserts ?? []).map(staff),
     ...(c.orders ?? []).flatMap(pulledOrder),
-    ...(c.shifts ?? []).map(shift),
+    ...(c.shifts ?? []).flatMap(pulledShift),
     ...(c.cash_movements ?? []).map(cashMovement),
     ...deletions('menu_category', c.menu_categories?.deleted_ids),
     ...deletions('menu_item', c.menu_items?.deleted_ids),

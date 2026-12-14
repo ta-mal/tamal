@@ -3,7 +3,7 @@ import { memo } from 'react';
 import { formatCentavos, S } from '../../../strings';
 import { Icon } from '../../../ui/Icon';
 import { isSent } from '../orders';
-import { pieces, type TicketRow, unsentRows, wholeQty } from './lines';
+import { isWeightLine, kilosText, pieces, type TicketRow, unsentRows, wholeQty } from './lines';
 
 /** The hour and minute a line was sent, on the tablet's clock. */
 function clockOf(instant: string | null | undefined): string {
@@ -22,7 +22,7 @@ export interface TicketHandlers {
 }
 
 /** The quantity, the name and the price of a line, then what was chosen for it. */
-function LineBody({ line }: { line: OrderLine }) {
+function LineBody({ line, weight }: { line: OrderLine; weight: boolean }) {
   const modifiers = line.modifiers ?? [];
   const subs = modifiers.map((modifier) => {
     const delta = modifier.price_delta ?? 0;
@@ -32,10 +32,12 @@ function LineBody({ line }: { line: OrderLine }) {
     const amount = formatCentavos(delta);
     return `${name} ${delta > 0 ? S.pos.item.extra(amount) : amount}`;
   });
+  if (line.seat != null) subs.push(S.pos.item.seatN(line.seat));
+  const byWeight = weight;
   return (
     <span className="pos-tline-main">
       <span className="pos-tline-qty">
-        {line.qty}
+        {byWeight ? kilosText(line.qty) : line.qty}
         <span aria-hidden="true"> {S.pos.ticket.times}</span>
       </span>
       <span className="pos-tline-name">{line.name}</span>
@@ -54,10 +56,10 @@ type RowProps = { row: TicketRow } & TicketHandlers;
 /** A line not sent yet: how many, with one more and one less, change, and take off. */
 const UnsentRow = memo(function UnsentRow({ row, onStep, onEdit, onRemove }: RowProps) {
   const { key, line } = row;
-  const count = wholeQty(line.qty);
+  const count = row.weight ? null : wholeQty(line.qty);
   return (
     <li className="pos-tline" data-line-key={key}>
-      <LineBody line={line} />
+      <LineBody line={line} weight={row.weight} />
       <div className="pos-tline-controls">
         {count !== null && (
           <span className="pos-stepper" role="group" aria-label={line.name}>
@@ -88,19 +90,17 @@ const UnsentRow = memo(function UnsentRow({ row, onStep, onEdit, onRemove }: Row
           </span>
         )}
         <span className="pos-tline-actions">
-          {count !== null && (
-            <button
-              type="button"
-              className="pos-edit"
-              aria-label={S.pos.ticket.editSpoken(line.name)}
-              onClick={() => {
-                onEdit(key);
-              }}
-            >
-              <Icon name="edit" />
-              {S.pos.ticket.edit}
-            </button>
-          )}
+          <button
+            type="button"
+            className="pos-edit"
+            aria-label={S.pos.ticket.editSpoken(line.name)}
+            onClick={() => {
+              onEdit(key);
+            }}
+          >
+            <Icon name="edit" />
+            {S.pos.ticket.edit}
+          </button>
           <button
             type="button"
             className="pos-step"
@@ -136,6 +136,8 @@ interface TicketProps extends TicketHandlers {
   onVoid: (line: OrderLine) => void;
   /** Lines voided after they were sent: shown crossed out, with who, why and when. */
   voided: readonly OrderLine[];
+  /** The ids of the dishes sold by weight: a voided "2" of one of them is 2 kg. */
+  weightItems?: ReadonlySet<string>;
   names: Readonly<Record<string, string>>;
   reasons: Readonly<Record<string, string>>;
 }
@@ -156,6 +158,7 @@ export function Ticket({
   onBill,
   onVoid,
   voided,
+  weightItems,
   names,
   reasons,
   ...handlers
@@ -188,7 +191,7 @@ export function Ticket({
           {rows.map((row) =>
             isSent(row.line) ? (
               <li key={row.key} className="pos-tline is-sent" data-line-key={row.key}>
-                <LineBody line={row.line} />
+                <LineBody line={row.line} weight={row.weight} />
                 <span className="pos-sent-mark">
                   <Icon name="check" />
                   {S.pos.ticket.sentAt(clockOf(row.line.sent_at))}
@@ -217,7 +220,7 @@ export function Ticket({
           <ul className="pos-tlines" aria-label={S.pos.ticket.voided}>
             {voided.map((line) => (
               <li key={line.id} className="pos-tline is-voided" data-void-line={line.id}>
-                <LineBody line={line} />
+                <LineBody line={line} weight={isWeightLine(line, weightItems)} />
                 <span className="pos-sent-mark">{S.pos.ticket.voidedMark}</span>
                 <small className="pos-void-trail">
                   {S.pos.ticket.voidedBy(

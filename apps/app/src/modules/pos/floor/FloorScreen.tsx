@@ -5,6 +5,7 @@ import { formatCentavos, S } from '../../../strings';
 import { Icon } from '../../../ui/Icon';
 import type { OrderTarget } from '../useOrderActions';
 import { byAttention, filterAreas, openOrdersOf, summarize } from './floor';
+import { ClosedChecks } from './ClosedChecks';
 import { FloorSheet, type Picked } from './FloorSheet';
 import { OrderCard } from './OrderCard';
 import { TableTile } from './TableTile';
@@ -214,6 +215,8 @@ function FloorBody({ floor, onOrder }: { floor: Floor; onOrder: (target: OrderTa
           )}
         </section>
       )}
+
+      <ClosedChecks onOrder={onOrder} />
 
       <FloorSheet
         picked={picked}
