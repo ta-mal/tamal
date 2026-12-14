@@ -148,6 +148,13 @@ def test_a_dishs_floor_is_not_got_round_by_a_fraction_or_a_money_off_option() ->
     extra = line(1, 15000, item=1).model_copy(update={"modifiers": [mod(EXTRA_CHEESE, 1500)]})
     assert merge_order(None, order([extra]), own).result.flags == []
     assert merge_order(None, order([line(1, 15000, "2", item=1)]), own).result.flags == []
+    # round 2: paid add-ons cannot carry a dish rung under its floor
+    carried = line(1, 100, item=1).model_copy(
+        update={"modifiers": [mod(EXTRA_CHEESE, 1500, qty=10)]}
+    )
+    assert merge_order(None, order([carried]), replace(own, menu_prices=floor)).result.flags == [
+        SyncFlag.price_changed
+    ]
 
 
 def test_a_dishs_floor_holds_nothing_for_another_dish() -> None:

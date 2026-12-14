@@ -125,8 +125,10 @@ def _off_menu(line: OrderLine, days: tuple[dt.date, ...], prices: MenuPrices) ->
         floor = prices.min_price.get(item)
         if floor is not None:
             net = line.price + sum(m.price_delta * m.qty for m in line.modifiers)
-            if net < floor or (
-                item not in prices.by_weight and line.qty != line.qty.to_integral_value()
+            if (
+                line.price < floor
+                or net < floor
+                or (item not in prices.by_weight and line.qty != line.qty.to_integral_value())
             ):
                 return True
     elif any(line.price != prices.price_on(item, day) for day in days):

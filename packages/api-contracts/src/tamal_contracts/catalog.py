@@ -40,9 +40,10 @@ _MIN_WEIGHT = (
 )
 _MIN_PRICE = (
     "Since v0.37.0 (#750, proposed): the dish's own price floor, in centavos (per kilo when sold "
-    "by weight), for an `open_price` item: the tablet refuses a lower price and a POS line "
-    "under it raises `price_changed` and holds the sale for review (the sale is stored either "
-    "way). It adds to the 1 peso floor, never lowers it. Null: none set. It counts only while "
+    "by weight), for an `open_price` item: the tablet refuses a lower typed price, and a POS "
+    "line whose `price`, or whose price after its money-off options, is under it, or a part of a "
+    "plate of an item not sold by weight, raises `price_changed` and holds the sale for review "
+    "(the sale is stored either way). It adds to the 1 peso floor, never lowers it. Null: none set. It counts only while "
     "`open_price` is true. Set by who may change the menu (`catalog.write`)."
 )
 

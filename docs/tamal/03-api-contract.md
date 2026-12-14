@@ -1087,7 +1087,9 @@ does not make the other one go away. Exactly when each one is raised:
   `MenuItem.open_price` ("precio abierto": market fish, the daily special) skips the price and
   quantity check only (since #746, proposed): a line of it under 1 peso (per kilo when sold by
   weight) or under its own `min_price` (since v0.37.0, #750, proposed: integer centavos, per
-  kilo when sold by weight, checked on the line's `price`; it never lowers the 1 peso floor),
+  kilo when sold by weight; a line is held when its `price` or its price after its options is
+  under it, or when a part of a plate of an item not sold by weight is rung; it never lowers the
+  1 peso floor),
   charging less than 1 peso in all, or with another tax rate or option than the
   catalog's still raises it; a line of an item the catalog does not know is
   `unknown_menu_item`'s. A discount sent as a discount leaves `price` at the menu's and is
