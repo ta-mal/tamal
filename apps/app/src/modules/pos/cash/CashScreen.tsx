@@ -39,7 +39,7 @@ export function CashScreen() {
   const [panel, setPanel] = useState<Panel>(null);
   const [finished, setFinished] = useState<string | null>(null);
   const [reasons, setReasons] = useState<Reason[]>([]);
-  const { changes } = useSyncState();
+  const { changes, hasSnapshot } = useSyncState();
   useEffect(() => {
     // Read again when a sync changed the local data, and after a failed read (the database busy
     // with the sync's own write): a list read once and left empty would leave the reason field
@@ -68,7 +68,9 @@ export function CashScreen() {
     };
   }, [changes]);
 
-  if (commands === null || !ready) return null;
+  // Until the tablet holds its first download, the cashier is not in its staff list yet and a
+  // shift could not be opened ("No tienes permiso"): nothing is offered before that (#739).
+  if (commands === null || !ready || hasSnapshot !== true) return null;
   if (finished !== null) {
     return (
       <Closed
