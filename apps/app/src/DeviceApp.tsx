@@ -123,7 +123,10 @@ export function DeviceApp({ onManager }: { onManager: () => void }) {
       if (stopped) return;
       if (result === 'ok') {
         setOnline(true);
-        setStaff((await tablet.loadStaff())?.staff ?? null);
+        const fresh = (await tablet.loadStaff())?.staff ?? null;
+        // The same list is not a new list: a new one rebuilds the PIN check under a sheet and
+        // wipes the digits a manager is typing (#727). Compared by content, never shown.
+        setStaff((now) => (JSON.stringify(now) === JSON.stringify(fresh) ? now : fresh));
       } else if (result === 'later') {
         setOnline(false);
       } else {

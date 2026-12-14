@@ -370,6 +370,7 @@ export function createOrderCommands(
       const printedAt = new Date(clock()).toISOString();
       // The same document of the same order is the same job: a driver that printed it and
       // answered late can tell a retry from a new one.
+      // TODO: #803 a copy shares the id of a receipt that never printed.
       const jobId = `${orderId}:${document}:${String(
         (first.events ?? []).filter((e) =>
           document === 'bill'
@@ -386,7 +387,7 @@ export function createOrderCommands(
           (p) => p.method === 'cash' && p.reversal == null && p.device_id === who.deviceId,
         );
       // A printer that timed out may have pulsed the drawer: the retry prints without it.
-      // TODO: #167 the native driver must also skip a job id it already printed.
+      // TODO: #803 the native driver must also skip a job id it already printed (#167).
       const openDrawer = hadCash && !copy && !drawerMaybePulsed.has(jobId);
       const ticket =
         document === 'bill'
@@ -558,7 +559,7 @@ export function createOrderCommands(
       }
     },
 
-    // TODO: #727 a reopen of an order another device already reopened or changed is merged by the
+    // TODO: #803 a reopen of an order another device already reopened or changed is merged by the
     // server; the tablet shows what it has until the next pull.
     reopenOrder: async (orderId, input) => {
       const { staffId, keys } = input.authorizer;
@@ -652,6 +653,7 @@ export function createOrderCommands(
           });
           if (!outcome.ok) {
             // TODO: #166 offer another printer (`print_rerouted`).
+            // TODO: #803 a database error here stops the stations after this one.
             await recordFailure(
               db,
               orderId,

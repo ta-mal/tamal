@@ -27,6 +27,7 @@ export function ReopenSheet({ folio, authority, onConfirm, onClose }: Props) {
   const confirm = useCallback(
     async (who: { id: string }, keys: ReopenOrderInput['authorizer']['keys']) => {
       if (reason === null) return;
+      // TODO: #803 a free-text note on a reopen.
       await onConfirm({ reasonCode: reason, note: null, authorizer: { staffId: who.id, keys } });
     },
     [onConfirm, reason],
