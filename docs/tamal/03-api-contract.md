@@ -1,6 +1,8 @@
 # 03 - Tamal API contract (v0.34)
 
-Date: 2026-12-02. Status: **proposed, v0.34.0** (`API_VERSION` 0.34.0; v0.34.0, 2026-12-13, TM-694,
+Date: 2026-12-02. Status: **proposed, v0.34.1** (`API_VERSION` 0.34.1; v0.34.1, 2026-12-14, #718,
+text only, proposed: a shift close with no `counted` rows is stored as sent and raises
+`totals_mismatch`, never refused, section 5.2; v0.34.0, 2026-12-13, TM-694,
 proposed: `Staff.editable` (required) says whether the caller may change that person, from the
 caller's scope and role; and `PATCH /v1/staff/{id}` with `is_active: true` on a person who has a
 PIN clears the PIN, as adding a location does (`has_pin: false`), so a re-activation is never a
@@ -1015,7 +1017,10 @@ does not make the other one go away. Exactly when each one is raised:
   for that same document. They are not compared with the merged document: a device that has
   not seen another device's line is not wrong. (b) For a line the server already has, the
   device sends facts that give another gross or another `tax_rate`; or for a payment, another
-  `amount`, `tip` or `method`. The server keeps its own.
+  `amount`, `tip` or `method`. The server keeps its own. (c) On a shift: its close has no
+  `counted` rows (since v0.34.1, #718; a counted empty drawer is a row with count 0). The close
+  is stored as sent: it already happened on the tablet, so refusing it would leave the shift
+  open here for ever; the flag stays on the shift (listing it for a person is #732).
 - `sync_conflict`, when the merged order has any of: a check that was paid more than it owes
   (two devices charged it, or a line was voided or discounted after it was paid); status
   closed with something still due; status cancelled with a live payment; a check with

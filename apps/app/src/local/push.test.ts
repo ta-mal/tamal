@@ -348,6 +348,23 @@ describe('the cash push (#175)', () => {
     expect(Number((await db.query(`SELECT COUNT(*) AS n FROM shift_pending`))[0]?.n)).toBe(1);
   });
 
+  it('a failed cash push still tells the engine which orders got stuck (#718)', async () => {
+    const db = await withCash();
+    const { api } = server(() => []);
+    const broken: PushApi = {
+      push: api.push,
+      pushCash: () => Promise.reject(error('internal', 500)),
+    };
+    const tally: { misplaced: number; stuck?: string[] } = { misplaced: 0 };
+    // The cash error is the one reported, not the orders' "confirmed nothing".
+    await expect(
+      pushOutbox(db, broken, LOCATION_ID, () => NOW, undefined, { tally }),
+    ).rejects.toMatchObject({
+      code: 'internal',
+    });
+    expect(tally.stuck).toEqual([order(1).id]);
+  });
+
   it('a network failure on the cash push stops the cycle and keeps the shift waiting', async () => {
     const db = await withCash();
     const { api } = server();

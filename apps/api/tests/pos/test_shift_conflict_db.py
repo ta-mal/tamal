@@ -57,6 +57,7 @@ def closed(shift: p.Shift, minutes: float, by: UUID, counted: int) -> p.Shift:
     close = p.ShiftClose(
         at=at(minutes), by=by, counted_cash=counted, expected_cash=shift.opening_float,
         difference=counted - shift.opening_float,
+        counted=[p.DenominationCount(denomination=100, count=counted // 100)],
     )  # fmt: skip
     return shift.model_copy(
         update={"status": p.ShiftStatus.closed, "close": close, "updated_at": close.at}
