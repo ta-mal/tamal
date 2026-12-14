@@ -193,6 +193,7 @@ export function shiftReportTicket(input: ShiftReportInput): Ticket {
     row(paper.shift.netSales, formatCentavos(report.net_sales), { bold: true }),
     row(paper.shift.tax, formatCentavos(report.tax)),
     row(paper.shift.discounts, formatCentavos(report.discounts)),
+    // TODO: #169 list each courtesy with who gave it and why (needs a ShiftReport contract field).
     row(paper.shift.courtesies, formatCentavos(report.courtesies)),
     row(paper.shift.voids(report.voids_count), formatCentavos(report.voids_amount)),
     row(paper.shift.tips, formatCentavos(report.tips)),

@@ -138,6 +138,30 @@ describe('merging two orders (#170)', () => {
     expect(target.lines?.filter((l) => l.void == null && l.superseded_by == null)).toHaveLength(3);
   });
 
+  it('refuses a source with a discount, on a dish or on the order: no discount nobody proved is copied', () => {
+    const plain = table(1, '1');
+    const b = table(2, '2');
+    const discount = {
+      kind: 'percent',
+      percent: '10',
+      reason_code: 'promo',
+      note: null,
+      at: '2026-12-13T18:00:00.000Z',
+      by: id(300),
+      authorized_by: null,
+      authorization_proof: null,
+    } as never;
+    const dished = {
+      ...plain,
+      lines: (plain.lines ?? []).map((l) => ({ ...l, discount })),
+    };
+    expect(() => mergeOrders(dished, b, by(300, 1))).toThrow(/discount/);
+    expect(() => mergeOrders({ ...plain, discount }, b, by(300, 1))).toThrow(/discount/);
+    expect(mergeOrders(plain, { ...b, discount }, by(300, 60_000)).target.discount).toEqual(
+      discount,
+    );
+  });
+
   it('refuses itself, a paid source, a closed order and another location', () => {
     const a = table(1, '1');
     const b = table(2, '2');

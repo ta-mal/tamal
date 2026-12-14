@@ -19,6 +19,8 @@ import { ClosedNotice, PaySheet } from '../pay/PaySheet';
 import { usePosContext } from '../PosContext';
 import { PaymentsStrip, paymentLabel } from './PaymentsStrip';
 import { ChecksStrip } from './ChecksStrip';
+import { DiscountSheet } from './DiscountSheet';
+import { orderBase } from './discount';
 import { ReopenSheet } from './ReopenSheet';
 import { ReversePaymentSheet } from './ReversePaymentSheet';
 import { SplitSheet } from './SplitSheet';
@@ -74,6 +76,8 @@ export function OrderScreen({ target, headingLevel, onLeave }: OrderScreenProps)
   const [paying, setPaying] = useState(false);
   const [splitting, setSplitting] = useState(false);
   const [voiding, setVoiding] = useState<OrderLine | null>(null);
+  // #169: the dish (or null: the whole order) the discount sheet is open on.
+  const [discounting, setDiscounting] = useState<{ line: OrderLine | null } | null>(null);
   const [reopening, setReopening] = useState(false);
   const [transferring, setTransferring] = useState(false);
   const { floor } = useLocalFloor();
@@ -100,6 +104,11 @@ export function OrderScreen({ target, headingLevel, onLeave }: OrderScreenProps)
   const reasonLabels = useMemo(
     () => Object.fromEntries(voidInfo.reasons.map((r) => [r.code, r.label])),
     [voidInfo.reasons],
+  );
+
+  const discountLabels = useMemo(
+    () => Object.fromEntries(voidInfo.discountReasons.map((r) => [r.code, r.label])),
+    [voidInfo.discountReasons],
   );
 
   // A weight comes back from the server as "2", not "2.000": the dish says it is kilos.
@@ -339,6 +348,13 @@ export function OrderScreen({ target, headingLevel, onLeave }: OrderScreenProps)
           weightItems={weightItems}
           names={voidInfo.names}
           reasons={reasonLabels}
+          discountReasons={discountLabels}
+          onDiscount={(line) => {
+            setDiscounting({ line });
+          }}
+          onRemoveDiscount={(line) => {
+            void actions.removeDiscount(line);
+          }}
         />
       </div>
       <p className="pos-sr" role="status">
@@ -405,6 +421,24 @@ export function OrderScreen({ target, headingLevel, onLeave }: OrderScreenProps)
             await commands.mergeOrders(order.id, target.id, authorizer);
             // The screen follows the dishes: this order is gone, the one joined has them now.
             setOrderId(target.id);
+          }}
+        />
+      )}
+      {discounting !== null && order !== null && pos !== null && (
+        <DiscountSheet
+          dish={discounting.line?.name ?? null}
+          base={discounting.line === null ? orderBase(order) : discounting.line.amounts.gross}
+          canGive={hasPermission(pos.permissions, 'pos.discount')}
+          authority={pos.authority}
+          reasons={voidInfo.discountReasons}
+          onClose={() => {
+            setDiscounting(null);
+          }}
+          onConfirm={async (input) => {
+            await (discounting.line === null
+              ? actions.discountOrder(input)
+              : actions.discountLine(discounting.line, input));
+            setDiscounting(null);
           }}
         />
       )}

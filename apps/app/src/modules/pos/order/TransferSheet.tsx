@@ -210,9 +210,12 @@ function MergePanel({ order, floor, authority, canVoid, onMerge, onClose }: Prop
       ? T.mergePaid
       : order.split_mode === 'by_item'
         ? T.mergeSplit
-        : needsManager && authority.managers.length === 0
-          ? T.mergeNoManagers
-          : null;
+        : order.discount != null ||
+            (order.lines ?? []).some((l) => l.discount != null && l.void == null)
+          ? T.mergeDiscounted
+          : needsManager && authority.managers.length === 0
+            ? T.mergeNoManagers
+            : null;
 
   const confirm = useCallback(
     async (who: { id: string }, keys: PinKeys) => {

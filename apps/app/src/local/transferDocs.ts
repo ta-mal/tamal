@@ -88,6 +88,11 @@ export function mergeBlock(source: Order, target: Order): PosError | null {
   if ((source.payments ?? []).length > 0) {
     return new PosError('merge_paid', `order ${source.folio} has payments: it cannot be joined`);
   }
+  // A discount's proof is for the line or order it was made for: a copy or a dropped discount
+  // would carry one nobody proved, or lose one. Taking it off first needs no PIN (#169).
+  if (source.discount != null || standing(source).some((line) => line.discount != null)) {
+    return new PosError('merge_discounted', 'take the discounts off before joining this order');
+  }
   if (source.split_mode === 'by_item' || target.split_mode === 'by_item') {
     return new PosError('merge_split', 'an order split by dish must go back to one check first');
   }
@@ -140,8 +145,8 @@ export function mergeOrders(
     replaces_line_id: null,
     superseded_by: null,
     void: null,
-    // TODO: #169 a line discount's proof may be bound to the line it was made for.
-    changed_at: { check: null, discount: line.changed_at?.discount ?? null },
+    // A source with a discount is refused (`mergeBlock`): no copy carries one.
+    changed_at: { check: null, discount: null },
   }));
 
   const mergedSource = saved(
