@@ -161,6 +161,19 @@ describe('a transfer payment (#173)', () => {
     expect(paid.checks[0]?.status).toBe('paid');
   });
 
+  it('takes real key shapes, long digit runs included', () => {
+    const order = orderOf90();
+    for (let n = 0; n < 200; n++) {
+      for (const key of [
+        `MBAN01${String(10000000000000 + n * 7919)}`,
+        `MBAN01${'7'.repeat(10)}${String(1000000000 + n * 104729)}`,
+        `BNET01-X${String(n)}-2312140000`,
+      ]) {
+        expect(transfer(order, key).payments?.[0]?.reference).toBe(key);
+      }
+    }
+  });
+
   it('needs a tracking key: a transfer nobody can find could hide money that never came', () => {
     const order = orderOf90();
     for (const none of ['   ', '', null, undefined]) {

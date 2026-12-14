@@ -170,7 +170,11 @@ test.describe('payments (#173)', () => {
     await page.getByRole('button', { name: /^Cobrar/ }).click();
     const pay = sheet(page);
     await pay.getByLabel('Monto a cobrar').fill('200');
+    // A reference belongs to its method: a card's digits do not carry over to a transfer.
+    await pay.getByRole('radio', { name: 'Tarjeta' }).check();
+    await pay.getByLabel(/Últimos 4 dígitos/).fill('4821');
     await pay.getByRole('radio', { name: 'Transferencia' }).check();
+    await expect(pay.getByLabel('Clave de rastreo de la transferencia')).toHaveValue('');
     await pay.getByLabel('Clave de rastreo de la transferencia').fill('4242424242424242');
     await pay.getByRole('button', { name: /^Cobrar/ }).click({ force: true });
     await expect(pay.getByRole('alert')).toContainText('Nunca un número de tarjeta ni una CLABE');

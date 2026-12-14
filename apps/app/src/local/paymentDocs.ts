@@ -69,18 +69,22 @@ function clabeValid(digits: string): boolean {
 
 /**
  * True when the text holds a card number (13 to 19 digits that pass the Luhn check) or a CLABE
- * (18 digits with a right check digit), in any run of digits once spaces and hyphens are taken
- * out, so "A 4242 4242 4242 4242" is found. A tracking key with many digits still passes unless
- * a window of it happens to be a valid number.
+ * (18 digits with a right check digit) written as digits alone, joined across spaces and
+ * hyphens, so "A 4242 4242 4242 4242" is found.
  */
 function holdsAccountNumber(text: string): boolean {
-  for (const run of text.replace(/[ -]/g, '').match(/\d{13,}/g) ?? []) {
-    for (let start = 0; start < run.length; start++) {
-      for (let size = 13; size <= 19 && start + size <= run.length; size++) {
-        const part = run.slice(start, start + size);
-        if (luhnValid(part) || (size === 18 && clabeValid(part))) return true;
-      }
+  // Tokens that are only digits, next to each other, make one number ("4242 4242", "3782-822463").
+  // A token with letters in it ("MBAN01002312140012") is a key's shape and is not tested: a Luhn
+  // test of every slice of it would refuse about 1 key in 10 that really came in.
+  let run = '';
+  for (const token of [...text.split(/[ -]+/), '']) {
+    if (/^\d+$/.test(token)) {
+      run += token;
+      continue;
     }
+    const whole = run.length >= 13 && run.length <= 19;
+    if (whole && (luhnValid(run) || (run.length === 18 && clabeValid(run)))) return true;
+    run = '';
   }
   return false;
 }
