@@ -13,6 +13,7 @@ import {
   useOrderCommands,
   useVoidInfo,
 } from '../../../local/orderStore';
+import { useLocalFloor } from '../../../local/store';
 import { S } from '../../../strings';
 import { ClosedNotice, PaySheet } from '../pay/PaySheet';
 import { usePosContext } from '../PosContext';
@@ -32,6 +33,7 @@ import { isAvailable } from './menu';
 import { rulesOf } from './modifiers';
 import { OrderHeader } from './OrderHeader';
 import { Ticket } from './Ticket';
+import { TransferSheet } from './TransferSheet';
 import '../floor.css';
 import '../order.css';
 
@@ -77,6 +79,8 @@ export function OrderScreen({ target, headingLevel, onLeave }: OrderScreenProps)
   // #169: the dish (or null: the whole order) the discount sheet is open on.
   const [discounting, setDiscounting] = useState<{ line: OrderLine | null } | null>(null);
   const [reopening, setReopening] = useState(false);
+  const [transferring, setTransferring] = useState(false);
+  const { floor } = useLocalFloor();
   const [reversing, setReversing] = useState<Payment | null>(null);
   const [closeFailed, setCloseFailed] = useState<string | null>(null);
   const commands = useOrderCommands();
@@ -173,6 +177,16 @@ export function OrderScreen({ target, headingLevel, onLeave }: OrderScreenProps)
       fallbackTitle={fallbackTitle}
       onBack={onLeave}
       headingLevel={headingLevel}
+      onTransfer={
+        order?.status === 'open' &&
+        pos !== null &&
+        hasPermission(pos.permissions, 'pos.sell') &&
+        floor !== null
+          ? () => {
+              setTransferring(true);
+            }
+          : undefined
+      }
     />
   );
 
@@ -385,6 +399,28 @@ export function OrderScreen({ target, headingLevel, onLeave }: OrderScreenProps)
             if (commands === null) throw new PosError('not_found', 'the tablet has no orders');
             await commands.reversePayment(order.id, reversing.id, input);
             setReversing(null);
+          }}
+        />
+      )}
+      {transferring && order !== null && pos !== null && commands !== null && floor !== null && (
+        <TransferSheet
+          order={order}
+          floor={floor}
+          authority={pos.authority}
+          canVoid={hasPermission(pos.permissions, 'pos.void')}
+          onClose={() => {
+            setTransferring(false);
+          }}
+          onMove={async (tableId) => {
+            await commands.moveTable(order.id, tableId);
+          }}
+          onWaiter={async (staffId) => {
+            await commands.changeWaiter(order.id, staffId);
+          }}
+          onMerge={async (target, authorizer) => {
+            await commands.mergeOrders(order.id, target.id, authorizer);
+            // The screen follows the dishes: this order is gone, the one joined has them now.
+            setOrderId(target.id);
           }}
         />
       )}

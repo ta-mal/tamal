@@ -64,7 +64,7 @@ export function useLocalFloor(): LocalFloor {
   return state;
 }
 
-const NO_FLOOR: Floor = { areas: [], elsewhere: [], names: {} };
+const NO_FLOOR: Floor = { areas: [], elsewhere: [], names: {}, waiters: [] };
 
 export interface LocalMenu {
   /** Null until the first read answers. */
