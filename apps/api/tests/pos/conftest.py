@@ -31,10 +31,14 @@ def conn(db_url: str) -> Iterator[Conn]:
 
 @pytest.fixture
 def place(conn: Conn) -> tuple[UUID, UUID, UUID]:
-    """A seeded tenant with two of its locations: (tenant, here, there)."""
+    """A seeded tenant with two of its locations: (tenant, here, there). Only a tenant with a menu
+    counts: other tests commit tenants of their own (two locations, no menu) while this runs
+    (TM-767), and one of them sorting first must not be picked."""
     rows = conn.execute(
         """select l.tenant_id, l.id from public.location l
            where l.tenant_id = (select tenant_id from public.location
+                                where tenant_id in (select tenant_id from public.menu_item
+                                                    where is_active and kind <> 'modifier')
                                 group by tenant_id having count(*) >= 2
                                 order by tenant_id limit 1)
            order by l.id limit 2"""
