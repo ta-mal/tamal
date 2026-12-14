@@ -1,5 +1,5 @@
 /**
- * Generated from packages/api-contracts/openapi/tamal.v1.json (contract 0.35.0).
+ * Generated from packages/api-contracts/openapi/tamal.v1.json (contract 0.35.1).
  * Do not edit: run `pnpm generate:api`.
  */
 export type AdjustmentKind = 'opening_balance' | 'manual_adjustment';
@@ -285,7 +285,7 @@ export interface MenuItem {
    * @maxLength 120
    */
   name: string;
-  /** Since v0.16 (#310): 'precio abierto', priced when it is sold (market fish, the daily special). A POS line of it at any price and quantity is fine; a line of any other item at another price than the menu's that day raises `price_changed` and holds the sale for review. Set by who may change the menu (`catalog.write`), on the real API too since v0.18 (#462). */
+  /** Since v0.16 (#310): 'precio abierto', priced when it is sold (market fish, the daily special). Its price and quantity are not compared with the menu's (since #746, proposed), but a POS line of it under 1 peso (per kilo when sold by weight), or charging less than 1 peso in all, or with another tax rate or option than the catalog's, raises `price_changed` and holds the sale for review; so does a line of any other item at another price than the menu's that day. Set by who may change the menu (`catalog.write`), on the real API too since v0.18 (#462). */
   open_price?: boolean;
   /** With IVA, for the location asked for. */
   price: Centavos;
@@ -1348,7 +1348,7 @@ export interface MenuItemCreate {
    * @maxLength 120
    */
   name: string;
-  /** Since v0.16 (#310): 'precio abierto', priced when it is sold (market fish, the daily special). A POS line of it at any price and quantity is fine; a line of any other item at another price than the menu's that day raises `price_changed` and holds the sale for review. Set by who may change the menu (`catalog.write`), on the real API too since v0.18 (#462). */
+  /** Since v0.16 (#310): 'precio abierto', priced when it is sold (market fish, the daily special). Its price and quantity are not compared with the menu's (since #746, proposed), but a POS line of it under 1 peso (per kilo when sold by weight), or charging less than 1 peso in all, or with another tax rate or option than the catalog's, raises `price_changed` and holds the sale for review; so does a line of any other item at another price than the menu's that day. Set by who may change the menu (`catalog.write`), on the real API too since v0.18 (#462). */
   open_price?: boolean;
   /** Centavos, >= 0. */
   price: Centavos;
@@ -1373,7 +1373,7 @@ export interface MenuItemUpdate {
   min_weight_kg?: DecimalString | null;
   modifier_group_ids?: string[] | null;
   name?: string | null;
-  /** Since v0.16 (#310): 'precio abierto', priced when it is sold (market fish, the daily special). A POS line of it at any price and quantity is fine; a line of any other item at another price than the menu's that day raises `price_changed` and holds the sale for review. Set by who may change the menu (`catalog.write`), on the real API too since v0.18 (#462). */
+  /** Since v0.16 (#310): 'precio abierto', priced when it is sold (market fish, the daily special). Its price and quantity are not compared with the menu's (since #746, proposed), but a POS line of it under 1 peso (per kilo when sold by weight), or charging less than 1 peso in all, or with another tax rate or option than the catalog's, raises `price_changed` and holds the sale for review; so does a line of any other item at another price than the menu's that day. Set by who may change the menu (`catalog.write`), on the real API too since v0.18 (#462). */
   open_price?: boolean | null;
   price?: Centavos | null;
   short_name?: string | null;

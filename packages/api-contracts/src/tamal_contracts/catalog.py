@@ -15,10 +15,12 @@ from tamal_contracts.common import Cents, Model, Name, NonNegativeCents, Qty, Ra
 
 _OPEN_PRICE = (
     "Since v0.16 (#310): 'precio abierto', priced when it is sold (market fish, the daily "
-    "special). A POS line of it at any price and quantity is fine; a line of any other item at "
-    "another price than the menu's that day raises `price_changed` and holds the sale for "
-    "review. Set by who may change the menu (`catalog.write`), on the real API too since v0.18 "
-    "(#462)."
+    "special). Its price and quantity are not compared with the menu's (since #746, proposed), "
+    "but a POS line of it under 1 peso (per kilo when sold by weight), or charging less than "
+    "1 peso in all, or with another tax rate or option than the catalog's, raises "
+    "`price_changed` and holds the sale for review; so does a line of any other item at "
+    "another price than the menu's that day. Set by who may change the menu (`catalog.write`), "
+    "on the real API too since v0.18 (#462)."
 )
 _SOLD_BY_WEIGHT = (
     "Since v0.18 (#462): 'se vende por peso'. `price` is per kilo, and a POS line of it has its "
