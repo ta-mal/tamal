@@ -311,7 +311,7 @@ function wholeQty(qty: number | undefined): number {
   return value;
 }
 
-function textOrNull(value: string | null | undefined): string | null {
+export function textOrNull(value: string | null | undefined): string | null {
   const text = value?.trim() ?? '';
   if (text.length > 500) throw new PosError('invalid', 'the note is longer than 500 characters');
   return text === '' ? null : text;

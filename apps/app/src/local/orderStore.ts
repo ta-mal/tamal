@@ -35,7 +35,7 @@ import {
   voidLine,
 } from './orderDocs';
 import { type PinKeys, proveAuthorization, provePriceAuthorization } from '../pin/pinCrypto';
-import { addPayment, type PaymentInput } from './paymentDocs';
+import { addPayment, type PaymentInput, reversePayment } from './paymentDocs';
 import {
   type Catalog,
   readCatalog,
@@ -142,6 +142,19 @@ export interface OrderCommands {
   reopenOrder(orderId: string, input: ReopenOrderInput): Promise<Order>;
   /** #727: closes a reopened check that is paid in full; any other check is left as it is. */
   closeAgain(orderId: string): Promise<Order>;
+  /**
+   * #803: reverses one payment of an open order (a closed one is reopened first). A manager who
+   * may void (`pos.void`) typed their PIN: `authorizer.keys` makes the one proof of this
+   * reversal and is zeroed whatever happens. The payment stays with who, who allowed it and
+   * why; the check owes the money again. For people who may take payments (`pos.pay`).
+   */
+  reversePayment(orderId: string, paymentId: string, input: ReversePaymentInput): Promise<Order>;
+}
+
+export interface ReversePaymentInput {
+  reasonCode: string;
+  note: string | null;
+  authorizer: { staffId: string; keys: PinKeys };
 }
 
 export interface ReopenOrderInput {
@@ -560,8 +573,8 @@ export function createOrderCommands(
       }
     },
 
-    // TODO: #803 a reopen of an order another device already reopened or changed is merged by the
-    // server; the tablet shows what it has until the next pull.
+    // A reopen another device made too is merged by the server into one step; the tablet counts
+    // the same (pinned in orderStore.reopen.test.ts) and shows the rest after the next pull.
     reopenOrder: async (orderId, input) => {
       const { staffId, keys } = input.authorizer;
       try {
@@ -584,6 +597,29 @@ export function createOrderCommands(
           },
           false,
         );
+      } finally {
+        keys.proofKey.fill(0);
+      }
+    },
+
+    reversePayment: async (orderId, paymentId, input) => {
+      const { staffId, keys } = input.authorizer;
+      try {
+        requirePay(who);
+        return await onOrder(orderId, async (order, actor) => {
+          const asked = { ...input, authorizedBy: staffId };
+          // Validated first (no proof is made for a reversal that will be refused).
+          reversePayment(order, paymentId, { ...asked, authorizationProof: 'checking' }, actor);
+          const proof = await proveAuthorization(
+            keys,
+            staffId,
+            actor.deviceId,
+            'reversal',
+            paymentId,
+            actor.now,
+          );
+          return reversePayment(order, paymentId, { ...asked, authorizationProof: proof }, actor);
+        });
       } finally {
         keys.proofKey.fill(0);
       }
