@@ -70,6 +70,7 @@ export function CashScreen() {
 
   // Until the tablet holds its first download, the cashier is not in its staff list yet and a
   // shift could not be opened ("No tienes permiso"): nothing is offered before that (#739).
+  // TODO: offline or failing first download leaves Caja empty; show a Spanish status like FloorScreen.
   if (commands === null || !ready || hasSnapshot !== true) return null;
   if (finished !== null) {
     return (
