@@ -149,22 +149,25 @@ describe('a page of a pull', () => {
         orders: [
           order(510), // open: kept
           paidInto(511, 'closed', id(600)), // paid into the open shift: kept for its count
-          paidInto(512, 'closed', id(601)), // paid into a closed shift: pruned
-          paidInto(513, 'closed', id(699)), // into a shift the device never saw: pruned
+          paidInto(512, 'closed', id(601)), // by its closed shift's close: pruned
           order(514, 'cancelled'), // cancelled, never paid: pruned
-          // Taken after its shift's close: the drawer may be the register's open shift
-          // (pos-core `drawer_of`), so the snapshot may send it: kept.
-          paidInto(515, 'closed', id(602), '2026-12-13T20:00:00.500+00:00'),
           paidInto(516, 'closed', id(602), '2026-12-13T19:59:59Z'), // by the close: pruned
-          paidInto(517, 'closed', id(601), '2026-12-13T21:00:00Z'), // no open shift there: pruned
+          // Its drawer may be an open shift, or one still to open (pos-core `drawer_of`), so a
+          // snapshot may send it: kept while the device cannot tell.
+          paidInto(513, 'closed', id(699)), // into a shift the device never saw
+          paidInto(515, 'closed', id(602), '2026-12-13T20:00:00.0004+00:00'), // after the close
+          paidInto(517, 'closed', id(601), '2026-12-13T21:00:00Z'), // another register's
         ],
       }),
     );
     const kept = async () =>
       (await db.query(`SELECT id FROM pos_order ORDER BY id`)).map((r) => r.id);
-    expect(await kept()).toEqual([500, 510, 511, 515].map((n) => order(n).id));
+    expect(await kept()).toEqual([500, 510, 511, 513, 515, 517].map((n) => order(n).id));
     // The open shift closes in a later page: its orders go in the same transaction.
     await applyPull(db, pullOf('12', { shifts: [shift(600, 'closed')] }));
+    expect(await kept()).toEqual([500, 510, 513, 515, 517].map((n) => order(n).id));
+    // No shift open, and past the reach of any next drawer (pos-core `NEXT_DRAWER_REACH`).
+    await applyPull(db, { ...pullOf('13'), server_time: '2026-12-28T21:00:01Z' });
     expect(await kept()).toEqual([order(500).id, order(510).id]);
   });
 
