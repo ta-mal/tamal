@@ -543,8 +543,12 @@ def merge_order(
         backed_by = frozenset(source.id for source in merged_in)
     # A reopening nobody is named for stays held (sticky), though a later push could add
     # events that make the count look covered (#837).
+    # Like every act check: asked only when the server has the staff list or checks PIN proofs.
     if reopened_with_no_new_event(stored, merged):
-        flags |= {SyncFlag.permission_missing, SyncFlag.identity_unverified}
+        if ctx.staff is not None:
+            flags.add(SyncFlag.permission_missing)
+        if ctx.proof_keys is not UNCHECKED:
+            flags.add(SyncFlag.identity_unverified)
     flags |= state_flags_of_order(merged, ctx)
     done = _finish(PushEntity.order, stored, merged, flags, ctx, pushed.updated_at)
     return replace(done, backed_by=backed_by) if backed_by and done.changed else done

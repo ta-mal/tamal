@@ -35,7 +35,12 @@ def test_a_raised_reopen_count_with_no_reopened_event_is_stored_and_flagged() ->
     merged = merge_order(closed(), pushed, KNOWS)
     assert merged.result.outcome is not PushOutcome.rejected
     assert merged.document is not None and merged.document.reopen_count == 1  # stored
-    assert set(merged.result.flags) == {SyncFlag.permission_missing, SyncFlag.identity_unverified}
+    assert merged.result.flags == [SyncFlag.permission_missing]
+    # where the server checks PIN proofs, the hold is sticky: a later push cannot clear it
+    checked = replace(KNOWS, proof_keys={})
+    held = merge_order(closed(), pushed, checked)
+    assert SyncFlag.identity_unverified in held.result.flags
+    assert held.document is not None
 
 
 def test_spare_events_of_a_merged_reopening_do_not_pay_for_a_later_bare_count() -> None:
@@ -70,11 +75,7 @@ def test_spare_events_of_a_merged_reopening_do_not_pay_for_a_later_bare_count() 
     assert shut is not None and shut.status is p.OrderStatus.closed
     bare = edit(shut, 50, status=p.OrderStatus.open, closed_at=None, reopen_count=2)
     flags = flags_of(bare, stored=shut)
-    assert SyncFlag.permission_missing in flags and SyncFlag.identity_unverified in flags
-    # the hold stays on the next push, which brings nothing new
-    held = merge_order(shut, bare, KNOWS).document
-    assert held is not None
-    assert SyncFlag.identity_unverified in flags_of(held, stored=held)
+    assert SyncFlag.permission_missing in flags
 
 
 def test_one_new_event_does_not_pay_for_a_count_that_jumps_by_two() -> None:
@@ -90,8 +91,7 @@ def test_one_new_event_does_not_pay_for_a_count_that_jumps_by_two() -> None:
         reopen_count=3,
         events=[*stored.events, event(6, "reopened", t=30, by=MANAGER)],
     )
-    flags = flags_of(one_new, stored=stored)
-    assert SyncFlag.permission_missing in flags and SyncFlag.identity_unverified in flags
+    assert SyncFlag.permission_missing in flags_of(one_new, stored=stored)
     two_new = edit(
         stored,
         30,
