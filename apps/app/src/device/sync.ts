@@ -44,9 +44,7 @@ export function startStaffRefresh(options: {
   const isStopped = () => stopped;
   let timer: ReturnType<typeof setTimeout> | undefined;
   const refresh = async () => {
-    const result = await joinRefresh(tablet, paired.location.id, () =>
-      refreshStaff(api, tablet, paired),
-    );
+    const result = await refreshStaff(api, tablet, paired);
     if (!stopped) onResult(result);
   };
   const every = () => {
@@ -66,23 +64,6 @@ export function startStaffRefresh(options: {
     stopped = true;
     clearTimeout(timer);
   };
-}
-
-/** Refreshes in flight, so a second caller for the same tablet and place joins the first. */
-const inFlight = new WeakMap<Tablet, Map<string, Promise<StaffRefresh>>>();
-
-function joinRefresh(
-  tablet: Tablet,
-  locationId: string,
-  run: () => Promise<StaffRefresh>,
-): Promise<StaffRefresh> {
-  const map = inFlight.get(tablet) ?? new Map<string, Promise<StaffRefresh>>();
-  inFlight.set(tablet, map);
-  const running = map.get(locationId);
-  if (running !== undefined) return running;
-  const p = run().finally(() => map.delete(locationId));
-  map.set(locationId, p);
-  return p;
 }
 
 /** The reason a device-token call says this tablet is not paired, else null. */

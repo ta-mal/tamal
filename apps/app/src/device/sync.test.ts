@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { ApiError } from '@tamal/api-client';
 import type { ApiClient, PosSnapshot } from '@tamal/api-client';
 import { MemoryKeyValue } from './store';
@@ -46,6 +46,41 @@ describe('the staff refresh at the start of the app (#774)', () => {
     await flush();
     stop();
     expect(api.calls).toBe(0);
+  });
+
+  it('waits out the rest of the 5 minutes, then refreshes; a list older than that refreshes at once', async () => {
+    vi.useFakeTimers();
+    try {
+      const tablet = new Tablet(new MemoryKeyValue());
+      await tablet.saveStaff([], new Date(Date.now() - 120_000).toISOString());
+      const api = snapshotApi();
+      const stop = startStaffRefresh({
+        api: api as unknown as ApiClient,
+        tablet,
+        paired: PAIRED,
+        everyMs: 300_000,
+        onResult: () => undefined,
+      });
+      await vi.advanceTimersByTimeAsync(170_000);
+      expect(api.calls).toBe(0);
+      await vi.advanceTimersByTimeAsync(20_000);
+      expect(api.calls).toBe(1);
+      stop();
+
+      await tablet.saveStaff([], new Date(Date.now() - 400_000).toISOString());
+      const stop2 = startStaffRefresh({
+        api: api as unknown as ApiClient,
+        tablet,
+        paired: PAIRED,
+        everyMs: 300_000,
+        onResult: () => undefined,
+      });
+      await vi.advanceTimersByTimeAsync(10);
+      expect(api.calls).toBe(2);
+      stop2();
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it('React starting the effect twice (start, stop, start) downloads once, not twice', async () => {

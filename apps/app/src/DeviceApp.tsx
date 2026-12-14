@@ -46,6 +46,7 @@ export function DeviceApp({ onManager }: { onManager: () => void }) {
   const [view, setView] = useState<View>({ k: 'loading' });
   const [device, setDevice] = useState<{ paired: Paired; secrets: Secrets } | null>(null);
   const [staff, setStaff] = useState<PosStaff[] | null>(null);
+  // TODO: #808 only the staff refresh sets this, which now waits up to 5 minutes after a start.
   const [online, setOnline] = useState(true);
   const [person, setPerson] = useState<{ who: PosStaff; tokens: StaffTokens } | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
