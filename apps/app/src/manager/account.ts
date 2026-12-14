@@ -103,6 +103,8 @@ export async function revokeSession(accessToken: string): Promise<void> {
   try {
     await fetch(`${__TAMAL_AUTH_URL__}/auth/v1/logout?scope=local`, {
       method: 'POST',
+      // Survives the tab closing right after Salir.
+      keepalive: true,
       headers: {
         Authorization: `Bearer ${accessToken}`,
         ...(__TAMAL_AUTH_KEY__ === '' ? {} : { apikey: __TAMAL_AUTH_KEY__ }),

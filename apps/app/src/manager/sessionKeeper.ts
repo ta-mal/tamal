@@ -59,6 +59,8 @@ export class SessionKeeper {
   /** The last time a person used the app (a tap or a key), not a token renewal. */
   private lastUsed = 0;
   private saved = 0;
+  /** The session is in storage (a write that failed leaves this false). */
+  private persisted = false;
 
   constructor(private readonly deps: Deps) {}
 
@@ -107,7 +109,7 @@ export class SessionKeeper {
     const current = this.account;
     if (current === null) return null;
     if (current.refreshToken === undefined) return current.token;
-    if (this.idle() || !this.adoptStored()) {
+    if (!this.alive()) {
       this.end('expired');
       return null;
     }
@@ -137,7 +139,7 @@ export class SessionKeeper {
   /** A person is using the app: moves the idle clock on, unless it already ran out. */
   touch(): void {
     if (this.account?.refreshToken === undefined) return;
-    if (this.idle() || !this.adoptStored()) {
+    if (!this.alive()) {
       this.end('expired');
       return;
     }
@@ -160,20 +162,37 @@ export class SessionKeeper {
 
   /** Forgets the session and the chosen place, and nothing else. */
   end(reason: EndReason): void {
+    // For a sign-out: the refresh token another tab renewed is the one the server still knows.
+    if (reason === 'signed-out') this.adoptStored();
     const had = this.account;
     this.account = null;
     this.renewing = null;
     this.forget();
     if (reason === 'signed-out') {
-      if (had?.refreshToken !== undefined)
-        void this.deps.revoke?.(had.token).catch(() => undefined);
+      if (had?.refreshToken !== undefined) void this.revokeNow(had, had.refreshToken);
     } else if (had !== null) {
       this.deps.onEnded(reason);
     }
   }
 
-  private idle(): boolean {
-    return this.deps.now() - this.lastUsed > IDLE_LIMIT_MS;
+  /** Best effort: with no internet the session still ends on this device. */
+  private async revokeNow(had: Account, refreshToken: string): Promise<void> {
+    try {
+      // An access token left unused for an hour is out of date: the server would turn it down.
+      const token =
+        had.expiresAt - this.deps.now() > REFRESH_AHEAD_MS
+          ? had.token
+          : (await this.deps.refresh(refreshToken)).token;
+      await this.deps.revoke?.(token);
+    } catch {
+      // Nothing more to do.
+    }
+  }
+
+  /** Alive: not unused past the limit in any tab, and not signed out in another tab. */
+  private alive(): boolean {
+    if (!this.adoptStored()) return false;
+    return this.deps.now() - this.lastUsed <= IDLE_LIMIT_MS;
   }
 
   /**
@@ -183,14 +202,18 @@ export class SessionKeeper {
   private adoptStored(): boolean {
     if (this.deps.store === null || this.account === null) return true;
     const stored = this.parse();
-    if (stored === null) return false;
+    // Nothing was ever written (storage refused it): there is nothing another tab could remove.
+    if (stored === null) return !this.persisted;
     if (stored.refreshToken !== this.account.refreshToken) {
       this.account = { ...this.account, refreshToken: stored.refreshToken };
     }
+    // Used in another tab meanwhile: that counts here too.
+    this.lastUsed = Math.max(this.lastUsed, stored.lastUsed);
     return true;
   }
 
   private forget(): void {
+    this.persisted = false;
     this.deps.store?.removeItem(SESSION_KEY);
     this.deps.store?.removeItem(PLACE_KEY);
   }
@@ -206,6 +229,7 @@ export class SessionKeeper {
     try {
       const value: Stored = { refreshToken, lastUsed: this.lastUsed };
       store.setItem(SESSION_KEY, JSON.stringify(value));
+      this.persisted = true;
     } catch {
       // Storage full or refused: the session still works until the page closes.
     }

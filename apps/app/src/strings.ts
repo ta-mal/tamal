@@ -910,6 +910,7 @@ export const S = {
     sessionEnded: 'Tu sesión terminó. Entra de nuevo; lo que tu caja no ha enviado sigue guardado.',
     restoring: 'Abriendo tu sesión…',
     restoreOffline: 'No pudimos abrir tu sesión porque no hay internet. Revisa la conexión.',
+    signInAgain: 'Entrar con mi contraseña',
     pickPlaceTitle: '¿En qué sucursal trabajas?',
     pickPlaceHint: 'Puedes cambiarla después con “Cambiar sucursal”.',
     changePlace: 'Cambiar sucursal',

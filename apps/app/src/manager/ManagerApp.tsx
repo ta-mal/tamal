@@ -139,6 +139,8 @@ export function ManagerApp({ onBack }: { onBack: () => void }) {
   useEffect(() => {
     if (account === null) return;
     const touch = () => {
+      // Coming back to the tab is use; leaving it is not.
+      if (document.visibilityState === 'hidden') return;
       keeper.touch();
     };
     window.addEventListener('pointerdown', touch);
@@ -255,6 +257,16 @@ export function ManagerApp({ onBack }: { onBack: () => void }) {
               }}
             >
               {S.manager.retry}
+            </button>
+            <button
+              type="button"
+              className="btn btn-outline btn-pos"
+              onClick={() => {
+                keeper.end('signed-out');
+                setBoot('ready');
+              }}
+            >
+              {S.manager.signInAgain}
             </button>
           </div>
         )}

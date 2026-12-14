@@ -95,6 +95,50 @@ describe('an open app, other tabs and the idle limit', () => {
     expect(revoke).toHaveBeenCalledTimes(1);
   });
 
+  it('cancels with a fresh access token when the one held ran out while nobody called', async () => {
+    const refresh = vi.fn(() =>
+      Promise.resolve(acct({ token: 'access-fresh', refreshToken: 'refresh-2' })),
+    );
+    const { k, clock, revoke } = keeper(refresh);
+    k.begin(acct());
+    clock.t = T0 + 3600_000 + 5000;
+    k.touch(); // still inside the idle limit
+    k.end('signed-out');
+    await vi.waitFor(() => {
+      expect(revoke).toHaveBeenCalledWith('access-fresh');
+    });
+    expect(refresh).toHaveBeenCalledWith('refresh-1');
+  });
+
+  it('a tab left idle for hours does not end the session another tab is using', () => {
+    const store = memory();
+    const clock = { t: T0 };
+    const a = keeper(vi.fn(), store, clock);
+    const b = keeper(vi.fn(), store, clock);
+    a.k.begin(acct({ expiresAt: T0 + 100 * 3600_000 }));
+    b.k.begin(acct({ expiresAt: T0 + 100 * 3600_000 }));
+    for (let h = 1; h <= 20; h++) {
+      clock.t = T0 + h * 3600_000;
+      a.k.touch(); // the manager works in tab A all day
+    }
+    b.k.touch(); // then clicks on tab B, idle 20 hours by its own clock
+    expect(b.ended).not.toHaveBeenCalled();
+    expect(a.ended).not.toHaveBeenCalled();
+    expect(store.getItem(SESSION_KEY)).not.toBeNull();
+  });
+
+  it('a browser that refuses writes does not turn every sign-in into "session ended"', async () => {
+    const store = memory();
+    store.setItem = () => {
+      throw new Error('QuotaExceededError');
+    };
+    const { k, ended } = keeper(vi.fn(), store);
+    k.begin(acct());
+    expect(await k.token()).toBe('access-1');
+    k.touch();
+    expect(ended).not.toHaveBeenCalled();
+  });
+
   it('a demo account has nothing to cancel', () => {
     const { k, revoke } = keeper();
     k.begin({ token: 'mock-manager', expiresAt: T0 + 1000 });
