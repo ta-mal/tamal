@@ -10,6 +10,7 @@ import { enter, keepSalesOnTablet, pairByLink, typePin } from './helpers';
  * it sells on its own tablet (`keepSalesOnTablet`).
  */
 
+// TODO: #775 a table of its own per test (close.spec sells on table 5 too)
 const OWNER = { Authorization: 'Bearer mock-owner' };
 const unique = (base: string) => `${base} ${Math.random().toString(36).slice(2, 7)}`;
 
@@ -58,6 +59,7 @@ async function sentDish(page: Page, tableLabel: string, push = false): Promise<s
   await menu.getByRole('searchbox', { name: 'Buscar en el menú' }).fill(name);
   await menu.getByRole('button', { name: new RegExp(name) }).click();
   await ticket(page).getByRole('button', { name: 'Enviar (1)' }).click();
+  // TODO: #774 this wait and the void's PIN check pass 5 s under heavy load
   await expect(ticket(page).getByText('Todo enviado')).toBeVisible();
   return name;
 }
