@@ -1,4 +1,4 @@
-import type { Permission } from '@tamal/api-client';
+import type { Permission, Station } from '@tamal/api-client';
 import { describe, expect, it } from 'vitest';
 import { openTestDb } from '../db/drivers/node.testing';
 import { migrate } from '../db/schema';
@@ -6,11 +6,18 @@ import { toBase64, utf8 } from '../lib/bytes';
 import { authorizationMessage, type PinKeys } from '../pin/pinCrypto';
 import type { PrintDriver } from '../print/queue';
 import { applySnapshot } from './apply';
-import { AGUA, ANA, GRINGA, id, PASTOR, snapshotOf } from './fixtures.testing';
+import { AGUA, ANA, GRINGA, id, LOCATION_ID, PASTOR, snapshotOf } from './fixtures.testing';
 import { createOrderCommands, PosError } from './orderStore';
 import { readOrder } from './queries';
 
 const MANAGER = id(301);
+const COCINA: Station = {
+  id: id(700),
+  name: 'Cocina',
+  kind: 'kitchen',
+  location_id: LOCATION_ID,
+  version: 1,
+};
 const driver: PrintDriver = { print: () => Promise.resolve({ ok: true }) };
 
 async function hmac(key: Uint8Array<ArrayBuffer>, text: string): Promise<string> {
@@ -26,7 +33,10 @@ async function tablet(permissions: Permission[] = ['pos.sell', 'pos.pay']) {
   const memory = openTestDb();
   const db = Object.create(memory, { persistent: { value: true } }) as typeof memory;
   await migrate(db);
-  await applySnapshot(db, snapshotOf({ menu_items: [PASTOR, GRINGA, AGUA], staff: [ANA] }));
+  await applySnapshot(
+    db,
+    snapshotOf({ menu_items: [PASTOR, GRINGA, AGUA], staff: [ANA], stations: [COCINA] }),
+  );
   let clock = Date.parse('2026-12-14T18:00:00Z');
   const commands = createOrderCommands(
     () => Promise.resolve(db),
@@ -226,11 +236,66 @@ describe('discounts and courtesies (#169)', () => {
     expect((err as PosError).code).toBe('line_discounted');
   });
 
-  it('refuses a line that is voided or a closed order', async () => {
+  it('refuses a line that is not on the order', async () => {
     const { commands, order } = await tablet(['pos.sell', 'pos.discount']);
     const err = await commands
       .discountLine(order.id, id(999), { kind: 'courtesy', reasonCode: 'x' })
       .catch((e: unknown) => e);
     expect((err as PosError).code).toBe('not_found');
+  });
+
+  it('refuses a dish that was voided', async () => {
+    const { commands, order } = await tablet(['pos.sell', 'pos.discount', 'pos.void']);
+    const agua = lineOf(order, AGUA.id);
+    await commands.sendOrder(order.id);
+    await commands.voidDish(order.id, agua, {
+      reasonCode: 'x',
+      note: null,
+      wasPrepared: false,
+      authorizer: { staffId: MANAGER, keys: proofKey() },
+    });
+    const err = await commands
+      .discountLine(order.id, agua, { kind: 'courtesy', reasonCode: 'x' })
+      .catch((e: unknown) => e);
+    expect((err as PosError).code).toBe('line_voided');
+  });
+
+  it('a new discount is newer than the clock it replaces, and the proof signs that instant', async () => {
+    const { db, commands, order, who } = await tablet();
+    const gringa = lineOf(order, GRINGA.id);
+    // Another tablet, with a clock minutes ahead, took a discount off this dish.
+    const future = '2026-12-14T19:00:00.000Z';
+    const stored = (await readOrder(db, order.id)) ?? order;
+    const skewed = {
+      ...stored,
+      lines: (stored.lines ?? []).map((l) =>
+        l.id === gringa ? { ...l, changed_at: { check: null, discount: future } } : l,
+      ),
+    };
+    await db.batch([
+      {
+        sql: `UPDATE pos_order SET doc = ? WHERE id = ?`,
+        params: [JSON.stringify(skewed), order.id],
+      },
+    ]);
+    const keys = proofKey();
+    const secret = Uint8Array.from(keys.proofKey);
+    const after = await commands.discountLine(order.id, gringa, {
+      kind: 'percent',
+      percent: '20',
+      reasonCode: 'x',
+      authorizer: { staffId: MANAGER, keys },
+    });
+    const line = after.lines?.find((l) => l.id === gringa);
+    expect(Date.parse(line?.changed_at?.discount ?? '')).toBe(Date.parse(future) + 1);
+    expect(line?.discount?.at).toBe(line?.changed_at?.discount);
+    const message = authorizationMessage(
+      MANAGER,
+      who.deviceId,
+      'line_discount',
+      gringa,
+      Date.parse(line?.discount?.at ?? ''),
+    );
+    expect(line?.discount?.authorization_proof).toBe(await hmac(secret, message));
   });
 });

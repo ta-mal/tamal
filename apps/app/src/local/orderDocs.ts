@@ -1030,7 +1030,9 @@ export function discountLine(
     throw new PosError('line_voided', `"${line.name}" is no longer on the order`);
   }
   requireWhole(input);
-  const at = instantOf(actor.now);
+  // Newer than the clock of what it replaces or removed, whatever this tablet's clock says: the
+  // later change wins the merge (contract 5.3), and the proof signs this very instant.
+  const at = later(line.changed_at?.discount, instantOf(actor.now));
   const discount = discountOf(input, actor, at);
   return covered(
     order,
@@ -1051,7 +1053,7 @@ export function discountOrder(order: Order, input: DiscountInput, actor: Actor):
     throw new PosError('discount_invalid', 'a courtesy is for one dish: use 100 %');
   }
   requireWhole(input);
-  const at = instantOf(actor.now);
+  const at = later(order.changed_at?.discount, instantOf(actor.now));
   const discount = discountOf(input, actor, at);
   return covered(
     order,

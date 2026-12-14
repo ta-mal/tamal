@@ -540,14 +540,25 @@ export function createOrderCommands(
         }
         const asked = { ...base, authorizedBy: authorizer.staffId };
         // Validated first (no proof is made for a discount that will be refused).
-        apply(order, { ...asked, authorizationProof: 'checking' }, actor);
+        const checked = apply(order, { ...asked, authorizationProof: 'checking' }, actor);
+        const subject = subjectOf(order);
+        // The proof signs the instant the discount will carry: newer than the clock of the
+        // discount it replaces, so it can differ from this tablet's clock.
+        const given =
+          thing === 'order_discount'
+            ? checked.discount
+            : checked.lines?.find((line) => line.id === subject)?.discount;
+        if (given === undefined || given === null) {
+          throw new PosError('invalid', 'the discount to prove was not made');
+        }
+        // TODO: #847 sign the discount's kind and value too (a v2 message), like a price's proof.
         const proof = await proveAuthorization(
           authorizer.keys,
           authorizer.staffId,
           actor.deviceId,
           thing,
-          subjectOf(order),
-          actor.now,
+          subject,
+          Date.parse(given.at),
         );
         return apply(order, { ...asked, authorizationProof: proof }, actor);
       });
