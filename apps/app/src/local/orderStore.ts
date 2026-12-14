@@ -109,7 +109,7 @@ export type Who = Pick<PosContextValue, 'staffId' | 'deviceId' | 'folioPrefix'>;
 let chain: Promise<unknown> = Promise.resolve();
 
 /** One command at a time on the device, whatever fails before. */
-function serially<T>(work: () => Promise<T>): Promise<T> {
+export function serially<T>(work: () => Promise<T>): Promise<T> {
   const run = chain.then(work, work);
   chain = run.catch(() => undefined);
   return run;
@@ -120,7 +120,7 @@ function serially<T>(work: () => Promise<T>): Promise<T> {
  * browser without OPFS) would lose the sale on reload and start the folio counter again, so
  * nothing is sold on it.
  */
-async function writable(database: () => Promise<LocalDb>): Promise<LocalDb> {
+export async function writable(database: () => Promise<LocalDb>): Promise<LocalDb> {
   const db = await database();
   if (!db.persistent) {
     throw new PosError('not_saved', 'this window does not keep data after it closes');
@@ -128,7 +128,7 @@ async function writable(database: () => Promise<LocalDb>): Promise<LocalDb> {
   return db;
 }
 
-async function readState<T>(db: LocalDb, key: string): Promise<T | null> {
+export async function readState<T>(db: LocalDb, key: string): Promise<T | null> {
   const [row] = await db.query(`SELECT value FROM local_state WHERE key = ?`, [key]);
   return row === undefined ? null : (JSON.parse(String(row.value)) as T);
 }

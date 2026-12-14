@@ -1,0 +1,180 @@
+import type {
+  CashMovement,
+  Centavos,
+  DenominationCount,
+  Location,
+  Payment,
+  Shift,
+} from '@tamal/api-client';
+import { cashDifference, countedCash, sumCentavos } from '@tamal/money';
+import { type Actor, businessDate, PosError, uuidv7 } from './orderDocs';
+
+/**
+ * The cash shift of a drawer as pure functions (contract 03 section 5.1 rules 6 and 7, money
+ * rule 14): open it with a float, add movements that are never rewritten (a mistake is a new
+ * `correction` that points at it), close it with a count. `shiftStore.ts` saves the results.
+ * Every sum goes through `@tamal/money`; nothing here adds an amount by hand.
+ */
+
+const MAX_NOTE = 500;
+
+function cents(value: number, what: string, min: number): Centavos {
+  if (!Number.isSafeInteger(value) || value < min) {
+    throw new PosError(
+      'invalid_amount',
+      `${what} must be a whole number of centavos from ${String(min)}`,
+    );
+  }
+  return value as Centavos;
+}
+
+const iso = (ms: number) => new Date(ms).toISOString();
+
+function cleanNote(note: string | null | undefined): string | null {
+  const text = note?.trim() ?? '';
+  return text === '' ? null : text.slice(0, MAX_NOTE);
+}
+
+export interface OpenShiftInput {
+  location: Pick<Location, 'id' | 'timezone' | 'business_day_cutoff'>;
+  openingFloat: number;
+}
+
+export function openShift(input: OpenShiftInput, actor: Actor): Shift {
+  const float = cents(input.openingFloat, 'the opening float', 0);
+  const opened = iso(actor.now);
+  return {
+    id: uuidv7(actor.now),
+    location_id: input.location.id,
+    device_id: actor.deviceId,
+    business_date: businessDate(
+      opened,
+      input.location.timezone,
+      input.location.business_day_cutoff ?? '00:00',
+    ),
+    opened_at: opened,
+    opened_by: actor.by,
+    opening_float: float,
+    status: 'open',
+    close: null,
+    updated_at: opened,
+    flags: [],
+  };
+}
+
+export interface MovementInput {
+  shiftId: string;
+  kind: 'cash_in' | 'cash_out' | 'withdrawal';
+  amount: number;
+  reasonCode: string;
+  note?: string | null;
+}
+
+export function recordMovement(input: MovementInput, actor: Actor): CashMovement {
+  if (!['cash_in', 'cash_out', 'withdrawal'].includes(input.kind)) {
+    throw new PosError('invalid', 'a correction is made with correctMovement');
+  }
+  if (input.reasonCode.trim() === '') throw new PosError('reason_required', 'a reason is needed');
+  const note = cleanNote(input.note);
+  return {
+    id: uuidv7(actor.now),
+    shift_id: input.shiftId,
+    kind: input.kind,
+    amount: cents(input.amount, 'the amount', 1),
+    reason_code: input.reasonCode,
+    ...(note === null ? {} : { note }),
+    created_at: iso(actor.now),
+    created_by: actor.by,
+    device_id: actor.deviceId,
+  };
+}
+
+/** What a movement does to the drawer: in is plus, out and withdrawal minus, a correction as typed. */
+export function signedEffect(movement: Pick<CashMovement, 'kind' | 'amount'>): number {
+  if (movement.kind === 'cash_in' || movement.kind === 'correction') return movement.amount;
+  return -movement.amount;
+}
+
+/**
+ * A correction for `original`: the person types the amount that was right, and the entry is
+ * the difference from what stands now (the original plus the corrections already made).
+ */
+export function correctMovement(
+  original: CashMovement,
+  corrections: readonly CashMovement[],
+  input: { rightAmount: number; reasonCode: string; note?: string | null },
+  actor: Actor,
+): CashMovement {
+  if (original.kind === 'correction') {
+    throw new PosError('invalid', 'a correction is fixed by correcting the movement it points at');
+  }
+  if (input.reasonCode.trim() === '') throw new PosError('reason_required', 'a reason is needed');
+  const right = cents(input.rightAmount, 'the amount', 0);
+  const standing = sumCentavos([
+    signedEffect(original) as Centavos,
+    ...corrections.filter((c) => c.corrects_id === original.id).map((c) => c.amount),
+  ]);
+  const rightEffect = original.kind === 'cash_in' ? right : -right;
+  const change = rightEffect - standing;
+  if (change === 0)
+    throw new PosError('nothing_to_correct', 'nothing to correct: the amount already stands');
+  const note = cleanNote(input.note);
+  return {
+    id: uuidv7(actor.now),
+    shift_id: original.shift_id,
+    kind: 'correction',
+    amount: cents(change, 'the correction', Number.MIN_SAFE_INTEGER),
+    reason_code: input.reasonCode,
+    ...(note === null ? {} : { note }),
+    corrects_id: original.id,
+    created_at: iso(actor.now),
+    created_by: actor.by,
+    device_id: actor.deviceId,
+  };
+}
+
+/**
+ * Money rule 14: the float, the cash payments of this shift (amount and tip; the change given
+ * back is not in `amount`), and the movements. A reversed payment and other methods are out.
+ */
+export function expectedCash(
+  shift: Pick<Shift, 'id' | 'opening_float'>,
+  payments: readonly Payment[],
+  movements: readonly CashMovement[],
+): Centavos {
+  const cash = payments.filter(
+    (p) => p.method === 'cash' && p.shift_id === shift.id && (p.reversal ?? null) === null,
+  );
+  return sumCentavos([
+    shift.opening_float,
+    ...cash.flatMap((p) => [p.amount, p.tip ?? (0 as Centavos)]),
+    ...movements.filter((m) => m.shift_id === shift.id).map((m) => signedEffect(m) as Centavos),
+  ]);
+}
+
+export interface CloseInput {
+  counted: readonly DenominationCount[];
+  expected: number;
+  note: string | null;
+}
+
+export function closeShift(shift: Shift, input: CloseInput, actor: Actor): Shift {
+  if (shift.status !== 'open') throw new PosError('shift_closed', 'the shift is closed already');
+  const counted = countedCash(input.counted); // MoneyError when a count is out of range
+  const at = iso(actor.now);
+  const note = cleanNote(input.note);
+  return {
+    ...shift,
+    status: 'closed',
+    updated_at: at,
+    close: {
+      at,
+      by: actor.by,
+      counted: input.counted.map((c) => ({ denomination: c.denomination, count: c.count })),
+      counted_cash: counted,
+      expected_cash: input.expected as Centavos,
+      difference: cashDifference(counted, input.expected as Centavos),
+      ...(note === null ? {} : { note }),
+    },
+  };
+}

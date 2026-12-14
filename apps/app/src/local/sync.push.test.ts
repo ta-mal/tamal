@@ -60,6 +60,7 @@ function fakeServer() {
       asked.push(`pull ${cursor}`);
       return Promise.resolve(pullOf(cursor));
     },
+    pushCash: () => Promise.reject(new Error('no cash in this test')),
     async push(_locationId, orders, key) {
       asked.push(`push ${String(orders.length)}`);
       keys.push(key);
