@@ -83,7 +83,7 @@ describe('who may sell (pos.sell)', () => {
     expect(await db.query(`SELECT id FROM pos_order`)).toEqual(orders);
   });
 
-  it('still lets a person with pos.sell and no pos.pay sell, and still refuses them to pay', async () => {
+  it('still lets a person with pos.sell and no pos.pay sell', async () => {
     const { order, make } = await tablet();
     const waiter = make({ ...WHO, permissions: ['pos.sell'] as Permission[] });
     const next = await waiter.addDish(

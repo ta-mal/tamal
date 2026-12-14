@@ -2,7 +2,14 @@ import type { Order } from '@tamal/api-client';
 import { formatLineQty } from '@tamal/tickets';
 import { useMemo, useState } from 'react';
 import { PosError } from '../../../local/orderDocs';
-import { MAX_CHECKS, splitByItem, splitEqual, splitLocked } from '../../../local/splitDocs';
+import {
+  currentPlacement,
+  MAX_CHECKS,
+  placeDishes,
+  splitByItem,
+  splitEqual,
+  splitLocked,
+} from '../../../local/splitDocs';
 import { formatCentavos, S } from '../../../strings';
 import { Sheet } from '../floor/FloorSheet';
 import '../orderSheet.css';
@@ -27,14 +34,6 @@ function refusalText(error: unknown): string {
   return (error instanceof PosError ? T.refusals[error.code] : undefined) ?? messageOf(error);
 }
 
-/** The seq of the check a dish sits on now (1 when the order is not split by item). */
-function currentPlacement(order: Order): Record<string, number> {
-  const seqOf = new Map(order.checks.map((check) => [check.id, check.seq]));
-  return Object.fromEntries(
-    (order.lines ?? []).filter(counts).map((line) => [line.id, seqOf.get(line.check_id) ?? 1]),
-  );
-}
-
 /**
  * Splitting the bill (#172). Two ways, like every POS: the total in N equal parts (the first
  * parts take the extra centavos), or each dish on the check of whoever ate it. The amounts shown
@@ -51,14 +50,12 @@ export function SplitSheet({ order, weightItems, onEqual, onByItem, onSingle, on
   const [count, setCount] = useState(
     order.split_mode === 'by_item' ? Math.max(2, order.checks.length) : 2,
   );
-  // What the person chose. A dish with no choice (it arrived after the sheet opened) is on check 1.
+  // What the person chose. A dish with no choice (it arrived or changed after the sheet opened)
+  // stays where the order holds it, else on check 1 (`placeDishes`).
   const [picked, setPlacement] = useState<Record<string, number>>(() =>
     order.split_mode === 'by_item' ? currentPlacement(order) : {},
   );
-  const placement = useMemo(
-    () => Object.fromEntries(lines.map((line) => [line.id, picked[line.id] ?? 1])),
-    [lines, picked],
-  );
+  const placement = useMemo(() => placeDishes(order, picked), [order, picked]);
   const [busy, setBusy] = useState(false);
   const [failure, setFailure] = useState<string | null>(null);
 

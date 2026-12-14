@@ -31,6 +31,37 @@ export function splitLocked(order: Order): boolean {
   return (order.payments ?? []).length > 0;
 }
 
+/** The seq of the check each counting dish sits on now (1 when the order is not split by dish). */
+export function currentPlacement(order: Order): Record<string, number> {
+  const seqOf = new Map(order.checks.map((check) => [check.id, check.seq]));
+  return Object.fromEntries(
+    (order.lines ?? []).filter(counts).map((line) => [line.id, seqOf.get(line.check_id) ?? 1]),
+  );
+}
+
+/**
+ * The check number for every counting dish in the split sheet: what the person chose for it, else
+ * what they chose for the dish it replaces, else where the order holds it now (a dish that came
+ * or changed on another tablet after the sheet opened), else check 1.
+ */
+export function placeDishes(
+  order: Order,
+  picked: Readonly<Record<string, number>>,
+): Record<string, number> {
+  const stored = order.split_mode === 'by_item' ? currentPlacement(order) : {};
+  return Object.fromEntries(
+    (order.lines ?? [])
+      .filter(counts)
+      .map((line) => [
+        line.id,
+        picked[line.id] ??
+          (line.replaces_line_id == null ? undefined : picked[line.replaces_line_id]) ??
+          stored[line.id] ??
+          1,
+      ]),
+  );
+}
+
 function requireChangeable(order: Order): void {
   requireOpen(order);
   if (splitLocked(order)) {
