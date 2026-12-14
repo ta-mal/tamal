@@ -123,11 +123,16 @@ jobs:
 
       # TM-860: the browser download is cached by Playwright version, so a run that hits the cache
       # downloads nothing and only checks the OS packages.
+      # Playwright builds a browser per Ubuntu version, so the image version is part of the key.
+      - name: Read the runner image version
+        id: image
+        run: echo "os=${ImageOS}" >> "$GITHUB_OUTPUT"
+
       - name: Cache the browsers
         uses: actions/cache@v4
         with:
           path: ~/.cache/ms-playwright
-          key: playwright-${{ runner.os }}-${{ matrix.project }}-${{ hashFiles('pnpm-lock.yaml') }}
+          key: playwright-${{ steps.image.outputs.os }}-${{ matrix.project }}-${{ hashFiles('pnpm-lock.yaml') }}
 
       - name: Install the browsers
         # The apt mirror sometimes crawls (runs spent 14 to 20 minutes here): stop an attempt after
