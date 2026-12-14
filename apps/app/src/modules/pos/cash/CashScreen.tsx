@@ -1,6 +1,6 @@
 import type { CashMovement, DenominationCount } from '@tamal/api-client';
 import { useEffect, useId, useRef, useState } from 'react';
-import { localDb } from '../../../local/store';
+import { localDb, useSyncState } from '../../../local/store';
 import { type CashDesk, useCashDesk, useShiftCommands } from '../../../local/shiftStore';
 import { readCashReasons, readShiftReport, shiftReportLines } from '../../../local/shiftReport';
 import { formatCentavos, S } from '../../../strings';
@@ -39,11 +39,34 @@ export function CashScreen() {
   const [panel, setPanel] = useState<Panel>(null);
   const [finished, setFinished] = useState<string | null>(null);
   const [reasons, setReasons] = useState<Reason[]>([]);
+  const { changes } = useSyncState();
   useEffect(() => {
-    void localDb()
-      .then(readCashReasons)
-      .then(setReasons, () => undefined);
-  }, []);
+    // Read again when a sync changed the local data, and after a failed read (the database busy
+    // with the sync's own write): a list read once and left empty would leave the reason field
+    // with nothing to pick.
+    let stopped = false;
+    let retry: ReturnType<typeof setTimeout> | undefined;
+    const read = (attempt: number) => {
+      void localDb()
+        .then(readCashReasons)
+        .then(
+          (found) => {
+            if (!stopped) setReasons(found);
+          },
+          () => {
+            if (!stopped && attempt < 5)
+              retry = setTimeout(() => {
+                read(attempt + 1);
+              }, 500);
+          },
+        );
+    };
+    read(0);
+    return () => {
+      stopped = true;
+      clearTimeout(retry);
+    };
+  }, [changes]);
 
   if (commands === null || !ready) return null;
   if (finished !== null) {
