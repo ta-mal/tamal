@@ -263,6 +263,8 @@ export function createOrderCommands(
     removeDish: (orderId, lineId) =>
       onOrder(orderId, (order, actor) => removeLine(order, lineId, actor)),
 
+    // TODO: #168 print the void ticket at the station, void a whole order, and push the PIN
+    // sessions beside the orders (none are pushed yet: the server flags `identity_unverified`).
     voidDish: async (orderId, lineId, input) => {
       const { staffId, keys } = input.authorizer;
       try {
