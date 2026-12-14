@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { centavos, decimal, type MenuItem } from '@tamal/api-client';
 import {
+  availabilityBody,
   createBody,
   duplicateBody,
   formatCents,
@@ -139,6 +140,19 @@ describe('mergeFresh', () => {
       categoryId: CAT,
       price: '40',
     });
+  });
+});
+
+describe('availabilityBody', () => {
+  it('marks a dish sold out at one location, with the version it was read at', () => {
+    expect(availabilityBody(ITEM, false, 'loc-1')).toEqual({
+      is_available: false,
+      location_id: 'loc-1',
+      version: 4,
+    });
+  });
+  it('puts it back on sale; with no location asked, the item is for every location', () => {
+    expect(availabilityBody(ITEM, true, null)).toEqual({ is_available: true, version: 4 });
   });
 });
 

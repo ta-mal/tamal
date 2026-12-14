@@ -1,7 +1,16 @@
 import { type SyntheticEvent, useEffect, useId, useRef, useState } from 'react';
-import { type ApiClient, isApiError, type MenuCategory, type MenuItem } from '@tamal/api-client';
+import {
+  type ApiClient,
+  isApiError,
+  type Location,
+  type MenuCategory,
+  type MenuItem,
+  type ModifierGroup,
+} from '@tamal/api-client';
 import { S } from '../../strings';
 import { Spinner } from '../../ui/Shell';
+import { GroupPicker } from './GroupPicker';
+import { SoldOut } from './SoldOut';
 import {
   centsToPesos,
   createBody,
@@ -21,9 +30,14 @@ interface Props {
   /** The dish being edited; none for a new one. */
   item: MenuItem | null;
   categories: readonly MenuCategory[];
+  /** The active modifier groups a dish can ask. */
+  groups: readonly ModifierGroup[];
+  locations: readonly Location[];
   /** Saved, duplicated or archived: the list reloads and says so. `open` is the dish to edit next. */
   onDone: (notice: string, open?: MenuItem) => void;
   onCancel: () => void;
+  /** The dish's sold-out mark changed: the list reloads, the form stays open. */
+  onChanged: (notice: string) => void;
   /** A category was made inside this form: the list of categories grows. */
   onCategory: (made: MenuCategory) => void;
 }
@@ -34,15 +48,30 @@ function words(error: unknown, fallback: string): string {
 
 function start(item: MenuItem | null): Form {
   return item === null
-    ? { name: '', categoryId: '', price: '' }
-    : { name: item.name, categoryId: item.category_id, price: centsToPesos(item.price) };
+    ? { name: '', categoryId: '', price: '', groupIds: [] }
+    : {
+        name: item.name,
+        categoryId: item.category_id,
+        price: centsToPesos(item.price),
+        groupIds: item.modifier_group_ids ?? [],
+      };
 }
 
 /**
  * Create or edit one dish. Only a name, a category and a price are asked for (#158): the
  * rest of the contract's fields keep their defaults, or what the dish already has.
  */
-export function ItemForm({ api, item, categories, onDone, onCancel, onCategory }: Props) {
+export function ItemForm({
+  api,
+  item,
+  categories,
+  groups,
+  locations,
+  onDone,
+  onCancel,
+  onChanged,
+  onCategory,
+}: Props) {
   const id = useId();
   const [form, setForm] = useState<Form>(() => start(item));
   const [newCategory, setNewCategory] = useState('');
@@ -258,6 +287,24 @@ export function ItemForm({ api, item, categories, onDone, onCancel, onCategory }
           />
           {errors.newCategory === true && <span className="field-error">{S.menu.nameError}</span>}
         </div>
+      )}
+      <GroupPicker
+        groups={groups}
+        selected={form.groupIds ?? []}
+        onChange={(groupIds) => {
+          set({ groupIds });
+        }}
+      />
+      {current !== null && (
+        <SoldOut
+          api={api}
+          item={current}
+          locations={locations}
+          onSaved={(saved, notice) => {
+            setCurrent(saved);
+            onChanged(notice);
+          }}
+        />
       )}
       {problem !== null && (
         <p className="notice notice-error" role="alert">

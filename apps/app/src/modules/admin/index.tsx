@@ -3,7 +3,7 @@ import { ModulePlaceholder } from '../ModulePlaceholder';
 import type { ModuleScreenProps } from '../types';
 import { type AdminContextValue, useAdmin } from './AdminContext';
 import { FloorAdmin } from './FloorAdmin';
-import { MenuEditor } from './MenuEditor';
+import { MenuScreen } from './MenuScreen';
 import { StationsAdmin } from './StationsAdmin';
 
 /** The screens that exist, by module and section. The rest still show their placeholder. */
@@ -13,7 +13,7 @@ function builtScreens(
 ): Record<string, ReactNode> {
   if (moduleId === 'catalog') {
     return {
-      menu: <MenuEditor api={admin.api} onExpired={admin.onExpired} />,
+      menu: <MenuScreen api={admin.api} onExpired={admin.onExpired} />,
       floor: <FloorAdmin admin={admin} />,
       stations: <StationsAdmin admin={admin} />,
     };
