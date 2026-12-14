@@ -106,7 +106,15 @@ describe('settling what the server answered', () => {
       result(order(1), 'applied'),
       result(order(2), 'unchanged'),
     ]);
-    expect(report).toEqual({ confirmed: 2, refused: 0, misplaced: 0, unanswered: 0, stuck: [] });
+    expect(report).toEqual({
+      confirmed: 2,
+      refused: 0,
+      misplaced: 0,
+      misplacedIds: [],
+      wrongDevice: 0,
+      unanswered: 0,
+      stuck: [],
+    });
     expect(await pendingIds(db)).toEqual([]);
     expect(await db.query(`SELECT * FROM push_batch`)).toEqual([]);
   });
@@ -133,6 +141,8 @@ describe('settling what the server answered', () => {
       confirmed: 0,
       refused: 0,
       misplaced: 0,
+      misplacedIds: [],
+      wrongDevice: 0,
       unanswered: 1,
       stuck: [order(1).id],
     });
@@ -170,6 +180,8 @@ describe('settling what the server answered', () => {
       confirmed: 0,
       refused: 0,
       misplaced: 2,
+      misplacedIds: [order(1).id, order(2).id],
+      wrongDevice: 1,
       unanswered: 1,
       stuck: [order(1).id, order(2).id, order(3).id],
     });

@@ -1,6 +1,6 @@
 import { ApiError, type Role, ROLES, type Staff } from '@tamal/api-client';
 import { describe, expect, it } from 'vitest';
-import { checkPin, isPinTaken, mayManage, peopleAt, rolesYouMayGive } from './staff';
+import { checkPin, clearsPin, isPinTaken, peopleAt, rolesYouMayGive } from './staff';
 
 const person = (
   id: string,
@@ -16,6 +16,7 @@ const person = (
   is_active,
   has_pin: true,
   version: 1,
+  editable: true,
 });
 
 describe('who may give which role (the API rule of 20261212235000_staff_writes.sql)', () => {
@@ -45,18 +46,6 @@ describe('who may give which role (the API rule of 20261212235000_staff_writes.s
     expect(rolesYouMayGive('kitchen')).toEqual([]);
     expect(rolesYouMayGive('support')).toEqual([]);
   });
-
-  it('only an owner changes an owner; a manager changes only the POS roles', () => {
-    expect(mayManage('owner', 'owner')).toBe(true);
-    expect(mayManage('admin', 'owner')).toBe(false);
-    expect(mayManage('admin', 'admin')).toBe(true);
-    expect(mayManage('admin', 'manager')).toBe(true);
-    expect(mayManage('manager', 'manager')).toBe(false);
-    expect(mayManage('manager', 'admin')).toBe(false);
-    expect(mayManage('manager', 'cashier')).toBe(true);
-    expect(mayManage('manager', 'kitchen')).toBe(true);
-    expect(mayManage('owner', 'support')).toBe(false);
-  });
 });
 
 describe('the people of one location', () => {
@@ -72,6 +61,28 @@ describe('the people of one location', () => {
     ];
     expect(peopleAt(staff, 'loc-a').map((p) => p.id)).toEqual(['2', '1', '4', '7', '6']);
     expect(peopleAt(staff, 'loc-b').map((p) => p.id)).toEqual(['3', '4']);
+  });
+
+  it('lists the deactivated ones of that location when asked (TM-694)', () => {
+    const staff = [
+      person('1', 'Beto', 'cashier'),
+      person('5', 'Elsa', 'waiter', ['loc-a'], false),
+      person('8', 'Abel', 'waiter', ['loc-a'], false),
+      person('9', 'Zoe', 'waiter', ['loc-b'], false),
+    ];
+    expect(peopleAt(staff, 'loc-a', 'inactive').map((p) => p.id)).toEqual(['8', '5']);
+    expect(peopleAt(staff, 'loc-a', 'active').map((p) => p.id)).toEqual(['1']);
+  });
+});
+
+describe('adding a location removes the PIN (TM-694)', () => {
+  it('is true only for a person with a PIN who gets a place they did not have', () => {
+    const withPin = person('1', 'Beto', 'cashier', ['a']);
+    expect(clearsPin(withPin, ['a', 'b'])).toBe(true);
+    expect(clearsPin(withPin, ['b'])).toBe(true);
+    expect(clearsPin(withPin, ['a'])).toBe(false);
+    expect(clearsPin({ ...withPin, location_ids: ['a', 'b'] }, ['a'])).toBe(false);
+    expect(clearsPin({ ...withPin, has_pin: false }, ['a', 'b'])).toBe(false);
   });
 });
 

@@ -1100,3 +1100,12 @@ Status (2026-12-08): `GET /v1/pos/snapshot`, `GET /v1/pos/sync/pull` and `POST /
   5. Spanish text (proposed): `Cuenta`, `Imprimiendo…`, `Cuenta impresa.`, `No salió la cuenta: {motivo} El pedido sigue abierto. Revisa la impresora y toca Cuenta otra vez.`; `Cuenta cerrada. La mesa quedó libre.`, `Imprimiendo el recibo…`, `Recibo impreso.`, `No salió el recibo: {motivo} La cuenta ya está cerrada y el cobro quedó guardado.`, `No salió a cocina: {motivo} Esos artículos siguen sin enviar. Toca el botón para intentar otra vez.`, `Cuenta cerrada.` (takeout, no table), `Intentar otra vez`; refusal `Este pedido todavía no está cerrado.` The reasons are those of "Enviar".
 - What it means: no contract change, no migration. CFDI invoicing is out (M2). Not in this slice (left on #174): reopening a closed order with a manager PIN, a reason and a trail; `print_failed` events; reprinting a receipt of an order already closed from the floor; the tip suggestions on the bill.
 - Links: issue #174, `apps/app/src/local/orderDocs.ts` (`closeIfPaid`, `recordPrint`), `orderStore.ts` (`pay`, `printBill`, `printReceipt`), `apps/app/src/modules/pos/pay/PaySheet.tsx`, `apps/app/e2e/close.spec.ts`.
+
+### 2026-12-14 · Order screen leftovers: instants, the no-storage message, an estimate on "Agregar" (#702, proposed)
+
+- Status: proposed, the recommended default. Neither ERMO nor Arturo has answered it; ERMO's lane brief asked for #702 with choices recorded as proposed.
+- Recorded by: the TM-702 PR, author campolloram (Guillermo's agent). Arturo has not reviewed it.
+- Why: text comparison of `updated_at` mis-orders instants written with different offsets; the old `not_saved` text sent a person to "the other window", which a browser with no stored database does not have; the price on "Agregar" is the screen's own sum, not `computeOrder`'s.
+- DECISION (proposed): `saved` compares `updated_at` with `Date.parse`. New Mexican Spanish text: `not_saved` = "Esta pestaña no guarda los pedidos. Cierra las otras pestañas de Tamal y recarga; si sigue igual, usa Chrome." (it covers both a second tab and a browser with no stored database) The button's amount reads "Aprox. $90.00" (the ticket's amounts stay the order's).
+- What it means: no contract change, no migration. Left open on #702: the pull ignoring the server's copy of an order this tablet changed (waits on #143's merge rule), weight and open-price dishes, and the seat chooser.
+- Links: issue #702, `apps/app/src/local/orderDocs.ts`, `apps/app/src/strings.ts`, `apps/app/src/modules/pos/order/ItemSheet.tsx`.

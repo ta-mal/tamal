@@ -20,8 +20,13 @@
 - Adding a location to a person who has a PIN REMOVES the PIN (it cannot be derived for the new
   location): the answer says `has_pin: false`, the audit row says `pin_cleared: locations_changed`,
   and the person has no PIN until `PUT /pin` sets it again (removing a location keeps it).
+- TM-694: bringing a deactivated person back (`is_active` true) also REMOVES the PIN (the old
+  one never comes back to life; no collision is possible, so nothing is counted):
+  `has_pin: false`, audit `pin_cleared: reactivated`. `Staff.editable` says whether the caller
+  may change that person (their scope and the role rules above), so a screen can hide what the
+  server would refuse.
 - At most 20 requests that carry a PIN per account per hour (sliding window), colliding or not:
-  a create with a PIN, `PUT /pin`, a re-activation of a person who has a PIN. The 21st is `429
+  a create with a PIN and `PUT /pin`. The 21st is `429
   rate_limited` with `Retry-After` and no derivation (no PBKDF2). Each attempt is an audit row
   `staff.pin_attempt` (no PIN, nothing derived) committed before the work, so it outlives a
   rollback. Separate from the collision limit of `app.set_pin_lookups`. The limit is per account:
@@ -80,7 +85,7 @@ _REFUSED_BY_DATABASE = (
     psycopg.errors.NumericValueOutOfRange,
     psycopg.errors.ForeignKeyViolation,
 )
-_COLUMNS = "id, display_name, role, location_ids, is_active, has_pin, user_id, version"
+_COLUMNS = "id, display_name, role, location_ids, is_active, has_pin, user_id, version, editable"
 
 
 def _staff(r: tuple[Any, ...]) -> i.Staff:
@@ -93,6 +98,7 @@ def _staff(r: tuple[Any, ...]) -> i.Staff:
         has_pin=r[5],
         user_id=r[6],
         version=r[7],
+        editable=r[8],
     )
 
 
@@ -373,10 +379,6 @@ def update_staff(id: UUID, body: i.StaffUpdate, s: Manager) -> i.Staff:
             CHECK_ES,
             details=[ErrorDetail(field=f, message="may not be null") for f in nulls],
         )
-    if body.is_active:
-        # Any request that asks to re-activate counts, with no read first (a read takes no lock, and
-        # a concurrent DELETE could make it lie): the person's PIN may collide like one being set.
-        _count_attempt(s)
     changes = body.model_dump(mode="json", include=set(fields))
     row = _run(
         s,

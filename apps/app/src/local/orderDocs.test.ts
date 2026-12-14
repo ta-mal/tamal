@@ -9,6 +9,7 @@ import {
   PosError,
   removeLine,
   replaceLine,
+  saved,
   sendLines,
   uuidv7,
   voidLine,
@@ -302,6 +303,19 @@ describe('sending lines to a station', () => {
     expect(() => sendLines(cancelled, [lineId], STATION, ana(2))).toThrow(/is cancelled/);
     const closed = { ...order, status: 'closed' as const };
     expect(sendLines(closed, [lineId], STATION, ana(2)).lines?.[0]?.sent_at).toBeTruthy();
+  });
+});
+
+describe('the update clock of a saved order', () => {
+  it('compares instants, not text, so an offset does not make an earlier moment look later', () => {
+    // 12:00-06:00 is 18:00Z; the text "17:30:00Z" sorts after "12:00:00-06:00" but is earlier.
+    const order = { ...fresh(), updated_at: '2026-12-13T12:00:00-06:00' };
+    expect(saved(order, '2026-12-13T17:30:00Z', {}).updated_at).toBe('2026-12-13T12:00:00-06:00');
+  });
+
+  it('moves forward to a later instant written with another offset', () => {
+    const order = { ...fresh(), updated_at: '2026-12-13T12:00:00-06:00' };
+    expect(saved(order, '2026-12-13T18:30:00Z', {}).updated_at).toBe('2026-12-13T18:30:00Z');
   });
 });
 
