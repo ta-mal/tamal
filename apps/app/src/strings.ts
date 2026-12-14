@@ -205,6 +205,13 @@ export function clock(ms: number): string {
   return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')} min`;
 }
 
+const PESOS = new Intl.NumberFormat('es-MX', { style: 'currency', currency: 'MXN' });
+
+/** Centavos as a person reads them. Dividing by 100 happens here, for display only. */
+export function formatCentavos(centavos: number): string {
+  return PESOS.format(centavos / 100);
+}
+
 export const S = {
   welcome: {
     title: 'Esta tablet todavía no está vinculada',
@@ -295,6 +302,69 @@ export const S = {
     offline: 'Sin conexión',
     update: 'Actualiza la app para sincronizar',
     attention: 'No se pudo sincronizar',
+  },
+  /** The POS floor (#164). */
+  pos: {
+    stage: { free: 'Libre', open: 'Abierta', bill: 'Cuenta pedida', paying: 'Pago parcial' },
+    orderTitle: {
+      table: (label: string) => `Mesa ${label}`,
+      takeout: 'Para llevar',
+      counter: 'Venta rápida',
+      delivery: 'A domicilio',
+      noTable: 'Sin mesa',
+    },
+    elapsed: (minutes: number) =>
+      minutes < 60
+        ? `${minutes} min`
+        : `${Math.floor(minutes / 60)} h ${String(minutes % 60).padStart(2, '0')}`,
+    elapsedSpoken: (minutes: number) => {
+      const h = Math.floor(minutes / 60);
+      const m = minutes % 60;
+      const hours = h === 0 ? '' : h === 1 ? '1 hora' : `${h} horas`;
+      const mins = m === 1 ? '1 minuto' : `${m} minutos`;
+      return h === 0 ? mins : m === 0 ? hours : `${hours} ${mins}`;
+    },
+    guests: (n: number) => `${n} pers.`,
+    guestsSpoken: (n: number) => (n === 1 ? '1 persona' : `${n} personas`),
+    unsent: (n: number) => (n === 1 ? '1 sin enviar' : `${n} sin enviar`),
+    floor: {
+      areas: 'Áreas',
+      allAreas: 'Todas',
+      tableWord: 'Mesa',
+      seats: (n: number) => (n === 1 ? '1 lugar' : `${n} lugares`),
+      orders: (n: number) => `${n} pedidos`,
+      occupied: (taken: number, tables: number) => ({
+        figure: `${taken} de ${tables}`,
+        rest: tables === 1 ? 'mesa ocupada' : 'mesas ocupadas',
+      }),
+      due: 'por cobrar',
+      bills: (n: number) => (n === 1 ? '1 cuenta pedida' : `${n} cuentas pedidas`),
+      free: (free: number, tables: number) => `${free} de ${tables} libres`,
+      noTables: 'Esta área todavía no tiene mesas.',
+      elsewhere: 'Sin mesa',
+      elsewhereCount: (n: number) => (n === 1 ? '1 pedido' : `${n} pedidos`),
+      elsewhereEmpty: 'No hay pedidos para llevar ni ventas rápidas abiertas.',
+      noAreasTitle: 'Todavía no hay mesas',
+      noAreasBody: 'Un gerente puede crear las áreas y las mesas en Administración.',
+      noDataTitle: 'Esta tablet aún no tiene las mesas',
+      noDataBody: 'Conéctala a internet una vez para descargar las mesas y los pedidos.',
+      readFailedTitle: 'No se pudieron abrir las mesas de esta tablet',
+      readFailedBody: 'Deja abierta solo una pestaña de Tamal y recarga la página.',
+      loading: 'Cargando las mesas…',
+      freeTableBody: 'Mesa libre.',
+      freeTableHint: 'Abrir un pedido desde aquí llega pronto.',
+      chooseOrder: 'Esta mesa tiene más de un pedido abierto. Elige uno.',
+      back: 'Volver a la mesa',
+      close: 'Cerrar',
+    },
+    order: {
+      lines: 'Lo que pidieron',
+      noLines: 'Todavía no tiene platillos.',
+      total: 'Total',
+      paid: 'Pagado',
+      due: 'Por cobrar',
+      by: (name: string) => `Atiende ${name}`,
+    },
   },
   localMenu: {
     title: 'Menú en esta tablet',
