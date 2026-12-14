@@ -19,7 +19,8 @@ export const DEMO_QR = `https://tamal.app/p#${DEMO.pairs}`;
  * The page's own `fetch` answers the push, so the request never leaves the page. `page.route`
  * (and `context.route`) cannot hold it: Firefox sends a request that starts while the test's
  * context is closing straight to the server, past every route (#759). Call it before the page
- * loads the app.
+ * loads the app. A test that later cuts the network with a route still gets this 500 for the
+ * push, not a network failure: the page answers it before any route sees it.
  */
 export async function keepSalesOnTablet(page: Page): Promise<void> {
   await page.addInitScript(() => {
