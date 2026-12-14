@@ -82,14 +82,22 @@ function staff(s: PosStaff, index: number): SqlStatement {
   };
 }
 
-function order(o: Order): SqlStatement {
+function order(o: Order): SqlStatement[] {
   // An order this device changed and has not pushed (`order_pending`) is newer than the
-  // server's copy: it stays as it is until #143 pushes it and the server's merge comes back.
-  return {
-    sql: `INSERT OR REPLACE INTO pos_order (id, status, table_id, doc)
-          SELECT ?, ?, ?, ? WHERE NOT EXISTS (SELECT 1 FROM order_pending WHERE order_id = ?)`,
-    params: [o.id, o.status, o.table_id ?? null, json(o), o.id],
-  };
+  // server's copy: it stays as it is until the push is confirmed and the server's merge comes
+  // back. The server's copy is kept aside meanwhile (`server_doc`): if the server then answers
+  // `unchanged`, no later pull brings it (#720, `outbox.ts` `settle`).
+  return [
+    {
+      sql: `INSERT OR REPLACE INTO pos_order (id, status, table_id, doc)
+            SELECT ?, ?, ?, ? WHERE NOT EXISTS (SELECT 1 FROM order_pending WHERE order_id = ?)`,
+      params: [o.id, o.status, o.table_id ?? null, json(o), o.id],
+    },
+    {
+      sql: `UPDATE order_pending SET server_doc = ? WHERE order_id = ?`,
+      params: [json(o), o.id],
+    },
+  ];
 }
 
 function shift(s: Shift): SqlStatement {
@@ -213,8 +221,8 @@ export async function applySnapshot(db: LocalDb, snapshot: PosSnapshot): Promise
     ...snapshot.tables.map(floorTable),
     ...snapshot.stations.map(named('station')),
     ...snapshot.staff.map(staff),
-    ...snapshot.open_orders.map(order),
-    ...snapshot.shift_orders.map(order),
+    ...snapshot.open_orders.flatMap(order),
+    ...snapshot.shift_orders.flatMap(order),
     ...snapshot.open_shifts.map(shift),
     ...(snapshot.payment_shifts ?? []).map(shift),
     ...snapshot.cash_movements.map(cashMovement),
@@ -240,7 +248,7 @@ export async function applyPull(db: LocalDb, page: PullResponse): Promise<void> 
     ...(c.tables?.upserts ?? []).map(floorTable),
     ...(c.stations?.upserts ?? []).map(named('station')),
     ...(c.staff?.upserts ?? []).map(staff),
-    ...(c.orders ?? []).map(order),
+    ...(c.orders ?? []).flatMap(order),
     ...(c.shifts ?? []).map(shift),
     ...(c.cash_movements ?? []).map(cashMovement),
     ...deletions('menu_category', c.menu_categories?.deleted_ids),

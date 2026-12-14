@@ -77,6 +77,10 @@ const MIGRATIONS: readonly (readonly string[])[] = [
        slot INTEGER PRIMARY KEY CHECK (slot = 1), key TEXT NOT NULL, digest TEXT NOT NULL,
        sent TEXT NOT NULL, created_ms INTEGER NOT NULL) STRICT`,
   ],
+  // 4. #720: the server's latest copy of an order a pull had to skip because this device had
+  // changes waiting. When the server then says it already holds the push (`unchanged`), no later
+  // pull brings that copy (the cursor is past it), so `settle` takes it from here.
+  [`ALTER TABLE order_pending ADD COLUMN server_doc TEXT`],
 ];
 
 /** The newest schema: what a device has after `migrate`. */

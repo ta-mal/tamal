@@ -220,6 +220,69 @@ describe('what the server sends never replaces what was not pushed', () => {
     expect(await readOrder(db, mine.id)).toEqual(mine);
   });
 
+  it('the server’s copy a pull had to skip is the device’s once the server says it already holds the push (#720)', async () => {
+    const db = await fresh();
+    const mine = { ...order(1), note: 'mía' };
+    await write(db, mine);
+    // Another tablet paid it meanwhile: the pull moves the cursor past that change.
+    const theirs = { ...order(1, 'closed'), note: 'del servidor' } as unknown as Order;
+    await applyPull(db, pullOf('11', { orders: [theirs] }));
+    expect(await readOrder(db, mine.id)).toEqual(mine);
+    const batch = await nextBatch(db, LOCATION_ID, NOW);
+    if (batch === null) throw new Error('no batch');
+    await settle(db, batch, [result(mine, 'unchanged')]);
+    expect(await pendingIds(db)).toEqual([]);
+    expect(await readOrder(db, mine.id)).toEqual(theirs);
+  });
+
+  it('the latest copy the server sent while the order waited is the one kept (#720)', async () => {
+    const db = await fresh();
+    await write(db, { ...order(1), note: 'mía' });
+    await applyPull(db, pullOf('11', { orders: [{ ...order(1), note: 'primera' }] }));
+    await applyPull(db, pullOf('12', { orders: [{ ...order(1), note: 'segunda' }] }));
+    const batch = await nextBatch(db, LOCATION_ID, NOW);
+    if (batch === null) throw new Error('no batch');
+    await settle(db, batch, [result(order(1), 'unchanged')]);
+    expect(await readOrder(db, order(1).id)).toEqual({ ...order(1), note: 'segunda' });
+  });
+
+  it('an order that changed while its push was on the way keeps the device’s copy (#720)', async () => {
+    const db = await fresh();
+    await write(db, { ...order(1), note: 'mía' });
+    await applyPull(db, pullOf('11', { orders: [{ ...order(1), note: 'del servidor' }] }));
+    const batch = await nextBatch(db, LOCATION_ID, NOW);
+    if (batch === null) throw new Error('no batch');
+    await write(db, { ...order(1), note: 'mía, otra vez' });
+    await settle(db, batch, [result(order(1), 'unchanged')]);
+    expect(await readOrder(db, order(1).id)).toEqual({ ...order(1), note: 'mía, otra vez' });
+    expect(await pendingIds(db)).toEqual([order(1).id]);
+  });
+
+  it('a merged answer leaves the device’s copy for the pull that brings the merge (#720)', async () => {
+    const db = await fresh();
+    const mine = { ...order(1), note: 'mía' };
+    await write(db, mine);
+    await applyPull(db, pullOf('11', { orders: [{ ...order(1), note: 'del servidor' }] }));
+    const batch = await nextBatch(db, LOCATION_ID, NOW);
+    if (batch === null) throw new Error('no batch');
+    await settle(db, batch, [result(mine, 'merged')]);
+    expect(await readOrder(db, mine.id)).toEqual(mine);
+    const merged = { ...order(1), note: 'mezcla' };
+    await applyPull(db, pullOf('12', { orders: [merged] }));
+    expect(await readOrder(db, mine.id)).toEqual(merged);
+  });
+
+  it('a refused order keeps the device’s copy, whatever the server sent', async () => {
+    const db = await fresh();
+    const mine = { ...order(1), note: 'mía' };
+    await write(db, mine);
+    await applyPull(db, pullOf('11', { orders: [{ ...order(1), note: 'del servidor' }] }));
+    const batch = await nextBatch(db, LOCATION_ID, NOW);
+    if (batch === null) throw new Error('no batch');
+    await settle(db, batch, [result(mine, 'rejected', { code: 'invalid' })]);
+    expect(await readOrder(db, mine.id)).toEqual(mine);
+  });
+
   it('a closed order still waiting is never pruned', async () => {
     const db = await fresh();
     const closed = { ...order(1, 'closed'), payments: [] } as unknown as Order;

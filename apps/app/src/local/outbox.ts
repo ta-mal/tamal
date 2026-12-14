@@ -264,6 +264,23 @@ export async function settle(
       });
     } else if (CONFIRMING.has(result.outcome)) {
       report.confirmed += 1;
+      // `unchanged`: the server already held everything sent, so what it holds is the copy a
+      // pull skipped while this order waited, and no later pull brings it (#720). `applied` and
+      // `merged` change the server's copy: the next pull brings the merge. Only the revision
+      // that was sent: an order changed since keeps the device's copy and its row.
+      if (result.outcome === 'unchanged') {
+        statements.push({
+          sql: `UPDATE pos_order SET
+                  doc = (SELECT server_doc FROM order_pending WHERE order_id = ?),
+                  status = json_extract(
+                    (SELECT server_doc FROM order_pending WHERE order_id = ?), '$.status'),
+                  table_id = json_extract(
+                    (SELECT server_doc FROM order_pending WHERE order_id = ?), '$.table_id')
+                WHERE id = ? AND EXISTS (SELECT 1 FROM order_pending
+                                         WHERE order_id = ? AND rev = ? AND server_doc IS NOT NULL)`,
+          params: [result.id, result.id, result.id, result.id, result.id, rev],
+        });
+      }
       statements.push({
         sql: `DELETE FROM order_pending WHERE order_id = ? AND rev = ?`,
         params: [result.id, rev],

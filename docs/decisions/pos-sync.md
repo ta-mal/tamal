@@ -1111,3 +1111,13 @@ Status (2026-12-08): `GET /v1/pos/snapshot`, `GET /v1/pos/sync/pull` and `POST /
 - DECISION (proposed): `saved` compares `updated_at` with `Date.parse`. New Mexican Spanish text: `not_saved` = "Esta pestaña no guarda los pedidos. Cierra las otras pestañas de Tamal y recarga; si sigue igual, usa Chrome." (it covers both a second tab and a browser with no stored database) The button's amount reads "Aprox. $90.00" (the ticket's amounts stay the order's).
 - What it means: no contract change, no migration. Left open on #702: the pull ignoring the server's copy of an order this tablet changed (waits on #143's merge rule), weight and open-price dishes, and the seat chooser.
 - Links: issue #702, `apps/app/src/local/orderDocs.ts`, `apps/app/src/strings.ts`, `apps/app/src/modules/pos/order/ItemSheet.tsx`.
+
+### 2026-12-14 · A pull's skipped server copy is kept, and taken when the push says `unchanged` (#720, proposed)
+
+- Status: proposed, the recommended default. ERMO's lane brief of 2026-12-14 asked for #720 with choices recorded as proposed. Neither founder has answered.
+- Recorded by: the TM-720 PR, author campolloram (Guillermo's agent). Arturo has not reviewed it.
+- Why: a pull leaves an order alone while this tablet has changes waiting (`order_pending`) but still moves the cursor past the server's copy. If the push then answers `unchanged` (the server already held everything sent), no later pull brings that copy, so a payment or a void made on another tablet stayed hidden here for good (contract 5.3 rule 10 says to replace the local copy with the server's).
+- DECISION (proposed): the tablet keeps the server's latest skipped copy in `order_pending.server_doc` (migration 4 of the local schema). When `settle` gets `unchanged` for the revision it sent, that copy replaces the device's. `applied` and `merged` change the server's copy, so the next pull brings the merge; an order changed since the push left, or one the server refused, keeps the device's copy. No contract change, no server change, no new Spanish text.
+- What it means: a check paid on tablet B while tablet A had an unsent edit shows as paid on A after A's push is confirmed unchanged, instead of open.
+- Left open on #720: weight and open-price entry, the seat chooser (`# TODO: #720` in `orderDocs.ts` and `ItemSheet.tsx`).
+- Links: issue #720, `apps/app/src/local/apply.ts` (`order`), `apps/app/src/local/outbox.ts` (`settle`).
