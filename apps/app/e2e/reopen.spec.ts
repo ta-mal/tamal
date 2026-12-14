@@ -82,6 +82,23 @@ test.describe('reopen a closed check (#727)', () => {
     await expect(closedChecks(page)).toContainText('$210.00');
   });
 
+  test('digits typed in the note stay in the note and never reach the PIN pad (#803)', async ({
+    page,
+  }) => {
+    await paidCheck(page);
+    await openReopenSheet(page);
+    await sheet(page).getByRole('radio', { name: 'Otro motivo' }).click();
+    await sheet(page).getByRole('radio', { name: 'Marisol' }).click();
+    const note = sheet(page).getByLabel('Nota (opcional)');
+    await note.click();
+    await note.pressSequentially('Mesa 4567');
+    await note.press('Backspace');
+    await expect(note).toHaveValue('Mesa 456');
+    // No PIN digit was typed: the dots are all off and no attempt was made.
+    await expect(sheet(page).locator('.pin-dots i.on')).toHaveCount(0);
+    await expect(sheet(page)).not.toContainText('PIN incorrecto');
+  });
+
   test('a wrong PIN reopens nothing and says so; the right one still goes through', async ({
     page,
   }) => {
