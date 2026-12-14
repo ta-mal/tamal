@@ -1,0 +1,418 @@
+import type { Order, Payment } from '@tamal/api-client';
+import { useEffect, useId, useMemo, useState } from 'react';
+import { localDb } from '../../../local/store';
+import { readTipPresets } from '../../../local/queries';
+import { useOrderCommands } from '../../../local/orderStore';
+import { formatCentavos, S } from '../../../strings';
+import { Sheet } from '../floor/FloorSheet';
+import { messageOf } from '../useOrderActions';
+import { type Form, readDraft, tipOf } from './draft';
+import { parsePesos, pesosText } from './pesos';
+import '../orderSheet.css';
+import '../pay.css';
+
+const T = S.pos.pay;
+const BILLS = [50, 100, 200, 500, 1000];
+
+interface PaySheetProps {
+  order: Order;
+  onClose: () => void;
+}
+
+/** The checks that can still be paid: in the split, with something due. */
+export function payableChecks(order: Order) {
+  return order.checks.filter((check) => check.in_split !== false && check.totals.due > 0);
+}
+
+/**
+ * Paying an order (#173): one payment at a time on one check, cash or card typed by hand. Each
+ * payment is saved on the tablet like a dish, so it works with no network. Charging less than
+ * what is due leaves the rest for another payment, which is how a bill is paid in parts or
+ * with two methods. After each payment the sheet says the change to give back.
+ */
+export function PaySheet({ order, onClose }: PaySheetProps) {
+  const commands = useOrderCommands();
+  const [done, setDone] = useState<{ payment: Payment; order: Order } | null>(null);
+  const [round, setRound] = useState(0);
+  const current = done?.order ?? order;
+
+  if (done !== null) {
+    const left = payableChecks(done.order).reduce((sum, check) => sum + check.totals.due, 0);
+    const { payment } = done;
+    return (
+      <Sheet
+        title={T.doneTitle}
+        subtitle={formatCentavos(payment.amount + (payment.tip ?? 0))}
+        onClose={onClose}
+        footer={
+          <>
+            {left > 0 && (
+              <button
+                type="button"
+                className="btn btn-outline btn-pos"
+                onClick={() => {
+                  setDone(null);
+                  setRound((n) => n + 1);
+                }}
+              >
+                {T.payRest}
+              </button>
+            )}
+            <button type="button" className="btn btn-primary btn-pos pos-submit" onClick={onClose}>
+              {T.finish}
+            </button>
+          </>
+        }
+      >
+        <div className="pos-paid" role="status">
+          {payment.method === 'cash' && (payment.change ?? 0) > 0 ? (
+            <p className="pos-paid-change" data-testid="change-due">
+              {T.giveChange(formatCentavos(payment.change ?? 0))}
+            </p>
+          ) : payment.method === 'cash' ? (
+            <p className="pos-paid-note">{T.exactDone}</p>
+          ) : null}
+          <p className="pos-paid-note" data-testid="pay-left">
+            {left > 0 ? T.remaining(formatCentavos(left)) : T.allPaid}
+          </p>
+        </div>
+      </Sheet>
+    );
+  }
+
+  return (
+    <PayForm
+      key={round}
+      order={current}
+      commands={commands}
+      onClose={onClose}
+      onDone={(payment, next) => {
+        setDone({ payment, order: next });
+      }}
+    />
+  );
+}
+
+interface PayFormProps {
+  order: Order;
+  commands: ReturnType<typeof useOrderCommands>;
+  onClose: () => void;
+  onDone: (payment: Payment, order: Order) => void;
+}
+
+function PayForm({ order, commands, onClose, onDone }: PayFormProps) {
+  const formId = useId();
+  const checks = useMemo(() => payableChecks(order), [order]);
+  const [checkId, setCheckId] = useState(checks[0]?.id ?? '');
+  const check = checks.find((each) => each.id === checkId) ?? checks[0];
+  const [presets, setPresets] = useState<string[]>([]);
+  const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [shown, setShown] = useState(false);
+  const [form, setForm] = useState<Form>({
+    method: 'cash',
+    amountText: pesosText(check?.totals.due ?? 0),
+    tip: 'none',
+    tipText: '',
+    tenderedText: '',
+    reference: '',
+  });
+  useEffect(() => {
+    let stopped = false;
+    void localDb()
+      .then(readTipPresets)
+      .then(
+        (found) => {
+          if (!stopped) setPresets(found);
+        },
+        () => undefined,
+      );
+    return () => {
+      stopped = true;
+    };
+  }, []);
+
+  if (check === undefined) {
+    return (
+      <Sheet title={T.title} onClose={onClose}>
+        <p className="pos-paid-note">{T.allPaid}</p>
+      </Sheet>
+    );
+  }
+  const set = (patch: Partial<Form>) => {
+    setForm((before) => ({ ...before, ...patch }));
+    setError(null);
+  };
+  const draft = readDraft(form, { total: check.totals.total, due: check.totals.due });
+  const problem = draft.ok
+    ? null
+    : draft.problem === 'cash_short'
+      ? T.problems.cash_short(formatCentavos(draft.missing ?? 0))
+      : T.problems[draft.problem];
+  const amount = parsePesos(form.amountText);
+  const need = draft.ok ? draft.charged : (amount ?? 0);
+
+  const submit = () => {
+    setShown(true);
+    if (!draft.ok || commands === null || busy) return;
+    setBusy(true);
+    commands.pay(order.id, { ...draft.input, checkId: check.id }).then(
+      (next) => {
+        const payment = (next.payments ?? []).at(-1);
+        if (payment !== undefined) onDone(payment, next);
+        setBusy(false);
+      },
+      (failure: unknown) => {
+        setError(messageOf(failure));
+        setBusy(false);
+      },
+    );
+  };
+
+  const bills = BILLS.map((bill) => bill * 100).filter((cents) => cents >= need);
+
+  return (
+    <Sheet
+      title={T.title}
+      subtitle={T.due(formatCentavos(check.totals.due))}
+      onClose={onClose}
+      footer={
+        <button
+          type="submit"
+          form={formId}
+          className="btn btn-primary btn-pos pos-submit"
+          aria-disabled={!draft.ok || busy}
+        >
+          <span>{T.confirm(formatCentavos(draft.ok ? draft.charged : need))}</span>
+        </button>
+      }
+    >
+      <form
+        id={formId}
+        className="pos-item-form pos-pay"
+        noValidate
+        onSubmit={(event) => {
+          event.preventDefault();
+          submit();
+        }}
+      >
+        {checks.length > 1 && (
+          <div className="pos-group" role="group" aria-label={T.check}>
+            <div className="pos-label">
+              <span>{T.check}</span>
+            </div>
+            <div className="pos-quick">
+              {checks.map((each) => (
+                <button
+                  key={each.id}
+                  type="button"
+                  className="pos-chip"
+                  aria-pressed={each.id === check.id}
+                  onClick={() => {
+                    setCheckId(each.id);
+                    set({ amountText: pesosText(each.totals.due), tip: 'none', tenderedText: '' });
+                  }}
+                >
+                  {T.checkName(each.seq)}
+                  <small>{formatCentavos(each.totals.due)}</small>
+                </button>
+              ))}
+            </div>
+          </div>
+        )}
+
+        <div className="pos-group" role="radiogroup" aria-label={T.method}>
+          <div className="pos-label">
+            <span>{T.method}</span>
+          </div>
+          <div className="pos-methods">
+            {(['cash', 'card'] as const).map((method) => (
+              <label key={method} className="pos-method">
+                <input
+                  type="radio"
+                  name={`${formId}-method`}
+                  checked={form.method === method}
+                  onChange={() => {
+                    set({ method });
+                  }}
+                />
+                <span>{method === 'cash' ? T.cash : T.card}</span>
+              </label>
+            ))}
+          </div>
+        </div>
+
+        <div className="pos-group">
+          <label className="pos-label" htmlFor={`${formId}-amount`}>
+            <span>{T.amount}</span>
+            <em>{T.amountHint}</em>
+          </label>
+          <div className="pos-money-row">
+            <span className="pos-money">
+              <span aria-hidden="true">$</span>
+              <input
+                id={`${formId}-amount`}
+                className="pos-input"
+                type="text"
+                inputMode="decimal"
+                autoComplete="off"
+                value={form.amountText}
+                onChange={(event) => {
+                  set({ amountText: event.target.value });
+                }}
+              />
+            </span>
+            <button
+              type="button"
+              className="pos-chip"
+              onClick={() => {
+                set({ amountText: pesosText(check.totals.due) });
+              }}
+            >
+              {T.all}
+            </button>
+          </div>
+        </div>
+
+        <div className="pos-group" role="group" aria-label={T.tip}>
+          <div className="pos-label">
+            <span>{T.tip}</span>
+          </div>
+          <div className="pos-quick">
+            <button
+              type="button"
+              className="pos-chip"
+              aria-pressed={form.tip === 'none'}
+              onClick={() => {
+                set({ tip: 'none' });
+              }}
+            >
+              {T.noTip}
+            </button>
+            {presets.map((percent) => (
+              <button
+                key={percent}
+                type="button"
+                className="pos-chip"
+                aria-pressed={form.tip === percent}
+                onClick={() => {
+                  set({ tip: percent });
+                }}
+              >
+                {`${Number(percent)}%`}
+                <small>{formatCentavos(tipOf(percent, check.totals.total))}</small>
+              </button>
+            ))}
+            <button
+              type="button"
+              className="pos-chip"
+              aria-pressed={form.tip === 'other'}
+              onClick={() => {
+                set({ tip: 'other' });
+              }}
+            >
+              {T.otherTip}
+            </button>
+          </div>
+          {form.tip === 'other' && (
+            <span className="pos-money">
+              <span aria-hidden="true">$</span>
+              <input
+                className="pos-input"
+                type="text"
+                inputMode="decimal"
+                autoComplete="off"
+                aria-label={T.tipAmount}
+                value={form.tipText}
+                onChange={(event) => {
+                  set({ tipText: event.target.value });
+                }}
+              />
+            </span>
+          )}
+        </div>
+
+        {form.method === 'cash' ? (
+          <div className="pos-group">
+            <label className="pos-label" htmlFor={`${formId}-tendered`}>
+              <span>{T.tendered}</span>
+              <em>{T.tenderedHint}</em>
+            </label>
+            <span className="pos-money">
+              <span aria-hidden="true">$</span>
+              <input
+                id={`${formId}-tendered`}
+                className="pos-input"
+                type="text"
+                inputMode="decimal"
+                autoComplete="off"
+                value={form.tenderedText}
+                onChange={(event) => {
+                  set({ tenderedText: event.target.value });
+                }}
+              />
+            </span>
+            <div className="pos-quick">
+              <button
+                type="button"
+                className="pos-chip"
+                onClick={() => {
+                  set({ tenderedText: '' });
+                }}
+              >
+                {T.exact}
+              </button>
+              {bills.slice(0, 3).map((cents) => (
+                <button
+                  key={cents}
+                  type="button"
+                  className="pos-chip"
+                  onClick={() => {
+                    set({ tenderedText: pesosText(cents) });
+                  }}
+                >
+                  {formatCentavos(cents)}
+                </button>
+              ))}
+            </div>
+            <p className="pos-change" role="status" data-testid="change-preview">
+              {draft.ok ? (
+                draft.change !== null && draft.change > 0 ? (
+                  <>
+                    {T.change} <b>{formatCentavos(draft.change)}</b>
+                  </>
+                ) : (
+                  T.noChange
+                )
+              ) : null}
+            </p>
+          </div>
+        ) : (
+          <div className="pos-group">
+            <label className="pos-label" htmlFor={`${formId}-ref`}>
+              <span>{T.reference}</span>
+              <em>{T.optional}</em>
+            </label>
+            <input
+              id={`${formId}-ref`}
+              className="pos-input"
+              type="text"
+              autoComplete="off"
+              maxLength={40}
+              value={form.reference}
+              onChange={(event) => {
+                set({ reference: event.target.value });
+              }}
+            />
+          </div>
+        )}
+
+        {(error !== null || (shown && problem !== null)) && (
+          <p className="pos-ticket-error pos-pay-error" role="alert">
+            <span>{error ?? problem}</span>
+          </p>
+        )}
+      </form>
+    </Sheet>
+  );
+}

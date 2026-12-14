@@ -1,0 +1,97 @@
+import { describe, expect, it } from 'vitest';
+import { type Form, readDraft } from './draft';
+
+const CHECK = { total: 43000, due: 43000 };
+const form = (more: Partial<Form> = {}): Form => ({
+  method: 'cash',
+  amountText: '430.00',
+  tip: 'none',
+  tipText: '',
+  tenderedText: '',
+  reference: '',
+  ...more,
+});
+
+describe('what the cashier typed, read as a payment', () => {
+  it('cash left blank is the exact amount, with no change', () => {
+    expect(readDraft(form(), CHECK)).toEqual({
+      ok: true,
+      input: { method: 'cash', amount: 43000, tip: 0, tendered: 43000 },
+      charged: 43000,
+      change: 0,
+    });
+  });
+
+  it('$500.00 on a $430.00 check is $70.00 of change', () => {
+    const draft = readDraft(form({ tenderedText: '500' }), CHECK);
+    expect(draft).toMatchObject({ ok: true, change: 7000, charged: 43000 });
+  });
+
+  it('a tip preset is a percent of the check’s total, rounded half up, and joins what is charged', () => {
+    // 15 % of $430.00 = $64.50
+    const draft = readDraft(form({ tip: '15', tenderedText: '500' }), CHECK);
+    expect(draft).toMatchObject({
+      ok: true,
+      input: { tip: 6450, amount: 43000, tendered: 50000 },
+      charged: 49450,
+      change: 550,
+    });
+  });
+
+  it('a typed tip', () => {
+    const draft = readDraft(form({ tip: 'other', tipText: '58' }), CHECK);
+    expect(draft).toMatchObject({ ok: true, input: { tip: 5800 }, charged: 48800 });
+  });
+
+  it('a partial payment: $300.00 of $580.00, the rest stays due', () => {
+    const draft = readDraft(form({ amountText: '300' }), { total: 58000, due: 58000 });
+    expect(draft).toMatchObject({ ok: true, input: { amount: 30000 } });
+  });
+
+  it('says how much is missing when the cash does not cover it', () => {
+    expect(readDraft(form({ tenderedText: '400' }), CHECK)).toEqual({
+      ok: false,
+      problem: 'cash_short',
+      missing: 3000,
+    });
+  });
+
+  it('refuses an amount above what is due, a blank, a zero and a bad tip', () => {
+    expect(readDraft(form({ amountText: '430.01' }), CHECK)).toMatchObject({
+      ok: false,
+      problem: 'amount_over',
+    });
+    expect(readDraft(form({ amountText: '' }), CHECK)).toMatchObject({
+      ok: false,
+      problem: 'amount_bad',
+    });
+    expect(readDraft(form({ amountText: '0' }), CHECK)).toMatchObject({
+      ok: false,
+      problem: 'amount_bad',
+    });
+    expect(readDraft(form({ tip: 'other', tipText: '1.234' }), CHECK)).toMatchObject({
+      ok: false,
+      problem: 'tip_bad',
+    });
+  });
+
+  it('refuses a cash amount that is not an amount', () => {
+    expect(readDraft(form({ tenderedText: 'mucho' }), CHECK)).toMatchObject({
+      ok: false,
+      problem: 'tendered_bad',
+    });
+  });
+
+  it('a card payment keeps the reference and has no cash', () => {
+    const draft = readDraft(
+      form({ method: 'card', reference: '4242', tenderedText: '999' }),
+      CHECK,
+    );
+    expect(draft).toEqual({
+      ok: true,
+      input: { method: 'card', amount: 43000, tip: 0, reference: '4242' },
+      charged: 43000,
+      change: null,
+    });
+  });
+});

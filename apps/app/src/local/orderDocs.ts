@@ -108,7 +108,7 @@ export function businessDate(instant: string, timeZone: string, cutoff: string):
   return date.toISOString().slice(0, 10);
 }
 
-const instantOf = (ms: number): string => new Date(ms).toISOString();
+export const instantOf = (ms: number): string => new Date(ms).toISOString();
 
 // The totals and the family rule ---------------------------------------------------------------
 
@@ -173,7 +173,12 @@ function withSupersession(lines: readonly OrderLine[]): OrderLine[] {
 }
 
 /** The change in the form every saved order has: families settled, every amount computed. */
-function saved(order: Order, now: string, patch: Partial<Order>, events: OrderEvent[] = []): Order {
+export function saved(
+  order: Order,
+  now: string,
+  patch: Partial<Order>,
+  events: OrderEvent[] = [],
+): Order {
   const lines = withSupersession(patch.lines ?? order.lines ?? []);
   return computeOrder({
     ...order,

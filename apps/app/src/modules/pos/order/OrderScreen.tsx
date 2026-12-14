@@ -2,6 +2,7 @@ import type { MenuItem } from '@tamal/api-client';
 import { useCallback, useMemo, useState } from 'react';
 import { useLocalCatalog, useLocalOrder } from '../../../local/orderStore';
 import { S } from '../../../strings';
+import { PaySheet } from '../pay/PaySheet';
 import { type OrderTarget, useOrderActions } from '../useOrderActions';
 import { ItemSheet, type ItemSheetTarget } from './ItemSheet';
 import { ticketRows, unsentByItem, unsentRows } from './lines';
@@ -37,6 +38,7 @@ export function OrderScreen({ target, headingLevel, onLeave }: OrderScreenProps)
 
   const [sheet, setSheet] = useState<ItemSheetTarget | null>(null);
   const [soldOut, setSoldOut] = useState<string | null>(null);
+  const [paying, setPaying] = useState(false);
 
   const rows = useMemo(() => (order === null ? [] : ticketRows(order)), [order]);
   const unsent = useMemo(() => unsentByItem(rows), [rows]);
@@ -133,11 +135,22 @@ export function OrderScreen({ target, headingLevel, onLeave }: OrderScreenProps)
           onStep={actions.step}
           onEdit={edit}
           onRemove={actions.remove}
+          onPay={() => {
+            setPaying(true);
+          }}
         />
       </div>
       <p className="pos-sr" role="status">
         {actions.said}
       </p>
+      {paying && order !== null && (
+        <PaySheet
+          order={order}
+          onClose={() => {
+            setPaying(false);
+          }}
+        />
+      )}
       <ItemSheet
         target={sheet}
         onClose={() => {

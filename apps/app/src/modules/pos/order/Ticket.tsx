@@ -114,13 +114,15 @@ interface TicketProps extends TicketHandlers {
   /** The last refusal, in words. */
   error: string | null;
   onDismissError: () => void;
+  /** Opens the payment sheet. */
+  onPay?: () => void;
 }
 
 /**
  * The ticket: the lines of the order, the amount owed and what to do with each line not sent.
  * The amounts are the order's own (`order.totals`); nothing is added up here.
  */
-export function Ticket({ order, rows, error, onDismissError, ...handlers }: TicketProps) {
+export function Ticket({ order, rows, error, onDismissError, onPay, ...handlers }: TicketProps) {
   return (
     <section className="pos-ticket" aria-label={S.pos.ticket.label}>
       <header className="pos-ticket-head">
@@ -164,6 +166,31 @@ export function Ticket({ order, rows, error, onDismissError, ...handlers }: Tick
           <b data-testid="order-total">{formatCentavos(order?.totals.total ?? 0)}</b>
         </p>
         <small>{S.pos.ticket.taxIncluded}</small>
+        {order !== null && order.totals.paid > 0 && (
+          <dl className="pos-paid-lines">
+            <div>
+              <dt>{S.pos.pay.paid}</dt>
+              <dd data-testid="order-paid">{formatCentavos(order.totals.paid)}</dd>
+            </div>
+            {order.totals.tip > 0 && (
+              <div>
+                <dt>{S.pos.pay.tipLabel}</dt>
+                <dd data-testid="order-tip">{formatCentavos(order.totals.tip)}</dd>
+              </div>
+            )}
+            <div>
+              <dt>{S.pos.pay.dueLabel}</dt>
+              <dd data-testid="order-due">{formatCentavos(order.totals.due)}</dd>
+            </div>
+          </dl>
+        )}
+        {onPay !== undefined && order !== null && order.totals.due > 0 && rows.length > 0 && (
+          <button type="button" className="btn btn-primary btn-pos pos-pay-button" onClick={onPay}>
+            <Icon name="cash" />
+            {S.pos.pay.button}
+            <span>{formatCentavos(order.totals.due)}</span>
+          </button>
+        )}
       </footer>
     </section>
   );

@@ -11,7 +11,8 @@ import {
   removeLine,
   replaceLine,
 } from './orderDocs';
-import { type Catalog, readCatalog, readOrder } from './queries';
+import { addPayment, type PaymentInput } from './paymentDocs';
+import { type Catalog, readCatalog, readOrder, readPaymentShift } from './queries';
 import { localDb, useSyncState } from './store';
 import { localWrites, notifyWrite } from './writes';
 
@@ -52,6 +53,11 @@ export interface OrderCommands {
   replaceDish(orderId: string, lineId: string, input: DishInput): Promise<Order>;
   /** A line nobody sent, taken off the order. */
   removeDish(orderId: string, lineId: string): Promise<Order>;
+  /**
+   * A payment on one check, saved on the tablet and queued to push. It goes into this
+   * tablet's open shift; with none open it is refused (`no_open_shift`).
+   */
+  pay(orderId: string, input: PaymentInput): Promise<Order>;
 }
 
 export type Who = Pick<PosContextValue, 'staffId' | 'deviceId' | 'folioPrefix'>;
@@ -218,6 +224,15 @@ export function createOrderCommands(
 
     removeDish: (orderId, lineId) =>
       onOrder(orderId, (order, actor) => removeLine(order, lineId, actor)),
+
+    pay: (orderId, input) =>
+      onOrder(orderId, async (order, actor, db) => {
+        const shift = await readPaymentShift(db, who.deviceId);
+        if (shift === null) {
+          throw new PosError('no_open_shift', 'no cash shift is open on this location');
+        }
+        return addPayment(order, input, actor, shift.id);
+      }),
   };
 }
 

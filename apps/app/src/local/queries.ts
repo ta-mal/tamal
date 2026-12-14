@@ -1,4 +1,12 @@
-import type { Area, MenuItem, ModifierGroup, Order, PosStaff, Table } from '@tamal/api-client';
+import type {
+  Area,
+  MenuItem,
+  ModifierGroup,
+  Order,
+  PosStaff,
+  Shift,
+  Table,
+} from '@tamal/api-client';
 import type { LocalDb } from '../db/types';
 
 /** What screens read from the local database. Never the network: the POS answers from here. */
@@ -163,4 +171,31 @@ export async function readFloor(db: LocalDb): Promise<Floor> {
     elsewhere: loose,
     names,
   };
+}
+
+/** The tip percents the location offers (`PosSettings.tip_presets_pct`), as decimal strings. */
+export async function readTipPresets(db: LocalDb): Promise<string[]> {
+  const [row] = await db.query(`SELECT value FROM local_state WHERE key = 'settings'`);
+  if (row === undefined) return [];
+  const settings = JSON.parse(String(row.value)) as { tip_presets_pct?: string[] };
+  return settings.tip_presets_pct ?? [];
+}
+
+/**
+ * The shift a payment taken here goes into: an open shift of this location opened on this
+ * tablet, else the latest one opened (then the lowest id). Null when none is open: the cash
+ * has no drawer to go to.
+ */
+export async function readPaymentShift(db: LocalDb, deviceId: string): Promise<Shift | null> {
+  const rows = await db.query(
+    `SELECT doc FROM pos_shift WHERE status = 'open'
+        AND json_extract(doc, '$.location_id') = (SELECT value FROM local_state WHERE key = 'location_id')`,
+  );
+  const shifts = rows.map((row) => JSON.parse(String(row.doc)) as Shift);
+  const mine = shifts.filter((each) => each.device_id === deviceId);
+  const pool = mine.length > 0 ? mine : shifts;
+  const latest = [...pool].sort(
+    (a, b) => Date.parse(b.opened_at) - Date.parse(a.opened_at) || (a.id < b.id ? -1 : 1),
+  );
+  return latest[0] ?? null;
 }

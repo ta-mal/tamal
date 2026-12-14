@@ -1,0 +1,131 @@
+/* Paying an order (#173): the Cobrar button, what is already paid, and the payment sheet.
+   Built on the sheet and chips of floor.css and orderSheet.css; colours come from tokens.css. */
+
+.pos-pay-button {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  margin-top: 10px;
+  min-height: 56px;
+  font-size: 18px;
+}
+.pos-pay-button .icon {
+  width: 22px;
+  height: 22px;
+}
+.pos-pay-button span {
+  margin-left: auto;
+  font-variant-numeric: tabular-nums;
+}
+
+.pos-paid-lines {
+  display: grid;
+  gap: 2px;
+  margin: 8px 0 0;
+}
+.pos-paid-lines div {
+  display: flex;
+  justify-content: space-between;
+}
+.pos-paid-lines dt {
+  color: var(--muted-foreground);
+}
+.pos-paid-lines dd {
+  margin: 0;
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
+}
+.pos-paid-lines div:last-child dd {
+  font-size: 18px;
+}
+
+.pos-methods {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+.pos-method {
+  position: relative;
+  display: grid;
+  place-items: center;
+  min-height: 56px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--card);
+  font-size: 18px;
+  font-weight: 700;
+  cursor: pointer;
+}
+.pos-method input {
+  position: absolute;
+  inset: 0;
+  margin: 0;
+  opacity: 0;
+  cursor: inherit;
+}
+.pos-method:has(input:checked) {
+  border-color: var(--primary);
+  background: var(--primary);
+  color: var(--primary-foreground);
+}
+.pos-method:has(input:focus-visible) {
+  outline: 2px solid var(--ring);
+  outline-offset: 2px;
+}
+
+.pos-money-row {
+  display: flex;
+  gap: 8px;
+}
+.pos-money {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: 8px;
+  font-size: 20px;
+  font-weight: 700;
+}
+.pos-money .pos-input {
+  flex: 1;
+  min-width: 0;
+  font-size: 22px;
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+
+.pos-change {
+  min-height: 28px;
+  margin: 0;
+  color: var(--muted-foreground);
+  font-size: 18px;
+}
+.pos-change b {
+  color: var(--foreground);
+  font-size: 26px;
+  letter-spacing: -0.02em;
+}
+
+.pos-pay-error {
+  padding: 10px 12px;
+}
+
+.pos-paid {
+  display: grid;
+  gap: 12px;
+  padding: 8px 0;
+}
+.pos-paid-change {
+  margin: 0;
+  padding: 20px 16px;
+  border-radius: var(--radius-sm);
+  background: var(--accent);
+  font-size: 32px;
+  font-weight: 800;
+  letter-spacing: -0.03em;
+  text-align: center;
+}
+.pos-paid-note {
+  margin: 0;
+  font-size: 18px;
+}
