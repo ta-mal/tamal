@@ -2,7 +2,9 @@
 
 Date: 2026-12-02. Status: **proposed, v0.44.0** (`API_VERSION` 0.44.0; v0.44.0, 2026-12-14, #319, proposed: a register with no
 camera pairs with a typed code, `PairingCodeCreate.way` `qr` (default) or `typed`, `PairingCode.way`, `qr_text` null
-for a typed code, `code` of lookup and pair take the token or `K7QM-4XD2` (section 5.8); additive; v0.42.0, 2026-12-14, #796, proposed:
+for a typed code, `code` of lookup and pair take the token or `K7QM-4XD2` (section 5.8); additive; v0.43.0, 2026-12-14, #718, proposed:
+`ShiftClose.opening_float`, the opening float the close's `expected_cash` was summed from, `NonNegativeCents | None`
+default null (a close from before v0.43), additive, set once with the close (section 5.1 rule 6); v0.42.0, 2026-12-14, #796, proposed:
 `LinePriceApproval.server_verified`, the server's per-line mark that it proved the approval, `bool`
 default false; v0.41.0, 2026-12-14, #632, proposed: the finance lists take
 optional filters, all additive. `GET /v1/finance/expenses`: `location_id`, `start` and `end` (on the business date,
@@ -948,6 +950,17 @@ The details:
      and the standing recount (`recount`), or the close. The cashier's count (`close`, with the expected cash
      the device computed) is stored as sent; the server's own expected cash is in the shift
      report.
+   - **The float a close was summed from** (since v0.43, #718, proposed): a close carries
+     `opening_float`, the float that stood on the device when it closed (a clearance it had
+     pulled, else the shift's opening float), the one its `expected_cash` was summed from. It is
+     part of the close, so set once with it (the earliest close stands with its own). The cash a
+     closed shift was counted against, on a tablet that no longer holds its orders, is the
+     standing close's `expected_cash` plus the float that stands minus this one: a clearance made
+     while the shift was open is already in the sum when the device had pulled it, and is not
+     when the device closed offline before pulling it. A close from before v0.43 has none: a
+     float cleared while open (`resolution.counted_cash` null) is then taken as already in the
+     sum, and one cleared with a count as not. The server's report sums from the documents and
+     the float that stands, so it never needs it.
 7. **Cash movements** are append-only: the first version of an id is the one, with the flags
    it got when it arrived. A mistake is a new `correction` that points at it.
 8. **Things that are not here yet.** A payment or a cash movement may point at a shift the
@@ -1030,7 +1043,7 @@ Everything else is stored and flagged:
 |---|---|---|
 | `totals_mismatch` | happened | The device's amounts differ from the server's. The server's are stored. |
 | `unknown_menu_item` / `unknown_staff` | describes | The id is not in the catalog (archived, or never synced). |
-| `permission_missing` | describes | A void, discount, reopening, payment, shift opening or closing, or a cash movement without the permission or an authorizer. |
+| `permission_missing` | describes | A void, discount, reopening, payment, sale (line, send, split), shift opening or closing, or a cash movement without the permission or an authorizer. |
 | `identity_unverified` | happened | Nothing proves that the person named did it: no PIN session of theirs covers it, or an authorization has no valid proof (section 5.7). |
 | `business_date_adjusted` | happened | The device's business date did not match the location's cutoff. |
 | `shift_closed` | happened | Cash arrived that the count of an already closed shift could not have had. |
@@ -1080,8 +1093,10 @@ does not make the other one go away. Exactly when each one is raised:
   It also covers `pos.pay` (the person who took a payment, `created_by`; a payment has no
   authorizer), `pos.shift` (who opened a shift and who closed it, `opened_by` and `close.by`; a
   shift has no authorizer) and `pos.cash_movement` (a cash movement's `created_by` or its
-  `authorized_by`, either one). A person the server does not know gets both `unknown_staff`
-  and `permission_missing`, as with a void.
+  `authorized_by`, either one). It also covers `pos.sell` (#838, proposed): who added a line
+  (`created_by`) and who did a `sent` or `split_changed` event (`by`); selling has no authorizer,
+  and a person the server does not know gets only `unknown_staff` for it. Otherwise a person the
+  server does not know gets both `unknown_staff` and `permission_missing`, as with a void.
   **Cancelling an order nothing came of needs no permission**: when no line of the order was
   ever sent to a station and it has no payment at all (live or reversed), its `cancelled`
   event asks for nothing, like taking back a line nobody sent. An order opened by mistake is
@@ -1205,7 +1220,8 @@ For the outbox (#143) and the local database (#142). Each line is a rule the mer
    Also set `updated_at` on every change.
 4. **Set-once facts are set once.** `sent_at`, a void, a reversal, a close: write them and
    never clear them. If a pull brings a different one (another device was earlier), keep the
-   server's.
+   server's. A close carries the float its `expected_cash` was summed from (`opening_float`,
+   since v0.43): the float that stands on the device then, a clearance it pulled included.
 5. **Changing the split** is one action: set `split_mode`, decide `in_split` for every check
    in the document, give a new check the highest `seq` in the order plus one, set
    `changed_at.split`, and for every line you move set its `check_id` and its

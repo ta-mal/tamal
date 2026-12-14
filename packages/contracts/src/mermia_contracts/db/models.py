@@ -4,7 +4,7 @@ Regenerate with `python -m mermia_contracts.tools.gen_db_models` after
 `supabase db reset`. Source of truth: supabase/migrations.
 
 generator_version: 1
-migrations_sha256: 7eb35116f27c47ac9f9e604e0d5a77fb0c993bf1e9149921a98cb7e3d85f8a3a
+migrations_sha256: 4fb0c39b3d806da3d409bdb29bb7cc4e53b9b51ca0f26282237d8b179a66c596
 """
 
 import datetime as dt
@@ -1413,6 +1413,7 @@ class PosShiftRow(RowModel):
     took_part_overflow: bool
     resolved_reason_by: UUID | None = None
     close_received_at: AwareDatetime | None = None
+    close_opening_float: Cents | None = None
 
 
 class PrepStationRow(RowModel):

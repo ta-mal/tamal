@@ -111,6 +111,15 @@ describe('cash in and out', () => {
     });
   });
 
+  it('cuts a long note at 500 characters (not 500 code units), never in the middle of an emoji', () => {
+    const note = `${'a'.repeat(499)}\u{1F600}\u{1F600}`;
+    const made = recordMovement(
+      { shiftId: id(700), kind: 'cash_out', amount: 100, reasonCode: 'supplies', note },
+      ACTOR,
+    );
+    expect(made.note).toBe(`${'a'.repeat(499)}\u{1F600}`);
+  });
+
   it('refuses zero, a negative, a fraction and a correction made by hand', () => {
     for (const amount of [0, -5, 10.5]) {
       expect(() =>
@@ -243,6 +252,22 @@ describe('closing', () => {
       difference: 500,
     });
     expect(closed.updated_at).toBe(NOW);
+  });
+
+  it('records the float its expected cash was summed from: a clearance it pulled, else the shift’s', () => {
+    const counted = [{ denomination: centavos(50000), count: 2 }];
+    const plain = closeShift(shift(), { counted, expected: 100000, note: null }, ACTOR);
+    expect(plain.close?.opening_float).toBe(100000);
+    const cleared = shift({
+      resolution: {
+        at: T0,
+        by: id(301),
+        opening_float: centavos(90000),
+        counted_cash: null,
+      },
+    });
+    const closed = closeShift(cleared, { counted, expected: 90000, note: null }, ACTOR);
+    expect(closed.close?.opening_float).toBe(90000);
   });
 
   it('a short drawer has a negative difference', () => {
