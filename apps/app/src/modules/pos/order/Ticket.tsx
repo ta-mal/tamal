@@ -3,7 +3,15 @@ import { memo } from 'react';
 import { formatCentavos, S } from '../../../strings';
 import { Icon } from '../../../ui/Icon';
 import { isSent } from '../orders';
-import { isWeightLine, kilosText, pieces, type TicketRow, unsentRows, wholeQty } from './lines';
+import {
+  isWeightLine,
+  kilosText,
+  pieces,
+  steppable,
+  type TicketRow,
+  unsentRows,
+  wholeQty,
+} from './lines';
 
 /** The hour and minute a line was sent, on the tablet's clock. */
 function clockOf(instant: string | null | undefined): string {
@@ -56,7 +64,7 @@ type RowProps = { row: TicketRow } & TicketHandlers;
 /** A line not sent yet: how many, with one more and one less, change, and take off. */
 const UnsentRow = memo(function UnsentRow({ row, onStep, onEdit, onRemove }: RowProps) {
   const { key, line } = row;
-  const count = row.weight ? null : wholeQty(line.qty);
+  const count = steppable(row) ? wholeQty(line.qty) : null;
   return (
     <li className="pos-tline" data-line-key={key}>
       <LineBody line={line} weight={row.weight} />

@@ -156,6 +156,18 @@ class LineVoid(Model):
     )
 
 
+class LinePriceApproval(Model):
+    """Since v0.38.0 (#750, proposed): a manager allowed this line's open price under the dish's
+    floor (`MenuItem.min_price`, or the 1 peso floor). The manager typed their PIN on the device
+    for this one line (`tamal_contracts.pin.authorization_message`, subject `line_price`, the
+    line's id, `at`); the server checks the proof like a void's. Set once with the line and fixed
+    like its price. `by` is the line's `created_by`."""
+
+    at: AwareDatetime
+    authorized_by: UUID
+    authorization_proof: Proof
+
+
 class LineAmounts(Model):
     gross: NonNegativeCents = Field(description="qty x (unit price + modifiers), with IVA.")
     discount: NonNegativeCents = Field(description="Line discount + its share of the order's.")
@@ -198,6 +210,13 @@ class OrderLine(Model):
         "it as a weight when the menu says the item is sold by weight, else as a count.",
     )
     price: NonNegativeCents = Field(description="With IVA, without modifiers.")
+    price_approval: LinePriceApproval | None = Field(
+        default=None,
+        description="Since v0.38.0 (#750, proposed): the manager's approval of an open price "
+        "under the dish's floor. Set once with the line. A line under the floor with a proven "
+        "approval is stored without `price_changed`; without one (or with one the server cannot "
+        "prove: `identity_unverified`) it is held as before. Never refuses the sale.",
+    )
     tax_rate: Rate
     modifiers: list[LineModifier] = []
     note: Note | None = None

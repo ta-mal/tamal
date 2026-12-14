@@ -1,6 +1,6 @@
 import AxeBuilder from '@axe-core/playwright';
 import { expect, type Locator, type Page, test } from '@playwright/test';
-import { enter, keepSalesOnTablet, pairByLink } from './helpers';
+import { enter, giveOwnTable, keepSalesOnTablet, pairByLink } from './helpers';
 
 /**
  * The order screen (#165), against the mock API: a free table's order is opened by its first
@@ -8,7 +8,7 @@ import { enter, keepSalesOnTablet, pairByLink } from './helpers';
  * saved on the tablet. The mock is shared by every browser's tests, so the dishes made here
  * have names no other run uses, each test pairs a tablet with its own empty database, and
  * what a test sells stays on its tablet (`keepSalesOnTablet`) but in the one test that checks
- * the push, which sells on a table of its own per browser.
+ * the push; every test sells on a table of its own (`giveOwnTable`, #775).
  */
 
 const OWNER = { Authorization: 'Bearer mock-owner' };
@@ -66,10 +66,12 @@ const ticket = (page: Page) => page.getByRole('region', { name: 'Pedido', exact:
 const total = (page: Page) => page.getByTestId('order-total');
 
 /**
- * The tablet on the floor, then the order screen of a free table. `push` lets what it sells
- * reach the shared mock, where it takes `label` for the rest of the run.
+ * The tablet on the floor, then the order screen of a table of its own (`giveOwnTable`, #775).
+ * `push` lets what it sells reach the shared mock, where it takes that table for the rest of
+ * the run: no other test has it.
  */
-async function startOrder(page: Page, label: string, push = false): Promise<Dishes> {
+async function startOrder(page: Page, push = false): Promise<Dishes & { label: string }> {
+  const label = await giveOwnTable(page);
   const dishes = await makeDishes(page);
   if (!push) await keepSalesOnTablet(page);
   await pairByLink(page);
@@ -77,7 +79,7 @@ async function startOrder(page: Page, label: string, push = false): Promise<Dish
   await table(page, label).click();
   await page.getByRole('button', { name: 'Abrir pedido' }).click();
   await expect(page.getByRole('heading', { name: `Mesa ${label}` })).toBeVisible();
-  return dishes;
+  return { ...dishes, label };
 }
 
 /** A dish's button, found by the search so it does not matter which category it is in. */
@@ -150,17 +152,17 @@ test.describe('orders with no table (#164)', () => {
 
 test.describe('the order screen (#165)', () => {
   test('a table opened and left stays free until the first dish', async ({ page }) => {
-    await startOrder(page, 'T1');
+    const { label } = await startOrder(page);
     await expect(ticket(page)).toContainText('El pedido está vacío');
     await expect(total(page)).toHaveText('$0.00');
     await page.getByRole('button', { name: 'Volver a las mesas' }).click();
-    await expect(table(page, 'T1')).toContainText('Libre');
+    await expect(table(page, label)).toContainText('Libre');
   });
 
   test('tapping a plain dish adds one each time, and the total is the order’s', async ({
     page,
   }) => {
-    const { water } = await startOrder(page, 'T1');
+    const { water, label } = await startOrder(page);
     const button = await dish(page, water);
     await button.click();
     await button.click();
@@ -171,17 +173,16 @@ test.describe('the order screen (#165)', () => {
     await expect(button).toContainText('2');
 
     await page.getByRole('button', { name: 'Volver a las mesas' }).click();
-    await expect(table(page, 'T1')).not.toContainText('Libre');
-    await table(page, 'T1').click();
+    await expect(table(page, label)).not.toContainText('Libre');
+    await table(page, label).click();
     await page.getByRole('button', { name: 'Seguir pedido' }).click();
     await expect(ticket(page)).toContainText(water);
     await expect(total(page)).toHaveText('$70.00');
   });
 
-  test('what the tablet sold reaches the server, once (#143)', async ({ page }, info) => {
-    // A table no other test uses, one per browser: this order stays on the server, so a second
-    // run against the same mock (`TAMAL_E2E_BASE_URL`) finds it taken. CI starts a fresh mock.
-    const { water } = await startOrder(page, info.project.name === 'firefox' ? 'T3' : 'T2', true);
+  test('what the tablet sold reaches the server, once (#143)', async ({ page }) => {
+    // This order stays on the server, on a table no other test or run has (#775).
+    const { water } = await startOrder(page, true);
     const button = await dish(page, water);
     await button.click();
     await button.click();
@@ -193,7 +194,7 @@ test.describe('the order screen (#165)', () => {
   });
 
   test('a dish with options asks for them, with the extra price, and a note', async ({ page }) => {
-    const { taco } = await startOrder(page, 'T1');
+    const { taco } = await startOrder(page);
     await (await dish(page, taco)).click();
     const sheet = page.getByRole('dialog', { name: taco });
     const add = sheet.getByRole('button', { name: /^Elige/ });
@@ -216,7 +217,7 @@ test.describe('the order screen (#165)', () => {
   });
 
   test('changes a line that was not sent: more, fewer, change, take off', async ({ page }) => {
-    const { taco } = await startOrder(page, 'T1');
+    const { taco } = await startOrder(page);
     await (await dish(page, taco)).click();
     await page.getByRole('dialog', { name: taco }).getByLabel(/^Maíz/).check();
     await page.getByRole('button', { name: /^Agregar/ }).click();
@@ -251,7 +252,7 @@ test.describe('the order screen (#165)', () => {
   });
 
   test('says a sold-out dish is sold out and adds nothing', async ({ page }) => {
-    const { soldOut } = await startOrder(page, 'T1');
+    const { soldOut } = await startOrder(page);
     // A sold-out dish is aria-disabled, not disabled: the tap is still heard and answered.
     await (await dish(page, soldOut)).click({ force: true });
     await expect(page.getByRole('alert')).toContainText(`${soldOut} está agotado.`);
@@ -259,14 +260,14 @@ test.describe('the order screen (#165)', () => {
   });
 
   test('is the same with no network after a restart', async ({ page }) => {
-    const { water } = await startOrder(page, 'T1');
+    const { water, label } = await startOrder(page);
     await (await dish(page, water)).click();
     await expect(total(page)).toHaveText('$35.00');
     await expect(page.getByText('Al día', { exact: true })).toBeVisible({ timeout: 15_000 });
     await page.route('**/v1/**', (route) => route.abort('internetdisconnected'));
     await page.reload();
     await enter(page, 'Ana', '3333');
-    await table(page, 'T1').click();
+    await table(page, label).click();
     await page.getByRole('button', { name: 'Seguir pedido' }).click();
     await expect(ticket(page)).toContainText(water);
     await expect(total(page)).toHaveText('$35.00');
@@ -278,7 +279,7 @@ test.describe('the order screen (#165)', () => {
   test('keeps its controls reachable on a portrait tablet and has nothing for an audit', async ({
     page,
   }) => {
-    const { taco } = await startOrder(page, 'T1');
+    const { taco } = await startOrder(page);
     await page.setViewportSize({ width: 768, height: 1024 });
     await (await dish(page, taco)).click();
     await page.getByRole('dialog', { name: taco }).getByLabel(/^Maíz/).check();

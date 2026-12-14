@@ -64,6 +64,20 @@ describe('asking a manager PIN (#168)', () => {
     expect(authority.managers.map((p) => p.id)).toEqual(['a']);
   });
 
+  it('lists who may allow a price under the floor by pos.discount, active and with a PIN (#750)', () => {
+    const authority = createAuthority(
+      counter(),
+      [
+        person({ id: 'a', permissions: ['pos.void'] }),
+        person({ id: 'b', permissions: ['pos.discount'] }),
+        person({ id: 'c', permissions: ['pos.discount'], is_active: false }),
+        person({ id: 'd', permissions: ['pos.discount'], pin: null }),
+      ],
+      c.verifier_key_b64,
+    );
+    expect(authority.priceApprovers.map((p) => p.id)).toEqual(['b']);
+  });
+
   it('lists who may reopen a closed check by pos.reopen, not by pos.void (#727)', () => {
     const authority = createAuthority(
       counter(),

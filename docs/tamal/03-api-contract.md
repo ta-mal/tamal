@@ -1,6 +1,11 @@
 # 03 - Tamal API contract (v0.34)
 
-Date: 2026-12-02. Status: **proposed, v0.37.0** (`API_VERSION` 0.37.0; v0.37.0, 2026-12-14, #750, proposed: an
+Date: 2026-12-02. Status: **proposed, v0.38.0** (`API_VERSION` 0.38.0; v0.38.0, 2026-12-14, #750, proposed:
+`OrderLine.price_approval` (`LinePriceApproval`: `at`, `authorized_by`, `authorization_proof`), a
+manager's PIN allowing an open price under the dish's floor; the proof is for subject `line_price`
+and the line's id (section 5.7); a line under the floor with a proven approval of a person who
+holds `pos.discount` is stored without `price_changed`, one without it, or whose proof does not
+check (also `identity_unverified`), is held as before; section 5.1; v0.37.0, 2026-12-14, #750, proposed: an
 open-price dish can have its own price floor, `MenuItem.min_price` (integer centavos, per kilo when
 sold by weight, set on `POST` and `PATCH /v1/menu/items`, a null clears it): the tablet refuses a
 lower price and a new line under it raises `price_changed`; the sale is stored either way, and
@@ -1089,7 +1094,8 @@ does not make the other one go away. Exactly when each one is raised:
   weight) or under its own `min_price` (since v0.37.0, #750, proposed: integer centavos, per
   kilo when sold by weight; a line is held when its `price` or its price after its options is
   under it, or when a part of a plate of an item not sold by weight is rung; it never lowers the
-  1 peso floor),
+  1 peso floor; since v0.38.0, #750, proposed, a proven `price_approval` lifts both floors for
+  that line, never a line that charges nothing or a part of a plate),
   charging less than 1 peso in all, or with another tax rate or option than the
   catalog's still raises it; a line of an item the catalog does not know is
   `unknown_menu_item`'s. A discount sent as a discount leaves `price` at the menu's and is

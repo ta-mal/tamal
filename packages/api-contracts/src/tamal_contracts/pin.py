@@ -112,8 +112,9 @@ def authorization_message(
 ) -> bytes:
     """What the proof of an authorization signs: this person allowed this one thing, on this
     device, at this instant. `subject` says what the id is: `void` and `line_discount` (a
-    line's), `order_discount` (the order's), `reversal` (the payment's), `event` (the
-    event's), `cash_movement` (the movement's)."""
+    line's), `line_price` (the line's, for a price under the floor, #750), `order_discount` (the
+    order's), `reversal` (the payment's), `event` (the event's), `cash_movement` (the
+    movement's)."""
     parts = (
         "tamal/pin-authorization/v1",
         staff_id,

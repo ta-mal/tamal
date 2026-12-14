@@ -1,6 +1,6 @@
 import AxeBuilder from '@axe-core/playwright';
 import { expect, type Page, test } from '@playwright/test';
-import { enter, keepSalesOnTablet, pairByLink } from './helpers';
+import { enter, giveOwnTable, keepSalesOnTablet, pairByLink } from './helpers';
 
 /**
  * "Enviar" (#166), against the mock API: the lines nobody sent go to their stations, one ticket
@@ -30,7 +30,7 @@ async function post(page: Page, path: string, data: unknown): Promise<{ id: stri
 /** Two dishes of this test's own, one for each of the demo's stations (Cocina and Barra). */
 async function makeSetup(page: Page): Promise<Setup> {
   // The mock keeps no floor or station writes (it answers with the demo's), so the test uses the
-  // demo's two stations and table 6, which no other spec touches; what a test sells never
+  // demo's two stations and a table of its own (`giveOwnTable`, #775); what a test sells never
   // leaves its own tablet.
   const stations = await page.request.get('/v1/stations', { headers: OWNER });
   const list = ((await stations.json()) as { items: { id: string; name: string }[] }).items;
@@ -42,7 +42,7 @@ async function makeSetup(page: Page): Promise<Setup> {
     throw new Error('The demo has no Cocina and Barra stations.');
   }
   const names = {
-    table: '6',
+    table: await giveOwnTable(page),
     cocina: 'Cocina',
     barra: 'Barra',
     taco: unique('Taco'),

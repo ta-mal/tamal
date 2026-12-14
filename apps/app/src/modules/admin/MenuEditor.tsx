@@ -98,16 +98,31 @@ export function MenuEditor({ api, onExpired }: { api: ApiClient; onExpired: () =
 
   // A form's answer may arrive after the user opened another dish (the list stays usable beside
   // the form on a wide screen): it changes what is open only if its own form is still the open
-  // one (#783). The notice, the saved row and the reload apply either way.
-  function done(formKey: string, message: string, open?: MenuItem, saved?: MenuItem) {
+  // one (#783). The notice, the listed row and the reload apply either way.
+  function done(
+    formKey: string,
+    message: string,
+    open?: MenuItem,
+    listed?: MenuItem | { removed: string },
+  ) {
     setNotice(message);
-    if (saved !== undefined) {
-      // The list reloads below; until it does, a row opened now must show what was just saved.
-      setLoad((l) =>
-        l.k === 'ready'
-          ? { k: 'ready', items: l.items.map((i) => (i.id === saved.id ? saved : i)) }
-          : l,
-      );
+    if (listed !== undefined) {
+      // The list reloads below; until it does, the rows must show what was just done: a row
+      // opened now shows what was saved, a new or copied dish is there, an archived one is gone.
+      setLoad((l) => {
+        if (l.k !== 'ready') return l;
+        if ('removed' in listed) {
+          return { k: 'ready', items: l.items.filter((i) => i.id !== listed.removed) };
+        }
+        if (l.items.some((i) => i.id === listed.id)) {
+          return { k: 'ready', items: l.items.map((i) => (i.id === listed.id ? listed : i)) };
+        }
+        // A new dish joins only a list it belongs to; the reload settles the rest.
+        const fits =
+          (categoryId === '' || categoryId === listed.category_id) &&
+          listed.name.toLowerCase().includes(q.toLowerCase());
+        return fits ? { k: 'ready', items: [...l.items, listed] } : l;
+      });
     }
     setMode((current) =>
       modeKey(current) !== formKey
