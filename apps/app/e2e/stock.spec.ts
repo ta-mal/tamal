@@ -77,6 +77,83 @@ test.describe('stock (#185)', () => {
     await expect(rowButton(page, 'Piña')).toBeFocused();
   });
 
+  test('"Todos suman" adds the movements shown, not the number on the row', async ({ page }) => {
+    await page.route('**/v1/inventory/movements**', (route) =>
+      route.fulfill({
+        json: {
+          items: [
+            {
+              id: '00000000-0000-4000-8000-000000000001',
+              location_id: '705e8e51-376b-5785-adbb-405eff4e2a22',
+              ingredient_id: '67e4cdcb-88ac-57a5-b3c1-b9ad3061e2b3',
+              kind: 'waste',
+              qty_delta: '-100',
+              occurred_at: '2026-12-14T10:00:00Z',
+              business_date: '2026-12-14',
+              source: 'waste',
+              source_id: '00000000-0000-4000-8000-000000000002',
+              unit_cost: null,
+              value: null,
+            },
+          ],
+          next_cursor: null,
+        },
+      }),
+    );
+    await openStock(page);
+    await expect(row(page, 'Piña')).toContainText('Hay -505.4 g');
+    await rowButton(page, 'Piña').click();
+    const moves = page.getByRole('region', { name: 'Movimientos de Piña' });
+    await expect(moves).toContainText('Merma');
+    await expect(moves).toContainText('Todos suman -100 g.');
+  });
+
+  test('another place never shows under this place while its own stock loads', async ({ page }) => {
+    const north = '11111111-1111-4111-8111-111111111111';
+    // The owner picks from every location the API lists: add a second one.
+    await page.route('**/v1/locations**', async (route) => {
+      const answer = await route.fetch();
+      const list = (await answer.json()) as { items: { id: string; name: string }[] };
+      list.items = [...list.items, { id: north, name: 'Norte' }];
+      await route.fulfill({ response: answer, json: list });
+    });
+    let release: () => void = () => undefined;
+    const gate = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    await page.route('**/v1/inventory/stock**', async (route) => {
+      if (new URL(route.request().url()).searchParams.get('location_id') !== north) {
+        await route.continue();
+        return;
+      }
+      await gate;
+      await route.fulfill({
+        json: {
+          items: [
+            {
+              ingredient_id: '22222222-2222-4222-8222-222222222222',
+              name: 'Chile de Norte',
+              base_unit: 'g',
+              on_hand: '500',
+              status: 'no_level',
+              storage_area_id: null,
+            },
+          ],
+          next_cursor: null,
+        },
+      });
+    });
+    await openStock(page);
+    await page.getByLabel('Sucursal').selectOption({ label: 'Norte' });
+    // Norte's answer is held back: Centro's rows must be gone, not shown under Norte.
+    await expect(page.getByText('Cargando las existencias…')).toBeVisible();
+    await expect(rowButton(page, 'Aguacate Hass')).toHaveCount(0);
+    await expect(page.getByText('Valor de lo que hay')).toHaveCount(0);
+    release();
+    await expect(rowButton(page, 'Chile de Norte')).toBeVisible();
+    await expect(rowButton(page, 'Aguacate Hass')).toHaveCount(0);
+  });
+
   test('has no accessibility violations, list and movements open', async ({ page }) => {
     await openStock(page);
     await rowButton(page, 'Piña').click();
