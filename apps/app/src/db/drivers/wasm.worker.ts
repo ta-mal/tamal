@@ -59,9 +59,24 @@ async function open(): Promise<{
     }
   }
   db = new sqlite3.oo1.DB(':memory:');
-  // A browser with a private file system keeps a file this worker could not open (#695).
-  const fileOutOfReach = 'storage' in navigator && 'getDirectory' in navigator.storage;
-  return { persistent: false, fileOutOfReach, version };
+  return { persistent: false, fileOutOfReach: await fileExists(), version };
+}
+
+/** The folder the pool keeps its file in: the library names it after the pool (#695). */
+const POOL_FOLDER = `.${REINIT.name}`;
+
+/**
+ * True when the browser's private file system already holds the pool's folder, so a file this
+ * worker could not open exists (#695). Never creates it; any failure means nothing to empty.
+ */
+async function fileExists(): Promise<boolean> {
+  try {
+    const root = await navigator.storage.getDirectory();
+    await root.getDirectoryHandle(POOL_FOLDER);
+    return true;
+  } catch {
+    return false;
+  }
 }
 
 function handle(request: WorkerRequest, database: Database): Row[] | undefined {

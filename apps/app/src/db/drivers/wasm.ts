@@ -24,7 +24,6 @@ export async function openWasmDb(options: WasmDbOptions = {}): Promise<LocalDb> 
   };
 
   /** A crash: the worker is ended, so its file is let go and a new open can own it (#675). */
-  // TODO: #695 a reopen that lands in memory while OPFS exists cannot empty the file.
   const crash = (message: string) => {
     if (broken !== null) return;
     breakAll(message);
