@@ -36,7 +36,7 @@ def test_a_raised_reopen_count_with_no_reopened_event_is_stored_and_flagged() ->
     assert merged.result.outcome is not PushOutcome.rejected
     assert merged.document is not None and merged.document.reopen_count == 1  # stored
     assert merged.result.flags == [SyncFlag.permission_missing]
-    # where the server checks PIN proofs, the hold is sticky: a later push cannot clear it
+    # where the server checks PIN proofs, the hold also carries the sticky `identity_unverified`
     checked = replace(KNOWS, proof_keys={})
     held = merge_order(closed(), pushed, checked)
     assert SyncFlag.identity_unverified in held.result.flags

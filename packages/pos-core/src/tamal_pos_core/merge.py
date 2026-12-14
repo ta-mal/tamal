@@ -541,8 +541,9 @@ def merge_order(
         flags.add(SyncFlag.price_changed)
     elif copies and rung_off_menu(stored, merged, ctx):
         backed_by = frozenset(source.id for source in merged_in)
-    # A reopening nobody is named for stays held (sticky), though a later push could add
-    # events that make the count look covered (#837).
+    # A reopening nobody is named for stays held through the sticky `identity_unverified` (where
+    # proofs are checked); `permission_missing` alone clears once later events cover the count
+    # (#837).
     # Like every act check: asked only when the server has the staff list or checks PIN proofs.
     if reopened_with_no_new_event(stored, merged):
         if ctx.staff is not None:
