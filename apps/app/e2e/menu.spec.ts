@@ -292,6 +292,38 @@ test.describe('the menu editor', () => {
     expect(held).toBeGreaterThan(0);
   });
 
+  test('a new, copied or archived dish shows in the list before the list reloads (#782)', async ({
+    page,
+  }) => {
+    await openMenu(page);
+    const name = unique('Gordita');
+    // The list takes its time to come back: the rows must already tell what was just done.
+    let held = 0;
+    await page.route(
+      (url) => url.pathname === '/v1/menu/items',
+      async (route) => {
+        if (route.request().method() !== 'GET') return route.continue();
+        held += 1;
+        await new Promise((resolve) => setTimeout(resolve, 4000));
+        return route.continue();
+      },
+    );
+    const quick = { timeout: 1500 };
+    await page.getByRole('button', { name: /Nuevo platillo/ }).click();
+    await page.getByLabel('Nombre', { exact: true }).fill(name);
+    await page.getByLabel('Categoría', { exact: true }).selectOption({ index: 1 });
+    await page.getByLabel('Precio con IVA').fill('45');
+    await page.getByRole('button', { name: 'Crear platillo' }).click();
+    await expect(row(page, name)).toContainText('$45.00', quick);
+    await row(page, name).click();
+    await page.getByRole('button', { name: 'Duplicar' }).click();
+    await expect(row(page, `${name} \\(copia\\)`)).toContainText('$45.00', quick);
+    await page.getByRole('button', { name: 'Archivar' }).click();
+    await page.getByRole('button', { name: 'Sí, archivar' }).click();
+    await expect(row(page, `${name} \\(copia\\)`)).toHaveCount(0, quick);
+    expect(held).toBeGreaterThan(0);
+  });
+
   for (const size of ['phone', 'desktop'] as const) {
     test(`works and passes axe on a ${size}`, async ({ page }) => {
       await page.setViewportSize(SIZES[size]);
