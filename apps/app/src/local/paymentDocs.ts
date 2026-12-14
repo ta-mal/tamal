@@ -12,6 +12,7 @@ import { type Actor, instantOf, PosError, saved, uuidv7 } from './orderDocs';
  * every total again), the change from `changeDue`.
  */
 
+// TODO: #173 transfer and other methods, payment reversals with a reason, the `pos.pay` check.
 /** What a tablet takes today; the contract also has transfer, voucher and other. */
 export type TakenMethod = 'cash' | 'card';
 
