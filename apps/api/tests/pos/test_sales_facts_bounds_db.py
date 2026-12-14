@@ -122,7 +122,7 @@ def test_a_pos_days_batch_cannot_be_rolled_back(rig: Rig) -> None:
     assert found(rig, order.id)["batch_status"] == "applied"
 
 
-def test_a_payment_reversed_after_the_close_is_held_until_it_is_paid_again(rig: Rig) -> None:
+def test_a_payment_reversed_after_the_close_stays_held_even_when_paid_again(rig: Rig) -> None:
     tablet = rig.device()
     cashier, manager = rig.person("cashier"), rig.person("manager")
     day = DAY + dt.timedelta(days=4)
@@ -139,12 +139,12 @@ def test_a_payment_reversed_after_the_close_is_held_until_it_is_paid_again(rig: 
     assert found(rig, order.id) == before
     assert gap(rig, order.id) == "held: sync_conflict"
 
-    # paid again in cash: the payments add up to the total and the gap goes away
+    # paid again in cash: the payments add up again, but the reversal was made while the order
+    # stood closed (#831, no reopening before it), so it stays held for a person
     cash = paid.model_copy(
         update={"id": uuid4(), "method": p.PaymentMethod.cash, "tip": 0, "reference": None}
     )
     repaid = edited(reversed_, payments=[*reversed_.payments, cash])
     rig.push(tablet, orders=[repaid])
-    got = found(rig, order.id)
-    assert [(y["method"], y["amount"]) for y in got["payments"]] == [("cash", 7300)]
-    assert gap(rig, order.id) is None
+    assert found(rig, order.id) == before
+    assert gap(rig, order.id) == "held: sync_conflict"
