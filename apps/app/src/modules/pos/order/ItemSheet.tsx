@@ -2,11 +2,14 @@ import type { MenuItem, OrderLine } from '@tamal/api-client';
 import { MONEY_LIMITS } from '@tamal/money';
 import { useId, useRef, useState } from 'react';
 import { PosError, weightQty } from '../../../local/orderDocs';
+import type { Authority } from '../../../pin/authority';
+import type { PinKeys } from '../../../pin/pinCrypto';
 import { formatCentavos, S } from '../../../strings';
 import { Icon } from '../../../ui/Icon';
 import { Sheet } from '../floor/FloorSheet';
 import { parsePesos, pesosText } from '../pay/pesos';
 import { estimateCentavos, parseKilos, seatChoices, wholeQty } from './lines';
+import { PriceApproval } from './PriceApproval';
 import {
   type GroupRule,
   isFull,
@@ -44,11 +47,18 @@ export interface Choice {
   options: { optionId: string }[];
   note: string | null;
   seat: number | null;
+  /**
+   * #750 (proposed): a manager's PIN allowed a price under the dish's floor. `keys` is a copy
+   * for the one proof of this line; the order commands zero it.
+   */
+  priceApproval?: { staffId: string; keys: PinKeys };
 }
 
 interface ItemSheetProps {
   /** Null while the sheet is closed. */
   target: ItemSheetTarget | null;
+  /** Who may allow a price under the floor with their PIN. Left out: nobody. */
+  authority?: Authority | null;
   onSubmit: (choice: Choice, target: ItemSheetTarget) => void;
   onRemove: (rowKey: string) => void;
   onClose: () => void;
@@ -72,13 +82,14 @@ function toggleNote(note: string, quick: string): string {
  * and how many. The button at the bottom says what is still missing, or what it adds. The
  * amount on it is a preview of the menu price; the ticket's amounts are the order's.
  */
-export function ItemSheet({ target, onSubmit, onRemove, onClose }: ItemSheetProps) {
+export function ItemSheet({ target, authority, onSubmit, onRemove, onClose }: ItemSheetProps) {
   if (target === null) return null;
   return (
     // Every dish starts with nothing chosen: a new form for each.
     <ItemForm
       key={target.editing?.rowKey ?? target.item.id}
       target={target}
+      authority={authority ?? null}
       onSubmit={onSubmit}
       onRemove={onRemove}
       onClose={onClose}
@@ -88,10 +99,11 @@ export function ItemSheet({ target, onSubmit, onRemove, onClose }: ItemSheetProp
 
 function ItemForm({
   target,
+  authority,
   onSubmit,
   onRemove,
   onClose,
-}: ItemSheetProps & { target: ItemSheetTarget }) {
+}: Omit<ItemSheetProps, 'authority'> & { target: ItemSheetTarget; authority: Authority | null }) {
   const formId = useId();
   const { item, rules, editing } = target;
   const [selection, setSelection] = useState<Selection>(() =>
@@ -112,6 +124,8 @@ function ItemForm({
   );
   const [seat, setSeat] = useState<number | null>(editing?.line.seat ?? null);
   const [tried, setTried] = useState(false);
+  // #750 (proposed): the PIN pad of the manager who allows a price under the floor.
+  const [asking, setAsking] = useState(false);
   const groupRefs = useRef(new Map<string, HTMLDivElement>());
   const weightRef = useRef<HTMLInputElement>(null);
   const priceRef = useRef<HTMLInputElement>(null);
@@ -140,12 +154,17 @@ function ItemForm({
   }
   const typedPrice = openPrice ? parsePesos(priceText) : null;
   const floor = item.min_price ?? null;
+  // Under the dish's floor: a manager may allow it with their PIN, when the tablet knows one.
+  const belowFloor =
+    openPrice && floor !== null && typedPrice !== null && typedPrice >= 1 && typedPrice < floor;
+  const approvers = authority !== null && authority.priceApprovers.length > 0 ? authority : null;
+  const needsManager = belowFloor && approvers !== null;
   const priceProblem =
     openPrice && (typedPrice === null || typedPrice < 1)
       ? priceText.trim() === ''
         ? S.pos.errors.price_required
         : S.pos.errors.price_invalid
-      : openPrice && floor !== null && typedPrice !== null && typedPrice < floor
+      : belowFloor && !needsManager
         ? S.pos.item.priceTooLowAt(formatCentavos(floor))
         : null;
   const unitPrice = openPrice ? (typedPrice ?? 0) : item.price;
@@ -169,17 +188,21 @@ function ItemForm({
       (weightProblem !== null ? weightRef : priceRef).current?.focus();
       return;
     }
-    onSubmit(
-      {
-        ...(byWeight ? { weightKg: weightValue ?? '' } : { qty: count }),
-        ...(openPrice ? { unitPrice } : {}),
-        options: optionsOf(rules, selection),
-        note: note.trim() === '' ? null : note.trim(),
-        seat,
-      },
-      target,
-    );
+    if (needsManager) {
+      // Not an error: the manager's PIN is next.
+      setAsking(true);
+      return;
+    }
+    onSubmit(choice(), target);
   };
+
+  const choice = (): Choice => ({
+    ...(byWeight ? { weightKg: weightValue ?? '' } : { qty: count }),
+    ...(openPrice ? { unitPrice } : {}),
+    options: optionsOf(rules, selection),
+    note: note.trim() === '' ? null : note.trim(),
+    seat,
+  });
 
   return (
     <Sheet
@@ -214,6 +237,8 @@ function ItemForm({
           >
             {pending.length > 0 ? (
               S.pos.menu.choose(pending.map((rule) => rule.group.name))
+            ) : needsManager ? (
+              <span>{S.pos.item.askManager}</span>
             ) : (
               <>
                 <span>{editing === undefined ? S.pos.item.add : S.pos.item.save}</span>
@@ -281,12 +306,38 @@ function ItemForm({
               aria-describedby={tried && priceProblem !== null ? `${formId}-price-err` : undefined}
               onChange={(event) => {
                 setPriceText(event.target.value);
+                // Another price is another thing to allow.
+                setAsking(false);
               }}
             />
             {tried && priceProblem !== null && (
               <p className="pos-field-error" id={`${formId}-price-err`} role="alert">
                 {priceProblem}
               </p>
+            )}
+            {needsManager && (
+              <p className="pos-field-hint" role="status">
+                {S.pos.item.priceNeedsManager(formatCentavos(item.min_price ?? 0))}
+              </p>
+            )}
+            {needsManager && asking && (
+              <PriceApproval
+                authority={approvers}
+                onApproved={(manager, keys) => {
+                  // The pad zeroes its key when this returns; the order command needs its own.
+                  onSubmit(
+                    {
+                      ...choice(),
+                      priceApproval: {
+                        staffId: manager.id,
+                        keys: { proofKey: Uint8Array.from(keys.proofKey) },
+                      },
+                    },
+                    target,
+                  );
+                  return Promise.resolve();
+                }}
+              />
             )}
           </div>
         )}

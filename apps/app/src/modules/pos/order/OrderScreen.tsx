@@ -310,6 +310,7 @@ export function OrderScreen({ target, headingLevel, onLeave }: OrderScreenProps)
       )}
       <ItemSheet
         target={sheet}
+        authority={pos?.authority ?? null}
         onClose={() => {
           setSheet(null);
         }}

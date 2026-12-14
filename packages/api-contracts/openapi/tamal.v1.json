@@ -3552,6 +3552,37 @@
         "title": "LineModifier",
         "type": "object"
       },
+      "LinePriceApproval": {
+        "additionalProperties": false,
+        "description": "Since v0.38.0 (#750, proposed): a manager allowed this line's open price under the dish's\nfloor (`MenuItem.min_price`, or the 1 peso floor). The manager typed their PIN on the device\nfor this one line (`tamal_contracts.pin.authorization_message`, subject `line_price`, the\nline's id, `at`); the server checks the proof like a void's. Set once with the line and fixed\nlike its price. `by` is the line's `created_by`.",
+        "properties": {
+          "at": {
+            "format": "date-time",
+            "title": "At",
+            "type": "string"
+          },
+          "authorization_proof": {
+            "description": "HMAC-SHA-256 in base64: proof that a PIN was typed.",
+            "maxLength": 44,
+            "minLength": 44,
+            "pattern": "^[A-Za-z0-9+/]{42}[AEIMQUYcgkosw048]=$",
+            "title": "Authorization Proof",
+            "type": "string"
+          },
+          "authorized_by": {
+            "format": "uuid",
+            "title": "Authorized By",
+            "type": "string"
+          }
+        },
+        "required": [
+          "at",
+          "authorized_by",
+          "authorization_proof"
+        ],
+        "title": "LinePriceApproval",
+        "type": "object"
+      },
       "LineVoid": {
         "additionalProperties": false,
         "properties": {
@@ -5825,6 +5856,17 @@
             "minimum": 0.0,
             "title": "Price",
             "type": "integer"
+          },
+          "price_approval": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/LinePriceApproval"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Since v0.38.0 (#750, proposed): the manager's approval of an open price under the dish's floor. Set once with the line. A line under the floor with a proven approval is stored without `price_changed`; without one (or with one the server cannot prove: `identity_unverified`) it is held as before. Never refuses the sale."
           },
           "qty": {
             "description": "Above 0. Decimal for items sold by weight.",
@@ -13870,7 +13912,7 @@
   "info": {
     "description": "\nOne API for the Tamal app: the POS and the ERP are two modules over the same data.\n\n**Conventions** (full text in `docs/tamal/03-api-contract.md`):\n- Money is an integer number of **centavos**. Quantities, unit prices, percentages and rates\n  are **decimal strings** (`\"1.5\"`). Instants carry a UTC offset.\n- Every error has the same body: `{\"error\": {\"code\", \"message\", \"message_es\", ...}}`.\n- Lists are paged: `{\"items\": [...], \"next_cursor\": \"...\"}`.\n- `x-permission` on an operation is the permission the caller needs, and `x-role-permissions`\n  at the top of this document is what each role may do (`tamal_contracts.permissions`).\n- `userAuth` is a person's session (their account, or a PIN typed on a paired device);\n  `deviceAuth` is a paired POS device.\n",
     "title": "Tamal API",
-    "version": "0.37.0"
+    "version": "0.38.0"
   },
   "openapi": "3.1.0",
   "paths": {

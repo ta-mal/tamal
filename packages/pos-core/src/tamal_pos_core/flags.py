@@ -83,6 +83,8 @@ def order_staff(order: Order) -> list[UUID | None]:
         ids += [order.discount.by, order.discount.authorized_by]
     for line in order.lines:
         ids.append(line.created_by)
+        if line.price_approval is not None:
+            ids.append(line.price_approval.authorized_by)
         for fact in (line.void, line.discount):
             if fact is not None:
                 ids += [fact.by, fact.authorized_by]

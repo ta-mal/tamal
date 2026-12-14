@@ -1,0 +1,135 @@
+"""#750 (proposed): a manager's PIN allows an open price under the dish's floor.
+
+The waiter rings the fish of the day at 100 pesos, under its own floor of 150. With a manager's
+proof for exactly that line (`price_approval`) the server stores the sale without `price_changed`;
+without it, with a proof that does not check, or from someone who may not allow it, the line is
+held as before. Nothing is ever refused.
+"""
+
+from dataclasses import replace
+from decimal import Decimal as D
+from uuid import UUID
+
+from pos_documents import (
+    CTX,
+    DEVICE0,
+    MANAGER,
+    PROOF_KEYS,
+    STAFF,
+    WAITER,
+    at,
+    authorization,
+    line,
+    order,
+    pin_session,
+)
+from test_flags_price import FISH, PRICES
+
+from tamal_contracts import pos as p
+from tamal_contracts.pos import SyncFlag
+from tamal_contracts.sync import PushOutcome
+from tamal_pos_core import merge_order
+
+ANA = pin_session(1, WAITER, t=0)
+CHECKED = replace(
+    CTX,
+    device_id=DEVICE0,
+    proof_keys=PROOF_KEYS,
+    staff=STAFF,
+    pin_sessions=[ANA],
+    menu_item_ids=[FISH],
+    menu_prices=replace(PRICES, min_price={FISH: 15000}),
+)
+CASHIER = UUID(int=12)
+
+
+def approved(
+    price: int = 10000,
+    *,
+    who: UUID = MANAGER,
+    proof_for: UUID | None = None,
+    proof_who: UUID | None = None,
+    proof_t: float = 0,
+    qty: str = "1",
+) -> p.OrderLine:
+    """The fish rung at `price`, allowed by `who` with a proof made for `proof_for` (the line
+    itself when None), by `proof_who` (`who` when None), at second `proof_t`."""
+    base = line(1, price, qty, item=1)
+    proof = authorization(proof_who or who, "line_price", proof_for or base.id, t=proof_t)
+    approval = p.LinePriceApproval(at=at(0), authorized_by=who, authorization_proof=proof)
+    return base.model_copy(update={"price_approval": approval})
+
+
+def flags(document: p.Order, ctx: object = CHECKED) -> list[SyncFlag]:
+    merged = merge_order(None, document, ctx)  # type: ignore[arg-type]
+    assert merged.result.outcome is not PushOutcome.rejected
+    return merged.result.flags
+
+
+def test_an_unapproved_price_under_the_floor_is_still_held() -> None:
+    assert flags(order([line(1, 10000, item=1)])) == [SyncFlag.price_changed]
+
+
+def test_a_price_under_the_floor_with_a_managers_proof_goes_through_unflagged() -> None:
+    assert flags(order([approved()])) == []
+    assert flags(order([approved(100)])) == []  # under the 1 peso floor too
+
+
+def test_the_approval_is_kept_on_the_stored_line() -> None:
+    merged = merge_order(None, order([approved()]), CHECKED)
+    assert merged.document is not None
+    assert merged.document.lines[0].price_approval == approved().price_approval
+
+
+def test_a_proof_for_another_line_instant_or_person_does_not_count() -> None:
+    other_line = UUID(int=999)
+    assert flags(order([approved(proof_for=other_line)])) == [
+        SyncFlag.identity_unverified,
+        SyncFlag.price_changed,
+    ]
+    assert flags(order([approved(proof_t=5)])) == [
+        SyncFlag.identity_unverified,
+        SyncFlag.price_changed,
+    ]
+    # the manager's name on a proof only the waiter's PIN could make
+    assert flags(order([approved(proof_who=WAITER)])) == [
+        SyncFlag.identity_unverified,
+        SyncFlag.price_changed,
+    ]
+
+
+def test_a_void_proof_is_no_price_proof() -> None:
+    base = line(1, 10000, item=1)
+    proof = authorization(MANAGER, "void", base.id)
+    approval = p.LinePriceApproval(at=at(0), authorized_by=MANAGER, authorization_proof=proof)
+    held = base.model_copy(update={"price_approval": approval})
+    assert SyncFlag.price_changed in flags(order([held]))
+
+
+def test_someone_who_may_not_discount_cannot_allow_a_low_price() -> None:
+    low = approved(who=CASHIER)
+    assert SyncFlag.price_changed in flags(order([low]))
+
+
+def test_the_approval_covers_the_price_only() -> None:
+    """A part of a plate, a line that charges nothing, a wrong tax rate: still held."""
+    assert flags(order([approved(qty="0.5")])) == [SyncFlag.price_changed]
+    assert flags(order([approved(0)])) == [SyncFlag.price_changed]
+    wrong_rate = approved().model_copy(update={"tax_rate": D("0.08")})
+    rated = replace(PRICES, min_price={FISH: 15000}, tax_rate_on=lambda *_: D("0.16"))
+    taxed = replace(CHECKED, menu_prices=rated)
+    assert flags(order([wrong_rate]), taxed) == [SyncFlag.price_changed]
+
+
+def test_an_approval_on_a_line_at_or_over_the_floor_changes_nothing() -> None:
+    assert flags(order([approved(15000)])) == []
+
+
+def test_an_approval_does_not_excuse_another_lines_price() -> None:
+    other = line(2, 10000, item=1)
+    assert flags(order([approved(), other])) == [SyncFlag.price_changed]
+
+
+def test_when_the_server_checks_no_proofs_the_approval_is_taken_as_given() -> None:
+    unchecked = replace(CHECKED, proof_keys=CTX.proof_keys, pin_sessions=[])
+    assert flags(order([approved(proof_for=UUID(int=999))]), unchecked) == []
