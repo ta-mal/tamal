@@ -149,14 +149,15 @@ def _off_menu(
         # under the floor, the tax rate and the options are checked like any other line's. The
         # floor is on the price and on what the line charges (a tiny quantity or a money-off
         # option must not get round it).
-        # #750 (proposed): a manager's proven approval lifts the floors, the 1 peso one and the
-        # dish's own, but not a line that charges nothing (a free plate is a courtesy's job) and
-        # not a part of a plate.
+        # #750 (proposed): a manager's proven approval lifts the dish's own floor, but not a line
+        # that charges nothing (a free plate is a courtesy's job) and not a part of a plate.
         charged = round_half_up(
             line.qty * (line.price + sum(m.price_delta * m.qty for m in line.modifiers))
         )
         if approved:
-            if line.price < 1 or charged < 1:
+            # #791 (proposed): the 1 peso floor is the plain floor; an approval lifts the dish's
+            # own floor down to it, not under it.
+            if line.price < OPEN_PRICE_FLOOR or charged < 1:
                 return True
         elif line.price < OPEN_PRICE_FLOOR or charged < OPEN_PRICE_FLOOR:
             return True

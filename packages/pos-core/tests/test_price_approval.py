@@ -79,7 +79,10 @@ def test_an_unapproved_price_under_the_floor_is_still_held() -> None:
 
 def test_a_price_under_the_floor_with_a_managers_proof_goes_through_unflagged() -> None:
     assert flags(order([approved()])) == []
-    assert flags(order([approved(100)])) == []  # under the 1 peso floor too
+    assert flags(order([approved(100)])) == []  # down to the 1 peso floor
+    # #791 (proposed): not under it; an approval lifts the dish's own floor only
+    assert flags(order([approved(99)])) == [SyncFlag.price_changed]
+    assert flags(order([approved(1)])) == [SyncFlag.price_changed]
 
 
 def test_the_approval_is_kept_on_the_stored_line() -> None:

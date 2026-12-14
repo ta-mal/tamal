@@ -58,6 +58,17 @@ test.describe('the plain floor of an open-price dish (#788)', () => {
     await expect(page.getByTestId('order-total')).not.toHaveText('$0.99');
   });
 
+  test('a dish with a floor of 150 pesos asks no PIN for 50 centavos either', async ({ page }) => {
+    await openSheet(page, 15000);
+    await sheet(page).getByLabel('Precio', { exact: true }).fill('0.50');
+    await expect(sheet(page).getByRole('button', { name: 'Pedir PIN de gerente' })).toHaveCount(0);
+    await sheet(page)
+      .getByRole('button', { name: /^Agregar/ })
+      .click();
+    await expect(sheet(page)).toContainText('El precio mínimo de este platillo es $150.00.');
+    await expect(page.getByTestId('order-total')).not.toHaveText('$0.50');
+  });
+
   test('a dish whose own floor is under 1 peso refuses 80 centavos the same way', async ({
     page,
   }) => {

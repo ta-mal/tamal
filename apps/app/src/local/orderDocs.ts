@@ -420,8 +420,13 @@ function openPriceOf(input: LineInput): Centavos {
     throw new PosError('price_invalid', 'a price is whole centavos above zero');
   }
   const own = item.min_price ?? null;
-  // A PIN lifts the dish's own floor; with none of its own there is nothing to lift.
-  const allowed = input.priceApproval !== undefined && own !== null && unitPrice < own;
+  // A PIN lifts the dish's own floor down to 1 peso; with none of its own there is nothing to
+  // lift, and under 1 peso nothing is allowed.
+  const allowed =
+    input.priceApproval !== undefined &&
+    own !== null &&
+    unitPrice >= OPEN_PRICE_FLOOR &&
+    unitPrice < own;
   if (!allowed && unitPrice < Math.max(own ?? 0, OPEN_PRICE_FLOOR)) {
     throw new PosError(
       'price_too_low',
@@ -451,6 +456,7 @@ function lineOf(input: LineInput, order: Order, actor: Actor, alreadyOrdered: bo
     approval !== undefined &&
     item.open_price === true &&
     item.min_price != null &&
+    price >= OPEN_PRICE_FLOOR &&
     price < item.min_price;
   return {
     id: approval?.lineId ?? uuidv7(actor.now),

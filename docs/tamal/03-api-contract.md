@@ -1097,8 +1097,9 @@ does not make the other one go away. Exactly when each one is raised:
   weight) or under its own `min_price` (since v0.37.0, #750, proposed: integer centavos, per
   kilo when sold by weight; a line is held when its `price` or its price after its options is
   under it, or when a part of a plate of an item not sold by weight is rung; it never lowers the
-  1 peso floor; since v0.38.0, #750, proposed, a proven `price_approval` lifts both floors for
-  that line, never a line that charges nothing or a part of a plate),
+  1 peso floor; since v0.38.0, #750, proposed, a proven `price_approval` lifts the dish's own
+  floor for that line, down to 1 peso (since v0.39.0, #791, proposed: never under it), never a
+  line that charges nothing or a part of a plate),
   charging less than 1 peso in all, or with another tax rate or option than the
   catalog's still raises it; a line of an item the catalog does not know is
   `unknown_menu_item`'s. A discount sent as a discount leaves `price` at the menu's and is

@@ -159,6 +159,12 @@ describe('the 1 peso floor is the plain floor of every open-price dish (#788)', 
     expect((await ring(CHEAP, 100)) as { lines: unknown[] }).toHaveProperty('lines');
   });
 
+  it('does not let a manager PIN take a price under 1 peso, whatever the dish floor', async () => {
+    expect(((await ring(FISH, 50, true)) as PosError).code).toBe('price_too_low');
+    expect(((await ring(FISH, 99, true)) as PosError).code).toBe('price_too_low');
+    expect(((await ring(FISH, 100, true)) as { lines: unknown[] }).lines).toHaveLength(1);
+  });
+
   it('does not let a manager PIN stand in for a floor the dish does not have', async () => {
     const failure = await ring(MARKET, 50, true);
     expect((failure as PosError).code).toBe('price_too_low');

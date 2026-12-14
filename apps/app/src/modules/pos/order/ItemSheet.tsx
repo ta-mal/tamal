@@ -158,7 +158,7 @@ function ItemForm({
   const plainFloor = Math.max(floor ?? 0, OPEN_PRICE_FLOOR);
   const typed = openPrice && typedPrice !== null && typedPrice >= 1 ? typedPrice : null;
   // Under the dish's own floor: a manager may allow it with their PIN, when the tablet knows one.
-  const belowFloor = typed !== null && floor !== null && typed < floor;
+  const belowFloor = typed !== null && floor !== null && typed >= OPEN_PRICE_FLOOR && typed < floor;
   // TODO: #791 item 5: with no approver here, a line already approved under the floor cannot be edited.
   const approvers = authority !== null && authority.priceApprovers.length > 0 ? authority : null;
   const needsManager = belowFloor && approvers !== null;
