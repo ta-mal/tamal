@@ -82,7 +82,6 @@ function staff(s: PosStaff, index: number): SqlStatement {
   };
 }
 
-// TODO: #675 prune closed orders paid into no open shift; they stay until the next snapshot.
 function order(o: Order): SqlStatement {
   return {
     sql: `INSERT OR REPLACE INTO pos_order (id, status, table_id, doc) VALUES (?, ?, ?, ?)`,
@@ -110,6 +109,23 @@ function deletions(table: string, ids: readonly string[] | undefined): SqlStatem
     params: [rowId],
   }));
 }
+
+/**
+ * A pull brings every order the server merged, open or not. The device keeps what a snapshot
+ * would bring (`open_orders` and `shift_orders`): the open ones, and the closed or cancelled
+ * ones with a payment into a shift that is still open, for its count (#675). The rest go, in
+ * the page's own transaction and after its shifts, so a shift closing takes its orders along.
+ * `json_each` is SQLite's own JSON (built in since 3.38), on every driver.
+ */
+// TODO: #143 never prune an order with changes in the outbox the server has not confirmed.
+const PRUNE_ORDERS: SqlStatement = {
+  sql: `DELETE FROM pos_order
+        WHERE status IN ('closed', 'cancelled')
+          AND NOT EXISTS (
+            SELECT 1 FROM json_each(pos_order.doc, '$.payments') AS payment
+            JOIN pos_shift ON pos_shift.id = json_extract(payment.value, '$.shift_id')
+            WHERE pos_shift.status = 'open')`,
+};
 
 const emptyAll = (): SqlStatement[] =>
   DATA_TABLES.map((table) => ({ sql: `DELETE FROM ${table}` }));
@@ -164,6 +180,7 @@ export async function applyPull(db: LocalDb, page: PullResponse): Promise<void> 
     ...deletions('staff', c.staff?.deleted_ids),
     ...(c.location ? [state('location', json(c.location))] : []),
     ...(c.settings ? [state('settings', json(c.settings))] : []),
+    PRUNE_ORDERS,
     state('cursor', page.cursor),
   ]);
 }

@@ -136,15 +136,21 @@ export function createSyncEngine(options: SyncOptions): SyncEngine {
   };
 
   async function cycle(): Promise<void> {
-    // The tablet left its last location: nothing is read or written until that is emptied.
-    if (clearing !== null) await clearing.catch(() => undefined);
     const run = current;
+    const mine = generation;
+    const stillMine = () => mine === generation;
+    // The tablet left its last location: nothing is read or written until every emptying asked
+    // before now is done (`clearing` is the last of a chain). One asked later bumps `generation`
+    // and this cycle ends without writing: it never waits on it, so it never waits on a `forget`
+    // that waits on this cycle's loop (#675).
+    if (clearing !== null) {
+      await clearing.catch(() => undefined);
+      if (!stillMine()) return;
+    }
     if (run === null) {
       set({ active: false, phase: 'idle', problem: null });
       return;
     }
-    const mine = generation;
-    const stillMine = () => mine === generation;
     set({ active: true });
     try {
       const db = await options.db();
@@ -213,7 +219,10 @@ export function createSyncEngine(options: SyncOptions): SyncEngine {
   function syncNow(): Promise<void> {
     if (running !== null) {
       again = true;
-      return running;
+      // The loop running may be an older run's that ends without the cycle asked for here
+      // (un-paired, paired again): that cycle is in the loop its `finally` starts, so wait for
+      // that one too (#675). Cycles never await this, so it cannot hold up a `forget`.
+      return running.then(() => running ?? undefined);
     }
     const askedAgain = (): boolean => again;
     const loop = generation;
@@ -289,15 +298,22 @@ export function createSyncEngine(options: SyncOptions): SyncEngine {
       };
     },
 
-    // TODO: #675 a second tab holds SQLite in memory and cannot empty the first tab's file.
+    // TODO: #675 a second tab holds SQLite in memory and cannot empty the first tab's file
+    // (a product decision: the tab says so, or refuses to un-pair).
     async forget() {
       current = null;
       generation += 1;
       const mine = generation;
       // The cycle in flight belongs to the old run: it ends without writing more (`stillMine`)
       // and its loop stops there. A new pairing's cycles wait for the database to be empty.
+      // An earlier `forget` still emptying goes first, so the last one asked is the last to
+      // empty. No deadlock: `before` started before this call, so no cycle of it waits on
+      // `work` (a cycle reads `clearing` once, when it starts), and an earlier `forget` waits
+      // only on loops older still.
       const before = running;
+      const prior = clearing;
       const work = (async () => {
+        if (prior !== null) await prior.catch(() => undefined);
         if (before !== null) await before;
         await clearLocal(await options.db());
       })();

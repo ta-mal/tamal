@@ -1,4 +1,4 @@
-import { centavos } from '@tamal/api-client';
+import { centavos, type Order, type Shift } from '@tamal/api-client';
 import { describe, expect, it } from 'vitest';
 import { openTestDb } from '../db/drivers/node.testing';
 import { migrate } from '../db/schema';
@@ -7,6 +7,7 @@ import {
   AGUA,
   ANA,
   GRINGA,
+  id,
   LOCATION_ID,
   order,
   OTHER_LOCATION_ID,
@@ -117,10 +118,37 @@ describe('a page of a pull', () => {
     const staff = await db.query(`SELECT name, doc FROM staff`);
     expect(staff[0]?.name).toBe('Ana María');
     expect(String(staff[0]?.doc)).not.toContain('aGFzaA');
+    // Order 500 closed with no payment for an open shift: pruned (#675).
     expect(await db.query(`SELECT id, status FROM pos_order ORDER BY id`)).toEqual([
-      { id: order(500).id, status: 'closed' },
       { id: order(501).id, status: 'open' },
     ]);
+  });
+
+  it('prunes closed and cancelled orders paid into no open shift, as the snapshot would', async () => {
+    const db = await fresh();
+    await applySnapshot(db, snapshotOf());
+    const paidInto = (n: number, status: Order['status'], shiftId: string): Order =>
+      ({ ...order(n, status), payments: [{ id: id(n + 1000), shift_id: shiftId }] }) as Order;
+    const shift = (n: number, status: Shift['status']) => ({ id: id(n), status }) as Shift;
+    await applyPull(
+      db,
+      pullOf('11', {
+        shifts: [shift(600, 'open'), shift(601, 'closed')],
+        orders: [
+          order(510), // open: kept
+          paidInto(511, 'closed', id(600)), // paid into the open shift: kept for its count
+          paidInto(512, 'closed', id(601)), // paid into a closed shift: pruned
+          paidInto(513, 'closed', id(699)), // into a shift the device never saw: pruned
+          order(514, 'cancelled'), // cancelled, never paid: pruned
+        ],
+      }),
+    );
+    const kept = async () =>
+      (await db.query(`SELECT id FROM pos_order ORDER BY id`)).map((r) => r.id);
+    expect(await kept()).toEqual([order(500).id, order(510).id, order(511).id]);
+    // The open shift closes in a later page: its orders go in the same transaction.
+    await applyPull(db, pullOf('12', { shifts: [shift(600, 'closed')] }));
+    expect(await kept()).toEqual([order(500).id, order(510).id]);
   });
 
   it('is refused whole on a device with no snapshot', async () => {
