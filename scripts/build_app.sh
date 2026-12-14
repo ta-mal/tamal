@@ -43,16 +43,20 @@ fi
   || fail "checksum of the app bundle does not match (expected '$expected', got '$actual')"
 
 # Refuse a bundle that names a path outside its folder (absolute, or with ..).
-if tar -tzf "$work/bundle.tar.gz" | grep -qE '(^|/)\.\.(/|$)|^/'; then
+# The listings go to files, not into `grep -q` through a pipe: grep quits at its first match, and
+# under pipefail the killed `tar` would then read as "no match".
+tar -tzf "$work/bundle.tar.gz" > "$work/names.txt" || fail "cannot read the app bundle"
+if grep -qE '(^|/)\.\.(/|$)|^/' "$work/names.txt"; then
   fail "the app bundle has a path outside its folder"
 fi
-mkdir "$work/out"
-tar -xzf "$work/bundle.tar.gz" -C "$work/out" --no-same-owner
 # Only plain files and folders: a link (index.html -> /proc/self/environ) would make the API serve
 # a host file. A hard link extracts as a plain file, so the listing is checked as well.
-if tar -tvzf "$work/bundle.tar.gz" | grep -qE '^[^-d]| link to | -> '; then
+tar -tvzf "$work/bundle.tar.gz" > "$work/long.txt" || fail "cannot read the app bundle"
+if grep -qE '^[^-d]| link to | -> ' "$work/long.txt"; then
   fail "the app bundle has an entry that is not a plain file or folder"
 fi
+mkdir "$work/out"
+tar -xzf "$work/bundle.tar.gz" -C "$work/out" --no-same-owner --no-same-permissions
 [ -z "$(find "$work/out" ! -type f ! -type d)" ] || fail "the app bundle has a link or special file"
 test -f "$work/out/index.html" || fail "the app bundle has no index.html"
 

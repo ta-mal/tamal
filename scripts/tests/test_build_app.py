@@ -129,6 +129,27 @@ def test_a_bundle_with_a_link_is_refused(tmp_path: Path, kind: bytes) -> None:
     assert not (tmp_path / "dist").exists()
 
 
+def test_a_link_is_refused_even_when_the_listing_is_long(tmp_path: Path) -> None:
+    """grep -q quits at the first match; under pipefail the killed `tar -t` must not hide it."""
+    buf = io.BytesIO()
+    with tarfile.open(fileobj=buf, mode="w:gz") as tar:
+        real = tarfile.TarInfo("f0.js")
+        real.size = 1
+        tar.addfile(real, io.BytesIO(b"x"))
+        link = tarfile.TarInfo("index.html")
+        link.type = tarfile.LNKTYPE
+        link.linkname = "f0.js"
+        tar.addfile(link)
+        for i in range(4000):
+            f = tarfile.TarInfo(f"assets/{'long-name-' * 6}{i}.js")
+            f.size = 1
+            tar.addfile(f, io.BytesIO(b"x"))
+    _release(tmp_path / "releases", buf.getvalue())
+    done = _run(tmp_path)
+    assert done.returncode != 0
+    assert "plain file" in done.stderr
+
+
 def test_the_script_runs_no_third_party_code_on_the_host() -> None:
     text = SCRIPT.read_text()
     for word in ("pnpm", "npm", "node", "vite", "uv run"):
