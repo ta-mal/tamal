@@ -373,6 +373,7 @@ export function ItemForm({
           </span>
         </div>
       </div>
+      {/* TODO: #772 after a refused copy say "Duplicar" again; focus and aria for this list. */}
       {choose && (
         <div className="field">
           <label htmlFor={`${id}-place`}>{S.menu.placeLabel}</label>
