@@ -733,6 +733,21 @@ export function recordPrint(order: Order, document: 'bill' | 'receipt', actor: A
   ]);
 }
 
+/**
+ * A ticket that did not come out is part of the order's trail (`print_failed`, contract 5.6),
+ * on an order in any status. `ticket` says which one; a kitchen ticket also says its station
+ * and lines. The order is otherwise untouched: a failed print never changes a sale or a close.
+ */
+export function recordPrintFailed(
+  order: Order,
+  ticket: { ticket: 'kitchen' | 'precheck' | 'receipt'; station_id?: string; line_ids?: string[] },
+  reason: string,
+  actor: Actor,
+): Order {
+  const at = instantOf(actor.now);
+  return saved(order, at, {}, [eventOf('print_failed', actor, at, { ...ticket, reason })]);
+}
+
 /** The order must be closed (a receipt is for a sale that happened). */
 export function requireClosed(order: Order): void {
   if (order.status !== 'closed') {

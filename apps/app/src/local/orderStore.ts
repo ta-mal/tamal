@@ -25,6 +25,7 @@ import {
   openOrder,
   PosError,
   recordPrint,
+  recordPrintFailed,
   removeLine,
   reopenOrder,
   requireClosed,
@@ -113,6 +114,12 @@ export interface OrderCommands {
    * why; the order stays closed.
    */
   printReceipt(orderId: string): Promise<PrintOutcome>;
+  /**
+   * #727: a copy of the receipt of an order closed earlier, asked for from the floor. Needs
+   * `pos.pay`. Records `reprinted` (or `receipt_printed` when none ever came out) and never
+   * opens the cash drawer.
+   */
+  reprintReceipt(orderId: string): Promise<PrintOutcome>;
   /**
    * "Enviar" (#166): groups the lines nobody sent by station, prints one kitchen ticket per
    * station through the print driver and, for each ticket that came out, marks its lines sent
@@ -308,13 +315,43 @@ export function createOrderCommands(
   }
 
   /**
-   * The bill of an open order or the receipt of a closed one, through the print driver. The
-   * order is saved with its `precheck_printed` / `receipt_printed` / `reprinted` event only
-   * when the paper came out; a printer that fails changes nothing, least of all a close.
+   * A ticket that did not come out goes on the order's trail as `print_failed` (contract 5.6).
+   * A tablet with no printer at all (`no_printer`) tried nothing, so it records nothing.
    */
-  // TODO: #727 record a `print_failed` event on the order's trail when the paper did not come out
-  // (the contract's event kinds need it first).
-  function printDocument(orderId: string, document: 'bill' | 'receipt'): Promise<PrintOutcome> {
+  async function recordFailure(
+    db: LocalDb,
+    orderId: string,
+    ticket: Parameters<typeof recordPrintFailed>[1],
+    reason: PrintFailure,
+    fallback: Order,
+  ): Promise<void> {
+    if (reason === 'no_printer') return;
+    const current = (await readOrder(db, orderId)) ?? fallback;
+    const now = clock();
+    await db.batch(
+      saveOrder(
+        recordPrintFailed(current, ticket, reason, {
+          by: who.staffId,
+          deviceId: who.deviceId,
+          now,
+        }),
+        now,
+      ),
+    );
+    notifyWrite();
+  }
+
+  /**
+   * The bill of an open order or the receipt of a closed one, through the print driver. The
+   * order is saved with its `precheck_printed` / `receipt_printed` / `reprinted` event when the
+   * paper came out, and with `print_failed` when it did not; a printer that fails changes
+   * nothing else, least of all a close. `copy` (a reprint from the floor) never opens the drawer.
+   */
+  function printDocument(
+    orderId: string,
+    document: 'bill' | 'receipt',
+    copy = false,
+  ): Promise<PrintOutcome> {
     return serially(async () => {
       const db = await writable(database);
       const first = await readOrder(db, orderId);
@@ -350,7 +387,7 @@ export function createOrderCommands(
         );
       // A printer that timed out may have pulsed the drawer: the retry prints without it.
       // TODO: #167 the native driver must also skip a job id it already printed.
-      const openDrawer = hadCash && !drawerMaybePulsed.has(jobId);
+      const openDrawer = hadCash && !copy && !drawerMaybePulsed.has(jobId);
       const ticket =
         document === 'bill'
           ? billTicket({ order: first, printedAt, context })
@@ -366,7 +403,16 @@ export function createOrderCommands(
         if (!outcome.ok && outcome.reason === 'timeout') drawerMaybePulsed.add(jobId);
         else drawerMaybePulsed.delete(jobId);
       }
-      if (!outcome.ok) return outcome;
+      if (!outcome.ok) {
+        await recordFailure(
+          db,
+          orderId,
+          { ticket: document === 'bill' ? 'precheck' : 'receipt' },
+          outcome.reason,
+          first,
+        );
+        return outcome;
+      }
       // Read again: the order may have moved while the printer worked.
       const current = (await readOrder(db, orderId)) ?? first;
       const now = clock();
@@ -477,6 +523,7 @@ export function createOrderCommands(
 
     printBill: (orderId) => printDocument(orderId, 'bill'),
     printReceipt: (orderId) => printDocument(orderId, 'receipt'),
+    reprintReceipt: (orderId) => printDocument(orderId, 'receipt', true),
 
     // TODO: #168 print the void ticket at the station, void a whole order, and push the PIN
     // sessions beside the orders (none are pushed yet: the server flags `identity_unverified`).
@@ -604,7 +651,18 @@ export function createOrderCommands(
             }),
           });
           if (!outcome.ok) {
-            // TODO: #166 add a `print_failed` event (contract 5.6) and offer another printer.
+            // TODO: #166 offer another printer (`print_rerouted`).
+            await recordFailure(
+              db,
+              orderId,
+              {
+                ticket: 'kitchen',
+                station_id: station.id,
+                line_ids: lines.map((line) => line.id),
+              },
+              outcome.reason,
+              current,
+            );
             result.failed.push({ stationName: station.name, reason: outcome.reason });
             continue;
           }
