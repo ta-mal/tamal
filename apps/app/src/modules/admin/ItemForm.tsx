@@ -6,6 +6,7 @@ import {
   type MenuCategory,
   type MenuItem,
   type ModifierGroup,
+  type Station,
 } from '@tamal/api-client';
 import { S } from '../../strings';
 import { Spinner } from '../../ui/Shell';
@@ -20,6 +21,9 @@ import {
   type ItemForm as Form,
   MAX_NAME,
   mergeFresh,
+  normRate,
+  ratePercent,
+  taxChoices,
   updateBody,
   validateItem,
 } from './menuForm';
@@ -34,6 +38,8 @@ interface Props {
   /** The active modifier groups a dish can ask. */
   groups: readonly ModifierGroup[];
   locations: readonly Location[];
+  /** The active stations of the restaurant's one location. */
+  stations: readonly Station[];
   /** Saved, duplicated or archived: the list reloads and says so. `open` is the dish to edit next. */
   onDone: (notice: string, open?: MenuItem) => void;
   onCancel: () => void;
@@ -47,14 +53,19 @@ function words(error: unknown, fallback: string): string {
   return isApiError(error) && !error.unreachable ? error.messageEs : fallback;
 }
 
-function start(item: MenuItem | null): Form {
+/** `withStation` is false when the restaurant has several locations: a station belongs to one
+ * location, so the form leaves the dish's station alone. */
+function start(item: MenuItem | null, withStation: boolean): Form {
+  const station = withStation ? { stationId: item?.station_id ?? '' } : {};
   return item === null
-    ? { name: '', categoryId: '', price: '', groupIds: [] }
+    ? { name: '', categoryId: '', price: '', groupIds: [], taxRate: '', ...station }
     : {
         name: item.name,
         categoryId: item.category_id,
         price: centsToPesos(item.price),
         groupIds: item.modifier_group_ids ?? [],
+        taxRate: normRate(item.tax_rate),
+        ...station,
       };
 }
 
@@ -68,13 +79,17 @@ export function ItemForm({
   categories,
   groups,
   locations,
+  stations,
   onDone,
   onCancel,
   onChanged,
   onCategory,
 }: Props) {
   const id = useId();
-  const [form, setForm] = useState<Form>(() => start(item));
+  // Stations belong to one location: the field shows with exactly one (#158, TODO below).
+  // TODO: #158 station per location when the restaurant has several.
+  const stationChoices = locations.length === 1 ? stations : null;
+  const [form, setForm] = useState<Form>(() => start(item, stationChoices !== null));
   const [newCategory, setNewCategory] = useState('');
   const [errors, setErrors] = useState<ItemErrors & { newCategory?: true }>({});
   const [problem, setProblem] = useState<string | null>(null);
@@ -289,6 +304,58 @@ export function ItemForm({
           {errors.newCategory === true && <span className="field-error">{S.menu.nameError}</span>}
         </div>
       )}
+      <div className="menu-form-row">
+        <div className="field">
+          <label htmlFor={`${id}-tax`}>{S.menu.tax}</label>
+          <select
+            id={`${id}-tax`}
+            value={form.taxRate ?? ''}
+            aria-describedby={`${id}-tax-hint`}
+            onChange={(e) => {
+              set({ taxRate: e.target.value });
+            }}
+          >
+            {taxChoices(current === null ? null : current.tax_rate).map((c) => (
+              <option key={c.value} value={c.value}>
+                {c.value === ''
+                  ? S.menu.taxDefault
+                  : S.menu.taxOption(c.percent ?? ratePercent(c.value))}
+              </option>
+            ))}
+          </select>
+          <span id={`${id}-tax-hint`} className="hint">
+            {S.menu.taxHint}
+          </span>
+        </div>
+        {stationChoices !== null && (
+          <div className="field">
+            <label htmlFor={`${id}-station`}>{S.menu.station}</label>
+            <select
+              id={`${id}-station`}
+              value={form.stationId ?? ''}
+              aria-describedby={`${id}-station-hint`}
+              onChange={(e) => {
+                set({ stationId: e.target.value });
+              }}
+            >
+              <option value="">{S.menu.stationNone}</option>
+              {stationChoices.map((s) => (
+                <option key={s.id} value={s.id}>
+                  {s.name}
+                </option>
+              ))}
+              {form.stationId !== undefined &&
+                form.stationId !== '' &&
+                !stationChoices.some((s) => s.id === form.stationId) && (
+                  <option value={form.stationId}>{S.menu.stationArchived}</option>
+                )}
+            </select>
+            <span id={`${id}-station-hint`} className="hint">
+              {S.menu.stationHint}
+            </span>
+          </div>
+        )}
+      </div>
       <GroupPicker
         groups={groups}
         selected={form.groupIds ?? []}

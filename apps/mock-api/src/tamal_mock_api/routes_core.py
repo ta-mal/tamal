@@ -406,6 +406,9 @@ def get_menu_item(id: UUID, location_id: Annotated[UUID | None, Query()] = None)
 )
 def update_menu_item(id: UUID, body: c.MenuItemUpdate) -> c.MenuItem:
     """The one update the mock remembers: POS devices get the new row in their next pull."""
+    if "tax_rate" in body.model_fields_set and body.tax_rate is None:
+        # As the real API: a null puts the rate back to the tenant's default.
+        body = body.model_copy(update={"tax_rate": demo.SETTINGS.default_tax_rate})
     item = patched(find(STATE.menu_items(), id, "menu item"), body)
     STATE.change_menu_item(item)
     return item
