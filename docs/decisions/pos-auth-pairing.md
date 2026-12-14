@@ -4,6 +4,7 @@ Owner: Guillermo (POS, `/v1/pos/*`, device pairing and PIN login). Rules: `docs/
 
 ## Now
 
+- 2026-12-14: on main with the TM-140 PR (#140, no contract change, no migration, proposed): the manager's own account stays signed in across restarts (refresh token only, 12 hours idle), and an account with several locations picks the one it works on (see the entry "Owner and manager login" at the end). Remains of #140: the native shells' Keychain/Keystore store (#137).
 - 2026-12-14: on main with the TM-319 PR (#319, contract v0.44.0, no migration, proposed): a register with no camera pairs with a typed code the manager's phone shows (see the entry "A register with no camera pairs with a typed code from the manager's phone").
 
 Status (2026-12-13): the tablet's web app pairs with the manager's QR and opens with a staff PIN against the real API (PR #617, `apps/app`, replaces PR #263); the manager lists the paired tablets and un-pairs one (#159's device screens, see "The manager's list of tablets and un-pairing"); renaming a device is a nice-to-have contract change (#325); the dated-price start is undecided.
@@ -535,3 +536,12 @@ Status (2026-12-13): the tablet's web app pairs with the manager's QR and opens 
 - What it means: the note says "su otra sucursal" for one other place and "una de sus otras sucursales" for two or more. `app.update_staff` clears lookups left without a PIN on any change to the person (a rename too). The audit says `pin_cleared` only when a PIN really went.
 - DECISION: new Mexican Spanish text: "Se guardaron los cambios de Beto, que ya no está en esta sucursal. Su PIN se borró: ponle uno nuevo desde una de sus otras sucursales." (the one-place text is unchanged).
 - Links: issue #737, PR #736, #717.
+
+### 2026-12-14 · Owner and manager login: how long a session is kept, and one location to work on (#140, proposed)
+
+- Status: proposed
+- Recorded by: the TM-140 PR, author campolloram (ERMO's agent). The agent's recommended default; not decided by ERMO or Arturo.
+- Why: an owner or manager must stay signed in across restarts, but the web build has no hardware-backed store, and a manager may sign in on a shared device.
+- What it means: the web app keeps only the refresh token and the last-used time in the browser's storage (never the access token or the password); an account unused for 12 hours is asked for its password again without calling the server; Salir removes it. The native shells keep it in the Keychain/Keystore (#137). A session the server turns down returns to the sign-in with a note; the tablet's unsent work belongs to the paired device and is never touched. An account with several locations is asked which one to work on after sign-in (kept across restarts, changeable with "Cambiar sucursal"). The mock's demo accounts are never kept and never asked.
+- DECISION: new Mexican Spanish text: "Tu sesión terminó. Entra de nuevo; lo que tu caja no ha enviado sigue guardado." / "¿En qué sucursal trabajas?" / "Puedes cambiarla después con “Cambiar sucursal”." / "Cambiar sucursal" / "Entrar con mi contraseña" / "Abriendo tu sesión…" / "No pudimos abrir tu sesión porque no hay internet. Revisa la conexión."
+- Links: issue #140.

@@ -59,9 +59,22 @@ export default defineConfig({
             timeout: 120_000,
           },
           {
-            command: 'pnpm exec vite --port 5173 --host 127.0.0.1',
+            command: 'pnpm exec vite --bypass-lock --port 5173 --host 127.0.0.1',
             env: { TAMAL_API_TARGET: 'http://127.0.0.1:8600' },
             url: 'http://127.0.0.1:5173',
+            reuseExistingServer: false,
+            timeout: 120_000,
+          },
+          {
+            // The same app with the account sign-in switched on (login.spec.ts); the browser's
+            // calls to /auth/v1 are answered by the test, so the target is never called.
+            command: 'pnpm exec vite --bypass-lock --port 5183 --host 127.0.0.1',
+            env: {
+              TAMAL_API_TARGET: 'http://127.0.0.1:8600',
+              TAMAL_AUTH_TARGET: 'http://127.0.0.1:9',
+              TAMAL_AUTH_ANON_KEY: 'sb_publishable_e2e',
+            },
+            url: 'http://127.0.0.1:5183',
             reuseExistingServer: false,
             timeout: 120_000,
           },
