@@ -304,11 +304,13 @@ test.describe('the menu editor', () => {
       async (route) => {
         if (route.request().method() !== 'GET') return route.continue();
         held += 1;
-        await new Promise((resolve) => setTimeout(resolve, 4000));
+        await new Promise((resolve) => setTimeout(resolve, 12_000));
         return route.continue();
       },
     );
-    const quick = { timeout: 1500 };
+    // Well inside the hold, and long enough for a slow save answer (CI): the rows must not wait
+    // for the reload.
+    const quick = { timeout: 8000 };
     await page.getByRole('button', { name: /Nuevo platillo/ }).click();
     await page.getByLabel('Nombre', { exact: true }).fill(name);
     await page.getByLabel('Categoría', { exact: true }).selectOption({ index: 1 });
