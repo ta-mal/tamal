@@ -350,7 +350,7 @@ PairingToken = Annotated[
         pattern=rf"^{PAIRING_CODE_PREFIX}[A-Za-z0-9_-]{{43}}$",
         description="One-time pairing token: `tamal_pair_` + 32 random bytes as 43 base64url "
         "characters. Drawn as a QR on the manager's phone and scanned by the new device; "
-        "nobody reads or types it.",
+        "nobody reads or types it (a register with no camera uses `TypedPairingCode`).",
         examples=[PAIRING_CODE_PREFIX + "Xq3J0vR8m2bYc7TzK1pWd9sLf4HgN6aEoUiVyB5rCkw"],
     ),
 ]

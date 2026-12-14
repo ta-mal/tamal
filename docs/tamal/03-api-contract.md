@@ -1899,8 +1899,9 @@ token: 5 minutes, one device, named on the phone, the retry secret, `lookup` and
 only the written shape (`422` otherwise, not counted); the app adds the capitals and the dash,
 and refuses text that cannot be a code with no request. A typed code is far easier to guess than
 a token, so the limit on wrong codes below is what protects it: 5 unknown codes in 10 minutes from
-one address, then `429`, also for a right code. The code is stored only as a hash and is never
-logged or audited.
+one address, then `429`, also for a right code. The real server stores a typed code only as a
+keyed hash (HMAC with the server secret; a plain hash of 40 bits can be reversed in minutes), and
+never logs or audits it.
 
 1. **Look (optional).** `POST /v1/devices/pairing-codes/lookup` with the code answers the
    restaurant (`tenant`), the `location` and when the code expires, and spends nothing. The

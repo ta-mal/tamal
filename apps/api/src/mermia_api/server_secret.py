@@ -53,6 +53,7 @@ _ENV_NAME = re.compile(r"TAMAL_SERVER_SECRET_V([1-9][0-9]{0,2})")
 _VERIFIER_KEY_LABEL = b"tamal/verifier-key/v1"
 _SEAL_LABEL = b"tamal/pin-key-seal/v1"
 _PAIRING_ADDRESS_LABEL = b"tamal/pairing-address/v1"
+_TYPED_CODE_LABEL = b"tamal/pairing-typed-code/v1"
 _PIN_LOOKUP_LABEL = b"tamal/pin-lookup/v1"
 _PIN_FINGERPRINT_LABEL = b"tamal/pin-idempotency/v1"
 PIN_LOOKUP_VERSION = 1
@@ -92,6 +93,13 @@ class ServerSecrets:
         hash with the newest version, in hex. A new version starts every count afresh."""
         key = hmac.new(self._secret(self.current), _PAIRING_ADDRESS_LABEL, hashlib.sha256)
         return hmac.new(key.digest(), address.encode("utf-8"), hashlib.sha256).hexdigest()
+
+    def typed_code_hash(self, code: str) -> str:
+        """What `device_pairing_code.code_hash` keeps of a typed pairing code (#319): a keyed
+        hash (hex) with secret v1 for good, so a rotation never loses a live code. A typed code
+        has 40 bits, which a plain SHA-256 would give back to one GPU within its 5 minutes."""
+        key = hmac.new(self._secret(PIN_LOOKUP_VERSION), _TYPED_CODE_LABEL, hashlib.sha256).digest()
+        return hmac.new(key, code.encode("ascii"), hashlib.sha256).hexdigest()
 
     def pin_lookup(self, location_id: UUID, pin_digits: str) -> bytes:
         """What `staff_location.pin_lookup` keeps of a PIN at one location (never the PIN)."""

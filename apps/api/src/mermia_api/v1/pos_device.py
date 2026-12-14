@@ -46,7 +46,7 @@ from fastapi.security.utils import get_authorization_scheme_param
 
 from mermia_api.server_secret import ServerSecrets, server_secrets
 from tamal_contracts.common import ErrorCode
-from tamal_contracts.identity import PAIRING_CODE_PREFIX, PAIRING_TYPED_ALPHABET
+from tamal_contracts.identity import PAIRING_CODE_PREFIX, PAIRING_TYPED_ALPHABET, TYPED_CODE_PATTERN
 
 from . import pos_config, pos_strangers
 from .caller_address import caller_address
@@ -120,12 +120,22 @@ def new_pairing_token() -> str:
     return PAIRING_CODE_PREFIX + secrets.token_urlsafe(32)
 
 
+# TODO: #843 count wrong typed codes per IPv6 /48 too, and show the manager who paired.
 def new_typed_code() -> str:
     """A pairing code to type (contract 5.8, #319): 8 symbols of the 32-symbol alphabet, 40
     bits, in two groups of four. Stored as a SHA-256 like a token; it lives 5 minutes and the
     limit on wrong codes bounds guessing."""
     pick = [secrets.choice(PAIRING_TYPED_ALPHABET) for _ in range(8)]
     return "".join(pick[:4]) + "-" + "".join(pick[4:])
+
+
+def code_hash(code: str, secrets: ServerSecrets) -> str:
+    """What `device_pairing_code.code_hash` keeps of a pairing code. A token (256 bits) is a
+    plain SHA-256; a typed code (40 bits) is a keyed hash, so a copy of the table cannot give
+    back a live code (#319). The shape decides: the two never overlap."""
+    if re.fullmatch(TYPED_CODE_PATTERN, code) is not None:
+        return secrets.typed_code_hash(code)
+    return token_hash(code)
 
 
 def well_formed(token: str) -> bool:

@@ -7047,7 +7047,7 @@
           "code": {
             "anyOf": [
               {
-                "description": "One-time pairing token: `tamal_pair_` + 32 random bytes as 43 base64url characters. Drawn as a QR on the manager's phone and scanned by the new device; nobody reads or types it.",
+                "description": "One-time pairing token: `tamal_pair_` + 32 random bytes as 43 base64url characters. Drawn as a QR on the manager's phone and scanned by the new device; nobody reads or types it (a register with no camera uses `TypedPairingCode`).",
                 "examples": [
                   "tamal_pair_Xq3J0vR8m2bYc7TzK1pWd9sLf4HgN6aEoUiVyB5rCkw"
                 ],
@@ -7151,7 +7151,7 @@
           "code": {
             "anyOf": [
               {
-                "description": "One-time pairing token: `tamal_pair_` + 32 random bytes as 43 base64url characters. Drawn as a QR on the manager's phone and scanned by the new device; nobody reads or types it.",
+                "description": "One-time pairing token: `tamal_pair_` + 32 random bytes as 43 base64url characters. Drawn as a QR on the manager's phone and scanned by the new device; nobody reads or types it (a register with no camera uses `TypedPairingCode`).",
                 "examples": [
                   "tamal_pair_Xq3J0vR8m2bYc7TzK1pWd9sLf4HgN6aEoUiVyB5rCkw"
                 ],
@@ -7277,7 +7277,7 @@
           "code": {
             "anyOf": [
               {
-                "description": "One-time pairing token: `tamal_pair_` + 32 random bytes as 43 base64url characters. Drawn as a QR on the manager's phone and scanned by the new device; nobody reads or types it.",
+                "description": "One-time pairing token: `tamal_pair_` + 32 random bytes as 43 base64url characters. Drawn as a QR on the manager's phone and scanned by the new device; nobody reads or types it (a register with no camera uses `TypedPairingCode`).",
                 "examples": [
                   "tamal_pair_Xq3J0vR8m2bYc7TzK1pWd9sLf4HgN6aEoUiVyB5rCkw"
                 ],
@@ -14968,7 +14968,7 @@
     },
     "/v1/devices/pair": {
       "post": {
-        "description": "No login: the code, scanned from the manager's QR, is the credential. It pairs one device, which gets the name chosen with the code, and expires in 5 minutes. Safe to repeat: the same code from the same `device_id` with the same `retry_secret` gets the same answer until the code expires, so a lost answer does not spend the code. After 5 unknown codes in 10 minutes the caller gets `429` with `Retry-After`.",
+        "description": "No login: the code, scanned from the manager's QR or typed on a register with no camera, is the credential. It pairs one device, which gets the name chosen with the code, and expires in 5 minutes. Safe to repeat: the same code from the same `device_id` with the same `retry_secret` gets the same answer until the code expires, so a lost answer does not spend the code. After 5 unknown codes in 10 minutes the caller gets `429` with `Retry-After`.",
         "operationId": "pair_device",
         "requestBody": {
           "content": {
@@ -15076,7 +15076,7 @@
     },
     "/v1/devices/pairing-codes": {
       "post": {
-        "description": "A one-time token for the manager's phone to draw as a QR (`qr_text`), good for 5\nminutes and for one device, which gets the name chosen here. Nobody types it. Mock: the\ntoken `mock-owner-unsaved-settings` stands for a restaurant that never saved its settings,\nuntil it changes them (#305). It ends the earlier unused code for the same location and\ndevice name (#624).",
+        "description": "A one-time token for the manager's phone to draw as a QR (`qr_text`), good for 5\nminutes and for one device, which gets the name chosen here. With `way` `typed` (#319) it\nis a short code to type on a register with no camera instead, and `qr_text` is null. Mock: the\ntoken `mock-owner-unsaved-settings` stands for a restaurant that never saved its settings,\nuntil it changes them (#305). It ends the earlier unused code for the same location and\ndevice name (#624).",
         "operationId": "create_pairing_code",
         "requestBody": {
           "content": {

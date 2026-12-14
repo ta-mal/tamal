@@ -27,7 +27,10 @@ test.describe('pairing a register that has no camera (#319)', () => {
     const code = (await shown.textContent()) ?? '';
 
     // The register: a page of its own context, so it is another device.
-    const register = await browser.newContext({ baseURL, locale: 'es-MX' });
+    const register = await browser.newContext({
+      ...(baseURL === undefined ? {} : { baseURL }),
+      locale: 'es-MX',
+    });
     const till = await register.newPage();
     await till.goto('/');
     await till.getByRole('button', { name: 'Esta caja no tiene cámara' }).click();

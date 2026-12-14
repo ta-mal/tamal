@@ -237,7 +237,7 @@ export const S = {
     denied:
       'La cámara está bloqueada. Permite el acceso a la cámara en los ajustes de esta tablet y toca “Intentar de nuevo”.',
     noCamera:
-      'Esta tablet no tiene cámara disponible. Abre la app de cámara de la tablet y escanea el QR desde ahí.',
+      'Esta tablet no tiene cámara disponible. Abre la app de cámara de la tablet y escanea el QR desde ahí, o toca “Esta caja no tiene cámara” para escribir un código.',
     notTamal: 'Ese código no es de Tamal. Escanea el QR del teléfono del gerente.',
     retry: 'Intentar de nuevo',
     cancel: 'Cancelar',

@@ -9,6 +9,7 @@ from uuid import uuid4
 
 import pytest
 from pairing_rig import CENTRO, OWNER, RETRY_SECRET, Pairing, pairing, sha256
+from route_rig import SECRETS
 
 from tamal_contracts.identity import PairingCode, PairingWay, PairResponse
 
@@ -36,12 +37,22 @@ def typed(qr: Pairing, name: str = "Caja sin camara") -> PairingCode:
 def test_a_typed_code_is_stored_only_as_a_hash_and_never_audited(qr: Pairing) -> None:
     made = typed(qr)
     assert made.way is PairingWay.typed and made.qr_text is None
+    # a keyed hash, not the plain SHA-256 of 40 bits that one GPU reverses within the 5 minutes
+    keyed = SECRETS.typed_code_hash(made.code)
+    assert keyed != sha256(made.code)
     assert (
         qr.one(
             "select expires_at - created_at from public.device_pairing_code where code_hash = %s",
-            (sha256(made.code),),
+            (keyed,),
         ).total_seconds()
         == 300
+    )
+    assert (
+        qr.one(
+            "select count(*) from public.device_pairing_code where code_hash = %s",
+            (sha256(made.code),),
+        )
+        == 0
     )
     assert qr.one("select count(*) from public.device_pairing_code where code_hash = %s",
                   (made.code,)) == 0  # fmt: skip
@@ -50,7 +61,11 @@ def test_a_typed_code_is_stored_only_as_a_hash_and_never_audited(qr: Pairing) ->
            and actor_user_id = %s order by ts desc limit 1""",
         (OWNER,),
     )
-    assert audit is not None and made.code not in audit and sha256(made.code) not in audit
+    assert (
+        audit is not None
+        and made.code not in audit
+        and SECRETS.typed_code_hash(made.code) not in audit
+    )
 
 
 def test_a_register_pairs_with_the_typed_code_once(
