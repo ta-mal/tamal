@@ -37,6 +37,54 @@ function movementBlocks(
   // The report names its own people: a device's list may lack someone who left.
   const by = staffNames[movement.created_by];
   if (by !== undefined) blocks.push(text(`   ${paper.shift.by(by)}`));
+  const authorizer =
+    movement.authorized_by === undefined || movement.authorized_by === null
+      ? undefined
+      : staffNames[movement.authorized_by];
+  if (authorizer !== undefined) blocks.push(text(`   ${paper.shift.authorizedBy(authorizer)}`));
+  return blocks;
+}
+
+function paidIntoClosedBlocks(report: ShiftReport, context: TicketContext): TicketBlock[] {
+  const listed = report.paid_into_closed ?? [];
+  const omitted = report.paid_into_closed_omitted ?? 0;
+  if (listed.length === 0 && omitted === 0) return [];
+  const blocks: TicketBlock[] = [rule(), text(paper.shift.paidIntoClosed, { bold: true })];
+  for (const entry of listed) blocks.push(...afterCloseRow(entry, report.shift.id, context));
+  if (omitted > 0) blocks.push(text(paper.shift.omitted(omitted)));
+  return blocks;
+}
+
+function movedSalesBlocks(report: ShiftReport): TicketBlock[] {
+  const listed = report.moved_sales ?? [];
+  const omitted = report.moved_sales_omitted ?? 0;
+  if (listed.length === 0 && omitted === 0) return [];
+  const words = paper.shift.movedSale;
+  const blocks: TicketBlock[] = [rule(), text(paper.shift.movedSales, { bold: true })];
+  for (const sale of listed) {
+    const amount = formatCentavos(sale.amount);
+    const other = sale.other_cashier_id ?? null;
+    const who = other === null ? undefined : report.staff_names[other];
+    const cameIn = sale.to_shift_id === report.shift.id;
+    let sentence: string;
+    if (cameIn) {
+      sentence =
+        sale.from_shift_id === null
+          ? words.fromNone(amount)
+          : who === undefined
+            ? words.fromOther(amount)
+            : words.from(amount, who);
+    } else {
+      sentence =
+        sale.to_shift_id === null
+          ? words.toNone(amount)
+          : who === undefined
+            ? words.toOther(amount)
+            : words.to(amount, who);
+    }
+    blocks.push(text(`${sale.folio} ${sentence}`));
+  }
+  if (omitted > 0) blocks.push(text(paper.shift.omitted(omitted)));
   return blocks;
 }
 
@@ -113,7 +161,6 @@ function strayBlocks(report: ShiftReport): TicketBlock[] {
   return blocks;
 }
 
-// TODO: #682 header from `report.location_name`; print `authorized_by`, `paid_into_closed` and `moved_sales`.
 export function shiftReportTicket(input: ShiftReportInput): Ticket {
   const { report, context } = input;
   const { shift } = report;
@@ -123,7 +170,7 @@ export function shiftReportTicket(input: ShiftReportInput): Ticket {
   const blocks: TicketBlock[] = [
     center(paper.shift.heading, { bold: true, size: 'tall' }),
     center(context.businessName),
-    center(context.location.name),
+    center(report.location_name),
   ];
   if (shift.status === 'open')
     blocks.push(center(paper.shift.partial, { invert: true, bold: true }));
@@ -200,6 +247,8 @@ export function shiftReportTicket(input: ShiftReportInput): Ticket {
   const note = standing?.note?.trim();
   if (note !== undefined && note !== '') blocks.push(text(paper.shift.note(note)));
 
+  blocks.push(...paidIntoClosedBlocks(report, context));
+  blocks.push(...movedSalesBlocks(report));
   blocks.push(...afterCloseBlocks(report, context));
   blocks.push(...strayBlocks(report));
 
