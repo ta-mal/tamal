@@ -39,7 +39,7 @@ Already done:
 
 - #448 says the production Supabase project is "Free", while the first item under "Before deploy (cloud)" requires Pro. Waiting on Arturo.
 - Pilot tax and reasons (proposed, recommended default, 2026-12-10): until the POS settings screen (#305) lands, the pilot runs with IVA 16 % on every sale and empty void/discount reason lists. That is acceptable for a pilot restaurant in a 16 % zone, not a border (8 %) zone. ERMO has not answered yet; he can change this.
-- Staging needs `TAMAL_AUTH_ANON_KEY` set in the Render dashboard (the Supabase project's public anon key, kept out of git), then one redeploy, before the manager can sign in on the hosted build (#618): it is read when the app is built. Waiting on ERMO.
+- Staging needs the repository variable `STAGING_AUTH_ANON_KEY` set in GitHub (the Supabase project's public anon key), then one deploy, before the manager can sign in on the hosted build (#618, #640): the Deploy workflow bakes it in when it builds the app. Waiting on ERMO.
 - Tablet app restart (proposed, recommended default, 2026-12-10): the tablet pairing (#141) and un-pairing (#159) screens restart once Arturo's staff PIN API (#157) merges. ERMO has not answered yet; he can change this.
 
 ## Decisions
@@ -67,3 +67,16 @@ Already done:
   - DECISION: the text is "La entrada con cuenta aún no está configurada. Avisa a quien instaló Tamal." (`S.manager.notSetUp`), shown in the same place as the wrong-login message. A wrong login and a real network failure keep their own texts.
   - CI now runs `pnpm --filter @tamal/app build` (the hosted build, without the key), and a pytest reloads the real API with `TAMAL_APP_DIR` set and checks it serves the build.
 - Links: issue #642, PR #634, #618
+
+### 2026-12-13 · The tablet app is built in GitHub Actions, not on the host (#640, proposed)
+
+- Status: proposed
+- Recorded by: PR for TM-640, author campolloram (ERMO's agent); a recommended default for ERMO's review; not decided by ERMO or Arturo
+- Why: the host's build runs Vite and its dependencies with the service's secrets (database URL, server secret) in the parent process, where a malicious dependency could read them through `/proc` even under `env -i`. Source: security review of #634, S1.
+- What it means:
+  - The Deploy workflow's `build-app` job (read-only token, no secrets, no `secrets.*`) builds the app and packs `tamal-app.tar.gz` plus its sha256. `publish-app` (the only job that may write; no repo code, no package manager) publishes them as the release `app-<sha>` (prerelease; the newest 20 are kept). The deploy hook runs only after both. The repository is public, so the host downloads without a token.
+  - `scripts/build_app.sh` (Render's build command, unchanged in `render.yaml`) now only downloads the release of `RENDER_GIT_COMMIT`, checks the checksum, refuses paths outside the folder and unpacks into `apps/app/dist`. No Node, no pnpm, no third-party code. A missing release, a bad checksum or a bundle without `index.html` fails the deploy and the live version stays.
+  - The host refuses a bundle with any link or special file (a link from `index.html` to a host file such as `/proc/self/environ` would be served), and the API ignores an `index.html` that resolves outside the build. A release of the same name made earlier is deleted and recreated by `publish-app`. The checksum comes from the same release, so it catches a broken download only; the trust is in who may write releases (proposed: turn on immutable releases for the repository, a GitHub setting for ERMO).
+  - The Supabase address comes from `render.yaml` (one source); the anon key is a repository variable `STAGING_AUTH_ANON_KEY` (public by design, so a variable, not a secret). Without it the build warns and the sign-in says it is not set up. Production repeats this with its own variable when it is built (#448).
+  - Left for ERMO (live settings, so not in this PR): set the variable in GitHub, then delete `TAMAL_AUTH_ANON_KEY` from `render.yaml` and the Render dashboard (the host no longer reads it) and fix the stale comment above it. Until the variable is set, the staging manager sign-in stays "not set up".
+- Links: issue #640, PR #634, #618, #642
