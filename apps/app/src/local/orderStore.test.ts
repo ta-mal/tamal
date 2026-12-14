@@ -110,6 +110,63 @@ describe('the first dish of a free table', () => {
   });
 });
 
+describe('the guests said when opening a table', () => {
+  it('saves them with the first dish of a table', async () => {
+    const { db, commands } = await tablet();
+    const order = await commands.addDish(
+      { orderId: null, tableId: TABLE_ID, guests: 6 },
+      { menuItemId: PASTOR.id },
+    );
+    expect(order.guests).toBe(6);
+    expect((await readOrder(db, order.id))?.guests).toBe(6);
+  });
+
+  it('drops them for takeout and a quick sale, which have no table', async () => {
+    const { commands } = await tablet();
+    const takeout = await commands.addDish(
+      { orderId: null, tableId: null, guests: 6 },
+      { menuItemId: PASTOR.id },
+    );
+    const quick = await commands.addDish(
+      { orderId: null, tableId: null, channel: 'counter', guests: 6 },
+      { menuItemId: PASTOR.id },
+    );
+    expect(takeout.guests).toBeNull();
+    expect(quick.guests).toBeNull();
+  });
+
+  it('go onto the order another device opened first, when it had none', async () => {
+    const { db, commands } = await tablet();
+    const first = await commands.addDish(
+      { orderId: null, tableId: TABLE_ID },
+      { menuItemId: PASTOR.id },
+    );
+    expect(first.guests).toBeNull();
+    const joined = await commands.addDish(
+      { orderId: null, tableId: TABLE_ID, guests: 4 },
+      { menuItemId: PASTOR.id },
+    );
+    expect(joined.id).toBe(first.id);
+    expect(joined.guests).toBe(4);
+    expect(joined.changed_at?.guests).not.toBeNull();
+    expect((await readOrder(db, first.id))?.guests).toBe(4);
+  });
+
+  it('never replace the guests an order already has', async () => {
+    const { commands } = await tablet();
+    const first = await commands.addDish(
+      { orderId: null, tableId: TABLE_ID, guests: 2 },
+      { menuItemId: PASTOR.id },
+    );
+    const joined = await commands.addDish(
+      { orderId: null, tableId: TABLE_ID, guests: 5 },
+      { menuItemId: PASTOR.id },
+    );
+    expect(joined.id).toBe(first.id);
+    expect(joined.guests).toBe(2);
+  });
+});
+
 describe('a database that only lives in memory', () => {
   it('sells nothing on it: the sale would vanish on reload', async () => {
     const { db } = await tablet();

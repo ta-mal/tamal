@@ -30,14 +30,19 @@ interface OrderScreenProps {
   onLeave: () => void;
 }
 
-/** What the seat chooser needs: the guests of the order and the seats its lines use. */
-// TODO: #819 before the order exists, use the guests of the order target.
-function seatsOf(order: Order | null): { guests: number | null; used: number[] } {
+/**
+ * What the seat chooser needs: the guests of the order (before the order exists, the guests
+ * the waiter typed when opening the table) and the seats its lines use.
+ */
+function seatsOf(
+  order: Order | null,
+  target: OrderTarget,
+): { guests: number | null; used: number[] } {
   const used = (order?.lines ?? [])
     .filter(counts)
     .map((line) => line.seat)
     .filter((seat): seat is number => seat != null);
-  return { guests: order?.guests ?? null, used };
+  return { guests: order?.guests ?? target.guests ?? null, used };
 }
 
 /**
@@ -107,10 +112,10 @@ export function OrderScreen({ target, headingLevel, onLeave }: OrderScreenProps)
       const rules = rulesOf(item, catalog.groups);
       // A weight or an open price has to be typed: no tap can add it.
       if (rules.length > 0 || item.sold_by_weight === true || item.open_price === true) {
-        setSheet({ item, rules, seats: seatsOf(order) });
+        setSheet({ item, rules, seats: seatsOf(order, target) });
       } else actions.add(item, {}, true);
     },
-    [catalog, actions, order],
+    [catalog, actions, order, target],
   );
 
   const edit = useCallback(
@@ -127,10 +132,10 @@ export function OrderScreen({ target, headingLevel, onLeave }: OrderScreenProps)
         item,
         rules: rulesOf(item, catalog.groups),
         editing: { rowKey, line: row.line },
-        seats: seatsOf(order),
+        seats: seatsOf(order, target),
       });
     },
-    [catalog, rows, items, order],
+    [catalog, rows, items, order, target],
   );
 
   const fallbackTitle =

@@ -176,3 +176,11 @@ Status (2026-12-07): Tamal is a POS and an ERP in one app; milestones M0, M1, M2
 - What it means: tapping a free table shows "Personas (opcional)" above "Abrir pedido". Blank means not said; a whole number from 1 to 99 is kept on the order; anything else disables "Abrir pedido" and says why. Takeout and quick sale do not ask. The guests are saved with the order when its first dish is added, with no network needed.
 - Copy (proposed): "Personas (opcional)", "Escribe un número de personas del 1 al 99, o déjalo vacío."
 - Links: #164, `apps/app/src/modules/pos/floor/FloorSheet.tsx`.
+
+### 2026-12-14 · Guests typed on a table another device opened first go onto that order
+
+- Status: proposed (recommended default)
+- Decided by: proposed by the lane; not yet confirmed by a founder
+- Why: when two tablets open the same free table, the second one's first dish joins the first one's order; the guests the waiter typed should not vanish without a word.
+- What it means: if the joined order has no guests, the typed number is set on it (with its own clock, so sync merges it like any guests change). If it already has guests, they are kept and the typed number is dropped. Also: the first dish's seat chooser offers one seat per typed guest before the order exists, and Enter in the guests field opens the order. No new text.
+- Links: #819, #164, `apps/app/src/local/orderStore.ts`.
