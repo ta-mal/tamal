@@ -15,6 +15,8 @@ export interface OrderTarget {
   tableId: string | null;
   /** The table's name, for the title while the order does not exist yet. */
   tableLabel?: string | null;
+  /** With no table: "Para llevar" (default) or "Venta rápida". */
+  channel?: 'takeout' | 'counter';
 }
 
 const ERRORS: Readonly<Record<string, string>> = S.pos.errors;
@@ -108,7 +110,11 @@ export function useOrderActions(
     (item, input = {}, merge = false) => {
       queue(async (cmd) => {
         const saved = await cmd.addDish(
-          { orderId: known.current.id, tableId: target.tableId },
+          {
+            orderId: known.current.id,
+            tableId: target.tableId,
+            ...(target.channel === undefined ? {} : { channel: target.channel }),
+          },
           { ...input, menuItemId: item.id },
           { merge },
         );
@@ -120,7 +126,7 @@ export function useOrderActions(
         return saved;
       });
     },
-    [queue, target.tableId],
+    [queue, target.tableId, target.channel],
   );
 
   const step = useCallback<OrderActions['step']>(

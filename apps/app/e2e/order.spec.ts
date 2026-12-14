@@ -111,6 +111,50 @@ async function serverQuantities(page: Page, name: string): Promise<number[]> {
   return found;
 }
 
+test.describe('orders with no table (#164)', () => {
+  for (const [button, title] of [
+    ['Para llevar', 'Para llevar'],
+    ['Venta rápida', 'Venta rápida'],
+  ] as const) {
+    test(`${button}: opens with the first dish, shows under "Sin mesa" and takes no table`, async ({
+      page,
+    }) => {
+      const { water } = await makeDishes(page).then(async (dishes) => {
+        await keepSalesOnTablet(page);
+        await pairByLink(page);
+        await enter(page, 'Ana', '3333');
+        return dishes;
+      });
+      await expect(table(page, 'T1')).toBeVisible();
+      const free = await page.locator('.pos-table', { hasText: 'Libre' }).count();
+      expect(free).toBeGreaterThan(0);
+      await page
+        .getByRole('group', { name: 'Pedido sin mesa' })
+        .getByRole('button', { name: button })
+        .click();
+      await expect(page.getByRole('heading', { name: title })).toBeVisible();
+      await expect(ticket(page)).toContainText('El pedido está vacío');
+      await (await dish(page, water)).click();
+      await expect(total(page)).toHaveText('$35.00');
+      await page.getByRole('button', { name: 'Volver a las mesas' }).click();
+      const elsewhere = page.getByRole('region', { name: 'Sin mesa' });
+      await expect(elsewhere).toContainText(title);
+      await expect(elsewhere).toContainText('$35.00');
+      await expect(page.locator('.pos-table', { hasText: 'Libre' })).toHaveCount(free);
+    });
+  }
+
+  test('leaving before the first dish saves nothing', async ({ page }) => {
+    await keepSalesOnTablet(page);
+    await pairByLink(page);
+    await enter(page, 'Ana', '3333');
+    const before = await page.locator('.pos-card-list > li').count();
+    await page.getByRole('button', { name: 'Venta rápida' }).click();
+    await page.getByRole('button', { name: 'Volver a las mesas' }).click();
+    await expect(page.locator('.pos-card-list > li')).toHaveCount(before);
+  });
+});
+
 test.describe('the order screen (#165)', () => {
   test('a table opened and left stays free until the first dish', async ({ page }) => {
     await startOrder(page, 'T1');
