@@ -305,6 +305,8 @@ def _edges() -> list[Case]:
         unpaid(1, 1, day),
         unpaid(2, 0, day),
         unpaid(3, 1, day + dt.timedelta(days=3)),
+        unpaid(4, 1, day + dt.timedelta(days=1)),  # the shift of its own date
+        unpaid(5, 0, day + dt.timedelta(days=1)),  # the device beats the date
     ]
     # a payment stamped after the order ended (a clock behind), with and without a reopen
     ahead = _ended(
@@ -319,7 +321,7 @@ def _edges() -> list[Case]:
             50,
         ),
         55,
-        events=[event(1, "closed", t=50), event(2, "reopened", t=55)],
+        events=[event(1, "closed", t=50, device=1), event(2, "reopened", t=55, device=1)],
         reopen_count=1,
     )
     open_s1 = shift(1, close=shift_close(500, counted=150000))

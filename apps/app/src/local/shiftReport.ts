@@ -88,12 +88,14 @@ export function localShiftReport(input: LocalReportInput): ShiftReport {
       },
     ];
   });
-  // A pull drops the orders of a closed shift (`apply.ts` `pruneOrders`): with none of its
-  // payments left to sum, the cash it was counted against is the best number the device has.
+  // A closed shift keeps the cash it was counted against: a pull drops the orders of a closed
+  // shift (`apply.ts` `pruneOrders`), some or all, so the device cannot sum them again. What
+  // changed after the count is the server's `after_close` (TODO: #832). While the shift is open
+  // the sum is the server's (`expectedCashOf`, the same rules, proven on the shared cases).
   const expected =
-    shift.close != null && taken.length === 0
-      ? shift.close.expected_cash
-      : expectedCashOf(shift, taken, movements, known, weekdays);
+    shift.close == null
+      ? expectedCashOf(shift, taken, movements, known, weekdays)
+      : shift.close.expected_cash;
   const count = standingCount(shift);
   const people = new Set<string>([shift.opened_by, ...movements.map((m) => m.created_by)]);
   for (const m of movements) if (m.authorized_by != null) people.add(m.authorized_by);

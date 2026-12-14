@@ -2,6 +2,7 @@ import { readFileSync } from 'node:fs';
 import type { CashMovement, Order, Shift, ShiftReport } from '@tamal/api-client';
 import { describe, expect, it } from 'vitest';
 import { localShiftReport } from './shiftReport';
+import { expectedCashOf, ordersTaken, shiftsById } from './shiftRules';
 
 /**
  * The corte of the tablet against the server's, on the same documents: the cases are worked out
@@ -64,6 +65,32 @@ describe('the corte on the tablet equals the server report (vectors/shift_report
       locationName: each.location_name,
       closedWeekdays: each.closed_weekdays,
     });
-    expect(withoutServerOnly(report)).toEqual(withoutServerOnly(each.expected));
+    if (shift.close == null) {
+      expect(withoutServerOnly(report)).toEqual(withoutServerOnly(each.expected));
+      return;
+    }
+    // A closed shift keeps the cash it was counted against (a pull drops its orders); the
+    // server sums again, so after a late payment or a refund the two differ by design. The
+    // other numbers are the server's, and the sum by the server's rules is checked apart.
+    const withoutSum = (r: ShiftReport) =>
+      Object.fromEntries(
+        Object.entries(withoutServerOnly(r)).filter(
+          ([key]) => key !== 'expected_cash' && key !== 'difference',
+        ),
+      );
+    expect(withoutSum(report)).toEqual(withoutSum(each.expected));
+    expect(report.expected_cash).toBe(shift.close.expected_cash);
+  });
+
+  it.each(cases)('$name: the rules sum the same expected cash', (each) => {
+    const shift = each.shifts.find((s) => s.id === each.shift_id);
+    if (shift === undefined) throw new Error(`${each.name}: shift_id is not in shifts`);
+    const known = shiftsById(each.shifts);
+    const ours = each.orders.filter((o) => o.location_id === shift.location_id);
+    const taken = ordersTaken(shift, ours, known, each.closed_weekdays);
+    const movements = each.cash_movements.filter((m) => m.shift_id === shift.id);
+    expect(expectedCashOf(shift, taken, movements, known, each.closed_weekdays)).toBe(
+      each.expected.expected_cash,
+    );
   });
 });
