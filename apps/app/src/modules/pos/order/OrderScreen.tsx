@@ -1,11 +1,13 @@
-import type { MenuItem } from '@tamal/api-client';
+import type { MenuItem, OrderLine } from '@tamal/api-client';
 import { useCallback, useMemo, useState } from 'react';
-import { useLocalCatalog, useLocalOrder } from '../../../local/orderStore';
+import { useLocalCatalog, useLocalOrder, useVoidInfo } from '../../../local/orderStore';
 import { S } from '../../../strings';
 import { PaySheet } from '../pay/PaySheet';
+import { usePosContext } from '../PosContext';
+import { VoidSheet } from './VoidSheet';
 import { type OrderTarget, useOrderActions } from '../useOrderActions';
 import { ItemSheet, type ItemSheetTarget } from './ItemSheet';
-import { ticketRows, unsentByItem, unsentRows } from './lines';
+import { ticketRows, unsentByItem, unsentRows, voidedRows } from './lines';
 import { MenuPane } from './MenuPane';
 import { isAvailable } from './menu';
 import { rulesOf } from './modifiers';
@@ -38,8 +40,16 @@ export function OrderScreen({ target, headingLevel, onLeave }: OrderScreenProps)
   const [sheet, setSheet] = useState<ItemSheetTarget | null>(null);
   const [soldOut, setSoldOut] = useState<string | null>(null);
   const [paying, setPaying] = useState(false);
+  const [voiding, setVoiding] = useState<OrderLine | null>(null);
+  const pos = usePosContext();
+  const voidInfo = useVoidInfo();
+  const reasonLabels = useMemo(
+    () => Object.fromEntries(voidInfo.reasons.map((r) => [r.code, r.label])),
+    [voidInfo.reasons],
+  );
 
   const rows = useMemo(() => (order === null ? [] : ticketRows(order)), [order]);
+  const voided = useMemo(() => (order === null ? [] : voidedRows(order)), [order]);
   const unsent = useMemo(() => unsentByItem(rows), [rows]);
   const items = useMemo(
     () => new Map((catalog?.sections ?? []).flatMap((s) => s.items.map((item) => [item.id, item]))),
@@ -140,6 +150,10 @@ export function OrderScreen({ target, headingLevel, onLeave }: OrderScreenProps)
           sending={actions.sending}
           sendNote={actions.sendNote}
           onSend={actions.send}
+          onVoid={setVoiding}
+          voided={voided}
+          names={voidInfo.names}
+          reasons={reasonLabels}
         />
       </div>
       <p className="pos-sr" role="status">
@@ -150,6 +164,20 @@ export function OrderScreen({ target, headingLevel, onLeave }: OrderScreenProps)
           order={order}
           onClose={() => {
             setPaying(false);
+          }}
+        />
+      )}
+      {voiding !== null && pos !== null && (
+        <VoidSheet
+          line={voiding}
+          authority={pos.authority}
+          reasons={voidInfo.reasons}
+          onClose={() => {
+            setVoiding(null);
+          }}
+          onConfirm={async (input) => {
+            await actions.voidSent(voiding, input);
+            setVoiding(null);
           }}
         />
       )}

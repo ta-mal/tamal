@@ -132,3 +132,33 @@
   height: 20px;
   margin-right: 6px;
 }
+
+/* A void (#168): the choices read as radios, the pad sits in an inset well that wakes when
+   the three choices are made, and what was voided stays on the ticket, crossed out. */
+.pos-void .pos-chip[aria-checked='true'] {
+  border-color: var(--destructive);
+  background: var(--destructive);
+  color: #fff;
+}
+.pos-void .pos-chip:focus-visible {
+  outline: 3px solid var(--destructive-line);
+  outline-offset: 2px;
+}
+.pos-void-pad {
+  padding: 12px;
+  border: 1px dashed var(--destructive-line);
+  border-radius: var(--radius-sm);
+  background: var(--destructive-soft);
+  transition: opacity 160ms ease;
+}
+.pos-void-pad[data-ready='false'] {
+  opacity: 0.7;
+}
+.pos-void-pad .pin-message {
+  color: var(--foreground);
+}
+@media (prefers-reduced-motion: reduce) {
+  .pos-void-pad {
+    transition: none;
+  }
+}

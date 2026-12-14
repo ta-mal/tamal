@@ -5,7 +5,9 @@ import { fromBase64 } from '../lib/bytes';
 import { newPinSession } from './pinSession';
 import {
   assertCheckable,
+  authorizationMessage,
   checkPin,
+  proveAuthorization,
   proveSession,
   sessionMessage,
   UnsupportedVerifierError,
@@ -22,6 +24,15 @@ interface Case {
     staff_id: string;
     device_id: string;
     started_at_ms: number;
+    message: string;
+    proof: string;
+  };
+  authorization: {
+    staff_id: string;
+    device_id: string;
+    subject: string;
+    subject_id: string;
+    at: string;
     message: string;
     proof: string;
   };
@@ -49,6 +60,19 @@ describe('the PIN sums agree with the contract vectors (03 section 5.7)', () => 
       expect(await proveSession(keys, s.id, s.staff_id, s.device_id, s.started_at_ms)).toBe(
         s.proof,
       );
+    });
+
+    it(`makes the authorization proof of a void for ${c.pin}`, async () => {
+      const keys = await checkPin(digits(c.pin), c.verifier, fromBase64(c.verifier_key_b64));
+      if (keys === null) throw new Error('The right PIN was refused.');
+      const a = c.authorization;
+      const atMs = Date.parse(a.at);
+      expect(authorizationMessage(a.staff_id, a.device_id, 'void', a.subject_id, atMs)).toBe(
+        a.message,
+      );
+      expect(
+        await proveAuthorization(keys, a.staff_id, a.device_id, 'void', a.subject_id, atMs),
+      ).toBe(a.proof);
     });
 
     it(`refuses a wrong PIN for ${c.pin}`, async () => {
@@ -118,6 +142,30 @@ describe('the PIN sums agree with the contract vectors (03 section 5.7)', () => 
       vi.restoreAllMocks();
     }
     expect(keys.proofKey.every((b) => b === 0)).toBe(true);
+  });
+
+  it('zeroes the proof key after an authorization proof, also when it fails', async () => {
+    const c = first;
+    const a = c.authorization;
+    const make = async () => {
+      const keys = await checkPin(digits(c.pin), c.verifier, fromBase64(c.verifier_key_b64));
+      if (keys === null) throw new Error('The right PIN was refused.');
+      return keys;
+    };
+    const ok = await make();
+    await proveAuthorization(ok, a.staff_id, a.device_id, 'void', a.subject_id, 1_000);
+    expect(ok.proofKey.every((b) => b === 0)).toBe(true);
+
+    const broken = await make();
+    vi.spyOn(crypto.subtle, 'sign').mockRejectedValue(new Error('no crypto'));
+    try {
+      await expect(
+        proveAuthorization(broken, a.staff_id, a.device_id, 'void', a.subject_id, 1_000),
+      ).rejects.toThrow('no crypto');
+    } finally {
+      vi.restoreAllMocks();
+    }
+    expect(broken.proofKey.every((b) => b === 0)).toBe(true);
   });
 
   it('says up front that a verifier cannot be checked', () => {

@@ -56,6 +56,19 @@ export function ticketRows(order: Order): TicketRow[] {
     .map(({ line, root }) => ({ key: root.id, line }));
 }
 
+/**
+ * Lines the kitchen received and a manager then voided: they stay on the ticket, crossed out,
+ * oldest void first. A line taken off before it was sent is not one of them.
+ */
+export function voidedRows(order: Order): OrderLine[] {
+  return (order.lines ?? [])
+    .filter((line) => line.void != null && line.sent_at != null)
+    .sort(
+      (a, b) =>
+        Date.parse(a.void?.at ?? '') - Date.parse(b.void?.at ?? '') || a.id.localeCompare(b.id),
+    );
+}
+
 /** The rows the kitchen has not received. */
 export const unsentRows = (rows: readonly TicketRow[]): TicketRow[] =>
   rows.filter(({ line }) => !isSent(line));

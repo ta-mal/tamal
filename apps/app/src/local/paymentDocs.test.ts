@@ -1,6 +1,15 @@
 import { describe, expect, it } from 'vitest';
 import { GRINGA, id, LOCATION_ID, PASTOR } from './fixtures.testing';
-import { addLine, type Actor, openOrder, PosError, removeLine, replaceLine } from './orderDocs';
+import {
+  addLine,
+  type Actor,
+  openOrder,
+  PosError,
+  removeLine,
+  replaceLine,
+  sendLines,
+  voidLine,
+} from './orderDocs';
 import { addPayment, type PaymentInput } from './paymentDocs';
 
 const LOCATION = {
@@ -199,6 +208,29 @@ describe('changing the dishes of an order that has been paid', () => {
     // A second taco raises the total, so what the check owes goes up: allowed.
     const more = replaceLine(synced, line?.id ?? '', { item: PASTOR, qty: 2 }, ana(11));
     expect(more.totals.total).toBe(11500);
+  });
+
+  it('a manager’s void of a sent dish cannot leave a paid check over-paid either', () => {
+    const order = orderOf90();
+    const ids = (order.lines ?? []).map((line) => line.id);
+    const sent = sendLines(order, ids, null, ana(5));
+    const paid = addPayment(sent, cash(sent, {}), ana(10), SHIFT);
+    const first = paid.lines?.[0];
+    expect(
+      refusal(() =>
+        voidLine(
+          paid,
+          first?.id ?? '',
+          {
+            reasonCode: 'mistake',
+            wasPrepared: false,
+            authorizedBy: id(300),
+            authorizationProof: 'proof',
+          },
+          ana(11),
+        ),
+      ),
+    ).toBe('paid_over_total');
   });
 
   it('can still add dishes, and change one when the payment stays covered', () => {

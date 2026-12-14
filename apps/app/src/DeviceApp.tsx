@@ -238,6 +238,9 @@ export function DeviceApp({ onManager }: { onManager: () => void }) {
         <HomeScreen
           paired={device.paired}
           person={person.who}
+          staff={staff}
+          tablet={tablet}
+          verifierKeyB64={device.secrets.verifierKeyB64}
           tokens={person.tokens}
           api={api}
           onLock={lock}

@@ -521,14 +521,6 @@ export function sendLines(
   );
 }
 
-/** Another quantity, other options, another note or seat for a line nobody sent. */
-export function replaceLine(order: Order, lineId: string, input: LineInput, actor: Actor): Order {
-  requireOpen(order);
-  const line = findLine(order, lineId);
-  requireChangeable(line);
-  return covered(order, put(order, input, actor, line));
-}
-
 /**
  * A dish changed after a payment must leave the check owing no less than nothing: a payment is
  * never rewritten, so the server would flag a check paid more than it owes.
@@ -547,16 +539,9 @@ function covered(before: Order, order: Order): Order {
   return order;
 }
 
-/** Takes a line nobody sent off the order. No reason from the list, no manager: nobody made it. */
-export function removeLine(order: Order, lineId: string, actor: Actor): Order {
-  requireOpen(order);
-  const line = findLine(order, lineId);
-  if (line.void != null) return order;
-  requireChangeable(line);
-  const at = instantOf(actor.now);
-  // Taking off only the newest version of a changed dish would bring its older version back
-  // (a family always has a line that counts), so every version of the dish goes in one step.
-  const family = new Set([line.id]);
+/** The ids of a dish and every version that replaced it or was replaced by it. */
+function familyOf(order: Order, lineId: string): Set<string> {
+  const family = new Set([lineId]);
   for (let grew = true; grew;) {
     grew = false;
     for (const each of order.lines ?? []) {
@@ -576,6 +561,99 @@ export function removeLine(order: Order, lineId: string, actor: Actor): Order {
       }
     }
   }
+  return family;
+}
+
+/** What a void of a sent line records: why, waste or not, and the manager who allowed it. */
+export interface VoidInput {
+  reasonCode: string;
+  note?: string | null;
+  /** True: the kitchen already made it, so inventory counts it as waste. */
+  wasPrepared: boolean;
+  authorizedBy: string;
+  /** Contract 5.7: the manager's proof for this line and this instant (`void.at`). */
+  authorizationProof: string;
+}
+
+/**
+ * Voids a line the kitchen received. It stays on the order, crossed out, and stops counting.
+ * A sent line needs a manager's proof; a line nobody sent is taken off with `removeLine`.
+ */
+export function voidLine(order: Order, lineId: string, input: VoidInput, actor: Actor): Order {
+  requireOpen(order);
+  const line = findLine(order, lineId);
+  if (line.void != null) {
+    throw new PosError('line_voided', `"${line.name}" is no longer on the order`);
+  }
+  if (line.sent_at == null) {
+    throw new PosError('line_not_sent', `"${line.name}" was not sent: take it off the order`);
+  }
+  if (input.authorizedBy === '' || input.authorizationProof === '') {
+    throw new PosError(
+      'authorization_needed',
+      'authorization needed: a manager must allow this void with their PIN',
+    );
+  }
+  if (input.reasonCode === '') throw new PosError('reason_needed', 'a void needs a reason');
+  const at = instantOf(actor.now);
+  const voided: OrderLine = {
+    ...line,
+    void: {
+      at,
+      by: actor.by,
+      authorized_by: input.authorizedBy,
+      authorization_proof: input.authorizationProof,
+      reason_code: input.reasonCode,
+      note: input.note ?? null,
+      was_prepared: input.wasPrepared,
+    },
+  };
+  // The older versions of this dish that nobody sent would count again once this one is gone
+  // (a family always has a line that counts): they go off with it, with no manager's name.
+  const family = familyOf(order, lineId);
+  const offTheOrder = (each: OrderLine): OrderLine => ({
+    ...each,
+    void: {
+      at,
+      by: actor.by,
+      authorized_by: null,
+      reason_code: 'not_sent',
+      note: null,
+      was_prepared: false,
+    },
+  });
+  return covered(
+    order,
+    saved(order, at, {
+      lines: (order.lines ?? []).map((each) =>
+        each.id === lineId
+          ? voided
+          : family.has(each.id) && each.void == null && each.sent_at == null
+            ? offTheOrder(each)
+            : each,
+      ),
+    }),
+  );
+}
+
+/** Another quantity, other options, another note or seat for a line nobody sent. */
+export function replaceLine(order: Order, lineId: string, input: LineInput, actor: Actor): Order {
+  requireOpen(order);
+  const line = findLine(order, lineId);
+  requireChangeable(line);
+  return covered(order, put(order, input, actor, line));
+}
+
+/** Takes a line nobody sent off the order. No reason from the list, no manager: nobody made it. */
+export function removeLine(order: Order, lineId: string, actor: Actor): Order {
+  requireOpen(order);
+  const line = findLine(order, lineId);
+  if (line.void != null) return order;
+  requireChangeable(line);
+  const at = instantOf(actor.now);
+  // Taking off only the newest version of a changed dish would bring its older version back
+  // (a family always has a line that counts), so every version of the dish goes in one step.
+  const family = familyOf(order, line.id);
   const gone = (each: OrderLine): OrderLine =>
     family.has(each.id) && each.void == null && each.sent_at == null
       ? {
