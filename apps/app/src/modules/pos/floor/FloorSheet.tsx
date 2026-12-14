@@ -1,0 +1,206 @@
+import type { Order } from '@tamal/api-client';
+import { type MouseEvent, type ReactNode, useId, useLayoutEffect, useRef } from 'react';
+import type { FloorTable } from '../../../local/queries';
+import { formatCentavos, S } from '../../../strings';
+import { Icon } from '../../../ui/Icon';
+import { liveLines, minutesOpen, orderTitle, stageOf } from '../orders';
+import { OrderCard } from './OrderCard';
+import { OrderFacts, STAGE_PILL } from './TableTile';
+
+interface SheetProps {
+  title: string;
+  onClose: () => void;
+  children: ReactNode;
+}
+
+/**
+ * A modal over the floor: the browser's own `<dialog>`, so the floor behind cannot be reached
+ * while it is open, focus goes in and comes back on close, and Escape closes it. It is only
+ * mounted while something is shown.
+ */
+function Sheet({ title, onClose, children }: SheetProps) {
+  const ref = useRef<HTMLDialogElement>(null);
+  const titleId = useId();
+  useLayoutEffect(() => {
+    const dialog = ref.current;
+    if (dialog && !dialog.open) dialog.showModal();
+    return () => {
+      dialog?.close();
+    };
+  }, []);
+  const closeIfOutside = (event: MouseEvent<HTMLDialogElement>) => {
+    if (event.target === event.currentTarget) onClose();
+  };
+  return (
+    <dialog
+      ref={ref}
+      className="pos-sheet"
+      aria-labelledby={titleId}
+      onClick={closeIfOutside}
+      onCancel={(event) => {
+        event.preventDefault();
+        onClose();
+      }}
+    >
+      <div className="pos-sheet-box">
+        <header className="pos-sheet-head">
+          <h2 id={titleId}>{title}</h2>
+          <button type="button" className="pos-sheet-close" onClick={onClose}>
+            <Icon name="close" />
+            <span className="pos-sr">{S.pos.floor.close}</span>
+          </button>
+        </header>
+        <div className="pos-sheet-body">{children}</div>
+      </div>
+    </dialog>
+  );
+}
+
+interface OrderDetailProps {
+  order: Order;
+  now: number;
+  who: (staffId: string) => string | null;
+}
+
+/** An order as the card of its table: who, how long, what was asked for and what is owed. */
+function OrderDetail({ order, now, who }: OrderDetailProps) {
+  const stage = stageOf(order);
+  const lines = liveLines(order);
+  const person = who(order.assigned_to);
+  return (
+    <article className="pos-detail" data-order-id={order.id}>
+      <p className="pos-detail-facts">
+        <span className={STAGE_PILL[stage]}>{S.pos.stage[stage]}</span>
+        <small className="pos-folio">{order.folio}</small>
+      </p>
+      <p className="pos-detail-who">
+        {person !== null && <span>{S.pos.order.by(person)}</span>}
+        <small>
+          <OrderFacts order={order} who={null} minutes={minutesOpen(order, now)} />
+        </small>
+      </p>
+      <h3 className="pos-detail-title">{S.pos.order.lines}</h3>
+      {lines.length === 0 ? (
+        <p className="pos-detail-empty">{S.pos.order.noLines}</p>
+      ) : (
+        <ul className="pos-lines">
+          {lines.map((line) => (
+            <li key={line.id}>
+              <span className="pos-line-qty">{Number(line.qty)}</span>
+              <span className="pos-line-name">
+                {line.name}
+                {line.note != null && line.note !== '' && <small>{line.note}</small>}
+              </span>
+              <span className="pos-line-amount">{formatCentavos(line.amounts.net)}</span>
+            </li>
+          ))}
+        </ul>
+      )}
+      <dl className="pos-sums">
+        <div>
+          <dt>{S.pos.order.total}</dt>
+          <dd>{formatCentavos(order.totals.total)}</dd>
+        </div>
+        {order.totals.paid > 0 && (
+          <div>
+            <dt>{S.pos.order.paid}</dt>
+            <dd>{formatCentavos(order.totals.paid)}</dd>
+          </div>
+        )}
+        <div className="is-due">
+          <dt>{S.pos.order.due}</dt>
+          <dd>{formatCentavos(order.totals.due)}</dd>
+        </div>
+      </dl>
+    </article>
+  );
+}
+
+export type Picked =
+  { kind: 'table'; tableId: string; orderId: string | null } | { kind: 'order'; orderId: string };
+
+interface FloorSheetProps {
+  picked: Picked | null;
+  floorTables: readonly FloorTable[];
+  elsewhere: readonly Order[];
+  now: number;
+  who: (staffId: string) => string | null;
+  onPickOrder: (orderId: string) => void;
+  onBack: () => void;
+  onClose: () => void;
+}
+
+/**
+ * What a tap on the floor opens, read from the live floor so it follows the table while it is
+ * open: a free table says so; a table with one order shows its order card; a table with
+ * several asks which; an order with no table shows its card.
+ */
+export function FloorSheet({
+  picked,
+  floorTables,
+  elsewhere,
+  now,
+  who,
+  onPickOrder,
+  onBack,
+  onClose,
+}: FloorSheetProps) {
+  if (picked === null) return null;
+  const floorTable =
+    picked.kind === 'table'
+      ? floorTables.find(({ table }) => table.id === picked.tableId)
+      : undefined;
+  const orders = floorTable?.orders ?? elsewhere;
+  const order =
+    picked.kind === 'order'
+      ? orders.find((each) => each.id === picked.orderId)
+      : floorTable?.orders.find((each) => each.id === picked.orderId);
+  // The table or the order is gone (paid on another device, then pulled): nothing to show.
+  if (floorTable === undefined && order === undefined) return null;
+
+  if (order !== undefined) {
+    const canGoBack = floorTable !== undefined && floorTable.orders.length > 1;
+    return (
+      <Sheet title={orderTitle(order)} onClose={onClose}>
+        {canGoBack && (
+          <button type="button" className="pos-back" onClick={onBack}>
+            {S.pos.floor.back}
+          </button>
+        )}
+        <OrderDetail order={order} now={now} who={who} />
+      </Sheet>
+    );
+  }
+  if (floorTable === undefined) return null;
+  const title = S.pos.orderTitle.table(floorTable.table.label);
+  if (floorTable.orders.length === 0) {
+    return (
+      <Sheet title={title} onClose={onClose}>
+        <p className="pos-free-body">
+          {S.pos.floor.freeTableBody}
+          {floorTable.table.seats != null && ` ${S.pos.floor.seats(floorTable.table.seats)}.`}
+        </p>
+        <p className="pos-detail-empty">{S.pos.floor.freeTableHint}</p>
+      </Sheet>
+    );
+  }
+  return (
+    <Sheet title={title} onClose={onClose}>
+      <p className="pos-detail-empty">{S.pos.floor.chooseOrder}</p>
+      <ul className="pos-card-list">
+        {floorTable.orders.map((each) => (
+          <li key={each.id}>
+            <OrderCard
+              order={each}
+              now={now}
+              who={who}
+              onOpen={(chosen) => {
+                onPickOrder(chosen.id);
+              }}
+            />
+          </li>
+        ))}
+      </ul>
+    </Sheet>
+  );
+}
