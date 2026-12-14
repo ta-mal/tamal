@@ -1,4 +1,4 @@
-import type { Order, PosSnapshot, PushResponse } from '@tamal/api-client';
+import { ApiError, type Order, type PosSnapshot, type PushResponse } from '@tamal/api-client';
 import { describe, expect, it } from 'vitest';
 import type { ConnectivityState } from '../connectivity/connectivity';
 import { openTestDb } from '../db/drivers/node.testing';
@@ -142,6 +142,47 @@ describe('a snapshot asked for by a confirmed push is not taken again and again 
     // The push is answered: nothing is on its way any more, and the snapshot comes.
     await engine.syncNow();
     expect(server.asked.slice(1)).toEqual(['push', 'snapshot', 'pull 11']);
+  });
+
+  it('an order too large alone is no push on its way: the snapshot comes', async () => {
+    const asked: string[] = [];
+    const api: SyncApi = {
+      snapshot() {
+        asked.push('snapshot');
+        return Promise.resolve(snapshotOf({ open_orders: [], cursor: '11' }));
+      },
+      pull(_locationId, cursor) {
+        asked.push(`pull ${cursor}`);
+        return Promise.resolve(pullOf(cursor));
+      },
+      push() {
+        asked.push('push');
+        return Promise.reject(
+          new ApiError({
+            operation: 'pushPosChanges',
+            code: 'payload_too_large',
+            status: 413,
+            message: 'too large',
+            messageEs: 'too large',
+          }),
+        );
+      },
+      pushCash: () => Promise.reject(new Error('no cash in this test')),
+    };
+    const db = openTestDb();
+    await migrate(db);
+    await applySnapshot(db, snapshotOf({ open_orders: [], cursor: '10' }));
+    await sell(db, mine);
+    await askForSnapshot(db);
+    const engine = createSyncEngine({
+      db: () => Promise.resolve(db),
+      connectivity,
+      pollMs: 1_000_000,
+      now: () => T,
+    });
+    engine.start({ api, locationId: LOCATION_ID, onUnpaired: () => undefined });
+    await engine.syncNow();
+    expect(asked).toEqual(['push', 'snapshot', 'pull 11']);
   });
 
   it('counts as the cycle’s snapshot: a reset right after it is not answered with a second one', async () => {

@@ -259,6 +259,15 @@ describe('one push cycle', () => {
     expect(held).toHaveLength(0);
   });
 
+  it('a lone order too large leaves no push on its way: the snapshot and the pull are not held (#735)', async () => {
+    const db = await withOrders(1);
+    const { api } = server(undefined, [error('payload_too_large', 413)]);
+    await expect(pushOutbox(db, api, LOCATION_ID, () => NOW)).rejects.toMatchObject({
+      status: 413,
+    });
+    expect(await db.query(`SELECT 1 FROM push_batch`)).toHaveLength(0);
+  });
+
   it('a lone order too large that nothing else follows still throws the 413', async () => {
     const db = await withOrders(1);
     const { api, sizes } = server(undefined, [error('payload_too_large', 413)]);

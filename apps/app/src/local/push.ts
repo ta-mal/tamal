@@ -197,6 +197,9 @@ async function pushOrders(
           db,
           batch.sent.map((each) => each.id),
         );
+        // The server stored nothing, so no push is on its way: a snapshot and the pull are not
+        // held back by it (#735).
+        await forgetBatch(db);
         tooLargeAlone = error;
         if (options.tally) options.tally.stuck = [...stuck];
         if (!batch.more) break;

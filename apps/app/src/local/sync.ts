@@ -380,6 +380,7 @@ export function createSyncEngine(options: SyncOptions): SyncEngine {
         // A confirmed push asked for a snapshot (`snapshot_due`). While a push is still on its
         // way (its answers keep getting lost), the snapshot would mark that batch's orders
         // `skipped_in_flight` each cycle: it waits for a cycle with none (#735).
+        // TODO: #793 the same for a cash push whose answers keep getting lost (`cash_batch`).
         if (await pushOnItsWay(db, run.locationId)) {
           set({ phase: 'idle', problem: null });
           return;

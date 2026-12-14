@@ -310,7 +310,8 @@ export async function unpinOrders(db: LocalDb, ids: readonly string[]): Promise<
 export async function pushOnItsWay(db: LocalDb, locationId: string): Promise<boolean> {
   const rows = await db.query(
     `SELECT 1 FROM push_batch, json_each(push_batch.sent) AS sent
-       JOIN pos_order o ON o.id = json_extract(sent.value, '$.id')
+       JOIN order_pending p ON p.order_id = json_extract(sent.value, '$.id')
+       JOIN pos_order o ON o.id = p.order_id
       WHERE json_extract(o.doc, '$.location_id') = ? LIMIT 1`,
     [locationId],
   );
