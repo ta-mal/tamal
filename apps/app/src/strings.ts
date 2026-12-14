@@ -585,6 +585,9 @@ export const S = {
         { code: 'fix_order', label: 'Corregir un platillo o una cantidad' },
         { code: 'other', label: 'Otro motivo' },
       ] as readonly { code: string; label: string }[],
+      // DECISION (proposed, 2026-12-14, #803): the optional note on a reopen.
+      note: 'Nota (opcional)',
+      notePlaceholder: 'Qué pasó o qué falta cambiar',
       who: 'Gerente que autoriza',
       choose: 'Elige el motivo y quién autoriza para escribir el PIN.',
       typePin: (name: string) => `${name}, escribe tu PIN para reabrir.`,
