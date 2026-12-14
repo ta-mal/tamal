@@ -682,7 +682,6 @@ export const S = {
       typePin: (name: string) => `${name}, escribe tu PIN para revertir el cobro.`,
       noManagers:
         'Nadie con permiso para anular tiene PIN en esta sucursal. Pide al dueño que lo configure.',
-      closedHint: 'Para revertir un cobro de una cuenta cerrada, reábrela primero.',
     },
     reopen: {
       button: 'Reabrir cuenta',

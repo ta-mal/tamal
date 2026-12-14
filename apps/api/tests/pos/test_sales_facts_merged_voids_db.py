@@ -22,6 +22,7 @@ from merge_rig import cancellations as _cancellations
 from merge_rig import holds as _holds
 from merge_rig import listed as _listed
 from merge_rig import merged as _merged
+from merge_rig import reopened as _reopened
 from merge_rig import reversed_ as _reversed
 from merge_rig import void as _void
 from merge_rig import voids as _voids
@@ -48,8 +49,11 @@ def _all_voided_then_merged(
     b = paid_order(rig, tablet, cashier, on(day, 15), 3100)
     rig.push(tablet, orders=[a, b])
     late = on(day, 18)
-    voided = edited(
+    voided = _reopened(
         a,
+        manager,
+        tablet,
+        late,
         lines=[_void(x, manager, late, "cliente_cambio") for x in a.lines],
         payments=[_reversed(a.payments[0], manager, late)],
     )
@@ -92,8 +96,11 @@ def test_partial_void_then_merge_keeps_the_void_and_counts_the_moved_line_once(r
         update={"id": uuid4(), "method": p.PaymentMethod.cash, "amount": 2800, "tip": 0,
                 "reference": None, "created_at": late, "created_by": manager}
     )  # fmt: skip
-    partial = edited(
+    partial = _reopened(
         a,
+        manager,
+        tablet,
+        late,
         lines=[a.lines[0], _void(a.lines[1], manager, late, "cliente_cambio")],
         payments=[_reversed(a.payments[0], manager, late), cash],
     )
@@ -203,8 +210,11 @@ def test_a_close_a_void_all_and_a_merge_in_one_push_keep_the_voids(rig: Rig) -> 
     b = paid_order(rig, tablet, cashier, on(day, 15), 3100)
     a = paid_order(rig, tablet, cashier, on(day), 2800, 4500)
     late = on(day, 18)
-    voided = edited(
+    voided = _reopened(
         a,
+        manager,
+        tablet,
+        late,
         lines=[_void(x, manager, late, "cliente_cambio") for x in a.lines],
         payments=[_reversed(a.payments[0], manager, late)],
     )
