@@ -130,6 +130,18 @@ export const paper = {
       correction: 'Corrección',
     } satisfies Record<CashMovementKind, string>,
     by: (name: string) => `Registró ${name}`,
+    authorizedBy: (name: string) => `Autorizó ${name}`,
+    paidIntoClosed: 'COBROS A TURNOS CERRADOS',
+    movedSales: 'VENTAS MOVIDAS DESPUÉS DEL CIERRE',
+    // Wording proposed in contract 03 section 5.5 rule 8, not yet approved.
+    movedSale: {
+      to: (amount: string, who: string) => `Venta de ${amount} movida al turno de ${who}`,
+      toOther: (amount: string) => `Venta de ${amount} movida a otro turno`,
+      toNone: (amount: string) => `Venta de ${amount} movida: ya no cuenta en ningún turno`,
+      from: (amount: string, who: string) => `Venta de ${amount} movida desde el turno de ${who}`,
+      fromOther: (amount: string) => `Venta de ${amount} movida desde otro turno`,
+      fromNone: (amount: string) => `Venta de ${amount} movida a este turno`,
+    },
     drawer: 'EFECTIVO EN CAJA',
     openingFloat: 'Fondo inicial',
     expected: 'Efectivo esperado',

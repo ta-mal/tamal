@@ -261,7 +261,7 @@ export const SAMPLE_SPLIT_ORDER: Order = order('B-0012', '2', {
 
 export const SAMPLE_SHIFT_REPORT: ShiftReport = {
   cashier_name: 'Beto',
-  location_name: 'Taquería Demo',
+  location_name: 'Centro',
   opening_float: centavos(150000),
   staff_names: { [ANA]: 'Ana', [BETO]: 'Beto' },
   shift: {
