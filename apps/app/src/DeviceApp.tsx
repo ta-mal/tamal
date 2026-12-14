@@ -142,7 +142,7 @@ export function DeviceApp({ onManager }: { onManager: () => void }) {
   useEffect(() => {
     if (paired === null) return;
     const stop = localSync.start({
-      api: syncApiOf(api),
+      api: syncApiOf(api, paired.deviceId),
       locationId: paired.location.id,
       onUnpaired: (reason) => {
         void tablet.forget(reason).then(() => {
@@ -238,6 +238,9 @@ export function DeviceApp({ onManager }: { onManager: () => void }) {
         <HomeScreen
           paired={device.paired}
           person={person.who}
+          staff={staff}
+          tablet={tablet}
+          verifierKeyB64={device.secrets.verifierKeyB64}
           tokens={person.tokens}
           api={api}
           onLock={lock}

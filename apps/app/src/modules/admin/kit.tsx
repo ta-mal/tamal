@@ -286,7 +286,15 @@ export function RowActions({
       // No scrolling: a long move saves row after row, and the page must stay where it is.
       (dead ? other : same).current?.focus({ preventScroll: true });
     }
-    if (!disabled) pressed.current = null;
+    if (!disabled) {
+      // The move is over: the focus calls above never scrolled, so a long move on a small
+      // screen may have left the arrow out of view. Bring it back once, only if it is out.
+      const held = document.activeElement;
+      if (held === up.current || held === down.current) {
+        (held as HTMLButtonElement).scrollIntoView({ block: 'nearest', inline: 'nearest' });
+      }
+      pressed.current = null;
+    }
   });
   return (
     <div className="admin-actions">

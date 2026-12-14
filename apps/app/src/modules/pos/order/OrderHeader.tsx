@@ -1,0 +1,28 @@
+import type { Order } from '@tamal/api-client';
+import { S } from '../../../strings';
+import { Icon } from '../../../ui/Icon';
+import { orderTitle } from '../orders';
+
+interface OrderHeaderProps {
+  /** Null until the first dish opens it. */
+  order: Order | null;
+  /** What the bar says when there is no order to name. */
+  fallbackTitle: string;
+  onBack: () => void;
+  headingLevel: 1 | 2;
+}
+
+/** The bar at the top of an order: the way back to the floor, which order it is, its folio. */
+export function OrderHeader({ order, fallbackTitle, onBack, headingLevel }: OrderHeaderProps) {
+  const Title = headingLevel === 1 ? 'h1' : 'h2';
+  return (
+    <header className="pos-order-head">
+      <button type="button" className="pos-back-button" onClick={onBack}>
+        <Icon name="back" />
+        <span>{S.pos.orderScreen.back}</span>
+      </button>
+      <Title>{order === null ? fallbackTitle : orderTitle(order)}</Title>
+      {order !== null && <small className="pos-folio">{order.folio}</small>}
+    </header>
+  );
+}

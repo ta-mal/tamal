@@ -25,8 +25,19 @@ async function itemFor(page: Page, project: string): Promise<Item> {
   return chosen;
 }
 
-const menu = (page: Page) => page.getByRole('region', { name: 'Menú en esta tablet' });
+const menu = (page: Page) => page.getByRole('region', { name: 'Menú', exact: true });
 const row = (page: Page, item: Item) => menu(page).locator(`[data-item-id="${item.id}"]`);
+
+/** The menu is on the order screen (#165): open a free table's order, and look a dish up. */
+async function openMenu(page: Page): Promise<void> {
+  await page.locator('.pos-table', { hasText: 'Libre' }).first().click();
+  await page.getByRole('button', { name: 'Abrir pedido' }).click();
+  await expect(menu(page)).toBeVisible();
+}
+
+async function find(page: Page, item: Item): Promise<void> {
+  await menu(page).getByRole('searchbox', { name: 'Buscar en el menú' }).fill(item.name);
+}
 
 test.describe('the menu on the tablet (#142)', () => {
   test('appears after the first run, and after a restart with no network', async ({
@@ -35,13 +46,17 @@ test.describe('the menu on the tablet (#142)', () => {
     const item = await itemFor(page, info.project.name);
     await pairByLink(page);
     await enter(page, 'Ana', '3333');
+    await openMenu(page);
+    await find(page, item);
     await expect(row(page, item)).toContainText(item.name);
+    await page.getByRole('button', { name: 'Volver a las mesas' }).click();
     await expect(page.getByText('Al día', { exact: true })).toBeVisible({ timeout: 15_000 });
-    await expect(menu(page).getByText(/no guarda el menú/)).toHaveCount(0);
 
     await page.route('**/v1/**', (route) => route.abort('internetdisconnected'));
     await page.reload();
     await enter(page, 'Ana', '3333');
+    await openMenu(page);
+    await find(page, item);
     await expect(row(page, item)).toContainText(item.name);
     await expect(page.getByText('Sin conexión', { exact: true })).toBeVisible();
   });
@@ -50,6 +65,8 @@ test.describe('the menu on the tablet (#142)', () => {
     const item = await itemFor(page, info.project.name);
     await pairByLink(page);
     await enter(page, 'Ana', '3333');
+    await openMenu(page);
+    await find(page, item);
     await expect(row(page, item)).toBeVisible();
     // A price no other run uses, so this browser sees its own change.
     const price = item.price + 100 + Math.floor(Math.random() * 9000);
@@ -68,6 +85,7 @@ test.describe('the menu on the tablet (#142)', () => {
   test('a tablet a manager un-paired finds out at its next pull', async ({ page }) => {
     const deviceId = await pairByLink(page);
     await enter(page, 'Ana', '3333');
+    await openMenu(page);
     await expect(menu(page).locator('li').first()).toBeVisible();
     const gone = await page.request.delete(`/v1/devices/${deviceId}`, { headers: OWNER });
     expect(gone.ok()).toBe(true);

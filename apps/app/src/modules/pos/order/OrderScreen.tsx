@@ -1,0 +1,188 @@
+import type { MenuItem, OrderLine } from '@tamal/api-client';
+import { useCallback, useMemo, useState } from 'react';
+import { useLocalCatalog, useLocalOrder, useVoidInfo } from '../../../local/orderStore';
+import { S } from '../../../strings';
+import { usePosContext } from '../PosContext';
+import { VoidSheet } from './VoidSheet';
+import { type OrderTarget, useOrderActions } from '../useOrderActions';
+import { ItemSheet, type ItemSheetTarget } from './ItemSheet';
+import { ticketRows, unsentByItem, unsentRows, voidedRows } from './lines';
+import { MenuPane } from './MenuPane';
+import { isAvailable } from './menu';
+import { rulesOf } from './modifiers';
+import { OrderHeader } from './OrderHeader';
+import { Ticket } from './Ticket';
+import '../floor.css';
+import '../order.css';
+
+interface OrderScreenProps {
+  /** An order to continue, or the table that gets one with its first dish. */
+  target: OrderTarget;
+  headingLevel: 1 | 2;
+  onLeave: () => void;
+}
+
+/**
+ * An order (#165): the menu on one side, its ticket on the other. It reads the order and the
+ * menu from the local database and changes the order only through the order commands, so it
+ * is the same with no network and no change waits for one. No order exists until the first
+ * dish is added, so a table opened and left stays free.
+ *
+ * "Enviar" (#166) sends what nobody sent to its stations; payment has no buttons yet.
+ */
+export function OrderScreen({ target, headingLevel, onLeave }: OrderScreenProps) {
+  const [orderId, setOrderId] = useState(target.orderId);
+  const { order, loaded } = useLocalOrder(orderId);
+  const { catalog } = useLocalCatalog();
+  const actions = useOrderActions(target, order, setOrderId);
+
+  const [sheet, setSheet] = useState<ItemSheetTarget | null>(null);
+  const [soldOut, setSoldOut] = useState<string | null>(null);
+  const [voiding, setVoiding] = useState<OrderLine | null>(null);
+  const pos = usePosContext();
+  const voidInfo = useVoidInfo();
+  const reasonLabels = useMemo(
+    () => Object.fromEntries(voidInfo.reasons.map((r) => [r.code, r.label])),
+    [voidInfo.reasons],
+  );
+
+  const rows = useMemo(() => (order === null ? [] : ticketRows(order)), [order]);
+  const voided = useMemo(() => (order === null ? [] : voidedRows(order)), [order]);
+  const unsent = useMemo(() => unsentByItem(rows), [rows]);
+  const items = useMemo(
+    () => new Map((catalog?.sections ?? []).flatMap((s) => s.items.map((item) => [item.id, item]))),
+    [catalog],
+  );
+
+  const tapItem = useCallback(
+    (item: MenuItem) => {
+      if (catalog === null) return;
+      if (!isAvailable(item)) {
+        setSoldOut(S.pos.menu.soldOutToast(item.name));
+        return;
+      }
+      setSoldOut(null);
+      const rules = rulesOf(item, catalog.groups);
+      if (rules.length > 0) setSheet({ item, rules });
+      else actions.add(item, {}, true);
+    },
+    [catalog, actions],
+  );
+
+  const edit = useCallback(
+    (rowKey: string) => {
+      if (catalog === null) return;
+      const row = unsentRows(rows).find((each) => each.key === rowKey);
+      const item = row === undefined ? undefined : items.get(row.line.menu_item_id);
+      // The dish left the menu after it was ordered: it can be taken off, not changed.
+      if (row === undefined || item === undefined) {
+        setSoldOut(S.pos.errors.item_unavailable);
+        return;
+      }
+      setSheet({ item, rules: rulesOf(item, catalog.groups), editing: { rowKey, line: row.line } });
+    },
+    [catalog, rows, items],
+  );
+
+  const fallbackTitle =
+    target.tableLabel != null
+      ? S.pos.orderTitle.table(target.tableLabel)
+      : S.pos.orderTitle.noTable;
+  const header = (
+    <OrderHeader
+      order={order}
+      fallbackTitle={fallbackTitle}
+      onBack={onLeave}
+      headingLevel={headingLevel}
+    />
+  );
+
+  const waiting = catalog === null || (orderId !== null && !loaded);
+  if (waiting) {
+    return (
+      <div className="pos-order">
+        {header}
+        <p className="pos-status" role="status">
+          {S.pos.orderScreen.loading}
+        </p>
+      </div>
+    );
+  }
+  const unavailable =
+    orderId !== null && order === null
+      ? { title: S.pos.orderScreen.missingTitle, body: S.pos.orderScreen.missingBody }
+      : order !== null && order.status !== 'open'
+        ? { title: S.pos.orderScreen.closedTitle, body: S.pos.orderScreen.closedBody }
+        : null;
+  if (unavailable !== null) {
+    return (
+      <div className="pos-order">
+        {header}
+        <div className="pos-empty" role="status">
+          <b>{unavailable.title}</b>
+          <span>{unavailable.body}</span>
+        </div>
+      </div>
+    );
+  }
+
+  return (
+    <div className="pos-order">
+      {header}
+      <div className="pos-order-body">
+        <MenuPane catalog={catalog} unsent={unsent} onTap={tapItem} />
+        <Ticket
+          order={order}
+          rows={rows}
+          error={actions.error ?? soldOut}
+          onDismissError={() => {
+            actions.clearError();
+            setSoldOut(null);
+          }}
+          onStep={actions.step}
+          onEdit={edit}
+          onRemove={actions.remove}
+          sending={actions.sending}
+          sendNote={actions.sendNote}
+          onSend={actions.send}
+          onVoid={setVoiding}
+          voided={voided}
+          names={voidInfo.names}
+          reasons={reasonLabels}
+        />
+      </div>
+      <p className="pos-sr" role="status">
+        {actions.said}
+      </p>
+      {voiding !== null && pos !== null && (
+        <VoidSheet
+          line={voiding}
+          authority={pos.authority}
+          reasons={voidInfo.reasons}
+          onClose={() => {
+            setVoiding(null);
+          }}
+          onConfirm={async (input) => {
+            await actions.voidSent(voiding, input);
+            setVoiding(null);
+          }}
+        />
+      )}
+      <ItemSheet
+        target={sheet}
+        onClose={() => {
+          setSheet(null);
+        }}
+        onRemove={(rowKey) => {
+          actions.remove(rowKey);
+          setSheet(null);
+        }}
+        onSubmit={(choice, chosen) => {
+          if (chosen.editing === undefined) actions.add(chosen.item, choice, false);
+          else actions.replace(chosen.editing.rowKey, choice);
+          setSheet(null);
+        }}
+      />
+    </div>
+  );
+}

@@ -1,7 +1,9 @@
 import { useEffect, useMemo, useState } from 'react';
 import { type ApiClient, isApiError, type Permission, type PosStaff } from '@tamal/api-client';
-import type { Paired } from '../device/tablet';
+import type { Paired, Tablet } from '../device/tablet';
+import { createAuthority } from '../pin/authority';
 import { destinationsFor, posOnly } from '../modules/access';
+import { PosContext } from '../modules/pos/PosContext';
 import { PinAgain, type StaffTokens } from '../pin/pinSession';
 import { connectionStatus } from '../connectivity/connectivity';
 import { useConnectivity } from '../connectivity/store';
@@ -17,6 +19,10 @@ import { Shell } from '../ui/Shell';
 interface Props {
   paired: Paired;
   person: PosStaff;
+  /** The people of this location, for the manager PIN that allows a void. */
+  staff: readonly PosStaff[] | null;
+  tablet: Tablet;
+  verifierKeyB64: string;
   tokens: StaffTokens;
   api: ApiClient;
   onLock: (notice: string | null) => void;
@@ -48,7 +54,17 @@ function EmptyNote({ state }: { state: EmptyState }) {
  * session's back-office token alive (asking again when it runs out) and locks with "Escribe tu
  * PIN de nuevo." when the server says the session is over.
  */
-export function HomeScreen({ paired, person, tokens, api, onLock, onDeviceError }: Props) {
+export function HomeScreen({
+  paired,
+  person,
+  staff,
+  tablet,
+  verifierKeyB64,
+  tokens,
+  api,
+  onLock,
+  onDeviceError,
+}: Props) {
   /** What the server says this PIN session may use; null until it answers. */
   const [held, setHeld] = useState<readonly Permission[] | null>(null);
   /** The last ask for the places got an answer that was not the places (403, 500). */
@@ -96,6 +112,16 @@ export function HomeScreen({ paired, person, tokens, api, onLock, onDeviceError 
     [held, person.permissions],
   );
   const { current, go, moved } = useDestination(destinations);
+  // What every order the POS writes records: this person, on this tablet.
+  const pos = useMemo(
+    () => ({
+      staffId: person.id,
+      deviceId: paired.deviceId,
+      folioPrefix: paired.folioPrefix,
+      authority: createAuthority(tablet, staff, verifierKeyB64),
+    }),
+    [person.id, paired.deviceId, paired.folioPrefix, tablet, staff, verifierKeyB64],
+  );
 
   return (
     <Shell
@@ -127,7 +153,9 @@ export function HomeScreen({ paired, person, tokens, api, onLock, onDeviceError 
           state={emptyStateFor({ answered: held !== null, failed, status: connectionStatus(conn) })}
         />
       ) : (
-        <ModuleView destination={current} headingLevel={2} focus={moved} />
+        <PosContext.Provider value={pos}>
+          <ModuleView destination={current} headingLevel={2} focus={moved} />
+        </PosContext.Provider>
       )}
     </Shell>
   );

@@ -21,8 +21,8 @@ import type { LocalDb, SqlStatement } from '../db/types';
  * brought and the cursor after it, or none of it and the cursor before it. Killed anywhere, the
  * next run asks for the same page again, and applying a page twice changes nothing.
  *
- * Until #143 the device changes nothing of its own, so what the server sends replaces what the
- * device holds, as it came (contract section 5.3).
+ * What the server sends replaces what the device holds, as it came (contract section 5.3),
+ * except an order in `order_pending`: the device's copy is newer until the server confirms it.
  */
 
 /** Where the device stands: whose data it holds and where its next pull starts. */
@@ -83,9 +83,12 @@ function staff(s: PosStaff, index: number): SqlStatement {
 }
 
 function order(o: Order): SqlStatement {
+  // An order this device changed and has not pushed (`order_pending`) is newer than the
+  // server's copy: it stays as it is until #143 pushes it and the server's merge comes back.
   return {
-    sql: `INSERT OR REPLACE INTO pos_order (id, status, table_id, doc) VALUES (?, ?, ?, ?)`,
-    params: [o.id, o.status, o.table_id ?? null, json(o)],
+    sql: `INSERT OR REPLACE INTO pos_order (id, status, table_id, doc)
+          SELECT ?, ?, ?, ? WHERE NOT EXISTS (SELECT 1 FROM order_pending WHERE order_id = ?)`,
+    params: [o.id, o.status, o.table_id ?? null, json(o), o.id],
   };
 }
 
@@ -111,6 +114,21 @@ function deletions(table: string, ids: readonly string[] | undefined): SqlStatem
 }
 
 /**
+ * Every table emptied but the orders this device wrote and the server has not confirmed, with
+ * the push on its way: those are sales, and only the server's confirmation removes them (#143).
+ */
+const emptyAll = (): SqlStatement[] =>
+  DATA_TABLES.flatMap((table): SqlStatement[] => {
+    if (table === 'order_pending' || table === 'push_batch') return [];
+    if (table === 'pos_order') {
+      return [
+        { sql: `DELETE FROM pos_order WHERE id NOT IN (SELECT order_id FROM order_pending)` },
+      ];
+    }
+    return [{ sql: `DELETE FROM ${table}` }];
+  });
+
+/**
  * A pull brings every order the server merged, open or not. The device keeps at least what a
  * snapshot would bring (`open_orders` and `shift_orders`, pos-core `orders_of_open_shifts`),
  * for the open shifts' counts (#675). An order that is closed or cancelled goes unless a
@@ -125,7 +143,8 @@ function deletions(table: string, ids: readonly string[] | undefined): SqlStatem
  * page), in that page's transaction and after its shifts. `json_each` and `julianday` are
  * SQLite's own, on every driver.
  */
-// TODO: #143 never prune an order with changes in the outbox the server has not confirmed.
+// An order in `order_pending` (this device's changes the server has not confirmed, pushed or
+// not: `outbox.ts` removes the row only on the server's answer) is never pruned.
 // TODO: #697 prune closed shifts and their cash movements that nothing kept needs.
 /** pos-core `NEXT_DRAWER_REACH`: the most calendar days a closed shift's next drawer may be. */
 const DRAWER_REACH_DAYS = 14;
@@ -134,6 +153,7 @@ function pruneOrders(serverTime: string): SqlStatement {
   return {
     sql: `DELETE FROM pos_order
           WHERE status IN ('closed', 'cancelled')
+            AND id NOT IN (SELECT order_id FROM order_pending)
             AND NOT EXISTS (
               SELECT 1 FROM json_each(pos_order.doc, '$.payments') AS payment
               LEFT JOIN pos_shift AS named
@@ -149,10 +169,12 @@ function pruneOrders(serverTime: string): SqlStatement {
   };
 }
 
-const emptyAll = (): SqlStatement[] =>
-  DATA_TABLES.map((table) => ({ sql: `DELETE FROM ${table}` }));
-
-/** The location's data, whole: everything the device held before goes in the same transaction. */
+/**
+ * The location's data, whole: everything the device held before goes in the same transaction,
+ * except sales written here that the server has not confirmed. Those of another location (the
+ * tablet was paired elsewhere since) stay too, off this location's floor (`readFloor`), and go
+ * when it is paired there again (`outbox.ts`). The sync engine pushes before it asks for one.
+ */
 export async function applySnapshot(db: LocalDb, snapshot: PosSnapshot): Promise<void> {
   await db.batch([
     ...emptyAll(),
@@ -220,8 +242,11 @@ export async function readHeld(db: LocalDb): Promise<Held | null> {
     : null;
 }
 
-/** The tablet left its location: nothing of it stays on the device. */
-// TODO: #143 refuse while the outbox holds sales the server has not confirmed.
+/**
+ * The tablet left its location: nothing of it stays on the device but the sales the server has
+ * not confirmed (the menu, the staff, the floor and the server's orders go). The sync engine
+ * says how many stayed (`forget`).
+ */
 export async function clearLocal(db: LocalDb): Promise<void> {
   await db.batch(emptyAll());
 }

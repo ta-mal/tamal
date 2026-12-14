@@ -1,4 +1,14 @@
-import type { Area, MenuItem, Order, PosStaff, Table } from '@tamal/api-client';
+import type {
+  Area,
+  Location,
+  MenuItem,
+  ModifierGroup,
+  Order,
+  PosStaff,
+  Station,
+  Table,
+} from '@tamal/api-client';
+import type { TicketContext } from '@tamal/tickets';
 import type { LocalDb } from '../db/types';
 
 /** What screens read from the local database. Never the network: the POS answers from here. */
@@ -46,6 +56,110 @@ export async function readMenu(db: LocalDb): Promise<MenuSection[]> {
     .filter((c) => c.items.length > 0);
 }
 
+export interface CatalogSection {
+  id: string;
+  name: string;
+  items: MenuItem[];
+}
+
+export interface Catalog {
+  sections: CatalogSection[];
+  /** The modifier groups, by id, that the dishes name. */
+  groups: Readonly<Record<string, ModifierGroup>>;
+}
+
+/** The menu with everything the order screen needs: whole dishes and their modifier groups. */
+export async function readCatalog(db: LocalDb): Promise<Catalog> {
+  const categories = await db.query(
+    `SELECT id, name FROM menu_category ORDER BY sort_order, name, id`,
+  );
+  const items = await db.query(`SELECT doc FROM menu_item ORDER BY sort_order, name, id`);
+  const groupRows = await db.query(`SELECT doc FROM modifier_group`);
+  const byCategory = new Map<string, MenuItem[]>();
+  for (const row of items) {
+    const item = JSON.parse(String(row.doc)) as MenuItem;
+    if (item.is_active === false) continue;
+    byCategory.set(item.category_id, [...(byCategory.get(item.category_id) ?? []), item]);
+  }
+  const groups: Record<string, ModifierGroup> = {};
+  for (const row of groupRows) {
+    const group = JSON.parse(String(row.doc)) as ModifierGroup;
+    if (group.is_active !== false) groups[group.id] = group;
+  }
+  return {
+    sections: categories
+      .map((c) => ({
+        id: String(c.id),
+        name: String(c.name),
+        items: byCategory.get(String(c.id)) ?? [],
+      }))
+      .filter((c) => c.items.length > 0),
+    groups,
+  };
+}
+
+/** One order as the device holds it (the server's copy, or this device's newer one). */
+export async function readOrder(db: LocalDb, orderId: string): Promise<Order | null> {
+  const rows = await db.query(`SELECT doc FROM pos_order WHERE id = ?`, [orderId]);
+  const [row] = rows;
+  return row === undefined ? null : (JSON.parse(String(row.doc)) as Order);
+}
+
+async function readState<T>(db: LocalDb, key: string): Promise<T | null> {
+  const [row] = await db.query(`SELECT value FROM local_state WHERE key = ?`, [key]);
+  return row === undefined ? null : (JSON.parse(String(row.value)) as T);
+}
+
+/** The stations of this location in their order: where the kitchen's tickets go. */
+export async function readStations(db: LocalDb): Promise<Station[]> {
+  const rows = await db.query(`SELECT doc FROM station ORDER BY sort_order, name, id`);
+  return rows
+    .map((row) => JSON.parse(String(row.doc)) as Station)
+    .filter((station) => station.is_active !== false);
+}
+
+/** What a ticket needs that is not on the order, read from the snapshot (no network). */
+export async function readTicketContext(db: LocalDb): Promise<TicketContext | null> {
+  const location = await readState<Location>(db, 'location');
+  if (location === null) return null;
+  const tenant = await readState<{ name: string }>(db, 'tenant');
+  const settings = await readState<{ void_reasons?: { code: string; label_es: string }[] }>(
+    db,
+    'settings',
+  );
+  const staff: Record<string, string> = {};
+  for (const row of await db.query(`SELECT id, name FROM staff`)) {
+    staff[String(row.id)] = String(row.name);
+  }
+  return {
+    businessName: tenant?.name ?? location.name,
+    location,
+    staff,
+    reasons: Object.fromEntries((settings?.void_reasons ?? []).map((r) => [r.code, r.label_es])),
+  };
+}
+
+/** What the void sheet and the crossed-out lines need: the reasons to pick and who is who. */
+export interface VoidInfo {
+  reasons: { code: string; label: string }[];
+  names: Record<string, string>;
+}
+
+export async function readVoidInfo(db: LocalDb): Promise<VoidInfo> {
+  const settings = await readState<{ void_reasons?: { code: string; label_es: string }[] }>(
+    db,
+    'settings',
+  );
+  const names: Record<string, string> = {};
+  for (const row of await db.query(`SELECT id, name FROM staff`)) {
+    names[String(row.id)] = String(row.name);
+  }
+  return {
+    reasons: (settings?.void_reasons ?? []).map((r) => ({ code: r.code, label: r.label_es })),
+    names,
+  };
+}
+
 export interface FloorTable {
   table: Table;
   /** Its open orders: none when the table is free, more than one when two were opened. */
@@ -73,7 +187,10 @@ export async function readFloor(db: LocalDb): Promise<Floor> {
   const areaRows = await db.query(`SELECT doc FROM area ORDER BY sort_order, name, id`);
   const tableRows = await db.query(`SELECT doc FROM floor_table ORDER BY sort_order, name, id`);
   const orderRows = await db.query(
-    `SELECT doc FROM pos_order WHERE status = 'open' ORDER BY json_extract(doc, '$.opened_at'), id`,
+    // Only this location's: an unconfirmed sale of a location the tablet left stays (#143).
+    `SELECT doc FROM pos_order WHERE status = 'open'
+        AND json_extract(doc, '$.location_id') = (SELECT value FROM local_state WHERE key = 'location_id')
+      ORDER BY json_extract(doc, '$.opened_at'), id`,
   );
   const staffRows = await db.query(`SELECT doc FROM staff`);
 

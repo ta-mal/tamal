@@ -1,0 +1,190 @@
+import type { Station } from '@tamal/api-client';
+import { paper } from '@tamal/tickets';
+import { describe, expect, it } from 'vitest';
+import { openTestDb } from '../db/drivers/node.testing';
+import { migrate } from '../db/schema';
+import type { PrintDriver, PrintJob, PrintOutcome } from '../print/queue';
+import { applySnapshot } from './apply';
+import { AGUA, ANA, id, item, LOCATION_ID, PASTOR, snapshotOf } from './fixtures.testing';
+import { createOrderCommands } from './orderStore';
+import { readOrder } from './queries';
+
+const WHO = { staffId: ANA.id, deviceId: id(900), folioPrefix: 'A' };
+const TABLE_ID = id(401);
+const station = (n: number, name: string, kind: Station['kind']): Station => ({
+  id: id(n),
+  name,
+  kind,
+  location_id: LOCATION_ID,
+  version: 1,
+});
+const COCINA = station(700, 'Cocina', 'kitchen');
+const BARRA = station(701, 'Barra', 'bar');
+const TACO = { ...PASTOR, station_id: COCINA.id };
+const BEBIDA = { ...AGUA, station_id: BARRA.id };
+const SIN_ESTACION = item(203, 'Elote', 2000);
+
+/** A printer that records what it is given and answers as told, per station name. */
+function printer(answers: Record<string, PrintOutcome> = {}) {
+  // `answers` may be changed by the test between sends: a printer plugged back in.
+  const jobs: PrintJob[] = [];
+  const driver: PrintDriver = {
+    print: (job) => {
+      jobs.push(job);
+      return Promise.resolve(answers[job.stationName] ?? { ok: true });
+    },
+  };
+  return { jobs, driver, answers };
+}
+
+async function tablet(driver: PrintDriver, stations: Station[] = [COCINA, BARRA]) {
+  const memory = openTestDb();
+  const db = Object.create(memory, { persistent: { value: true } }) as typeof memory;
+  await migrate(db);
+  await applySnapshot(
+    db,
+    snapshotOf({
+      stations,
+      menu_items: [TACO, BEBIDA, SIN_ESTACION],
+      staff: [ANA],
+    }),
+  );
+  let clock = Date.parse('2026-12-13T18:00:00Z');
+  const commands = createOrderCommands(
+    () => Promise.resolve(db),
+    WHO,
+    () => (clock += 1000),
+    () => driver,
+  );
+  return { db, commands };
+}
+
+const names = (jobs: PrintJob[]) => jobs.map((j) => j.stationName).sort();
+
+describe('send to kitchen and bar', () => {
+  it('prints one ticket per station and marks every line sent', async () => {
+    const { jobs, driver } = printer();
+    const { db, commands } = await tablet(driver);
+    let order = await commands.addDish(
+      { orderId: null, tableId: TABLE_ID },
+      { menuItemId: TACO.id, qty: 2 },
+    );
+    order = await commands.addDish({ orderId: order.id, tableId: null }, { menuItemId: BEBIDA.id });
+    const result = await commands.sendOrder(order.id);
+
+    expect(names(jobs)).toEqual(['Barra', 'Cocina']);
+    expect(result.sent.map((s) => s.stationName).sort()).toEqual(['Barra', 'Cocina']);
+    expect(result.failed).toEqual([]);
+    const saved = await readOrder(db, order.id);
+    expect(saved?.lines?.every((l) => l.sent_at != null)).toBe(true);
+    expect(saved?.events?.filter((e) => e.kind === 'sent')).toHaveLength(2);
+    const [pending] = await db.query(`SELECT rev FROM order_pending WHERE order_id = ?`, [
+      order.id,
+    ]);
+    expect(Number(pending?.rev)).toBeGreaterThan(2);
+  });
+
+  it('a second send prints only the lines added since, marked as an addition', async () => {
+    const { jobs, driver } = printer();
+    const { commands } = await tablet(driver);
+    const first = await commands.addDish(
+      { orderId: null, tableId: TABLE_ID },
+      { menuItemId: TACO.id },
+    );
+    await commands.sendOrder(first.id);
+    jobs.length = 0;
+    const again = await commands.sendOrder(first.id);
+    expect(jobs).toEqual([]);
+    expect(again.sent).toEqual([]);
+
+    await commands.addDish({ orderId: first.id, tableId: null }, { menuItemId: BEBIDA.id });
+    const result = await commands.sendOrder(first.id);
+    expect(names(jobs)).toEqual(['Barra']);
+    expect(result.sent).toHaveLength(1);
+    expect(jobs[0]?.ticket.kind).toBe('kitchen');
+  });
+
+  it('a second ticket to a station that already cooks for the table is marked as an addition', async () => {
+    const { jobs, driver } = printer();
+    const { commands } = await tablet(driver);
+    const order = await commands.addDish(
+      { orderId: null, tableId: TABLE_ID },
+      { menuItemId: TACO.id },
+    );
+    await commands.sendOrder(order.id);
+    await commands.addDish({ orderId: order.id, tableId: null }, { menuItemId: TACO.id });
+    // And one for a dish with no station, which is cooked in the first kitchen station too.
+    await commands.sendOrder(order.id);
+    await commands.addDish({ orderId: order.id, tableId: null }, { menuItemId: SIN_ESTACION.id });
+    jobs.length = 0;
+    await commands.sendOrder(order.id);
+    const text = (job: PrintJob | undefined) =>
+      JSON.stringify(job?.ticket.blocks ?? []).toLowerCase();
+    expect(jobs).toHaveLength(1);
+    expect(text(jobs[0])).toContain(paper.kitchen.addition.toLowerCase());
+  });
+
+  it('a printer that does not answer leaves its lines unsent and the other station sent', async () => {
+    const { jobs, driver, answers } = printer({ Barra: { ok: false, reason: 'offline' } });
+    const { db, commands } = await tablet(driver);
+    let order = await commands.addDish(
+      { orderId: null, tableId: TABLE_ID },
+      { menuItemId: TACO.id },
+    );
+    order = await commands.addDish({ orderId: order.id, tableId: null }, { menuItemId: BEBIDA.id });
+    const result = await commands.sendOrder(order.id);
+
+    expect(result.failed).toEqual([{ stationName: 'Barra', reason: 'offline' }]);
+    expect(result.sent.map((s) => s.stationName)).toEqual(['Cocina']);
+    const saved = await readOrder(db, order.id);
+    const bySent = Object.fromEntries((saved?.lines ?? []).map((l) => [l.name, l.sent_at != null]));
+    expect(bySent).toEqual({ [TACO.name]: true, [BEBIDA.name]: false });
+
+    // Plugged back in, the next send prints the bar's ticket and nothing else.
+    const failedId = jobs.find((j) => j.stationName === 'Barra')?.id;
+    jobs.length = 0;
+    answers.Barra = { ok: true };
+    const second = await commands.sendOrder(order.id);
+    expect(names(jobs)).toEqual(['Barra']);
+    // The retry is the same job: a driver that printed it and answered late can tell.
+    expect(jobs[0]?.id).toBe(failedId);
+    expect(second.failed).toEqual([]);
+    expect((await readOrder(db, order.id))?.lines?.every((l) => l.sent_at != null)).toBe(true);
+  });
+
+  it('with no printer on the device nothing is marked sent', async () => {
+    const { db, commands } = await tablet({
+      print: () => Promise.resolve({ ok: false, reason: 'no_printer' }),
+    });
+    const order = await commands.addDish(
+      { orderId: null, tableId: TABLE_ID },
+      { menuItemId: TACO.id },
+    );
+    const result = await commands.sendOrder(order.id);
+    expect(result.failed).toEqual([{ stationName: 'Cocina', reason: 'no_printer' }]);
+    expect((await readOrder(db, order.id))?.lines?.[0]?.sent_at).toBeNull();
+  });
+
+  it('a dish with no station goes to the first station', async () => {
+    const { jobs, driver } = printer();
+    const { commands } = await tablet(driver);
+    const order = await commands.addDish(
+      { orderId: null, tableId: TABLE_ID },
+      { menuItemId: SIN_ESTACION.id },
+    );
+    await commands.sendOrder(order.id);
+    expect(names(jobs)).toEqual(['Cocina']);
+  });
+
+  it('refuses to send when the restaurant has no station, and marks nothing', async () => {
+    const { jobs, driver } = printer();
+    const { db, commands } = await tablet(driver, []);
+    const order = await commands.addDish(
+      { orderId: null, tableId: TABLE_ID },
+      { menuItemId: SIN_ESTACION.id },
+    );
+    await expect(commands.sendOrder(order.id)).rejects.toMatchObject({ code: 'no_stations' });
+    expect(jobs).toEqual([]);
+    expect((await readOrder(db, order.id))?.lines?.[0]?.sent_at).toBeNull();
+  });
+});

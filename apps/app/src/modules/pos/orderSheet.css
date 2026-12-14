@@ -1,0 +1,164 @@
+/* The sheet of a dish (#165): its option groups, a note for the kitchen and how many. Built on
+   the floor's .pos-sheet; the stepper and chips are shared with order.css and floor.css. */
+
+.pos-item-form {
+  display: grid;
+  gap: 18px;
+}
+.pos-group {
+  display: grid;
+  gap: 8px;
+}
+.pos-label {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 10px;
+  font-weight: 700;
+}
+.pos-label em {
+  color: var(--muted-foreground);
+  font-size: 14px;
+  font-style: normal;
+  font-weight: 500;
+}
+.pos-opts {
+  display: grid;
+  gap: 6px;
+}
+.pos-opt {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 52px;
+  padding: 6px 12px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--card);
+  cursor: pointer;
+}
+.pos-opt input {
+  position: absolute;
+  opacity: 0;
+  inset: 0;
+  margin: 0;
+  cursor: inherit;
+}
+.pos-opt:has(input:checked) {
+  border-color: var(--primary);
+  background: var(--accent);
+}
+.pos-opt:has(input:focus-visible) {
+  outline: 2px solid var(--ring);
+  outline-offset: 2px;
+}
+.pos-opt:has(input:disabled) {
+  opacity: 0.5;
+  cursor: default;
+}
+.pos-opt-mark {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  border: 2px solid var(--input);
+  border-radius: 50%;
+  color: transparent;
+}
+.pos-opt-mark.is-box {
+  border-radius: 7px;
+}
+.pos-opt-mark .icon {
+  width: 16px;
+  height: 16px;
+}
+.pos-opt input:checked + .pos-opt-mark {
+  border-color: var(--primary);
+  background: var(--primary);
+  color: var(--primary-foreground);
+}
+.pos-opt-text {
+  display: flex;
+  flex: 1;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 10px;
+}
+.pos-opt-text small {
+  color: var(--muted-foreground);
+}
+.pos-quick {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.pos-input {
+  min-height: 48px;
+  padding: 0 14px;
+  border: 1px solid var(--input);
+  border-radius: var(--radius-sm);
+  background: var(--card);
+  color: var(--foreground);
+  font: inherit;
+}
+.pos-input:focus-visible {
+  border-color: var(--ring);
+  outline: 2px solid var(--ring);
+  outline-offset: 1px;
+}
+.pos-stepper-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+.pos-stepper-row .pos-stepper-value {
+  font-size: 22px;
+}
+.pos-submit {
+  flex: 1;
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+}
+.pos-submit[aria-disabled='true'] {
+  background: var(--secondary);
+  color: var(--muted-foreground);
+}
+.pos-sheet-foot .btn .icon {
+  width: 20px;
+  height: 20px;
+  margin-right: 6px;
+}
+
+/* A void (#168): the choices read as radios, the pad sits in an inset well that wakes when
+   the three choices are made, and what was voided stays on the ticket, crossed out. */
+.pos-void .pos-chip[aria-checked='true'] {
+  border-color: var(--destructive);
+  background: var(--destructive);
+  color: #fff;
+}
+.pos-void .pos-chip:focus-visible {
+  outline: 3px solid var(--destructive-line);
+  outline-offset: 2px;
+}
+.pos-void-pad {
+  padding: 12px;
+  border: 1px dashed var(--destructive-line);
+  border-radius: var(--radius-sm);
+  background: var(--destructive-soft);
+  transition: opacity 160ms ease;
+}
+.pos-void-pad[data-ready='false'] {
+  opacity: 0.7;
+}
+.pos-void-pad .pin-message {
+  color: var(--foreground);
+}
+@media (prefers-reduced-motion: reduce) {
+  .pos-void-pad {
+    transition: none;
+  }
+}

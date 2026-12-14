@@ -1,0 +1,470 @@
+import type { Location, MenuItem, ModifierGroup, Order, Table } from '@tamal/api-client';
+import { useEffect, useMemo, useState, useSyncExternalStore } from 'react';
+import type { LocalDb, SqlStatement } from '../db/types';
+import { type PosContextValue, usePosContext } from '../modules/pos/PosContext';
+import { kitchenTicket } from '@tamal/tickets';
+import { ticketRows } from '../modules/pos/order/lines';
+import { currentPrintDriver, type PrintDriver, type PrintFailure } from '../print/queue';
+import {
+  addLine,
+  type Actor,
+  type LineInput,
+  openOrder,
+  PosError,
+  removeLine,
+  replaceLine,
+  sendLines,
+  voidLine,
+} from './orderDocs';
+import { type PinKeys, proveAuthorization } from '../pin/pinCrypto';
+import {
+  type Catalog,
+  readCatalog,
+  readOrder,
+  readStations,
+  readTicketContext,
+  readVoidInfo,
+  type VoidInfo,
+} from './queries';
+import { localDb, useSyncState } from './store';
+import { localWrites, notifyWrite } from './writes';
+
+export { PosError } from './orderDocs';
+
+/**
+ * The one way the POS writes an order on the device. Each command reads the order, applies a
+ * rule of `orderDocs.ts` and saves the result, its place in `order_pending` and (for a new
+ * order) the folio counter in ONE transaction, then tells the screens. It resolves once the
+ * change is on the disk: nothing here waits for the network. Commands run one after the other,
+ * so five fast taps on a dish count five.
+ *
+ * A screen gives ids and what the person chose, never a price, a name or an amount: those are
+ * copied from the menu on the device. The sync engine pushes what `order_pending` lists
+ * (`outbox.ts`); a change clears a refusal, so a corrected order goes again.
+ */
+
+export interface DishInput {
+  menuItemId: string;
+  /** Whole, from 1. Left out: 1. */
+  qty?: number;
+  options?: readonly { optionId: string; qty?: number }[];
+  note?: string | null;
+  seat?: number | null;
+}
+
+export interface OrderCommands {
+  /**
+   * `orderId` null: opens the order of `tableId` (no table: takeout) in the same step as the
+   * first dish, so a table nobody ordered at stays free. Returns the saved order.
+   */
+  addDish(
+    target: { orderId: string | null; tableId: string | null },
+    input: DishInput,
+    options?: { merge?: boolean },
+  ): Promise<Order>;
+  /** A line nobody sent: another quantity, options, note or seat. */
+  replaceDish(orderId: string, lineId: string, input: DishInput): Promise<Order>;
+  /** A line nobody sent, taken off the order. */
+  removeDish(orderId: string, lineId: string): Promise<Order>;
+  /**
+   * "Enviar" (#166): groups the lines nobody sent by station, prints one kitchen ticket per
+   * station through the print driver and, for each ticket that came out, marks its lines sent
+   * (`sent_at`, and a `sent` event). A ticket that did not come out marks nothing, so the next
+   * send tries it again; a line that was sent is never printed again. A dish with no station goes
+   * to the first kitchen station (else the first station). Refuses (`no_stations`) when the device knows no station.
+   */
+  sendOrder(orderId: string): Promise<SendResult>;
+  /**
+   * #168: voids a line the kitchen received. A manager typed their PIN: `authorizer.keys` is
+   * what that PIN gave, used for the one proof of this void and zeroed whatever happens. The
+   * void, the manager and the proof are saved on the order and wait to be pushed.
+   */
+  voidDish(orderId: string, lineId: string, input: VoidDishInput): Promise<Order>;
+}
+
+export interface VoidDishInput {
+  reasonCode: string;
+  note: string | null;
+  wasPrepared: boolean;
+  authorizer: { staffId: string; keys: PinKeys };
+}
+
+/** What one "enviar" did, station by station. A failure never hides a station that printed. */
+export interface SendResult {
+  /** Stations whose ticket came out and whose lines are now marked sent. */
+  sent: { stationName: string; lines: number }[];
+  /** Stations whose ticket did not come out: their lines are still unsent. */
+  failed: { stationName: string; reason: PrintFailure }[];
+}
+
+export type Who = Pick<PosContextValue, 'staffId' | 'deviceId' | 'folioPrefix'>;
+
+let chain: Promise<unknown> = Promise.resolve();
+
+/** One command at a time on the device, whatever fails before. */
+function serially<T>(work: () => Promise<T>): Promise<T> {
+  const run = chain.then(work, work);
+  chain = run.catch(() => undefined);
+  return run;
+}
+
+/**
+ * The database an order may be written to. One that lives only in memory (a second tab, a
+ * browser without OPFS) would lose the sale on reload and start the folio counter again, so
+ * nothing is sold on it.
+ */
+async function writable(database: () => Promise<LocalDb>): Promise<LocalDb> {
+  const db = await database();
+  if (!db.persistent) {
+    throw new PosError('not_saved', 'this window does not keep data after it closes');
+  }
+  return db;
+}
+
+async function readState<T>(db: LocalDb, key: string): Promise<T | null> {
+  const [row] = await db.query(`SELECT value FROM local_state WHERE key = ?`, [key]);
+  return row === undefined ? null : (JSON.parse(String(row.value)) as T);
+}
+
+async function readDoc<T>(
+  db: LocalDb,
+  table: 'menu_item' | 'modifier_group' | 'floor_table',
+  docId: string,
+): Promise<T | null> {
+  const [row] = await db.query(`SELECT doc FROM ${table} WHERE id = ?`, [docId]);
+  return row === undefined ? null : (JSON.parse(String(row.doc)) as T);
+}
+
+async function lineInput(db: LocalDb, input: DishInput): Promise<Omit<LineInput, 'merge'>> {
+  const item = await readDoc<MenuItem>(db, 'menu_item', input.menuItemId);
+  if (item === null) {
+    throw new PosError('not_found', `dish ${input.menuItemId} is not on this device`);
+  }
+  const groups: ModifierGroup[] = [];
+  for (const groupId of item.modifier_group_ids ?? []) {
+    const group = await readDoc<ModifierGroup>(db, 'modifier_group', groupId);
+    if (group !== null) groups.push(group);
+  }
+  return {
+    item,
+    groups,
+    ...(input.qty === undefined ? {} : { qty: input.qty }),
+    ...(input.options === undefined ? {} : { options: input.options }),
+    note: input.note ?? null,
+    seat: input.seat ?? null,
+  };
+}
+
+function saveOrder(order: Order, nowMs: number): SqlStatement[] {
+  return [
+    {
+      sql: `INSERT OR REPLACE INTO pos_order (id, status, table_id, doc) VALUES (?, ?, ?, ?)`,
+      params: [order.id, order.status, order.table_id ?? null, JSON.stringify(order)],
+    },
+    {
+      sql: `INSERT INTO order_pending (order_id, rev, queued_at) VALUES (?, 1, ?)
+            ON CONFLICT (order_id) DO UPDATE SET rev = rev + 1, refused = NULL`,
+      params: [order.id, nowMs],
+    },
+  ];
+}
+
+export function createOrderCommands(
+  database: () => Promise<LocalDb>,
+  who: Who,
+  clock: () => number = Date.now,
+  printer: () => PrintDriver = currentPrintDriver,
+): OrderCommands {
+  /** A change to an order that exists. */
+  function onOrder(
+    orderId: string,
+    apply: (order: Order, actor: Actor, db: LocalDb) => Promise<Order> | Order,
+  ): Promise<Order> {
+    return serially(async () => {
+      const db = await writable(database);
+      const before = await readOrder(db, orderId);
+      if (before === null)
+        throw new PosError('not_found', `order ${orderId} is not on this device`);
+      const now = clock();
+      const after = await apply(before, { by: who.staffId, deviceId: who.deviceId, now }, db);
+      if (after === before) return before;
+      await db.batch(saveOrder(after, now));
+      notifyWrite();
+      return after;
+    });
+  }
+
+  return {
+    addDish: (target, input, options) => {
+      const merge = options?.merge === true;
+      if (target.orderId !== null) {
+        return onOrder(target.orderId, async (order, actor, db) =>
+          addLine(order, { ...(await lineInput(db, input)), merge }, actor),
+        );
+      }
+      return serially(async () => {
+        const db = await writable(database);
+        const now = clock();
+        const actor: Actor = { by: who.staffId, deviceId: who.deviceId, now };
+        // Taps that came together on a free table: the second finds the first one's order.
+        const [open] =
+          target.tableId === null
+            ? []
+            : await db.query(`SELECT id FROM pos_order WHERE status = 'open' AND table_id = ?`, [
+                target.tableId,
+              ]);
+        if (open !== undefined) {
+          const before = await readOrder(db, String(open.id));
+          if (before !== null) {
+            const after = addLine(before, { ...(await lineInput(db, input)), merge }, actor);
+            await db.batch(saveOrder(after, now));
+            notifyWrite();
+            return after;
+          }
+        }
+        const location = await readState<Location>(db, 'location');
+        if (location === null) {
+          throw new PosError(
+            'device_not_ready',
+            'the device has no snapshot yet: nothing to sell from',
+          );
+        }
+        const table =
+          target.tableId === null ? null : await readDoc<Table>(db, 'floor_table', target.tableId);
+        if (target.tableId !== null && table === null) {
+          throw new PosError('not_found', `table ${target.tableId} is not on this device`);
+        }
+        const [counter] = await db.query(`SELECT value FROM folio_counter WHERE id = 1`);
+        const next = Number(counter?.value ?? 0) + 1;
+        const folio = `${who.folioPrefix}-${String(next).padStart(4, '0')}`;
+        const empty = openOrder(
+          { location, folio, table: table === null ? null : { id: table.id, label: table.label } },
+          actor,
+        );
+        const order = addLine(empty, { ...(await lineInput(db, input)), merge }, actor);
+        await db.batch([
+          {
+            sql: `INSERT INTO folio_counter (id, value) VALUES (1, ?)
+                  ON CONFLICT (id) DO UPDATE SET value = excluded.value`,
+            params: [next],
+          },
+          ...saveOrder(order, now),
+        ]);
+        notifyWrite();
+        return order;
+      });
+    },
+
+    replaceDish: (orderId, lineId, input) =>
+      onOrder(orderId, async (order, actor, db) =>
+        replaceLine(order, lineId, await lineInput(db, input), actor),
+      ),
+
+    removeDish: (orderId, lineId) =>
+      onOrder(orderId, (order, actor) => removeLine(order, lineId, actor)),
+
+    // TODO: #168 print the void ticket at the station, void a whole order, and push the PIN
+    // sessions beside the orders (none are pushed yet: the server flags `identity_unverified`).
+    voidDish: async (orderId, lineId, input) => {
+      const { staffId, keys } = input.authorizer;
+      try {
+        return await onOrder(orderId, async (order, actor) => {
+          // Validated first (no proof is made for a void that will be refused).
+          voidLine(
+            order,
+            lineId,
+            { ...input, authorizedBy: staffId, authorizationProof: 'checking' },
+            actor,
+          );
+          const proof = await proveAuthorization(
+            keys,
+            staffId,
+            actor.deviceId,
+            'void',
+            lineId,
+            actor.now,
+          );
+          return voidLine(
+            order,
+            lineId,
+            { ...input, authorizedBy: staffId, authorizationProof: proof },
+            actor,
+          );
+        });
+      } finally {
+        keys.proofKey.fill(0);
+      }
+    },
+
+    sendOrder: (orderId) =>
+      serially(async () => {
+        const db = await writable(database);
+        const first = await readOrder(db, orderId);
+        if (first === null) {
+          throw new PosError('not_found', `order ${orderId} is not on this device`);
+        }
+        if (first.status !== 'open') {
+          throw new PosError('order_not_open', `order ${first.folio} is ${first.status}`);
+        }
+        const stations = await readStations(db);
+        // A dish with no station is cooked: the first kitchen station, else the first one.
+        const fallback = stations.find((s) => s.kind === 'kitchen') ?? stations[0];
+        if (fallback === undefined) throw new PosError('no_stations', 'the device has no station');
+        const context = await readTicketContext(db);
+        if (context === null) {
+          throw new PosError('device_not_ready', 'the device has no snapshot yet');
+        }
+        const unsent = ticketRows(first)
+          .map((row) => row.line)
+          .filter((line) => line.sent_at == null);
+        const result: SendResult = { sent: [], failed: [] };
+        const driver = printer();
+        // The kitchen first: it is the slow one.
+        const rank = { kitchen: 0, bar: 1, other: 2 };
+        const inOrder = [...stations].sort((a, b) => rank[a.kind] - rank[b.kind]);
+        for (const station of inOrder) {
+          const lines = unsent.filter(
+            (line) =>
+              (stations.some((s) => s.id === line.station_id) ? line.station_id : fallback.id) ===
+              station.id,
+          );
+          if (lines.length === 0) continue;
+          // Read again: the order moves on after each station's ticket.
+          const current = (await readOrder(db, orderId)) ?? first;
+          const now = clock();
+          const outcome = await driver.print({
+            // The same lines for the same station are the same job, so a driver that already
+            // printed it (and answered late) can tell a retry from a new ticket.
+            id: `${orderId}:${station.id}:${lines.map((line) => line.id).join(',')}`,
+            stationId: station.id,
+            stationName: station.name,
+            ticket: kitchenTicket({
+              order: current,
+              station,
+              lines,
+              // A dish with no station is cooked where the fallback is: it counts there too.
+              addition: (current.lines ?? []).some(
+                (line) =>
+                  line.sent_at != null &&
+                  !lines.some((l) => l.id === line.id) &&
+                  (stations.some((s) => s.id === line.station_id)
+                    ? line.station_id
+                    : fallback.id) === station.id,
+              ),
+              sentAt: new Date(now).toISOString(),
+              context,
+            }),
+          });
+          if (!outcome.ok) {
+            // TODO: #166 add a `print_failed` event (contract 5.6) and offer another printer.
+            result.failed.push({ stationName: station.name, reason: outcome.reason });
+            continue;
+          }
+          const after = sendLines(
+            current,
+            lines.map((line) => line.id),
+            station.id,
+            { by: who.staffId, deviceId: who.deviceId, now },
+          );
+          if (after !== current) {
+            await db.batch(saveOrder(after, now));
+            notifyWrite();
+          }
+          result.sent.push({ stationName: station.name, lines: lines.length });
+        }
+        return result;
+      }),
+  };
+}
+
+// Hooks ----------------------------------------------------------------------------------------
+
+/** The commands for the person at the screen; null where there is no paired tablet. */
+export function useOrderCommands(): OrderCommands | null {
+  const context = usePosContext();
+  return useMemo(
+    () => (context === null ? null : createOrderCommands(localDb, context)),
+    [context],
+  );
+}
+
+/** Re-reads whenever a sync changed the local data or this device wrote an order. */
+function useChanges(): string {
+  const { changes } = useSyncState();
+  const writes = useSyncExternalStore(localWrites.subscribe, localWrites.getCount);
+  return `${String(changes)}:${String(writes)}`;
+}
+
+export function useLocalCatalog(): { catalog: Catalog | null } {
+  const { changes } = useSyncState();
+  const [catalog, setCatalog] = useState<Catalog | null>(null);
+  useEffect(() => {
+    let stopped = false;
+    void localDb()
+      .then(readCatalog)
+      .then(
+        (next) => {
+          if (!stopped) setCatalog(next);
+        },
+        () => {
+          if (!stopped) setCatalog({ sections: [], groups: {} });
+        },
+      );
+    return () => {
+      stopped = true;
+    };
+  }, [changes]);
+  return { catalog };
+}
+
+const NO_VOID_INFO: VoidInfo = { reasons: [], names: {} };
+
+/** The void reasons of the settings and the names of the staff, from the local database. */
+export function useVoidInfo(): VoidInfo {
+  const { changes } = useSyncState();
+  const [info, setInfo] = useState<VoidInfo>(NO_VOID_INFO);
+  useEffect(() => {
+    let stopped = false;
+    void localDb()
+      .then(readVoidInfo)
+      .then(
+        (next) => {
+          if (!stopped) setInfo(next);
+        },
+        () => undefined,
+      );
+    return () => {
+      stopped = true;
+    };
+  }, [changes]);
+  return info;
+}
+
+export function useLocalOrder(orderId: string | null): { order: Order | null; loaded: boolean } {
+  const changes = useChanges();
+  const [state, setState] = useState<{ order: Order | null; loaded: boolean }>({
+    order: null,
+    loaded: orderId === null,
+  });
+  useEffect(() => {
+    if (orderId === null) {
+      setState({ order: null, loaded: true });
+      return undefined;
+    }
+    let stopped = false;
+    void localDb()
+      .then((db) => readOrder(db, orderId))
+      .then(
+        (order) => {
+          if (!stopped) setState({ order, loaded: true });
+        },
+        () => {
+          if (!stopped) setState({ order: null, loaded: true });
+        },
+      );
+    return () => {
+      stopped = true;
+    };
+  }, [orderId, changes]);
+  return state;
+}

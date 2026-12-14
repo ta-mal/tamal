@@ -9,7 +9,8 @@ import { S } from '../../strings';
 /** Where an open order is in its life, as the floor shows it. */
 export type Stage = 'open' | 'bill' | 'paying';
 
-export const isLive = (line: OrderLine): boolean => line.void == null;
+/** A line still on the order: not voided, and not replaced by a changed version of it. */
+export const isLive = (line: OrderLine): boolean => line.void == null && line.superseded_by == null;
 export const isSent = (line: OrderLine): boolean => line.sent_at != null;
 
 /** The lines on the order that the kitchen has not received. */

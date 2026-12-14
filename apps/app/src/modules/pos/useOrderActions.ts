@@ -1,0 +1,231 @@
+import type { MenuItem, Order, OrderLine } from '@tamal/api-client';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import {
+  type DishInput,
+  PosError,
+  useOrderCommands,
+  type VoidDishInput,
+} from '../../local/orderStore';
+import { S } from '../../strings';
+import { inputOf, ticketRows, unsentRows, wholeQty } from './order/lines';
+
+/** Where the order is written: an order already open, or a table that will get one. */
+export interface OrderTarget {
+  orderId: string | null;
+  tableId: string | null;
+  /** The table's name, for the title while the order does not exist yet. */
+  tableLabel?: string | null;
+}
+
+const ERRORS: Readonly<Record<string, string>> = S.pos.errors;
+
+/** What a person is told when a write is refused, in words and with what to do. */
+export function messageOf(error: unknown): string {
+  const code = error instanceof PosError ? error.code : 'unknown';
+  return ERRORS[code] ?? S.pos.errors.unknown;
+}
+
+export interface OrderActions {
+  /** The last refusal, in words; null when the last change was saved. */
+  error: string | null;
+  clearError: () => void;
+  /** Said to a screen reader after a dish was added. */
+  said: string;
+  add: (item: MenuItem, input?: Omit<DishInput, 'menuItemId'>, merge?: boolean) => void;
+  /** One more or one less of a row not sent yet. */
+  step: (rowKey: string, by: 1 | -1) => void;
+  /** Another quantity, options or note for a row not sent yet. */
+  replace: (rowKey: string, input: Omit<DishInput, 'menuItemId'>) => void;
+  remove: (rowKey: string) => void;
+  /** "Enviar": prints one ticket per station and marks what came out as sent. */
+  send: () => void;
+  sending: boolean;
+  /** What the last send did, in words: where it went, or which printer did not answer. */
+  sendNote: { tone: 'ok' | 'bad'; text: string } | null;
+  /** #168: voids a sent line with a manager's PIN proof; rejects with a `PosError`. */
+  voidSent: (line: OrderLine, input: VoidDishInput) => Promise<void>;
+}
+
+/**
+ * Every change of the order, one at a time and in the order tapped: a second tap made while
+ * the first is still being saved (the first dish opens the order) waits for it, so the order
+ * is opened once and a "+" tapped twice adds two. Each change is saved on the device; there
+ * is nothing to wait for on the screen.
+ *
+ * `order` is what the screen reads now; between changes it is where the next one starts.
+ */
+export function useOrderActions(
+  target: OrderTarget,
+  order: Order | null,
+  onOrderId: (orderId: string) => void,
+): OrderActions {
+  const commands = useOrderCommands();
+  const [error, setError] = useState<string | null>(null);
+  const [said, setSaid] = useState('');
+  const tail = useRef<Promise<unknown>>(Promise.resolve());
+  const waiting = useRef(0);
+  const known = useRef<{ id: string | null; order: Order | null }>({
+    id: target.orderId,
+    order,
+  });
+  // The saved order of a change that just finished is newer than what the screen has read.
+  useEffect(() => {
+    if (waiting.current === 0 && order !== null) known.current.order = order;
+  }, [order]);
+
+  const queue = useCallback(
+    (change: (cmd: NonNullable<typeof commands>, now: Order | null) => Promise<Order> | null) => {
+      waiting.current += 1;
+      tail.current = tail.current.then(async () => {
+        try {
+          const done = commands === null ? null : change(commands, known.current.order);
+          if (done === null) return;
+          const saved = await done;
+          known.current = { id: saved.id, order: saved };
+          onOrderId(saved.id);
+          setError(null);
+        } catch (failure) {
+          setError(messageOf(failure));
+        } finally {
+          waiting.current -= 1;
+        }
+      });
+    },
+    [commands, onOrderId],
+  );
+
+  const rowOf = (now: Order | null, rowKey: string) =>
+    now === null ? undefined : unsentRows(ticketRows(now)).find((row) => row.key === rowKey);
+
+  const add = useCallback<OrderActions['add']>(
+    (item, input = {}, merge = false) => {
+      queue(async (cmd) => {
+        const saved = await cmd.addDish(
+          { orderId: known.current.id, tableId: target.tableId },
+          { ...input, menuItemId: item.id },
+          { merge },
+        );
+        const row = ticketRows(saved)
+          .filter(({ line }) => line.menu_item_id === item.id)
+          .at(-1);
+        const qty = row === undefined ? 1 : (wholeQty(row.line.qty) ?? 1);
+        setSaid(S.pos.ticket.added(qty, item.name));
+        return saved;
+      });
+    },
+    [queue, target.tableId],
+  );
+
+  const step = useCallback<OrderActions['step']>(
+    (rowKey, by) => {
+      queue((cmd, now) => {
+        const row = rowOf(now, rowKey);
+        const count = row === undefined ? null : wholeQty(row.line.qty);
+        if (row === undefined || count === null || now === null || count + by < 1) return null;
+        return cmd.replaceDish(now.id, row.line.id, inputOf(row.line, count + by));
+      });
+    },
+    [queue],
+  );
+
+  const replace = useCallback<OrderActions['replace']>(
+    (rowKey, input) => {
+      queue((cmd, now) => {
+        const row = rowOf(now, rowKey);
+        if (row === undefined || now === null) return null;
+        return cmd.replaceDish(now.id, row.line.id, {
+          ...input,
+          menuItemId: row.line.menu_item_id,
+        });
+      });
+    },
+    [queue],
+  );
+
+  const remove = useCallback<OrderActions['remove']>(
+    (rowKey) => {
+      queue(async (cmd, now) => {
+        const row = rowOf(now, rowKey);
+        if (now === null) return Promise.reject(new Error('no order'));
+        // A second tap on the same trash button: it is already off.
+        if (row === undefined) return now;
+        // One step: every version of a changed dish goes off the order together.
+        return cmd.removeDish(now.id, row.line.id);
+      });
+    },
+    [queue],
+  );
+
+  const [sending, setSending] = useState(false);
+  const [sendNote, setSendNote] = useState<OrderActions['sendNote']>(null);
+
+  const send = useCallback(() => {
+    if (commands === null || known.current.id === null) return;
+    const orderId = known.current.id;
+    setSending(true);
+    setSendNote(null);
+    // Behind any change still being saved: what was just tapped goes in this send.
+    tail.current = tail.current.then(async () => {
+      try {
+        const result = await commands.sendOrder(orderId);
+        if (result.failed.length > 0) {
+          // One sentence per station: each printer has its own reason.
+          const text = result.failed
+            .map((f) =>
+              S.pos.ticket.sendFailed(
+                f.stationName,
+                S.pos.ticket.printFailure[f.reason] ?? S.pos.ticket.printFailure.offline ?? '',
+              ),
+            )
+            .join(' ');
+          setSendNote({ tone: 'bad', text });
+        } else if (result.sent.length > 0) {
+          const text = S.pos.ticket.sentTo(result.sent.map((s) => s.stationName).join(', '));
+          // The note is a live region: it is what a screen reader hears.
+          setSendNote({ tone: 'ok', text });
+        }
+      } catch (failure) {
+        setSendNote({ tone: 'bad', text: messageOf(failure) });
+      } finally {
+        setSending(false);
+      }
+    });
+  }, [commands]);
+
+  const voidSent = useCallback<OrderActions['voidSent']>(
+    (line, input) => {
+      const orderId = known.current.id;
+      if (commands === null || orderId === null) {
+        input.authorizer.keys.proofKey.fill(0);
+        return Promise.reject(new PosError('not_found', 'no order to void on'));
+      }
+      // Behind any change still being saved, like every other change.
+      const run = tail.current.then(() => commands.voidDish(orderId, line.id, input));
+      tail.current = run.catch(() => undefined);
+      return run.then((saved) => {
+        known.current = { id: saved.id, order: saved };
+        setSaid(S.pos.voidSheet.voidedToast(line.name));
+      });
+    },
+    [commands],
+  );
+
+  const clearError = useCallback(() => {
+    setError(null);
+    setSendNote(null);
+  }, []);
+
+  return {
+    error,
+    clearError,
+    said,
+    add,
+    step,
+    replace,
+    remove,
+    send,
+    sending,
+    sendNote,
+    voidSent,
+  };
+}

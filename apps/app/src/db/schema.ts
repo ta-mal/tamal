@@ -52,6 +52,31 @@ const MIGRATIONS: readonly (readonly string[])[] = [
        id TEXT PRIMARY KEY, shift_id TEXT NOT NULL, doc TEXT NOT NULL) STRICT`,
     `CREATE INDEX pos_cash_movement_by_shift ON pos_cash_movement (shift_id)`,
   ],
+  // 2. #165: orders written on this device.
+  [
+    // An order this device changed and the server has not confirmed. The row of `pos_order`
+    // holds the document; this says it is not the server's copy yet, so no snapshot and no
+    // pull may replace or empty it. `rev` counts the device's changes; #143 pushes, and
+    // removes the row only when the server confirmed the revision it sent.
+    `CREATE TABLE order_pending (
+       order_id TEXT PRIMARY KEY, rev INTEGER NOT NULL, queued_at INTEGER NOT NULL
+     ) STRICT, WITHOUT ROWID`,
+    // The device's human number counter. It is not in DATA_TABLES: a new snapshot must not
+    // send it back to 0, or the device would repeat a folio.
+    `CREATE TABLE folio_counter (id INTEGER PRIMARY KEY CHECK (id = 1), value INTEGER NOT NULL) STRICT`,
+  ],
+  // 3. #143: the push.
+  [
+    // The server refused this revision (`rejected`, or a `422` for it alone): a bug to report,
+    // never a sale to drop. It stays on the device and is not sent again until it changes.
+    `ALTER TABLE order_pending ADD COLUMN refused TEXT`,
+    // The one push on its way: which revisions it carries, a fingerprint of their documents and
+    // the `Idempotency-Key`. Written before the push leaves, so every try at the same documents,
+    // after a lost answer or a killed app, goes under the same key (contract 5.3, rule 9).
+    `CREATE TABLE push_batch (
+       slot INTEGER PRIMARY KEY CHECK (slot = 1), key TEXT NOT NULL, digest TEXT NOT NULL,
+       sent TEXT NOT NULL, created_ms INTEGER NOT NULL) STRICT`,
+  ],
 ];
 
 /** The newest schema: what a device has after `migrate`. */
@@ -70,6 +95,8 @@ export const DATA_TABLES = [
   'pos_order',
   'pos_shift',
   'pos_cash_movement',
+  'order_pending',
+  'push_batch',
 ] as const;
 
 /** Every driver's database before first use: settings of the connection, then the schema. */

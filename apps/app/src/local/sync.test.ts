@@ -44,6 +44,7 @@ function fakeServer() {
       const next = pages.shift() ?? pullOf(cursor);
       return next instanceof Error ? Promise.reject(next) : Promise.resolve(next);
     },
+    push: () => Promise.reject(new Error('nothing to push here')),
   };
   return { api, asked, snapshots, pages };
 }
@@ -299,6 +300,15 @@ describe('the one word the screen shows', () => {
     lastSyncedAt: 1,
     changes: 0,
     leftover: false,
+    outbox: {
+      waiting: 0,
+      refused: 0,
+      elsewhere: 0,
+      oldestQueuedAt: null,
+      problem: null,
+      retryAt: null,
+      misplaced: 0,
+    },
   };
   it.each<[Partial<SyncState>, ReturnType<typeof syncStatus>]>([
     [{}, 'upToDate'],
