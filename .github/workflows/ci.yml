@@ -147,7 +147,9 @@ jobs:
           name: playwright-results-${{ matrix.project }}
           path: apps/app/e2e/.results/output
           retention-days: 7
-          if-no-files-found: ignore
+          # `.results` is a hidden folder, which upload-artifact skips unless told otherwise.
+          include-hidden-files: true
+          if-no-files-found: warn
 
   # Keeps the earlier check name, so anything that waits for it still works. Fails when either
   # browser job failed, was cancelled or was skipped.
