@@ -69,6 +69,9 @@ test.describe('the floor on the tablet (#164)', () => {
   });
 
   test('has nothing for a screen-reader audit to flag, with its card open', async ({ page }) => {
+    // No animation: contrast is measured on the final colours, not halfway through the sheet's
+    // 220 ms fade-in (the faded text read 4.21:1; at rest it is 5.1:1).
+    await page.emulateMedia({ reducedMotion: 'reduce' });
     await openFloor(page);
     await table(page, '4').click();
     await expect(page.getByRole('dialog', { name: 'Mesa 4' })).toBeVisible();
