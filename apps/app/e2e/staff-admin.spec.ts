@@ -384,6 +384,38 @@ test.describe('the team (#159)', () => {
     await expect(page.locator('.admin-screen')).toBeFocused();
   });
 
+  test('an edit form refused with a PIN detail shows the words in its alert, not under a PIN field', async ({
+    page,
+  }) => {
+    await openTeam(page);
+    await page.route(
+      (url) => /^\/v1\/staff\/[^/]+$/.test(url.pathname),
+      async (route) => {
+        if (route.request().method() !== 'PATCH') return route.fallback();
+        await route.fulfill({
+          status: 409,
+          contentType: 'application/json',
+          body: JSON.stringify({
+            error: {
+              code: 'conflict',
+              message: 'The PIN is used by another person of the location.',
+              message_es: 'Ese PIN ya lo usa otra persona de la sucursal.',
+              details: [{ field: 'pin', message: 'taken' }],
+            },
+          }),
+        });
+      },
+    );
+    await row(page, 'Beto').getByRole('button', { name: 'Editar a Beto' }).click();
+    const form = page.getByRole('form', { name: 'Editar a Beto' });
+    await expect(form.getByLabel('PIN', { exact: true })).toHaveCount(0);
+    await form.getByLabel('Rol').selectOption({ label: 'Mesero' });
+    await form.getByRole('button', { name: 'Guardar' }).click();
+    await expect(form.getByRole('alert')).toContainText('Ese PIN ya lo usa otra persona');
+    // The form stays open for another try.
+    await expect(form).toBeVisible();
+  });
+
   test('deactivates a person after asking', async ({ page }) => {
     await openTeam(page);
     await row(page, 'Ana').getByRole('button', { name: 'Dar de baja a Ana' }).click();
