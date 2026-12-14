@@ -1058,7 +1058,7 @@ same close does not raise it again, since v0.35). A flag that
 **describes** the document is worked out again on every push: it goes away when the document
 is right again, and it never depends on who arrived first. Two exceptions: `sync_conflict` on a
 shift stays until a person clears it (section 5.9): a device that sends the kept value again
-does not make the other one go away; and, since v0.42.1, `sync_conflict` on an order for a
+does not make the other one go away; and, since v0.43.1, `sync_conflict` on an order for a
 payment reversed while it stood closed (below), which no later fact can undo. Exactly when each one is raised:
 
 - `totals_mismatch`: (a) the amounts on the pushed document are not what the money rules give
@@ -1076,7 +1076,7 @@ payment reversed while it stood closed (below), which no later fact can undo. Ex
   `in_split: false`; a check whose live tips together are more than its `total` (two tablets
   offline whose tips were each under the cap, or a void or discount that took the total below
   the tips; stored as sent); two lines of one family that were both sent (section 5.1, rule 10);
-  since v0.42.1 (#831, proposed) a payment whose `reversal.at` falls when the merged order
+  since v0.43.1 (#831, proposed) a payment whose `reversal.at` falls when the merged order
   stood closed, that is its latest `closed` event or `closed_at` up to then is later than its
   latest `reopened` event (a reopening dated before the reversal counts as open, in the same
   push or whenever it arrives). The reversal is stored, never refused (it still needs its
