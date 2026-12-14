@@ -1,5 +1,5 @@
 /**
- * Generated from packages/api-contracts/openapi/tamal.v1.json (contract 0.42.0).
+ * Generated from packages/api-contracts/openapi/tamal.v1.json (contract 0.43.0).
  * Do not edit: run `pnpm generate:api`.
  */
 export type AdjustmentKind = 'opening_balance' | 'manual_adjustment';
@@ -1772,6 +1772,8 @@ export interface ShiftClose {
   /** As the device computed it; the server recomputes. */
   expected_cash: Centavos;
   note?: string | null;
+  /** Since v0.43 (#718): the opening float `expected_cash` was summed from, the one that stood on the device when it closed (a clearance it had pulled, else the shift's). Part of the close, so set once with it. A float a person clears after it moves the cash the shift was counted against by the float that stands minus this one. Null: a close from before v0.43; a tablet then takes a float cleared while the shift was open (`resolution.counted_cash` null) as already in `expected_cash`, and one cleared with a count as not. */
+  opening_float?: Centavos | null;
   /** Set on a recount: the person who closed the shift, or one who may reopen (`pos.reopen`: a manager), counted the drawer again after the close, and says why. A recount is a later close of the same shift; when it stands is contract 03 section 5.1 rule 6 (since v0.8; since v0.8.1 a recount by another person than the one who made the standing recount holds the shift). */
   recount_reason?: string | null;
 }

@@ -8,6 +8,7 @@ import type {
 } from '@tamal/api-client';
 import { cashDifference, countedCash, sumCentavos } from '@tamal/money';
 import { type Actor, businessDate, PosError, uuidv7 } from './orderDocs';
+import { movementEffect, standingFloat } from './shiftRules';
 
 /**
  * The cash shift of a drawer as pure functions (contract 03 section 5.1 rules 6 and 7, money
@@ -32,7 +33,8 @@ const iso = (ms: number) => new Date(ms).toISOString();
 
 function cleanNote(note: string | null | undefined): string | null {
   const text = note?.trim() ?? '';
-  return text === '' ? null : text.slice(0, MAX_NOTE);
+  // The contract counts characters, not UTF-16 units: cut by code point, never inside an emoji.
+  return text === '' ? null : Array.from(text).slice(0, MAX_NOTE).join('');
 }
 
 export interface OpenShiftInput {
@@ -91,8 +93,7 @@ export function recordMovement(input: MovementInput, actor: Actor): CashMovement
 
 /** What a movement does to the drawer: in is plus, out and withdrawal minus, a correction as typed. */
 export function signedEffect(movement: Pick<CashMovement, 'kind' | 'amount'>): number {
-  if (movement.kind === 'cash_in' || movement.kind === 'correction') return movement.amount;
-  return -Number(movement.amount);
+  return movementEffect(movement);
 }
 
 /**
@@ -114,8 +115,8 @@ export function correctMovement(
     signedEffect(original) as Centavos,
     ...corrections.filter((c) => c.corrects_id === original.id).map((c) => c.amount),
   ]);
-  const rightEffect = original.kind === 'cash_in' ? right : -Number(right);
-  const change = rightEffect - standing;
+  const rightEffect = original.kind === 'cash_in' ? right : (-Number(right) as Centavos);
+  const change = sumCentavos([rightEffect, -Number(standing) as Centavos]);
   if (change === 0)
     throw new PosError('nothing_to_correct', 'nothing to correct: the amount already stands');
   const note = cleanNote(input.note);
@@ -178,6 +179,8 @@ export function closeShift(shift: Shift, input: CloseInput, actor: Actor): Shift
       counted_cash: counted,
       expected_cash: input.expected as Centavos,
       difference: cashDifference(counted, input.expected as Centavos),
+      // the float `expected` was summed from (`shiftStore` sums with `standingFloat` too)
+      opening_float: standingFloat(shift),
       ...(note === null ? {} : { note }),
     },
   };

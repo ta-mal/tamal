@@ -46,19 +46,28 @@ function movement(n: number, kind: CashMovement['kind'], amount: number): CashMo
   };
 }
 
-function order(n: number, total: number, tax: number): Order {
+function order(n: number, total: number, tax: number, payments: Payment[]): Order {
   return {
     id: id(500 + n),
     status: 'closed',
+    location_id: LOCATION_ID,
+    business_date: '2026-12-13',
+    device_id: id(900),
+    closed_at: T0,
+    lines: [],
+    payments,
     totals: { total: centavos(total), tax: centavos(tax), discount: centavos(0) },
-  } as Order;
+  } as unknown as Order;
 }
 
 describe('the corte worked out on the tablet', () => {
   const report = localShiftReport({
     shift,
-    orders: [order(1, 50000, 6897), order(2, 30000, 4138)],
-    payments: [pay(1, 'cash', 50000, 2000), pay(2, 'card', 30000, 3000)],
+    shifts: [shift],
+    orders: [
+      order(1, 50000, 6897, [pay(1, 'cash', 50000, 2000)]),
+      order(2, 30000, 4138, [pay(2, 'card', 30000, 3000)]),
+    ],
     movements: [movement(1, 'cash_out', 45000), movement(2, 'correction', 40500)],
     names: { [BETO]: 'Beto' },
     locationName: 'Centro',
@@ -76,6 +85,30 @@ describe('the corte worked out on the tablet', () => {
     // 100000 + 50000 + 2000 - 45000 + 40500
     expect(report.expected_cash).toBe(147500);
     expect(report.counted_cash).toBeNull();
+  });
+
+  it('keeps the cash it was counted against once a pull dropped the closed shift orders', () => {
+    const closed = {
+      ...shift,
+      status: 'closed',
+      close: {
+        at: T0,
+        by: BETO,
+        counted_cash: centavos(152000),
+        expected_cash: centavos(152000),
+        difference: centavos(0),
+      },
+    } as Shift;
+    const later = localShiftReport({
+      shift: closed,
+      shifts: [closed],
+      orders: [],
+      movements: [],
+      names: {},
+      locationName: 'Centro',
+    });
+    expect(later.expected_cash).toBe(152000);
+    expect(later.difference).toBe(0);
   });
 
   it('prints with the ticket, the correction in the list', () => {

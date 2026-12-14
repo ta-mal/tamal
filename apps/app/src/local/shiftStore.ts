@@ -4,7 +4,6 @@ import type {
   DenominationCount,
   Location,
   Order,
-  Payment,
   PosStaff,
   Shift,
 } from '@tamal/api-client';
@@ -16,11 +15,11 @@ import { readState, serially, writable } from './orderStore';
 import {
   closeShift,
   correctMovement,
-  expectedCash,
   type MovementInput,
   openShift,
   recordMovement,
 } from './shiftDocs';
+import { expectedCashOf, ordersTaken, shiftsById } from './shiftRules';
 import { localDb, useSyncState } from './store';
 import { localWrites, notifyWrite } from './writes';
 
@@ -91,26 +90,31 @@ async function movementsOf(db: LocalDb, shiftId: string): Promise<CashMovement[]
     .sort((a, b) => Date.parse(a.created_at) - Date.parse(b.created_at) || (a.id < b.id ? -1 : 1));
 }
 
-/** Every payment of the shift, from the orders on the device. */
-export async function paymentsOfShift(db: LocalDb, shiftId: string): Promise<Payment[]> {
-  const rows = await db.query(
-    `SELECT payment.value AS payment
-       FROM pos_order, json_each(pos_order.doc, '$.payments') AS payment
-      WHERE json_extract(payment.value, '$.shift_id') = ?`,
-    [shiftId],
-  );
-  return rows.map((row) => JSON.parse(String(row.payment)) as Payment);
+/** Every order the device holds that is not an open table: the sales and payments of the corte. */
+export async function heldOrders(db: LocalDb): Promise<Order[]> {
+  const rows = await db.query(`SELECT doc FROM pos_order`);
+  return rows.map((row) => JSON.parse(String(row.doc)) as Order);
 }
 
-/** The orders of the shift as the device holds them (for the corte). */
-export async function ordersOfShift(db: LocalDb, shiftId: string): Promise<Order[]> {
-  const rows = await db.query(
-    `SELECT doc FROM pos_order WHERE EXISTS (
-       SELECT 1 FROM json_each(pos_order.doc, '$.payments') AS payment
-        WHERE json_extract(payment.value, '$.shift_id') = ?)`,
-    [shiftId],
-  );
-  return rows.map((row) => JSON.parse(String(row.doc)) as Order);
+/** Every shift the device holds: its open ones and those its payments name. */
+export async function heldShifts(db: LocalDb): Promise<Shift[]> {
+  // A 'stale' row is a shift the server no longer has open, kept for its waiting movements: its
+  // copy still reads as open, so it is not one the rules may place a sale or a payment in.
+  const rows = await db.query(`SELECT doc FROM pos_shift WHERE status != 'stale'`);
+  return rows.map((row) => JSON.parse(String(row.doc)) as Shift);
+}
+
+/**
+ * What the shift's drawer should hold, as the server works it out (`shiftRules.expectedCashOf`):
+ * the cash of the payments in its drawer, which includes cash taken after a closed shift's close.
+ */
+async function expectedOf(db: LocalDb, shift: Shift, movements: CashMovement[]): Promise<Centavos> {
+  const known = shiftsById([...(await heldShifts(db)), shift]);
+  const location = await readState<Location>(db, 'location');
+  const weekdays = location?.closed_weekdays ?? [];
+  const ours = (await heldOrders(db)).filter((o) => o.location_id === shift.location_id);
+  const taken = ordersTaken(shift, ours, known, weekdays);
+  return expectedCashOf(shift, taken, movements, known, weekdays);
 }
 
 /** The state of this tablet's drawer, or null when no shift is open on it. */
@@ -118,8 +122,7 @@ export async function readCashDesk(db: LocalDb, deviceId: string): Promise<CashD
   const shift = await myShift(db, deviceId);
   if (shift === null) return null;
   const movements = await movementsOf(db, shift.id);
-  const expected = expectedCash(shift, await paymentsOfShift(db, shift.id), movements);
-  return { shift, movements, expected };
+  return { shift, movements, expected: await expectedOf(db, shift, movements) };
 }
 
 function saveShift(shift: Shift, nowMs: number): SqlStatement[] {
@@ -209,11 +212,7 @@ export function createShiftCommands(
 
     close: (input) =>
       onOpenShift('pos.shift', async (db, shift, actor) => {
-        const expected = expectedCash(
-          shift,
-          await paymentsOfShift(db, shift.id),
-          await movementsOf(db, shift.id),
-        );
+        const expected = await expectedOf(db, shift, await movementsOf(db, shift.id));
         const closed = closeShift(shift, { ...input, expected }, actor);
         await db.batch(saveShift(closed, actor.now));
         notifyWrite();
