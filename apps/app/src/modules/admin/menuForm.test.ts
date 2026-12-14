@@ -182,6 +182,18 @@ describe('updateBody', () => {
     const form = { name: 'Taco de res', categoryId: CAT, price: '28' };
     expect(updateBody(ITEM, form, null, POLANCO)).toEqual({ name: 'Taco de res', version: 4 });
   });
+  it('sends the price typed for every location even when it equals the one shown', () => {
+    // Read with no location, the API answers with one location's price; typing it again is
+    // how a person makes every location match it.
+    const form = { name: 'Taco de bistec', categoryId: CAT, price: '28' };
+    expect(updateBody(ITEM, form, null, null, true)).toEqual({ price: 2800, version: 4 });
+    expect(updateBody(ITEM, form, null, null, false)).toBeNull();
+    const renamed = { ...form, name: 'Taco de res' };
+    expect(updateBody(ITEM, renamed, null, null, false)).toEqual({
+      name: 'Taco de res',
+      version: 4,
+    });
+  });
   it('sends no location for a price of every location', () => {
     const form = { name: 'Taco de bistec', categoryId: CAT, price: '30' };
     expect(updateBody(ITEM, form, null, null)).toEqual({ price: 3000, version: 4 });

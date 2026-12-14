@@ -128,6 +128,8 @@ export function ItemForm({
   const [priceBusy, setPriceBusy] = useState(false);
   const priceRun = useRef(0);
   const [rereading, setRereading] = useState(false);
+  // The price field was typed in since the place was last picked.
+  const [priceTyped, setPriceTyped] = useState(false);
   const priceName = locations.find((l) => l.id === priceAt)?.name ?? null;
   // The dish with the price the form shows: what a save compares against.
   const priced = (c: MenuItem): MenuItem =>
@@ -139,6 +141,7 @@ export function ItemForm({
     const run = priceRun.current;
     keys.current = {};
     setPriceAt(next);
+    setPriceTyped(false);
     setProblem(null);
     setErrors({});
     if (next === '') {
@@ -334,6 +337,7 @@ export function ItemForm({
         ready,
         place,
         priceChoice && priceAt !== '' ? priceAt : null,
+        priceChoice && priceAt === '' && priceTyped,
       );
       if (body === null) {
         const copyHint = chosen === '' ? S.menu.pressDuplicate : S.menu.pressDuplicatePicked;
@@ -503,6 +507,7 @@ export function ItemForm({
               aria-invalid={errors.price === true}
               aria-describedby={`${id}-price-hint`}
               onChange={(e) => {
+                setPriceTyped(true);
                 set({ price: e.target.value });
               }}
             />

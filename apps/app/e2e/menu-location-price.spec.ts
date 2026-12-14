@@ -192,3 +192,26 @@ test('a sold-out conflict keeps the price of the picked location', async ({ page
   await expect(page.getByLabel('Precio para')).toBeEnabled();
   await expect(page.getByLabel('Precio con IVA en Polanco')).toHaveValue(/^28(\.00)?$/);
 });
+
+test('typing the price shown for every location again still writes it to all', async ({ page }) => {
+  const { patches } = await twoLocations(page);
+  await openMenu(page);
+  const name = unique('Quesadilla');
+  await page.getByRole('button', { name: /Nuevo platillo/ }).click();
+  await page.getByLabel('Nombre', { exact: true }).fill(name);
+  await page.getByLabel('Categoría', { exact: true }).selectOption({ index: 1 });
+  await page.getByLabel('Precio con IVA').fill('35');
+  await page.getByRole('button', { name: 'Crear platillo' }).click();
+  await expect(page.locator('p[role="status"]')).toContainText('quedó en el menú.');
+  await page.getByRole('button', { name: new RegExp(name) }).click();
+  // Saved as it is, nothing is written; typed again, it goes to every location.
+  await page.getByRole('button', { name: 'Guardar' }).click();
+  await expect(page.getByRole('alert')).toBeVisible();
+  expect(patches).toHaveLength(0);
+  await page.getByLabel('Precio con IVA', { exact: true }).fill('35');
+  await page.getByRole('button', { name: 'Guardar' }).click();
+  await expect(page.locator('p[role="status"]')).toContainText(`“${name}” se guardó.`);
+  expect(patches).toHaveLength(1);
+  expect(patches[0]).toMatchObject({ price: 3500 });
+  expect(Object.keys(patches[0] ?? {})).not.toContain('location_id');
+});
