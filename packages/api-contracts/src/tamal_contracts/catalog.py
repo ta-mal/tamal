@@ -44,7 +44,8 @@ _MIN_PRICE = (
     "line whose `price`, or whose price after its money-off options, is under it, or a part of a "
     "plate of an item not sold by weight, raises `price_changed` and holds the sale for review "
     "(the sale is stored either way). It adds to the 1 peso floor, never lowers it. "
-    "Null: none set. It counts only while `open_price` is true. Set by who may change the menu (`catalog.write`)."
+    "Null: none set. It counts only while `open_price` is true. "
+    "Set by who may change the menu (`catalog.write`)."
 )
 
 
