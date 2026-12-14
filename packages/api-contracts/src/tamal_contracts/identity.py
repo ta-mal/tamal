@@ -214,6 +214,12 @@ class Staff(Model):
     has_pin: bool
     user_id: UUID | None = None
     version: int
+    editable: bool = Field(
+        description="Whether the caller may change this person: every location they work at is in"
+        " the caller's scope and the caller's role may touch theirs (only an owner touches an"
+        " owner; a manager only cashier, waiter and kitchen). A screen hides its edit buttons"
+        " when false; the server still refuses the write."
+    )
 
 
 class StaffCreate(Model):

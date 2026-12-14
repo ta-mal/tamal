@@ -1092,3 +1092,12 @@ Status (2026-12-08): `GET /v1/pos/snapshot`, `GET /v1/pos/sync/pull` and `POST /
 - Why: a tablet refuses a payment whose tip would take the check's tips over the check's total, but two tablets paying the same check offline each see only their own tips. The server never refuses a sale that already happened.
 - What it means: both payments are stored as sent; a check whose live tips together are more than its `total` makes the order `sync_conflict`, the same hold as a check paid twice. It describes the document: reversing a payment brings it back under the cap and clears the flag. A void or discount that takes a check's total below its tips (one tablet, no other device) is held the same way, and a check with total 0 carrying a tip too; the server puts no limit on one payment's tip, it stores and flags. No contract shape changes. The cap itself (100 % of the check's total) is the tablet's existing rule. The tablet's `sumCentavos` overflow on a huge tip now raises `PosError('tip_invalid')`, not `MoneyError`.
 - Links: issue #713, PR #711, `packages/pos-core/src/tamal_pos_core/flags.py` (`needs_a_person`), contract 03 section 5 (`sync_conflict`).
+
+### 2026-12-14 · Order screen leftovers: instants, the no-storage message, an estimate on "Agregar" (#702, proposed)
+
+- Status: proposed, the recommended default. Neither ERMO nor Arturo has answered it; ERMO's lane brief asked for #702 with choices recorded as proposed.
+- Recorded by: the TM-702 PR, author campolloram (Guillermo's agent). Arturo has not reviewed it.
+- Why: text comparison of `updated_at` mis-orders instants written with different offsets; the old `not_saved` text sent a person to "the other window", which a browser with no stored database does not have; the price on "Agregar" is the screen's own sum, not `computeOrder`'s.
+- DECISION (proposed): `saved` compares `updated_at` with `Date.parse`. New Mexican Spanish text: `not_saved` = "Esta pestaña no guarda los pedidos. Cierra las otras pestañas de Tamal y recarga; si sigue igual, usa Chrome." (it covers both a second tab and a browser with no stored database) The button's amount reads "Aprox. $90.00" (the ticket's amounts stay the order's).
+- What it means: no contract change, no migration. Left open on #702: the pull ignoring the server's copy of an order this tablet changed (waits on #143's merge rule), weight and open-price dishes, and the seat chooser.
+- Links: issue #702, `apps/app/src/local/orderDocs.ts`, `apps/app/src/strings.ts`, `apps/app/src/modules/pos/order/ItemSheet.tsx`.

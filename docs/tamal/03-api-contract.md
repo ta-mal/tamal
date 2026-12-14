@@ -1,6 +1,10 @@
-# 03 - Tamal API contract (v0.33)
+# 03 - Tamal API contract (v0.34)
 
-Date: 2026-12-02. Status: **proposed, v0.33.0** (`API_VERSION` 0.33.0; v0.33.0, 2026-12-13, #659,
+Date: 2026-12-02. Status: **proposed, v0.34.0** (`API_VERSION` 0.34.0; v0.34.0, 2026-12-13, TM-694,
+proposed: `Staff.editable` (required) says whether the caller may change that person, from the
+caller's scope and role; and `PATCH /v1/staff/{id}` with `is_active: true` on a person who has a
+PIN clears the PIN, as adding a location does (`has_pin: false`), so a re-activation is never a
+PIN attempt and never `409` on the PIN; v0.33.0, 2026-12-13, #659,
 text only, proposed: a count's expected quantities and unit cost are `costing.read` in the
 database, and an alert of any kind but `low_stock` asks for `costing.read` there too, so a PIN
 session reads neither, section 3 and section 6; v0.32.1, 2026-12-13, #678,

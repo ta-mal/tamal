@@ -101,7 +101,7 @@ export const ADMIN_ES = {
     you: 'Tú',
     withPin: 'Con PIN',
     noPin: 'Sin PIN',
-    notYours: 'Tu rol no puede cambiar a esta persona.',
+    notYours: 'No puedes cambiar a esta persona: su rol o alguna de sus sucursales no es tuya.',
     edit: (name: string) => `Editar a ${name}`,
     setPinWord: 'Poner PIN',
     changePinWord: 'Cambiar PIN',
@@ -120,5 +120,24 @@ export const ADMIN_ES = {
     saved: (name: string) => `Se guardaron los cambios de ${name}.`,
     pinSaved: (name: string) => `Se guardó el PIN de ${name}.`,
     deactivated: (name: string) => `Se dio de baja a ${name}.`,
+    // TM-694: see the people who were given up (dados de baja) and bring one back.
+    viewLabel: 'Ver',
+    viewActive: 'Activos',
+    viewInactive: 'Dados de baja',
+    emptyInactive: 'Nadie está dado de baja en esta sucursal.',
+    inactiveChip: 'Dado de baja',
+    reactivateWord: 'Reactivar',
+    reactivate: (name: string) => `Reactivar a ${name}`,
+    reactivated: (name: string) =>
+      `Se reactivó a ${name}. Su PIN anterior no se conserva: ponle uno nuevo.`,
+    // The places a person works at (shown when the account has more than one).
+    placesLabel: 'Sucursales donde trabaja',
+    placesError: 'Elige al menos una sucursal.',
+    addPlaceTitle: (name: string) => `¿Agregar otra sucursal a ${name}?`,
+    addPlaceBody:
+      'Al agregar una sucursal se borra su PIN actual. Al guardar, te pediremos uno nuevo.',
+    addPlaceYes: 'Sí, guardar y borrar el PIN',
+    savedNoPin: (name: string) =>
+      `Se guardaron los cambios de ${name}. Su PIN se borró: ponle uno nuevo.`,
   },
 } as const;
