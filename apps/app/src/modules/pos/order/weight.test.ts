@@ -1,4 +1,4 @@
-import { decimal, type MenuItem, type OrderLine } from '@tamal/api-client';
+import { decimal, type MenuItem, type Order, type OrderLine } from '@tamal/api-client';
 import { describe, expect, it } from 'vitest';
 import {
   estimateCentavos,
@@ -6,7 +6,10 @@ import {
   isWeightLine,
   kilosText,
   parseKilos,
+  pieces,
   seatChoices,
+  ticketRows,
+  unsentByItem,
 } from './lines';
 
 const line = (extra: Record<string, unknown>) =>
@@ -35,6 +38,18 @@ describe('a weight line', () => {
   it('is told from a count by its decimals', () => {
     expect(isWeightLine(line({ qty: '2.000' }))).toBe(true);
     expect(isWeightLine(line({ qty: '2' }))).toBe(false);
+  });
+
+  it('is still a weight after the server dropped its zeros ("2.000" came back as "2")', () => {
+    const pulled = line({ qty: '2', menu_item_id: 'kilo' });
+    expect(isWeightLine(pulled)).toBe(false);
+    expect(isWeightLine(pulled, new Set(['kilo']))).toBe(true);
+    const rows = ticketRows({ id: 'o', lines: [pulled] } as unknown as Order, new Set(['kilo']));
+    expect(rows.map((row) => row.weight)).toEqual([true]);
+    // It counts as one thing on the menu button and the ticket, never as 2 pieces.
+    expect(pieces(rows)).toBe(1);
+    expect(unsentByItem(rows).get('kilo')).toBe(1);
+    expect(ticketRows({ id: 'o', lines: [pulled] } as unknown as Order)[0]?.weight).toBe(false);
   });
 
   it('is said in kilos without trailing zeros', () => {

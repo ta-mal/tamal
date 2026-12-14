@@ -7,7 +7,7 @@ import {
   type VoidDishInput,
 } from '../../local/orderStore';
 import { S } from '../../strings';
-import { inputOf, isWeightLine, kilosText, ticketRows, unsentRows, wholeQty } from './order/lines';
+import { inputOf, kilosText, ticketRows, unsentRows, wholeQty } from './order/lines';
 
 /** Where the order is written: an order already open, or a table that will get one. */
 export interface OrderTarget {
@@ -67,8 +67,12 @@ export function useOrderActions(
   target: OrderTarget,
   order: Order | null,
   onOrderId: (orderId: string) => void,
+  /** The ids of the dishes sold by weight: their lines have kilos, not a count. */
+  weightItems?: ReadonlySet<string>,
 ): OrderActions {
   const commands = useOrderCommands();
+  const weightRef = useRef(weightItems);
+  weightRef.current = weightItems;
   const [error, setError] = useState<string | null>(null);
   const [said, setSaid] = useState('');
   const tail = useRef<Promise<unknown>>(Promise.resolve());
@@ -104,7 +108,9 @@ export function useOrderActions(
   );
 
   const rowOf = (now: Order | null, rowKey: string) =>
-    now === null ? undefined : unsentRows(ticketRows(now)).find((row) => row.key === rowKey);
+    now === null
+      ? undefined
+      : unsentRows(ticketRows(now, weightRef.current)).find((row) => row.key === rowKey);
 
   const add = useCallback<OrderActions['add']>(
     (item, input = {}, merge = false) => {
@@ -118,12 +124,12 @@ export function useOrderActions(
           { ...input, menuItemId: item.id },
           { merge },
         );
-        const row = ticketRows(saved)
+        const row = ticketRows(saved, weightRef.current)
           .filter(({ line }) => line.menu_item_id === item.id)
           .at(-1);
         const qty = row === undefined ? 1 : (wholeQty(row.line.qty) ?? 1);
         setSaid(
-          row !== undefined && isWeightLine(row.line)
+          row?.weight === true
             ? S.pos.ticket.addedKilos(kilosText(row.line.qty), item.name)
             : S.pos.ticket.added(qty, item.name),
         );
@@ -137,7 +143,8 @@ export function useOrderActions(
     (rowKey, by) => {
       queue((cmd, now) => {
         const row = rowOf(now, rowKey);
-        const count = row === undefined ? null : wholeQty(row.line.qty);
+        // A weight has no "one more": it is changed from its sheet.
+        const count = row === undefined || row.weight ? null : wholeQty(row.line.qty);
         if (row === undefined || count === null || now === null || count + by < 1) return null;
         return cmd.replaceDish(now.id, row.line.id, inputOf(row.line, count + by));
       });

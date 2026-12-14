@@ -27,10 +27,12 @@ export interface TicketRow {
    */
   key: string;
   line: OrderLine;
+  /** Its quantity is kilos, not a count (`isWeightLine`). */
+  weight: boolean;
 }
 
 /** The lines that count, as rows, in the order the first of each chain was added. */
-export function ticketRows(order: Order): TicketRow[] {
+export function ticketRows(order: Order, weightItems?: ReadonlySet<string>): TicketRow[] {
   const lines = order.lines ?? [];
   const byId = new Map(lines.map((line) => [line.id, line]));
   const rootOf = (line: OrderLine): OrderLine => {
@@ -54,7 +56,7 @@ export function ticketRows(order: Order): TicketRow[] {
         a.root.id.localeCompare(b.root.id) ||
         a.line.id.localeCompare(b.line.id),
     )
-    .map(({ line, root }) => ({ key: root.id, line }));
+    .map(({ line, root }) => ({ key: root.id, line, weight: isWeightLine(line, weightItems) }));
 }
 
 /**
@@ -84,19 +86,25 @@ export const sentRows = (rows: readonly TicketRow[]): TicketRow[] =>
  */
 export function unsentByItem(rows: readonly TicketRow[]): Map<string, number> {
   const totals = new Map<string, number>();
-  for (const { line } of unsentRows(rows)) {
-    totals.set(line.menu_item_id, (totals.get(line.menu_item_id) ?? 0) + (wholeQty(line.qty) ?? 1));
+  for (const { line, weight } of unsentRows(rows)) {
+    const count = weight ? 1 : (wholeQty(line.qty) ?? 1);
+    totals.set(line.menu_item_id, (totals.get(line.menu_item_id) ?? 0) + count);
   }
   return totals;
 }
 
 /** How many things are on the order: whole quantities added up, anything by weight as one. */
 export function pieces(rows: readonly TicketRow[]): number {
-  return rows.reduce((sum, { line }) => sum + (wholeQty(line.qty) ?? 1), 0);
+  return rows.reduce((sum, { line, weight }) => sum + (weight ? 1 : (wholeQty(line.qty) ?? 1)), 0);
 }
 
-/** A line whose quantity is kilos: they always have decimals ("2.000"), a count never does. */
-export const isWeightLine = (line: OrderLine): boolean => line.qty.includes('.');
+/**
+ * A line whose quantity is kilos. The dish says so (`weightItems`: the ids of the dishes sold by
+ * weight): the server writes "2.000" back as "2", so the text alone is not enough. A quantity
+ * with decimals is a weight whatever the menu says now (the dish may have changed since).
+ */
+export const isWeightLine = (line: OrderLine, weightItems?: ReadonlySet<string>): boolean =>
+  line.qty.includes('.') || weightItems?.has(line.menu_item_id) === true;
 
 /** Kilos as the ticket says them: "0.350" is "0.35 kg", "2.000" is "2 kg". */
 export function kilosText(qty: DecimalString): string {

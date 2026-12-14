@@ -6,7 +6,7 @@ import { formatCentavos, S } from '../../../strings';
 import { Icon } from '../../../ui/Icon';
 import { Sheet } from '../floor/FloorSheet';
 import { parsePesos, pesosText } from '../pay/pesos';
-import { estimateCentavos, isWeightLine, parseKilos, seatChoices, wholeQty } from './lines';
+import { estimateCentavos, parseKilos, seatChoices, wholeQty } from './lines';
 import {
   type GroupRule,
   isFull,
@@ -101,11 +101,11 @@ function ItemForm({
   const byWeight = item.sold_by_weight === true;
   const openPrice = item.open_price === true;
   const [count, setCount] = useState(() =>
-    editing === undefined || isWeightLine(editing.line) ? 1 : (wholeQty(editing.line.qty) ?? 1),
+    editing === undefined || byWeight ? 1 : (wholeQty(editing.line.qty) ?? 1),
   );
   // What is typed stays text until it is checked: a weight in kilos, a price in pesos.
   const [weightText, setWeightText] = useState(() =>
-    editing !== undefined && isWeightLine(editing.line) ? editing.line.qty : '',
+    editing !== undefined && byWeight ? editing.line.qty : '',
   );
   const [priceText, setPriceText] = useState(() =>
     editing !== undefined && openPrice ? pesosText(editing.line.price) : '',

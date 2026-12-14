@@ -397,7 +397,10 @@ export function weightQty(item: MenuItem, weightKg: string | undefined): Decimal
   return `${text.slice(0, -3)}.${text.slice(-3)}` as DecimalString;
 }
 
-/** The open price a waiter typed, in whole centavos above zero. */
+/**
+ * The open price a waiter typed, in whole centavos above zero.
+ * TODO: #746 a floor per dish, or a manager's PIN under it: today any seller may ring $0.01.
+ */
 function openPriceOf(input: LineInput): Centavos {
   const { item, unitPrice } = input;
   if (unitPrice === undefined) throw new PosError('price_required', `"${item.name}" needs a price`);

@@ -45,8 +45,6 @@ export function OrderScreen({ target, headingLevel, onLeave }: OrderScreenProps)
   const [orderId, setOrderId] = useState(target.orderId);
   const { order, loaded } = useLocalOrder(orderId);
   const { catalog } = useLocalCatalog();
-  const actions = useOrderActions(target, order, setOrderId);
-
   const [sheet, setSheet] = useState<ItemSheetTarget | null>(null);
   const [soldOut, setSoldOut] = useState<string | null>(null);
   const [paying, setPaying] = useState(false);
@@ -65,7 +63,22 @@ export function OrderScreen({ target, headingLevel, onLeave }: OrderScreenProps)
     [voidInfo.reasons],
   );
 
-  const rows = useMemo(() => (order === null ? [] : ticketRows(order)), [order]);
+  // A weight comes back from the server as "2", not "2.000": the dish says it is kilos.
+  const weightItems = useMemo(
+    () =>
+      new Set(
+        (catalog?.sections ?? [])
+          .flatMap((s) => s.items)
+          .filter((item) => item.sold_by_weight === true)
+          .map((item) => item.id),
+      ),
+    [catalog],
+  );
+  const actions = useOrderActions(target, order, setOrderId, weightItems);
+  const rows = useMemo(
+    () => (order === null ? [] : ticketRows(order, weightItems)),
+    [order, weightItems],
+  );
   const voided = useMemo(() => (order === null ? [] : voidedRows(order)), [order]);
   const unsent = useMemo(() => unsentByItem(rows), [rows]);
   const items = useMemo(
@@ -209,6 +222,7 @@ export function OrderScreen({ target, headingLevel, onLeave }: OrderScreenProps)
           onBill={actions.printBill}
           onVoid={setVoiding}
           voided={voided}
+          weightItems={weightItems}
           names={voidInfo.names}
           reasons={reasonLabels}
         />
