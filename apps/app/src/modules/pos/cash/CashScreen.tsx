@@ -1,0 +1,574 @@
+import type { CashMovement, DenominationCount } from '@tamal/api-client';
+import { useEffect, useId, useRef, useState } from 'react';
+import { localDb, useSyncState } from '../../../local/store';
+import { type CashDesk, useCashDesk, useShiftCommands } from '../../../local/shiftStore';
+import { readCashReasons, readShiftReport, shiftReportLines } from '../../../local/shiftReport';
+import { formatCentavos, S } from '../../../strings';
+import { Sheet } from '../floor/FloorSheet';
+import { parsePesos, pesosText } from '../pay/pesos';
+import { messageOf } from '../useOrderActions';
+import { countTotal, DENOMINATIONS, type Counts, toCounted } from './count';
+import '../orderSheet.css';
+import '../pay.css';
+import './cash.css';
+
+const T = S.pos.cash;
+
+interface Reason {
+  code: string;
+  label: string;
+}
+type Panel =
+  | { kind: 'move'; type: 'cash_in' | 'cash_out' }
+  | { kind: 'correct'; movement: CashMovement }
+  | { kind: 'close' }
+  | null;
+
+const time = (iso: string) =>
+  new Date(iso).toLocaleTimeString('es-MX', { hour: '2-digit', minute: '2-digit' });
+
+/**
+ * The cash drawer of this tablet (#175): open the shift with a float, record cash in and out,
+ * fix a typo with a correction, and close by counting. The close is blind: what the drawer
+ * should hold, what was counted and the difference appear only after the count is saved.
+ * Everything is written on the tablet, so it works with no network.
+ */
+export function CashScreen() {
+  const commands = useShiftCommands();
+  const { desk, ready } = useCashDesk();
+  const [panel, setPanel] = useState<Panel>(null);
+  const [finished, setFinished] = useState<string | null>(null);
+  const [reasons, setReasons] = useState<Reason[]>([]);
+  const { changes } = useSyncState();
+  useEffect(() => {
+    // Read again when a sync changed the local data, and after a failed read (the database busy
+    // with the sync's own write): a list read once and left empty would leave the reason field
+    // with nothing to pick.
+    let stopped = false;
+    let retry: ReturnType<typeof setTimeout> | undefined;
+    const read = (attempt: number) => {
+      void localDb()
+        .then(readCashReasons)
+        .then(
+          (found) => {
+            if (!stopped) setReasons(found);
+          },
+          () => {
+            if (!stopped && attempt < 5)
+              retry = setTimeout(() => {
+                read(attempt + 1);
+              }, 500);
+          },
+        );
+    };
+    read(0);
+    return () => {
+      stopped = true;
+      clearTimeout(retry);
+    };
+  }, [changes]);
+
+  if (commands === null || !ready) return null;
+  if (finished !== null) {
+    return (
+      <Closed
+        shiftId={finished}
+        onDone={() => {
+          setFinished(null);
+        }}
+      />
+    );
+  }
+  if (desk === null) return <OpenForm onOpen={(cents) => commands.open(cents)} />;
+
+  const close = () => {
+    setPanel(null);
+  };
+  const labelOf = (code: string) => reasons.find((r) => r.code === code)?.label ?? code;
+  return (
+    <section className="cash" aria-labelledby="cash-title">
+      <header className="cash-head">
+        <div>
+          <h2 id="cash-title">{T.title}</h2>
+          <p className="cash-sub">{T.openedAt(time(desk.shift.opened_at))}</p>
+        </div>
+        <button
+          type="button"
+          className="btn btn-primary btn-pos"
+          onClick={() => {
+            setPanel({ kind: 'close' });
+          }}
+        >
+          {T.close}
+        </button>
+      </header>
+      <div className="cash-actions">
+        <button
+          type="button"
+          className="btn btn-outline btn-pos"
+          onClick={() => {
+            setPanel({ kind: 'move', type: 'cash_in' });
+          }}
+        >
+          {T.newIn}
+        </button>
+        <button
+          type="button"
+          className="btn btn-outline btn-pos"
+          onClick={() => {
+            setPanel({ kind: 'move', type: 'cash_out' });
+          }}
+        >
+          {T.newOut}
+        </button>
+      </div>
+      <Ledger
+        desk={desk}
+        labelOf={labelOf}
+        onCorrect={(movement) => {
+          setPanel({ kind: 'correct', movement });
+        }}
+      />
+      {panel?.kind === 'move' && (
+        <MovementSheet
+          type={panel.type}
+          reasons={reasons}
+          onSave={(input) => commands.record({ kind: panel.type, ...input })}
+          onClose={close}
+        />
+      )}
+      {panel?.kind === 'correct' && (
+        <CorrectSheet
+          movement={panel.movement}
+          reasons={reasons}
+          onSave={(input) => commands.correct(panel.movement.id, input)}
+          onClose={close}
+        />
+      )}
+      {panel?.kind === 'close' && (
+        <CloseSheet
+          onSave={async (counted) => {
+            const closed = await commands.close({ counted, note: null });
+            close();
+            setFinished(closed.id);
+          }}
+          onClose={close}
+        />
+      )}
+    </section>
+  );
+}
+
+function OpenForm({ onOpen }: { onOpen: (cents: number) => Promise<unknown> }) {
+  const [text, setText] = useState('');
+  const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const id = useId();
+  const submit = async () => {
+    const cents = parsePesos(text);
+    if (cents === null) {
+      setError(S.pos.errors.invalid_amount);
+      return;
+    }
+    setBusy(true);
+    try {
+      await onOpen(cents);
+    } catch (failure) {
+      setError(messageOf(failure));
+      setBusy(false);
+    }
+  };
+  return (
+    <section className="cash cash-open" aria-labelledby="cash-title">
+      <h2 id="cash-title">{T.noShiftTitle}</h2>
+      <p className="cash-sub">{T.noShiftBody}</p>
+      <label htmlFor={id} className="cash-label">
+        {T.floatLabel}
+      </label>
+      <div className="pos-money">
+        <span aria-hidden="true">$</span>
+        <input
+          id={id}
+          className="pos-input"
+          inputMode="decimal"
+          autoComplete="off"
+          placeholder="0.00"
+          value={text}
+          onChange={(event) => {
+            setText(event.target.value);
+            setError(null);
+          }}
+        />
+      </div>
+      {error !== null && (
+        <p className="alert alert-error pos-pay-error" role="alert">
+          {error}
+        </p>
+      )}
+      <button
+        type="button"
+        className="btn btn-primary btn-pos pos-submit"
+        disabled={busy}
+        onClick={() => void submit()}
+      >
+        {T.open}
+      </button>
+      <p className="cash-note">{T.noNetwork}</p>
+    </section>
+  );
+}
+
+const KIND_WORD: Record<CashMovement['kind'], string> = {
+  cash_in: T.cashIn,
+  cash_out: T.cashOut,
+  withdrawal: T.withdrawal,
+  correction: T.correction,
+};
+
+function Ledger(props: {
+  desk: CashDesk;
+  labelOf: (code: string) => string;
+  onCorrect: (movement: CashMovement) => void;
+}) {
+  const { movements } = props.desk;
+  return (
+    <div className="cash-ledger">
+      <h3>{T.inDrawer}</h3>
+      {movements.length === 0 ? (
+        <p className="cash-note">{T.noMovements}</p>
+      ) : (
+        <ul>
+          {movements.map((m) => (
+            <li key={m.id} className={`cash-row cash-${m.kind}`} data-testid="cash-row">
+              <span className="cash-time">{time(m.created_at)}</span>
+              <span className="cash-what">
+                <b>{KIND_WORD[m.kind]}</b> {props.labelOf(m.reason_code)}
+                {m.note != null && <i> {m.note}</i>}
+              </span>
+              <span className="cash-amount">
+                {m.kind === 'correction'
+                  ? `${m.amount > 0 ? '+' : ''}${formatCentavos(m.amount)}`
+                  : formatCentavos(m.amount)}
+              </span>
+              {m.kind !== 'correction' ? (
+                <button
+                  type="button"
+                  className="btn btn-outline cash-fix"
+                  onClick={() => {
+                    props.onCorrect(m);
+                  }}
+                >
+                  {T.correct}
+                </button>
+              ) : (
+                <span />
+              )}
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
+  );
+}
+
+interface SaveSheetProps {
+  title: string;
+  hint?: string;
+  error: string | null;
+  busy: boolean;
+  onSave: () => void;
+  onClose: () => void;
+  saveLabel?: string;
+  /** True while the form cannot be saved yet. */
+  disabled?: boolean;
+  children: React.ReactNode;
+}
+
+function SaveSheet(props: SaveSheetProps) {
+  return (
+    <Sheet
+      title={props.title}
+      {...(props.hint === undefined ? {} : { subtitle: props.hint })}
+      onClose={props.onClose}
+      footer={
+        <>
+          <button type="button" className="btn btn-outline btn-pos" onClick={props.onClose}>
+            {T.cancel}
+          </button>
+          <button
+            type="button"
+            className="btn btn-primary btn-pos pos-submit"
+            disabled={props.busy || props.disabled === true}
+            onClick={props.onSave}
+          >
+            {props.saveLabel ?? T.save}
+          </button>
+        </>
+      }
+    >
+      <div className="cash-form">
+        {props.children}
+        {props.error !== null && (
+          <p className="alert alert-error pos-pay-error" role="alert">
+            {props.error}
+          </p>
+        )}
+      </div>
+    </Sheet>
+  );
+}
+
+/** Runs a save once at a time; a refusal is shown in words and the sheet stays open. */
+function useSave(onClose: () => void) {
+  const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const inFlight = useRef(false);
+  const run = (work: () => Promise<unknown>) => {
+    if (inFlight.current) return;
+    inFlight.current = true;
+    setBusy(true);
+    work().then(
+      () => {
+        onClose();
+      },
+      (failure: unknown) => {
+        setError(messageOf(failure));
+        setBusy(false);
+        inFlight.current = false;
+      },
+    );
+  };
+  return { error, setError, busy, run };
+}
+
+function ReasonField(props: {
+  reasons: Reason[];
+  value: string;
+  onChange: (code: string) => void;
+}) {
+  const id = useId();
+  return (
+    <>
+      <label htmlFor={id} className="cash-label">
+        {T.reason}
+      </label>
+      <select
+        id={id}
+        className="pos-input"
+        value={props.value}
+        onChange={(event) => {
+          props.onChange(event.target.value);
+        }}
+      >
+        <option value="">{T.reasonPick}</option>
+        {props.reasons.map((r) => (
+          <option key={r.code} value={r.code}>
+            {r.label}
+          </option>
+        ))}
+      </select>
+    </>
+  );
+}
+
+function AmountField(props: { label: string; value: string; onChange: (v: string) => void }) {
+  const id = useId();
+  return (
+    <>
+      <label htmlFor={id} className="cash-label">
+        {props.label}
+      </label>
+      <div className="pos-money">
+        <span aria-hidden="true">$</span>
+        <input
+          id={id}
+          className="pos-input"
+          inputMode="decimal"
+          autoComplete="off"
+          placeholder="0.00"
+          value={props.value}
+          onChange={(event) => {
+            props.onChange(event.target.value);
+          }}
+        />
+      </div>
+    </>
+  );
+}
+
+function MovementSheet(props: {
+  type: 'cash_in' | 'cash_out';
+  reasons: Reason[];
+  onSave: (input: { amount: number; reasonCode: string; note: string }) => Promise<unknown>;
+  onClose: () => void;
+}) {
+  const [amount, setAmount] = useState('');
+  const [reason, setReason] = useState('');
+  const [note, setNote] = useState('');
+  const noteId = useId();
+  const save = useSave(props.onClose);
+  return (
+    <SaveSheet
+      title={props.type === 'cash_in' ? T.newIn : T.newOut}
+      error={save.error}
+      busy={save.busy}
+      onClose={props.onClose}
+      onSave={() => {
+        const cents = parsePesos(amount);
+        if (cents === null) {
+          save.setError(S.pos.errors.invalid_amount);
+          return;
+        }
+        save.run(() => props.onSave({ amount: cents, reasonCode: reason, note }));
+      }}
+    >
+      <AmountField label={T.amount} value={amount} onChange={setAmount} />
+      <ReasonField reasons={props.reasons} value={reason} onChange={setReason} />
+      <label htmlFor={noteId} className="cash-label">
+        {T.note}
+      </label>
+      <input
+        id={noteId}
+        className="pos-input"
+        value={note}
+        maxLength={500}
+        onChange={(event) => {
+          setNote(event.target.value);
+        }}
+      />
+    </SaveSheet>
+  );
+}
+
+function CorrectSheet(props: {
+  movement: CashMovement;
+  reasons: Reason[];
+  onSave: (input: { rightAmount: number; reasonCode: string; note: string }) => Promise<unknown>;
+  onClose: () => void;
+}) {
+  const [amount, setAmount] = useState(pesosText(props.movement.amount));
+  const [reason, setReason] = useState('');
+  const save = useSave(props.onClose);
+  return (
+    <SaveSheet
+      title={T.correctTitle}
+      hint={T.correctHint(formatCentavos(props.movement.amount))}
+      error={save.error}
+      busy={save.busy}
+      onClose={props.onClose}
+      onSave={() => {
+        const cents = parsePesos(amount);
+        if (cents === null) {
+          save.setError(S.pos.errors.invalid_amount);
+          return;
+        }
+        save.run(() => props.onSave({ rightAmount: cents, reasonCode: reason, note: '' }));
+      }}
+    >
+      <AmountField label={T.rightAmount} value={amount} onChange={setAmount} />
+      <ReasonField reasons={props.reasons} value={reason} onChange={setReason} />
+    </SaveSheet>
+  );
+}
+
+/** The blind count: only what was counted shows, never what the drawer should hold. */
+function CloseSheet(props: {
+  onSave: (counted: DenominationCount[]) => Promise<unknown>;
+  onClose: () => void;
+}) {
+  const [counts, setCounts] = useState<Counts>({});
+  const save = useSave(() => undefined);
+  const total = countTotal(counts);
+  return (
+    <SaveSheet
+      title={T.closeTitle}
+      hint={T.closeHint}
+      error={save.error}
+      busy={save.busy}
+      saveLabel={T.closeConfirm}
+      disabled={toCounted(counts).length === 0}
+      onClose={props.onClose}
+      onSave={() => {
+        save.run(() => props.onSave(toCounted(counts)));
+      }}
+    >
+      <ul className="cash-count">
+        {DENOMINATIONS.map((denomination) => (
+          <li key={denomination}>
+            <label htmlFor={`count-${String(denomination)}`}>{formatCentavos(denomination)}</label>
+            <input
+              id={`count-${String(denomination)}`}
+              className="pos-input"
+              inputMode="numeric"
+              autoComplete="off"
+              aria-label={`${T.howMany} ${formatCentavos(denomination)}`}
+              placeholder="0"
+              value={counts[denomination] ?? ''}
+              onChange={(event) => {
+                const digits = event.target.value.replace(/\D/g, '').slice(0, 4);
+                setCounts({ ...counts, [denomination]: digits });
+              }}
+            />
+          </li>
+        ))}
+      </ul>
+      <p className="cash-total" data-testid="counted-total">
+        {T.countedTotal}: <b>{formatCentavos(total)}</b>
+      </p>
+    </SaveSheet>
+  );
+}
+
+/** After the close: expected, counted and difference, and the corte as it prints. */
+function Closed({ shiftId, onDone }: { shiftId: string; onDone: () => void }) {
+  const [view, setView] = useState<{
+    lines: string[];
+    expected: number;
+    counted: number;
+    difference: number;
+  } | null>(null);
+  useEffect(() => {
+    void localDb()
+      .then((db) => readShiftReport(db, shiftId))
+      .then((found) => {
+        if (found === null) return;
+        const { report, context } = found;
+        setView({
+          lines: shiftReportLines(report, context, new Date().toISOString()),
+          expected: report.expected_cash,
+          counted: report.counted_cash ?? 0,
+          difference: report.difference ?? 0,
+        });
+      });
+  }, [shiftId]);
+  if (view === null) return null;
+  const verdict = view.difference > 0 ? T.over : view.difference < 0 ? T.short : T.exact;
+  return (
+    <section className="cash cash-closed" aria-labelledby="cash-title">
+      <h2 id="cash-title">{T.closedTitle}</h2>
+      <dl className="cash-result">
+        <div>
+          <dt>{T.expected}</dt>
+          <dd data-testid="result-expected">{formatCentavos(view.expected)}</dd>
+        </div>
+        <div>
+          <dt>{T.counted}</dt>
+          <dd data-testid="result-counted">{formatCentavos(view.counted)}</dd>
+        </div>
+        <div className={view.difference === 0 ? 'cash-ok' : 'cash-off'}>
+          <dt>{verdict}</dt>
+          <dd data-testid="result-difference">
+            {view.difference === 0 ? formatCentavos(0) : formatCentavos(Math.abs(view.difference))}
+          </dd>
+        </div>
+      </dl>
+      <h3>{T.report}</h3>
+      <pre className="cash-ticket" data-testid="cash-ticket">
+        {view.lines.join('\n')}
+      </pre>
+      <button type="button" className="btn btn-primary btn-pos pos-submit" onClick={onDone}>
+        {T.reportClose}
+      </button>
+    </section>
+  );
+}
