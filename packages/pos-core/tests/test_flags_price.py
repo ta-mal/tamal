@@ -125,11 +125,29 @@ def test_an_open_price_line_under_the_dishs_own_floor_is_flagged() -> None:
     assert held(order([line(1, 14999, item=1)])) == [SyncFlag.price_changed]
     assert held(order([line(1, 100, item=1)])) == [SyncFlag.price_changed]
     assert held(order([line(1, 15000, item=1)])) == []
-    assert held(order([line(1, 38000, "0.75", item=1)])) == []  # by weight: price is per kilo
+    by_kilo = replace(KNOWS, menu_prices=replace(floor, by_weight=frozenset({FISH})))
+    assert held(order([line(1, 38000, "0.75", item=1)]), by_kilo) == []  # price is per kilo
+    assert held(order([line(1, 14999, "0.75", item=1)]), by_kilo) == [SyncFlag.price_changed]
     assert held(order([line(1, 14999, item=1)]), KNOWS) == []  # no floor set: the 1 peso one
     low = replace(KNOWS, menu_prices=replace(PRICES, min_price={FISH: 1}))
     assert held(order([line(1, 50, item=1)]), low) == [SyncFlag.price_changed]
     assert held(order([line(1, 100, item=1)]), low) == []
+
+
+def test_a_dishs_floor_is_not_got_round_by_a_fraction_or_a_money_off_option() -> None:
+    """#750 round 1: at the floor with 0.01 of the plate (charges $1.50) or with a money-off option
+    that takes the net price under it, the line is held. By weight the floor is per kilo."""
+    floor = replace(OFFERS_FISH, min_price={FISH: 15000})
+    own = replace(KNOWS, menu_prices=floor)
+    assert merge_order(None, order([line(1, 15000, "0.01", item=1)]), own).result.flags == [
+        SyncFlag.price_changed
+    ]
+    cheap = line(1, 15000, item=1).model_copy(update={"modifiers": [mod(NO_TORTILLA, -500)]})
+    assert merge_order(None, order([cheap]), own).result.flags == [SyncFlag.price_changed]
+    # 150 plus a 15 peso extra is over the floor; a whole count of 2 is fine
+    extra = line(1, 15000, item=1).model_copy(update={"modifiers": [mod(EXTRA_CHEESE, 1500)]})
+    assert merge_order(None, order([extra]), own).result.flags == []
+    assert merge_order(None, order([line(1, 15000, "2", item=1)]), own).result.flags == []
 
 
 def test_a_dishs_floor_holds_nothing_for_another_dish() -> None:

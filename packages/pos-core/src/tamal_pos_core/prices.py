@@ -117,13 +117,18 @@ def _off_menu(line: OrderLine, days: tuple[dt.date, ...], prices: MenuPrices) ->
         charged = round_half_up(
             line.qty * (line.price + sum(m.price_delta * m.qty for m in line.modifiers))
         )
-        # #750 (proposed): the dish's own floor, when an owner set one, on the unit price.
-        if (
-            line.price < OPEN_PRICE_FLOOR
-            or charged < OPEN_PRICE_FLOOR
-            or line.price < prices.min_price.get(item, 0)
-        ):
+        if line.price < OPEN_PRICE_FLOOR or charged < OPEN_PRICE_FLOOR:
             return True
+        # #750 (proposed): the dish's own floor, when an owner set one, on the net unit price
+        # (a money-off option must not get under it); and a part of a plate of a dish not sold
+        # by weight is held, as it would charge less than the floor.
+        floor = prices.min_price.get(item)
+        if floor is not None:
+            net = line.price + sum(m.price_delta * m.qty for m in line.modifiers)
+            if net < floor or (
+                item not in prices.by_weight and line.qty != line.qty.to_integral_value()
+            ):
+                return True
     elif any(line.price != prices.price_on(item, day) for day in days):
         return True
     if item in prices.open_price:

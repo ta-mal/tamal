@@ -1,76 +1,78 @@
+import AxeBuilder from '@axe-core/playwright';
 import { expect, type Page, test } from '@playwright/test';
-import { enter, keepSalesOnTablet, pairByLink } from './helpers';
+import { enter, pairByLink } from './helpers';
 
 /**
- * The floor of an open-price dish (#750, proposed), against the mock: the tablet refuses a price
- * under it and says what the least is. The dish has a name no other run uses.
+ * The POS floor (#164), against the mock API: tables by area with their state, read from the
+ * database on the tablet, and a table's order card. The demo has open order B-0017 on table 4.
  */
 
-const OWNER = { Authorization: 'Bearer mock-owner' };
-const unique = (base: string) => `${base} ${Math.random().toString(36).slice(2, 7)}`;
-
-async function makeFish(page: Page, floor: number | null): Promise<string> {
-  const categories = await page.request.get('/v1/menu/categories', { headers: OWNER });
-  const [first] = ((await categories.json()) as { items: { id: string }[] }).items;
-  if (first === undefined) throw new Error('The demo menu has no categories.');
-  const name = unique('Robalo');
-  const made = await page.request.post('/v1/menu/items', {
-    headers: OWNER,
-    data: { name, category_id: first.id, price: 9000, modifier_group_ids: [] },
-  });
-  expect(made.ok()).toBe(true);
-  const { id } = (await made.json()) as { id: string };
-  const marked = await page.request.patch(`/v1/menu/items/${id}`, {
-    headers: OWNER,
-    data: { open_price: true, ...(floor === null ? {} : { min_price: floor }) },
-  });
-  expect(marked.ok()).toBe(true);
-  return name;
-}
-
-async function startCounterOrder(page: Page, floor: number | null): Promise<string> {
-  const fish = await makeFish(page, floor);
-  await keepSalesOnTablet(page);
+async function openFloor(page: Page): Promise<void> {
   await pairByLink(page);
   await enter(page, 'Ana', '3333');
-  await page
-    .getByRole('group', { name: 'Pedido sin mesa' })
-    .getByRole('button', { name: 'Venta rápida' })
-    .click();
-  const menu = page.getByRole('region', { name: 'Menú', exact: true });
-  await menu.getByRole('searchbox', { name: 'Buscar en el menú' }).fill(fish);
-  await menu.getByRole('button', { name: new RegExp(fish) }).click();
-  return fish;
+  await expect(page.getByRole('heading', { name: 'Hola, Ana' })).toBeVisible();
 }
 
-const sheet = (page: Page) => page.getByRole('dialog');
+const table = (page: Page, label: string) =>
+  page.locator('.pos-table', { has: page.locator('.pos-table-label', { hasText: label }) });
 
-test.describe('the floor of an open-price dish (#750)', () => {
-  test('the tablet refuses a price under the floor and takes the floor itself', async ({
-    page,
-  }) => {
-    await startCounterOrder(page, 15000);
-    const price = sheet(page).getByLabel('Precio', { exact: true });
-    await price.fill('149.99');
-    await sheet(page)
-      .getByRole('button', { name: /^Agregar/ })
-      .click();
-    await expect(sheet(page)).toContainText('El precio mínimo de este platillo es $150.00.');
-    await expect(page.getByTestId('order-total')).not.toHaveText('$149.99');
-
-    await price.fill('150');
-    await sheet(page)
-      .getByRole('button', { name: /^Agregar/ })
-      .click();
-    await expect(page.getByTestId('order-total')).toHaveText('$150.00');
+test.describe('the floor on the tablet (#164)', () => {
+  test('shows the areas, their tables and the state of each', async ({ page }) => {
+    await openFloor(page);
+    const areas = page.getByRole('group', { name: 'Áreas' });
+    await expect(areas.getByRole('button', { name: /^Salón/ })).toBeVisible();
+    await expect(areas.getByRole('button', { name: /^Terraza/ })).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Salón', level: 3 })).toBeVisible();
+    await expect(table(page, 'T1')).toContainText('Libre');
+    await expect(table(page, '4')).not.toContainText('Libre');
+    await expect(table(page, '4')).toContainText('$600.00');
   });
 
-  test('a dish with no floor takes any price above zero', async ({ page }) => {
-    await startCounterOrder(page, null);
-    await sheet(page).getByLabel('Precio', { exact: true }).fill('1');
-    await sheet(page)
-      .getByRole('button', { name: /^Agregar/ })
+  test('filters by area', async ({ page }) => {
+    await openFloor(page);
+    await page
+      .getByRole('group', { name: 'Áreas' })
+      .getByRole('button', { name: /^Terraza/ })
       .click();
-    await expect(page.getByTestId('order-total')).toHaveText('$1.00');
+    await expect(table(page, 'T1')).toBeVisible();
+    await expect(table(page, '4')).toHaveCount(0);
+  });
+
+  test('opens the order card of a taken table, and says a free table is free', async ({ page }) => {
+    await openFloor(page);
+    await table(page, '4').click();
+    const sheet = page.getByRole('dialog', { name: 'Mesa 4' });
+    await expect(sheet).toBeVisible();
+    await expect(sheet).toContainText('B-0017');
+    await expect(sheet).toContainText('Por cobrar');
+    await sheet.getByRole('button', { name: 'Cerrar' }).click();
+    await expect(sheet).toBeHidden();
+
+    await table(page, 'T1').click();
+    const free = page.getByRole('dialog', { name: 'Mesa T1' });
+    await expect(free).toContainText('Mesa libre');
+    await page.keyboard.press('Escape');
+    await expect(free).toBeHidden();
+  });
+
+  test('is the same with no network after a restart', async ({ page }) => {
+    await openFloor(page);
+    await expect(table(page, '4')).toContainText('$600.00');
+    await expect(page.getByText('Al día', { exact: true })).toBeVisible({ timeout: 15_000 });
+    await page.route('**/v1/**', (route) => route.abort('internetdisconnected'));
+    await page.reload();
+    await enter(page, 'Ana', '3333');
+    await expect(table(page, '4')).toContainText('$600.00');
+    await expect(table(page, 'T1')).toContainText('Libre');
+    await table(page, '4').click();
+    await expect(page.getByRole('dialog', { name: 'Mesa 4' })).toContainText('B-0017');
+  });
+
+  test('has nothing for a screen-reader audit to flag, with its card open', async ({ page }) => {
+    await openFloor(page);
+    await table(page, '4').click();
+    await expect(page.getByRole('dialog', { name: 'Mesa 4' })).toBeVisible();
+    const found = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa']).analyze();
+    expect(found.violations).toEqual([]);
   });
 });
