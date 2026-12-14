@@ -122,7 +122,10 @@ export async function readFloor(db: LocalDb): Promise<Floor> {
   const areaRows = await db.query(`SELECT doc FROM area ORDER BY sort_order, name, id`);
   const tableRows = await db.query(`SELECT doc FROM floor_table ORDER BY sort_order, name, id`);
   const orderRows = await db.query(
-    `SELECT doc FROM pos_order WHERE status = 'open' ORDER BY json_extract(doc, '$.opened_at'), id`,
+    // Only this location's: an unconfirmed sale of a location the tablet left stays (#143).
+    `SELECT doc FROM pos_order WHERE status = 'open'
+        AND json_extract(doc, '$.location_id') = (SELECT value FROM local_state WHERE key = 'location_id')
+      ORDER BY json_extract(doc, '$.opened_at'), id`,
   );
   const staffRows = await db.query(`SELECT doc FROM staff`);
 

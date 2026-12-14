@@ -25,7 +25,8 @@ export { PosError } from './orderDocs';
  * so five fast taps on a dish count five.
  *
  * A screen gives ids and what the person chose, never a price, a name or an amount: those are
- * copied from the menu on the device. #143 pushes what `order_pending` lists.
+ * copied from the menu on the device. The sync engine pushes what `order_pending` lists
+ * (`outbox.ts`); a change clears a refusal, so a corrected order goes again.
  */
 
 export interface DishInput {
@@ -119,7 +120,7 @@ function saveOrder(order: Order, nowMs: number): SqlStatement[] {
     },
     {
       sql: `INSERT INTO order_pending (order_id, rev, queued_at) VALUES (?, 1, ?)
-            ON CONFLICT (order_id) DO UPDATE SET rev = rev + 1`,
+            ON CONFLICT (order_id) DO UPDATE SET rev = rev + 1, refused = NULL`,
       params: [order.id, nowMs],
     },
   ];
