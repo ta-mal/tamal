@@ -29,6 +29,15 @@ Status (2026-12-07): T1 to T10 accepted on 2026-12-02; T3 holds only while the A
 
 ## Decisions
 
+### 2026-12-14 · Staff screen follow-ups: a person moved away from a place
+
+- Status: proposed (recommended default; neither founder has reviewed it)
+- Recorded by: this PR (TM-717, issue #717), author campolloram (Guillermo's agent). Not decided by Arturo.
+- Why: the review of PR #716 found that a manager who removes the current place and adds another to a person with a PIN is told nothing about the PIN the API just cleared, because the person leaves the list.
+- What it means: the screen says the PIN was cleared and that the new one is set from the person's other place. The API also treats lookups left without a PIN as a PIN to clear, and the mock clears `has_pin` as the API does.
+- DECISION (copy, proposed): "Se guardaron los cambios de Rosa, que ya no está en esta sucursal. Su PIN se borró: ponle uno nuevo desde su otra sucursal."
+- Links: issue #717, PR #716.
+
 ### 2026-12-13 · Staff: bringing people back, places and who is editable
 
 - Status: proposed (recommended default; ERMO was told and did not object; neither founder has reviewed it)

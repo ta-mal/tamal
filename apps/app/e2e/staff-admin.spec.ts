@@ -624,6 +624,65 @@ test.describe('the team (#159)', () => {
     await expect(page.getByRole('form', { name: 'PIN de Beto' })).toBeVisible();
   });
 
+  test('moving a person with a PIN to another place says their PIN is gone and where to set it (TM-717)', async ({
+    page,
+  }) => {
+    await twoPlaces(page);
+    await page.route(/\/v1\/staff\/[^/]+$/, async (route) => {
+      if (route.request().method() !== 'PATCH') return route.fallback();
+      const body = route.request().postDataJSON() as { location_ids: string[] };
+      await route.fulfill({
+        json: {
+          id: '1',
+          display_name: 'Beto',
+          role: 'cashier',
+          location_ids: body.location_ids,
+          is_active: true,
+          has_pin: false,
+          version: 9,
+          editable: true,
+        },
+      });
+    });
+    await openTeam(page);
+    await row(page, 'Beto').getByRole('button', { name: 'Editar a Beto' }).click();
+    const form = page.getByRole('form', { name: 'Editar a Beto' });
+    await form.getByRole('checkbox', { name: 'Polanco' }).check();
+    await form.getByRole('checkbox', { name: 'Centro' }).uncheck();
+    await form.getByRole('button', { name: 'Guardar' }).click();
+    await page.getByRole('button', { name: 'Sí, guardar y borrar el PIN' }).click();
+    await expect(
+      page.getByText(
+        'Se guardaron los cambios de Beto, que ya no está en esta sucursal. Su PIN se borró: ponle uno nuevo desde su otra sucursal.',
+      ),
+    ).toBeVisible();
+    await expect(page.getByRole('form', { name: 'PIN de Beto' })).toHaveCount(0);
+  });
+
+  test('an abandoned place change does not come back in the next edit (TM-717)', async ({
+    page,
+  }) => {
+    await twoPlaces(page);
+    await openTeam(page);
+    await row(page, 'Beto').getByRole('button', { name: 'Editar a Beto' }).click();
+    await page
+      .getByRole('form', { name: 'Editar a Beto' })
+      .getByRole('checkbox', { name: 'Polanco' })
+      .check();
+    await page
+      .getByRole('form', { name: 'Editar a Beto' })
+      .getByRole('button', { name: 'Guardar' })
+      .click();
+    await expect(page.getByText('¿Agregar otra sucursal a Beto?')).toBeVisible();
+    // Leave through the place picker, come back, and open the edit again.
+    await page.getByLabel('Sucursal', { exact: true }).selectOption({ label: 'Polanco' });
+    await page.getByLabel('Sucursal', { exact: true }).selectOption({ label: 'Centro' });
+    await row(page, 'Beto').getByRole('button', { name: 'Editar a Beto' }).click();
+    const form = page.getByRole('form', { name: 'Editar a Beto' });
+    await expect(form.getByRole('checkbox', { name: 'Centro' })).toBeChecked();
+    await expect(form.getByRole('checkbox', { name: 'Polanco' })).not.toBeChecked();
+  });
+
   test('adding a place to a person with no PIN, or only renaming, asks nothing', async ({
     page,
   }) => {
