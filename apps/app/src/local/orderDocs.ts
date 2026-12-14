@@ -760,12 +760,23 @@ export function reopenOrder(order: Order, input: ReopenInput, actor: Actor): Ord
  * Records that a customer document came out: the bill of an open order (`precheck_printed`), the
  * receipt of a closed one (`receipt_printed` the first time, `reprinted` for each copy after).
  */
-export function recordPrint(order: Order, document: 'bill' | 'receipt', actor: Actor): Order {
+export function recordPrint(
+  order: Order,
+  document: 'bill' | 'receipt',
+  actor: Actor,
+  /** A bill of one check of a split (#172). */
+  checkId?: string,
+): Order {
   const at = instantOf(actor.now);
   if (document === 'bill') {
     // A pull may have closed the order while the paper came out: nothing to record then.
     if (order.status !== 'open') return order;
-    return saved(order, at, {}, [eventOf('precheck_printed', actor, at, { ticket: 'precheck' })]);
+    return saved(order, at, {}, [
+      eventOf('precheck_printed', actor, at, {
+        ticket: 'precheck',
+        ...(checkId === undefined ? {} : { check_id: checkId }),
+      }),
+    ]);
   }
   requireClosed(order);
   const first = !(order.events ?? []).some((event) => event.kind === 'receipt_printed');

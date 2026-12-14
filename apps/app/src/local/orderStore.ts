@@ -469,7 +469,7 @@ export function createOrderCommands(
       const now = clock();
       await db.batch(
         saveOrder(
-          recordPrint(current, document, { by: who.staffId, deviceId: who.deviceId, now }),
+          recordPrint(current, document, { by: who.staffId, deviceId: who.deviceId, now }, checkId),
           now,
         ),
       );

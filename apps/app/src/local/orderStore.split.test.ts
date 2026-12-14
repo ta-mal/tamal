@@ -96,4 +96,33 @@ describe('splitting a saved order (#172)', () => {
       code: 'check_not_found',
     });
   });
+
+  it('prints one check on its own: only that check is on the paper, and a job per check', async () => {
+    const { db, order } = await tablet();
+    const jobs: { id: string; ticket: unknown }[] = [];
+    const printing = createOrderCommands(
+      () => Promise.resolve(db),
+      WHO,
+      () => Date.parse('2026-12-13T19:00:00Z'),
+      () => ({
+        print: (job) => {
+          jobs.push({ id: job.id, ticket: job.ticket });
+          return Promise.resolve({ ok: true as const });
+        },
+      }),
+    );
+    const lines = order.lines ?? [];
+    const placement = Object.fromEntries(lines.map((l, i) => [l.id, i === 0 ? 1 : 2]));
+    const split = await printing.splitByItem(order.id, 2, placement);
+    const [one, two] = split.checks;
+    expect((await printing.printBill(order.id, one?.id ?? '')).ok).toBe(true);
+    expect((await printing.printBill(order.id, two?.id ?? '')).ok).toBe(true);
+    expect(jobs).toHaveLength(2);
+    expect(new Set(jobs.map((j) => j.id)).size).toBe(2);
+    const text = (job: { ticket: unknown } | undefined) => JSON.stringify(job?.ticket);
+    expect(text(jobs[0])).toContain('Taco al pastor');
+    expect(text(jobs[0])).not.toContain('Gringa');
+    expect(text(jobs[1])).toContain('Gringa');
+    expect(text(jobs[1])).not.toContain('Taco al pastor');
+  });
 });

@@ -36,7 +36,7 @@ export function ChecksStrip({ order, onPrint, onSplit, busy }: Props) {
                   {' · '}
                   {check.status === 'paid' ? T.paid : T.open}
                 </span>
-                {check.status !== 'paid' && (
+                {check.status !== 'paid' && check.totals.total > 0 && (
                   <button
                     type="button"
                     className="btn btn-outline btn-pos"

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { id, LOCATION_ID, PASTOR, GRINGA } from './fixtures.testing';
+import { AGUA, GRINGA, id, LOCATION_ID, PASTOR } from './fixtures.testing';
 import { type Actor, addLine, closeIfPaid, openOrder, PosError } from './orderDocs';
 import { addPayment } from './paymentDocs';
 import { splitByItem, splitEqual, splitLocked, unsplit } from './splitDocs';
@@ -223,6 +223,61 @@ describe('split by item', () => {
       SHIFT,
     );
     expect(closeIfPaid(paid, ana(21)).status).toBe('closed');
+  });
+});
+
+describe('clocks', () => {
+  it('a split is dated at least 1 ms after the one it replaces, even from a slow clock', () => {
+    const ahead = new Date(T + 600_000).toISOString();
+    const order = thousand();
+    const skewed = { ...order, changed_at: { ...order.changed_at, split: ahead } } as typeof order;
+    const split = splitEqual(skewed, 2, ana(10));
+    expect(split.changed_at?.split).toBe(new Date(T + 600_001).toISOString());
+  });
+
+  it('a moved dish is dated after its previous check clock', () => {
+    const order = ninety();
+    const [taco, gringa] = order.lines ?? [];
+    const ahead = new Date(T + 600_000).toISOString();
+    const skewed = {
+      ...order,
+      lines: order.lines?.map((l) =>
+        l.id === gringa?.id ? { ...l, changed_at: { ...l.changed_at, check: ahead } } : l,
+      ),
+    } as typeof order;
+    const split = splitByItem(
+      skewed,
+      2,
+      new Map([
+        [taco?.id ?? '', 1],
+        [gringa?.id ?? '', 2],
+      ]),
+      ana(10),
+    );
+    const moved = split.lines?.find((l) => l.id === gringa?.id);
+    expect(moved?.changed_at?.check).toBe(new Date(T + 600_001).toISOString());
+  });
+
+  it('a dish that no longer counts follows check 1, whatever the placement says', () => {
+    const order = addLine(ninety(), { item: AGUA }, ana(3));
+    const [taco, gringa, agua] = order.lines ?? [];
+    const gone = {
+      ...order,
+      lines: order.lines?.map((l) =>
+        l.id === taco?.id ? { ...l, void: { at: new Date(T).toISOString() } as never } : l,
+      ),
+    } as typeof order;
+    const split = splitByItem(
+      gone,
+      2,
+      new Map([
+        [gringa?.id ?? '', 2],
+        [agua?.id ?? '', 1],
+        [taco?.id ?? '', 99],
+      ]),
+      ana(10),
+    );
+    expect(split.lines?.find((l) => l.id === taco?.id)?.check_id).toBe(split.checks[0]?.id);
   });
 });
 

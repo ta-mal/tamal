@@ -68,6 +68,16 @@ function checksOf(order: Order, count: number, actor: Actor, equal: boolean): Ch
   });
 }
 
+/**
+ * A new clock for a fact: the device's time, but at least 1 ms after the clock it replaces
+ * (contract section 5, client rule 3), so a device whose clock runs behind still wins over the
+ * value it saw, never loses to it.
+ */
+function later(previous: string | null | undefined, now: number): string {
+  const before = previous == null ? Number.NaN : Date.parse(previous);
+  return instantOf(Number.isNaN(before) ? now : Math.max(now, before + 1));
+}
+
 function resplit(
   order: Order,
   mode: 'none' | 'by_item' | 'equal',
@@ -80,7 +90,11 @@ function resplit(
     const checkId = placement(line);
     return checkId === line.check_id
       ? line
-      : { ...line, check_id: checkId, changed_at: { ...line.changed_at, check: at } };
+      : {
+          ...line,
+          check_id: checkId,
+          changed_at: { ...line.changed_at, check: later(line.changed_at?.check, actor.now) },
+        };
   });
   return saved(
     order,
@@ -89,7 +103,7 @@ function resplit(
       split_mode: mode,
       checks,
       lines,
-      changed_at: { ...order.changed_at, split: at },
+      changed_at: { ...order.changed_at, split: later(order.changed_at?.split, actor.now) },
     },
     [eventOf('split_changed', actor, at, { split_mode: mode, checks: checks.length })],
   );
@@ -139,7 +153,14 @@ export function splitByItem(
   }
   const checks = checksOf(order, count, actor, false);
   const idOf = (seq: number): string => checks[seq - 1]?.id ?? '';
-  return resplit(order, 'by_item', checks, (line) => idOf(placement.get(line.id) ?? 1), actor);
+  // A dish that no longer counts follows check 1: it never decides where anything is billed.
+  return resplit(
+    order,
+    'by_item',
+    checks,
+    (line) => idOf(counts(line) ? (placement.get(line.id) ?? 1) : 1),
+    actor,
+  );
 }
 
 /** Back to one check with every dish on it. Needs no payment yet. */
