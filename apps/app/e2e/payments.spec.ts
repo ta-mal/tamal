@@ -1,0 +1,199 @@
+import AxeBuilder from '@axe-core/playwright';
+import { expect, type Page, test } from '@playwright/test';
+import { enter, keepSalesOnTablet, pairByLink } from './helpers';
+
+/**
+ * Paying an order (#173), against the mock API: cash with its change, a bill paid in parts and
+ * with two methods, a tip, what is refused, and the payment reaching the server. The mock is
+ * shared and never reset, so every dish has a name no other run uses, each test pairs a tablet
+ * with its own database, and what a test sells stays on its tablet (`keepSalesOnTablet`) but in
+ * the push test, which sells on a Salón table no other spec uses, one per browser.
+ */
+
+const OWNER = { Authorization: 'Bearer mock-owner' };
+const unique = (base: string) => `${base} ${Math.random().toString(36).slice(2, 7)}`;
+
+async function makeDish(page: Page, name: string, price: number): Promise<void> {
+  const categories = await page.request.get('/v1/menu/categories', { headers: OWNER });
+  const [first] = ((await categories.json()) as { items: { id: string }[] }).items;
+  if (first === undefined) throw new Error('The demo menu has no categories.');
+  const made = await page.request.post('/v1/menu/items', {
+    headers: OWNER,
+    data: { name, category_id: first.id, price },
+  });
+  expect(made.ok()).toBe(true);
+}
+
+const table = (page: Page, label: string) =>
+  page.locator('.pos-table', {
+    has: page.locator('.pos-table-label', { hasText: new RegExp(`(^|\\s)${label}$`) }),
+  });
+const menu = (page: Page) => page.getByRole('region', { name: 'Menú', exact: true });
+const sheet = (page: Page) => page.getByRole('dialog', { name: 'Cobrar' });
+
+/** A tablet on the order screen of Salón table `label`, with each dish tapped once. */
+async function orderOf(
+  page: Page,
+  label: string,
+  dishes: { name: string; price: number }[],
+  push = false,
+): Promise<void> {
+  for (const dish of dishes) await makeDish(page, dish.name, dish.price);
+  if (!push) await keepSalesOnTablet(page);
+  await pairByLink(page);
+  await enter(page, 'Ana', '3333');
+  await table(page, label).click();
+  await page.getByRole('button', { name: 'Abrir pedido' }).click();
+  for (const dish of dishes) {
+    await menu(page).getByRole('searchbox', { name: 'Buscar en el menú' }).fill(dish.name);
+    await menu(page)
+      .getByRole('button', { name: new RegExp(dish.name) })
+      .click();
+  }
+  const total = dishes.reduce((sum, dish) => sum + dish.price, 0);
+  await expect(page.getByTestId('order-total')).toHaveText(
+    `$${(total / 100).toLocaleString('en-US', { minimumFractionDigits: 2 })}`,
+  );
+}
+
+test.describe('payments (#173)', () => {
+  test('cash: $500.00 on a $430.00 check shows $70.00 of change and the check is paid', async ({
+    page,
+  }) => {
+    await orderOf(page, '5', [{ name: unique('Parrillada'), price: 43000 }]);
+    await page.getByRole('button', { name: /^Cobrar/ }).click();
+    const pay = sheet(page);
+    await expect(pay).toContainText('Por cobrar $430.00');
+    await expect(pay.getByLabel('Monto a cobrar')).toHaveValue('430.00');
+
+    await pay.getByLabel('Recibido').fill('500');
+    await expect(page.getByTestId('change-preview')).toContainText('Cambio $70.00');
+    await pay.getByRole('button', { name: 'Cobrar $430.00' }).click();
+
+    await expect(page.getByTestId('change-due')).toHaveText('Da de cambio $70.00');
+    await expect(page.getByTestId('pay-left')).toHaveText('La cuenta está pagada.');
+    await page.getByRole('button', { name: 'Listo' }).click();
+    await expect(page.getByTestId('order-paid')).toHaveText('$430.00');
+    await expect(page.getByTestId('order-due')).toHaveText('$0.00');
+    await expect(page.getByRole('button', { name: /^Cobrar/ })).toHaveCount(0);
+  });
+
+  test('a $580.00 check: $300.00 cash, then $280.00 card with a $58.00 tip, closes at zero', async ({
+    page,
+  }) => {
+    await orderOf(page, '5', [
+      { name: unique('Molcajete'), price: 43000 },
+      { name: unique('Costilla'), price: 15000 },
+    ]);
+    await page.getByRole('button', { name: /^Cobrar/ }).click();
+    const pay = sheet(page);
+    await pay.getByLabel('Monto a cobrar').fill('300');
+    await pay.getByLabel('Recibido').fill('300');
+    await pay.getByRole('button', { name: 'Cobrar $300.00' }).click();
+    await expect(page.getByTestId('pay-left')).toHaveText('Falta cobrar $280.00');
+    await expect(page.getByTestId('change-due')).toHaveCount(0);
+
+    await page.getByRole('button', { name: 'Cobrar el resto' }).click();
+    await expect(pay.getByLabel('Monto a cobrar')).toHaveValue('280.00');
+    await pay.getByRole('radio', { name: 'Tarjeta' }).check();
+    // A preset is a percent of what is charged now ($280.00), said on the chip before it is chosen.
+    await expect(pay.getByRole('button', { name: /^10%/ })).toContainText('$28.00');
+    await pay.getByRole('button', { name: 'Otra', exact: true }).click();
+    await pay.getByLabel('Monto de la propina').fill('58');
+    await pay.getByLabel(/Últimos 4 dígitos/).fill('4242');
+    await pay.getByRole('button', { name: 'Cobrar $338.00' }).click();
+    await expect(page.getByTestId('pay-left')).toHaveText('La cuenta está pagada.');
+    await page.getByRole('button', { name: 'Listo' }).click();
+
+    await expect(page.getByTestId('order-paid')).toHaveText('$580.00');
+    await expect(page.getByTestId('order-tip')).toHaveText('$58.00');
+    await expect(page.getByTestId('order-due')).toHaveText('$0.00');
+    await expect(page.getByTestId('order-total')).toHaveText('$580.00');
+  });
+
+  test('a typed tip is kept apart from the sale', async ({ page }) => {
+    await orderOf(page, '5', [{ name: unique('Cabrito'), price: 20000 }]);
+    await page.getByRole('button', { name: /^Cobrar/ }).click();
+    const pay = sheet(page);
+    await pay.getByRole('button', { name: 'Otra', exact: true }).click();
+    await pay.getByLabel('Monto de la propina').fill('25.50');
+    await pay.getByLabel('Recibido').fill('300');
+    await expect(page.getByTestId('change-preview')).toContainText('Cambio $74.50');
+    await pay.getByRole('button', { name: 'Cobrar $225.50' }).click();
+    await expect(page.getByTestId('change-due')).toHaveText('Da de cambio $74.50');
+    await page.getByRole('button', { name: 'Listo' }).click();
+    await expect(page.getByTestId('order-tip')).toHaveText('$25.50');
+    await expect(page.getByTestId('order-total')).toHaveText('$200.00');
+  });
+
+  test('says what to fix when the cash is short or the amount is too much', async ({ page }) => {
+    await orderOf(page, '5', [{ name: unique('Barbacoa'), price: 43000 }]);
+    await page.getByRole('button', { name: /^Cobrar/ }).click();
+    const pay = sheet(page);
+
+    await pay.getByLabel('Recibido').fill('400');
+    // Not a dead button: it says what is wrong (aria-disabled, so a plain click waits for ever).
+    await pay.getByRole('button', { name: 'Cobrar $430.00' }).click({ force: true });
+    await expect(pay.getByRole('alert')).toHaveText('Faltan $30.00 para cubrir el cobro.');
+    await expect(pay).toBeVisible();
+
+    await pay.getByLabel('Recibido').fill('');
+    await pay.getByLabel('Monto a cobrar').fill('430.01');
+    await pay.getByRole('button', { name: /^Cobrar/ }).click({ force: true });
+    await expect(pay.getByRole('alert')).toHaveText('Es más de lo que falta por cobrar.');
+    await pay.getByLabel('Monto a cobrar').fill('430');
+    // A card number is never kept: only the last digits or a code.
+    await pay.getByRole('radio', { name: 'Tarjeta' }).check();
+    await pay.getByLabel(/Últimos 4 dígitos/).fill('4242424242424242');
+    await pay.getByRole('button', { name: /^Cobrar/ }).click({ force: true });
+    await expect(pay.getByRole('alert')).toContainText('Nunca el número de la tarjeta');
+    await expect(page.getByTestId('order-total')).toHaveText('$430.00');
+    await expect(page.getByTestId('order-paid')).toHaveCount(0);
+  });
+
+  test('the payment sheet passes the accessibility check', async ({ page }) => {
+    await orderOf(page, '5', [{ name: unique('Pozole'), price: 9000 }]);
+    await page.getByRole('button', { name: /^Cobrar/ }).click();
+    await expect(sheet(page)).toBeVisible();
+    // Not while the sheet is still fading in: the colours are blended then.
+    await expect(sheet(page)).toHaveCSS('opacity', '1');
+    const results = await new AxeBuilder({ page }).analyze();
+    expect(results.violations).toEqual([]);
+  });
+
+  test('the payment reaches the server with its order, once', async ({ page }, info) => {
+    // The demo has six Salón tables and the other specs hold 1, 2, 4, 5 (here) and 6, so only
+    // one browser can sell on a table of its own: the push is the same code in both.
+    test.skip(info.project.name === 'firefox', 'one table is free: Chromium takes it');
+    const salon = '3';
+    const name = unique('Tampiqueña');
+    await orderOf(page, salon, [{ name, price: 43000 }], true);
+    await page.getByRole('button', { name: /^Cobrar/ }).click();
+    const pay = sheet(page);
+    await pay.getByLabel('Recibido').fill('500');
+    await pay.getByRole('button', { name: 'Cobrar $430.00' }).click();
+    await expect(page.getByTestId('change-due')).toHaveText('Da de cambio $70.00');
+
+    await expect
+      .poll(
+        async () => {
+          const list = await page.request.get('/v1/orders?limit=200', { headers: OWNER });
+          const { items } = (await list.json()) as { items: { id: string }[] };
+          const found: unknown[] = [];
+          for (const { id } of items) {
+            const answer = await page.request.get(`/v1/orders/${id}`, { headers: OWNER });
+            const order = (await answer.json()) as {
+              lines?: { name: string }[];
+              payments?: { method: string; amount: number; tendered: number; change: number }[];
+            };
+            if ((order.lines ?? []).some((line) => line.name === name)) {
+              found.push(...(order.payments ?? []));
+            }
+          }
+          return found;
+        },
+        { timeout: 30_000, intervals: [1000] },
+      )
+      .toMatchObject([{ method: 'cash', amount: 43000, tendered: 50000, change: 7000 }]);
+  });
+});

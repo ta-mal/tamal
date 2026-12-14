@@ -6,6 +6,7 @@ Owner: both founders. Rules: `docs/tamal/03-api-contract.md` section 4, `tamal_c
 
 Status (2026-12-08): integer centavos; prices include IVA; one totals engine; POS sales facts take its amounts, within provisional plausibility bounds that wait on ERMO (TM-291, on main with #332).
 
+- 2026-12-13: TM-173, first slice (in progress, branch `TM-173-payments-cash-card-transfer-mixed`): the tablet takes cash and card payments, partial and split, with a tip and the change, saved locally and pushed with the order (entry below, proposed). Left for #173: transfer and other, reversals, permission checks.
 - 2026-12-07: on main: the totals engine on the server and in the client with shared test cases, compared on random orders (#278).
 - 2026-12-07: TM-291 (on main with #332, 2026-12-08): the sales facts of a POS order take their amounts from the totals engine; the value of a voided line is computed with the same functions (entry below).
 - 2026-12-07: TM-291 round 2 (same branch): provisional plausibility bounds hold implausible POS orders out of the sales facts; a paid ticket whose payments do not add up to its total keeps its sale and is listed for a look (entries below). Follow-up: a line price is not checked against the menu price (#310).
@@ -21,6 +22,21 @@ Status (2026-12-08): integer centavos; prices include IVA; one totals engine; PO
 - Pay-at-table commission is in `product-scope.md`, "Pay-at-table QR".
 
 ## Decisions
+
+### 2026-12-13 · Taking a payment on the tablet: first slice of #173
+
+- Status: proposed
+- Recorded by: ERMO's agent in the first PR of #173; no review yet. Nothing here was answered by a founder.
+- Why: a waiter or cashier needs to charge an order with no network, and the sale must close to the centavo (`PRODUCT.md`, "Product Principles" 4).
+- What it means (recommended defaults):
+  - Cash and card (typed by hand) only. A payment names one check; it may be a part of what is due, so a bill is paid in parts or with two methods. The amount is never more than what is due (no over-payment: the change is out of it, contract rule 13).
+  - The tip is chosen apart (no tip, a preset percent of the amount charged now, or an amount) and is stored on the payment, not in the sale. A part payment carries its own share, so a bill paid in parts never adds the percent twice; paying the whole check, the amount is the check's total (contract rule 16). A tip is at most 100 % of the check's total (so the last small payment of a table can carry the table's tip). Cash handed over left blank means exactly what is charged.
+  - A card payment needs the last digits or an approval code (letters, digits, spaces, hyphens, at most 20; 13 digits or more are refused so a card number is never stored). A card payment with no reference could hide cash that was kept.
+  - A dish change that would leave a check paid more than it costs is refused (`paid_over_total`): payments are never rewritten, a reversal comes later.
+  - A payment goes into this tablet's open shift of the location, else the latest one opened. With no open shift the tablet refuses the payment and says to open the shift in Caja; nothing is saved. Opening a shift on the tablet comes with #175. Open question for ERMO: a waiter's cash then lands in another tablet's drawer (that register's expected cash goes up while the cash is with the waiter); the alternative is own-shift-only for cash or a drawer picker.
+  - Paying does not close the order: a fully paid check shows paid, the order stays open until #174.
+  - New copy, proposed (Mexican Spanish, tú): DECISION "Cobrar", "Por cobrar $X", "Forma de pago", "Efectivo", "Tarjeta", "Monto a cobrar", "Propina", "Sin propina", "Recibido", "Exacto", "Cambio $X", "Da de cambio $X", "Cobrado", "Falta cobrar $X", "Cobrar el resto", "La cuenta está pagada.", "Faltan $X para cubrir el cobro.", "Es más de lo que falta por cobrar.", "La propina no puede ser más que el total de la cuenta.", "Escribe los últimos 4 dígitos o el código de aprobación del voucher. Nunca el número de la tarjeta.", "Ese cambio dejaría la cuenta con más pagado de lo que cuesta. Cobra de menos o pide a un gerente que lo corrija.", "No hay un turno de caja abierto. Abre el turno en Caja antes de cobrar."
+- Links: #173, `apps/app/src/local/paymentDocs.ts`, `docs/tamal/03-api-contract.md` section 4 rules 11 to 16.
 
 ### 2026-12-07 · Plausibility bounds on POS sales facts
 

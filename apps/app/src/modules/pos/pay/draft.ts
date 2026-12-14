@@ -1,0 +1,109 @@
+import type { Centavos, DecimalString } from '@tamal/api-client';
+import { cashDifference, changeDue, sumCentavos, tipSuggestions } from '@tamal/money';
+import { cardReference, type PaymentInput, type TakenMethod } from '../../../local/paymentDocs';
+import { parsePesos } from './pesos';
+
+/** The payment sheet's fields, as typed. */
+export interface Form {
+  method: TakenMethod;
+  amountText: string;
+  /** 'none', a preset's percent (`'15'`), or 'other' (the amount in `tipText`). */
+  tip: string;
+  tipText: string;
+  /** Cash handed over; blank means exactly what is charged. */
+  tenderedText: string;
+  reference: string;
+}
+
+/** The check being paid, as its own totals say. */
+export interface CheckDue {
+  /** The check's total: the most a tip may be. */
+  total: number;
+  due: number;
+  /** The tips already on the check: with this one they stay within `total`. 0 when left out. */
+  tipped?: number;
+}
+
+export type Problem =
+  | 'amount_bad'
+  | 'amount_over'
+  | 'tip_bad'
+  | 'tip_over'
+  | 'tendered_bad'
+  | 'cash_short'
+  | 'reference_bad';
+
+export type Draft =
+  | {
+      ok: true;
+      input: Omit<PaymentInput, 'checkId'>;
+      /** Amount plus tip: what the customer pays. */
+      charged: number;
+      /** Cash only: what goes back to the customer. */
+      change: number | null;
+    }
+  | { ok: false; problem: Problem; missing?: number };
+
+/**
+ * The tip a preset percent gives on what is charged now (`@tamal/money`, rule 16). Paying the
+ * whole check, that is the check's total; in parts, each part carries its own share, so the
+ * percent is never added twice.
+ */
+export function tipOf(percent: string, amount: number): number {
+  const [only] = tipSuggestions(amount as Centavos, [percent as DecimalString]);
+  return only?.amount ?? 0;
+}
+
+/** What was typed, read as a payment of one check, or the first thing to fix. */
+export function readDraft(form: Form, check: CheckDue): Draft {
+  const amount = parsePesos(form.amountText);
+  if (amount === null || amount < 1) return { ok: false, problem: 'amount_bad' };
+  if (amount > check.due) return { ok: false, problem: 'amount_over' };
+
+  let tip = 0;
+  if (form.tip === 'other') {
+    const typed = form.tipText.trim() === '' ? 0 : parsePesos(form.tipText);
+    if (typed === null) return { ok: false, problem: 'tip_bad' };
+    tip = typed;
+  } else if (form.tip !== 'none') {
+    tip = tipOf(form.tip, amount);
+  }
+  // No tip is never over the cap, whatever the check's total has become since.
+  if (tip > 0 && sumCentavos([(check.tipped ?? 0) as Centavos, tip as Centavos]) > check.total) {
+    return { ok: false, problem: 'tip_over' };
+  }
+  const charged = sumCentavos([amount as Centavos, tip as Centavos]);
+
+  if (form.method === 'card') {
+    const reference = cardReference(form.reference);
+    if (reference === null) return { ok: false, problem: 'reference_bad' };
+    return {
+      ok: true,
+      input: { method: 'card', amount, tip, reference },
+      charged,
+      change: null,
+    };
+  }
+  const typed = form.tenderedText.trim() === '' ? charged : parsePesos(form.tenderedText);
+  if (typed === null) return { ok: false, problem: 'tendered_bad' };
+  const gap = cashDifference(typed as Centavos, charged);
+  if (gap < 0) {
+    // What is missing: the difference the other way round, never a subtraction of our own.
+    return {
+      ok: false,
+      problem: 'cash_short',
+      missing: cashDifference(charged, typed as Centavos),
+    };
+  }
+  const change = changeDue({
+    amount: amount as Centavos,
+    tip: tip as Centavos,
+    tendered: typed as Centavos,
+  });
+  return {
+    ok: true,
+    input: { method: 'cash', amount, tip, tendered: typed },
+    charged,
+    change,
+  };
+}

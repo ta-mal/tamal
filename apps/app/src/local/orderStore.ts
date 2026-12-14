@@ -17,10 +17,12 @@ import {
   voidLine,
 } from './orderDocs';
 import { type PinKeys, proveAuthorization } from '../pin/pinCrypto';
+import { addPayment, type PaymentInput } from './paymentDocs';
 import {
   type Catalog,
   readCatalog,
   readOrder,
+  readPaymentShift,
   readStations,
   readTicketContext,
   readVoidInfo,
@@ -66,6 +68,11 @@ export interface OrderCommands {
   replaceDish(orderId: string, lineId: string, input: DishInput): Promise<Order>;
   /** A line nobody sent, taken off the order. */
   removeDish(orderId: string, lineId: string): Promise<Order>;
+  /**
+   * A payment on one check, saved on the tablet and queued to push. It goes into this
+   * tablet's open shift; with none open it is refused (`no_open_shift`).
+   */
+  pay(orderId: string, input: PaymentInput): Promise<Order>;
   /**
    * "Enviar" (#166): groups the lines nobody sent by station, prints one kitchen ticket per
    * station through the print driver and, for each ticket that came out, marks its lines sent
@@ -262,6 +269,15 @@ export function createOrderCommands(
 
     removeDish: (orderId, lineId) =>
       onOrder(orderId, (order, actor) => removeLine(order, lineId, actor)),
+
+    pay: (orderId, input) =>
+      onOrder(orderId, async (order, actor, db) => {
+        const shift = await readPaymentShift(db, who.deviceId);
+        if (shift === null) {
+          throw new PosError('no_open_shift', 'no cash shift is open on this location');
+        }
+        return addPayment(order, input, actor, shift.id);
+      }),
 
     // TODO: #168 print the void ticket at the station, void a whole order, and push the PIN
     // sessions beside the orders (none are pushed yet: the server flags `identity_unverified`).
