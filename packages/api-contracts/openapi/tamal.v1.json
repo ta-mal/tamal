@@ -13926,7 +13926,7 @@
   "info": {
     "description": "\nOne API for the Tamal app: the POS and the ERP are two modules over the same data.\n\n**Conventions** (full text in `docs/tamal/03-api-contract.md`):\n- Money is an integer number of **centavos**. Quantities, unit prices, percentages and rates\n  are **decimal strings** (`\"1.5\"`). Instants carry a UTC offset.\n- Every error has the same body: `{\"error\": {\"code\", \"message\", \"message_es\", ...}}`.\n- Lists are paged: `{\"items\": [...], \"next_cursor\": \"...\"}`.\n- `x-permission` on an operation is the permission the caller needs, and `x-role-permissions`\n  at the top of this document is what each role may do (`tamal_contracts.permissions`).\n- `userAuth` is a person's session (their account, or a PIN typed on a paired device);\n  `deviceAuth` is a paired POS device.\n",
     "title": "Tamal API",
-    "version": "0.40.0"
+    "version": "0.41.0"
   },
   "openapi": "3.1.0",
   "paths": {
@@ -16601,8 +16601,93 @@
     },
     "/v1/finance/expenses": {
       "get": {
+        "description": "Filters are optional and work with the cursor. `start` and `end` are on the business date, inclusive.",
         "operationId": "list_expenses",
         "parameters": [
+          {
+            "description": "Also return archived rows.",
+            "in": "query",
+            "name": "include_inactive",
+            "required": false,
+            "schema": {
+              "default": false,
+              "description": "Also return archived rows.",
+              "title": "Include Inactive",
+              "type": "boolean"
+            }
+          },
+          {
+            "in": "query",
+            "name": "location_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Location Id"
+            }
+          },
+          {
+            "description": "First business date, inclusive.",
+            "in": "query",
+            "name": "start",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "date",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "First business date, inclusive.",
+              "title": "Start"
+            }
+          },
+          {
+            "description": "Last business date, inclusive.",
+            "in": "query",
+            "name": "end",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "date",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Last business date, inclusive.",
+              "title": "End"
+            }
+          },
+          {
+            "in": "query",
+            "name": "category_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Category Id"
+            }
+          },
           {
             "in": "query",
             "name": "limit",
@@ -16631,18 +16716,6 @@
               ],
               "description": "`next_cursor` of the previous page.",
               "title": "Cursor"
-            }
-          },
-          {
-            "description": "Also return archived rows.",
-            "in": "query",
-            "name": "include_inactive",
-            "required": false,
-            "schema": {
-              "default": false,
-              "description": "Also return archived rows.",
-              "title": "Include Inactive",
-              "type": "boolean"
             }
           }
         ],
@@ -17564,8 +17637,76 @@
     },
     "/v1/finance/payroll": {
       "get": {
+        "description": "`start` and `end` keep the entries that touch the range.",
         "operationId": "list_payroll_entries",
         "parameters": [
+          {
+            "description": "Also return archived rows.",
+            "in": "query",
+            "name": "include_inactive",
+            "required": false,
+            "schema": {
+              "default": false,
+              "description": "Also return archived rows.",
+              "title": "Include Inactive",
+              "type": "boolean"
+            }
+          },
+          {
+            "in": "query",
+            "name": "location_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Location Id"
+            }
+          },
+          {
+            "description": "Entries that end on or after it.",
+            "in": "query",
+            "name": "start",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "date",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Entries that end on or after it.",
+              "title": "Start"
+            }
+          },
+          {
+            "description": "Entries that start on or before it.",
+            "in": "query",
+            "name": "end",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "date",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Entries that start on or before it.",
+              "title": "End"
+            }
+          },
           {
             "in": "query",
             "name": "limit",
@@ -17594,18 +17735,6 @@
               ],
               "description": "`next_cursor` of the previous page.",
               "title": "Cursor"
-            }
-          },
-          {
-            "description": "Also return archived rows.",
-            "in": "query",
-            "name": "include_inactive",
-            "required": false,
-            "schema": {
-              "default": false,
-              "description": "Also return archived rows.",
-              "title": "Include Inactive",
-              "type": "boolean"
             }
           }
         ],
@@ -18339,8 +18468,57 @@
     },
     "/v1/finance/recurring-expenses": {
       "get": {
+        "description": "`active_on` gives the ones running that day (`starts_on` <= day and no end or `ends_on` >= day).",
         "operationId": "list_recurring_expenses",
         "parameters": [
+          {
+            "description": "Also return archived rows.",
+            "in": "query",
+            "name": "include_inactive",
+            "required": false,
+            "schema": {
+              "default": false,
+              "description": "Also return archived rows.",
+              "title": "Include Inactive",
+              "type": "boolean"
+            }
+          },
+          {
+            "in": "query",
+            "name": "location_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Location Id"
+            }
+          },
+          {
+            "description": "Running on this date.",
+            "in": "query",
+            "name": "active_on",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "date",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Running on this date.",
+              "title": "Active On"
+            }
+          },
           {
             "in": "query",
             "name": "limit",
@@ -18369,18 +18547,6 @@
               ],
               "description": "`next_cursor` of the previous page.",
               "title": "Cursor"
-            }
-          },
-          {
-            "description": "Also return archived rows.",
-            "in": "query",
-            "name": "include_inactive",
-            "required": false,
-            "schema": {
-              "default": false,
-              "description": "Also return archived rows.",
-              "title": "Include Inactive",
-              "type": "boolean"
             }
           }
         ],

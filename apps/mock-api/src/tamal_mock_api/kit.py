@@ -129,6 +129,7 @@ def crud(
     changed: Callable[[Any], None] | None = None,
     shown: Callable[[Any, HTTPAuthorizationCredentials | None], Model] | None = None,
     settle: Callable[[Any, Any], Any] | None = None,
+    listed: bool = True,
 ) -> None:
     """Register list, create, read, update and archive for one resource.
 
@@ -136,26 +137,31 @@ def crud(
     would have saved, an update returns the demo row with the change applied. `changed` is
     for the few resources the mock does remember: it is given the updated row. `shown` is what
     the caller may see of a row, given their token (an ingredient's cost needs `costing.read`).
+    `listed=False` leaves out the list route: the caller registers its own, with filters.
     """
     label = noun.replace("_", " ")
 
     def show(row: Model, auth: HTTPAuthorizationCredentials | None) -> Model:
         return row if shown is None else shown(row, auth)
 
-    @router.get(
-        path,
-        name=f"list_{plural}",
-        tags=[tag],
-        summary=f"List {plural.replace('_', ' ')}",
-        **perm(read),
-    )
-    def list_(
-        auth: UserAuth,
-        limit: Limit = 100,
-        cursor: CursorParam = None,
-        include_inactive: Annotated[bool, Query(description="Also return archived rows.")] = False,
-    ) -> Page[resource]:  # type: ignore[valid-type]
-        return page([show(row, auth) for row in items()], limit, cursor)
+    if listed:
+
+        @router.get(
+            path,
+            name=f"list_{plural}",
+            tags=[tag],
+            summary=f"List {plural.replace('_', ' ')}",
+            **perm(read),
+        )
+        def list_(
+            auth: UserAuth,
+            limit: Limit = 100,
+            cursor: CursorParam = None,
+            include_inactive: Annotated[
+                bool, Query(description="Also return archived rows.")
+            ] = False,
+        ) -> Page[resource]:  # type: ignore[valid-type]
+            return page([show(row, auth) for row in items()], limit, cursor)
 
     @router.post(
         path,
