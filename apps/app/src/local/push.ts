@@ -21,13 +21,13 @@ import { forgetBatch, MAX_ORDERS_IN_A_PUSH, nextBatch, settle } from './outbox';
 
 /** The call the push makes, so tests can answer it without HTTP. */
 export interface PushApi {
-  push(locationId: string, orders: Order[], key: string): Promise<PushResponse>;
+  push: (locationId: string, orders: Order[], key: string) => Promise<PushResponse>;
   /** The cash shifts and movements (#175), in a push of their own, before the orders. */
-  pushCash(
+  pushCash: (
     locationId: string,
     docs: { shifts: Shift[]; cashMovements: CashMovement[] },
     key: string,
-  ): Promise<PushResponse>;
+  ) => Promise<PushResponse>;
 }
 
 /** What a cycle that did not throw says. */

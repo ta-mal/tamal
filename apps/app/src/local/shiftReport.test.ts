@@ -1,0 +1,95 @@
+import type { CashMovement, Order, Payment, Shift } from '@tamal/api-client';
+import { centavos } from '@tamal/api-client';
+import { describe, expect, it } from 'vitest';
+import { id, LOCATION_ID, T0 } from './fixtures.testing';
+import { localShiftReport, shiftReportLines } from './shiftReport';
+
+const SHIFT = id(700);
+const BETO = id(300);
+
+const shift = {
+  id: SHIFT,
+  location_id: LOCATION_ID,
+  device_id: id(900),
+  business_date: '2026-12-13',
+  opened_at: T0,
+  opened_by: BETO,
+  opening_float: centavos(100000),
+  status: 'open',
+  close: null,
+  updated_at: T0,
+  flags: [],
+} as Shift;
+
+function pay(n: number, method: Payment['method'], amount: number, tip = 0): Payment {
+  return {
+    id: id(1000 + n),
+    check_id: id(1),
+    amount: centavos(amount),
+    tip: centavos(tip),
+    method,
+    shift_id: SHIFT,
+    created_by: BETO,
+  } as Payment;
+}
+
+function movement(n: number, kind: CashMovement['kind'], amount: number): CashMovement {
+  return {
+    id: id(800 + n),
+    shift_id: SHIFT,
+    kind,
+    amount: centavos(amount),
+    reason_code: 'supplies',
+    created_at: T0,
+    created_by: BETO,
+    device_id: id(900),
+  };
+}
+
+function order(n: number, total: number, tax: number): Order {
+  return {
+    id: id(500 + n),
+    status: 'closed',
+    totals: { total: centavos(total), tax: centavos(tax), discount: centavos(0) },
+  } as Order;
+}
+
+describe('the corte worked out on the tablet', () => {
+  const report = localShiftReport({
+    shift,
+    orders: [order(1, 50000, 6897), order(2, 30000, 4138)],
+    payments: [pay(1, 'cash', 50000, 2000), pay(2, 'card', 30000, 3000)],
+    movements: [movement(1, 'cash_out', 45000), movement(2, 'correction', 40500)],
+    names: { [BETO]: 'Beto' },
+    locationName: 'Centro',
+  });
+
+  it('adds sales, methods and tips in centavos', () => {
+    expect(report).toMatchObject({ net_sales: 80000, tax: 11035, tips: 5000, orders_closed: 2 });
+    expect(report.by_method).toEqual([
+      { method: 'cash', count: 1, amount: 50000, tips: 2000 },
+      { method: 'card', count: 1, amount: 30000, tips: 3000 },
+    ]);
+  });
+
+  it('expects the float, the cash taken with its tip, and the movements (a correction as typed)', () => {
+    // 100000 + 50000 + 2000 - 45000 + 40500
+    expect(report.expected_cash).toBe(147500);
+    expect(report.counted_cash).toBeNull();
+  });
+
+  it('prints with the ticket, the correction in the list', () => {
+    const text = shiftReportLines(
+      report,
+      {
+        businessName: 'Taquería',
+        location: { name: 'Centro', timezone: 'America/Mexico_City' },
+        staff: { [BETO]: 'Beto' },
+        reasons: { supplies: 'Compra de insumos' },
+      },
+      T0,
+    ).join('\n');
+    expect(text).toContain('Beto');
+    expect(text).toContain('405.00');
+  });
+});

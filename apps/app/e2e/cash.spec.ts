@@ -1,0 +1,131 @@
+import { expect, type Page } from '@playwright/test';
+import { keepSalesOnTablet, pairByLink, enter } from './helpers';
+import { navigation } from './shell-helpers';
+import { test } from './scoped';
+
+/**
+ * The cash drawer (#175), against the mock API: open with a float, a withdrawal typo fixed by a
+ * correction that shows on the corte, the blind close, and two tablets each with a shift of its
+ * own. The mock is shared and never reset, so each test pairs a tablet of its own and what it
+ * writes stays on the tablet (`keepSalesOnTablet`).
+ */
+
+async function openCash(page: Page): Promise<void> {
+  await keepSalesOnTablet(page);
+  await pairByLink(page);
+  await enter(page, 'Beto', '2222');
+  await expect(page.getByRole('heading', { name: 'Hola, Beto' })).toBeVisible();
+  await navigation(page).getByRole('button', { name: 'Caja' }).click();
+  await expect(page.getByRole('heading', { name: 'No hay un turno abierto' })).toBeVisible();
+}
+
+async function openShift(page: Page, float: string): Promise<void> {
+  await page.getByLabel('Fondo de caja').fill(float);
+  await page.getByRole('button', { name: 'Abrir turno' }).click();
+  await expect(page.getByRole('button', { name: 'Cerrar turno' })).toBeVisible();
+}
+
+test.describe('cash shifts (#175)', () => {
+  test('a withdrawal typo is fixed by a correction, and the blind close shows it on the corte', async ({
+    page,
+  }) => {
+    await openCash(page);
+    await openShift(page, '1000');
+
+    await page.getByRole('button', { name: 'Salida de efectivo' }).click();
+    const move = page.getByRole('dialog', { name: 'Salida de efectivo' });
+    await move.getByLabel('Monto').fill('4500');
+    // A reason is needed: refused in words, the sheet stays open.
+    await move.getByRole('button', { name: 'Guardar' }).click();
+    await expect(move.getByRole('alert')).toHaveText('Elige el motivo.');
+    await move.getByLabel('Motivo').selectOption({ label: 'Pago a proveedor' });
+    await move.getByRole('button', { name: 'Guardar' }).click();
+    await expect(page.getByTestId('cash-row')).toHaveCount(1);
+    await expect(page.getByTestId('cash-row')).toContainText('$4,500.00');
+
+    // It was $450.00: fix it with a correction, never by editing.
+    await page.getByRole('button', { name: 'Corregir' }).click();
+    const fix = page.getByRole('dialog', { name: 'Corregir un movimiento' });
+    await fix.getByLabel('Monto correcto').fill('450');
+    await fix.getByLabel('Motivo').selectOption({ label: 'Error de captura' });
+    await fix.getByRole('button', { name: 'Guardar' }).click();
+    await expect(page.getByTestId('cash-row')).toHaveCount(2);
+    await expect(page.getByTestId('cash-row').nth(1)).toContainText('+$4,050.00');
+
+    // The blind close: nothing says what the drawer should hold until the count is saved.
+    await page.getByRole('button', { name: 'Cerrar turno' }).click();
+    const count = page.getByRole('dialog', { name: 'Contar el cajón' });
+    await expect(count).not.toContainText('Debía haber');
+    await expect(count).not.toContainText('Diferencia');
+    await count.getByLabel('Cuántos $500.00').fill('1');
+    await count.getByLabel('Cuántos $200.00').fill('2');
+    await count.getByLabel('Cuántos $100.00').fill('1');
+    await count.getByLabel('Cuántos $50.00').fill('1');
+    await expect(page.getByTestId('counted-total')).toContainText('$1,050.00');
+    await expect(count).not.toContainText('Debía haber');
+    await count.getByRole('button', { name: 'Cerrar y ver el corte' }).click();
+
+    // 1,000 float - 4,500 + 4,050 = 550 expected; 1,050 counted; 500 over.
+    await expect(page.getByTestId('result-expected')).toHaveText('$550.00');
+    await expect(page.getByTestId('result-counted')).toHaveText('$1,050.00');
+    await expect(page.getByTestId('result-difference')).toHaveText('$500.00');
+    await expect(page.getByText('Sobra', { exact: true })).toBeVisible();
+    const ticket = page.getByTestId('cash-ticket');
+    await expect(ticket).toContainText('Corrección');
+    await expect(ticket).toContainText(/Corrección Error/);
+    await expect(ticket).toContainText('4,050.00');
+
+    await page.getByRole('button', { name: 'Listo' }).click();
+    await expect(page.getByRole('heading', { name: 'No hay un turno abierto' })).toBeVisible();
+  });
+
+  test('an open shift is still there after the tablet reloads', async ({ page }) => {
+    await openCash(page);
+    await openShift(page, '500');
+    // A reload keeps the open shift: it lives on the tablet, with no network needed.
+    await expect(page.getByText('Al día', { exact: true })).toBeVisible({ timeout: 15_000 });
+    await expect(page.getByRole('button', { name: 'Cerrar turno' })).toBeVisible();
+    await page.route('**/v1/**', (route) => route.abort('internetdisconnected'));
+    await page.reload();
+    await enter(page, 'Beto', '2222');
+    await expect(page.getByRole('heading', { name: 'Hola, Beto' })).toBeVisible();
+    await navigation(page).getByRole('button', { name: 'Caja' }).click();
+    await expect(page.getByRole('button', { name: 'Cerrar turno' })).toBeVisible({
+      timeout: 15_000,
+    });
+  });
+
+  test('two tablets each hold a shift of their own', async ({ page, browser, baseURL }) => {
+    await openCash(page);
+    await openShift(page, '1000');
+    await page.getByRole('button', { name: 'Entrada de efectivo' }).click();
+    const move = page.getByRole('dialog', { name: 'Entrada de efectivo' });
+    await move.getByLabel('Monto').fill('200');
+    await move.getByLabel('Motivo').selectOption({ label: 'Cambio' });
+    await move.getByRole('button', { name: 'Guardar' }).click();
+    await expect(page.getByTestId('cash-row')).toHaveCount(1);
+
+    const other = await browser.newContext({ baseURL: baseURL ?? '', locale: 'es-MX' });
+    try {
+      const second = await other.newPage();
+      await openCash(second);
+      // The second tablet has no shift of its own yet, even though the first one has.
+      await openShift(second, '300');
+      await expect(second.getByTestId('cash-row')).toHaveCount(0);
+      await expect(page.getByTestId('cash-row')).toHaveCount(1);
+
+      // Each closes with its own count: the first expects 1,200, the second 300.
+      await second.getByRole('button', { name: 'Cerrar turno' }).click();
+      const count = second.getByRole('dialog', { name: 'Contar el cajón' });
+      await count.getByLabel('Cuántos $200.00').fill('1');
+      await count.getByLabel('Cuántos $100.00').fill('1');
+      await count.getByRole('button', { name: 'Cerrar y ver el corte' }).click();
+      await expect(second.getByTestId('result-expected')).toHaveText('$300.00');
+      await expect(second.getByTestId('result-difference')).toHaveText('$0.00');
+      await expect(second.getByText('Cuadra', { exact: true })).toBeVisible();
+    } finally {
+      await other.close();
+    }
+    await expect(page.getByRole('button', { name: 'Cerrar turno' })).toBeVisible();
+  });
+});

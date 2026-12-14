@@ -100,7 +100,7 @@ describe('the cash desk on the tablet', () => {
       { orderId: null, tableId: TABLE_ID },
       { menuItemId: PASTOR.id, qty: 2 },
     );
-    const check = order.checks?.[0]?.id ?? '';
+    const check = order.checks[0]?.id ?? '';
     await orders.pay(order.id, {
       checkId: check,
       method: 'cash',

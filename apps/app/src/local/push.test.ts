@@ -41,7 +41,7 @@ function server(
   const sizes: number[] = [];
   const api: PushApi = {
     pushCash: () => Promise.reject(new Error('no cash here')),
-    push(_locationId, orders): Promise<PushResponse> {
+    push: (_locationId, orders): Promise<PushResponse> => {
       sizes.push(orders.length);
       const failure = failures.shift();
       if (failure !== undefined) return Promise.reject(failure);

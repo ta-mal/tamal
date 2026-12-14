@@ -50,7 +50,7 @@ export function openShift(input: OpenShiftInput, actor: Actor): Shift {
     business_date: businessDate(
       opened,
       input.location.timezone,
-      input.location.business_day_cutoff ?? '00:00',
+      input.location.business_day_cutoff,
     ),
     opened_at: opened,
     opened_by: actor.by,
@@ -92,7 +92,7 @@ export function recordMovement(input: MovementInput, actor: Actor): CashMovement
 /** What a movement does to the drawer: in is plus, out and withdrawal minus, a correction as typed. */
 export function signedEffect(movement: Pick<CashMovement, 'kind' | 'amount'>): number {
   if (movement.kind === 'cash_in' || movement.kind === 'correction') return movement.amount;
-  return -movement.amount;
+  return -Number(movement.amount);
 }
 
 /**
@@ -114,7 +114,7 @@ export function correctMovement(
     signedEffect(original) as Centavos,
     ...corrections.filter((c) => c.corrects_id === original.id).map((c) => c.amount),
   ]);
-  const rightEffect = original.kind === 'cash_in' ? right : -right;
+  const rightEffect = original.kind === 'cash_in' ? right : -Number(right);
   const change = rightEffect - standing;
   if (change === 0)
     throw new PosError('nothing_to_correct', 'nothing to correct: the amount already stands');

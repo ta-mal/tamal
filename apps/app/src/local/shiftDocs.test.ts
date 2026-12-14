@@ -48,7 +48,7 @@ function movement(more: Partial<CashMovement> = {}): CashMovement {
     created_by: id(300),
     device_id: id(900),
     ...more,
-  } as CashMovement;
+  };
 }
 
 function cashPayment(amount: number, tip = 0, more: Partial<Payment> = {}): Payment {
@@ -196,7 +196,7 @@ describe('expected cash (money rule 14)', () => {
       shift({ opening_float: centavos(1000) }),
       [
         cashPayment(5000, 0, { method: 'card' }),
-        cashPayment(6000, 0, { reversal: { at: T0, by: id(300), reason_code: 'x' } as never }),
+        cashPayment(6000, 0, { reversal: { at: T0, by: id(300), reason_code: 'x' } }),
         cashPayment(7000, 0, { shift_id: id(701) }),
         cashPayment(300),
       ],
