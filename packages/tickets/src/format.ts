@@ -40,6 +40,18 @@ export function formatQty(qty: DecimalString): string {
   return trimDecimal(qty);
 }
 
+/**
+ * The quantity of a line as printed: a count ("2") or kilos ("0.35 kg", "2 kg"). Kilos when the
+ * quantity has decimals or the dish is one of `weightItems`. Text only, never a float.
+ */
+export function formatLineQty(
+  line: { qty: DecimalString; menu_item_id: string },
+  weightItems?: ReadonlySet<string>,
+): string {
+  const kilos = line.qty.includes('.') || weightItems?.has(line.menu_item_id) === true;
+  return kilos ? `${trimDecimal(line.qty)} kg` : formatQty(line.qty);
+}
+
 /** Percent points: "10" is "10%", "12.50" is "12.5%". */
 export function formatPercent(percent: DecimalString): string {
   return `${trimDecimal(percent)}%`;

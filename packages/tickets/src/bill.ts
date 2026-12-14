@@ -13,8 +13,8 @@ import {
   formatCentavos,
   formatDateTime,
   formatDeduction,
+  formatLineQty,
   formatPercent,
-  formatQty,
   formatRate,
 } from './format';
 import { paper } from './strings';
@@ -90,9 +90,12 @@ function header(input: BillInput, title: string, when: string): TicketBlock[] {
   return blocks;
 }
 
-function lineBlocks(order: Order, line: OrderLine): TicketBlock[] {
+function lineBlocks(order: Order, line: OrderLine, context: TicketContext): TicketBlock[] {
   const blocks: TicketBlock[] = [
-    row(`${formatQty(line.qty)} ${line.name}`, formatCentavos(line.amounts.gross)),
+    row(
+      `${formatLineQty(line, context.weightItems)} ${line.name}`,
+      formatCentavos(line.amounts.gross),
+    ),
   ];
   // A modifier that costs something is why the line is not qty x price. The free ones
   // ("sin cebolla") are for the kitchen, not for the customer.
@@ -179,7 +182,7 @@ function build(input: BillInput, paid: boolean): Ticket {
     blocks.push(center(paper.bill.checkOf(check.seq, checks.length), { bold: true }));
   }
   blocks.push(rule());
-  for (const line of lines) blocks.push(...lineBlocks(order, line));
+  for (const line of lines) blocks.push(...lineBlocks(order, line, input.context));
   blocks.push(rule());
 
   if (check !== undefined && equal) {

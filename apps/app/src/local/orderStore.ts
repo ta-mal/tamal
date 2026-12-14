@@ -594,6 +594,8 @@ function useChanges(): string {
   return `${String(changes)}:${String(writes)}`;
 }
 
+const EMPTY_CATALOG: Catalog = { sections: [], groups: {}, weightItems: new Set() };
+
 export function useLocalCatalog(): { catalog: Catalog | null } {
   const { changes, hasSnapshot } = useSyncState();
   const [catalog, setCatalog] = useState<Catalog | null>(null);
@@ -602,13 +604,13 @@ export function useLocalCatalog(): { catalog: Catalog | null } {
     void localDb()
       // The device holds another location's data (an emptying that failed): nothing to sell
       // until its own snapshot lands (#697).
-      .then((db) => (hasSnapshot === false ? { sections: [], groups: {} } : readCatalog(db)))
+      .then((db) => (hasSnapshot === false ? EMPTY_CATALOG : readCatalog(db)))
       .then(
         (next) => {
           if (!stopped) setCatalog(next);
         },
         () => {
-          if (!stopped) setCatalog({ sections: [], groups: {} });
+          if (!stopped) setCatalog(EMPTY_CATALOG);
         },
       );
     return () => {

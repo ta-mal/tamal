@@ -81,17 +81,8 @@ export function OrderScreen({ target, headingLevel, onLeave }: OrderScreenProps)
   );
 
   // A weight comes back from the server as "2", not "2.000": the dish says it is kilos.
-  // TODO: #749 a deactivated dish, or the menu not loaded yet, is missing from this set.
-  const weightItems = useMemo(
-    () =>
-      new Set(
-        (catalog?.sections ?? [])
-          .flatMap((s) => s.items)
-          .filter((item) => item.sold_by_weight === true)
-          .map((item) => item.id),
-      ),
-    [catalog],
-  );
+  // Archived dishes are in the set too. TODO: #749 before the menu has loaded, the set is empty.
+  const weightItems = catalog?.weightItems;
   const actions = useOrderActions(target, order, setOrderId, weightItems);
   const rows = useMemo(
     () => (order === null ? [] : ticketRows(order, weightItems)),

@@ -19,6 +19,7 @@ export {
   formatDate,
   formatDateTime,
   formatDeduction,
+  formatLineQty,
   formatPercent,
   formatQty,
   formatRate,

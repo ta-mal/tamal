@@ -1,7 +1,7 @@
 import type { Order, OrderLine, Station } from '@tamal/api-client';
 import { blank, center, row, rule, text, type Ticket, type TicketBlock } from '@tamal/escpos';
 import { destinationOf, reasonLabel, staffName, type TicketContext } from './context';
-import { formatClock, formatQty } from './format';
+import { formatClock, formatLineQty } from './format';
 import { paper } from './strings';
 
 /**
@@ -52,7 +52,9 @@ function lineBlocks(input: KitchenTicketInput, line: OrderLine, voided: boolean)
   const name =
     sold !== undefined && sold !== '' ? sold : (input.shortNames?.[line.menu_item_id] ?? line.name);
   // A hanging indent: a long name wraps under the name, not under the quantity.
-  const qty = `${formatQty(line.qty)} x `;
+  // A count reads "2 x Taco"; a weight reads "0.35 kg Carnitas" (#749).
+  const shown = formatLineQty(line, input.context.weightItems);
+  const qty = shown.endsWith(' kg') ? `${shown} ` : `${shown} x `;
   const blocks: TicketBlock[] = [
     row(qty + name, '', { bold: true, size: 'tall', indent: qty.length }),
   ];

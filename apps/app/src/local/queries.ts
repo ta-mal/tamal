@@ -67,6 +67,18 @@ export interface Catalog {
   sections: CatalogSection[];
   /** The modifier groups, by id, that the dishes name. */
   groups: Readonly<Record<string, ModifierGroup>>;
+  /** Ids of the dishes sold by weight, archived ones too: an order may still name them (#749). */
+  weightItems: ReadonlySet<string>;
+}
+
+/** The ids of every dish sold by weight in the local menu, archived ones included. */
+export async function readWeightItems(db: LocalDb): Promise<ReadonlySet<string>> {
+  const ids = new Set<string>();
+  for (const row of await db.query(`SELECT doc FROM menu_item`)) {
+    const item = JSON.parse(String(row.doc)) as MenuItem;
+    if (item.sold_by_weight === true) ids.add(item.id);
+  }
+  return ids;
 }
 
 /** The menu with everything the order screen needs: whole dishes and their modifier groups. */
@@ -96,6 +108,7 @@ export async function readCatalog(db: LocalDb): Promise<Catalog> {
       }))
       .filter((c) => c.items.length > 0),
     groups,
+    weightItems: await readWeightItems(db),
   };
 }
 
@@ -156,6 +169,7 @@ export async function readTicketContext(db: LocalDb): Promise<TicketContext | nu
     location,
     staff,
     reasons: Object.fromEntries((settings?.void_reasons ?? []).map((r) => [r.code, r.label_es])),
+    weightItems: await readWeightItems(db),
   };
 }
 
