@@ -43,7 +43,7 @@ describe('the bars of each role', () => {
   it('an owner on a phone keeps the POS at hand and finds the rest behind "Más"', () => {
     expect(keys('owner', TAB_BAR_SLOTS)).toEqual({
       shown: ['pos.floor', 'pos.cash', 'reports', 'inventory'],
-      more: 8,
+      more: 9,
     });
   });
 

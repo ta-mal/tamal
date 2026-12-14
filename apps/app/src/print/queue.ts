@@ -31,7 +31,7 @@ export interface PrintJob {
    * `cashier`). Left out: a ticket of a station.
    * TODO: #167 let a device choose which printer prints the bill and the receipt.
    */
-  document?: 'bill' | 'receipt';
+  document?: 'bill' | 'receipt' | 'report';
   ticket: Ticket;
 }
 

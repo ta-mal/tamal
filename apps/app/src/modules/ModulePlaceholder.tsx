@@ -18,7 +18,7 @@ export function ModulePlaceholder({
   built = {},
 }: ModuleScreenProps & { built?: Readonly<Record<string, ReactNode>> }) {
   const text = S.modules[moduleId];
-  const single = sections.length === 1 && moduleId === 'pos';
+  const single = sections.length === 1 && (moduleId === 'pos' || moduleId === 'printers');
   const title = single ? (text.sections[sections[0]?.id ?? '']?.label ?? text.label) : text.label;
   const [chosen, setChosen] = useState(sections[0]?.id ?? '');
   const section = sections.find((s) => s.id === chosen) ?? sections[0];

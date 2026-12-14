@@ -57,6 +57,7 @@ test.describe('the four layouts (#139)', () => {
       /^Personal/,
       /^Dispositivos/,
       /^Ajustes/,
+      /^Impresoras/,
       'Cerrar',
     ]);
     await sheet.getByRole('button', { name: /^Ajustes/ }).click();
@@ -80,7 +81,7 @@ test.describe('the four layouts (#139)', () => {
   test('tablet portrait: a narrow rail of icons, every place in it', async ({ page }) => {
     await page.setViewportSize(SIZES.tabletPortrait);
     await signInDemo(page, 'dueño');
-    expect(await places(page)).toHaveLength(12);
+    expect(await places(page)).toHaveLength(13);
     const width = await railWidth(page);
     expect(width).toBeGreaterThan(60);
     expect(width).toBeLessThan(120);

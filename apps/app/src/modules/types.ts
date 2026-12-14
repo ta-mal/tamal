@@ -25,7 +25,8 @@ export type ModuleId =
   | 'catalog'
   | 'staff'
   | 'devices'
-  | 'settings';
+  | 'settings'
+  | 'printers';
 
 export interface SectionDefinition {
   /** Unique inside its module. Also the key of its texts in `strings.ts`. */

@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { ModulePlaceholder } from '../ModulePlaceholder';
 import type { ModuleScreenProps } from '../types';
 import { useSyncState } from '../../local/store';
+import { PrintersScreen } from '../../print/PrintersScreen';
 import { CashScreen } from './cash/CashScreen';
 import { FloorScreen } from './floor/FloorScreen';
 import { OrderScreen } from './order/OrderScreen';
@@ -9,6 +10,7 @@ import type { OrderTarget } from './useOrderActions';
 
 /** The POS family (tables, cash), downloaded the first time one of its places opens. */
 export default function PosModule(props: ModuleScreenProps) {
+  if (props.moduleId === 'printers') return <PrintersPlace {...props} />;
   const floor = props.sections.some((s) => s.id === 'floor');
   const cash = props.sections.some((s) => s.id === 'cash');
   // Only a paired tablet holds a local database; the manager's browser has none.
@@ -30,4 +32,9 @@ export default function PosModule(props: ModuleScreenProps) {
   if (paired && floor) built.floor = <FloorScreen onOrder={setOrdering} />;
   if (paired && cash) built.cash = <CashScreen />;
   return <ModulePlaceholder {...props} built={built} />;
+}
+
+/** The printers of this tablet (#167): a place of its own in the POS family. */
+function PrintersPlace(props: ModuleScreenProps) {
+  return <ModulePlaceholder {...props} built={{ list: <PrintersScreen /> }} />;
 }
