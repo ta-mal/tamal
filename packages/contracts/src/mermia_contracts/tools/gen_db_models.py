@@ -25,7 +25,10 @@ import psycopg
 from mermia_contracts.db.overrides import OVERRIDES
 
 GENERATOR_VERSION = 1
-DEFAULT_DB_URL = "postgresql://postgres:postgres@127.0.0.1:54322/postgres"
+NO_URL_MESSAGE = (
+    "MERMIA_DB_URL is not set; point it at your own local stack (never assume a port). "
+    "Or pass --db-url."
+)
 PACKAGE_ROOT = Path(__file__).resolve().parents[3]
 REPO_ROOT = PACKAGE_ROOT.parents[1]
 DEFAULT_MIGRATIONS_DIR = REPO_ROOT / "supabase" / "migrations"
@@ -255,11 +258,14 @@ def generate(conn: psycopg.Connection, migrations_dir: Path) -> str:
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
-    parser.add_argument("--db-url", default=os.environ.get("MERMIA_DB_URL", DEFAULT_DB_URL))
+    parser.add_argument("--db-url", default=os.environ.get("MERMIA_DB_URL"))
     parser.add_argument("--migrations-dir", type=Path, default=DEFAULT_MIGRATIONS_DIR)
     parser.add_argument("--output", type=Path, default=DEFAULT_OUTPUT)
     parser.add_argument("--check", action="store_true")
     args = parser.parse_args(argv)
+    if not args.db_url:
+        print(NO_URL_MESSAGE, file=sys.stderr)
+        return 2
 
     with psycopg.connect(args.db_url) as conn:
         text = generate(conn, args.migrations_dir)
