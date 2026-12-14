@@ -1167,6 +1167,15 @@ Status (2026-12-08): `GET /v1/pos/snapshot`, `GET /v1/pos/sync/pull` and `POST /
 - What it means: no contract change, no migration, no new Spanish text. Example: the fish at 380 pesos with 16 % IVA goes through; the same fish at 1 centavo, or with IVA 0, is held for a manager's review.
 - Links: issue #746, `packages/pos-core/src/tamal_pos_core/prices.py` (`OPEN_PRICE_FLOOR`, `_off_menu`).
 
+### 2026-12-14 · Open-price texts fixed; the per-dish floor and the tablet PIN need their own design (#750, proposed)
+
+- Status: proposed, the recommended default. Nobody was asked.
+- Recorded by: the TM-750 PR (part of #750), author campolloram (Guillermo's agent). Arturo has not reviewed it.
+- Why: after #746 the contract comments still said an open-price line is never held. The tablet part of #750 was not built: with the global 1 peso floor the tablet already refuses a lower price, and a manager PIN there would allow a price the server holds anyway (the PIN proof is not sent with a line), so it lowers no risk. It only does once a per-dish floor exists.
+- DECISION (proposed): (1) text-only contract v0.35.1: the `open_price` description, the `SyncFlag.price_changed` comment and section 5.1 say what #746 holds. (2) Left in #750, in this order: a per-dish floor (`MenuItem.open_price_min`, centavos, null = the 1 peso floor; a migration, the menu form, the server check, the same shape as `min_weight_kg`); then the tablet asks a manager PIN (as void and reopen do) for a price under that floor, and a line so approved carries the manager's proof so the server does not hold it. The PIN is never shown, logged or kept. No new Spanish text yet.
+- What it means: no behaviour change today. Nothing a waiter sees changes.
+- Links: issue #750, PR #751, `packages/pos-core/src/tamal_pos_core/prices.py` (`# TODO: #750`).
+
 ### 2026-12-14 · A cash shift a pull skipped comes back the same way as an order (#734, proposed)
 
 - Status: proposed, the recommended default. ERMO's lane brief of 2026-12-14 asked for #734 with the design of #720 applied to shifts. Neither founder has answered.
