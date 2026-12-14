@@ -76,6 +76,17 @@ def test_the_owner_clears_a_recount_and_the_flag_goes(review: Review) -> None:
     assert error(again)[:2] == (409, "not_held")
 
 
+def test_a_tablet_sending_the_cleared_close_again_does_not_list_it_again(review: Review) -> None:
+    rig = review.rig
+    shift, seq = bare_close(review)
+    picked: dict[str, Any] = {"opening_float": FLOAT, "counted_cash": COUNTED}
+    assert review.clear_shift(OWNER, shift.id, seq, **picked).status_code == 200
+    device: UUID = review.one("select device_id from public.pos_shift where id = %s", shift.id)
+    (result,) = rig.push(device, shifts=[shift], sent=SENT).results
+    assert (result.outcome.value, result.flags) == ("unchanged", [])
+    assert flags_of(review, shift.id) == [] and shift.id not in review.rows(OWNER)
+
+
 def test_a_recount_can_stand_at_another_count_with_a_reason(review: Review) -> None:
     shift, seq = bare_close(review)
     other: dict[str, Any] = {"opening_float": FLOAT, "counted_cash": COUNTED + 500}

@@ -106,8 +106,8 @@ WHY_ES: dict[ReviewReason | HoldCause, str] = {
     "si es de esta sucursal y cuenta completa en tus reportes; si no, se quedan aquí. El pago "
     "se queda aquí. Mientras no la revises, puede contarse dos veces.",
     # Proposed wording (#732, 2026-12-14): ERMO decided no rule yet, not this text.
-    HoldCause.totals_mismatch: "Esta caja se cerró sin contar el efectivo billete por billete. "
-    "Revisa el corte y confirma el monto correcto.",
+    HoldCause.totals_mismatch: "El corte de esta caja no se contó billete por billete o sus "
+    "montos no cuadran. Revisa el corte y confirma el monto correcto.",
     ReviewReason.merged_away: "Esta cuenta se juntó con otra. Solo guarda sus cancelaciones "
     "y, si lo tiene, su pago, y no suma ventas. Márcala como vista.",
     ReviewReason.payments_differ: "Los pagos no suman lo mismo que el total de la cuenta. "

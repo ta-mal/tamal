@@ -1979,7 +1979,7 @@ after a lost answer gets the first answer instead of `409 not_held`. Both write 
 refusals too.
 
 **Held cash shifts** (since v0.8, #293). A shift held by `sync_conflict` (section 5.1 rule 6)
-or, since v0.35 (#732, proposed), flagged `totals_mismatch` (a close with no `counted` rows;
+or, since v0.35 (#732, proposed), flagged `totals_mismatch` (a close with no `counted` rows or a `difference` that did not add up;
 `held_because` `totals_mismatch`, a plain-Spanish "recount needed" `why_es`; a shift with both
 flags shows `sync_conflict`) is listed with the orders, by business date, as a `ShiftReviewItem`: `kind` `shift` (an
 order's row has `kind` `order`), `shift_id`, `status`, `reason` `held`, `held_because`
