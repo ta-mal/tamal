@@ -17,6 +17,7 @@ Status (2026-12-07): Tamal is a POS and an ERP in one app; milestones M0, M1, M2
 - 2026-12-14: the inventory "Existencias" screen (stock by storage area, "Bajo mínimo" filter, movements per ingredient) is on main once TM-185's first PR merges; tablet access and movements for the kitchen (#851) remain on #185.
 - Next: M2 pilot readiness. Customer CFDI invoicing in M2 starts with a decision ticket (TM-216).
 - Waiting on: price analysis (TM-223, open).
+- 2026-12-14: pay-at-table QR is in launch scope (M2), decided by ERMO after meeting Arturo; epic TM-868, plan `docs/tamal/09-pay-at-table.md` (on main once TM-868's plan PR merges). Its twelve questions have recommended defaults, proposed (entries below). Nothing built; no provider account exists. Waiting on the founder steps of TM-868 (Stripe sales' answer, platform account, lawyer's check of the 2026-12-02 CNBV/Banxico rules).
 - 2026-12-07: the name and domain ticket TM-130 is closed (#130, 2026-12-07); the IMPI trademark filing is tracked outside GitHub by Arturo. `PRODUCT.md` "Undecided" still lists the domain and trademark as open; that text is stale.
 
 ## Open questions
@@ -32,8 +33,38 @@ Status (2026-12-07): Tamal is a POS and an ERP in one app; milestones M0, M1, M2
 ### 2026-12-03 · Pay-at-table QR
 
 - Twelve open questions are listed in `docs/tamal/00-roadmap.md` ("Pay-at-table QR"). Decides: ERMO (idea owner), then both. Asked 2026-12-03 in #280.
+- 2026-12-14: each now has a recommended default, proposed (entry "Pay-at-table QR: recommended defaults for the twelve questions"). Still open until the founders confirm them; the provider choice also waits on Stripe sales' answer (TM-868 founder story).
 
 ## Decisions
+
+### 2026-12-14 · Pay-at-table QR: recommended defaults for the twelve questions
+
+- Status: proposed (recommended defaults; no founder has answered)
+- Recorded by: ERMO's agent, planning lane for TM-868.
+- Why: the roadmap left twelve questions open; the work cannot be split into stories without a default for each. Provider facts come from public sources only (research of 2026-12-14); no sign-up was done.
+- What it means (details and reasons in `docs/tamal/09-pay-at-table.md`):
+  1. Provider: Stripe Connect, Standard accounts, direct charges, hosted Checkout (3.6 % + MX$3.00 + IVA per payment, paid by the restaurant). Fallback: Mercado Pago split payments. Waits on Stripe sales confirming that a Mexico platform can onboard Mexican restaurants this way.
+  2. Google Pay: yes, at launch.
+  3. Card without a wallet: yes, at launch.
+  4. Tips on the guest's screen: yes, the restaurant's presets, "otra cantidad" capped at the check's total, and "sin propina".
+  5. Split and partial: the guest pays one whole check; a split made by the waiter gives several checks, paid in parallel. Custom partial amounts after launch.
+  6. The waiter sees "Pagando por QR…", then "Pagado por QR · amount + tip"; the waiter closes the table, the server never does.
+  7. CFDI: the page says to ask the waiter; self-service later with the M2 CFDI epic.
+  8. Refunds: full refunds only, started by a manager in Tamal; dashboard refunds are recorded and flagged.
+  9. One QR per table; the token finds the open order on that table now and follows a move or a merge within the location.
+  10. No commission: only the provider's fee.
+  11. Arturo adds a guest-page pattern to `DESIGN.md`.
+  12. `PRODUCT.md` lists the guest as a user and pay-at-table in the MVP (this PR).
+- Also proposed in the plan: authorize-then-capture with one active checkout per check, a freshness gate before a checkout starts, server-made payment facts merged like a push (`architecture.md`, "Pay at the table: hosted checkout, provider adapter, server-made payment facts").
+- Links: TM-868, `docs/tamal/09-pay-at-table.md`, `docs/tamal/03-api-contract.md` section 9.
+
+### 2026-12-14 · Pay-at-table QR moves into launch scope (M2)
+
+- Status: active
+- Decided by: ERMO (in chat, recorded by his agent), 2026-12-14, after meeting Arturo.
+- Why: ERMO's decision after the founders' meeting of 2026-12-14; no further reason was recorded with it.
+- What it means: pay-at-table is an epic of M2 · MVP pilot-ready (TM-868), no longer a v1.1 candidate. It is turned on per location, so the pilot can start without it if the provider or legal steps are late. The guest page stays the only guest-facing screen. Supersedes "Pay-at-table QR is a v1.1 candidate, an exception to 'no customer-facing screens'" (2026-12-03) on timing; the exception itself stands.
+- Links: TM-868, `docs/tamal/00-roadmap.md` ("Pay-at-table QR"), `docs/tamal/09-pay-at-table.md`.
 
 ### 2026-12-14 · Dish costing screen: order, marks and wording (TM-191, proposed)
 
@@ -149,7 +180,7 @@ Status (2026-12-07): Tamal is a POS and an ERP in one app; milestones M0, M1, M2
 
 ### 2026-12-03 · Pay-at-table QR is a v1.1 candidate, an exception to "no customer-facing screens"
 
-- Status: active
+- Status: superseded by [2026-12-14 · Pay-at-table QR moves into launch scope (M2)](#2026-12-14--pay-at-table-qr-moves-into-launch-scope-m2) (timing only; the exception stands)
 - Decided by: ERMO (the roadmap states it: "decided by ERMO, 2026-12-03"). PR #280 was authored and merged by campolloram; reviewed by p0sin (approved).
 - Why: requested by ERMO. A guest scans a table QR, sees the open bill and pays with Apple Pay. It needs the POS orders and payments of contract v0.4, so it applies only to restaurants on Tamal's own POS.
 - What it means: not scheduled; the M1 and M2 epics come first. The guest payment page is the only guest-facing screen allowed; other guest-facing screens stay on "Not doing". `PRODUCT.md` still has to add the guest as a user once it is scheduled.

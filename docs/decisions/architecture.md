@@ -15,6 +15,7 @@ Status (2026-12-07): T1 to T10 accepted on 2026-12-02; T3 holds only while the A
 - 2026-12-13: in this PR (#159, second slice, no contract change, no migration), proposed: the manager's side has the floor screens, "Menú > Salón y mesas" (areas and tables: add, rename, reorder, archive) and "Menú > Estaciones" (add, rename, change kind, archive), on the existing `/v1/floor/*` and `/v1/stations` routes. Staff, PINs and the menu editor (#158) are not built yet. Entry "The manager sets up the floor and the stations" below.
 - 2026-12-13: in this PR (#159, staff slice, no contract change, no migration), proposed: "Personal > Equipo" on the manager's side lists the people of a location and adds a person with a role and an optional PIN, changes the name or the role, sets or replaces the PIN and deactivates, on the existing `/v1/staff` and `/v1/staff/{id}/pin` routes (#157, #557). Entry "The manager runs the team from the app" below.
 - 2026-12-13: in this PR (TM-694, items 2 to 4 of #694; contract v0.34.0, one migration), proposed: the staff list gets a "Dados de baja" view and a manager can bring a person back, which clears their PIN; adding a location asks before it removes the PIN; `Staff.editable` hides edit buttons the server would refuse. Entry "Staff: bringing people back, places and who is editable" below.
+- 2026-12-14: pay-at-table plan (TM-868, proposed; on main once its plan PR merges): guest page in the API service, provider adapter, server-made payment facts. Entry "Pay at the table: hosted checkout, provider adapter, server-made payment facts" below. Nothing built.
 - Waiting on: hardware checks (H2 and others) before T3 is final.
 
 ## Open questions
@@ -28,6 +29,19 @@ Status (2026-12-07): T1 to T10 accepted on 2026-12-02; T3 holds only while the A
 - T1 says "decide on purpose whether it stays public". PR #269 (2026-12-02) records the repo as private, but `CLAUDE.md` (line 11), `docs/tamal/00-roadmap.md` (line 7), `docs/tamal/01-architecture.md` (T1) and `docs/process/ticket-guide.md` (banner) still say public. Decides: both. Found while seeding this log.
 
 ## Decisions
+
+### 2026-12-14 · Pay at the table: hosted checkout, provider adapter, server-made payment facts
+
+- Status: proposed (recommended default; neither founder has reviewed it)
+- Recorded by: ERMO's agent, planning lane for TM-868.
+- Why: pay-at-table is in launch scope (`product-scope.md`, 2026-12-14); it adds the first guest-facing page, the first money taken outside a tablet, and the first order facts made by the server.
+- What it means:
+  - The guest page and `/v1/guest/*` are served by the API service, with no login; a per-table token (128 random bits, stored as a hash, rotatable and revocable) sits in the QR URL's fragment.
+  - The guest reads the server's merged copy of the order. A checkout starts, and is captured, only when every recently seen device of the location has pulled in the last 90 seconds with an empty outbox (pulls report their outbox).
+  - A provider adapter interface (Stripe first, Mercado Pago as the fallback), hosted checkout only: no card data reaches Tamal (PCI SAQ A).
+  - One active checkout per check, a 10-minute hold, authorize then capture: under the order's lock the server re-reads what the check owes and writes the payment before it captures; a double charge the server could not see ends as `sync_conflict` and a manager refund.
+  - The payment is a `Payment` (`method: qr`) made by the location's system actor and system device, with an id fixed when the checkout started, merged through `merge_push` like a push (proof checks off for the server's own fact); captured money is never refused. Provider events are matched only by the provider's own ids, with the restaurant's account checked.
+- Links: TM-868, `docs/tamal/09-pay-at-table.md`, `docs/tamal/03-api-contract.md` section 9.
 
 ### 2026-12-14 · Staff screen follow-ups: a person moved away from a place
 
