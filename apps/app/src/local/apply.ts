@@ -82,20 +82,37 @@ function staff(s: PosStaff, index: number): SqlStatement {
   };
 }
 
-function order(o: Order): SqlStatement[] {
+function order(o: Order): SqlStatement {
   // An order this device changed and has not pushed (`order_pending`) is newer than the
-  // server's copy: it stays as it is until the push is confirmed and the server's merge comes
-  // back. The server's copy is kept aside meanwhile (`server_doc`): if the server then answers
-  // `unchanged`, no later pull brings it (#720, `outbox.ts` `settle`).
+  // server's copy: it stays as it is until #143 pushes it and the server's merge comes back.
+  return {
+    sql: `INSERT OR REPLACE INTO pos_order (id, status, table_id, doc)
+          SELECT ?, ?, ?, ? WHERE NOT EXISTS (SELECT 1 FROM order_pending WHERE order_id = ?)`,
+    params: [o.id, o.status, o.table_id ?? null, json(o), o.id],
+  };
+}
+
+/**
+ * An order a pull brings and passes over because this device changed it (`order`): the page's
+ * cursor moves past that copy, so the order is marked and the cursor held before the first
+ * such page is kept (`refetch_from`, set once). When the server confirms the push, `settle`
+ * (`outbox.ts`) sends the cursor back there, and the next pull brings the server's copy as it
+ * is then (contract 5.5: a pull from an older cursor repeats documents as they are now). Runs
+ * before the page moves the cursor. One marked by a snapshot takes a snapshot instead (#720).
+ */
+function pulledOrder(o: Order): SqlStatement[] {
   return [
+    order(o),
     {
-      sql: `INSERT OR REPLACE INTO pos_order (id, status, table_id, doc)
-            SELECT ?, ?, ?, ? WHERE NOT EXISTS (SELECT 1 FROM order_pending WHERE order_id = ?)`,
-      params: [o.id, o.status, o.table_id ?? null, json(o), o.id],
+      sql: `INSERT OR IGNORE INTO local_state (key, value)
+            SELECT 'refetch_from', value FROM local_state
+            WHERE key = 'cursor' AND EXISTS (
+              SELECT 1 FROM order_pending WHERE order_id = ? AND skipped IS NOT 'snapshot')`,
+      params: [o.id],
     },
     {
-      sql: `UPDATE order_pending SET server_doc = ? WHERE order_id = ?`,
-      params: [json(o), o.id],
+      sql: `UPDATE order_pending SET skipped = 'pull' WHERE order_id = ? AND skipped IS NULL`,
+      params: [o.id],
     },
   ];
 }
@@ -128,9 +145,11 @@ function deletions(table: string, ids: readonly string[] | undefined): SqlStatem
 const emptyAll = (): SqlStatement[] =>
   DATA_TABLES.flatMap((table): SqlStatement[] => {
     if (table === 'push_batch') return [];
-    // The server's copies kept aside (#720) are as old as the cursor this empties: the new
-    // snapshot gives back the ones it carries, and no pull would ever bring the others.
-    if (table === 'order_pending') return [{ sql: `UPDATE order_pending SET server_doc = NULL` }];
+    // The new snapshot passes over each of these (or leaves it out), and no cursor before it is
+    // kept: once its push is confirmed, only another snapshot brings the server's copy (#720).
+    if (table === 'order_pending') {
+      return [{ sql: `UPDATE order_pending SET skipped = 'snapshot'` }];
+    }
     if (table === 'pos_order') {
       return [
         { sql: `DELETE FROM pos_order WHERE id NOT IN (SELECT order_id FROM order_pending)` },
@@ -224,8 +243,8 @@ export async function applySnapshot(db: LocalDb, snapshot: PosSnapshot): Promise
     ...snapshot.tables.map(floorTable),
     ...snapshot.stations.map(named('station')),
     ...snapshot.staff.map(staff),
-    ...snapshot.open_orders.flatMap(order),
-    ...snapshot.shift_orders.flatMap(order),
+    ...snapshot.open_orders.map(order),
+    ...snapshot.shift_orders.map(order),
     ...snapshot.open_shifts.map(shift),
     ...(snapshot.payment_shifts ?? []).map(shift),
     ...snapshot.cash_movements.map(cashMovement),
@@ -251,7 +270,7 @@ export async function applyPull(db: LocalDb, page: PullResponse): Promise<void> 
     ...(c.tables?.upserts ?? []).map(floorTable),
     ...(c.stations?.upserts ?? []).map(named('station')),
     ...(c.staff?.upserts ?? []).map(staff),
-    ...(c.orders ?? []).flatMap(order),
+    ...(c.orders ?? []).flatMap(pulledOrder),
     ...(c.shifts ?? []).map(shift),
     ...(c.cash_movements ?? []).map(cashMovement),
     ...deletions('menu_category', c.menu_categories?.deleted_ids),
@@ -279,6 +298,19 @@ export async function readHeld(db: LocalDb): Promise<Held | null> {
   return typeof locationId === 'string' && typeof cursor === 'string'
     ? { locationId, cursor }
     : null;
+}
+
+/**
+ * Where the next pull starts, read after the push (which may send it back, #720); null when
+ * the device has no cursor or a confirmed push needs a new snapshot (`snapshot_due`).
+ */
+export async function readCursor(db: LocalDb): Promise<string | null> {
+  const rows = await db.query(
+    `SELECT key, value FROM local_state WHERE key IN ('cursor', 'snapshot_due')`,
+  );
+  if (rows.some((row) => row.key === 'snapshot_due')) return null;
+  const cursor = rows.find((row) => row.key === 'cursor')?.value;
+  return typeof cursor === 'string' ? cursor : null;
 }
 
 /**

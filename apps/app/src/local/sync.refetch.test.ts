@@ -1,0 +1,124 @@
+import type { Order, PosSnapshot, PushResponse } from '@tamal/api-client';
+import { describe, expect, it } from 'vitest';
+import type { ConnectivityState } from '../connectivity/connectivity';
+import { openTestDb } from '../db/drivers/node.testing';
+import { migrate } from '../db/schema';
+import type { LocalDb } from '../db/types';
+import { applySnapshot } from './apply';
+import { LOCATION_ID, order, pullOf, snapshotOf } from './fixtures.testing';
+import { readOrder } from './queries';
+import { createSyncEngine, type SyncApi } from './sync';
+
+/**
+ * #720 through the sync engine: another tablet took a payment for an order while this one had
+ * an unsent change of it. The pull that brought the payment had to pass over it; once the server says it
+ * already held this tablet's change (`unchanged`), the payment still shows here.
+ */
+
+const T = Date.parse('2026-12-14T18:00:00Z');
+
+const mine = { ...order(1), note: 'mía' } as Order;
+const theirs = { ...order(1), note: 'mía', payments: [{ id: 'p-b' }] } as unknown as Order;
+
+/**
+ * A server whose sequence holds one order: B's copy at number 11. A pull from before 11 brings
+ * it, as it is now; a pull from 11 brings nothing. The first push fails before anything is
+ * stored; the next is answered `unchanged` (the server held this tablet's change already).
+ */
+function fakeServer(snapshot: PosSnapshot) {
+  const asked: string[] = [];
+  let pushes = 0;
+  const api: SyncApi = {
+    snapshot() {
+      asked.push('snapshot');
+      return Promise.resolve(snapshot);
+    },
+    pull(_locationId, cursor) {
+      asked.push(`pull ${cursor}`);
+      return Promise.resolve(
+        Number(cursor) < 11 ? pullOf('11', { orders: [theirs] }) : pullOf(cursor),
+      );
+    },
+    push(_locationId, orders) {
+      asked.push('push');
+      pushes += 1;
+      if (pushes === 1) return Promise.reject(new Error('the server failed'));
+      const answer: PushResponse = {
+        server_time: '2026-12-14T18:00:00Z',
+        results: orders.map((doc) => ({ entity: 'order', id: doc.id, outcome: 'unchanged' })),
+      };
+      return Promise.resolve(answer);
+    },
+  };
+  return { api, asked };
+}
+
+const connectivity = {
+  getState: (): ConnectivityState => ({ network: 'online', api: 'unknown' }),
+  subscribe: () => () => undefined,
+};
+
+async function sell(db: LocalDb, doc: Order): Promise<void> {
+  await db.batch([
+    {
+      sql: `INSERT OR REPLACE INTO pos_order (id, status, table_id, doc) VALUES (?, ?, ?, ?)`,
+      params: [doc.id, doc.status, doc.table_id ?? null, JSON.stringify(doc)],
+    },
+    {
+      sql: `INSERT INTO order_pending (order_id, rev, queued_at) VALUES (?, 1, ?)`,
+      params: [doc.id, T],
+    },
+  ]);
+}
+
+async function setup(server: ReturnType<typeof fakeServer>, withSnapshot: boolean) {
+  const db = openTestDb();
+  await migrate(db);
+  if (withSnapshot) await applySnapshot(db, snapshotOf({ open_orders: [], cursor: '10' }));
+  let clock = T;
+  const engine = createSyncEngine({
+    db: () => Promise.resolve(db),
+    connectivity,
+    pollMs: 1_000_000,
+    now: () => clock,
+  });
+  engine.start({ api: server.api, locationId: LOCATION_ID, onUnpaired: () => undefined });
+  return {
+    db,
+    engine,
+    later: () => {
+      clock += 60_000;
+    },
+  };
+}
+
+describe('a payment made elsewhere while this tablet waited shows here (#720)', () => {
+  it('after a pull passed over it: the pull after the confirmed push starts before it', async () => {
+    const server = fakeServer(snapshotOf({ open_orders: [], cursor: '10' }));
+    const { db, engine, later } = await setup(server, true);
+    await sell(db, mine);
+    await engine.syncNow();
+    expect(server.asked).toEqual(['push', 'pull 10']);
+    expect(await readOrder(db, mine.id)).toEqual(mine);
+    later();
+    await engine.syncNow();
+    expect(server.asked.slice(2)).toEqual(['push', 'pull 10']);
+    expect(await readOrder(db, mine.id)).toEqual(theirs);
+    await engine.syncNow();
+    expect(server.asked.slice(4)).toEqual(['pull 11']);
+  });
+
+  it('after a snapshot passed over it: the confirmed push brings a new snapshot', async () => {
+    const server = fakeServer(snapshotOf({ open_orders: [theirs], cursor: '11' }));
+    const { db, engine, later } = await setup(server, false);
+    await sell(db, mine);
+    await engine.syncNow();
+    expect(server.asked).toEqual(['push', 'snapshot', 'pull 11']);
+    expect(await readOrder(db, mine.id)).toEqual(mine);
+    later();
+    await engine.syncNow();
+    expect(server.asked.slice(3)).toEqual(['push', 'snapshot', 'pull 11']);
+    expect(await readOrder(db, mine.id)).toEqual(theirs);
+    expect(engine.getState().hasSnapshot).toBe(true);
+  });
+});

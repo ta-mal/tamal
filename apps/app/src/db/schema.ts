@@ -77,10 +77,10 @@ const MIGRATIONS: readonly (readonly string[])[] = [
        slot INTEGER PRIMARY KEY CHECK (slot = 1), key TEXT NOT NULL, digest TEXT NOT NULL,
        sent TEXT NOT NULL, created_ms INTEGER NOT NULL) STRICT`,
   ],
-  // 4. #720: the server's latest copy of an order a pull had to skip because this device had
-  // changes waiting. When the server then says it already holds the push (`unchanged`), no later
-  // pull brings that copy (the cursor is past it), so `settle` takes it from here.
-  [`ALTER TABLE order_pending ADD COLUMN server_doc TEXT`],
+  // 4. #720: a pull or a snapshot passed over the server's copy of this waiting order and its
+  // cursor moved on, so no later pull brings that copy. Once the push is confirmed the device
+  // asks again: a pull from before that page (`local_state` `refetch_from`), or a new snapshot.
+  [`ALTER TABLE order_pending ADD COLUMN skipped TEXT CHECK (skipped IN ('pull', 'snapshot'))`],
 ];
 
 /** The newest schema: what a device has after `migrate`. */

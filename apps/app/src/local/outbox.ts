@@ -221,7 +221,8 @@ const MAX_REFUSAL_CHARS = 500;
 
 /**
  * What the server answered, in one transaction. `applied`, `merged` and `unchanged` confirm the
- * revision that was sent. `rejected` (`invalid`, `out_of_range`) is kept, marked with the
+ * revision that was sent, and send the next pull back before any page that passed over that
+ * order's server copy (or ask for a snapshot), so the copy comes again (#720). `rejected` (`invalid`, `out_of_range`) is kept, marked with the
  * server's code and message, and is not sent again until the order changes. `rejected` for the
  * device or the location (`misplaced`), an outcome this app does not know, or no answer at all
  * leave the order waiting. The batch is forgotten.
@@ -264,39 +265,28 @@ export async function settle(
       });
     } else if (CONFIRMING.has(result.outcome)) {
       report.confirmed += 1;
-      // `unchanged`: the server already held everything sent, so what it holds is the copy a
-      // pull skipped while this order waited, and no later pull brings it (#720). `applied` and
-      // `merged` change the server's copy: the next pull brings the merge. Only the revision
-      // that was sent: an order changed since keeps the device's copy and its row.
-      // The copy is the one of the last pull, maybe older than the push: it is taken only when
-      // it holds every line, payment and event the device's copy has and is not older than it
-      // (`updated_at`, set on every change: a void, a reversal or a `sent_at` add no id), so it
-      // never hides something this tablet wrote; an older copy waits for the next pull instead.
-      // TODO: #726 the same takeover for `applied` and `merged` when the push was replayed.
-      if (result.outcome === 'unchanged') {
-        const lacks = (part: string) => `NOT EXISTS (
-          SELECT 1 FROM pos_order AS mine, json_each(mine.doc, '$.${part}') AS each
-          WHERE mine.id = ? AND NOT EXISTS (
-            SELECT 1 FROM order_pending AS kept, json_each(kept.server_doc, '$.${part}') AS theirs
-            WHERE kept.order_id = ? AND json_extract(theirs.value, '$.id') = json_extract(each.value, '$.id')))`;
-        statements.push({
-          sql: `UPDATE pos_order SET
-                  doc = (SELECT server_doc FROM order_pending WHERE order_id = ?),
-                  status = json_extract(
-                    (SELECT server_doc FROM order_pending WHERE order_id = ?), '$.status'),
-                  table_id = json_extract(
-                    (SELECT server_doc FROM order_pending WHERE order_id = ?), '$.table_id')
-                WHERE id = ? AND EXISTS (
-                    SELECT 1 FROM order_pending
-                    WHERE order_id = ? AND rev = ? AND server_doc IS NOT NULL
-                      AND json_extract(server_doc, '$.status') IS NOT NULL
-                      AND (julianday(json_extract(pos_order.doc, '$.updated_at')) IS NULL
-                           OR julianday(json_extract(server_doc, '$.updated_at'))
-                              >= julianday(json_extract(pos_order.doc, '$.updated_at'))))
-                  AND ${lacks('lines')} AND ${lacks('payments')} AND ${lacks('events')}`,
-          params: [...Array<string>(5).fill(result.id), rev, ...Array<string>(6).fill(result.id)],
-        });
-      }
+      // A pull or a snapshot passed over the server's copy while this revision waited
+      // (`apply.ts`): now that the server holds it, ask again so that copy comes, merged, the
+      // usual way. Whatever the outcome: `unchanged` writes nothing new, and a `merged` whose
+      // answer was lost and came back on a replay was written before the pull that skipped it
+      // (#720, #726). The device never merges copies itself.
+      const waited = `EXISTS (
+        SELECT 1 FROM order_pending WHERE order_id = ? AND rev = ? AND skipped = ?)`;
+      statements.push(
+        {
+          sql: `UPDATE local_state
+                SET value = (SELECT value FROM local_state WHERE key = 'refetch_from')
+                WHERE key = 'cursor'
+                  AND EXISTS (SELECT 1 FROM local_state WHERE key = 'refetch_from')
+                  AND ${waited}`,
+          params: [result.id, rev, 'pull'],
+        },
+        {
+          sql: `INSERT OR REPLACE INTO local_state (key, value)
+                SELECT 'snapshot_due', '1' WHERE ${waited}`,
+          params: [result.id, rev, 'snapshot'],
+        },
+      );
       statements.push({
         sql: `DELETE FROM order_pending WHERE order_id = ? AND rev = ?`,
         params: [result.id, rev],
@@ -305,6 +295,12 @@ export async function settle(
       answered.delete(result.id);
     }
   }
+  // The earliest skipped page is kept while an order a pull skipped still waits: every other
+  // one was skipped on that page or later, so going back there brings each of them.
+  statements.push({
+    sql: `DELETE FROM local_state WHERE key = 'refetch_from'
+            AND NOT EXISTS (SELECT 1 FROM order_pending WHERE skipped = 'pull')`,
+  });
   report.unanswered = batch.sent.length - answered.size;
   for (const each of batch.sent) {
     if (!answered.has(each.id)) report.stuck.push(each.id);

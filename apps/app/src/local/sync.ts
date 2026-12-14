@@ -8,7 +8,7 @@ import {
 import type { LocalDb } from '../db/types';
 import { unpairedBy } from '../device/sync';
 import type { UnpairedReason } from '../device/tablet';
-import { applyPull, applySnapshot, clearLocal, readHeld } from './apply';
+import { applyPull, applySnapshot, clearLocal, readCursor, readHeld } from './apply';
 import { type OutboxCounts, readOutbox } from './outbox';
 import { type PushApi, pushOutbox, StalledPushError } from './push';
 
@@ -313,7 +313,8 @@ export function createSyncEngine(options: SyncOptions): SyncEngine {
       // What this device sold goes first: a snapshot or a pull never has to wait on it.
       await pushStep(db, run, stillMine);
       if (!stillMine()) return;
-      let cursor = hasSnapshot ? held.cursor : null;
+      // Read again: a confirmed push may have sent the cursor back, or asked for a snapshot (#720).
+      let cursor = hasSnapshot ? await readCursor(db) : null;
       let snapshots = 0;
       const takeSnapshot = async () => {
         set({ phase: 'snapshot' });
