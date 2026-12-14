@@ -9,7 +9,7 @@ import type { LocalDb } from '../db/types';
 import { unpairedBy } from '../device/sync';
 import type { UnpairedReason } from '../device/tablet';
 import { applyPull, applySnapshot, clearLocal, readCursor, readHeld } from './apply';
-import { type OutboxCounts, readOutbox } from './outbox';
+import { type OutboxCounts, pushOnItsWay, readOutbox } from './outbox';
 import { type PushApi, pushOutbox, StalledPushError } from './push';
 
 /**
@@ -148,6 +148,8 @@ export interface SyncOptions {
 const POLL_MS = 5000;
 /** Changes per page: small enough for a phone's bridge, large enough to catch up fast. */
 const PAGE_SIZE = 100;
+/** Cycles a snapshot asked for may wait for an unanswered push; then it is taken anyway. */
+const MOST_SNAPSHOT_DEFERRALS = 5;
 const MAX_PAUSE_MS = 60_000;
 /** A push the server failed waits 2 s, 4 s, 8 s... up to 2 minutes; a `Retry-After` up to 10. */
 const PUSH_PAUSE_MS = 2000;
@@ -207,6 +209,8 @@ export function createSyncEngine(options: SyncOptions): SyncEngine {
   let clearing: Promise<unknown> | null = null;
   let again = false;
   let failures = 0;
+  /** Cycles in a row a snapshot asked for was put off for a push on its way (#735). */
+  let snapshotDeferrals = 0;
   let notBefore = 0;
 
   function set(patch: Partial<SyncState>): void {
@@ -376,6 +380,28 @@ export function createSyncEngine(options: SyncOptions): SyncEngine {
         set({ hasSnapshot: true });
         return snapshot.cursor;
       };
+      if (hasSnapshot && cursor === null) {
+        // A confirmed push asked for a snapshot (`snapshot_due`). While a push is still on its
+        // way (its answers keep getting lost), the snapshot would mark that batch's orders
+        // `skipped_in_flight` each cycle: it waits for a cycle with none (#735).
+        // TODO: #793 the same for a cash push whose answers keep getting lost (`cash_batch`).
+        // The pull goes on from the cursor the device holds, so the floor stays fresh meanwhile.
+        // A push that keeps failing for good (a `422`, a `500` that stored nothing) keeps its
+        // batch too: after MOST_SNAPSHOT_DEFERRALS cycles the snapshot comes anyway.
+        if (
+          snapshotDeferrals < MOST_SNAPSHOT_DEFERRALS &&
+          (await pushOnItsWay(db, run.locationId))
+        ) {
+          snapshotDeferrals += 1;
+          cursor = await readCursor(db, true);
+        } else {
+          snapshotDeferrals = 0;
+          // It counts as this cycle's snapshot: a reset right after it is not answered with another.
+          snapshots += 1;
+        }
+      } else {
+        snapshotDeferrals = 0;
+      }
       cursor ??= await takeSnapshot();
       while (cursor !== null) {
         set({ phase: 'pulling' });
