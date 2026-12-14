@@ -1,4 +1,4 @@
-import { centavos, type Order, type Shift } from '@tamal/api-client';
+import { type CashMovement, centavos, type Order, type Shift } from '@tamal/api-client';
 import { describe, expect, it } from 'vitest';
 import { openTestDb } from '../db/drivers/node.testing';
 import { migrate } from '../db/schema';
@@ -167,8 +167,105 @@ describe('a page of a pull', () => {
     await applyPull(db, pullOf('12', { shifts: [shift(600, 'closed')] }));
     expect(await kept()).toEqual([500, 510, 513, 515, 517].map((n) => order(n).id));
     // No shift open, and past the reach of any next drawer (pos-core `NEXT_DRAWER_REACH`).
-    await applyPull(db, { ...pullOf('13'), server_time: '2026-12-28T21:00:01Z' });
+    await applyPull(db, { ...pullOf('13'), server_time: '2026-12-29T21:00:01Z' });
     expect(await kept()).toEqual([order(500).id, order(510).id]);
+  });
+
+  it('keeps a late payment only for an open shift of its own register (#697)', async () => {
+    const db = await fresh();
+    await applySnapshot(db, snapshotOf());
+    const shift = (n: number, status: Shift['status'], device: string) =>
+      ({
+        id: id(n),
+        status,
+        device_id: device,
+        close: status === 'closed' ? { at: '2026-12-13T20:00:00Z' } : null,
+      }) as unknown as Shift;
+    const late = (n: number, shiftId: string): Order =>
+      ({
+        ...order(n, 'closed'),
+        payments: [{ id: id(n + 1000), shift_id: shiftId, created_at: '2026-12-13T21:00:00Z' }],
+      }) as Order;
+    // Past the 16-day mark of a payment at 21:00 on the 13th: only an open shift keeps it.
+    const later = { ...pullOf('11'), server_time: '2026-12-30T00:00:00Z' };
+    await applyPull(db, {
+      ...later,
+      changes: {
+        shifts: [shift(600, 'closed', id(700)), shift(601, 'open', id(701))],
+        orders: [late(530, id(600)), late(531, id(699))],
+      },
+    });
+    const kept = async () =>
+      (await db.query(`SELECT id FROM pos_order ORDER BY id`)).map((r) => r.id);
+    // Order 530: its register (700) has no open shift, another does: pruned. Order 531 names a
+    // shift the device does not hold, so any open shift may be its drawer: kept.
+    expect(await kept()).toEqual([500, 531].map((n) => order(n).id));
+    // The register 700 opens a shift: the late payment of 600 may be its drawer.
+    await applyPull(db, {
+      ...later,
+      cursor: '12',
+      changes: { shifts: [shift(602, 'open', id(700))], orders: [late(530, id(600))] },
+    });
+    expect(await kept()).toEqual([500, 530, 531].map((n) => order(n).id));
+  });
+
+  it('keeps a payment past 15 days, not past 16: the reach has a day of margin (#697)', async () => {
+    const db = await fresh();
+    await applySnapshot(db, snapshotOf());
+    const paidAt = (n: number, at: string): Order =>
+      ({
+        ...order(n, 'closed'),
+        payments: [{ id: id(n + 1000), shift_id: id(699), created_at: at }],
+      }) as Order;
+    await applyPull(db, {
+      ...pullOf('11'),
+      server_time: '2026-12-29T12:00:00Z',
+      changes: {
+        orders: [
+          paidAt(540, '2026-12-13T21:00:00Z'), // 15.6 days before: kept (+1 would prune it)
+          paidAt(541, '2026-12-12T21:00:00Z'), // 16.6 days before: pruned
+        ],
+      },
+    });
+    expect(
+      (
+        await db.query(`SELECT id FROM pos_order WHERE id IN (?, ?)`, [
+          order(540).id,
+          order(541).id,
+        ])
+      ).map((r) => r.id),
+    ).toEqual([order(540).id]);
+  });
+
+  it('prunes a closed shift and its cash movements once old and named by no kept order (#697)', async () => {
+    const db = await fresh();
+    await applySnapshot(db, snapshotOf());
+    const closed = (n: number, at: string) =>
+      ({ id: id(n), status: 'closed', device_id: id(700), close: { at } }) as unknown as Shift;
+    const movement = (n: number, shiftId: string) =>
+      ({ id: id(n), shift_id: shiftId }) as unknown as CashMovement;
+    const named: Order = {
+      ...order(550, 'closed'),
+      payments: [{ id: id(1550), shift_id: id(651), created_at: '2026-12-01T20:00:00Z' }],
+    } as Order;
+    await applyPull(db, {
+      ...pullOf('11'),
+      server_time: '2026-12-30T00:00:00Z',
+      changes: {
+        shifts: [
+          closed(650, '2026-12-01T20:00:00Z'), // old, unnamed: pruned
+          closed(651, '2026-12-01T20:00:00Z'), // old, named by an order kept (drawer unknown)
+          closed(652, '2026-12-20T20:00:00Z'), // recent: kept
+          { id: id(653), status: 'open', device_id: id(700), close: null } as unknown as Shift,
+        ],
+        cash_movements: [movement(660, id(650)), movement(661, id(651)), movement(662, id(652))],
+        orders: [named],
+      },
+    });
+    const ids = async (table: string) =>
+      (await db.query(`SELECT id FROM ${table} ORDER BY id`)).map((r) => r.id);
+    expect(await ids('pos_shift')).toEqual([651, 652, 653].map((n) => id(n)));
+    expect(await ids('pos_cash_movement')).toEqual([661, 662].map((n) => id(n)));
   });
 
   it('prunes only once the pull is caught up: a shift may come a page after its orders', async () => {
