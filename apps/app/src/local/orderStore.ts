@@ -14,8 +14,18 @@ import {
   removeLine,
   replaceLine,
   sendLines,
+  voidLine,
 } from './orderDocs';
-import { type Catalog, readCatalog, readOrder, readStations, readTicketContext } from './queries';
+import { type PinKeys, proveAuthorization } from '../pin/pinCrypto';
+import {
+  type Catalog,
+  readCatalog,
+  readOrder,
+  readStations,
+  readTicketContext,
+  readVoidInfo,
+  type VoidInfo,
+} from './queries';
 import { localDb, useSyncState } from './store';
 import { localWrites, notifyWrite } from './writes';
 
@@ -64,6 +74,19 @@ export interface OrderCommands {
    * to the first kitchen station (else the first station). Refuses (`no_stations`) when the device knows no station.
    */
   sendOrder(orderId: string): Promise<SendResult>;
+  /**
+   * #168: voids a line the kitchen received. A manager typed their PIN: `authorizer.keys` is
+   * what that PIN gave, used for the one proof of this void and zeroed whatever happens. The
+   * void, the manager and the proof are saved on the order and wait to be pushed.
+   */
+  voidDish(orderId: string, lineId: string, input: VoidDishInput): Promise<Order>;
+}
+
+export interface VoidDishInput {
+  reasonCode: string;
+  note: string | null;
+  wasPrepared: boolean;
+  authorizer: { staffId: string; keys: PinKeys };
 }
 
 /** What one "enviar" did, station by station. A failure never hides a station that printed. */
@@ -240,6 +263,39 @@ export function createOrderCommands(
     removeDish: (orderId, lineId) =>
       onOrder(orderId, (order, actor) => removeLine(order, lineId, actor)),
 
+    // TODO: #168 print the void ticket at the station, void a whole order, and push the PIN
+    // sessions beside the orders (none are pushed yet: the server flags `identity_unverified`).
+    voidDish: async (orderId, lineId, input) => {
+      const { staffId, keys } = input.authorizer;
+      try {
+        return await onOrder(orderId, async (order, actor) => {
+          // Validated first (no proof is made for a void that will be refused).
+          voidLine(
+            order,
+            lineId,
+            { ...input, authorizedBy: staffId, authorizationProof: 'checking' },
+            actor,
+          );
+          const proof = await proveAuthorization(
+            keys,
+            staffId,
+            actor.deviceId,
+            'void',
+            lineId,
+            actor.now,
+          );
+          return voidLine(
+            order,
+            lineId,
+            { ...input, authorizedBy: staffId, authorizationProof: proof },
+            actor,
+          );
+        });
+      } finally {
+        keys.proofKey.fill(0);
+      }
+    },
+
     sendOrder: (orderId) =>
       serially(async () => {
         const db = await writable(database);
@@ -359,6 +415,29 @@ export function useLocalCatalog(): { catalog: Catalog | null } {
     };
   }, [changes]);
   return { catalog };
+}
+
+const NO_VOID_INFO: VoidInfo = { reasons: [], names: {} };
+
+/** The void reasons of the settings and the names of the staff, from the local database. */
+export function useVoidInfo(): VoidInfo {
+  const { changes } = useSyncState();
+  const [info, setInfo] = useState<VoidInfo>(NO_VOID_INFO);
+  useEffect(() => {
+    let stopped = false;
+    void localDb()
+      .then(readVoidInfo)
+      .then(
+        (next) => {
+          if (!stopped) setInfo(next);
+        },
+        () => undefined,
+      );
+    return () => {
+      stopped = true;
+    };
+  }, [changes]);
+  return info;
 }
 
 export function useLocalOrder(orderId: string | null): { order: Order | null; loaded: boolean } {

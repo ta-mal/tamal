@@ -1,4 +1,5 @@
 import { createContext, useContext } from 'react';
+import type { Authority } from '../../pin/authority';
 
 /**
  * Who is selling and on which tablet: what every fact of an order records (contract 5.3).
@@ -12,6 +13,8 @@ export interface PosContextValue {
   deviceId: string;
   /** The tablet's folio prefix (`A` gives folios like `A-0001`). */
   folioPrefix: string;
+  /** Who may allow a void with their PIN, and how that PIN is checked (#168). */
+  authority: Authority;
 }
 
 export const PosContext = createContext<PosContextValue | null>(null);

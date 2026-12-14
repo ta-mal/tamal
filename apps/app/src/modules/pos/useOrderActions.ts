@@ -1,6 +1,11 @@
-import type { MenuItem, Order } from '@tamal/api-client';
+import type { MenuItem, Order, OrderLine } from '@tamal/api-client';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { type DishInput, PosError, useOrderCommands } from '../../local/orderStore';
+import {
+  type DishInput,
+  PosError,
+  useOrderCommands,
+  type VoidDishInput,
+} from '../../local/orderStore';
 import { S } from '../../strings';
 import { inputOf, ticketRows, unsentRows, wholeQty } from './order/lines';
 
@@ -37,6 +42,8 @@ export interface OrderActions {
   sending: boolean;
   /** What the last send did, in words: where it went, or which printer did not answer. */
   sendNote: { tone: 'ok' | 'bad'; text: string } | null;
+  /** #168: voids a sent line with a manager's PIN proof; rejects with a `PosError`. */
+  voidSent: (line: OrderLine, input: VoidDishInput) => Promise<void>;
 }
 
 /**
@@ -185,10 +192,40 @@ export function useOrderActions(
     });
   }, [commands]);
 
+  const voidSent = useCallback<OrderActions['voidSent']>(
+    (line, input) => {
+      const orderId = known.current.id;
+      if (commands === null || orderId === null) {
+        input.authorizer.keys.proofKey.fill(0);
+        return Promise.reject(new PosError('not_found', 'no order to void on'));
+      }
+      // Behind any change still being saved, like every other change.
+      const run = tail.current.then(() => commands.voidDish(orderId, line.id, input));
+      tail.current = run.catch(() => undefined);
+      return run.then((saved) => {
+        known.current = { id: saved.id, order: saved };
+        setSaid(S.pos.voidSheet.voidedToast(line.name));
+      });
+    },
+    [commands],
+  );
+
   const clearError = useCallback(() => {
     setError(null);
     setSendNote(null);
   }, []);
 
-  return { error, clearError, said, add, step, replace, remove, send, sending, sendNote };
+  return {
+    error,
+    clearError,
+    said,
+    add,
+    step,
+    replace,
+    remove,
+    send,
+    sending,
+    sendNote,
+    voidSent,
+  };
 }

@@ -259,6 +259,40 @@
 .pos-tline.is-sent {
   color: var(--muted-foreground);
 }
+.pos-tline.is-voided {
+  color: var(--muted-foreground);
+}
+.pos-tline.is-voided .pos-tline-name,
+.pos-tline.is-voided .pos-tline-amount {
+  text-decoration: line-through;
+}
+.pos-void-trail {
+  display: block;
+  font-size: 13px;
+}
+.pos-voided-title {
+  margin: 14px 0 0;
+  color: var(--destructive);
+  font-size: 13px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+.pos-void-btn {
+  min-height: 44px;
+  padding: 0 14px;
+  border: 1px solid var(--destructive-line);
+  border-radius: 999px;
+  background: transparent;
+  color: var(--destructive);
+  font: inherit;
+  font-weight: 700;
+  cursor: pointer;
+}
+.pos-void-btn:focus-visible {
+  outline: 3px solid var(--destructive-line);
+  outline-offset: 2px;
+}
 .pos-tline-main {
   display: grid;
   grid-template-columns: auto minmax(0, 1fr) auto;

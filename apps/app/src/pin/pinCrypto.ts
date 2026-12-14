@@ -117,6 +117,50 @@ export function sessionMessage(
   );
 }
 
+/** What a manager's PIN can allow (contract 5.7: the word of the kind of thing). */
+export type AuthorizedThing = 'void';
+
+export function authorizationMessage(
+  staffId: string,
+  deviceId: string,
+  thing: AuthorizedThing,
+  thingId: string,
+  atMs: number,
+): string {
+  return [
+    'tamal/pin-authorization/v1',
+    staffId.toLowerCase(),
+    deviceId.toLowerCase(),
+    thing,
+    thingId.toLowerCase(),
+    String(Math.floor(atMs)),
+  ].join('\n');
+}
+
+/**
+ * The proof that this person's PIN allowed this one thing at this instant. It zeroes
+ * `keys` when done, also when it fails: a proof key is for one proof.
+ */
+export async function proveAuthorization(
+  keys: PinKeys,
+  staffId: string,
+  deviceId: string,
+  thing: AuthorizedThing,
+  thingId: string,
+  atMs: number,
+): Promise<string> {
+  try {
+    return toBase64(
+      await hmac(
+        keys.proofKey,
+        utf8(authorizationMessage(staffId, deviceId, thing, thingId, atMs)),
+      ),
+    );
+  } finally {
+    keys.proofKey.fill(0);
+  }
+}
+
 /** The proof of a PIN session; the caller forgets `keys` right after. */
 export async function proveSession(
   keys: PinKeys,

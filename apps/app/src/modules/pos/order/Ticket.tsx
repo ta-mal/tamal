@@ -128,6 +128,12 @@ interface TicketProps extends TicketHandlers {
   /** What the last "enviar" did: where it went, or which printer did not answer. */
   sendNote: { tone: 'ok' | 'bad'; text: string } | null;
   onSend: () => void;
+  /** A line the kitchen has, to void (#168). */
+  onVoid: (line: OrderLine) => void;
+  /** Lines voided after they were sent: shown crossed out, with who, why and when. */
+  voided: readonly OrderLine[];
+  names: Readonly<Record<string, string>>;
+  reasons: Readonly<Record<string, string>>;
 }
 
 /**
@@ -142,6 +148,10 @@ export function Ticket({
   sending,
   sendNote,
   onSend,
+  onVoid,
+  voided,
+  names,
+  reasons,
   ...handlers
 }: TicketProps) {
   const unsent = pieces(unsentRows(rows));
@@ -177,12 +187,49 @@ export function Ticket({
                   <Icon name="check" />
                   {S.pos.ticket.sentAt(clockOf(row.line.sent_at))}
                 </span>
+                <button
+                  type="button"
+                  className="pos-void-btn"
+                  aria-label={S.pos.ticket.void(row.line.name)}
+                  onClick={() => {
+                    onVoid(row.line);
+                  }}
+                >
+                  {S.pos.ticket.voidButton}
+                </button>
               </li>
             ) : (
               <UnsentRow key={row.key} row={row} {...handlers} />
             ),
           )}
         </ul>
+      )}
+
+      {voided.length > 0 && (
+        <>
+          <h3 className="pos-voided-title">{S.pos.ticket.voided}</h3>
+          <ul className="pos-tlines" aria-label={S.pos.ticket.voided}>
+            {voided.map((line) => (
+              <li key={line.id} className="pos-tline is-voided" data-void-line={line.id}>
+                <LineBody line={line} />
+                <span className="pos-sent-mark">{S.pos.ticket.voidedMark}</span>
+                <small className="pos-void-trail">
+                  {S.pos.ticket.voidedBy(
+                    names[line.void?.by ?? ''] ?? '',
+                    names[line.void?.authorized_by ?? ''] ?? '',
+                    clockOf(line.void?.at),
+                  )}
+                </small>
+                <small className="pos-void-trail">
+                  {S.pos.ticket.voidedWhy(
+                    reasons[line.void?.reason_code ?? ''] ?? line.void?.reason_code ?? '',
+                    line.void?.was_prepared === true,
+                  )}
+                </small>
+              </li>
+            ))}
+          </ul>
+        </>
       )}
 
       <footer className="pos-ticket-foot">
