@@ -1,5 +1,5 @@
 /** A table's label that already says "Mesa" ("Mesa 5") needs no second one in front. */
-const isMesa = (label: string) => /^mesa(?![a-záéíóúñ])/i.test(label);
+const isMesa = (label: string) => /^mesa(?![a-záéíóúüñ])/i.test(label);
 /** "Mesa “9”", or "“Mesa 5”" when the label says it already. */
 const quotedTable = (label: string) => (isMesa(label) ? `“${label}”` : `Mesa “${label}”`);
 
