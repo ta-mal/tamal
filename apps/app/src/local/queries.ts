@@ -1,4 +1,4 @@
-import type { Area, MenuItem, Order, PosStaff, Table } from '@tamal/api-client';
+import type { Area, MenuItem, ModifierGroup, Order, PosStaff, Table } from '@tamal/api-client';
 import type { LocalDb } from '../db/types';
 
 /** What screens read from the local database. Never the network: the POS answers from here. */
@@ -44,6 +44,55 @@ export async function readMenu(db: LocalDb): Promise<MenuSection[]> {
       items: byCategory.get(String(c.id)) ?? [],
     }))
     .filter((c) => c.items.length > 0);
+}
+
+export interface CatalogSection {
+  id: string;
+  name: string;
+  items: MenuItem[];
+}
+
+export interface Catalog {
+  sections: CatalogSection[];
+  /** The modifier groups, by id, that the dishes name. */
+  groups: Readonly<Record<string, ModifierGroup>>;
+}
+
+/** The menu with everything the order screen needs: whole dishes and their modifier groups. */
+export async function readCatalog(db: LocalDb): Promise<Catalog> {
+  const categories = await db.query(
+    `SELECT id, name FROM menu_category ORDER BY sort_order, name, id`,
+  );
+  const items = await db.query(`SELECT doc FROM menu_item ORDER BY sort_order, name, id`);
+  const groupRows = await db.query(`SELECT doc FROM modifier_group`);
+  const byCategory = new Map<string, MenuItem[]>();
+  for (const row of items) {
+    const item = JSON.parse(String(row.doc)) as MenuItem;
+    if (item.is_active === false) continue;
+    byCategory.set(item.category_id, [...(byCategory.get(item.category_id) ?? []), item]);
+  }
+  const groups: Record<string, ModifierGroup> = {};
+  for (const row of groupRows) {
+    const group = JSON.parse(String(row.doc)) as ModifierGroup;
+    if (group.is_active !== false) groups[group.id] = group;
+  }
+  return {
+    sections: categories
+      .map((c) => ({
+        id: String(c.id),
+        name: String(c.name),
+        items: byCategory.get(String(c.id)) ?? [],
+      }))
+      .filter((c) => c.items.length > 0),
+    groups,
+  };
+}
+
+/** One order as the device holds it (the server's copy, or this device's newer one). */
+export async function readOrder(db: LocalDb, orderId: string): Promise<Order | null> {
+  const rows = await db.query(`SELECT doc FROM pos_order WHERE id = ?`, [orderId]);
+  const [row] = rows;
+  return row === undefined ? null : (JSON.parse(String(row.doc)) as Order);
 }
 
 export interface FloorTable {

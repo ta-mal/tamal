@@ -4,6 +4,7 @@ import { openLocalDb } from '../db/open';
 import type { LocalDb } from '../db/types';
 import { type Floor, readFloor, readMenu, type MenuSection } from './queries';
 import { createSyncEngine, type SyncState } from './sync';
+import { localWrites } from './writes';
 
 /**
  * The app's one local database and its sync engine. The database opens the first time someone
@@ -44,7 +45,10 @@ export interface LocalFloor {
 
 /** The floor on the device, read again every time the sync changed the local data. */
 export function useLocalFloor(): LocalFloor {
-  const { changes } = useSyncState();
+  const { changes: synced } = useSyncState();
+  // Also when this device wrote an order: the table shows it at once.
+  const writes = useSyncExternalStore(localWrites.subscribe, localWrites.getCount);
+  const changes = `${String(synced)}:${String(writes)}`;
   const [state, setState] = useState<LocalFloor>({ floor: null, failed: false });
   useEffect(() => {
     let stopped = false;

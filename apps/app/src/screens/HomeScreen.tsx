@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { type ApiClient, isApiError, type Permission, type PosStaff } from '@tamal/api-client';
 import type { Paired } from '../device/tablet';
 import { destinationsFor, posOnly } from '../modules/access';
+import { PosContext } from '../modules/pos/PosContext';
 import { PinAgain, type StaffTokens } from '../pin/pinSession';
 import { connectionStatus } from '../connectivity/connectivity';
 import { useConnectivity } from '../connectivity/store';
@@ -96,6 +97,15 @@ export function HomeScreen({ paired, person, tokens, api, onLock, onDeviceError 
     [held, person.permissions],
   );
   const { current, go, moved } = useDestination(destinations);
+  // What every order the POS writes records: this person, on this tablet.
+  const pos = useMemo(
+    () => ({
+      staffId: person.id,
+      deviceId: paired.deviceId,
+      folioPrefix: paired.folioPrefix,
+    }),
+    [person.id, paired.deviceId, paired.folioPrefix],
+  );
 
   return (
     <Shell
@@ -127,7 +137,9 @@ export function HomeScreen({ paired, person, tokens, api, onLock, onDeviceError 
           state={emptyStateFor({ answered: held !== null, failed, status: connectionStatus(conn) })}
         />
       ) : (
-        <ModuleView destination={current} headingLevel={2} focus={moved} />
+        <PosContext.Provider value={pos}>
+          <ModuleView destination={current} headingLevel={2} focus={moved} />
+        </PosContext.Provider>
       )}
     </Shell>
   );

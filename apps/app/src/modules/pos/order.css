@@ -1,0 +1,365 @@
+/* The order screen (#165): the menu to tap on the left, the ticket that fills as you tap on the
+   right. Colours come from tokens.css. Touch targets are 44 px or more. Shares .pos-chip,
+   .pos-empty, .pos-sheet and .pos-sr with floor.css. */
+
+.pos-order {
+  display: grid;
+  gap: 14px;
+  font-variant-numeric: tabular-nums;
+}
+
+/* ---- the bar at the top ------------------------------------------------------------------- */
+
+.pos-order-head {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding-bottom: 12px;
+  border-bottom: 1px solid var(--border);
+}
+.pos-order-head h1,
+.pos-order-head h2 {
+  margin: 0;
+  font-size: 26px;
+  letter-spacing: -0.03em;
+}
+.pos-order-head .pos-folio {
+  font-size: 15px;
+}
+.pos-back-button {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 44px;
+  padding: 0 14px 0 8px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: var(--card);
+  color: var(--accent-foreground);
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+.pos-back-button:active {
+  transform: scale(0.97);
+}
+
+.pos-order-body {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(300px, 360px);
+  gap: 16px;
+  align-items: start;
+}
+/* A portrait tablet: the rail takes some width, so the ticket is narrower and dishes smaller. */
+@media (max-width: 960px) {
+  .pos-order-body {
+    grid-template-columns: minmax(0, 1fr) 290px;
+  }
+  .pos-order-body .pos-items {
+    grid-template-columns: repeat(auto-fill, minmax(128px, 1fr));
+  }
+}
+@media (max-width: 720px) {
+  .pos-order-body {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+/* ---- the menu ----------------------------------------------------------------------------- */
+
+.pos-menu {
+  display: grid;
+  gap: 12px;
+  min-width: 0;
+}
+.pos-search {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 48px;
+  padding: 0 6px 0 14px;
+  border: 1px solid var(--input);
+  border-radius: var(--radius);
+  background: var(--card);
+}
+.pos-search:focus-within {
+  border-color: var(--ring);
+  outline: 2px solid var(--ring);
+  outline-offset: 1px;
+}
+.pos-search input {
+  flex: 1;
+  min-width: 0;
+  min-height: 44px;
+  border: 0;
+  background: transparent;
+  color: var(--foreground);
+  font: inherit;
+  outline: none;
+}
+.pos-search .icon {
+  flex: none;
+  width: 20px;
+  height: 20px;
+  color: var(--muted-foreground);
+}
+.pos-search-clear {
+  display: grid;
+  place-items: center;
+  min-width: 44px;
+  min-height: 44px;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--muted-foreground);
+  cursor: pointer;
+}
+.pos-cats {
+  display: flex;
+  gap: 8px;
+  overflow-x: auto;
+  padding-bottom: 2px;
+  scrollbar-width: none;
+}
+.pos-cats .pos-chip {
+  flex: none;
+}
+
+.pos-items {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+  gap: 10px;
+}
+.pos-item {
+  position: relative;
+  display: grid;
+  align-content: space-between;
+  gap: 6px;
+  width: 100%;
+  min-height: 96px;
+  padding: 12px 14px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--card);
+  color: var(--foreground);
+  font: inherit;
+  text-align: left;
+  box-shadow: var(--shadow-sm);
+  cursor: pointer;
+}
+.pos-item b {
+  line-height: 1.25;
+  padding-right: 22px;
+}
+.pos-item:active {
+  transform: scale(0.98);
+}
+.pos-item-hint {
+  color: var(--muted-foreground);
+  font-size: 13px;
+  line-height: 1.3;
+}
+.pos-item-price {
+  font-weight: 700;
+}
+.pos-item.is-out {
+  border-style: dashed;
+  background: transparent;
+  box-shadow: none;
+  color: var(--muted-foreground);
+}
+.pos-pill.is-out {
+  background: var(--destructive-soft);
+  color: var(--destructive);
+}
+/* How many of this dish are on the order: the answer to a tap, where the finger is. */
+.pos-item-badge {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  display: grid;
+  place-items: center;
+  min-width: 26px;
+  height: 26px;
+  padding: 0 7px;
+  border-radius: 999px;
+  background: var(--primary);
+  color: var(--primary-foreground);
+  font-size: 14px;
+  font-weight: 700;
+}
+
+/* ---- the ticket --------------------------------------------------------------------------- */
+
+.pos-ticket {
+  position: sticky;
+  top: 8px;
+  display: grid;
+  grid-template-rows: auto auto minmax(0, 1fr) auto;
+  gap: 10px;
+  max-height: calc(100dvh - 24px);
+  padding: 16px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-panel);
+  background: var(--card);
+  box-shadow: var(--shadow-card);
+}
+@media (max-width: 720px) {
+  .pos-ticket {
+    position: static;
+    max-height: none;
+  }
+}
+.pos-ticket-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+}
+.pos-ticket-head h2 {
+  margin: 0;
+  font-size: 19px;
+  letter-spacing: -0.02em;
+}
+.pos-ticket-head span {
+  color: var(--muted-foreground);
+  font-size: 14px;
+}
+.pos-ticket-error {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin: 0;
+  padding: 4px 4px 4px 12px;
+  border: 1px solid var(--destructive-line);
+  border-radius: var(--radius-sm);
+  background: var(--destructive-soft);
+  color: var(--destructive);
+  font-weight: 600;
+}
+
+.pos-tlines {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  overflow-y: auto;
+  border-top: 1px solid var(--border);
+}
+.pos-tline {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 8px;
+  padding: 12px 0;
+  border-bottom: 1px solid var(--border);
+}
+.pos-tline.is-sent {
+  color: var(--muted-foreground);
+}
+.pos-tline-main {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  gap: 2px 8px;
+}
+.pos-tline-qty {
+  font-weight: 700;
+}
+.pos-tline-name {
+  font-weight: 600;
+}
+.pos-tline-amount {
+  font-weight: 600;
+}
+.pos-tline-sub {
+  grid-column: 2 / -1;
+  color: var(--muted-foreground);
+  font-size: 14px;
+}
+.pos-tline-sub.is-note {
+  font-style: italic;
+}
+.pos-tline-controls {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 4px 8px;
+}
+.pos-tline-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.pos-stepper {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: var(--muted);
+}
+.pos-stepper-value {
+  min-width: 2.2ch;
+  text-align: center;
+  font-weight: 700;
+}
+.pos-step,
+.pos-edit {
+  display: inline-grid;
+  place-items: center;
+  min-width: 44px;
+  min-height: 44px;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--foreground);
+  font: inherit;
+  cursor: pointer;
+}
+.pos-step:active,
+.pos-edit:active {
+  background: var(--secondary);
+}
+.pos-step:disabled {
+  color: var(--input);
+  cursor: default;
+}
+.pos-edit {
+  grid-auto-flow: column;
+  gap: 6px;
+  padding: 0 12px;
+  border-radius: var(--radius-sm);
+  color: var(--accent-foreground);
+  font-weight: 600;
+}
+.pos-step .icon,
+.pos-edit .icon {
+  width: 20px;
+  height: 20px;
+}
+
+.pos-ticket-foot {
+  display: grid;
+  gap: 2px;
+  padding-top: 10px;
+  border-top: 2px solid var(--foreground);
+}
+.pos-ticket-foot small {
+  color: var(--muted-foreground);
+}
+.pos-ticket-total {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  margin: 0;
+  font-size: 18px;
+  font-weight: 700;
+}
+.pos-ticket-total b {
+  font-size: 28px;
+  letter-spacing: -0.03em;
+}

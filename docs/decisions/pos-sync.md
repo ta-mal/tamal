@@ -98,6 +98,8 @@ Status (2026-12-08): `GET /v1/pos/snapshot`, `GET /v1/pos/sync/pull` and `POST /
 - Real devices still cannot sync: no PIN is sealed until #157 and no device is paired until #141. Until then only the seeded demo devices and test rows reach the routes.
 - 2026-12-08: two corrections to the entry "A push holds its location at most 8 s" (entries are append-only, so they live here): "local and cloud are" Postgres 17 is unverified for cloud (local and CI run 17; checking it is a deploy item in `go-live.md`); its two "Not done" items (proof keys derived before the lock, per-device rate limits at the route) are #330, not #148 (the closed API-skeleton issue).
 
+- 2026-12-13: on main with this PR (issue #165, first slice, no contract change, no migration of Supabase): a waiter opens a table from the floor, adds dishes with modifiers and sees the running total; the order is saved on the tablet (local schema 2) and waits for #143 to push it. Not built: sending to the kitchen (#166), payment, weight and open-price dishes. Proposed: the entry "The order screen writes orders on the device" below.
+
 ## Open questions
 
 ### 2026-12-04 · A device with a reset clock can override real facts
@@ -142,6 +144,15 @@ Status (2026-12-08): `GET /v1/pos/snapshot`, `GET /v1/pos/sync/pull` and `POST /
 - Since contract v0.8.1 a recount by another person than the one who made the standing recount (the closer after a manager, a manager after the closer, or one manager after another) holds the shift for a person to pick, instead of replacing the standing count. This follows ERMO's hold-clean rule of 2026-12-07, applied by his agent; ERMO has not looked at shift recounts himself. Options: (a) keep it: any second person's recount waits for a person; (b) let a person with `pos.reopen` (a manager) replace a cashier's standing recount with no hold, and hold only the reverse; (c) let any qualifying recount replace the standing one (v0.8 before this change). Decides: ERMO. Discussed: issue #363, entry "A recount by another person holds the shift; the standing recount is kept apart" below.
 
 ## Decisions
+
+### 2026-12-13 · The order screen writes orders on the device, kept apart from the server's copy (#165, proposed)
+
+- Status: proposed, the recommended default. ERMO's lane brief of 2026-12-13 asked for #165 rebuilt on main with choices recorded as proposed; neither founder has answered.
+- Recorded by: this PR (branch `TM-165-order-screen`), author campolloram (Guillermo's agent); not yet reviewed by Arturo.
+- Why: #142 gave the tablet the server's orders only; a sale made on the tablet needs a place that a snapshot or a pull cannot overwrite before #143 pushes it, and the contract (5.3) needs ids, folios and lines made on the device.
+- DECISION (proposed): (1) a table has no order until its first dish is added, in one step with that dish, so a table nobody ordered at stays free; (2) migration 2 of the device's schema adds `order_pending` (an order written here and not confirmed by the server; a snapshot of the same location and a pull leave it as it is, a snapshot of another location drops it) and `folio_counter` (outside the data tables, so a new snapshot never repeats a folio, `A-0001`); (3) a new quantity, options or note on an unsent line is a new line with `replaces_line_id` (contract 5.3 rule 2) and `superseded_by` is worked out on the device after every change; taking an unsent line back is a void with reason `not_sent`; (4) taps on one dish with no options join into one line; (5) dishes sold by weight or at an open price are refused for now (follow-up).
+- What it means: no contract change and no Supabase migration. Sending to the kitchen (#166) and the outbox push (#143) read `order_pending` and the order documents as they are saved.
+- Links: issue #165, old PR #261 (UI reused), `apps/app/src/local/orderDocs.ts`, `apps/app/src/local/orderStore.ts`, `docs/tamal/03-api-contract.md` 5.3.
 
 ### 2026-12-13 · The tablet's local database: SQLite behind one interface, the browser's driver first (#142, proposed)
 

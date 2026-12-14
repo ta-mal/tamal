@@ -13,7 +13,15 @@ describe('the local schema', () => {
       (row) => row.name,
     );
     expect(tables).toEqual(
-      expect.arrayContaining(['local_state', 'menu_category', 'menu_item', 'pos_order', 'staff']),
+      expect.arrayContaining([
+        'local_state',
+        'menu_category',
+        'menu_item',
+        'pos_order',
+        'staff',
+        'order_pending',
+        'folio_counter',
+      ]),
     );
     const writes = db.statements.writes;
     await migrate(db);

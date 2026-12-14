@@ -3,14 +3,20 @@ import { type MouseEvent, type ReactNode, useEffect, useId, useLayoutEffect, use
 import type { FloorTable } from '../../../local/queries';
 import { formatCentavos, S } from '../../../strings';
 import { Icon } from '../../../ui/Icon';
-import { liveLines, minutesOpen, orderTitle, stageOf } from '../orders';
+import { counts } from '../order/lines';
+import { minutesOpen, orderTitle, stageOf } from '../orders';
+import type { OrderTarget } from '../useOrderActions';
 import { OrderCard } from './OrderCard';
 import { OrderFacts, STAGE_PILL } from './TableTile';
 
 interface SheetProps {
   title: string;
+  /** Under the title, smaller: what the sheet is about. */
+  subtitle?: string;
   onClose: () => void;
   children: ReactNode;
+  /** Pinned under the scrolling body: the button that finishes what the sheet asks for. */
+  footer?: ReactNode;
 }
 
 /**
@@ -18,7 +24,7 @@ interface SheetProps {
  * while it is open, focus goes in and comes back on close, and Escape closes it. It is only
  * mounted while something is shown.
  */
-function Sheet({ title, onClose, children }: SheetProps) {
+export function Sheet({ title, subtitle, onClose, children, footer }: SheetProps) {
   const ref = useRef<HTMLDialogElement>(null);
   const titleId = useId();
   useLayoutEffect(() => {
@@ -44,13 +50,17 @@ function Sheet({ title, onClose, children }: SheetProps) {
     >
       <div className="pos-sheet-box">
         <header className="pos-sheet-head">
-          <h2 id={titleId}>{title}</h2>
+          <div>
+            <h2 id={titleId}>{title}</h2>
+            {subtitle !== undefined && <p className="pos-sheet-sub">{subtitle}</p>}
+          </div>
           <button type="button" className="pos-sheet-close" onClick={onClose}>
             <Icon name="close" />
             <span className="pos-sr">{S.pos.floor.close}</span>
           </button>
         </header>
         <div className="pos-sheet-body">{children}</div>
+        {footer !== undefined && <footer className="pos-sheet-foot">{footer}</footer>}
       </div>
     </dialog>
   );
@@ -65,7 +75,8 @@ interface OrderDetailProps {
 /** An order as the card of its table: who, how long, what was asked for and what is owed. */
 function OrderDetail({ order, now, who }: OrderDetailProps) {
   const stage = stageOf(order);
-  const lines = liveLines(order);
+  // A dish changed before it was sent is one line on the card: the one that replaced the other.
+  const lines = (order.lines ?? []).filter(counts);
   const person = who(order.assigned_to);
   return (
     <article className="pos-detail" data-order-id={order.id}>
@@ -128,6 +139,8 @@ interface FloorSheetProps {
   onPickOrder: (orderId: string) => void;
   onBack: () => void;
   onClose: () => void;
+  /** "Abrir pedido" on a free table, "Seguir pedido" on an order: go to the order screen. */
+  onOrder: (target: OrderTarget) => void;
 }
 
 /**
@@ -144,6 +157,7 @@ export function FloorSheet({
   onPickOrder,
   onBack,
   onClose,
+  onOrder,
 }: FloorSheetProps) {
   const floorTable =
     picked?.kind === 'table'
@@ -170,7 +184,27 @@ export function FloorSheet({
   if (order !== undefined) {
     const canGoBack = floorTable !== undefined && floorTable.orders.length > 1;
     return (
-      <Sheet title={orderTitle(order)} onClose={onClose}>
+      <Sheet
+        title={orderTitle(order)}
+        onClose={onClose}
+        footer={
+          order.status !== 'open' ? undefined : (
+            <button
+              type="button"
+              className="btn btn-primary btn-pos btn-block"
+              onClick={() => {
+                onOrder({
+                  orderId: order.id,
+                  tableId: order.table_id ?? null,
+                  tableLabel: order.table_label ?? null,
+                });
+              }}
+            >
+              {S.pos.floor.continueOrder}
+            </button>
+          )
+        }
+      >
         {canGoBack && (
           <button type="button" className="pos-back" onClick={onBack}>
             {S.pos.floor.back}
@@ -184,12 +218,29 @@ export function FloorSheet({
   const title = S.pos.orderTitle.table(floorTable.table.label);
   if (floorTable.orders.length === 0) {
     return (
-      <Sheet title={title} onClose={onClose}>
+      <Sheet
+        title={title}
+        onClose={onClose}
+        footer={
+          <button
+            type="button"
+            className="btn btn-primary btn-pos btn-block"
+            onClick={() => {
+              onOrder({
+                orderId: null,
+                tableId: floorTable.table.id,
+                tableLabel: floorTable.table.label,
+              });
+            }}
+          >
+            {S.pos.floor.openOrder}
+          </button>
+        }
+      >
         <p className="pos-free-body">
           {S.pos.floor.freeTableBody}
           {floorTable.table.seats != null && ` ${S.pos.floor.seats(floorTable.table.seats)}.`}
         </p>
-        <p className="pos-detail-empty">{S.pos.floor.freeTableHint}</p>
       </Sheet>
     );
   }

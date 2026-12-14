@@ -84,9 +84,12 @@ function staff(s: PosStaff, index: number): SqlStatement {
 
 // TODO: #675 prune closed orders paid into no open shift; they stay until the next snapshot.
 function order(o: Order): SqlStatement {
+  // An order this device changed and has not pushed (`order_pending`) is newer than the
+  // server's copy: it stays as it is until #143 pushes it and the server's merge comes back.
   return {
-    sql: `INSERT OR REPLACE INTO pos_order (id, status, table_id, doc) VALUES (?, ?, ?, ?)`,
-    params: [o.id, o.status, o.table_id ?? null, json(o)],
+    sql: `INSERT OR REPLACE INTO pos_order (id, status, table_id, doc)
+          SELECT ?, ?, ?, ? WHERE NOT EXISTS (SELECT 1 FROM order_pending WHERE order_id = ?)`,
+    params: [o.id, o.status, o.table_id ?? null, json(o), o.id],
   };
 }
 
@@ -111,13 +114,26 @@ function deletions(table: string, ids: readonly string[] | undefined): SqlStatem
   }));
 }
 
-const emptyAll = (): SqlStatement[] =>
-  DATA_TABLES.map((table) => ({ sql: `DELETE FROM ${table}` }));
+/** Every table emptied; with `keepPending`, the orders this device has not pushed stay. */
+const emptyAll = (keepPending = false): SqlStatement[] =>
+  DATA_TABLES.flatMap((table): SqlStatement[] => {
+    if (keepPending && table === 'order_pending') return [];
+    if (keepPending && table === 'pos_order') {
+      return [
+        { sql: `DELETE FROM pos_order WHERE id NOT IN (SELECT order_id FROM order_pending)` },
+      ];
+    }
+    return [{ sql: `DELETE FROM ${table}` }];
+  });
 
-/** The location's data, whole: everything the device held before goes in the same transaction. */
+/**
+ * The location's data, whole: everything the device held before goes in the same transaction,
+ * except sales of this location that were written here and not pushed yet.
+ */
 export async function applySnapshot(db: LocalDb, snapshot: PosSnapshot): Promise<void> {
+  const held = await readHeld(db);
   await db.batch([
-    ...emptyAll(),
+    ...emptyAll(held?.locationId === snapshot.location.id),
     ...snapshot.menu_categories.map(category),
     ...snapshot.menu_items.map(menuItem),
     ...snapshot.modifier_groups.map(named('modifier_group')),

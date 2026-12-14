@@ -1,0 +1,519 @@
+import type {
+  Centavos,
+  DecimalString,
+  Location,
+  MenuItem,
+  ModifierGroup,
+  Order,
+  OrderEvent,
+  OrderLine,
+  Totals,
+} from '@tamal/api-client';
+import { computeOrder, MONEY_LIMITS } from '@tamal/money';
+
+/**
+ * Every change a device makes to an order, as a pure function: the order as it is, what the
+ * person did, who and when; the order as it becomes. Nothing here touches a database
+ * (`orderStore.ts` saves the result).
+ *
+ * These are the client's rules of the contract (docs/tamal/03-api-contract.md section 5.3):
+ * - ids are made on the device (UUIDv7) and never reused;
+ * - a line is added and never rewritten: a new quantity, other options or another note is a
+ *   new line that names the one it replaces (`replaces_line_id`), and the old one is
+ *   `superseded_by` it, worked out here so the amounts are right before any push;
+ * - a line taken back before it was sent is voided with its own reason, no manager needed;
+ * - every result carries every amount, computed by `@tamal/money`.
+ *
+ * A change that changes nothing returns the order it was given, the same object.
+ */
+
+/** A rule the person can act on (`code`), or `invalid` for a bug. */
+export class PosError extends Error {
+  constructor(
+    readonly code: string,
+    message: string,
+  ) {
+    super(message);
+    this.name = 'PosError';
+  }
+}
+
+/** Who is doing it, on which device and when (the device's clock, in ms). */
+export interface Actor {
+  by: string;
+  deviceId: string;
+  now: number;
+}
+
+// Ids, instants, business date ----------------------------------------------------------------
+
+let lastMs = -1;
+let counter = 0;
+
+/**
+ * UUID version 7 (RFC 9562): the time in ms, then a counter, so ids made in one millisecond, or
+ * after the clock was set back, still sort in the order they were made. The contract breaks a
+ * tie between two lines made at the same instant by their id.
+ */
+export function uuidv7(nowMs: number = Date.now()): string {
+  const bytes = new Uint8Array(16);
+  crypto.getRandomValues(bytes);
+  if (nowMs > lastMs) {
+    lastMs = nowMs;
+    counter = (((bytes[6] ?? 0) & 0x07) << 8) | (bytes[7] ?? 0);
+  } else {
+    counter += 1;
+    if (counter > 0xfff) {
+      lastMs += 1;
+      counter = 0;
+    }
+  }
+  let time = lastMs;
+  for (let i = 5; i >= 0; i--) {
+    bytes[i] = time % 256;
+    time = Math.floor(time / 256);
+  }
+  bytes[6] = 0x70 | (counter >> 8);
+  bytes[7] = counter & 0xff;
+  bytes[8] = ((bytes[8] ?? 0) & 0x3f) | 0x80;
+  const hex = Array.from(bytes, (b) => b.toString(16).padStart(2, '0')).join('');
+  return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20)}`;
+}
+
+/**
+ * The business date of an instant: a plain date in the location's time zone, where a sale
+ * before the cutoff belongs to the day before (contract section 1, rule 4). The server applies
+ * the same rule again on the first push.
+ */
+export function businessDate(instant: string, timeZone: string, cutoff: string): string {
+  const parts: Partial<Record<Intl.DateTimeFormatPartTypes, number>> = {};
+  const format = new Intl.DateTimeFormat('en-US', {
+    timeZone,
+    hourCycle: 'h23',
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+    hour: '2-digit',
+    minute: '2-digit',
+    second: '2-digit',
+  });
+  for (const part of format.formatToParts(new Date(instant))) parts[part.type] = Number(part.value);
+  const { year = 0, month = 1, day = 1, hour = 0, minute = 0, second = 0 } = parts;
+  const match = /^(\d{2}):(\d{2})/.exec(cutoff);
+  if (match === null) throw new PosError('invalid', `not a time of day: ${cutoff}`);
+  const cutoffSeconds = Number(match[1]) * 3600 + Number(match[2]) * 60;
+  const date = new Date(
+    Date.UTC(year, month - 1, hour * 3600 + minute * 60 + second < cutoffSeconds ? day - 1 : day),
+  );
+  return date.toISOString().slice(0, 10);
+}
+
+const instantOf = (ms: number): string => new Date(ms).toISOString();
+
+// The totals and the family rule ---------------------------------------------------------------
+
+const ZERO = 0 as Centavos;
+
+function noTotals(): Totals {
+  return {
+    gross: ZERO,
+    subtotal: ZERO,
+    discount: ZERO,
+    tax: ZERO,
+    total: ZERO,
+    tip: ZERO,
+    paid: ZERO,
+    due: ZERO,
+  };
+}
+
+/**
+ * Lines joined by `replaces_line_id` are one family (contract 5.1 rule 10). In a family a
+ * voided line never counts, a sent line counts, and when none was sent the one created last
+ * counts; every other line is superseded by the one that counts (the last one). Worked out
+ * again after every change, never trusted from before.
+ */
+function withSupersession(lines: readonly OrderLine[]): OrderLine[] {
+  const root = new Map<string, string>();
+  const find = (lineId: string): string => {
+    let at = lineId;
+    while ((root.get(at) ?? at) !== at) at = root.get(at) ?? at;
+    return at;
+  };
+  for (const line of lines) root.set(line.id, line.id);
+  for (const line of lines) {
+    if (line.replaces_line_id != null && root.has(line.replaces_line_id)) {
+      root.set(find(line.id), find(line.replaces_line_id));
+    }
+  }
+  const families = new Map<string, OrderLine[]>();
+  for (const line of lines) {
+    const key = find(line.id);
+    families.set(key, [...(families.get(key) ?? []), line]);
+  }
+  const newest = (a: OrderLine, b: OrderLine): number =>
+    a.created_at < b.created_at ? -1 : a.created_at > b.created_at ? 1 : a.id < b.id ? -1 : 1;
+  const supersededBy = new Map<string, string | null>();
+  for (const family of families.values()) {
+    const alive = family.filter((line) => line.void == null);
+    const sent = alive.filter((line) => line.sent_at != null);
+    const counting =
+      sent.length > 0 ? sent : [[...alive].sort(newest).pop()].filter((l) => l != null);
+    const last = [...counting].sort(newest).pop();
+    for (const line of family) {
+      const counts = counting.includes(line);
+      supersededBy.set(line.id, counts || line.void != null || last === undefined ? null : last.id);
+    }
+  }
+  return lines.map((line) => {
+    const next = supersededBy.get(line.id) ?? null;
+    return (line.superseded_by ?? null) === next ? line : { ...line, superseded_by: next };
+  });
+}
+
+/** The change in the form every saved order has: families settled, every amount computed. */
+function saved(order: Order, now: string, patch: Partial<Order>, events: OrderEvent[] = []): Order {
+  const lines = withSupersession(patch.lines ?? order.lines ?? []);
+  return computeOrder({
+    ...order,
+    ...patch,
+    lines,
+    events: [...(order.events ?? []), ...events],
+    updated_at: now > order.updated_at ? now : order.updated_at,
+  });
+}
+
+// Opening --------------------------------------------------------------------------------------
+
+export interface OpenOrder {
+  location: Pick<Location, 'id' | 'timezone' | 'business_day_cutoff'>;
+  /** The device's next human number (`A-0017`). */
+  folio: string;
+  table: { id: string; label: string } | null;
+}
+
+/** A dine-in order (or takeout with no table) for the person at the screen, with no lines yet. */
+export function openOrder(input: OpenOrder, actor: Actor): Order {
+  const at = instantOf(actor.now);
+  const checkId = uuidv7(actor.now);
+  return computeOrder({
+    id: uuidv7(actor.now),
+    location_id: input.location.id,
+    business_date: businessDate(at, input.location.timezone, input.location.business_day_cutoff),
+    folio: input.folio,
+    channel: input.table === null ? 'takeout' : 'dine_in',
+    table_id: input.table?.id ?? null,
+    table_label: input.table?.label ?? null,
+    guests: null,
+    status: 'open',
+    split_mode: 'none',
+    reopen_count: 0,
+    opened_at: at,
+    opened_by: actor.by,
+    assigned_to: actor.by,
+    device_id: actor.deviceId,
+    closed_at: null,
+    cancelled_at: null,
+    merged_into_order_id: null,
+    note: null,
+    discount: null,
+    changed_at: {
+      table: null,
+      guests: null,
+      assigned_to: null,
+      note: null,
+      channel: null,
+      discount: null,
+      split: null,
+    },
+    lines: [],
+    checks: [
+      {
+        id: checkId,
+        seq: 1,
+        label: null,
+        equal_part: null,
+        in_split: true,
+        status: 'open',
+        fiscal_status: 'none',
+        totals: noTotals(),
+      },
+    ],
+    payments: [],
+    events: [
+      {
+        id: uuidv7(actor.now),
+        kind: 'opened',
+        at,
+        by: actor.by,
+        authorized_by: null,
+        device_id: actor.deviceId,
+        reason_code: null,
+        note: null,
+        data: {},
+      },
+    ],
+    totals: noTotals(),
+    updated_at: at,
+    flags: [],
+  });
+}
+
+// Lines ----------------------------------------------------------------------------------------
+
+export interface LineInput {
+  /** The dish as the menu on the device has it now: its name, price and tax are copied. */
+  item: MenuItem;
+  /** The groups the dish names (`item.modifier_group_ids`), from the same menu. */
+  groups?: readonly ModifierGroup[];
+  /** The options taken, by id. Each once unless `qty` says more. */
+  options?: readonly { optionId: string; qty?: number }[];
+  /** Whole, from 1. Left out: 1. */
+  qty?: number;
+  note?: string | null;
+  seat?: number | null;
+  /**
+   * Join the unsent line that is this very dish (same price, options, note, seat) by replacing
+   * it with one line of both quantities: five taps are one line of five for the kitchen.
+   */
+  merge?: boolean;
+}
+
+function requireOpen(order: Order): void {
+  if (order.status !== 'open') {
+    throw new PosError('order_not_open', `order ${order.folio} is ${order.status}`);
+  }
+}
+
+function wholeQty(qty: number | undefined): number {
+  const value = qty ?? 1;
+  if (!Number.isSafeInteger(value) || value < 1 || value > MONEY_LIMITS.maxCount) {
+    throw new PosError('invalid', 'a quantity is a whole number from 1');
+  }
+  return value;
+}
+
+function textOrNull(value: string | null | undefined): string | null {
+  const text = value?.trim() ?? '';
+  if (text.length > 500) throw new PosError('invalid', 'the note is longer than 500 characters');
+  return text === '' ? null : text;
+}
+
+function modifiersOf(input: LineInput): NonNullable<OrderLine['modifiers']> {
+  const wanted = new Map<string, number>();
+  for (const option of input.options ?? []) {
+    const times = option.qty ?? 1;
+    if (!Number.isSafeInteger(times) || times < 1 || times > MONEY_LIMITS.maxCount) {
+      throw new PosError('invalid', 'a modifier is taken a whole number of times, from 1 up');
+    }
+    wanted.set(option.optionId, (wanted.get(option.optionId) ?? 0) + times);
+  }
+  const groups = (input.item.modifier_group_ids ?? [])
+    .map((groupId) => input.groups?.find((group) => group.id === groupId))
+    .filter((group): group is ModifierGroup => group !== undefined && group.is_active !== false);
+  const modifiers: NonNullable<OrderLine['modifiers']> = [];
+  for (const group of groups) {
+    let taken = 0;
+    const options = [...group.options].sort(
+      (a, b) => (a.sort_order ?? 0) - (b.sort_order ?? 0) || a.name.localeCompare(b.name),
+    );
+    for (const option of options) {
+      const times = wanted.get(option.id);
+      if (times === undefined) continue;
+      wanted.delete(option.id);
+      if (option.is_active === false) {
+        throw new PosError('modifier_unavailable', `"${option.name}" is no longer offered`);
+      }
+      taken += times;
+      modifiers.push({
+        group_id: group.id,
+        option_id: option.id,
+        name: option.name,
+        price_delta: option.price_delta ?? ZERO,
+        qty: times,
+      });
+    }
+    if (taken < (group.min_select ?? 0)) {
+      throw new PosError('modifiers_required', `"${group.name}" needs a choice`);
+    }
+    if (taken > (group.max_select ?? 1)) {
+      throw new PosError('modifiers_too_many', `"${group.name}" allows ${group.max_select ?? 1}`);
+    }
+  }
+  if (wanted.size > 0) {
+    throw new PosError('invalid', `not an option of this dish: ${[...wanted.keys()].join(', ')}`);
+  }
+  return modifiers;
+}
+
+function firstCheck(order: Order): string {
+  const [first] = order.checks.filter((c) => c.in_split !== false).sort((a, b) => a.seq - b.seq);
+  if (first === undefined) throw new PosError('invalid', 'the order has no check');
+  return first.id;
+}
+
+function lineOf(input: LineInput, order: Order, actor: Actor, alreadyOrdered: boolean): OrderLine {
+  const { item } = input;
+  if (item.sold_by_weight === true || item.open_price === true) {
+    // TODO: #165 dishes sold by weight or at an open price need their own entry (weight, price).
+    throw new PosError('invalid', `"${item.name}" is sold by weight or at an open price`);
+  }
+  // What is already on the order may be kept or reduced after the dish ran out.
+  if (!alreadyOrdered && (item.is_active === false || item.is_available === false)) {
+    throw new PosError('item_unavailable', `"${item.name}" cannot be sold right now`);
+  }
+  return {
+    id: uuidv7(actor.now),
+    menu_item_id: item.id,
+    name: item.name,
+    short_name: item.short_name ?? null,
+    qty: String(wholeQty(input.qty)) as DecimalString,
+    price: item.price,
+    tax_rate: item.tax_rate,
+    modifiers: modifiersOf(input),
+    note: textOrNull(input.note),
+    seat: input.seat ?? null,
+    check_id: firstCheck(order),
+    station_id: item.station_id ?? null,
+    created_at: instantOf(actor.now),
+    created_by: actor.by,
+    device_id: actor.deviceId,
+    sent_at: null,
+    void: null,
+    discount: null,
+    replaces_line_id: null,
+    superseded_by: null,
+    changed_at: { check: null, discount: null },
+    amounts: { gross: ZERO, discount: ZERO, net: ZERO, tax: ZERO },
+  };
+}
+
+const counts = (line: OrderLine): boolean => line.void == null && line.superseded_by == null;
+
+function sameThing(a: OrderLine, b: OrderLine): boolean {
+  const mine = a.modifiers ?? [];
+  const theirs = b.modifiers ?? [];
+  return (
+    a.menu_item_id === b.menu_item_id &&
+    a.price === b.price &&
+    a.tax_rate === b.tax_rate &&
+    a.check_id === b.check_id &&
+    (a.note ?? null) === (b.note ?? null) &&
+    (a.seat ?? null) === (b.seat ?? null) &&
+    a.discount == null &&
+    mine.length === theirs.length &&
+    mine.every((m, i) => {
+      const other = theirs.at(i);
+      return (
+        other?.option_id === m.option_id &&
+        (other.price_delta ?? ZERO) === (m.price_delta ?? ZERO) &&
+        (other.qty ?? 1) === (m.qty ?? 1)
+      );
+    })
+  );
+}
+
+function put(order: Order, input: LineInput, actor: Actor, replaced: OrderLine | null): Order {
+  const added = lineOf(
+    input,
+    order,
+    actor,
+    replaced !== null && replaced.menu_item_id === input.item.id,
+  );
+  let replaces = replaced;
+  if (replaces === null && input.merge === true) {
+    const same = (order.lines ?? []).filter(
+      (line) => counts(line) && line.sent_at == null && sameThing(line, added),
+    );
+    const twin = same.at(-1);
+    if (twin !== undefined) {
+      added.qty = String(BigInt(twin.qty) + BigInt(added.qty)) as DecimalString;
+      replaces = twin;
+    }
+  }
+  if (replaces !== null) {
+    added.replaces_line_id = replaces.id;
+    if (replaces.discount != null) added.discount = replaces.discount;
+  }
+  return saved(order, added.created_at, { lines: [...(order.lines ?? []), added] });
+}
+
+/** Adds one line. A merged tap replaces the unsent line it joins. */
+export function addLine(order: Order, input: LineInput, actor: Actor): Order {
+  requireOpen(order);
+  return put(order, input, actor, null);
+}
+
+function findLine(order: Order, lineId: string): OrderLine {
+  const line = order.lines?.find((each) => each.id === lineId);
+  if (line === undefined) throw new PosError('not_found', `line ${lineId} is not in the order`);
+  return line;
+}
+
+function requireChangeable(line: OrderLine): void {
+  if (line.void != null)
+    throw new PosError('line_voided', `"${line.name}" is no longer on the order`);
+  if (line.superseded_by != null) {
+    throw new PosError(
+      'line_voided',
+      `"${line.name}" was already changed: use the line that counts`,
+    );
+  }
+  if (line.sent_at != null) {
+    throw new PosError('line_sent', `"${line.name}" was already sent: void it, with a reason`);
+  }
+}
+
+/** Another quantity, other options, another note or seat for a line nobody sent. */
+export function replaceLine(order: Order, lineId: string, input: LineInput, actor: Actor): Order {
+  requireOpen(order);
+  const line = findLine(order, lineId);
+  requireChangeable(line);
+  return put(order, input, actor, line);
+}
+
+/** Takes a line nobody sent off the order. No reason from the list, no manager: nobody made it. */
+export function removeLine(order: Order, lineId: string, actor: Actor): Order {
+  requireOpen(order);
+  const line = findLine(order, lineId);
+  if (line.void != null) return order;
+  requireChangeable(line);
+  const at = instantOf(actor.now);
+  // Taking off only the newest version of a changed dish would bring its older version back
+  // (a family always has a line that counts), so every version of the dish goes in one step.
+  const family = new Set([line.id]);
+  for (let grew = true; grew;) {
+    grew = false;
+    for (const each of order.lines ?? []) {
+      const linked =
+        family.has(each.id) || (each.replaces_line_id != null && family.has(each.replaces_line_id));
+      if (linked && !family.has(each.id)) {
+        family.add(each.id);
+        grew = true;
+      }
+      if (
+        family.has(each.id) &&
+        each.replaces_line_id != null &&
+        !family.has(each.replaces_line_id)
+      ) {
+        family.add(each.replaces_line_id);
+        grew = true;
+      }
+    }
+  }
+  const gone = (each: OrderLine): OrderLine =>
+    family.has(each.id) && each.void == null && each.sent_at == null
+      ? {
+          ...each,
+          void: {
+            at,
+            by: actor.by,
+            authorized_by: null,
+            reason_code: 'not_sent',
+            note: null,
+            was_prepared: false,
+          },
+        }
+      : each;
+  return saved(order, at, { lines: (order.lines ?? []).map(gone) });
+}

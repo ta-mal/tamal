@@ -321,51 +321,6 @@
   gap: 8px;
 }
 
-/* The menu as the tablet holds it (#142), until the order screen (#165) takes it over. */
-.local-menu {
-  display: grid;
-  gap: 16px;
-  align-content: start;
-  max-width: 68ch;
-  margin-top: 18px;
-  padding: 20px;
-}
-.local-menu-section {
-  display: grid;
-  gap: 4px;
-}
-.local-menu-category {
-  font-size: 12px;
-  font-weight: 700;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
-  color: var(--muted-foreground);
-}
-.local-menu-items {
-  display: grid;
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-.local-menu-item {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  padding: 9px 0;
-  border-bottom: 1px solid var(--border);
-}
-.local-menu-item:last-child {
-  border-bottom: 0;
-}
-.local-menu-name {
-  flex: 1;
-}
-.local-menu-price {
-  font-family: var(--font-mono);
-  font-variant-numeric: tabular-nums;
-  font-weight: 600;
-}
-
 .module {
   display: grid;
   gap: 18px;
