@@ -77,4 +77,27 @@ test.describe('the menu on the tablet (#142)', () => {
     await page.reload();
     await expect(revoked).toBeVisible();
   });
+
+  test('a second tab that un-pairs says it could not empty the file (#695)', async ({ page }) => {
+    const deviceId = await pairByLink(page);
+    await enter(page, 'Ana', '3333');
+    await expect(menu(page).locator('li').first()).toBeVisible();
+    // The first tab owns the file: this one keeps its data only in memory.
+    const second = await page.context().newPage();
+    await second.goto('/');
+    await enter(second, 'Ana', '3333');
+    await expect(menu(second).getByText(/no guarda el menú/)).toBeVisible();
+    const gone = await page.request.delete(`/v1/devices/${deviceId}`, { headers: OWNER });
+    expect(gone.ok()).toBe(true);
+    const revoked = second.getByRole('heading', { name: 'Un gerente desvinculó esta tablet' });
+    await expect(revoked).toBeVisible({ timeout: 20_000 });
+    await expect(second.getByRole('alert')).toContainText('no pudo borrar los datos');
+    // The tab that owns the file emptied it and says nothing of the kind.
+    await expect(
+      page.getByRole('heading', { name: 'Un gerente desvinculó esta tablet' }),
+    ).toBeVisible({
+      timeout: 20_000,
+    });
+    await expect(page.getByRole('alert')).toHaveCount(0);
+  });
 });

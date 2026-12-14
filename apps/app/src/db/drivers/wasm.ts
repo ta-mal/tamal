@@ -76,6 +76,7 @@ export async function openWasmDb(options: WasmDbOptions = {}): Promise<LocalDb> 
   return {
     engine: `SQLite ${opened.version ?? ''} (WebAssembly, ${persistent ? 'OPFS' : 'memoria'})`,
     persistent,
+    fileOutOfReach: opened.fileOutOfReach === true,
     async query(sql: string, params: readonly SqlValue[] = []): Promise<Row[]> {
       return (await call({ op: 'query', sql, params })).rows ?? [];
     },

@@ -23,6 +23,11 @@ export interface LocalDb {
   readonly engine: string;
   /** False when the data will not survive closing the app (a second tab, no OPFS). */
   readonly persistent: boolean;
+  /**
+   * True when the data is in memory but the browser has a file this tab could not open (another
+   * tab holds it): what is saved there is out of this database's reach, so it cannot empty it.
+   */
+  readonly fileOutOfReach?: boolean;
 
   query(sql: string, params?: readonly SqlValue[]): Promise<Row[]>;
 

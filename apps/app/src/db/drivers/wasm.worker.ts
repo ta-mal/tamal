@@ -18,7 +18,14 @@ export type WorkerRequest =
   | { id: number; op: 'batch'; statements: readonly SqlStatement[] };
 
 export type WorkerResponse =
-  | { id: number; ok: true; rows?: Row[]; persistent?: boolean; version?: string }
+  | {
+      id: number;
+      ok: true;
+      rows?: Row[];
+      persistent?: boolean;
+      fileOutOfReach?: boolean;
+      version?: string;
+    }
   | { id: number; ok: false; error: string };
 
 let db: Database | undefined;
@@ -34,7 +41,11 @@ const OPFS_TRIES_MS = [0, 250, 500, 1000] as const;
  */
 const REINIT = { name: 'tamal', forceReinitIfPreviouslyFailed: true } as { name: string };
 
-async function open(): Promise<{ persistent: boolean; version: string }> {
+async function open(): Promise<{
+  persistent: boolean;
+  fileOutOfReach?: boolean;
+  version: string;
+}> {
   const sqlite3 = await sqlite3InitModule();
   const version = sqlite3.version.libVersion;
   for (const wait of OPFS_TRIES_MS) {
@@ -48,7 +59,9 @@ async function open(): Promise<{ persistent: boolean; version: string }> {
     }
   }
   db = new sqlite3.oo1.DB(':memory:');
-  return { persistent: false, version };
+  // A browser with a private file system keeps a file this worker could not open (#695).
+  const fileOutOfReach = 'storage' in navigator && 'getDirectory' in navigator.storage;
+  return { persistent: false, fileOutOfReach, version };
 }
 
 function handle(request: WorkerRequest, database: Database): Row[] | undefined {

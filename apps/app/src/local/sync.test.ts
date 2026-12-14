@@ -227,6 +227,25 @@ describe('the sync engine (contract section 5)', () => {
     expect(await db.query(`SELECT id FROM menu_item`)).toEqual([]);
   });
 
+  it('forget in memory while the browser keeps a file it could not open: says what stays (#695)', async () => {
+    const inner = openTestDb();
+    const db: LocalDb = Object.create(inner, { fileOutOfReach: { value: true } }) as LocalDb;
+    const { engine } = await setup({ db });
+    await engine.syncNow();
+    expect(engine.getState().leftover).toBe(false);
+    await engine.forget();
+    // This tab's own copy is empty, but the file is not: the person is told.
+    expect(await inner.query(`SELECT id FROM menu_item`)).toEqual([]);
+    expect(engine.getState().leftover).toBe(true);
+  });
+
+  it('forget with the data really emptied says nothing stays (#695)', async () => {
+    const { engine } = await setup();
+    await engine.syncNow();
+    await engine.forget();
+    expect(engine.getState().leftover).toBe(false);
+  });
+
   it('a pairing that starts while forget is still emptying the database stays on', async () => {
     const { server, engine } = await setup();
     const forgotten = engine.forget();
@@ -279,6 +298,7 @@ describe('the one word the screen shows', () => {
     problem: null,
     lastSyncedAt: 1,
     changes: 0,
+    leftover: false,
   };
   it.each<[Partial<SyncState>, ReturnType<typeof syncStatus>]>([
     [{}, 'upToDate'],
