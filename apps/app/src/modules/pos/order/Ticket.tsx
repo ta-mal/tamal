@@ -3,6 +3,7 @@ import { memo } from 'react';
 import { formatCentavos, S } from '../../../strings';
 import { Icon } from '../../../ui/Icon';
 import { isSent } from '../orders';
+import { tagOf } from './discount';
 import {
   isWeightLine,
   kilosText,
@@ -29,8 +30,44 @@ export interface TicketHandlers {
   onRemove: (rowKey: string) => void;
 }
 
+/** What a dish's discount button and its "quitar" do (#169). */
+export interface DiscountHandlers {
+  /** Opens the discount sheet on a dish (`line`) or on the whole order (`null`). */
+  onDiscount: (line: OrderLine | null) => void;
+  /** Takes a dish's discount (`line`) or the order's (`null`) off. */
+  onRemoveDiscount: (line: OrderLine | null) => void;
+}
+
+/** The discount or courtesy of a dish or the order: "10 %", why, who gave it, who allowed it. */
+function discountWords(
+  discount: NonNullable<OrderLine['discount']>,
+  names: Readonly<Record<string, string>>,
+  reasons: Readonly<Record<string, string>>,
+): string {
+  const D = S.pos.discount;
+  const tag = tagOf(
+    discount,
+    { percent: D.percentTag, amount: D.amountTag, courtesy: D.courtesyTag },
+    formatCentavos,
+  );
+  return D.orderTrail(
+    tag,
+    reasons[discount.reason_code] ?? discount.reason_code,
+    names[discount.by] ?? '',
+    discount.authorized_by == null ? '' : (names[discount.authorized_by] ?? ''),
+  );
+}
+
 /** The quantity, the name and the price of a line, then what was chosen for it. */
-function LineBody({ line, weight }: { line: OrderLine; weight: boolean }) {
+function LineBody({
+  line,
+  weight,
+  discountNote,
+}: {
+  line: OrderLine;
+  weight: boolean;
+  discountNote?: string | null;
+}) {
   const modifiers = line.modifiers ?? [];
   const subs = modifiers.map((modifier) => {
     const delta = modifier.price_delta ?? 0;
@@ -55,19 +92,68 @@ function LineBody({ line, weight }: { line: OrderLine; weight: boolean }) {
       {line.note != null && line.note !== '' && (
         <span className="pos-tline-sub is-note">“{line.note}”</span>
       )}
+      {discountNote != null && (
+        <span className="pos-tline-sub is-discount" data-testid="line-discount">
+          {S.pos.discount.row} {discountNote}
+          {line.amounts.discount > 0 && <b> −{formatCentavos(line.amounts.discount)}</b>}
+        </span>
+      )}
     </span>
   );
 }
 
-type RowProps = { row: TicketRow } & TicketHandlers;
+/** The "Descuento" or "Quitar" button of a dish (#169). */
+function DiscountButton({
+  line,
+  onDiscount,
+  onRemoveDiscount,
+}: { line: OrderLine } & DiscountHandlers) {
+  return line.discount == null ? (
+    <button
+      type="button"
+      className="pos-disc-btn"
+      aria-label={S.pos.discount.buttonLine(line.name)}
+      onClick={() => {
+        onDiscount(line);
+      }}
+    >
+      {S.pos.discount.button}
+    </button>
+  ) : (
+    <button
+      type="button"
+      className="pos-disc-btn is-remove"
+      aria-label={S.pos.discount.removeLine(line.name)}
+      onClick={() => {
+        onRemoveDiscount(line);
+      }}
+    >
+      {S.pos.discount.remove}
+    </button>
+  );
+}
+
+type RowProps = {
+  row: TicketRow;
+  discountNote: string | null;
+} & TicketHandlers &
+  DiscountHandlers;
 
 /** A line not sent yet: how many, with one more and one less, change, and take off. */
-const UnsentRow = memo(function UnsentRow({ row, onStep, onEdit, onRemove }: RowProps) {
+const UnsentRow = memo(function UnsentRow({
+  row,
+  discountNote,
+  onStep,
+  onEdit,
+  onRemove,
+  onDiscount,
+  onRemoveDiscount,
+}: RowProps) {
   const { key, line } = row;
   const count = steppable(row) ? wholeQty(line.qty) : null;
   return (
     <li className="pos-tline" data-line-key={key}>
-      <LineBody line={line} weight={row.weight} />
+      <LineBody line={line} weight={row.weight} discountNote={discountNote} />
       <div className="pos-tline-controls">
         {count !== null && (
           <span className="pos-stepper" role="group" aria-label={line.name}>
@@ -98,6 +184,7 @@ const UnsentRow = memo(function UnsentRow({ row, onStep, onEdit, onRemove }: Row
           </span>
         )}
         <span className="pos-tline-actions">
+          <DiscountButton line={line} onDiscount={onDiscount} onRemoveDiscount={onRemoveDiscount} />
           <button
             type="button"
             className="pos-edit"
@@ -125,7 +212,7 @@ const UnsentRow = memo(function UnsentRow({ row, onStep, onEdit, onRemove }: Row
   );
 });
 
-interface TicketProps extends TicketHandlers {
+interface TicketProps extends TicketHandlers, DiscountHandlers {
   /** Null until the first dish opens it. */
   order: Order | null;
   rows: readonly TicketRow[];
@@ -148,6 +235,8 @@ interface TicketProps extends TicketHandlers {
   weightItems?: ReadonlySet<string> | undefined;
   names: Readonly<Record<string, string>>;
   reasons: Readonly<Record<string, string>>;
+  /** The labels of the discount reasons (#169). */
+  discountReasons: Readonly<Record<string, string>>;
 }
 
 /**
@@ -169,9 +258,15 @@ export function Ticket({
   weightItems,
   names,
   reasons,
+  discountReasons,
+  onDiscount,
+  onRemoveDiscount,
   ...handlers
 }: TicketProps) {
   const unsent = pieces(unsentRows(rows));
+  const noteOf = (line: OrderLine): string | null =>
+    line.discount == null ? null : discountWords(line.discount, names, discountReasons);
+  const orderDiscount = order?.discount ?? null;
   return (
     <section className="pos-ticket" aria-label={S.pos.ticket.label}>
       <header className="pos-ticket-head">
@@ -199,11 +294,16 @@ export function Ticket({
           {rows.map((row) =>
             isSent(row.line) ? (
               <li key={row.key} className="pos-tline is-sent" data-line-key={row.key}>
-                <LineBody line={row.line} weight={row.weight} />
+                <LineBody line={row.line} weight={row.weight} discountNote={noteOf(row.line)} />
                 <span className="pos-sent-mark">
                   <Icon name="check" />
                   {S.pos.ticket.sentAt(clockOf(row.line.sent_at))}
                 </span>
+                <DiscountButton
+                  line={row.line}
+                  onDiscount={onDiscount}
+                  onRemoveDiscount={onRemoveDiscount}
+                />
                 <button
                   type="button"
                   className="pos-void-btn"
@@ -216,7 +316,14 @@ export function Ticket({
                 </button>
               </li>
             ) : (
-              <UnsentRow key={row.key} row={row} {...handlers} />
+              <UnsentRow
+                key={row.key}
+                row={row}
+                discountNote={noteOf(row.line)}
+                onDiscount={onDiscount}
+                onRemoveDiscount={onRemoveDiscount}
+                {...handlers}
+              />
             ),
           )}
         </ul>
@@ -275,6 +382,50 @@ export function Ticket({
               {S.pos.ticket.allSent}
             </p>
           ))}
+        {rows.length > 0 && order !== null && order.status === 'open' && (
+          <div className="pos-order-discount">
+            {orderDiscount === null ? (
+              <button
+                type="button"
+                className="pos-disc-btn"
+                onClick={() => {
+                  onDiscount(null);
+                }}
+              >
+                {S.pos.discount.orderButton}
+              </button>
+            ) : (
+              <>
+                <span data-testid="order-discount-note">
+                  {S.pos.discount.orderTitle}:{' '}
+                  {discountWords(orderDiscount, names, discountReasons)}
+                </span>
+                <button
+                  type="button"
+                  className="pos-disc-btn is-remove"
+                  aria-label={S.pos.discount.orderRemove}
+                  onClick={() => {
+                    onRemoveDiscount(null);
+                  }}
+                >
+                  {S.pos.discount.remove}
+                </button>
+              </>
+            )}
+          </div>
+        )}
+        {order !== null && order.totals.discount > 0 && (
+          <dl className="pos-paid-lines pos-discount-lines">
+            <div>
+              <dt>{S.pos.discount.subtotal}</dt>
+              <dd data-testid="order-gross">{formatCentavos(order.totals.gross)}</dd>
+            </div>
+            <div>
+              <dt>{S.pos.discount.row}</dt>
+              <dd data-testid="order-discount">−{formatCentavos(order.totals.discount)}</dd>
+            </div>
+          </dl>
+        )}
         <p className="pos-ticket-total">
           <span>{S.pos.order.total}</span>
           <b data-testid="order-total">{formatCentavos(order?.totals.total ?? 0)}</b>

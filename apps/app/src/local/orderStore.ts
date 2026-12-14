@@ -21,6 +21,9 @@ import {
   addLine,
   type Actor,
   closeIfPaid,
+  discountLine,
+  type DiscountInput,
+  discountOrder,
   instantOf,
   type LineInput,
   openOrder,
@@ -28,6 +31,8 @@ import {
   recordPrint,
   recordPrintFailed,
   removeLine,
+  removeLineDiscount,
+  removeOrderDiscount,
   reopenOrder,
   saved,
   requireClosed,
@@ -106,6 +111,18 @@ export interface OrderCommands {
   /** A line nobody sent, taken off the order. */
   removeDish(orderId: string, lineId: string): Promise<Order>;
   /**
+   * #169 (proposed): a discount (percent or amount) or a courtesy on one dish, sent or not, with
+   * a reason. Needs `pos.discount` or a manager's PIN (`authorizer`, zeroed whatever happens).
+   * A dish with a discount is not changed: take the discount off first.
+   */
+  discountLine(orderId: string, lineId: string, input: DiscountCommandInput): Promise<Order>;
+  /** #169: a percent or an amount off the whole order; the same permission and PIN. */
+  discountOrder(orderId: string, input: DiscountCommandInput): Promise<Order>;
+  /** #169: takes a dish's discount or courtesy off. Needs no PIN: it only raises the price. */
+  removeLineDiscount(orderId: string, lineId: string): Promise<Order>;
+  /** #169: takes the order's discount off. */
+  removeOrderDiscount(orderId: string): Promise<Order>;
+  /**
    * A payment on one check, saved on the tablet and queued to push. It goes into this
    * tablet's open shift; with none open it is refused (`no_open_shift`). The payment that
    * leaves nothing due on any check closes the order in the same save (#174).
@@ -174,6 +191,10 @@ export interface OrderCommands {
    */
   reversePayment(orderId: string, paymentId: string, input: ReversePaymentInput): Promise<Order>;
 }
+
+export type DiscountCommandInput = Omit<DiscountInput, 'authorizedBy' | 'authorizationProof'> & {
+  authorizer?: { staffId: string; keys: PinKeys };
+};
 
 export interface ReversePaymentInput {
   reasonCode: string;
@@ -491,6 +512,61 @@ export function createOrderCommands(
     return run();
   }
 
+  /**
+   * A discount or courtesy (#169, proposed). A person who holds `pos.discount` gives it on
+   * their own name; anyone else passes a manager's PIN, which makes the one proof of this line
+   * (or order) and instant and is zeroed whatever happens. With neither it is refused here;
+   * the server never refuses one, it flags `permission_missing`.
+   */
+  async function discounting(
+    input: DiscountCommandInput,
+    thing: 'line_discount' | 'order_discount',
+    subjectOf: (order: Order) => string,
+    orderId: string,
+    apply: (order: Order, asked: DiscountInput, actor: Actor) => Order,
+  ): Promise<Order> {
+    const { authorizer, ...base } = input;
+    try {
+      requireSell(who);
+      return await onOrder(orderId, async (order, actor) => {
+        if (authorizer === undefined) {
+          if (!hasPermission(who.permissions, 'pos.discount')) {
+            throw new PosError(
+              'authorization_needed',
+              'a discount needs a person who may give it, or a manager PIN',
+            );
+          }
+          return apply(order, base, actor);
+        }
+        const asked = { ...base, authorizedBy: authorizer.staffId };
+        // Validated first (no proof is made for a discount that will be refused).
+        const checked = apply(order, { ...asked, authorizationProof: 'checking' }, actor);
+        const subject = subjectOf(order);
+        // The proof signs the instant the discount will carry: newer than the clock of the
+        // discount it replaces, so it can differ from this tablet's clock.
+        const given =
+          thing === 'order_discount'
+            ? checked.discount
+            : checked.lines?.find((line) => line.id === subject)?.discount;
+        if (given === undefined || given === null) {
+          throw new PosError('invalid', 'the discount to prove was not made');
+        }
+        // TODO: #847 sign the discount's kind and value too (a v2 message), like a price's proof.
+        const proof = await proveAuthorization(
+          authorizer.keys,
+          authorizer.staffId,
+          actor.deviceId,
+          thing,
+          subject,
+          Date.parse(given.at),
+        );
+        return apply(order, { ...asked, authorizationProof: proof }, actor);
+      });
+    } finally {
+      authorizer?.keys.proofKey.fill(0);
+    }
+  }
+
   return {
     addDish: (target, input, options) =>
       forgetting(input, () => {
@@ -591,6 +667,27 @@ export function createOrderCommands(
 
     removeDish: (orderId, lineId) =>
       selling(() => onOrder(orderId, (order, actor) => removeLine(order, lineId, actor))),
+
+    discountLine: (orderId, lineId, input) =>
+      discounting(
+        input,
+        'line_discount',
+        () => lineId,
+        orderId,
+        (order, asked, actor) => discountLine(order, lineId, asked, actor),
+      ),
+    discountOrder: (orderId, input) =>
+      discounting(
+        input,
+        'order_discount',
+        (order) => order.id,
+        orderId,
+        (order, asked, actor) => discountOrder(order, asked, actor),
+      ),
+    removeLineDiscount: (orderId, lineId) =>
+      selling(() => onOrder(orderId, (order, actor) => removeLineDiscount(order, lineId, actor))),
+    removeOrderDiscount: (orderId) =>
+      selling(() => onOrder(orderId, (order, actor) => removeOrderDiscount(order, actor))),
 
     // The payment that settles the last check closes the order in the same save.
     pay: (orderId, input) =>
@@ -849,7 +946,7 @@ export function useLocalCatalog(): { catalog: Catalog | null } {
   return { catalog };
 }
 
-const NO_VOID_INFO: VoidInfo = { reasons: [], names: {} };
+const NO_VOID_INFO: VoidInfo = { reasons: [], discountReasons: [], names: {} };
 
 /** The void reasons of the settings and the names of the staff, from the local database. */
 export function useVoidInfo(): VoidInfo {

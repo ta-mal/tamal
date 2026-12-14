@@ -1,6 +1,7 @@
 import type {
   Centavos,
   DecimalString,
+  Discount,
   Location,
   MenuItem,
   ModifierGroup,
@@ -929,6 +930,10 @@ export function replaceLine(order: Order, lineId: string, input: LineInput, acto
   requireOpen(order);
   const line = findLine(order, lineId);
   requireChangeable(line);
+  // The manager's proof is for this line's id: a new version would carry a discount nobody proved.
+  if (line.discount != null) {
+    throw new PosError('line_discounted', `"${line.name}" has a discount: take it off first`);
+  }
   return covered(order, put(order, input, actor, line));
 }
 
@@ -957,4 +962,133 @@ export function removeLine(order: Order, lineId: string, actor: Actor): Order {
         }
       : each;
   return covered(order, saved(order, at, { lines: (order.lines ?? []).map(gone) }));
+}
+
+// Discounts and courtesies (#169, proposed) ---------------------------------------------------
+
+/** What a discount records: how much, why, and who allowed it when the person could not. */
+export interface DiscountInput {
+  kind: 'percent' | 'amount' | 'courtesy';
+  /** `percent` only: percent points as text, above 0 up to 100, 4 decimals at most. */
+  percent?: string;
+  /** `amount` only: whole centavos, above 0. */
+  amount?: number;
+  reasonCode: string;
+  note?: string | null;
+  /** The manager who allowed it and the proof of their PIN for this line (or order) and instant. */
+  authorizedBy?: string | null;
+  authorizationProof?: string | null;
+}
+
+/** The discount as the contract stores it, or the rule it breaks. */
+function discountOf(input: DiscountInput, actor: Actor, at: string): Discount {
+  if (input.reasonCode === '') throw new PosError('reason_needed', 'a discount needs a reason');
+  const base = {
+    reason_code: input.reasonCode,
+    note: textOrNull(input.note),
+    at,
+    by: actor.by,
+    authorized_by: input.authorizedBy ?? null,
+    authorization_proof: input.authorizationProof ?? null,
+  };
+  if (input.kind === 'courtesy') return { kind: 'courtesy', ...base };
+  if (input.kind === 'percent') {
+    const percent = input.percent ?? '';
+    const value = /^\d{1,3}(\.\d{1,4})?$/.test(percent) ? Number(percent) : 0;
+    if (!(value > 0 && value <= 100)) {
+      throw new PosError('discount_invalid', 'a percent is above 0 and at most 100');
+    }
+    return { kind: 'percent', percent: percent as DecimalString, ...base };
+  }
+  const amount = input.amount ?? 0;
+  if (!Number.isSafeInteger(amount) || amount < 1) {
+    throw new PosError('discount_invalid', 'an amount is whole centavos above 0');
+  }
+  return { kind: 'amount', amount: amount as Centavos, ...base };
+}
+
+/** Whether a manager's name and proof came together: one without the other proves nothing. */
+function requireWhole(input: DiscountInput): void {
+  if ((input.authorizedBy ?? '') !== '' && (input.authorizationProof ?? '') === '') {
+    throw new PosError('authorization_needed', 'the manager allowed it without a proof');
+  }
+}
+
+/**
+ * A discount or a courtesy on one dish that counts. A new one replaces the last. A courtesy
+ * is only for a line. Not for a closed order: reopen it first.
+ */
+export function discountLine(
+  order: Order,
+  lineId: string,
+  input: DiscountInput,
+  actor: Actor,
+): Order {
+  requireOpen(order);
+  const line = findLine(order, lineId);
+  if (line.void != null || line.superseded_by != null) {
+    throw new PosError('line_voided', `"${line.name}" is no longer on the order`);
+  }
+  requireWhole(input);
+  // Newer than the clock of what it replaces or removed, whatever this tablet's clock says: the
+  // later change wins the merge (contract 5.3), and the proof signs this very instant.
+  const at = later(line.changed_at?.discount, instantOf(actor.now));
+  const discount = discountOf(input, actor, at);
+  return covered(
+    order,
+    saved(order, at, {
+      lines: (order.lines ?? []).map((each) =>
+        each.id === lineId
+          ? { ...each, discount, changed_at: { ...each.changed_at, discount: at } }
+          : each,
+      ),
+    }),
+  );
+}
+
+/** A percent or an amount off the whole order, shared across its dishes by the totals engine. */
+export function discountOrder(order: Order, input: DiscountInput, actor: Actor): Order {
+  requireOpen(order);
+  if (input.kind === 'courtesy') {
+    throw new PosError('discount_invalid', 'a courtesy is for one dish: use 100 %');
+  }
+  requireWhole(input);
+  const at = later(order.changed_at?.discount, instantOf(actor.now));
+  const discount = discountOf(input, actor, at);
+  return covered(
+    order,
+    saved(order, at, { discount, changed_at: { ...order.changed_at, discount: at } }),
+  );
+}
+
+/** The newest clock, so a removal is later than the discount it removes even on a slow clock. */
+function later(previous: string | null | undefined, at: string): string {
+  const before = previous == null ? -Infinity : Date.parse(previous);
+  return Date.parse(at) > before ? at : instantOf(before + 1);
+}
+
+/** Takes the discount off a dish. Nobody's permission: it only raises what the table owes. */
+export function removeLineDiscount(order: Order, lineId: string, actor: Actor): Order {
+  requireOpen(order);
+  const line = findLine(order, lineId);
+  if (line.discount == null) return order;
+  const at = later(line.changed_at?.discount, instantOf(actor.now));
+  return saved(order, at, {
+    lines: (order.lines ?? []).map((each) =>
+      each.id === lineId
+        ? { ...each, discount: null, changed_at: { ...each.changed_at, discount: at } }
+        : each,
+    ),
+  });
+}
+
+/** Takes the discount off the whole order. */
+export function removeOrderDiscount(order: Order, actor: Actor): Order {
+  requireOpen(order);
+  if (order.discount == null) return order;
+  const at = later(order.changed_at?.discount, instantOf(actor.now));
+  return saved(order, at, {
+    discount: null,
+    changed_at: { ...order.changed_at, discount: at },
+  });
 }

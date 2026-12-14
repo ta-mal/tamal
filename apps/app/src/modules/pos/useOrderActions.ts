@@ -1,6 +1,7 @@
 import type { MenuItem, Order, OrderLine } from '@tamal/api-client';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import {
+  type DiscountCommandInput,
   type DishInput,
   PosError,
   useOrderCommands,
@@ -56,6 +57,12 @@ export interface OrderActions {
   printBill: (check?: { id: string; seq: number }) => void;
   /** #168: voids a sent line with a manager's PIN proof; rejects with a `PosError`. */
   voidSent: (line: OrderLine, input: VoidDishInput) => Promise<void>;
+  /** #169: a discount or courtesy on a dish; rejects with a `PosError`. The PIN is spent by then. */
+  discountLine: (line: OrderLine, input: DiscountCommandInput) => Promise<void>;
+  /** #169: a discount on the whole order. */
+  discountOrder: (input: DiscountCommandInput) => Promise<void>;
+  /** #169: takes a dish's discount off (`line`), or the order's (`null`); a refusal is `error`. */
+  removeDiscount: (line: OrderLine | null) => Promise<void>;
 }
 
 /**
@@ -273,6 +280,60 @@ export function useOrderActions(
     [commands],
   );
 
+  // One change of an order that exists, behind any change still being saved (#169).
+  const onKnownOrder = useCallback(
+    (
+      run: (cmd: NonNullable<typeof commands>, orderId: string) => Promise<Order>,
+      said: string,
+      keys?: PinKeys,
+    ) => {
+      const orderId = known.current.id;
+      if (commands === null || orderId === null) {
+        keys?.proofKey.fill(0);
+        return Promise.reject(new PosError('not_found', 'no order'));
+      }
+      const done = tail.current.then(() => run(commands, orderId));
+      tail.current = done.catch(() => undefined);
+      return done.then((saved) => {
+        known.current = { id: saved.id, order: saved };
+        setSaid(said);
+      });
+    },
+    [commands],
+  );
+
+  const discountLine = useCallback<OrderActions['discountLine']>(
+    (line, input) =>
+      onKnownOrder(
+        (cmd, orderId) => cmd.discountLine(orderId, line.id, input),
+        S.pos.discount.appliedToast(S.pos.discount.buttonLine(line.name)),
+        input.authorizer?.keys,
+      ),
+    [onKnownOrder],
+  );
+  const discountOrder = useCallback<OrderActions['discountOrder']>(
+    (input) =>
+      onKnownOrder(
+        (cmd, orderId) => cmd.discountOrder(orderId, input),
+        S.pos.discount.appliedToast(S.pos.discount.orderTitle),
+        input.authorizer?.keys,
+      ),
+    [onKnownOrder],
+  );
+  const removeDiscount = useCallback<OrderActions['removeDiscount']>(
+    (line) =>
+      onKnownOrder(
+        (cmd, orderId) =>
+          line === null
+            ? cmd.removeOrderDiscount(orderId)
+            : cmd.removeLineDiscount(orderId, line.id),
+        S.pos.discount.removedToast,
+      ).catch((failure: unknown) => {
+        setError(messageOf(failure));
+      }),
+    [onKnownOrder],
+  );
+
   const clearError = useCallback(() => {
     setError(null);
     setSendNote(null);
@@ -291,5 +352,8 @@ export function useOrderActions(
     sendNote,
     printBill,
     voidSent,
+    discountLine,
+    discountOrder,
+    removeDiscount,
   };
 }

@@ -18,6 +18,8 @@ import { ClosedNotice, PaySheet } from '../pay/PaySheet';
 import { usePosContext } from '../PosContext';
 import { PaymentsStrip, paymentLabel } from './PaymentsStrip';
 import { ChecksStrip } from './ChecksStrip';
+import { DiscountSheet } from './DiscountSheet';
+import { orderBase } from './discount';
 import { ReopenSheet } from './ReopenSheet';
 import { ReversePaymentSheet } from './ReversePaymentSheet';
 import { SplitSheet } from './SplitSheet';
@@ -72,6 +74,8 @@ export function OrderScreen({ target, headingLevel, onLeave }: OrderScreenProps)
   const [paying, setPaying] = useState(false);
   const [splitting, setSplitting] = useState(false);
   const [voiding, setVoiding] = useState<OrderLine | null>(null);
+  // #169: the dish (or null: the whole order) the discount sheet is open on.
+  const [discounting, setDiscounting] = useState<{ line: OrderLine | null } | null>(null);
   const [reopening, setReopening] = useState(false);
   const [reversing, setReversing] = useState<Payment | null>(null);
   const [closeFailed, setCloseFailed] = useState<string | null>(null);
@@ -96,6 +100,11 @@ export function OrderScreen({ target, headingLevel, onLeave }: OrderScreenProps)
   const reasonLabels = useMemo(
     () => Object.fromEntries(voidInfo.reasons.map((r) => [r.code, r.label])),
     [voidInfo.reasons],
+  );
+
+  const discountLabels = useMemo(
+    () => Object.fromEntries(voidInfo.discountReasons.map((r) => [r.code, r.label])),
+    [voidInfo.discountReasons],
   );
 
   // A weight comes back from the server as "2", not "2.000": the dish says it is kilos.
@@ -325,6 +334,13 @@ export function OrderScreen({ target, headingLevel, onLeave }: OrderScreenProps)
           weightItems={weightItems}
           names={voidInfo.names}
           reasons={reasonLabels}
+          discountReasons={discountLabels}
+          onDiscount={(line) => {
+            setDiscounting({ line });
+          }}
+          onRemoveDiscount={(line) => {
+            void actions.removeDiscount(line);
+          }}
         />
       </div>
       <p className="pos-sr" role="status">
@@ -369,6 +385,24 @@ export function OrderScreen({ target, headingLevel, onLeave }: OrderScreenProps)
             if (commands === null) throw new PosError('not_found', 'the tablet has no orders');
             await commands.reversePayment(order.id, reversing.id, input);
             setReversing(null);
+          }}
+        />
+      )}
+      {discounting !== null && order !== null && pos !== null && (
+        <DiscountSheet
+          dish={discounting.line?.name ?? null}
+          base={discounting.line === null ? orderBase(order) : discounting.line.amounts.gross}
+          canGive={hasPermission(pos.permissions, 'pos.discount')}
+          authority={pos.authority}
+          reasons={voidInfo.discountReasons}
+          onClose={() => {
+            setDiscounting(null);
+          }}
+          onConfirm={async (input) => {
+            await (discounting.line === null
+              ? actions.discountOrder(input)
+              : actions.discountLine(discounting.line, input));
+            setDiscounting(null);
           }}
         />
       )}

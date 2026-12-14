@@ -189,3 +189,28 @@
     transition: none;
   }
 }
+
+/* A discount or courtesy (#169): the same sheet as a void, in the calm accent (a discount is
+   a gift of money, not a danger); the preview says in pesos what it will do before it is done. */
+.pos-discount .pos-chip[aria-checked='true'],
+.pos-discount .pos-chip[aria-pressed='true'] {
+  border-color: var(--accent-foreground);
+  background: var(--accent-foreground);
+  color: #fff;
+}
+.pos-discount .pos-chip:focus-visible {
+  outline: 3px solid var(--accent);
+  outline-offset: 2px;
+}
+.pos-discount .pos-quick + .pos-input {
+  margin-top: 8px;
+}
+.pos-discount-preview {
+  margin: 0;
+  padding: 10px 14px;
+  border-left: 4px solid var(--accent-foreground);
+  background: var(--accent);
+  color: var(--accent-foreground);
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}

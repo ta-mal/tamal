@@ -36,7 +36,7 @@ export interface TicketRow {
  * line a manager allowed under the dish's floor (#750): a new line would need a new PIN.
  */
 export function steppable(row: TicketRow): boolean {
-  return !row.weight && row.line.price_approval == null;
+  return !row.weight && row.line.price_approval == null && row.line.discount == null;
 }
 
 /** The lines that count, as rows, in the order the first of each chain was added. */

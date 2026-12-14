@@ -1426,3 +1426,19 @@ Status (2026-12-08): `GET /v1/pos/snapshot`, `GET /v1/pos/sync/pull` and `POST /
 - DECISION (proposed): the existing flag `permission_missing` is reused (contract 5.2 already says "a reopening ... without the permission or an authorizer"): it is raised when the merged order's `reopen_count` is higher than its number of `reopened` events. Stored as pushed, never refused. More events than the count is fine, so two devices reopening one check (one count, two events) raise nothing. Also, a push that raises the count over the stored one by more than the `reopened` events it brings that the server did not have raises `permission_missing` (when the server has the staff list) and the sticky `identity_unverified` (when it checks PIN proofs), so spare events of an earlier merged reopening cannot pay for a later bare count and, with proofs checked, the hold survives the next push. Options: (a) this; (b) `sync_conflict`.
 - What it means: an old or modified tablet that marks a check reopened without saying who is held for a manager instead of passing silently.
 - Links: issue #837, `packages/pos-core/tests/test_flags_reopen_count.py`.
+
+### 2026-12-14 · Discounts and courtesies on the tablet (#169, proposed)
+
+- Status: proposed, the recommended default. Neither ERMO nor Arturo has answered it; ERMO's lane brief of 2026-12-14 asked for it.
+- Recorded by: the TM-169 PR, author campolloram (Guillermo's agent). Arturo has not reviewed it.
+- Why: the contract, the totals engine, the server's flags and the bill already carried discounts; the tablet had no way to give or remove one. Courtesies are a cost: each needs a name and a reason.
+- DECISION (proposed):
+  1. A discount is a percent or an amount, on one dish (sent or not) or on the whole order; a courtesy is a dish made free, on a dish only (on the whole order use 100 %). Every one has a mandatory reason from the restaurant's discount reasons.
+  2. A person whose role holds `pos.discount` gives it on their own name, with no PIN. Anyone else who may sell asks, and a manager who holds `pos.discount` types their PIN: `authorized_by` and the proof (message subjects `line_discount` and `order_discount`) are recorded. With neither, the tablet refuses (`authorization_needed`); the server never refuses, it flags `permission_missing` / `identity_unverified`.
+  3. Taking a discount off needs no PIN (it only raises the price); it clears the fact with a newer `changed_at.discount`.
+  4. A dish with a discount is not changed (`line_discounted`): take the discount off first, so a new line never carries a discount nobody proved.
+  5. Money: percent as a decimal string (above 0 to 100, 4 decimals), amount in whole centavos at most the dish's price; rounded once at the end by the totals engine, IVA inside the discounted amount.
+  6. Spanish text (proposed): "Descuento a la cuenta", "Aplicar descuento", "Gerente que autoriza", "Cortesía", "La cortesía deja el artículo en $0.00.", "Lo dio Ana · Autorizó Marisol", "El monto es mayor que lo que cuesta.", "Ese artículo tiene un descuento. Quítalo antes de cambiar el platillo.", "Revisa el descuento: un porcentaje de 0 a 100 o un monto en pesos.".
+- What it means: Ana the waiter taps "Descuento" on a $40.00 taco, picks 10 %, "Promoción", Marisol types 1111: the total drops to $36.00 and the ticket reads "Descuento 10 % · Promoción · Lo dio Ana · Autorizó Marisol". Contract v0.43.2, no migration.
+- Open (not in this slice): the shift report lists courtesies only as an amount; listing each with the person and reason needs a contract change (a follow-up).
+- Links: issue #169, `apps/app/src/modules/pos/order/DiscountSheet.tsx`, `apps/app/src/local/orderDocs.ts`, `packages/pos-core/src/tamal_pos_core/flags.py`.
