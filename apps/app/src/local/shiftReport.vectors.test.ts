@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 import type { CashMovement, Order, Shift, ShiftReport } from '@tamal/api-client';
 import { describe, expect, it } from 'vitest';
 import { localShiftReport } from './shiftReport';
-import { countedAgainst, expectedCashOf, ordersTaken, shiftsById } from './shiftRules';
+import { expectedCashOf, ordersTaken, shiftsById } from './shiftRules';
 
 /**
  * The corte of the tablet against the server's, on the same documents: the cases are worked out
@@ -80,9 +80,14 @@ describe('the corte on the tablet equals the server report (vectors/shift_report
         ),
       );
     expect(withoutSum(report)).toEqual(withoutSum(each.expected));
-    const against = countedAgainst(shift);
-    expect(report.expected_cash).toBe(against);
-    expect(report.difference).toBe(Number(report.counted_cash) - Number(against));
+    // the vector's close carries the sum its device made; the server's value after the change
+    // differs, so the tablet's must equal the vector's close, not the function under test
+    const closed =
+      shift.recount?.close != null && !(shift.flags ?? []).includes('sync_conflict')
+        ? shift.recount.close
+        : shift.close;
+    expect(report.expected_cash).toBe(closed.expected_cash);
+    expect(report.difference).toBe(closed.difference);
   });
 
   it.each(cases)('$name: the rules sum the same expected cash', (each) => {

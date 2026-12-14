@@ -220,7 +220,32 @@ def _standing_values() -> list[Case]:
         cash(1, 1000, shift_id=S1, kind=p.CashMovementKind.cash_in, t=5, authorized_by=MANAGER),
         cash(2, 500, shift_id=S2, kind=p.CashMovementKind.withdrawal, t=6),
     ]
+    # the float was cleared while the shift was open (counted_cash null), so the device that
+    # then closed it already summed from the cleared float: nothing to move afterwards
+    cleared_open = shift(
+        3,
+        close=shift_close(100, counted=141000),
+        opening_float=150000,
+        resolution=p.ShiftResolution(
+            at=at(50), by=UUID(int=99), opening_float=140000, counted_cash=None
+        ),
+    )
+    sale3 = _ended(
+        order(
+            [line(1, 4000)],
+            payments=[payment(1, 4000, method="cash", t=20, shift_id=S3)],
+            id=uid(9, 3),
+        ),
+        p.OrderStatus.closed,
+        21,
+    )
     return [
+        (
+            "float_cleared_while_open_then_closed",
+            "A float a person cleared while the shift was open is already in the close's "
+            "expected cash: the corte is the server's, not moved again.",
+            S3, [cleared_open], [sale3], [], [],
+        ),
         (
             "float_and_count_that_stand",
             "A held shift reports the person's resolution (float and count), not the device's.",
@@ -453,16 +478,28 @@ def _counted_against(
     report = _report(shifts, under_test, orders, movements, weekdays)
     if report.after_close:
         return shifts
-    expected = report.expected_cash - (report.opening_float - mine.opening_float)
+    resolution = mine.resolution
+    # a float cleared while the shift was open (counted_cash null) was already in the sum the
+    # device made when it closed; one cleared after the close (a count) was not
+    after = resolution is not None and resolution.counted_cash is not None
+    expected = report.expected_cash - (report.opening_float - mine.opening_float if after else 0)
 
-    def fixed(close: p.ShiftClose) -> p.ShiftClose:
-        diff = close.counted_cash - expected
-        return close.model_copy(update={"expected_cash": expected, "difference": diff})
+    def fixed(close: p.ShiftClose, shift_by: int = 0) -> p.ShiftClose:
+        # `shift_by`: a close that does not stand gets a different sum, so a tablet that
+        # reads the wrong close fails
+        sum_ = expected + shift_by
+        return close.model_copy(
+            update={"expected_cash": sum_, "difference": close.counted_cash - sum_}
+        )
 
     recount = mine.recount
-    update: dict[str, Any] = {"close": fixed(mine.close)}
+    held = p.SyncFlag.sync_conflict in (mine.flags or [])
+    recount_stands = recount is not None and recount.close is not None and not held
+    update: dict[str, Any] = {"close": fixed(mine.close, 700 if recount_stands else 0)}
     if recount is not None and recount.close is not None:
-        update["recount"] = recount.model_copy(update={"close": fixed(recount.close)})
+        update["recount"] = recount.model_copy(
+            update={"close": fixed(recount.close, 0 if recount_stands else 700)}
+        )
     return [s.model_copy(update=update) if s.id == under_test else s for s in shifts]
 
 
