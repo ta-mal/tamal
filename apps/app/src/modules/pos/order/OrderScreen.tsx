@@ -46,6 +46,12 @@ export function OrderScreen({ target, headingLevel, onLeave }: OrderScreenProps)
   const sawOpen = useRef(false);
   if (order?.status === 'open') sawOpen.current = true;
   const pos = usePosContext();
+  // Only the tablet that made the close prints: a close that arrives from another tablet's sync
+  // was printed there.
+  const closedHere =
+    order?.status === 'closed' &&
+    sawOpen.current &&
+    (order.events ?? []).some((e) => e.kind === 'closed' && e.device_id === pos?.deviceId);
   const voidInfo = useVoidInfo();
   const reasonLabels = useMemo(
     () => Object.fromEntries(voidInfo.reasons.map((r) => [r.code, r.label])),
@@ -126,7 +132,7 @@ export function OrderScreen({ target, headingLevel, onLeave }: OrderScreenProps)
     return (
       <div className="pos-order">
         {header}
-        {!paying && order?.status === 'closed' && sawOpen.current && (
+        {!paying && closedHere && (
           <div className="pos-empty">
             <ClosedNotice orderId={order.id} hasTable={order.table_id != null} />
             <button type="button" className="btn btn-primary btn-pos" onClick={onLeave}>
@@ -134,7 +140,7 @@ export function OrderScreen({ target, headingLevel, onLeave }: OrderScreenProps)
             </button>
           </div>
         )}
-        {!paying && !(order?.status === 'closed' && sawOpen.current) && (
+        {!paying && !closedHere && (
           <div className="pos-empty" role="status">
             <b>{unavailable.title}</b>
             <span>{unavailable.body}</span>

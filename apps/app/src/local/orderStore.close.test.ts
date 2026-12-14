@@ -225,6 +225,19 @@ describe('printing the receipt', () => {
     );
   });
 
+  it('a retry keeps the job id even when another event was saved in between', async () => {
+    const { jobs, driver, state } = printer({ ok: false, reason: 'offline' });
+    const { commands, order } = await tablet(driver);
+    await commands.pay(order.id, cash(order, 5000));
+    await commands.printReceipt(order.id);
+    state.answer = { ok: true };
+    await commands.sendOrder(order.id);
+    await commands.printReceipt(order.id);
+    const receipts = jobs.filter((j) => j.document === 'receipt');
+    expect(receipts).toHaveLength(2);
+    expect(receipts[1]?.id).toBe(receipts[0]?.id);
+  });
+
   it('refuses a receipt for an order that is not closed', async () => {
     const { commands, order } = await tablet(printer().driver);
     await expect(commands.printReceipt(order.id)).rejects.toMatchObject({

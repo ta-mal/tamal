@@ -256,7 +256,13 @@ export function createOrderCommands(
       const outcome = await printer().print({
         // The same document of the same order is the same job: a driver that printed it and
         // answered late can tell a retry from a new one.
-        id: `${orderId}:${document}:${String((first.events ?? []).length)}`,
+        id: `${orderId}:${document}:${String(
+          (first.events ?? []).filter((e) =>
+            document === 'bill'
+              ? e.kind === 'precheck_printed'
+              : e.kind === 'receipt_printed' || e.kind === 'reprinted',
+          ).length,
+        )}`,
         stationId: 'cashier',
         stationName: 'Caja',
         document,
