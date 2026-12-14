@@ -298,7 +298,7 @@ export function createSyncEngine(options: SyncOptions): SyncEngine {
       };
     },
 
-    // TODO: #675 a second tab holds SQLite in memory and cannot empty the first tab's file
+    // TODO: #695 a second tab holds SQLite in memory and cannot empty the first tab's file
     // (a product decision: the tab says so, or refuses to un-pair).
     async forget() {
       current = null;
