@@ -53,7 +53,7 @@ export interface OrderActions {
   /** What the last send did, in words: where it went, or which printer did not answer. */
   sendNote: { tone: 'ok' | 'bad'; text: string } | null;
   /** #174: prints the bill ("Cuenta"); its result is said in `sendNote`. The order stays open. */
-  printBill: () => void;
+  printBill: (check?: { id: string; seq: number }) => void;
   /** #168: voids a sent line with a manager's PIN proof; rejects with a `PosError`. */
   voidSent: (line: OrderLine, input: VoidDishInput) => Promise<void>;
 }
@@ -225,26 +225,35 @@ export function useOrderActions(
     });
   }, [commands]);
 
-  const printBill = useCallback(() => {
-    if (commands === null || known.current.id === null) return;
-    const orderId = known.current.id;
-    setSending(true);
-    setSendNote(null);
-    tail.current = tail.current.then(async () => {
-      try {
-        const outcome = await commands.printBill(orderId);
-        setSendNote(
-          outcome.ok
-            ? { tone: 'ok', text: S.pos.ticket.billPrinted }
-            : { tone: 'bad', text: S.pos.ticket.billFailed(printFailureText(outcome.reason)) },
-        );
-      } catch (failure) {
-        setSendNote({ tone: 'bad', text: messageOf(failure) });
-      } finally {
-        setSending(false);
-      }
-    });
-  }, [commands]);
+  const printBill = useCallback<OrderActions['printBill']>(
+    (check) => {
+      if (commands === null || known.current.id === null) return;
+      const orderId = known.current.id;
+      setSending(true);
+      setSendNote(null);
+      tail.current = tail.current.then(async () => {
+        try {
+          const outcome = await commands.printBill(orderId, check?.id);
+          setSendNote(
+            outcome.ok
+              ? {
+                  tone: 'ok',
+                  text:
+                    check === undefined
+                      ? S.pos.ticket.billPrinted
+                      : S.pos.split.billPrinted(check.seq),
+                }
+              : { tone: 'bad', text: S.pos.ticket.billFailed(printFailureText(outcome.reason)) },
+          );
+        } catch (failure) {
+          setSendNote({ tone: 'bad', text: messageOf(failure) });
+        } finally {
+          setSending(false);
+        }
+      });
+    },
+    [commands],
+  );
 
   const voidSent = useCallback<OrderActions['voidSent']>(
     (line, input) => {

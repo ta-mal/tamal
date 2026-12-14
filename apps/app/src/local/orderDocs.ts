@@ -114,7 +114,7 @@ export const instantOf = (ms: number): string => new Date(ms).toISOString();
 
 const ZERO = 0 as Centavos;
 
-function noTotals(): Totals {
+export function noTotals(): Totals {
   return {
     gross: ZERO,
     subtotal: ZERO,
@@ -299,7 +299,7 @@ export interface LineInput {
   priceApproval?: { authorizedBy: string; authorizationProof: string; lineId: string };
 }
 
-function requireOpen(order: Order): void {
+export function requireOpen(order: Order): void {
   if (order.status !== 'open') {
     throw new PosError('order_not_open', `order ${order.folio} is ${order.status}`);
   }
@@ -366,8 +366,10 @@ function modifiersOf(input: LineInput): NonNullable<OrderLine['modifiers']> {
   return modifiers;
 }
 
+/** A new dish goes to the first check of the split that is not paid yet (the first, if all are). */
 function firstCheck(order: Order): string {
-  const [first] = order.checks.filter((c) => c.in_split !== false).sort((a, b) => a.seq - b.seq);
+  const inSplit = order.checks.filter((c) => c.in_split !== false).sort((a, b) => a.seq - b.seq);
+  const first = inSplit.find((c) => c.status !== 'paid') ?? inSplit[0];
   if (first === undefined) throw new PosError('invalid', 'the order has no check');
   return first.id;
 }
@@ -565,6 +567,8 @@ function put(order: Order, input: LineInput, actor: Actor, replaced: OrderLine |
   }
   if (replaces !== null) {
     added.replaces_line_id = replaces.id;
+    // In a split the new version stays on the check of the dish it replaces (#172).
+    added.check_id = replaces.check_id;
     if (replaces.discount != null) added.discount = replaces.discount;
     // The family counts its newest line: the change must be newer than the line it replaces,
     // whatever this clock says (a tablet whose clock ran ahead made that line).
@@ -642,7 +646,7 @@ export function sendLines(
   );
 }
 
-function eventOf(
+export function eventOf(
   kind: OrderEvent['kind'],
   actor: Actor,
   at: string,
@@ -683,6 +687,10 @@ export function closedOnDevice(order: Order, deviceId: string | undefined): bool
   return latest?.device_id === deviceId;
 }
 
+/** A check of a split that has nothing on it (its dishes were taken off) owes nothing and blocks nothing. */
+const emptyCheck = (check: Order['checks'][number]): boolean =>
+  check.totals.total === 0 && check.totals.paid === 0;
+
 /**
  * Closes an open order whose every check of the split is paid (contract 5.5 rule 3: `closed_at`
  * is set once, the earliest stands; a `closed` event is added by id). An order with something
@@ -693,7 +701,11 @@ export function closeIfPaid(order: Order, actor: Actor): Order {
   if (order.status !== 'open') return order;
   const checks = order.checks.filter((check) => check.in_split !== false);
   const standing = (order.payments ?? []).some((p) => p.reversal == null);
-  if (!standing || checks.length === 0 || checks.some((check) => check.status !== 'paid')) {
+  if (
+    !standing ||
+    checks.length === 0 ||
+    checks.some((check) => check.status !== 'paid' && !emptyCheck(check))
+  ) {
     return order;
   }
   if (order.totals.due > 0) return order;
@@ -750,12 +762,23 @@ export function reopenOrder(order: Order, input: ReopenInput, actor: Actor): Ord
  * Records that a customer document came out: the bill of an open order (`precheck_printed`), the
  * receipt of a closed one (`receipt_printed` the first time, `reprinted` for each copy after).
  */
-export function recordPrint(order: Order, document: 'bill' | 'receipt', actor: Actor): Order {
+export function recordPrint(
+  order: Order,
+  document: 'bill' | 'receipt',
+  actor: Actor,
+  /** A bill of one check of a split (#172). */
+  checkId?: string,
+): Order {
   const at = instantOf(actor.now);
   if (document === 'bill') {
     // A pull may have closed the order while the paper came out: nothing to record then.
     if (order.status !== 'open') return order;
-    return saved(order, at, {}, [eventOf('precheck_printed', actor, at, { ticket: 'precheck' })]);
+    return saved(order, at, {}, [
+      eventOf('precheck_printed', actor, at, {
+        ticket: 'precheck',
+        ...(checkId === undefined ? {} : { check_id: checkId }),
+      }),
+    ]);
   }
   requireClosed(order);
   const first = !(order.events ?? []).some((event) => event.kind === 'receipt_printed');

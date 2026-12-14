@@ -1,0 +1,323 @@
+import { describe, expect, it } from 'vitest';
+import { AGUA, GRINGA, id, LOCATION_ID, PASTOR } from './fixtures.testing';
+import { type Actor, addLine, closeIfPaid, openOrder, PosError, replaceLine } from './orderDocs';
+import { addPayment } from './paymentDocs';
+import { splitByItem, splitEqual, splitLocked, unsplit } from './splitDocs';
+
+const LOCATION = {
+  id: LOCATION_ID,
+  timezone: 'America/Mexico_City',
+  business_day_cutoff: '04:00',
+};
+const T = Date.parse('2026-12-13T18:00:00Z');
+const ana = (offset = 0): Actor => ({ by: id(300), deviceId: id(900), now: T + offset });
+const SHIFT = id(700);
+
+/** $1,000.00: forty tacos at $25.00. */
+function thousand() {
+  const empty = openOrder(
+    { location: LOCATION, folio: 'A-0001', table: { id: id(401), label: '1' } },
+    ana(),
+  );
+  return addLine(empty, { item: PASTOR, qty: 40 }, ana(1));
+}
+
+/** A taco ($25.00) and a gringa ($65.00). */
+function ninety() {
+  const empty = openOrder(
+    { location: LOCATION, folio: 'A-0002', table: { id: id(402), label: '2' } },
+    ana(),
+  );
+  return addLine(addLine(empty, { item: PASTOR }, ana(1)), { item: GRINGA }, ana(2));
+}
+
+const dues = (order: ReturnType<typeof thousand>) =>
+  [...order.checks].sort((a, b) => a.seq - b.seq).map((check) => check.totals.total);
+
+function refusal(run: () => unknown): string {
+  try {
+    run();
+  } catch (error) {
+    if (error instanceof PosError) return error.code;
+    throw error;
+  }
+  return 'none';
+}
+
+const cash = (checkId: string, amount: number) => ({
+  checkId,
+  method: 'cash' as const,
+  amount,
+  tip: 0,
+  tendered: amount,
+});
+
+describe('split in equal parts', () => {
+  it('gives $1,000.00 in 3 parts as $333.34, $333.33, $333.33 and they add up', () => {
+    const split = splitEqual(thousand(), 3, ana(10));
+    expect(split.split_mode).toBe('equal');
+    expect(dues(split)).toEqual([33334, 33333, 33333]);
+    expect(split.checks.map((c) => c.equal_part)).toEqual([
+      { part: 1, parts: 3 },
+      { part: 2, parts: 3 },
+      { part: 3, parts: 3 },
+    ]);
+    expect(dues(split).reduce((a, b) => a + b, 0)).toBe(split.totals.total);
+    expect(split.checks.every((c) => c.status === 'open' && c.in_split)).toBe(true);
+  });
+
+  it('dates the split and leaves a trail', () => {
+    const split = splitEqual(thousand(), 2, ana(10));
+    expect(split.changed_at?.split).toBe(new Date(T + 10).toISOString());
+    expect(split.events?.some((e) => e.kind === 'split_changed')).toBe(true);
+  });
+
+  it('paying check 1 leaves checks 2 and 3 open, and the order open', () => {
+    const split = splitEqual(thousand(), 3, ana(10));
+    const first = split.checks.find((c) => c.seq === 1);
+    const paid = addPayment(split, cash(first?.id ?? '', 33334), ana(20), SHIFT);
+    const settled = closeIfPaid(paid, ana(21));
+    expect(settled.status).toBe('open');
+    expect(settled.checks.map((c) => c.status).sort()).toEqual(['open', 'open', 'paid']);
+  });
+
+  it('closes once the last part is paid', () => {
+    let order = splitEqual(thousand(), 2, ana(10));
+    for (const check of [...order.checks].sort((a, b) => a.seq - b.seq)) {
+      order = addPayment(order, cash(check.id, 50000), ana(20), SHIFT);
+    }
+    expect(closeIfPaid(order, ana(30)).status).toBe('closed');
+  });
+
+  it('changes the number of parts while nothing was paid, reusing the first checks', () => {
+    const three = splitEqual(thousand(), 3, ana(10));
+    const two = splitEqual(three, 2, ana(11));
+    expect(two.checks).toHaveLength(2);
+    expect(two.checks.map((c) => c.id)).toEqual(three.checks.slice(0, 2).map((c) => c.id));
+    const four = splitEqual(two, 4, ana(12));
+    expect(dues(four)).toEqual([25000, 25000, 25000, 25000]);
+    expect(four.checks.map((c) => c.equal_part?.parts)).toEqual([4, 4, 4, 4]);
+  });
+
+  it('refuses once a payment was taken, so what was paid never changes', () => {
+    const split = splitEqual(thousand(), 2, ana(10));
+    const paid = addPayment(split, cash(split.checks[0]?.id ?? '', 10000), ana(20), SHIFT);
+    expect(splitLocked(paid)).toBe(true);
+    expect(refusal(() => splitEqual(paid, 3, ana(30)))).toBe('split_locked');
+    expect(refusal(() => unsplit(paid, ana(30)))).toBe('split_locked');
+  });
+
+  it('refuses fewer than 2 parts, too many, or nothing to split', () => {
+    expect(refusal(() => splitEqual(thousand(), 1, ana(10)))).toBe('invalid_parts');
+    expect(refusal(() => splitEqual(thousand(), 1.5, ana(10)))).toBe('invalid_parts');
+    expect(refusal(() => splitEqual(thousand(), 21, ana(10)))).toBe('invalid_parts');
+    const empty = openOrder(
+      { location: LOCATION, folio: 'A-0003', table: { id: id(403), label: '3' } },
+      ana(),
+    );
+    expect(refusal(() => splitEqual(empty, 2, ana(10)))).toBe('nothing_to_split');
+  });
+
+  it('a dish added later changes every part, still adding up', () => {
+    const split = splitEqual(thousand(), 3, ana(10));
+    const more = addLine(split, { item: GRINGA }, ana(11));
+    expect(dues(more).reduce((a, b) => a + b, 0)).toBe(106500);
+    expect(dues(more)).toEqual([35500, 35500, 35500]);
+  });
+});
+
+describe('split by item', () => {
+  it('each check sums its own lines and the checks add up to the order', () => {
+    const order = ninety();
+    const [taco, gringa] = order.lines ?? [];
+    const split = splitByItem(
+      order,
+      2,
+      new Map([
+        [taco?.id ?? '', 1],
+        [gringa?.id ?? '', 2],
+      ]),
+      ana(10),
+    );
+    expect(split.split_mode).toBe('by_item');
+    expect(dues(split)).toEqual([2500, 6500]);
+    expect(split.checks.every((c) => c.equal_part === null)).toBe(true);
+    const moved = split.lines?.find((l) => l.id === gringa?.id);
+    expect(moved?.check_id).toBe(split.checks.find((c) => c.seq === 2)?.id);
+    expect(moved?.changed_at?.check).toBe(new Date(T + 10).toISOString());
+  });
+
+  it('paying check 1 leaves check 2 open', () => {
+    const order = ninety();
+    const [taco, gringa] = order.lines ?? [];
+    const split = splitByItem(
+      order,
+      2,
+      new Map([
+        [taco?.id ?? '', 1],
+        [gringa?.id ?? '', 2],
+      ]),
+      ana(10),
+    );
+    const paid = addPayment(split, cash(split.checks[0]?.id ?? '', 2500), ana(20), SHIFT);
+    expect(closeIfPaid(paid, ana(21)).status).toBe('open');
+    expect(paid.checks.map((c) => c.status)).toEqual(['paid', 'open']);
+  });
+
+  it('refuses a check with no dish, a missing dish, or an unknown check', () => {
+    const order = ninety();
+    const [taco, gringa] = order.lines ?? [];
+    const both = (n: number) =>
+      new Map([
+        [taco?.id ?? '', n],
+        [gringa?.id ?? '', n],
+      ]);
+    expect(refusal(() => splitByItem(order, 2, both(1), ana(10)))).toBe('empty_check');
+    expect(refusal(() => splitByItem(order, 2, new Map([[taco?.id ?? '', 1]]), ana(10)))).toBe(
+      'line_without_check',
+    );
+    expect(refusal(() => splitByItem(order, 2, both(3), ana(10)))).toBe('line_without_check');
+  });
+
+  it('a dish added to a split by item goes to the first check still unpaid', () => {
+    const order = ninety();
+    const [taco, gringa] = order.lines ?? [];
+    const split = splitByItem(
+      order,
+      2,
+      new Map([
+        [taco?.id ?? '', 1],
+        [gringa?.id ?? '', 2],
+      ]),
+      ana(10),
+    );
+    const paid = addPayment(split, cash(split.checks[0]?.id ?? '', 2500), ana(20), SHIFT);
+    const more = addLine(paid, { item: PASTOR }, ana(30));
+    const added = more.lines?.[more.lines.length - 1];
+    expect(added?.check_id).toBe(split.checks[1]?.id);
+  });
+
+  it('changing a dish keeps the new version on the check of the dish it replaces', () => {
+    const order = ninety();
+    const [taco, gringa] = order.lines ?? [];
+    const split = splitByItem(
+      order,
+      2,
+      new Map([
+        [taco?.id ?? '', 1],
+        [gringa?.id ?? '', 2],
+      ]),
+      ana(10),
+    );
+    const changed = replaceLine(split, gringa?.id ?? '', { item: GRINGA, qty: 2 }, ana(20));
+    const second = changed.checks.find((c) => c.seq === 2);
+    expect(changed.lines?.find((l) => l.replaces_line_id === gringa?.id)?.check_id).toBe(
+      second?.id,
+    );
+    expect(dues(changed)).toEqual([2500, 13000]);
+  });
+
+  it('closes when the checks with something on them are paid, an emptied one included', () => {
+    const order = ninety();
+    const [taco, gringa] = order.lines ?? [];
+    const split = splitByItem(
+      order,
+      2,
+      new Map([
+        [taco?.id ?? '', 1],
+        [gringa?.id ?? '', 2],
+      ]),
+      ana(10),
+    );
+    // The gringa is taken off after the split: check 2 is left with nothing on it.
+    const emptied = {
+      ...split,
+      lines: split.lines?.map((l) =>
+        l.id === gringa?.id ? { ...l, void: { at: new Date(T).toISOString() } as never } : l,
+      ),
+    };
+    const paid = addPayment(
+      emptied as typeof split,
+      cash(split.checks[0]?.id ?? '', 2500),
+      ana(20),
+      SHIFT,
+    );
+    expect(closeIfPaid(paid, ana(21)).status).toBe('closed');
+  });
+});
+
+describe('clocks', () => {
+  it('a split is dated at least 1 ms after the one it replaces, even from a slow clock', () => {
+    const ahead = new Date(T + 600_000).toISOString();
+    const order = thousand();
+    const skewed = { ...order, changed_at: { ...order.changed_at, split: ahead } } as typeof order;
+    const split = splitEqual(skewed, 2, ana(10));
+    expect(split.changed_at?.split).toBe(new Date(T + 600_001).toISOString());
+  });
+
+  it('a moved dish is dated after its previous check clock', () => {
+    const order = ninety();
+    const [taco, gringa] = order.lines ?? [];
+    const ahead = new Date(T + 600_000).toISOString();
+    const skewed = {
+      ...order,
+      lines: order.lines?.map((l) =>
+        l.id === gringa?.id ? { ...l, changed_at: { ...l.changed_at, check: ahead } } : l,
+      ),
+    } as typeof order;
+    const split = splitByItem(
+      skewed,
+      2,
+      new Map([
+        [taco?.id ?? '', 1],
+        [gringa?.id ?? '', 2],
+      ]),
+      ana(10),
+    );
+    const moved = split.lines?.find((l) => l.id === gringa?.id);
+    expect(moved?.changed_at?.check).toBe(new Date(T + 600_001).toISOString());
+  });
+
+  it('a dish that no longer counts follows check 1, whatever the placement says', () => {
+    const order = addLine(ninety(), { item: AGUA }, ana(3));
+    const [taco, gringa, agua] = order.lines ?? [];
+    const gone = {
+      ...order,
+      lines: order.lines?.map((l) =>
+        l.id === taco?.id ? { ...l, void: { at: new Date(T).toISOString() } as never } : l,
+      ),
+    } as typeof order;
+    const split = splitByItem(
+      gone,
+      2,
+      new Map([
+        [gringa?.id ?? '', 2],
+        [agua?.id ?? '', 1],
+        [taco?.id ?? '', 99],
+      ]),
+      ana(10),
+    );
+    expect(split.lines?.find((l) => l.id === taco?.id)?.check_id).toBe(split.checks[0]?.id);
+  });
+});
+
+describe('back to one check', () => {
+  it('puts every dish on check 1 again while nothing was paid', () => {
+    const order = ninety();
+    const [taco, gringa] = order.lines ?? [];
+    const split = splitByItem(
+      order,
+      2,
+      new Map([
+        [taco?.id ?? '', 1],
+        [gringa?.id ?? '', 2],
+      ]),
+      ana(10),
+    );
+    const whole = unsplit(split, ana(11));
+    expect(whole.split_mode).toBe('none');
+    expect(whole.checks).toHaveLength(1);
+    expect(dues(whole)).toEqual([9000]);
+    expect(whole.lines?.every((l) => l.check_id === whole.checks[0]?.id)).toBe(true);
+  });
+});

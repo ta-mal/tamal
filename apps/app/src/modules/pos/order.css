@@ -306,6 +306,61 @@
   gap: 4px 16px;
   padding: 4px 0;
 }
+/* Split bill (#172): the checks strip under the payments, and the sheet's stepper and dish list. */
+.pos-checks {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 16px;
+}
+.pos-checks ul {
+  flex: 1 1 320px;
+}
+.pos-checks li[data-paid='true'] {
+  color: var(--muted-foreground);
+}
+.pos-split-step {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+}
+.pos-split-step output {
+  min-width: 2ch;
+  font-size: 28px;
+  font-weight: 700;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+.pos-split-lines,
+.pos-split-preview {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.pos-split-lines li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 16px;
+  padding: 8px 0;
+  border-bottom: 1px solid var(--border);
+}
+.pos-split-preview {
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--card);
+}
+.pos-split-preview li {
+  display: flex;
+  justify-content: space-between;
+  padding: 10px 14px;
+  font-variant-numeric: tabular-nums;
+}
+.pos-split-preview li + li {
+  border-top: 1px solid var(--border);
+}
 .pos-payment-struck {
   text-decoration: line-through;
   color: var(--muted-foreground);

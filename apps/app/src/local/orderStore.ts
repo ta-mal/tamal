@@ -38,6 +38,7 @@ import {
 } from './orderDocs';
 import { type PinKeys, proveAuthorization, provePriceAuthorization } from '../pin/pinCrypto';
 import { addPayment, type PaymentInput, reversePayment } from './paymentDocs';
+import { splitByItem, splitEqual, unsplit } from './splitDocs';
 import {
   type Catalog,
   readCatalog,
@@ -114,7 +115,23 @@ export interface OrderCommands {
    * #174: prints the bill ("Cuenta") of an open order and records `precheck_printed` when it
    * came out. A printer that fails answers why and changes nothing.
    */
-  printBill(orderId: string): Promise<PrintOutcome>;
+  printBill(orderId: string, checkId?: string): Promise<PrintOutcome>;
+  /**
+   * #172: divides the order in `parts` equal checks (2 to 20); the first checks take the leftover
+   * centavos. Refused (`split_locked`) once any payment exists.
+   */
+  splitEqual(orderId: string, parts: number): Promise<Order>;
+  /**
+   * #172: each dish on the check number given in `placement` (line id to check number, 1..count).
+   * Every check needs a dish. Refused (`split_locked`) once any payment exists.
+   */
+  splitByItem(
+    orderId: string,
+    count: number,
+    placement: Readonly<Record<string, number>>,
+  ): Promise<Order>;
+  /** #172: back to one check. Refused (`split_locked`) once any payment exists. */
+  unsplit(orderId: string): Promise<Order>;
   /**
    * #174: prints the receipt of a closed order (the cash drawer opens when cash was taken). The
    * first copy records `receipt_printed`, later ones `reprinted`. A printer that fails answers
@@ -371,6 +388,7 @@ export function createOrderCommands(
     orderId: string,
     document: 'bill' | 'receipt',
     copy = false,
+    checkId?: string,
   ): Promise<PrintOutcome> {
     return serially(async () => {
       const db = await writable(database);
@@ -379,6 +397,12 @@ export function createOrderCommands(
       if (document === 'bill') {
         if (first.status !== 'open') {
           throw new PosError('order_not_open', `order ${first.folio} is ${first.status}`);
+        }
+        if (
+          checkId !== undefined &&
+          !first.checks.some((check) => check.id === checkId && check.in_split !== false)
+        ) {
+          throw new PosError('check_not_found', `check ${checkId} is not in the order`);
         }
       } else {
         requirePay(who);
@@ -392,7 +416,7 @@ export function createOrderCommands(
       // answered late can tell a retry from a new one.
       // A copy is its own job (":copy"), even when the receipt it copies never printed, so a
       // driver that skips ids it already saw (#167) cannot skip it; and never opens the drawer.
-      const jobId = `${orderId}:${document}${copy ? ':copy' : ''}:${String(
+      const jobId = `${orderId}:${document}${checkId === undefined ? '' : `:${checkId}`}${copy ? ':copy' : ''}:${String(
         (first.events ?? []).filter((e) =>
           document === 'bill'
             ? e.kind === 'precheck_printed'
@@ -412,7 +436,12 @@ export function createOrderCommands(
       const openDrawer = hadCash && !copy && !drawerMaybePulsed.has(jobId);
       const ticket =
         document === 'bill'
-          ? billTicket({ order: first, printedAt, context })
+          ? billTicket({
+              order: first,
+              printedAt,
+              context,
+              ...(checkId === undefined ? {} : { checkId }),
+            })
           : receiptTicket({ order: first, printedAt, context, openDrawer });
       const outcome = await printer().print({
         id: jobId,
@@ -440,7 +469,7 @@ export function createOrderCommands(
       const now = clock();
       await db.batch(
         saveOrder(
-          recordPrint(current, document, { by: who.staffId, deviceId: who.deviceId, now }),
+          recordPrint(current, document, { by: who.staffId, deviceId: who.deviceId, now }, checkId),
           now,
         ),
       );
@@ -559,7 +588,15 @@ export function createOrderCommands(
         return addPayment(order, input, actor, shift.id);
       }),
 
-    printBill: (orderId) => printDocument(orderId, 'bill'),
+    printBill: (orderId, checkId) => printDocument(orderId, 'bill', false, checkId),
+
+    splitEqual: (orderId, parts) =>
+      onOrder(orderId, (order, actor) => splitEqual(order, parts, actor)),
+    splitByItem: (orderId, count, placement) =>
+      onOrder(orderId, (order, actor) =>
+        splitByItem(order, count, new Map(Object.entries(placement)), actor),
+      ),
+    unsplit: (orderId) => onOrder(orderId, (order, actor) => unsplit(order, actor)),
     printReceipt: (orderId) => printDocument(orderId, 'receipt'),
     reprintReceipt: (orderId) => printDocument(orderId, 'receipt', true),
 
