@@ -596,6 +596,7 @@ export const S = {
       line_not_sent: 'Ese artículo todavía no se envió: quítalo del pedido.',
       authorization_needed: 'Falta el PIN de un gerente para anular.',
       reason_needed: 'Elige el motivo de la anulación.',
+      pay_permission_missing: 'Tu puesto no puede cobrar. Pide a un cajero o gerente que lo haga.',
       order_not_open: 'Este pedido ya no está abierto.',
       order_not_closed: 'Este pedido todavía no está cerrado.',
       not_found: 'No encontramos ese platillo en el pedido.',

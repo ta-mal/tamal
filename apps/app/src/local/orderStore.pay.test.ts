@@ -1,4 +1,4 @@
-import type { Shift } from '@tamal/api-client';
+import type { Permission, Shift } from '@tamal/api-client';
 import { centavos } from '@tamal/api-client';
 import { describe, expect, it } from 'vitest';
 import { openTestDb } from '../db/drivers/node.testing';
@@ -8,7 +8,12 @@ import { ANA, id, LOCATION_ID, PASTOR, snapshotOf, T0 } from './fixtures.testing
 import { createOrderCommands } from './orderStore';
 import { readOrder } from './queries';
 
-const WHO = { staffId: ANA.id, deviceId: id(900), folioPrefix: 'A' };
+const WHO = {
+  staffId: ANA.id,
+  deviceId: id(900),
+  folioPrefix: 'A',
+  permissions: ['pos.sell', 'pos.pay'] as Permission[],
+};
 const TABLE_ID = id(401);
 
 function shift(n: number, more: Partial<Shift> = {}): Shift {
