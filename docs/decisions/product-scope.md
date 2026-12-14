@@ -13,6 +13,7 @@ Status (2026-12-07): Tamal is a POS and an ERP in one app; milestones M0, M1, M2
 - 2026-12-14: archived categories, focus when a form closes and two screen-reader fixes in the menu editor (#820, on main once its PR merges).
 - 2026-12-14: a dish archived while its form is open closes that form (#806, on main once its PR merges). A late modifier-group answer likewise touches only its own form (#813, on main once its PR merges).
 - 2026-12-14: a dish's price per location (the form's "Precio para") is on main once TM-820's PR merges (#820).
+- 2026-12-14: the ERP "Costo por platillo" screen (list, table view, detail with price history; #191 first slice) is on main once TM-191's PR merges.
 - 2026-12-14: the inventory "Existencias" screen (stock by storage area, "Bajo mínimo" filter, movements per ingredient) is on main once TM-185's first PR merges; tablet access and movements for the kitchen (#851) remain on #185.
 - Next: M2 pilot readiness. Customer CFDI invoicing in M2 starts with a decision ticket (TM-216).
 - Waiting on: price analysis (TM-223, open).
@@ -33,6 +34,15 @@ Status (2026-12-07): Tamal is a POS and an ERP in one app; milestones M0, M1, M2
 - Twelve open questions are listed in `docs/tamal/00-roadmap.md` ("Pay-at-table QR"). Decides: ERMO (idea owner), then both. Asked 2026-12-03 in #280.
 
 ## Decisions
+
+### 2026-12-14 · Dish costing screen: order, marks and wording (TM-191, proposed)
+
+- Status: proposed
+- Recorded by: TM-191 (ERMO's agent); recommended default, not yet seen by either founder.
+- Why: the issue asks for a list "ordered by margin", a highlight above the target food cost %, estimated and missing costs marked clearly, and a spreadsheet-like view.
+- What it means: Costos > "Costo por platillo" lists every dish from `GET /v1/costing/dishes`, the ones that leave the most first and the ones with no cost last; sorting, search, category and "only above the target" are done on the screen over what the API returned, and the screen computes no cost. A dish above its target gets a chip with words, never colour alone. "Lista" (tappable rows, phone first) and "Tabla" (every column, scrolls sideways) are two views of the same rows. A dish opens to the API's detail (`GET /v1/costing/dishes/{id}`), its ingredients with their share, and the price history (`GET /v1/ingredients/{id}/price-history`) of the three that weigh most. The section "Precios de insumos" is still a placeholder.
+- Copy: “Costo por platillo”, “Deja más”, “Deja menos”, “Solo los que pasan del objetivo”, “Arriba del objetivo (30 %)”, “Sin costo” (no recipe or an unpriced ingredient), “Estimado” (an old or guessed price), “Lista” / “Tabla”, “Para llegar al objetivo, véndelo en $115.00.”, “De dónde sale el costo”, “Historial de precios de los insumos más caros”.
+- Links: #191, #187, `apps/app/src/modules/erp/costing/`, `apps/app/src/modules/costingStrings.ts`.
 
 ### 2026-12-14 · Menu editor: a dish archived while its form is open closes that form (#806, proposed)
 
