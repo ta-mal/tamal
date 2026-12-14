@@ -438,6 +438,44 @@ describe('the push (contract 5.3, rules 9 and 10)', () => {
     expect(engine.getState().outbox).toMatchObject({ waiting: 1, misplaced: 1 });
   });
 
+  it('a failed cash push does not hide the pause of an order that got stuck (#718)', async () => {
+    const { db, server, engine, advance } = await setup();
+    await sell(db, order(1), T + 1);
+    await sell(db, order(2), T + 2);
+    const shiftId = '00000000-0000-4000-8000-000000000700';
+    await db.batch([
+      {
+        sql: `INSERT INTO pos_shift (id, status, doc) VALUES (?, 'open', ?)`,
+        params: [
+          shiftId,
+          JSON.stringify({ id: shiftId, location_id: LOCATION_ID, status: 'open' }),
+        ],
+      },
+      {
+        sql: `INSERT INTO shift_pending (shift_id, rev, queued_at) VALUES (?, 1, ?)`,
+        params: [shiftId, T],
+      },
+    ]);
+    // Cash fails with a server error that asks to come back in 1 s; order 1 is never answered.
+    server.api.pushCash = () => Promise.reject(apiError('internal', 500, { retryAfterSeconds: 1 }));
+    const normal = server.api.push.bind(server.api);
+    server.api.push = (locationId, orders, key) =>
+      normal(locationId, orders, key).then((answer) => ({
+        ...answer,
+        results: answer.results.filter((each) => each.id !== order(1).id),
+      }));
+    const pushes = () => server.asked.filter((line) => line.startsWith('push')).length;
+    await within(engine.syncNow());
+    expect(pushes()).toBe(1);
+    // The cash pause (1 s) is over, the order's own pause (2 s) is not: it is not sent again.
+    advance(1_500);
+    await within(engine.syncNow());
+    expect(pushes()).toBe(1);
+    advance(1_000);
+    await within(engine.syncNow());
+    expect(pushes()).toBe(2);
+  });
+
   it('an order the server never answers waits its own pause while others go through', async () => {
     const { db, server, engine, advance } = await setup();
     await sell(db, order(1), T + 1);

@@ -576,6 +576,14 @@ def merge_shift(stored: Shift | None, pushed: Shift, ctx: PushContext) -> Merged
         # `difference` is counted_cash - expected_cash by definition (ShiftClose). The count
         # and the device's expected cash are stored as sent; a device whose difference says
         # otherwise is wrong about its own amounts, like an order's totals.
+        # A close with no denominations, or whose denominations do not add up to its
+        # `counted_cash`, is stored as sent and flagged for a person (#718): a close already
+        # happened on the tablet, so refusing it would leave the shift open here for ever.
+        counted = pushed.close.counted
+        if not counted or sum(r.denomination * r.count for r in counted) != (
+            pushed.close.counted_cash
+        ):
+            flags.add(SyncFlag.totals_mismatch)
         difference = pushed.close.counted_cash - pushed.close.expected_cash
         if pushed.close.difference != difference:
             flags.add(SyncFlag.totals_mismatch)

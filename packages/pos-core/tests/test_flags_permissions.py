@@ -19,7 +19,6 @@ from pos_documents import (
     shift_close,
 )
 
-from tamal_contracts import pos as p
 from tamal_contracts.pos import SyncFlag
 from tamal_contracts.sync import PushOutcome
 from tamal_pos_core import merge_cash_movement, merge_order, merge_shift
@@ -62,10 +61,9 @@ def test_a_cash_movement_needs_its_maker_or_its_authorizer_to_hold_the_permissio
 
 
 def test_a_close_whose_difference_is_not_its_own_is_stored_right_and_flagged() -> None:
-    right = p.ShiftClose(
-        at=shift_close(10).at, by=CASHIER, counted_cash=149000, expected_cash=150000,
-        difference=-1000,
-    )  # fmt: skip
+    right = shift_close(10, 149000).model_copy(
+        update={"expected_cash": 150000, "difference": -1000}
+    )
     wrong = right.model_copy(update={"difference": 1000})  # the sign flipped
     first = merge_shift(None, shift(t=10, close=wrong), KNOWS)
     assert first.result.outcome is PushOutcome.applied

@@ -6,6 +6,7 @@ Owner: both founders. Rules: `docs/tamal/03-api-contract.md` section 4, `tamal_c
 
 Status (2026-12-08): integer centavos; prices include IVA; one totals engine; POS sales facts take its amounts, within provisional plausibility bounds that wait on ERMO (TM-291, on main with #332).
 
+- 2026-12-14: #718 (part of, in progress): a shift close with no count or a count that does not add up is stored and flagged `totals_mismatch`, never refused (entry below, proposed).
 - 2026-12-13: TM-173, first slice (in progress, branch `TM-173-payments-cash-card-transfer-mixed`): the tablet takes cash and card payments, partial and split, with a tip and the change, saved locally and pushed with the order (entry below, proposed). Left for #173: transfer and other, reversals, permission checks.
 - 2026-12-07: on main: the totals engine on the server and in the client with shared test cases, compared on random orders (#278).
 - 2026-12-07: TM-291 (on main with #332, 2026-12-08): the sales facts of a POS order take their amounts from the totals engine; the value of a voided line is computed with the same functions (entry below).
@@ -22,6 +23,14 @@ Status (2026-12-08): integer centavos; prices include IVA; one totals engine; PO
 - Pay-at-table commission is in `product-scope.md`, "Pay-at-table QR".
 
 ## Decisions
+
+### 2026-12-14 · The server flags a shift close with no count, it never refuses it: #718
+
+- Status: proposed
+- Recorded by: ERMO's agent in the PR "Part of #718"; no review by a founder. Nothing here was answered by a founder.
+- Why: a close already happened on a tablet. The tablet never sends one without denominations (see the entry above), so a close with none, or whose denominations do not add up to `counted_cash`, is a device wrong about its own count. Refusing it would leave the shift open on the server for ever while the tablet shows it closed.
+- What it means (proposed, recommended default): the server stores the close as sent and raises `totals_mismatch` on the shift, so a manager sees it; it never refuses it (contract 03 section 5.2, v0.34.1). A counted empty drawer is a row with count 0.
+- Links: issue #718, PR #714.
 
 ### 2026-12-14 · A shift never closes with nothing counted: #175
 
