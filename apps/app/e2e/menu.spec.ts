@@ -263,14 +263,22 @@ test.describe('the menu editor', () => {
     await row(page, name).click();
     await page.getByLabel('IVA', { exact: true }).selectOption({ label: 'Sin IVA (0 %)' });
     // The list takes its time to come back: what the row shows meanwhile must be the saved dish.
-    await page.route('**/v1/menu/items?*', async (route) => {
-      await new Promise((resolve) => setTimeout(resolve, 3000));
-      await route.continue();
-    });
+    let held = 0;
+    await page.route(
+      (url) => url.pathname === '/v1/menu/items',
+      async (route) => {
+        if (route.request().method() !== 'GET') return route.continue();
+        held += 1;
+        await new Promise((resolve) => setTimeout(resolve, 3000));
+        return route.continue();
+      },
+    );
     await page.getByRole('button', { name: 'Guardar cambios' }).click();
     await expect(page.locator('p[role="status"]')).toContainText(`“${name}” se guardó.`);
     await row(page, name).click();
     await expect(page.getByLabel('IVA', { exact: true })).toHaveValue('0');
+    // The reload was really held while the row was open.
+    expect(held).toBeGreaterThan(0);
   });
 
   for (const size of ['phone', 'desktop'] as const) {
