@@ -739,7 +739,7 @@ export function reopenOrder(order: Order, input: ReopenInput, actor: Actor): Ord
     authorized_by: input.authorizedBy,
     authorization_proof: input.authorizationProof,
     reason_code: input.reasonCode,
-    note: input.note ?? null,
+    note: textOrNull(input.note),
   };
   return saved(order, at, { status: 'open', reopen_count: (order.reopen_count ?? 0) + 1 }, [event]);
 }
