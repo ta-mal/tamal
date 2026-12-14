@@ -1,4 +1,4 @@
-import type { MenuItem, OrderLine } from '@tamal/api-client';
+import { hasPermission, type MenuItem, type OrderLine } from '@tamal/api-client';
 import { useCallback, useMemo, useRef, useState } from 'react';
 import { closedOnDevice } from '../../../local/orderDocs';
 import { useLocalCatalog, useLocalOrder, useVoidInfo } from '../../../local/orderStore';
@@ -176,9 +176,13 @@ export function OrderScreen({ target, headingLevel, onLeave }: OrderScreenProps)
           onStep={actions.step}
           onEdit={edit}
           onRemove={actions.remove}
-          onPay={() => {
-            setPaying(true);
-          }}
+          onPay={
+            pos !== null && hasPermission(pos.permissions, 'pos.pay')
+              ? () => {
+                  setPaying(true);
+                }
+              : undefined
+          }
           sending={actions.sending}
           sendNote={actions.sendNote}
           onSend={actions.send}

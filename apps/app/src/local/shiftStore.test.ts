@@ -24,7 +24,12 @@ async function desk(who: PosStaff = BETO, deviceId = DEVICE) {
   await applySnapshot(db, snapshotOf({ staff: [ANA, BETO], open_orders: [] }));
   let clock = Date.parse('2026-12-13T18:00:00Z');
   const tick = () => (clock += 1000);
-  const who3 = { staffId: who.id, deviceId, folioPrefix: 'A' };
+  const who3 = {
+    staffId: who.id,
+    deviceId,
+    folioPrefix: 'A',
+    permissions: who.permissions,
+  };
   const shifts = createShiftCommands(() => Promise.resolve(db), who3, tick);
   const orders = createOrderCommands(() => Promise.resolve(db), who3, tick);
   return { db, shifts, orders };

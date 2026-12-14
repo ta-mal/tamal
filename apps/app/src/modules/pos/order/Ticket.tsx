@@ -124,8 +124,8 @@ interface TicketProps extends TicketHandlers {
   /** The last refusal, in words. */
   error: string | null;
   onDismissError: () => void;
-  /** Opens the payment sheet. */
-  onPay?: () => void;
+  /** Opens the payment sheet; left out for a person without `pos.pay`, so there is no button. */
+  onPay?: (() => void) | undefined;
   sending: boolean;
   /** What the last "enviar" did: where it went, or which printer did not answer. */
   sendNote: { tone: 'ok' | 'bad'; text: string } | null;
