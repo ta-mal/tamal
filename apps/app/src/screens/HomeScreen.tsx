@@ -9,6 +9,7 @@ import { ConnectionNote } from '../shell/ConnectionNote';
 import { type EmptyState, emptyStateFor } from '../shell/emptyState';
 import { ModuleView } from '../shell/ModuleView';
 import { Navigation } from '../shell/Navigation';
+import { SyncNote } from '../shell/SyncNote';
 import { useDestination } from '../shell/useDestination';
 import { ROLE_ES, S } from '../strings';
 import { Shell } from '../ui/Shell';
@@ -115,7 +116,10 @@ export function HomeScreen({ paired, person, tokens, api, onLock, onDeviceError 
       <header className="greeting">
         <h1 className="display">{S.home.hello(person.display_name)}</h1>
         <p className="lead">{S.home.where(ROLE_ES[person.role], paired.location.name)}</p>
-        <ConnectionNote tablet />
+        <div className="greeting-notes">
+          <ConnectionNote tablet />
+          <SyncNote />
+        </div>
       </header>
       {current === null ? (
         // Nothing of the POS for this person: the rest needs the server's answer first.

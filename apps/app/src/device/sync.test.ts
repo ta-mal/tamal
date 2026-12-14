@@ -16,6 +16,12 @@ describe('when a device-token answer means "not paired"', () => {
     expect(unpairedBy(err('unauthenticated', 401, 'getPosSnapshot'))).toBe('unknown');
   });
 
+  it('or on the pull, which also carries only the device token (#142)', () => {
+    expect(unpairedBy(err('unauthenticated', 401, 'pullPosChanges'))).toBe('unknown');
+    // A PIN session's call also carries a person's token: its 401 is not about the pairing.
+    expect(unpairedBy(err('unauthenticated', 401, 'startPinSession'))).toBeNull();
+  });
+
   it('a 401 that is not the contract’s (a proxy page, say) keeps the pairing', () => {
     expect(unpairedBy(err('bad_response', 401, 'getPosSnapshot'))).toBeNull();
   });
