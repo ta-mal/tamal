@@ -125,3 +125,63 @@ describe('the cash outbox', () => {
     expect((await nextCashBatch(db, LOCATION_ID, NOW))?.shifts).toHaveLength(0);
   });
 });
+
+describe('a stale shift (#763)', () => {
+  // A shift held as open and named by a waiting movement, then passed over by a snapshot: stale.
+  async function staleWith(movements: number[]): Promise<LocalDb> {
+    const db = await base();
+    const s = shift(700);
+    await db.batch([
+      {
+        sql: `INSERT INTO pos_shift (id, status, doc) VALUES (?, 'open', ?)`,
+        params: [s.id, JSON.stringify(s)],
+      },
+    ]);
+    for (const n of movements) await queueMovement(db, n, s.id);
+    await applySnapshot(db, snapshotOf({ open_orders: [] }));
+    const [row] = await db.query(`SELECT status FROM pos_shift WHERE id = ?`, [s.id]);
+    expect(row?.status).toBe('stale');
+    return db;
+  }
+
+  it('goes with its movements once the cash push confirms them', async () => {
+    const db = await staleWith([800, 801]);
+    const batch = await nextCashBatch(db, LOCATION_ID, NOW);
+    if (batch === null) throw new Error('no batch');
+    await settleCash(db, batch, [
+      applied('cash_movement', id(800)),
+      applied('cash_movement', id(801)),
+    ]);
+    expect(await count(db, 'pos_shift')).toBe(0);
+    expect(await count(db, 'pos_cash_movement')).toBe(0);
+  });
+
+  it('stays while one movement is unpushed, refused or unanswered', async () => {
+    const db = await staleWith([800, 801]);
+    const batch = await nextCashBatch(db, LOCATION_ID, NOW);
+    if (batch === null) throw new Error('no batch');
+    await settleCash(db, batch, [applied('cash_movement', id(800))]);
+    expect(await count(db, 'pos_shift')).toBe(1);
+    expect(await count(db, 'pos_cash_movement')).toBe(2);
+    await settleCash(db, batch, [
+      { entity: 'cash_movement', id: id(801), outcome: 'rejected', code: 'invalid' },
+    ]);
+    expect(await count(db, 'pos_shift')).toBe(1);
+    expect(await count(db, 'cash_pending')).toBe(1);
+  });
+
+  it('stays while an order the device keeps has a payment into it', async () => {
+    const db = await staleWith([800]);
+    const doc = { id: id(520), status: 'closed', payments: [{ shift_id: id(700) }] };
+    await db.batch([
+      {
+        sql: `INSERT INTO pos_order (id, status, doc) VALUES (?, 'closed', ?)`,
+        params: [id(520), JSON.stringify(doc)],
+      },
+    ]);
+    const batch = await nextCashBatch(db, LOCATION_ID, NOW);
+    if (batch === null) throw new Error('no batch');
+    await settleCash(db, batch, [applied('cash_movement', id(800))]);
+    expect(await count(db, 'pos_shift')).toBe(1);
+  });
+});

@@ -5,6 +5,7 @@ import {
   type Shift,
 } from '@tamal/api-client';
 import type { LocalDb, SqlStatement } from '../db/types';
+import { pruneStaleShifts } from './apply';
 import { digestOf } from './outbox';
 import { askAgain, dropRefetchFrom, unpin, WAITING_SHIFTS } from './refetch';
 
@@ -206,6 +207,8 @@ export async function settleCash(
     if (!answered.has(`shift:${id}`)) statements.push(unpin(WAITING_SHIFTS, id));
   }
   statements.push(dropRefetchFrom());
+  // A stale shift (#755) goes once its last waiting movement is confirmed (#763).
+  statements.push(...pruneStaleShifts());
   await db.batch(statements);
   return report;
 }
