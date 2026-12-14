@@ -7416,6 +7416,17 @@
             "minimum": 0.0,
             "title": "Tip",
             "type": "integer"
+          },
+          "tip_approval": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/TipApproval"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Since v0.45.0 (#858): a manager's PIN for a big tip."
           }
         },
         "required": [
@@ -13401,6 +13412,31 @@
         "title": "TenantSettingsUpdate",
         "type": "object"
       },
+      "TipApproval": {
+        "additionalProperties": false,
+        "description": "Since v0.45.0 (#858, proposed): a manager allowed this payment's big tip (the live tips\nof its check over `tamal_contracts.money.BIG_TIP_PCT` percent of the check's total). The\nmanager typed their PIN on the device for this payment and tip\n(`tamal_contracts.pin.tip_authorization_message`, at the payment's `created_at`); the server\nchecks the proof like a void's, and the person needs `pos.discount`. Set once with the\npayment. The server never refuses a payment for it: without a valid one it stores it and\nflags `permission_missing` or `identity_unverified`.",
+        "properties": {
+          "authorization_proof": {
+            "description": "HMAC-SHA-256 in base64: proof that a PIN was typed.",
+            "maxLength": 44,
+            "minLength": 44,
+            "pattern": "^[A-Za-z0-9+/]{42}[AEIMQUYcgkosw048]=$",
+            "title": "Authorization Proof",
+            "type": "string"
+          },
+          "authorized_by": {
+            "format": "uuid",
+            "title": "Authorized By",
+            "type": "string"
+          }
+        },
+        "required": [
+          "authorized_by",
+          "authorization_proof"
+        ],
+        "title": "TipApproval",
+        "type": "object"
+      },
       "Totals": {
         "additionalProperties": false,
         "properties": {
@@ -14008,7 +14044,7 @@
   "info": {
     "description": "\nOne API for the Tamal app: the POS and the ERP are two modules over the same data.\n\n**Conventions** (full text in `docs/tamal/03-api-contract.md`):\n- Money is an integer number of **centavos**. Quantities, unit prices, percentages and rates\n  are **decimal strings** (`\"1.5\"`). Instants carry a UTC offset.\n- Every error has the same body: `{\"error\": {\"code\", \"message\", \"message_es\", ...}}`.\n- Lists are paged: `{\"items\": [...], \"next_cursor\": \"...\"}`.\n- `x-permission` on an operation is the permission the caller needs, and `x-role-permissions`\n  at the top of this document is what each role may do (`tamal_contracts.permissions`).\n- `userAuth` is a person's session (their account, or a PIN typed on a paired device);\n  `deviceAuth` is a paired POS device.\n",
     "title": "Tamal API",
-    "version": "0.44.0"
+    "version": "0.45.0"
   },
   "openapi": "3.1.0",
   "paths": {

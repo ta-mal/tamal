@@ -38,6 +38,7 @@ const cash = (order: ReturnType<typeof orderOf90>, more: Partial<PaymentInput>):
   amount: 9000,
   tip: 0,
   tendered: 9000,
+  mayAllowBigTip: true, // these cases are about the tip's cap; #858's PIN is in orderStore.tip.test
   ...more,
 });
 

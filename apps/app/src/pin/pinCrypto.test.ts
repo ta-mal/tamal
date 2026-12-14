@@ -12,6 +12,8 @@ import {
   provePriceAuthorization,
   proveSession,
   sessionMessage,
+  tipAuthorizationMessage,
+  proveTipAuthorization,
   UnsupportedVerifierError,
   type PinKeys,
 } from './pinCrypto';
@@ -43,6 +45,15 @@ interface Case {
     device_id: string;
     line_id: string;
     price: number;
+    at: string;
+    message: string;
+    proof: string;
+  };
+  tip_authorization: {
+    staff_id: string;
+    device_id: string;
+    payment_id: string;
+    tip: number;
     at: string;
     message: string;
     proof: string;
@@ -97,6 +108,20 @@ describe('the PIN sums agree with the contract vectors (03 section 5.7)', () => 
       expect(
         await provePriceAuthorization(keys, a.staff_id, a.device_id, a.line_id, atMs, a.price),
       ).toBe(a.proof);
+    });
+
+    it(`makes the tip authorization proof (#858, message v2) for ${c.pin}`, async () => {
+      const keys = await checkPin(digits(c.pin), c.verifier, fromBase64(c.verifier_key_b64));
+      if (keys === null) throw new Error('The right PIN was refused.');
+      const a = c.tip_authorization;
+      const atMs = Date.parse(a.at);
+      expect(tipAuthorizationMessage(a.staff_id, a.device_id, a.payment_id, atMs, a.tip)).toBe(
+        a.message,
+      );
+      expect(
+        await proveTipAuthorization(keys, a.staff_id, a.device_id, a.payment_id, atMs, a.tip),
+      ).toBe(a.proof);
+      expect(keys.proofKey.every((byte) => byte === 0)).toBe(true);
     });
 
     it(`refuses a wrong PIN for ${c.pin}`, async () => {

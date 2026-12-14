@@ -8,6 +8,7 @@ Status (2026-12-08): integer centavos; prices include IVA; one totals engine; PO
 
 - 2026-12-14: #718 (in progress, branch `TM-718-corte-parity`): the tablet's corte equals the server's report on shared cases (entry below, proposed); the lists are #832.
 - 2026-12-14: #732 (in progress, branch `TM-732-totals-mismatch-list`, contract v0.35.0): a shift flagged `totals_mismatch` is listed in the manager's review list as "recount needed" and cleared with the same `clear` (entry below, proposed).
+- 2026-12-14: #858 (in progress, branch `TM-858-big-tip-pin`, contract v0.45.0, migration): a tip over 30 % of the check needs `pos.discount` or a manager's PIN; the server stores a big tip with no valid proof and flags it (entry below, proposed).
 - 2026-12-14: TM-173 transfer slice (in progress, branch `TM-173-payments-gaps`, no contract change): the tablet takes transfer and other payments with a typed reference; a payment with no open shift stays refused (entry below, proposed). Left for #173: a manager PIN for a big tip (#858).
 - 2026-12-14: #718 (part of, in progress): a shift close with no count or a count that does not add up is stored and flagged `totals_mismatch`, never refused (entry below, proposed).
 - 2026-12-13: TM-173, first slice (in progress, branch `TM-173-payments-cash-card-transfer-mixed`): the tablet takes cash and card payments, partial and split, with a tip and the change, saved locally and pushed with the order (entry below, proposed). Left for #173: transfer and other, reversals, permission checks.
@@ -150,3 +151,13 @@ Status (2026-12-08): integer centavos; prices include IVA; one totals engine; PO
 - What it means (proposed, recommended default): the shift is a `shift` row with `held_because` `totals_mismatch` (a shift with both flags shows `sync_conflict`). The same `clear` settles it: the person picks the float and count that stand; one clearance removes both flags; the same roles and the same "not the person who closed it" rule apply. Contract v0.35.0. The mock keeps its one example shift (it answers the same shape). The tablet app has no screen for this list yet.
 - DECISION (copy, proposed): `why_es` "El corte de esta caja no se contó billete por billete o sus montos no cuadran. Revisa el corte y confirma el monto correcto."
 - Links: issue #732, PR #738 (follows PR #731).
+
+### 2026-12-14 · A tip over 30 % of the check needs a manager: #858
+
+- Status: proposed
+- Recorded by: ERMO's agent in the PR of #858; no review by a founder. Nothing here was answered by a founder: the limit and the permission are the recommended defaults the issue proposed.
+- Owner: the POS (`/v1/pos/*`, the payment sheet).
+- Why: a tip is typed by hand and a card terminal never sees it, so a cashier could type any tip; a discount or a reversal already needs a manager's PIN.
+- What it means (proposed, recommended default): the tips of one check together (its live payments, in the order taken, the new one included) over 30 % of the check's total, compared in whole centavos with no rounding, are a big tip. A person who holds `pos.discount` allows it on their own name; anyone else passes a manager's PIN (a holder of `pos.discount`), signed on the tablet for that payment and tip (`Payment.tip_approval`, contract section 5.7) and checked by the server like a discount's. `pos.discount` is the closest existing permission (the manager has it, the cashier and waiter do not; a tip is money given away like a discount is money not taken); no new permission. Up to 30 % nothing changes. The tablet refuses a big tip with neither; the server never does: it stores the payment and flags the order `permission_missing` (nobody who may allowed it) or `identity_unverified` (the proof does not check). The limit is a contract constant (`BIG_TIP_PCT`), not yet a setting: a per-location limit is a follow-up.
+- DECISION (copy, proposed): sheet title "Propina grande"; text "La propina pasa del 30 % de la cuenta. Un gerente debe autorizarla con su PIN."; button "Cambiar la propina".
+- Links: issue #858, contract v0.45.0, migration `20261216160000_pos_payment_tip_approval.sql`.

@@ -647,6 +647,17 @@ export const S = {
       receiptRetry: 'Intentar otra vez',
       cashPaid: (amount: string) => `Efectivo ${amount}`,
       cardPaid: (amount: string) => `Tarjeta ${amount}`,
+      // DECISION (proposed, 2026-12-14, #858): a tip over 30 % of the check needs a manager's PIN.
+      bigTip: {
+        title: 'Propina grande',
+        subtitle: (percent: number) =>
+          `La propina pasa del ${percent} % de la cuenta. Un gerente debe autorizarla con su PIN.`,
+        who: 'Gerente que autoriza',
+        choose: 'Elige quién autoriza para escribir el PIN.',
+        typePin: (name: string) => `${name}, escribe tu PIN para autorizar esta propina.`,
+        noManagers: 'No hay un gerente con PIN en esta tableta. Baja la propina o pide ayuda.',
+        back: 'Cambiar la propina',
+      },
       problems: {
         amount_bad: 'Escribe cuánto vas a cobrar.',
         amount_over: 'Es más de lo que falta por cobrar.',

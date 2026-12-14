@@ -4,6 +4,9 @@ import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import { localDb } from '../../../local/store';
 import { readTipPresets } from '../../../local/queries';
 import { type OrderCommands, useOrderCommands } from '../../../local/orderStore';
+import { isBigTipOn } from '../../../local/paymentDocs';
+import type { PinKeys } from '../../../pin/pinCrypto';
+import { BigTipSheet } from './BigTipSheet';
 import { formatCentavos, S } from '../../../strings';
 import { Sheet } from '../floor/FloorSheet';
 import { messageOf, printFailureText } from '../useOrderActions';
@@ -191,6 +194,8 @@ function PayForm({ order, commands, onClose, onDone }: PayFormProps) {
   const [presets, setPresets] = useState<string[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [asking, setAsking] = useState(false);
+  const pos = usePosContext();
   const inFlight = useRef(false);
   const [shown, setShown] = useState(false);
   const [form, setForm] = useState<Form>({
@@ -245,27 +250,70 @@ function PayForm({ order, commands, onClose, onDone }: PayFormProps) {
     amount !== null && amount >= 1 && amount <= check.totals.due ? amount : check.totals.due;
   const need = draft.ok ? draft.charged : (amount ?? 0);
 
-  const submit = () => {
-    setShown(true);
+  // #858 (proposed): a tip over 30 % of the check is allowed by a person who may discount, or
+  // by a manager's PIN, asked for here before the payment is saved.
+  const mayAllowBigTip = pos !== null && hasPermission(pos.permissions, 'pos.discount');
+  const needsManager =
+    draft.ok && !mayAllowBigTip && isBigTipOn(order, { ...draft.input, checkId: check.id });
+
+  const pay = (authorizer?: { staffId: string; keys: PinKeys }): Promise<void> => {
+    if (!draft.ok || commands === null) {
+      authorizer?.keys.proofKey.fill(0);
+      return Promise.resolve();
+    }
     // A ref, not the state: two taps in one frame both read the state before it changes, and a
     // part payment (not refused as over-due) would be saved twice.
-    if (!draft.ok || commands === null || inFlight.current) return;
+    if (inFlight.current) {
+      authorizer?.keys.proofKey.fill(0);
+      return Promise.resolve();
+    }
     inFlight.current = true;
     setBusy(true);
-    commands.pay(order.id, { ...draft.input, checkId: check.id }).then(
-      (next) => {
-        const payment = (next.payments ?? []).at(-1);
-        if (payment !== undefined) onDone(payment, next);
-        inFlight.current = false;
-        setBusy(false);
-      },
-      (failure: unknown) => {
-        setError(messageOf(failure));
-        inFlight.current = false;
-        setBusy(false);
-      },
-    );
+    return commands
+      .pay(order.id, {
+        ...draft.input,
+        checkId: check.id,
+        ...(authorizer === undefined ? {} : { authorizer }),
+      })
+      .then(
+        (next) => {
+          const payment = (next.payments ?? []).at(-1);
+          if (payment !== undefined) onDone(payment, next);
+          inFlight.current = false;
+          setBusy(false);
+        },
+        (failure: unknown) => {
+          setAsking(false);
+          setError(messageOf(failure));
+          inFlight.current = false;
+          setBusy(false);
+        },
+      );
   };
+
+  const submit = () => {
+    setShown(true);
+    if (!draft.ok || commands === null || inFlight.current) return;
+    if (needsManager) {
+      setAsking(true);
+      return;
+    }
+    void pay();
+  };
+
+  if (asking && pos !== null) {
+    return (
+      <BigTipSheet
+        authority={pos.authority}
+        onClose={() => {
+          setAsking(false);
+        }}
+        onApproved={(manager, keys) =>
+          pay({ staffId: manager.id, keys: { proofKey: keys.proofKey.slice() } })
+        }
+      />
+    );
+  }
 
   const bills = BILLS.map((bill) => bill * 100).filter((cents) => cents >= need);
 

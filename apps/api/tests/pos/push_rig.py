@@ -310,6 +310,27 @@ class Rig:
             at=when, authorized_by=manager, authorization_proof=pin.prove(key, message)
         )
 
+    def tip_approval(
+        self,
+        device: UUID,
+        manager: UUID,
+        payment: p.Payment,
+        *,
+        proof_for: UUID | None = None,
+        proof_tip: int | None = None,
+    ) -> p.TipApproval:
+        """What `device` writes when `manager` types their PIN to allow `payment`'s tip (#858);
+        the proof is made for `proof_for` or `proof_tip` instead when a test wants a wrong one."""
+        key = pin.proof_key(verifier_key(self.salts[device]), self.pin_keys[manager])
+        message = pin.tip_authorization_message(
+            manager,
+            device,
+            proof_for or payment.id,
+            payment.created_at,
+            payment.tip if proof_tip is None else proof_tip,
+        )
+        return p.TipApproval(authorized_by=manager, authorization_proof=pin.prove(key, message))
+
     def order(
         self,
         device: UUID,

@@ -426,6 +426,12 @@ select is(pg_temp.pay('{"reversal_at": "2026-12-01T20:00:00Z"}'), 'ERR 23514', '
 select is(pg_temp.pay('{"reversal_note": "x"}'), 'ERR 23514', 'reversal details without a reversal are refused');
 select throws_ok($$update public.pos_payment set amount = 1 where id = '9a1d0000-0000-7000-8000-000000000001'$$, '42501', 'pos_payment.amount cannot change once written', 'a payment is never edited');
 select throws_ok($$update public.pos_payment set method = 'card' where id = '9a1d0000-0000-7000-8000-000000000001'$$, '42501', null, 'not its method');
+-- #858 (proposed): the manager's approval of a big tip, both columns or neither, fixed once written
+select is(pg_temp.pay('{"tip_authorized_by": "57aff000-0000-7000-8000-000000000001", "tip_authorization_proof": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA="}'), 'OK', 'a payment carries the approval of its tip: who, and the proof');
+select is(pg_temp.pay('{"tip_authorized_by": "57aff000-0000-7000-8000-000000000001"}'), 'ERR 23514', 'a tip approver without a proof is refused');
+select is(pg_temp.pay('{"tip_authorization_proof": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA="}'), 'ERR 23514', 'a tip proof without who is refused');
+select is(pg_temp.pay('{"tip_authorized_by": "57aff000-0000-7000-8000-000000000001", "tip_authorization_proof": "not a proof"}'), 'ERR 23514', 'the tip proof has the one spelling of a proof');
+select throws_ok($$update public.pos_payment set tip_authorized_by = gen_random_uuid() where id = '9a1d0000-0000-7000-8000-000000000001'$$, '42501', null, 'not its tip approval');
 select throws_ok($$update public.pos_payment set check_id = 'c4ec0000-0000-7000-8000-000000000002' where id = '9a1d0000-0000-7000-8000-000000000001'$$, '42501', null, 'not its check');
 select throws_ok($$update public.pos_payment set shift_id = gen_random_uuid() where id = '9a1d0000-0000-7000-8000-000000000001'$$, '42501', null, 'not its shift');
 select lives_ok($$update public.pos_payment set reversal_at = '2026-12-01T20:00:00Z', reversal_by = gen_random_uuid(), reversal_reason_code = 'wrong_method' where id = '9a1d0000-0000-7000-8000-000000000001'$$, 'a mistake is fixed with a reversal');

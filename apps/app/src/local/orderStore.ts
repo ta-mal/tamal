@@ -42,8 +42,13 @@ import {
   uuidv7,
   voidLine,
 } from './orderDocs';
-import { type PinKeys, proveAuthorization, provePriceAuthorization } from '../pin/pinCrypto';
-import { addPayment, type PaymentInput, reversePayment } from './paymentDocs';
+import {
+  type PinKeys,
+  proveAuthorization,
+  provePriceAuthorization,
+  proveTipAuthorization,
+} from '../pin/pinCrypto';
+import { addPayment, isBigTipOn, type PaymentInput, reversePayment } from './paymentDocs';
 import { splitByItem, splitEqual, unsplit } from './splitDocs';
 import { changeWaiter, mergeBlock, mergeOrders, moveTable, sentToMove } from './transferDocs';
 import {
@@ -128,8 +133,13 @@ export interface OrderCommands {
    * A payment on one check, saved on the tablet and queued to push. It goes into this
    * tablet's open shift; with none open it is refused (`no_open_shift`). The payment that
    * leaves nothing due on any check closes the order in the same save (#174).
+   *
+   * #858 (proposed): a tip that makes the check's tips more than 30 % of its total needs a
+   * person who holds `pos.discount`, or a manager's PIN in `authorizer` (its key makes the one
+   * proof of this payment and tip and is zeroed whatever happens). With neither it is refused
+   * here (`authorization_needed`); the server never refuses one, it flags `permission_missing`.
    */
-  pay(orderId: string, input: PaymentInput): Promise<Order>;
+  pay(orderId: string, input: PayCommandInput): Promise<Order>;
   /**
    * #174: prints the bill ("Cuenta") of an open order and records `precheck_printed` when it
    * came out. A printer that fails answers why and changes nothing.
@@ -211,6 +221,10 @@ export interface OrderCommands {
     authorizer?: { staffId: string; keys: PinKeys },
   ): Promise<Order>;
 }
+
+export type PayCommandInput = Omit<PaymentInput, 'tipApproval' | 'fixed' | 'mayAllowBigTip'> & {
+  authorizer?: { staffId: string; keys: PinKeys };
+};
 
 export type DiscountCommandInput = Omit<DiscountInput, 'authorizedBy' | 'authorizationProof'> & {
   authorizer?: { staffId: string; keys: PinKeys };
@@ -710,15 +724,50 @@ export function createOrderCommands(
       selling(() => onOrder(orderId, (order, actor) => removeOrderDiscount(order, actor))),
 
     // The payment that settles the last check closes the order in the same save.
-    pay: (orderId, input) =>
-      onOrder(orderId, async (order, actor, db) => {
-        requirePay(who);
-        const shift = await readPaymentShift(db, who.deviceId);
-        if (shift === null) {
-          throw new PosError('no_open_shift', 'no cash shift is open on this location');
-        }
-        return addPayment(order, input, actor, shift.id);
-      }),
+    pay: async (orderId, { authorizer, ...base }) => {
+      try {
+        return await onOrder(orderId, async (order, actor, db) => {
+          requirePay(who);
+          const shift = await readPaymentShift(db, who.deviceId);
+          if (shift === null) {
+            throw new PosError('no_open_shift', 'no cash shift is open on this location');
+          }
+          const asked = { ...base, mayAllowBigTip: hasPermission(who.permissions, 'pos.discount') };
+          if (authorizer === undefined || !isBigTipOn(order, asked) || asked.mayAllowBigTip) {
+            return addPayment(order, asked, actor, shift.id);
+          }
+          // Validated first (no proof is made for a payment that will be refused), then the
+          // one proof for exactly this payment's id, instant and tip.
+          const checking = {
+            ...asked,
+            tipApproval: { authorizedBy: authorizer.staffId, proof: 'checking' },
+          };
+          const draft = (addPayment(order, checking, actor, shift.id).payments ?? []).at(-1);
+          if (draft === undefined)
+            throw new PosError('invalid', 'the payment to prove was not made');
+          const proof = await proveTipAuthorization(
+            authorizer.keys,
+            authorizer.staffId,
+            actor.deviceId,
+            draft.id,
+            Date.parse(draft.created_at),
+            asked.tip,
+          );
+          return addPayment(
+            order,
+            {
+              ...checking,
+              tipApproval: { authorizedBy: authorizer.staffId, proof },
+              fixed: { id: draft.id, at: draft.created_at },
+            },
+            actor,
+            shift.id,
+          );
+        });
+      } finally {
+        authorizer?.keys.proofKey.fill(0);
+      }
+    },
 
     printBill: (orderId, checkId) => selling(() => printDocument(orderId, 'bill', false, checkId)),
 

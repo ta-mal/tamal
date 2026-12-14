@@ -48,7 +48,8 @@ class Act:
     """What `subject_id` is, for the authorization: `tamal_contracts.pin.authorization_message`."""
     subject_id: UUID | None = None
     price: int | None = None
-    """A `line_price` authorization signs the line's price too."""
+    """A `line_price` authorization signs the line's price too, and a `tip` one (#858) the
+    payment's tip, also here."""
 
 
 def _discount(discount: Discount | None, subject: str, subject_id: UUID) -> Iterator[Act]:
@@ -104,7 +105,22 @@ def new_acts_of_order(stored: Order | None, pushed: Order) -> list[Act]:
     had_payments = {p.id: p for p in stored.payments} if stored is not None else {}
     for payment in pushed.payments:
         before = had_payments.get(payment.id)
-        if before is None:
+        if before is None and payment.tip_approval is not None:
+            # #858 (proposed): the manager's PIN for this payment's big tip, typed when the
+            # payment was taken and signing the tip.
+            tipped = payment.tip_approval
+            acts.append(
+                Act(
+                    payment.created_by,
+                    payment.created_at,
+                    tipped.authorized_by,
+                    tipped.authorization_proof,
+                    "tip",
+                    payment.id,
+                    payment.tip,
+                )
+            )
+        elif before is None:
             acts.append(Act(payment.created_by, payment.created_at))
         if payment.reversal is not None and (before is None or before.reversal is None):
             back = payment.reversal
@@ -206,12 +222,15 @@ def all_proven(
         key = proof_keys.get(act.authorized_by)
         if key is None or act.subject_id is None:
             return False
-        if act.subject == "line_price":
+        if act.subject in ("line_price", "tip"):
             if act.price is None:
                 return False
-            message = pin.price_authorization_message(
-                act.authorized_by, device_id, act.subject_id, act.at, act.price
+            sign = (
+                pin.tip_authorization_message
+                if act.subject == "tip"
+                else pin.price_authorization_message
             )
+            message = sign(act.authorized_by, device_id, act.subject_id, act.at, act.price)
         else:
             message = pin.authorization_message(
                 act.authorized_by, device_id, act.subject, act.subject_id, act.at

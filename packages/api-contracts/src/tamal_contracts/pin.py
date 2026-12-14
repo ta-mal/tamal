@@ -117,6 +117,8 @@ def authorization_message(
     message, `price_authorization_message`, which also signs the price (#791)."""
     if subject == "line_price":
         raise ValueError("a line_price proof signs the price: use price_authorization_message")
+    if subject == "tip":
+        raise ValueError("a tip proof signs the tip: use tip_authorization_message")
     parts = (
         "tamal/pin-authorization/v1",
         staff_id,
@@ -143,6 +145,24 @@ def price_authorization_message(
         line_id,
         instant_ms(at),
         price,
+    )
+    return "\n".join(str(part) for part in parts).encode("ascii")
+
+
+def tip_authorization_message(
+    staff_id: UUID, device_id: UUID, payment_id: UUID, at: dt.datetime, tip: int
+) -> bytes:
+    """#858 (proposed, v0.45.0): what the proof of a manager's allowing a big tip signs: this
+    person allowed this tip on this payment, on the device that took it, at the payment's
+    `created_at`. `tip` is the payment's `tip` in whole centavos."""
+    parts = (
+        "tamal/pin-authorization/v2",
+        staff_id,
+        device_id,
+        "tip",
+        payment_id,
+        instant_ms(at),
+        tip,
     )
     return "\n".join(str(part) for part in parts).encode("ascii")
 

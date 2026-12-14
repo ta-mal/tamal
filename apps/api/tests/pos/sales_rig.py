@@ -30,7 +30,9 @@ def edited(order: p.Order, **update: Any) -> p.Order:
 def paid_order(
     rig: Rig, device: UUID, by: UUID, when: dt.datetime, *prices: int, qty: str = "1"
 ) -> p.Order:
-    """A closed order opened at `when`, one line per price, paid in full by card with a tip."""
+    """A closed order opened at `when`, one line per price, paid in full by card with a tip of at
+    most 10 pesos and 10 % of the total (over 30 % needs a manager's PIN, #858, and a void after
+    payment shrinks the check the tip is compared with)."""
     check = uuid4()
     lines = [
         rig.line(device, check, by, price=price, qty=qty).model_copy(
@@ -43,7 +45,7 @@ def paid_order(
     )
     pay = p.Payment(
         id=uuid4(), check_id=check, shift_id=uuid4(), method=p.PaymentMethod.card,
-        amount=order.totals.total, tip=min(1000, order.totals.total), reference="4242",
+        amount=order.totals.total, tip=min(1000, order.totals.total // 10), reference="4242",
         created_at=when + dt.timedelta(minutes=30), created_by=by, device_id=device,
     )  # fmt: skip
     return edited(

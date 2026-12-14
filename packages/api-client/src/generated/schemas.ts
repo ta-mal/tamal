@@ -1,5 +1,5 @@
 /**
- * Generated from packages/api-contracts/openapi/tamal.v1.json (contract 0.44.0).
+ * Generated from packages/api-contracts/openapi/tamal.v1.json (contract 0.45.0).
  * Do not edit: run `pnpm generate:api`.
  */
 export type AdjustmentKind = 'opening_balance' | 'manual_adjustment';
@@ -1602,6 +1602,26 @@ export interface PaymentReversal {
 }
 
 /**
+ * Since v0.45.0 (#858, proposed): a manager allowed this payment's big tip (the live tips
+ * of its check over `tamal_contracts.money.BIG_TIP_PCT` percent of the check's total). The
+ * manager typed their PIN on the device for this payment and tip
+ * (`tamal_contracts.pin.tip_authorization_message`, at the payment's `created_at`); the server
+ * checks the proof like a void's, and the person needs `pos.discount`. Set once with the
+ * payment. The server never refuses a payment for it: without a valid one it stores it and
+ * flags `permission_missing` or `identity_unverified`.
+ */
+export interface TipApproval {
+  /**
+   * HMAC-SHA-256 in base64: proof that a PIN was typed.
+   * @minLength 44
+   * @maxLength 44
+   * @pattern ^[A-Za-z0-9+/]{42}[AEIMQUYcgkosw048]=$
+   */
+  authorization_proof: string;
+  authorized_by: string;
+}
+
+/**
  * Money received for one check. Never edited: a mistake is fixed with a reversal.
  */
 export interface Payment {
@@ -1623,6 +1643,8 @@ export interface Payment {
   tendered?: Centavos | null;
   /** Centavos, >= 0. */
   tip?: Centavos;
+  /** Since v0.45.0 (#858): a manager's PIN for a big tip. */
+  tip_approval?: TipApproval | null;
 }
 
 export type SplitMode = 'none' | 'by_item' | 'equal';

@@ -346,8 +346,11 @@ def authorization(
     price: int | None = None,
 ) -> str:
     """The proof that `who` typed their PIN to allow this one thing at second `t`; a
-    `line_price` proof also signs the `price` (#791)."""
-    if subject == "line_price":
+    `line_price` proof also signs the `price` (#791), a `tip` proof the tip (`price`, #858)."""
+    if subject == "tip":
+        assert price is not None
+        message = pin.tip_authorization_message(who, device_id, subject_id, at(t), price)
+    elif subject == "line_price":
         assert price is not None
         message = pin.price_authorization_message(who, device_id, subject_id, at(t), price)
     else:
