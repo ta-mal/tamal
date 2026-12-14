@@ -1,0 +1,71 @@
+import { decimal, type MenuItem, type OrderLine } from '@tamal/api-client';
+import { describe, expect, it } from 'vitest';
+import {
+  estimateCentavos,
+  inputOf,
+  isWeightLine,
+  kilosText,
+  parseKilos,
+  seatChoices,
+} from './lines';
+
+const line = (extra: Record<string, unknown>) =>
+  ({ id: 'l', menu_item_id: 'm', name: 'x', qty: '1', price: 5000, ...extra }) as OrderLine;
+
+describe('typing a weight', () => {
+  it.each([
+    ['0.35', '0.35'],
+    ['0,35', '0.35'],
+    [' 2 ', '2'],
+    ['1.250', '1.250'],
+    ['.5', '0.5'],
+  ])('reads %j as %j', (typed, kilos) => {
+    expect(parseKilos(typed)).toBe(kilos);
+  });
+
+  it.each(['', 'abc', '1e2', '-1', '0.3501', '1.2.3', '1,000.5', '0', '0.000', '1000.001'])(
+    'does not read %j',
+    (typed) => {
+      expect(parseKilos(typed)).toBeNull();
+    },
+  );
+});
+
+describe('a weight line', () => {
+  it('is told from a count by its decimals', () => {
+    expect(isWeightLine(line({ qty: '2.000' }))).toBe(true);
+    expect(isWeightLine(line({ qty: '2' }))).toBe(false);
+  });
+
+  it('is said in kilos without trailing zeros', () => {
+    expect(kilosText(decimal('0.350'))).toBe('0.35 kg');
+    expect(kilosText(decimal('2.000'))).toBe('2 kg');
+  });
+
+  it('keeps its weight, price and seat when it is put on the order again', () => {
+    expect(inputOf(line({ qty: '0.350', price: 48000, seat: 2 }), null)).toMatchObject({
+      weightKg: '0.350',
+      unitPrice: 48000,
+      seat: 2,
+    });
+    expect(inputOf(line({ qty: '3', price: 9000 }), 4)).toMatchObject({ qty: 4, unitPrice: 9000 });
+  });
+});
+
+describe('the estimate on the sheet', () => {
+  const taco = { price: 2500 } as MenuItem;
+  it('is the exact amount, rounded half up once', () => {
+    expect(estimateCentavos({ unit: 4999, extras: 0, qty: '0.333' })).toBe(1665);
+    expect(estimateCentavos({ unit: taco.price, extras: 500, qty: '3' })).toBe(9000);
+    expect(estimateCentavos({ unit: 48000, extras: 0, qty: '0.35' })).toBe(16800);
+  });
+});
+
+describe('the seats to choose from', () => {
+  it('goes from 1 to the guests, or the highest seat used, and one more', () => {
+    expect(seatChoices({ guests: 4, used: [1, 2], current: null })).toEqual([1, 2, 3, 4]);
+    expect(seatChoices({ guests: null, used: [3], current: null })).toEqual([1, 2, 3]);
+    expect(seatChoices({ guests: null, used: [], current: null })).toEqual([1, 2, 3, 4]);
+    expect(seatChoices({ guests: 2, used: [], current: 6 })).toEqual([1, 2, 3, 4, 5, 6]);
+  });
+});

@@ -1,4 +1,4 @@
-import { hasPermission, type MenuItem, type OrderLine } from '@tamal/api-client';
+import { hasPermission, type MenuItem, type Order, type OrderLine } from '@tamal/api-client';
 import { useCallback, useMemo, useRef, useState } from 'react';
 import { closedOnDevice } from '../../../local/orderDocs';
 import { useLocalCatalog, useLocalOrder, useVoidInfo } from '../../../local/orderStore';
@@ -8,7 +8,7 @@ import { usePosContext } from '../PosContext';
 import { VoidSheet } from './VoidSheet';
 import { type OrderTarget, useOrderActions } from '../useOrderActions';
 import { ItemSheet, type ItemSheetTarget } from './ItemSheet';
-import { ticketRows, unsentByItem, unsentRows, voidedRows } from './lines';
+import { counts, ticketRows, unsentByItem, unsentRows, voidedRows } from './lines';
 import { MenuPane } from './MenuPane';
 import { isAvailable } from './menu';
 import { rulesOf } from './modifiers';
@@ -22,6 +22,15 @@ interface OrderScreenProps {
   target: OrderTarget;
   headingLevel: 1 | 2;
   onLeave: () => void;
+}
+
+/** What the seat chooser needs: the guests of the order and the seats its lines use. */
+function seatsOf(order: Order | null): { guests: number | null; used: number[] } {
+  const used = (order?.lines ?? [])
+    .filter(counts)
+    .map((line) => line.seat)
+    .filter((seat): seat is number => seat != null);
+  return { guests: order?.guests ?? null, used };
 }
 
 /**
@@ -73,10 +82,12 @@ export function OrderScreen({ target, headingLevel, onLeave }: OrderScreenProps)
       }
       setSoldOut(null);
       const rules = rulesOf(item, catalog.groups);
-      if (rules.length > 0) setSheet({ item, rules });
-      else actions.add(item, {}, true);
+      // A weight or an open price has to be typed: no tap can add it.
+      if (rules.length > 0 || item.sold_by_weight === true || item.open_price === true) {
+        setSheet({ item, rules, seats: seatsOf(order) });
+      } else actions.add(item, {}, true);
     },
-    [catalog, actions],
+    [catalog, actions, order],
   );
 
   const edit = useCallback(
@@ -89,9 +100,14 @@ export function OrderScreen({ target, headingLevel, onLeave }: OrderScreenProps)
         setSoldOut(S.pos.errors.item_unavailable);
         return;
       }
-      setSheet({ item, rules: rulesOf(item, catalog.groups), editing: { rowKey, line: row.line } });
+      setSheet({
+        item,
+        rules: rulesOf(item, catalog.groups),
+        editing: { rowKey, line: row.line },
+        seats: seatsOf(order),
+      });
     },
-    [catalog, rows, items],
+    [catalog, rows, items, order],
   );
 
   const fallbackTitle =

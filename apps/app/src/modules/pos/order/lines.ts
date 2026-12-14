@@ -1,4 +1,5 @@
 import type { DecimalString, Order, OrderLine } from '@tamal/api-client';
+import { lineGross } from '@tamal/money';
 import { isSent } from '../orders';
 
 /**
@@ -94,20 +95,78 @@ export function pieces(rows: readonly TicketRow[]): number {
   return rows.reduce((sum, { line }) => sum + (wholeQty(line.qty) ?? 1), 0);
 }
 
-/** What `replaceDish` needs to put the same dish on the order again, with another quantity. */
+/** A line whose quantity is kilos: they always have decimals ("2.000"), a count never does. */
+export const isWeightLine = (line: OrderLine): boolean => line.qty.includes('.');
+
+/** Kilos as the ticket says them: "0.350" is "0.35 kg", "2.000" is "2 kg". */
+export function kilosText(qty: DecimalString): string {
+  const [whole = '0', part = ''] = qty.split('.');
+  const decimals = part.replace(/0+$/, '');
+  return `${whole}${decimals === '' ? '' : `.${decimals}`} kg`;
+}
+
+/**
+ * Kilos the waiter typed ("0.35" or "0,35"), as the text the order takes; null when it is not
+ * a weight from 1 g to 1000 kg to the gram. Read as text, never as a float.
+ */
+export function parseKilos(typed: string): string | null {
+  const match = /^(\d{0,4})(?:[.,](\d{1,3}))?$/.exec(typed.trim());
+  if (match === null) return null;
+  const whole = match[1] ?? '';
+  const part = match[2] ?? '';
+  if (whole === '' && part === '') return null;
+  const grams = BigInt((whole || '0') + part.padEnd(3, '0'));
+  if (grams < 1n || grams > 1_000_000n) return null;
+  return `${whole === '' ? '0' : whole}${part === '' ? '' : `.${part}`}`;
+}
+
+/**
+ * What a line costs: the quantity (a count or kilos, as text) times the unit price with its
+ * options, in centavos, rounded half up once, exactly as the order will compute it.
+ */
+export function estimateCentavos(parts: { unit: number; extras: number; qty: string }): number {
+  const priced = {
+    qty: parts.qty,
+    price: parts.unit,
+    tax_rate: '0',
+    modifiers: [{ price_delta: parts.extras, qty: 1 }],
+  } as unknown as OrderLine;
+  return lineGross(priced);
+}
+
+/**
+ * The seats to choose from: 1 up to the guests of the order, the highest seat already used or
+ * the one this line has; with none of those, four.
+ */
+export function seatChoices(of: {
+  guests: number | null;
+  used: readonly number[];
+  current: number | null;
+}): number[] {
+  const top = Math.max(of.guests ?? 0, of.current ?? 0, ...of.used);
+  return Array.from({ length: top === 0 ? 4 : top }, (_, n) => n + 1);
+}
+
+/**
+ * What `replaceDish` needs to put the same dish on the order again, with another quantity (a
+ * count), or with its own weight (`qty` null). A dish at an open price keeps its price.
+ */
 export function inputOf(
   line: OrderLine,
-  qty: number,
+  qty: number | null,
 ): {
   menuItemId: string;
-  qty: number;
+  qty?: number;
+  weightKg?: string;
+  unitPrice: number;
   options: { optionId: string; qty: number }[];
   note: string | null;
   seat: number | null;
 } {
   return {
     menuItemId: line.menu_item_id,
-    qty,
+    ...(qty === null ? { weightKg: line.qty } : { qty }),
+    unitPrice: line.price,
     options: (line.modifiers ?? []).map((modifier) => ({
       optionId: modifier.option_id,
       qty: modifier.qty ?? 1,

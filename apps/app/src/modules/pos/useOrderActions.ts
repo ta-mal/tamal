@@ -7,7 +7,7 @@ import {
   type VoidDishInput,
 } from '../../local/orderStore';
 import { S } from '../../strings';
-import { inputOf, ticketRows, unsentRows, wholeQty } from './order/lines';
+import { inputOf, isWeightLine, kilosText, ticketRows, unsentRows, wholeQty } from './order/lines';
 
 /** Where the order is written: an order already open, or a table that will get one. */
 export interface OrderTarget {
@@ -122,7 +122,11 @@ export function useOrderActions(
           .filter(({ line }) => line.menu_item_id === item.id)
           .at(-1);
         const qty = row === undefined ? 1 : (wholeQty(row.line.qty) ?? 1);
-        setSaid(S.pos.ticket.added(qty, item.name));
+        setSaid(
+          row !== undefined && isWeightLine(row.line)
+            ? S.pos.ticket.addedKilos(kilosText(row.line.qty), item.name)
+            : S.pos.ticket.added(qty, item.name),
+        );
         return saved;
       });
     },

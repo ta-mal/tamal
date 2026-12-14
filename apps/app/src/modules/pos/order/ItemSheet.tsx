@@ -1,9 +1,12 @@
 import type { MenuItem, OrderLine } from '@tamal/api-client';
+import { MONEY_LIMITS } from '@tamal/money';
 import { useId, useRef, useState } from 'react';
+import { PosError, weightQty } from '../../../local/orderDocs';
 import { formatCentavos, S } from '../../../strings';
 import { Icon } from '../../../ui/Icon';
 import { Sheet } from '../floor/FloorSheet';
-import { wholeQty } from './lines';
+import { parsePesos, pesosText } from '../pay/pesos';
+import { estimateCentavos, isWeightLine, parseKilos, seatChoices, wholeQty } from './lines';
 import {
   type GroupRule,
   isFull,
@@ -26,13 +29,21 @@ export interface ItemSheetTarget {
   rules: readonly GroupRule[];
   /** The row being changed, with its line as it is now. Left out: a new line. */
   editing?: { rowKey: string; line: OrderLine };
+  /** The order's guests and the seats its lines already use, for the seat chooser. */
+  seats?: { guests: number | null; used: readonly number[] };
 }
 
 /** What the person chose: what `addDish` and `replaceDish` take, apart from the dish. */
 export interface Choice {
-  qty: number;
+  /** A count; left out for a dish sold by weight. */
+  qty?: number;
+  /** Kilos as text, for a dish sold by weight. */
+  weightKg?: string;
+  /** Centavos, for a dish at an open price. */
+  unitPrice?: number;
   options: { optionId: string }[];
   note: string | null;
+  seat: number | null;
 }
 
 interface ItemSheetProps {
@@ -87,16 +98,59 @@ function ItemForm({
     editing === undefined ? {} : selectionOf(editing.line, rules),
   );
   const [note, setNote] = useState(editing?.line.note ?? '');
-  // TODO: #720 a seat chooser: the edit sheet drops the line's seat.
-  // What is sold by weight keeps the quantity it came with: this sheet counts whole things.
+  const byWeight = item.sold_by_weight === true;
+  const openPrice = item.open_price === true;
   const [count, setCount] = useState(() =>
-    editing === undefined ? 1 : (wholeQty(editing.line.qty) ?? 1),
+    editing === undefined || isWeightLine(editing.line) ? 1 : (wholeQty(editing.line.qty) ?? 1),
   );
+  // What is typed stays text until it is checked: a weight in kilos, a price in pesos.
+  const [weightText, setWeightText] = useState(() =>
+    editing !== undefined && isWeightLine(editing.line) ? editing.line.qty : '',
+  );
+  const [priceText, setPriceText] = useState(() =>
+    editing !== undefined && openPrice ? pesosText(editing.line.price) : '',
+  );
+  const [seat, setSeat] = useState<number | null>(editing?.line.seat ?? null);
+  const [tried, setTried] = useState(false);
   const groupRefs = useRef(new Map<string, HTMLDivElement>());
+  const weightRef = useRef<HTMLInputElement>(null);
+  const priceRef = useRef<HTMLInputElement>(null);
 
   const pending = missing(rules, selection);
-  const unit =
-    item.price + takenOptions(rules, selection).reduce((sum, o) => sum + (o.price_delta ?? 0), 0);
+  const extras = takenOptions(rules, selection).reduce((sum, o) => sum + (o.price_delta ?? 0), 0);
+
+  // The weight and the price are checked by the order's own rules, so the sheet and the order
+  // can never disagree about what is acceptable.
+  const kilos = parseKilos(weightText.replace(',', '.'));
+  let weightProblem: string | null = null;
+  let weightValue: string | null = null;
+  if (byWeight) {
+    try {
+      if (kilos === null) throw new PosError('weight_invalid', 'not a weight');
+      weightValue = weightQty(item, kilos);
+    } catch (failure) {
+      const code = failure instanceof PosError ? failure.code : 'weight_invalid';
+      weightProblem =
+        weightText.trim() === ''
+          ? S.pos.errors.weight_required
+          : code === 'weight_too_small'
+            ? S.pos.errors.weight_too_small
+            : S.pos.errors.weight_invalid;
+    }
+  }
+  const typedPrice = openPrice ? parsePesos(priceText) : null;
+  const priceProblem =
+    openPrice && (typedPrice === null || typedPrice < 1)
+      ? priceText.trim() === ''
+        ? S.pos.errors.price_required
+        : S.pos.errors.price_invalid
+      : null;
+  const unitPrice = openPrice ? (typedPrice ?? 0) : item.price;
+  const quantity = byWeight ? weightValue : String(count);
+  const estimate =
+    quantity === null || priceProblem !== null
+      ? null
+      : estimateCentavos({ unit: unitPrice, extras, qty: quantity });
 
   const submit = () => {
     const [first] = pending;
@@ -107,11 +161,18 @@ function ItemForm({
       group?.querySelector('input')?.focus();
       return;
     }
+    if (weightProblem !== null || priceProblem !== null) {
+      setTried(true);
+      (weightProblem !== null ? weightRef : priceRef).current?.focus();
+      return;
+    }
     onSubmit(
       {
-        qty: count,
+        ...(byWeight ? { weightKg: weightValue ?? '' } : { qty: count }),
+        ...(openPrice ? { unitPrice } : {}),
         options: optionsOf(rules, selection),
         note: note.trim() === '' ? null : note.trim(),
+        seat,
       },
       target,
     );
@@ -121,7 +182,13 @@ function ItemForm({
     <Sheet
       onClose={onClose}
       title={item.name}
-      subtitle={formatCentavos(item.price)}
+      {...(openPrice
+        ? {}
+        : {
+            subtitle: byWeight
+              ? S.pos.item.perKilo(formatCentavos(item.price))
+              : formatCentavos(item.price),
+          })}
       footer={
         <>
           {editing !== undefined && (
@@ -147,7 +214,7 @@ function ItemForm({
             ) : (
               <>
                 <span>{editing === undefined ? S.pos.item.add : S.pos.item.save}</span>
-                <span>{S.pos.item.estimate(formatCentavos(unit * count))}</span>
+                {estimate !== null && <span>{S.pos.item.estimate(formatCentavos(estimate))}</span>}
               </>
             )}
           </button>
@@ -162,6 +229,64 @@ function ItemForm({
           submit();
         }}
       >
+        {byWeight && (
+          <div className="pos-group">
+            <label className="pos-label" htmlFor={`${formId}-weight`}>
+              <span>{S.pos.item.weight}</span>
+            </label>
+            <input
+              id={`${formId}-weight`}
+              ref={weightRef}
+              className="pos-input pos-input-number"
+              type="text"
+              inputMode="decimal"
+              value={weightText}
+              placeholder={S.pos.item.weightPlaceholder}
+              autoComplete="off"
+              maxLength={9}
+              aria-invalid={tried && weightProblem !== null}
+              aria-describedby={
+                tried && weightProblem !== null ? `${formId}-weight-err` : undefined
+              }
+              onChange={(event) => {
+                setWeightText(event.target.value);
+              }}
+            />
+            {tried && weightProblem !== null && (
+              <p className="pos-field-error" id={`${formId}-weight-err`} role="alert">
+                {weightProblem}
+              </p>
+            )}
+          </div>
+        )}
+        {openPrice && (
+          <div className="pos-group">
+            <label className="pos-label" htmlFor={`${formId}-price`}>
+              <span>{byWeight ? S.pos.item.priceKilo : S.pos.item.price}</span>
+            </label>
+            <input
+              id={`${formId}-price`}
+              ref={priceRef}
+              className="pos-input pos-input-number"
+              type="text"
+              inputMode="decimal"
+              value={priceText}
+              placeholder={S.pos.item.pricePlaceholder}
+              autoComplete="off"
+              maxLength={12}
+              aria-invalid={tried && priceProblem !== null}
+              aria-describedby={tried && priceProblem !== null ? `${formId}-price-err` : undefined}
+              onChange={(event) => {
+                setPriceText(event.target.value);
+              }}
+            />
+            {tried && priceProblem !== null && (
+              <p className="pos-field-error" id={`${formId}-price-err`} role="alert">
+                {priceProblem}
+              </p>
+            )}
+          </div>
+        )}
         {rules.map((rule) => {
           const single = isSingleChoice(rule);
           const labelId = `${formId}-${rule.group.id}`;
@@ -253,37 +378,100 @@ function ItemForm({
           />
         </div>
 
-        <div className="pos-stepper-row" role="group" aria-labelledby={`${formId}-qty`}>
-          <span className="pos-label" id={`${formId}-qty`}>
-            {S.pos.item.quantity}
-          </span>
-          <span className="pos-stepper">
+        <div className="pos-group">
+          <div className="pos-label" id={`${formId}-seat`}>
+            <span>{S.pos.item.seat}</span>
+            <em>{S.pos.item.optional}</em>
+          </div>
+          <div className="pos-quick" role="group" aria-labelledby={`${formId}-seat`}>
             <button
               type="button"
-              className="pos-step"
-              aria-label={S.pos.item.less}
-              disabled={count <= 1}
+              className="pos-chip"
+              aria-pressed={seat === null}
               onClick={() => {
-                setCount((before) => Math.max(1, before - 1));
+                setSeat(null);
               }}
             >
-              <Icon name="minus" />
+              {S.pos.item.noSeat}
             </button>
-            <output className="pos-stepper-value" aria-live="polite">
-              {count}
-            </output>
-            <button
-              type="button"
-              className="pos-step"
-              aria-label={S.pos.item.more}
-              onClick={() => {
-                setCount((before) => before + 1);
-              }}
-            >
-              <Icon name="plus" />
-            </button>
-          </span>
+            {seatChoices({
+              guests: target.seats?.guests ?? null,
+              used: target.seats?.used ?? [],
+              current: seat,
+            }).map((n) => (
+              <button
+                key={n}
+                type="button"
+                className="pos-chip"
+                aria-pressed={seat === n}
+                aria-label={S.pos.item.seatSpoken(n)}
+                onClick={() => {
+                  setSeat(n);
+                }}
+              >
+                {n}
+              </button>
+            ))}
+            {(seat ?? 0) < MONEY_LIMITS.maxCount && (
+              <button
+                type="button"
+                className="pos-chip"
+                aria-label={S.pos.item.moreSeats}
+                onClick={() => {
+                  setSeat((before) =>
+                    Math.min(
+                      MONEY_LIMITS.maxCount,
+                      Math.max(
+                        before ?? 0,
+                        ...seatChoices({
+                          guests: target.seats?.guests ?? null,
+                          used: target.seats?.used ?? [],
+                          current: before,
+                        }),
+                      ) + 1,
+                    ),
+                  );
+                }}
+              >
+                +
+              </button>
+            )}
+          </div>
         </div>
+
+        {!byWeight && (
+          <div className="pos-stepper-row" role="group" aria-labelledby={`${formId}-qty`}>
+            <span className="pos-label" id={`${formId}-qty`}>
+              {S.pos.item.quantity}
+            </span>
+            <span className="pos-stepper">
+              <button
+                type="button"
+                className="pos-step"
+                aria-label={S.pos.item.less}
+                disabled={count <= 1}
+                onClick={() => {
+                  setCount((before) => Math.max(1, before - 1));
+                }}
+              >
+                <Icon name="minus" />
+              </button>
+              <output className="pos-stepper-value" aria-live="polite">
+                {count}
+              </output>
+              <button
+                type="button"
+                className="pos-step"
+                aria-label={S.pos.item.more}
+                onClick={() => {
+                  setCount((before) => before + 1);
+                }}
+              >
+                <Icon name="plus" />
+              </button>
+            </span>
+          </div>
+        )}
       </form>
     </Sheet>
   );

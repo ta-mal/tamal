@@ -3,7 +3,7 @@ import { memo } from 'react';
 import { formatCentavos, S } from '../../../strings';
 import { Icon } from '../../../ui/Icon';
 import { isSent } from '../orders';
-import { pieces, type TicketRow, unsentRows, wholeQty } from './lines';
+import { isWeightLine, kilosText, pieces, type TicketRow, unsentRows, wholeQty } from './lines';
 
 /** The hour and minute a line was sent, on the tablet's clock. */
 function clockOf(instant: string | null | undefined): string {
@@ -32,10 +32,12 @@ function LineBody({ line }: { line: OrderLine }) {
     const amount = formatCentavos(delta);
     return `${name} ${delta > 0 ? S.pos.item.extra(amount) : amount}`;
   });
+  if (line.seat != null) subs.push(S.pos.item.seatN(line.seat));
+  const byWeight = isWeightLine(line);
   return (
     <span className="pos-tline-main">
       <span className="pos-tline-qty">
-        {line.qty}
+        {byWeight ? kilosText(line.qty) : line.qty}
         <span aria-hidden="true"> {S.pos.ticket.times}</span>
       </span>
       <span className="pos-tline-name">{line.name}</span>
@@ -88,19 +90,17 @@ const UnsentRow = memo(function UnsentRow({ row, onStep, onEdit, onRemove }: Row
           </span>
         )}
         <span className="pos-tline-actions">
-          {count !== null && (
-            <button
-              type="button"
-              className="pos-edit"
-              aria-label={S.pos.ticket.editSpoken(line.name)}
-              onClick={() => {
-                onEdit(key);
-              }}
-            >
-              <Icon name="edit" />
-              {S.pos.ticket.edit}
-            </button>
-          )}
+          <button
+            type="button"
+            className="pos-edit"
+            aria-label={S.pos.ticket.editSpoken(line.name)}
+            onClick={() => {
+              onEdit(key);
+            }}
+          >
+            <Icon name="edit" />
+            {S.pos.ticket.edit}
+          </button>
           <button
             type="button"
             className="pos-step"
