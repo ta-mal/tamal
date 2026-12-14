@@ -7,7 +7,7 @@ the order is flagged `reference_redacted`, and the sale still counts (the flag h
 import pytest
 from push_rig import Rig
 from review_rig import DAY, Review, review
-from sales_rig import edited, gap, on, paid_order, ticket
+from sales_rig import admin, edited, gap, on, paid_order, ticket
 
 from tamal_contracts import pos as p
 
@@ -49,6 +49,27 @@ def test_a_card_number_in_a_transfer_reference_is_stored_masked_and_flagged(
     ).fetchone()
     rig.conn.rollback()
     assert row == (MASKED,)
+
+
+def test_a_number_stored_before_the_rule_is_masked_by_the_next_push(review: Review) -> None:
+    """A row written before this rule holds the raw text; pushing its order again masks it."""
+    rig = review.rig
+    order = _sent(rig, "MBAN01002312140012")
+    rig.push(rig.devices[-1], orders=[order])
+    admin(
+        rig, "update public.pos_payment set reference = %s where id = %s", RAW, order.payments[0].id
+    )
+
+    answer = rig.push(rig.devices[-1], orders=[order])
+
+    assert p.SyncFlag.reference_redacted in answer.results[0].flags
+    row = rig.conn.execute(
+        "select reference from public.pos_payment where id = %s", (order.payments[0].id,)
+    ).fetchone()
+    rig.conn.rollback()
+    assert row == (MASKED,)
+    stored = rig.stored(order.id)
+    assert stored is not None and stored.payments[0].reference == MASKED
 
 
 def test_a_clean_reference_is_stored_as_sent(review: Review) -> None:
