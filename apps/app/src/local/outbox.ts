@@ -47,6 +47,8 @@ export interface SettleReport {
   misplaced: number;
   /** Orders the answer said nothing about, or with an outcome unknown here: they stay waiting. */
   unanswered: number;
+  /** Ids of the orders that stay waiting after this answer (misplaced or unanswered). */
+  stuck: string[];
 }
 
 export interface OutboxCounts {
@@ -102,8 +104,23 @@ const WAITING = `SELECT p.order_id AS id, p.rev, o.doc FROM order_pending p
                    JOIN pos_order o ON o.id = p.order_id
                   WHERE p.refused IS NULL AND json_extract(o.doc, '$.location_id') = ?`;
 
-async function countWaiting(db: LocalDb, locationId: string): Promise<number> {
-  const rows = await db.query(`SELECT COUNT(*) AS n FROM (${WAITING})`, [locationId]);
+/** The clause that leaves out orders skipped for this cycle, and its parameters. */
+function notSkipped(skip: ReadonlySet<string>): { sql: string; params: string[] } {
+  if (skip.size === 0) return { sql: '', params: [] };
+  const ids = [...skip];
+  return { sql: ` AND p.order_id NOT IN (${ids.map(() => '?').join(', ')})`, params: ids };
+}
+
+async function countWaiting(
+  db: LocalDb,
+  locationId: string,
+  skip: ReadonlySet<string>,
+): Promise<number> {
+  const left = notSkipped(skip);
+  const rows = await db.query(`SELECT COUNT(*) AS n FROM (${WAITING}${left.sql})`, [
+    locationId,
+    ...left.params,
+  ]);
   return Number(rows[0]?.n ?? 0);
 }
 
@@ -111,12 +128,15 @@ async function heldAgain(
   db: LocalDb,
   locationId: string,
   maxOrders: number,
+  skip: ReadonlySet<string>,
 ): Promise<{ key: string; taken: Waiting[] } | null> {
   const [held] = await db.query(`SELECT key, digest, sent FROM push_batch`);
   if (held === undefined) return null;
   const sent = JSON.parse(String(held.sent)) as SentOrder[];
   // Asked for fewer (a push too large is being halved): a new batch.
   if (sent.length === 0 || sent.length > maxOrders) return null;
+  // An order skipped for this cycle is not sent again with it: a new batch.
+  if (sent.some((each) => skip.has(each.id))) return null;
   const rows = await db.query(`${WAITING} AND p.order_id IN (${sent.map(() => '?').join(', ')})`, [
     locationId,
     ...sent.map((each) => each.id),
@@ -150,12 +170,15 @@ export async function nextBatch(
   locationId: string,
   nowMs: number,
   maxOrders = MAX_ORDERS_IN_A_PUSH,
+  skip: ReadonlySet<string> = new Set(),
 ): Promise<PushBatch | null> {
-  const total = await countWaiting(db, locationId);
-  const held = await heldAgain(db, locationId, maxOrders);
+  const total = await countWaiting(db, locationId, skip);
+  const held = await heldAgain(db, locationId, maxOrders, skip);
   if (held !== null) return batchOf(held.key, held.taken, total);
-  const rows = await db.query(`${WAITING} ORDER BY p.queued_at, p.order_id LIMIT ?`, [
+  const left = notSkipped(skip);
+  const rows = await db.query(`${WAITING}${left.sql} ORDER BY p.queued_at, p.order_id LIMIT ?`, [
     locationId,
+    ...left.params,
     maxOrders,
   ]);
   const taken: Waiting[] = [];
@@ -209,7 +232,7 @@ export async function settle(
 ): Promise<SettleReport> {
   const revOf = new Map(batch.sent.map((each) => [each.id, each.rev]));
   const answered = new Set<string>();
-  const report: SettleReport = { confirmed: 0, refused: 0, misplaced: 0, unanswered: 0 };
+  const report: SettleReport = { confirmed: 0, refused: 0, misplaced: 0, unanswered: 0, stuck: [] };
   const statements: SqlStatement[] = [{ sql: `DELETE FROM push_batch` }];
   for (const result of results) {
     const rev = revOf.get(result.id);
@@ -218,6 +241,7 @@ export async function settle(
     answered.add(result.id);
     if (result.outcome === 'rejected' && MISPLACED.has(result.code ?? '')) {
       report.misplaced += 1;
+      report.stuck.push(result.id);
     } else if (result.outcome === 'rejected') {
       report.refused += 1;
       const words = `${result.code ?? 'rejected'}: ${result.message ?? ''}`.trim();
@@ -236,6 +260,9 @@ export async function settle(
     }
   }
   report.unanswered = batch.sent.length - answered.size;
+  for (const each of batch.sent) {
+    if (!answered.has(each.id)) report.stuck.push(each.id);
+  }
   await db.batch(statements);
   return report;
 }

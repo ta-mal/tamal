@@ -106,7 +106,7 @@ describe('settling what the server answered', () => {
       result(order(1), 'applied'),
       result(order(2), 'unchanged'),
     ]);
-    expect(report).toEqual({ confirmed: 2, refused: 0, misplaced: 0, unanswered: 0 });
+    expect(report).toEqual({ confirmed: 2, refused: 0, misplaced: 0, unanswered: 0, stuck: [] });
     expect(await pendingIds(db)).toEqual([]);
     expect(await db.query(`SELECT * FROM push_batch`)).toEqual([]);
   });
@@ -129,7 +129,13 @@ describe('settling what the server answered', () => {
     if (batch === null) throw new Error('no batch');
     await write(db, order(2));
     const report = await settle(db, batch, [result(order(2), 'applied')]);
-    expect(report).toEqual({ confirmed: 0, refused: 0, misplaced: 0, unanswered: 1 });
+    expect(report).toEqual({
+      confirmed: 0,
+      refused: 0,
+      misplaced: 0,
+      unanswered: 1,
+      stuck: [order(1).id],
+    });
     expect(await pendingIds(db)).toEqual([order(1).id, order(2).id].sort());
   });
 
@@ -160,7 +166,13 @@ describe('settling what the server answered', () => {
       result(order(2), 'rejected', { code: 'wrong_device' }),
       result(order(3), 'stored_later' as PushResult['outcome']),
     ]);
-    expect(report).toEqual({ confirmed: 0, refused: 0, misplaced: 2, unanswered: 1 });
+    expect(report).toEqual({
+      confirmed: 0,
+      refused: 0,
+      misplaced: 2,
+      unanswered: 1,
+      stuck: [order(1).id, order(2).id, order(3).id],
+    });
     expect(await readOutbox(db, LOCATION_ID)).toMatchObject({ waiting: 3, refused: 0 });
   });
 

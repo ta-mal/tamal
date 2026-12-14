@@ -17,6 +17,12 @@ export interface PushApi {
   push(locationId: string, orders: Order[], key: string): Promise<PushResponse>;
 }
 
+/** What a cycle that did not throw says. */
+export interface PushCycle {
+  /** Orders the server refused for this device or location: they stay waiting. */
+  misplaced: number;
+}
+
 /** Batches in one cycle; what is left goes in the next, after a pull. */
 const MOST_BATCHES = 20;
 
@@ -48,8 +54,14 @@ export class StalledPushError extends Error {
  *   alone too large waits.
  * - A key the server says it saw with other documents (`409`) is dropped for a new one, once a
  *   cycle; a second one waits like a server failure.
- * - A push that confirmed and refused nothing stops the cycle (`StalledPushError`).
+ * - An order the push could not settle (refused for the device or location, unanswered, or one
+ *   alone too large) is skipped for the rest of the cycle, so it never holds back newer ones.
+ * - A cycle that confirmed and refused nothing, with orders skipped, ends in `StalledPushError`
+ *   (or the `413`, when that was the cause).
  * - `stopped` true (un-paired, paired again) ends the cycle between two pushes.
+ *
+ * Returns how many orders were refused for the device or location (`misplaced`), for the engine
+ * to show, since a cycle that got others through looks like a clean one.
  */
 export async function pushOutbox(
   db: LocalDb,
@@ -57,12 +69,17 @@ export async function pushOutbox(
   locationId: string,
   now: () => number,
   stopped: () => boolean = () => false,
-): Promise<void> {
+): Promise<PushCycle> {
   let limit = MAX_ORDERS_IN_A_PUSH;
   let conflicts = 0;
+  const skip = new Set<string>();
+  let progress = 0;
+  let misplaced = 0;
+  let unanswered = 0;
+  let tooLargeAlone: unknown = null;
   for (let round = 0; round < MOST_BATCHES && !stopped(); round += 1) {
-    const batch = await nextBatch(db, locationId, now(), limit);
-    if (batch === null) return;
+    const batch = await nextBatch(db, locationId, now(), limit, skip);
+    if (batch === null) break;
     let answer: PushResponse;
     try {
       answer = await api.push(locationId, batch.orders, batch.key);
@@ -73,6 +90,12 @@ export async function pushOutbox(
         limit = Math.max(1, Math.floor(batch.orders.length / 2));
         continue;
       }
+      if (tooLarge) {
+        for (const each of batch.sent) skip.add(each.id);
+        tooLargeAlone = error;
+        if (!batch.more) break;
+        continue;
+      }
       if (error.code === 'idempotency_conflict') {
         await forgetBatch(db);
         conflicts += 1;
@@ -81,9 +104,13 @@ export async function pushOutbox(
       throw error;
     }
     const report = await settle(db, batch, answer.results);
-    if (report.confirmed === 0 && report.refused === 0) {
-      throw new StalledPushError(report.misplaced, report.unanswered);
-    }
-    if (!batch.more) return;
+    progress += report.confirmed + report.refused;
+    misplaced += report.misplaced;
+    unanswered += report.unanswered;
+    for (const id of report.stuck) skip.add(id);
+    if (!batch.more) break;
   }
+  if (stopped() || progress > 0 || skip.size === 0) return { misplaced };
+  if (tooLargeAlone !== null) throw tooLargeAlone as Error;
+  throw new StalledPushError(misplaced, unanswered);
 }
