@@ -1,0 +1,19 @@
+<!doctype html>
+<html lang="es-MX">
+  <head>
+    <meta charset="utf-8" />
+    <title>Tests only: the browser's local database</title>
+  </head>
+  <body>
+    <!--
+      For browser tests only (#675): the dev server serves this page, the build never does (it
+      builds index.html alone). It opens the real driver, SQLite in WebAssembly in its worker,
+      and hands it to the test as `window.tamalTestDb`.
+    -->
+    <script type="module">
+      import { openWasmDb } from '/src/db/drivers/wasm.ts';
+
+      window.tamalTestDb = openWasmDb();
+    </script>
+  </body>
+</html>

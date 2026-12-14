@@ -61,7 +61,7 @@ function handle(request: WorkerRequest, database: Database): Row[] | undefined {
     }) as Row[];
   }
   if (request.op === 'batch') {
-    // TODO: #675 a browser test that a failing statement leaves nothing of its batch.
+    // One transaction: e2e/local-db-batch.spec.ts checks a failing statement leaves nothing.
     database.transaction(() => {
       for (const statement of request.statements) {
         database.exec({ sql: statement.sql, bind: [...(statement.params ?? [])] });

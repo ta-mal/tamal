@@ -9,9 +9,9 @@ import type { LocalDb } from './types';
 // TODO: #137 the native shells (Capacitor on iOS and Android, Tauri on desktop) open their
 // native SQLite file here; the browser's storage can be evicted, so it must not hold a day of
 // unsynced sales (docs/tamal/04-client-stack.md section 4.2).
-export async function openLocalDb(): Promise<LocalDb> {
+export async function openLocalDb(onCrash?: () => void): Promise<LocalDb> {
   const { openWasmDb } = await import('./drivers/wasm');
-  const db = await openWasmDb();
+  const db = await openWasmDb(onCrash === undefined ? {} : { onCrash });
   try {
     await prepare(db);
   } catch (error) {

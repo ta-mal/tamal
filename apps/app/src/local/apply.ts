@@ -82,7 +82,6 @@ function staff(s: PosStaff, index: number): SqlStatement {
   };
 }
 
-// TODO: #675 prune closed orders paid into no open shift; they stay until the next snapshot.
 function order(o: Order): SqlStatement {
   return {
     sql: `INSERT OR REPLACE INTO pos_order (id, status, table_id, doc) VALUES (?, ?, ?, ?)`,
@@ -109,6 +108,45 @@ function deletions(table: string, ids: readonly string[] | undefined): SqlStatem
     sql: `DELETE FROM ${table} WHERE id = ?`,
     params: [rowId],
   }));
+}
+
+/**
+ * A pull brings every order the server merged, open or not. The device keeps at least what a
+ * snapshot would bring (`open_orders` and `shift_orders`, pos-core `orders_of_open_shifts`),
+ * for the open shifts' counts (#675). An order that is closed or cancelled goes unless a
+ * payment of it is
+ * - into a shift the device holds as open, or
+ * - one whose drawer the device cannot tell (`drawer_of`): taken after its shift's close (by
+ *   `>=`: `julianday` keeps milliseconds only), or into a shift the device does not hold. Its
+ *   drawer may be an open shift, or one that opens later within the reach, so it stays while
+ *   any shift is open, or until the server's clock is past that reach.
+ * A superset of the server's rule. It runs on the page that ends the pull (`has_more` false),
+ * when every shift up to the cursor is in (a shift changed after its orders comes on a later
+ * page), in that page's transaction and after its shifts. `json_each` and `julianday` are
+ * SQLite's own, on every driver.
+ */
+// TODO: #143 never prune an order with changes in the outbox the server has not confirmed.
+// TODO: #697 prune closed shifts and their cash movements that nothing kept needs.
+/** pos-core `NEXT_DRAWER_REACH`: the most calendar days a closed shift's next drawer may be. */
+const DRAWER_REACH_DAYS = 14;
+
+function pruneOrders(serverTime: string): SqlStatement {
+  return {
+    sql: `DELETE FROM pos_order
+          WHERE status IN ('closed', 'cancelled')
+            AND NOT EXISTS (
+              SELECT 1 FROM json_each(pos_order.doc, '$.payments') AS payment
+              LEFT JOIN pos_shift AS named
+                ON named.id = json_extract(payment.value, '$.shift_id')
+              WHERE named.status = 'open'
+                 OR ((named.id IS NULL
+                      OR julianday(json_extract(payment.value, '$.created_at'))
+                         >= julianday(json_extract(named.doc, '$.close.at')))
+                     AND (EXISTS (SELECT 1 FROM pos_shift WHERE status = 'open')
+                          OR julianday(?) - julianday(json_extract(payment.value, '$.created_at'))
+                             <= ?)))`,
+    params: [serverTime, DRAWER_REACH_DAYS + 1],
+  };
 }
 
 const emptyAll = (): SqlStatement[] =>
@@ -164,6 +202,7 @@ export async function applyPull(db: LocalDb, page: PullResponse): Promise<void> 
     ...deletions('staff', c.staff?.deleted_ids),
     ...(c.location ? [state('location', json(c.location))] : []),
     ...(c.settings ? [state('settings', json(c.settings))] : []),
+    ...(page.has_more ? [] : [pruneOrders(page.server_time)]),
     state('cursor', page.cursor),
   ]);
 }
