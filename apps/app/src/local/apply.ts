@@ -158,11 +158,20 @@ const emptyAll = (): SqlStatement[] =>
         {
           // A waiting movement keeps its shift: the cash push finds the location through it
           // (`cashOutbox.ts`), so without it the movement would never be pushed (#748).
-          // TODO: #755 this keeps the shift's old copy, which may be open on the server no more.
           sql: `DELETE FROM pos_shift
                 WHERE id NOT IN (SELECT shift_id FROM shift_pending)
                   AND id NOT IN (SELECT m.shift_id FROM cash_pending p
                                  JOIN pos_cash_movement m ON m.id = p.movement_id)`,
+        },
+        {
+          // What stays now is the old copy of a shift only a waiting movement names (#755). The
+          // snapshot lists every open shift of the location and replaces each it brings, so one
+          // still held here as open is not open on the server: it stays for the cash push's
+          // location only, and no reader takes it for an open shift. A later pull that brings
+          // the shift's true copy replaces it. A shift in `shift_pending` is this device's own
+          // newer change and keeps its status.
+          sql: `UPDATE pos_shift SET status = 'stale'
+                WHERE status = 'open' AND id NOT IN (SELECT shift_id FROM shift_pending)`,
         },
       ];
     }

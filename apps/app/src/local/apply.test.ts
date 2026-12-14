@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { openTestDb } from '../db/drivers/node.testing';
 import { migrate } from '../db/schema';
 import { applyPull, applySnapshot, clearLocal, readHeld } from './apply';
+import { nextCashBatch } from './cashOutbox';
 import {
   AGUA,
   ANA,
@@ -13,11 +14,12 @@ import {
   OTHER_LOCATION_ID,
   PASTOR,
   pullOf,
+  shiftOf,
   snapshotOf,
   T0,
   TACOS,
 } from './fixtures.testing';
-import { readMenu } from './queries';
+import { readMenu, readPaymentShift } from './queries';
 
 async function fresh() {
   const db = openTestDb();
@@ -342,6 +344,46 @@ describe('a page of a pull', () => {
     expect(await held()).toEqual({ shifts: 1, movements: 1 });
     await clearLocal(db);
     expect(await held()).toEqual({ shifts: 1, movements: 1 });
+  });
+
+  it('a snapshot that omits the shift a waiting movement names does not hold it as open (#755)', async () => {
+    const db = await fresh();
+    await applySnapshot(db, snapshotOf());
+    // This device saw the shift open; another device closed it since, and the snapshot (every
+    // open shift of the location) leaves it out.
+    await applyPull(db, {
+      ...pullOf('11'),
+      changes: {
+        shifts: [shiftOf(690)],
+        cash_movements: [{ id: id(691), shift_id: id(690) } as unknown as CashMovement],
+      },
+    });
+    await db.batch([
+      { sql: `INSERT INTO cash_pending (movement_id, queued_at) VALUES (?, 0)`, params: [id(691)] },
+    ]);
+    expect(await readPaymentShift(db, id(900))).not.toBeNull();
+    await applySnapshot(db, snapshotOf());
+    expect(await readPaymentShift(db, id(900))).toBeNull();
+    // The cash push still finds the movement's location through the kept shift.
+    const batch = await nextCashBatch(db, LOCATION_ID, Date.now());
+    expect(batch?.movements.map((m) => m.id)).toEqual([id(691)]);
+  });
+
+  it('a snapshot that brings the shift a waiting movement names replaces the kept copy (#755)', async () => {
+    const db = await fresh();
+    await applySnapshot(db, snapshotOf());
+    await applyPull(db, {
+      ...pullOf('11'),
+      changes: {
+        shifts: [shiftOf(690)],
+        cash_movements: [{ id: id(691), shift_id: id(690) } as unknown as CashMovement],
+      },
+    });
+    await db.batch([
+      { sql: `INSERT INTO cash_pending (movement_id, queued_at) VALUES (?, 0)`, params: [id(691)] },
+    ]);
+    await applySnapshot(db, snapshotOf({ open_shifts: [shiftOf(690)] }));
+    expect(await readPaymentShift(db, id(900))).toMatchObject({ id: id(690), status: 'open' });
   });
 
   it('prunes only once the pull is caught up: a shift may come a page after its orders', async () => {
