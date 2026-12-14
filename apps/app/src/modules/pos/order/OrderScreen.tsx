@@ -1,12 +1,18 @@
 import { hasPermission, type MenuItem, type Order, type OrderLine } from '@tamal/api-client';
 import { useCallback, useMemo, useRef, useState } from 'react';
-import { closedOnDevice } from '../../../local/orderDocs';
-import { useLocalCatalog, useLocalOrder, useVoidInfo } from '../../../local/orderStore';
+import { canCloseAgain, closedOnDevice, PosError } from '../../../local/orderDocs';
+import {
+  useLocalCatalog,
+  useLocalOrder,
+  useOrderCommands,
+  useVoidInfo,
+} from '../../../local/orderStore';
 import { S } from '../../../strings';
 import { ClosedNotice, PaySheet } from '../pay/PaySheet';
 import { usePosContext } from '../PosContext';
+import { ReopenSheet } from './ReopenSheet';
 import { VoidSheet } from './VoidSheet';
-import { type OrderTarget, useOrderActions } from '../useOrderActions';
+import { messageOf, type OrderTarget, useOrderActions } from '../useOrderActions';
 import { ItemSheet, type ItemSheetTarget } from './ItemSheet';
 import { counts, ticketRows, unsentByItem, unsentRows, voidedRows } from './lines';
 import { MenuPane } from './MenuPane';
@@ -49,6 +55,9 @@ export function OrderScreen({ target, headingLevel, onLeave }: OrderScreenProps)
   const [soldOut, setSoldOut] = useState<string | null>(null);
   const [paying, setPaying] = useState(false);
   const [voiding, setVoiding] = useState<OrderLine | null>(null);
+  const [reopening, setReopening] = useState(false);
+  const [closeFailed, setCloseFailed] = useState<string | null>(null);
+  const commands = useOrderCommands();
   // An order that closed while this screen was on it (a payment, or the last dish taken off
   // after a part payment) gets its kitchen ticket and receipt here; one opened closed does not.
   const sawOpen = useRef(false);
@@ -57,6 +66,14 @@ export function OrderScreen({ target, headingLevel, onLeave }: OrderScreenProps)
   // Only the tablet that made the close prints: a close that arrives from another tablet's sync
   // was printed there.
   const closedHere = order != null && sawOpen.current && closedOnDevice(order, pos?.deviceId);
+  // A reopened check that is paid in full and owes nothing can be closed again (#727).
+  const closable =
+    order != null &&
+    canCloseAgain(order, {
+      by: pos?.staffId ?? '',
+      deviceId: pos?.deviceId ?? '',
+      now: Date.now(),
+    });
   const voidInfo = useVoidInfo();
   const reasonLabels = useMemo(
     () => Object.fromEntries(voidInfo.reasons.map((r) => [r.code, r.label])),
@@ -174,9 +191,34 @@ export function OrderScreen({ target, headingLevel, onLeave }: OrderScreenProps)
         )}
         {!paying && !closedHere && (
           <div className="pos-empty" role="status">
-            <b>{unavailable.title}</b>
-            <span>{unavailable.body}</span>
+            <b>{order?.status === 'closed' ? S.pos.reopen.closedTitle : unavailable.title}</b>
+            <span>{order?.status === 'closed' ? S.pos.reopen.closedBody : unavailable.body}</span>
+            {order?.status === 'closed' && pos !== null && (
+              <button
+                type="button"
+                className="btn btn-outline btn-pos"
+                onClick={() => {
+                  setReopening(true);
+                }}
+              >
+                {S.pos.reopen.button}
+              </button>
+            )}
           </div>
+        )}
+        {reopening && order !== null && pos !== null && (
+          <ReopenSheet
+            folio={order.folio}
+            authority={pos.authority}
+            onClose={() => {
+              setReopening(false);
+            }}
+            onConfirm={async (input) => {
+              if (commands === null) throw new PosError('not_found', 'the tablet has no orders');
+              await commands.reopenOrder(order.id, input);
+              setReopening(false);
+            }}
+          />
         )}
         {paying && order !== null && (
           <PaySheet
@@ -197,6 +239,27 @@ export function OrderScreen({ target, headingLevel, onLeave }: OrderScreenProps)
   return (
     <div className="pos-order">
       {header}
+      {order !== null && (order.reopen_count ?? 0) > 0 && (
+        <div className="pos-reopened" role="status">
+          <span>{closable ? S.pos.reopen.paidNote : S.pos.reopen.reopenedNote}</span>
+          {closable && (
+            <button
+              type="button"
+              className="btn btn-primary btn-pos"
+              onClick={() => {
+                if (commands === null) return;
+                setCloseFailed(null);
+                commands.closeAgain(order.id).catch((failure: unknown) => {
+                  setCloseFailed(messageOf(failure));
+                });
+              }}
+            >
+              {S.pos.reopen.closeAgain}
+            </button>
+          )}
+          {closeFailed !== null && <span role="alert">{closeFailed}</span>}
+        </div>
+      )}
       <div className="pos-order-body">
         <MenuPane catalog={catalog} unsent={unsent} onTap={tapItem} />
         <Ticket

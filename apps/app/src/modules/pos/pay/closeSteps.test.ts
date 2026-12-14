@@ -41,6 +41,19 @@ describe('the steps after an order closed (#727)', () => {
     expect(result).toEqual({ kitchen: null, receipt: 'ok' });
   });
 
+  it('says what the kitchen did before the receipt step starts', async () => {
+    const c = commands([{ reason: 'offline' }]);
+    const order: string[] = [];
+    c.printReceipt.mockImplementation(() => {
+      order.push('receipt');
+      return Promise.resolve({ ok: true as const });
+    });
+    await closeSteps(run(c), 'o1', true, { kitchen: false, receipt: false }, says, (kitchen) =>
+      order.push(`kitchen:${kitchen ?? 'ok'}`),
+    );
+    expect(order).toEqual(['kitchen:cocina: offline', 'receipt']);
+  });
+
   it('a retry redoes only what did not go', async () => {
     const c = commands();
     await closeSteps(run(c), 'o1', true, { kitchen: true, receipt: true }, says);

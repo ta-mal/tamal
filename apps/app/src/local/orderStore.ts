@@ -26,9 +26,11 @@ import {
   PosError,
   recordPrint,
   removeLine,
+  reopenOrder,
   requireClosed,
   replaceLine,
   sendLines,
+  uuidv7,
   voidLine,
 } from './orderDocs';
 import { type PinKeys, proveAuthorization } from '../pin/pinCrypto';
@@ -36,6 +38,7 @@ import { addPayment, type PaymentInput } from './paymentDocs';
 import {
   type Catalog,
   readCatalog,
+  readClosedChecks,
   readOrder,
   readPaymentShift,
   readStations,
@@ -118,6 +121,20 @@ export interface OrderCommands {
    * void, the manager and the proof are saved on the order and wait to be pushed.
    */
   voidDish(orderId: string, lineId: string, input: VoidDishInput): Promise<Order>;
+  /**
+   * #727: reopens a closed check. A manager typed their PIN: `authorizer.keys` makes the one
+   * proof of this reopen and is zeroed whatever happens. The check stays open (paid, nothing
+   * due) until `closeAgain`.
+   */
+  reopenOrder(orderId: string, input: ReopenOrderInput): Promise<Order>;
+  /** #727: closes a reopened check that is paid in full; any other check is left as it is. */
+  closeAgain(orderId: string): Promise<Order>;
+}
+
+export interface ReopenOrderInput {
+  reasonCode: string;
+  note: string | null;
+  authorizer: { staffId: string; keys: PinKeys };
 }
 
 export interface VoidDishInput {
@@ -229,6 +246,8 @@ export function createOrderCommands(
   function onOrder(
     orderId: string,
     apply: (order: Order, actor: Actor, db: LocalDb) => Promise<Order> | Order,
+    /** False only for a reopen: a paid check must stay open until a person closes it again. */
+    settle = true,
   ): Promise<Order> {
     return serially(async () => {
       const db = await writable(database);
@@ -239,7 +258,8 @@ export function createOrderCommands(
       const actor = { by: who.staffId, deviceId: who.deviceId, now };
       // Whatever the change, an order left with every check paid and nothing due closes: a dish
       // nobody sent taken off after a part payment would otherwise keep the table taken.
-      const after = closeIfPaid(await apply(before, actor, db), actor);
+      const changed = await apply(before, actor, db);
+      const after = settle ? closeIfPaid(changed, actor) : changed;
       if (after === before) return before;
       await db.batch(saveOrder(after, now));
       notifyWrite();
@@ -252,6 +272,8 @@ export function createOrderCommands(
    * order is saved with its `precheck_printed` / `receipt_printed` / `reprinted` event only
    * when the paper came out; a printer that fails changes nothing, least of all a close.
    */
+  // TODO: #727 record a `print_failed` event on the order's trail when the paper did not come out
+  // (the contract's event kinds need it first).
   function printDocument(orderId: string, document: 'bill' | 'receipt'): Promise<PrintOutcome> {
     return serially(async () => {
       const db = await writable(database);
@@ -440,6 +462,38 @@ export function createOrderCommands(
       }
     },
 
+    // TODO: #727 a reopen of an order another device already reopened or changed is merged by the
+    // server; the tablet shows what it has until the next pull.
+    reopenOrder: async (orderId, input) => {
+      const { staffId, keys } = input.authorizer;
+      try {
+        return await onOrder(
+          orderId,
+          async (order, actor) => {
+            const eventId = uuidv7(actor.now);
+            const asked = { ...input, eventId, authorizedBy: staffId };
+            // Validated first (no proof is made for a reopen that will be refused).
+            reopenOrder(order, { ...asked, authorizationProof: 'checking' }, actor);
+            const proof = await proveAuthorization(
+              keys,
+              staffId,
+              actor.deviceId,
+              'event',
+              eventId,
+              actor.now,
+            );
+            return reopenOrder(order, { ...asked, authorizationProof: proof }, actor);
+          },
+          false,
+        );
+      } finally {
+        keys.proofKey.fill(0);
+      }
+    },
+
+    // Anyone may close a check again once it is paid: `onOrder` closes what is paid in full.
+    closeAgain: (orderId) => onOrder(orderId, (order) => order),
+
     sendOrder: (orderId) =>
       serially(async () => {
         const db = await writable(database);
@@ -585,6 +639,29 @@ export function useVoidInfo(): VoidInfo {
     };
   }, [changes]);
   return info;
+}
+
+/** The checks closed in the last 12 hours on this tablet's location (#727), read again on a change. */
+export function useClosedChecks(): Order[] {
+  const changes = useChanges();
+  const [checks, setChecks] = useState<Order[]>([]);
+  useEffect(() => {
+    let stopped = false;
+    void localDb()
+      .then((db) => readClosedChecks(db, Date.now()))
+      .then(
+        (found) => {
+          if (!stopped) setChecks(found);
+        },
+        () => {
+          if (!stopped) setChecks([]);
+        },
+      );
+    return () => {
+      stopped = true;
+    };
+  }, [changes]);
+  return checks;
 }
 
 export function useLocalOrder(orderId: string | null): { order: Order | null; loaded: boolean } {

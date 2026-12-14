@@ -619,7 +619,52 @@ export function closeIfPaid(order: Order, actor: Actor): Order {
   }
   if (order.totals.due > 0) return order;
   const at = instantOf(actor.now);
-  return saved(order, at, { status: 'closed', closed_at: at }, [eventOf('closed', actor, at)]);
+  // A check closed again after a reopen keeps its first close time (contract 5.5: the earliest
+  // stands), so the tablet already says what the server will.
+  return saved(order, at, { status: 'closed', closed_at: order.closed_at ?? at }, [
+    eventOf('closed', actor, at),
+  ]);
+}
+
+/** True when an open order is paid in full and nothing is due: "close it again" has a result. */
+export function canCloseAgain(order: Order, actor: Actor): boolean {
+  return order.status === 'open' && closeIfPaid(order, actor) !== order;
+}
+
+/** What reopening a closed check records: why, who allowed it and the proof of that PIN. */
+export interface ReopenInput {
+  /** The id of the `reopened` event: the proof is made for exactly this event (contract 5.7). */
+  eventId: string;
+  reasonCode: string;
+  note?: string | null;
+  authorizedBy: string;
+  authorizationProof: string;
+}
+
+/**
+ * Reopens a closed check (`pos.reopen`: a manager typed their PIN). The payments stay; the
+ * order is open again, counted once more in `reopen_count`, with a `reopened` event that names
+ * the person who asked, the manager, the reason and the proof.
+ */
+export function reopenOrder(order: Order, input: ReopenInput, actor: Actor): Order {
+  requireClosed(order);
+  if (input.authorizedBy === '' || input.authorizationProof === '') {
+    throw new PosError(
+      'authorization_needed',
+      'authorization needed: a manager must allow this reopen with their PIN',
+    );
+  }
+  if (input.reasonCode === '') throw new PosError('reason_needed', 'a reopen needs a reason');
+  const at = instantOf(actor.now);
+  const event: OrderEvent = {
+    ...eventOf('reopened', actor, at),
+    id: input.eventId,
+    authorized_by: input.authorizedBy,
+    authorization_proof: input.authorizationProof,
+    reason_code: input.reasonCode,
+    note: input.note ?? null,
+  };
+  return saved(order, at, { status: 'open', reopen_count: (order.reopen_count ?? 0) + 1 }, [event]);
 }
 
 /**
