@@ -353,6 +353,13 @@ export const S = {
       closedChecksHint: 'Las últimas 12 horas',
       closedChecksEmpty: 'Todavía no se cierra ninguna cuenta en las últimas 12 horas.',
       closedAt: (time: string) => `Cerrada a las ${time}`,
+      // DECISION (proposed, 2026-12-14, #727): a copy of a closed check's receipt from that list,
+      // for people who can take payments. It never opens the cash drawer.
+      reprint: 'Reimprimir recibo',
+      reprinting: 'Imprimiendo el recibo…',
+      reprinted: (folio: string) => `Recibo de ${folio} reimpreso.`,
+      reprintFailed: (folio: string, why: string) =>
+        `No salió el recibo de ${folio}: ${why} Revisa la impresora y toca Reimprimir recibo otra vez.`,
       noAreasTitle: 'Todavía no hay mesas',
       noAreasBody: 'Un gerente puede crear las áreas y las mesas en Administración.',
       noDataTitle: 'Esta tablet aún no tiene las mesas',

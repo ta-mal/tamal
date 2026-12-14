@@ -1,9 +1,10 @@
-import type { Order } from '@tamal/api-client';
-import { useId } from 'react';
-import { useClosedChecks } from '../../../local/orderStore';
+import { hasPermission, type Order } from '@tamal/api-client';
+import { useId, useState } from 'react';
+import { useClosedChecks, useOrderCommands } from '../../../local/orderStore';
 import { formatCentavos, S } from '../../../strings';
+import { usePosContext } from '../PosContext';
 import { orderTitle } from '../orders';
-import type { OrderTarget } from '../useOrderActions';
+import { messageOf, type OrderTarget, printFailureText } from '../useOrderActions';
 
 const timeOf = (iso: string | null | undefined) =>
   new Date(iso ?? '').toLocaleTimeString('es-MX', { hour: '2-digit', minute: '2-digit' });
@@ -12,11 +13,37 @@ const timeOf = (iso: string | null | undefined) =>
  * The checks closed in the last 12 hours (#727): where a person finds one to reopen. Tapping
  * one opens its order screen, which says it is closed and offers "Reabrir cuenta".
  */
-// TODO: #727 reprint the receipt of a closed check from this list (`printReceipt` exists; needs
-// `pos.pay` and a button on each row).
 export function ClosedChecks({ onOrder }: { onOrder: (target: OrderTarget) => void }) {
   const checks: Order[] = useClosedChecks();
   const heading = useId();
+  const commands = useOrderCommands();
+  const pos = usePosContext();
+  // Reprinting a receipt is for people who may take payments; the others see no button.
+  const mayReprint = pos !== null && hasPermission(pos.permissions, 'pos.pay');
+  const [busy, setBusy] = useState<string | null>(null);
+  const [note, setNote] = useState<{ bad: boolean; text: string } | null>(null);
+  const reprint = (order: Order) => {
+    if (commands === null || busy !== null) return;
+    setBusy(order.id);
+    setNote({ bad: false, text: S.pos.floor.reprinting });
+    commands.reprintReceipt(order.id).then(
+      (outcome) => {
+        setBusy(null);
+        setNote(
+          outcome.ok
+            ? { bad: false, text: S.pos.floor.reprinted(order.folio) }
+            : {
+                bad: true,
+                text: S.pos.floor.reprintFailed(order.folio, printFailureText(outcome.reason)),
+              },
+        );
+      },
+      (failure: unknown) => {
+        setBusy(null);
+        setNote({ bad: true, text: messageOf(failure) });
+      },
+    );
+  };
   return (
     <section className="pos-area" aria-labelledby={heading}>
       <div className="pos-area-head">
@@ -26,34 +53,59 @@ export function ClosedChecks({ onOrder }: { onOrder: (target: OrderTarget) => vo
       {checks.length === 0 ? (
         <p className="pos-detail-empty">{S.pos.floor.closedChecksEmpty}</p>
       ) : (
-        <ul className="pos-card-list" data-testid="closed-checks">
-          {checks.map((order) => (
-            <li key={order.id}>
-              <button
-                type="button"
-                className="pos-card is-closed"
-                data-order-id={order.id}
-                onClick={() => {
-                  onOrder({
-                    orderId: order.id,
-                    tableId: order.table_id ?? null,
-                    tableLabel: order.table_label ?? null,
-                  });
-                }}
-              >
-                <span className="pos-card-text">
-                  <b>
-                    {orderTitle(order)} <small className="pos-folio">{order.folio}</small>
-                  </b>
-                  <small>{S.pos.floor.closedAt(timeOf(order.closed_at))}</small>
-                </span>
-                <span className="pos-card-end">
-                  <span className="pos-card-amount">{formatCentavos(order.totals.total)}</span>
-                </span>
-              </button>
-            </li>
-          ))}
-        </ul>
+        <>
+          {note !== null && (
+            <p
+              className={note.bad ? 'pos-receipt-note is-bad' : 'pos-receipt-note'}
+              role={note.bad ? 'alert' : 'status'}
+              data-testid="reprint-note"
+            >
+              {note.text}
+            </p>
+          )}
+          <ul className="pos-card-list" data-testid="closed-checks">
+            {checks.map((order) => (
+              <li key={order.id}>
+                <button
+                  type="button"
+                  className="pos-card is-closed"
+                  data-order-id={order.id}
+                  onClick={() => {
+                    onOrder({
+                      orderId: order.id,
+                      tableId: order.table_id ?? null,
+                      tableLabel: order.table_label ?? null,
+                    });
+                  }}
+                >
+                  <span className="pos-card-text">
+                    <b>
+                      {orderTitle(order)} <small className="pos-folio">{order.folio}</small>
+                    </b>
+                    <small>{S.pos.floor.closedAt(timeOf(order.closed_at))}</small>
+                  </span>
+                  <span className="pos-card-end">
+                    <span className="pos-card-amount">{formatCentavos(order.totals.total)}</span>
+                  </span>
+                </button>
+                {mayReprint && (
+                  <button
+                    type="button"
+                    className="btn btn-outline btn-pos"
+                    data-testid="reprint-receipt"
+                    data-order-id={order.id}
+                    disabled={busy !== null}
+                    onClick={() => {
+                      reprint(order);
+                    }}
+                  >
+                    {S.pos.floor.reprint}
+                  </button>
+                )}
+              </li>
+            ))}
+          </ul>
+        </>
       )}
     </section>
   );
