@@ -81,7 +81,7 @@ export function OrderScreen({ target, headingLevel, onLeave }: OrderScreenProps)
   );
 
   // A weight comes back from the server as "2", not "2.000": the dish says it is kilos.
-  // Archived dishes are in the set too. TODO: #749 before the menu has loaded, the set is empty.
+  // Archived dishes are in the set too. Only an old line (no `sold_by_weight`) still asks it (#760).
   const weightItems = catalog?.weightItems;
   const actions = useOrderActions(target, order, setOrderId, weightItems);
   const rows = useMemo(

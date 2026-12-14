@@ -1,6 +1,9 @@
 # 03 - Tamal API contract (v0.34)
 
-Date: 2026-12-02. Status: **proposed, v0.35.1** (`API_VERSION` 0.35.1; v0.35.1, 2026-12-14, #750, text only: the open-price texts say a line under 1 peso, or with another tax rate or option, is held, #746; v0.35.0, 2026-12-14, #732,
+Date: 2026-12-02. Status: **proposed, v0.36.0** (`API_VERSION` 0.36.0; v0.36.0, 2026-12-14, #760,
+proposed: `OrderLine.sold_by_weight`, whether the item was sold by weight when the line was
+created, set once on the device, null for older lines, section 5.1 and rule 14 of the
+client list; v0.35.1, 2026-12-14, #750, text only: the open-price texts say a line under 1 peso, or with another tax rate or option, is held, #746; v0.35.0, 2026-12-14, #732,
 proposed: a cash shift flagged `totals_mismatch` is a `ShiftReviewItem` too
 (`held_because` `totals_mismatch`), cleared with the same `clear`, which removes both flags,
 section 5.9; v0.34.1, 2026-12-14, #718,
@@ -1207,6 +1210,9 @@ For the outbox (#143) and the local database (#142). Each line is a rule the mer
     back office or to a manager, never to the waiter in the middle of a service.
 14. **Copy the short name when you sell.** A new line takes `name` and `short_name` from the
     menu item as it is at that moment; like the rest of what a line is, they never change.
+    Since v0.36.0 (#760, proposed) the line also takes `sold_by_weight` (true or false) from
+    the item. A reader of a line whose `sold_by_weight` is null or absent (older lines) asks
+    the menu whether the item is sold by weight; a quantity with decimals is kilos anyway.
 15. **Write what happens to a ticket.** A ticket that did not print, went to another printer
     or was printed again is an event of its order (section 5.6), pushed like any other.
 16. **Write a PIN session when a PIN is typed, and push it before or with the work done under

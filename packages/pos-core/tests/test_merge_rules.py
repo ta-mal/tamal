@@ -265,6 +265,16 @@ def test_the_short_name_of_a_line_is_part_of_what_it_is() -> None:
     assert any_order(base, renamed, cleared).lines[0].short_name == "PASTOR"
 
 
+def test_whether_a_line_was_sold_by_weight_is_part_of_what_it_is() -> None:
+    """TM-760: set once when the line is created; a later copy cannot flip or clear it."""
+    sold = line(1).model_copy(update={"sold_by_weight": True})
+    base = order([sold])
+    assert server(base).lines[0].sold_by_weight is True
+    flipped = edit(base, 10, lines=with_line(base, L1, sold_by_weight=False))
+    cleared = edit(base, 20, lines=with_line(base, L1, sold_by_weight=None))
+    assert any_order(base, flipped, cleared).lines[0].sold_by_weight is True
+
+
 def test_what_happened_to_a_ticket_is_kept_like_any_event() -> None:
     base = order([line(1)], events=[event(1)])
     a = edit(base, 10, events=[*base.events, event(1, "print_failed", t=10, device=1)])

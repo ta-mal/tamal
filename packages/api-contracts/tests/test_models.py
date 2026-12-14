@@ -334,6 +334,21 @@ def test_the_whole_numbers_of_a_pos_document_stop_at_9999() -> None:
             p.DenominationCount.model_validate({"denomination": 50000, "count": bad})
 
 
+def test_a_line_carries_whether_it_was_sold_by_weight() -> None:
+    """TM-760: the line says kilos itself; a line without the fact (old devices) says nothing."""
+    document = order([line(1, 1000)]).model_dump()
+    assert document["lines"][0]["sold_by_weight"] is None
+    del document["lines"][0]["sold_by_weight"]
+    assert p.Order.model_validate(document).lines[0].sold_by_weight is None
+    for sold in (True, False):
+        document["lines"][0]["sold_by_weight"] = sold
+        assert p.Order.model_validate(document).lines[0].sold_by_weight is sold
+    for bad in ("maybe", 2, [True]):
+        document["lines"][0]["sold_by_weight"] = bad
+        with pytest.raises(ValidationError):
+            p.Order.model_validate(document)
+
+
 def test_a_line_carries_the_short_name_it_was_sold_with() -> None:
     document = order([line(1, 1000)]).model_dump()
     assert document["lines"][0]["short_name"] is None

@@ -555,6 +555,14 @@ select is((select short_name from public.pos_order_line where id = '11ae0000-000
 select throws_ok($$update public.pos_order_line set short_name = 'Pastor' where id = '11ae0000-0000-7000-8000-000000000001'$$,
   '42501', 'pos_order_line.short_name cannot change once written', 'a short name is fixed when the line is written, also when it had none');
 select throws_ok($$update public.pos_order_line set short_name = null where short_name = 'Pastor'$$, '42501', null, 'and cannot be taken away');
+-- TM-760: whether the line was sold by weight, fixed like the rest of what a line is
+select is(pg_temp.line('{"sold_by_weight": true}'), 'OK', 'a line carries that it was sold by weight');
+select is(pg_temp.line('{"sold_by_weight": false}'), 'OK', 'or that it was a count');
+select is((select sold_by_weight from public.pos_order_line where id = '11ae0000-0000-7000-8000-000000000001'), null,
+  'a line written before the fact existed says nothing (null reads as: ask the menu)');
+select throws_ok($$update public.pos_order_line set sold_by_weight = true where id = '11ae0000-0000-7000-8000-000000000001'$$,
+  '42501', 'pos_order_line.sold_by_weight cannot change once written', 'it is fixed when the line is written, also when it had none');
+select throws_ok($$update public.pos_order_line set sold_by_weight = null where sold_by_weight is true$$, '42501', null, 'and cannot be taken away');
 -- whole numbers that are not money stop at 9,999; a tax rate is never negative
 select is(pg_temp.line('{"seat": 1}'), 'OK', 'seat 1');
 select is(pg_temp.line('{"seat": 9999}'), 'OK', 'seat 9,999');

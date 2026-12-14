@@ -1,5 +1,5 @@
 /**
- * Generated from packages/api-contracts/openapi/tamal.v1.json (contract 0.35.1).
+ * Generated from packages/api-contracts/openapi/tamal.v1.json (contract 0.36.0).
  * Do not edit: run `pnpm generate:api`.
  */
 export type AdjustmentKind = 'opening_balance' | 'manual_adjustment';
@@ -1544,6 +1544,8 @@ export interface OrderLine {
   sent_at?: string | null;
   /** The item's short name when it was sold (`MenuItem.short_name`): what a kitchen ticket prints. None: the ticket prints `name`. */
   short_name?: string | null;
+  /** Since v0.36.0 (#760, proposed): whether the item was sold by weight when the line was created (`MenuItem.sold_by_weight`): true, `qty` is kilos, also a whole number the server wrote back as '2'; false, a count. Set once on the device and fixed like the name and price. Absent or null (a line from before v0.36.0): unknown, read it as a weight when the menu says the item is sold by weight, else as a count. */
+  sold_by_weight?: boolean | null;
   station_id?: string | null;
   /** Computed, like the amounts: the line that counts in this one's place, when lines replaced one another. A superseded line counts for nothing, like a voided one, and is not sent to a station. */
   superseded_by?: string | null;
