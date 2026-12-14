@@ -1,6 +1,7 @@
 # 03 - Tamal API contract (v0.34)
 
-Date: 2026-12-02. Status: **proposed, v0.44.0** (`API_VERSION` 0.44.0; v0.44.0, 2026-12-14, #319, proposed: a register with no
+Date: 2026-12-02. Status: **proposed, v0.45.0** (`API_VERSION` 0.45.0; v0.45.0, 2026-12-14, #862, proposed: the flag `reference_redacted`, section 5.1;
+v0.44.0, 2026-12-14, #319, proposed: a register with no
 camera pairs with a typed code, `PairingCodeCreate.way` `qr` (default) or `typed`, `PairingCode.way`, `qr_text` null
 for a typed code, `code` of lookup and pair take the token or `K7QM-4XD2` (section 5.8); additive; v0.43.2, 2026-12-14, #841, proposed: text only, no model
 change: a close whose `opening_float` is a float the shift never had is stored and flagged `totals_mismatch`, and
@@ -1068,6 +1069,7 @@ Everything else is stored and flagged:
 | `duplicate_folio` | happened | Another order of the location has the same folio on that business date. |
 | `sync_conflict` | describes | Devices disagreed: the merge kept everything (an order, or a shift's openings and closes in `received`), and a person has to make it fit. |
 | `price_changed` | happened | Since v0.16 (#310): a line arrived charged at another price than the menu's that day (since v0.18 also another tax rate, or an archived option; since v0.22 also off the menu's price of the day the server received it; since v0.22.4 the tax rate is the one in effect on the day received, or on the order's day when not lower; since v0.25.1 a table merge's copy of a line is checked against that line instead). It holds the sale (section 5.9). |
+| `reference_redacted` | happened | Since v0.45.0 (#862, proposed): a payment's `reference` held a card number or a CLABE, which the server never keeps. It stored the reference with those digits replaced by `*` (same length; the last four digits may stay) and did not refuse the sale; it does not hold it. A run of 16 digits or more (neighbouring words made of digits, split by spaces, dashes or any other sign, a stray number beside it included) is masked whether or not it is a valid number; a run of 13 to 15, or any group of whole words of it that adds up to 13 to 19 digits, is masked when it passes the Luhn check or, at 18 digits, the CLABE check digit; for any method but `transfer` so are 13 digits or more anywhere in the text. A word with a letter in it (a tracking key) is never tested. The same is done to the reference of a stored order the next time it is pushed. |
 
 A flag that **happened** stays on the document (nothing in v0 clears it; one exception: a
 shift's `totals_mismatch` is cleared with the shift's clearance, section 5.9, and a replay of the
