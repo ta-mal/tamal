@@ -122,7 +122,17 @@ jobs:
         run: uv sync --locked --package tamal-mock-api
 
       - name: Install the browsers
-        run: pnpm --filter @tamal/app exec playwright install --with-deps ${{ matrix.project }}
+        # The apt mirror sometimes crawls (runs spent 14 to 20 minutes here): stop an attempt after
+        # 4 minutes and try again, so a stall costs minutes and never the tests' time.
+        timeout-minutes: 14
+        run: |
+          for attempt in 1 2 3; do
+            if timeout 240 pnpm --filter @tamal/app exec playwright install --with-deps ${{ matrix.project }}; then
+              exit 0
+            fi
+            echo "Install attempt $attempt failed or timed out"
+          done
+          exit 1
 
       - name: Browser tests
         run: pnpm --filter @tamal/app test:e2e --project=${{ matrix.project }}
