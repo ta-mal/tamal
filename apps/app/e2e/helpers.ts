@@ -9,6 +9,22 @@ export const DEMO = {
 };
 export const DEMO_QR = `https://tamal.app/p#${DEMO.pairs}`;
 
+/**
+ * Keeps what this test's tablet sells on the tablet: its push gets a server failure, so the
+ * orders wait in its outbox and the sync engine goes on pulling (#143). Every browser's tests
+ * share one mock with no reset, and an order that reached it would take its table for every
+ * later test. Only a test that checks what reaches the server lets the push through, on a table
+ * no other test uses.
+ */
+export async function keepSalesOnTablet(page: Page): Promise<void> {
+  await page.route('**/v1/pos/sync/push', (route) =>
+    route.fulfill({
+      status: 503,
+      json: { error: { code: 'unavailable', message: 'e2e', message_es: 'e2e', details: [] } },
+    }),
+  );
+}
+
 /** Opens the pairing link the way a tablet's camera app would, and pairs. Gives the device id. */
 export async function pairByLink(page: Page, code: string = DEMO.pairs): Promise<string> {
   await page.goto(`/p#${code}`);
