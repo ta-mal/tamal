@@ -92,6 +92,45 @@ function order(o: Order): SqlStatement {
   };
 }
 
+/** SQL: the push on its way (`push_batch`) carries this `order_pending` row's order. */
+const IN_FLIGHT = `EXISTS (
+  SELECT 1 FROM push_batch, json_each(push_batch.sent) AS sent
+  WHERE json_extract(sent.value, '$.id') = order_pending.order_id)`;
+
+/**
+ * An order a pull brings and passes over because this device changed it (`order`): the page's
+ * cursor moves past that copy, so the order is marked and the cursor held before the first
+ * such page is kept (`refetch_from`, set once). Also whether a push carrying the order was out
+ * then: its answer may be a replay of one given before that copy (#726). When the server
+ * confirms the push and wrote nothing newer, `settle` (`outbox.ts`) sends the cursor back
+ * there, and the next pull brings the server's copy as it is then (contract 5.5: a pull from an
+ * older cursor repeats documents as they are now). Runs before the page moves the cursor. One
+ * marked by a snapshot takes a snapshot instead (#720).
+ */
+function pulledOrder(o: Order): SqlStatement[] {
+  return [
+    order(o),
+    {
+      sql: `INSERT OR IGNORE INTO local_state (key, value)
+            SELECT 'refetch_from', value FROM local_state
+            WHERE key = 'cursor' AND EXISTS (
+              SELECT 1 FROM order_pending
+              WHERE order_id = ? AND skipped IS NOT 'snapshot' AND refused IS NULL)`,
+      params: [o.id],
+    },
+    {
+      // A refused order may wait for a long time: it never holds `refetch_from` (`outbox.ts`
+      // `unpin`), so a snapshot brings its copy instead, if ever needed.
+      sql: `UPDATE order_pending
+            SET skipped = COALESCE(
+                  skipped, CASE WHEN refused IS NULL THEN 'pull' ELSE 'snapshot' END),
+                skipped_in_flight = skipped_in_flight OR ${IN_FLIGHT}
+            WHERE order_id = ?`,
+      params: [o.id],
+    },
+  ];
+}
+
 function shift(s: Shift): SqlStatement {
   // Like an order: a shift this device opened or closed and has not pushed (`shift_pending`) is
   // newer than the server's copy, so a pull or snapshot never puts the old one back.
@@ -131,6 +170,17 @@ const PENDING_TABLES: ReadonlySet<string> = new Set([
 
 const emptyAll = (): SqlStatement[] =>
   DATA_TABLES.flatMap((table): SqlStatement[] => {
+    // The new snapshot passes over each of these orders (or leaves it out), and no cursor before
+    // it is kept: when its push is confirmed with nothing newer written, only another snapshot
+    // brings the server's copy (#720).
+    if (table === 'order_pending') {
+      return [
+        {
+          sql: `UPDATE order_pending SET skipped = 'snapshot',
+                  skipped_in_flight = skipped_in_flight OR ${IN_FLIGHT}`,
+        },
+      ];
+    }
     if (PENDING_TABLES.has(table)) return [];
     if (table === 'pos_shift') {
       return [
@@ -265,7 +315,7 @@ export async function applyPull(db: LocalDb, page: PullResponse): Promise<void> 
     ...(c.tables?.upserts ?? []).map(floorTable),
     ...(c.stations?.upserts ?? []).map(named('station')),
     ...(c.staff?.upserts ?? []).map(staff),
-    ...(c.orders ?? []).map(order),
+    ...(c.orders ?? []).flatMap(pulledOrder),
     ...(c.shifts ?? []).map(shift),
     ...(c.cash_movements ?? []).map(cashMovement),
     ...deletions('menu_category', c.menu_categories?.deleted_ids),
@@ -293,6 +343,19 @@ export async function readHeld(db: LocalDb): Promise<Held | null> {
   return typeof locationId === 'string' && typeof cursor === 'string'
     ? { locationId, cursor }
     : null;
+}
+
+/**
+ * Where the next pull starts, read after the push (which may send it back, #720); null when
+ * the device has no cursor or a confirmed push needs a new snapshot (`snapshot_due`).
+ */
+export async function readCursor(db: LocalDb): Promise<string | null> {
+  const rows = await db.query(
+    `SELECT key, value FROM local_state WHERE key IN ('cursor', 'snapshot_due')`,
+  );
+  if (rows.some((row) => row.key === 'snapshot_due')) return null;
+  const cursor = rows.find((row) => row.key === 'cursor')?.value;
+  return typeof cursor === 'string' ? cursor : null;
 }
 
 /**

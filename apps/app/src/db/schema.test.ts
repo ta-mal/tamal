@@ -88,4 +88,28 @@ describe('the local schema', () => {
     expect(await db.query(`SELECT * FROM local_state`)).toEqual([]);
     db.close();
   });
+
+  it('5 (#720): what waited before it counts as passed over by a snapshot, in flight if pushed', async () => {
+    const db = openTestDb();
+    await migrate(db, 4);
+    await db.batch([
+      {
+        sql: `INSERT INTO order_pending (order_id, rev, queued_at) VALUES ('a', 1, 0), ('b', 1, 0)`,
+      },
+      {
+        sql: `INSERT INTO push_batch (slot, key, digest, sent, created_ms)
+              VALUES (1, 'k', 'd', '[{"id":"a","rev":1}]', 0)`,
+      },
+    ]);
+    await migrate(db);
+    expect(
+      await db.query(
+        `SELECT order_id, skipped, skipped_in_flight FROM order_pending ORDER BY order_id`,
+      ),
+    ).toEqual([
+      { order_id: 'a', skipped: 'snapshot', skipped_in_flight: 1 },
+      { order_id: 'b', skipped: 'snapshot', skipped_in_flight: 0 },
+    ]);
+    db.close();
+  });
 });

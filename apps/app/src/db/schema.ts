@@ -95,6 +95,21 @@ const MIGRATIONS: readonly (readonly string[])[] = [
        slot INTEGER PRIMARY KEY CHECK (slot = 1), key TEXT NOT NULL, digest TEXT NOT NULL,
        sent TEXT NOT NULL, created_ms INTEGER NOT NULL) STRICT`,
   ],
+  // 5. #720: a pull or a snapshot passed over the server's copy of this waiting order and its
+  // cursor moved on, so no later pull brings that copy. When the push is confirmed with nothing
+  // new to pull (`unchanged`, or an answer to a push that was out when the copy was skipped:
+  // `skipped_in_flight`), the device asks again: a pull from before that page (`local_state`
+  // `refetch_from`), or a new snapshot.
+  [
+    `ALTER TABLE order_pending ADD COLUMN skipped TEXT CHECK (skipped IN ('pull', 'snapshot'))`,
+    `ALTER TABLE order_pending ADD COLUMN skipped_in_flight INTEGER NOT NULL DEFAULT 0`,
+    // What waits from before this version may have been skipped already: no cursor before it
+    // is known, so it counts as passed over by a snapshot, and by one taken while its push was
+    // out when a push carries it.
+    `UPDATE order_pending SET skipped = 'snapshot', skipped_in_flight = EXISTS (
+       SELECT 1 FROM push_batch, json_each(push_batch.sent) AS sent
+       WHERE json_extract(sent.value, '$.id') = order_pending.order_id)`,
+  ],
 ];
 
 /** The newest schema: what a device has after `migrate`. */
@@ -133,7 +148,7 @@ export async function prepare(db: LocalDb): Promise<void> {
  * in: a migration that did not finish left nothing behind. A database from a newer version of
  * the app (an older build installed over it) is refused, not guessed at.
  */
-export async function migrate(db: LocalDb): Promise<void> {
+export async function migrate(db: LocalDb, upTo: number = SCHEMA_VERSION): Promise<void> {
   const known = await db.query(
     `SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'schema_migration'`,
   );
@@ -151,7 +166,8 @@ export async function migrate(db: LocalDb): Promise<void> {
   }
   for (const [index, statements] of MIGRATIONS.entries()) {
     const version = index + 1;
-    if (version <= current) continue;
+    // `upTo` stops early only in tests of a migration over data written before it.
+    if (version <= current || version > upTo) continue;
     const batch: SqlStatement[] = statements.map((sql) => ({ sql }));
     // Inserted, not upserted: a second copy of the app migrating at the same moment fails here,
     // and its whole migration is undone.
