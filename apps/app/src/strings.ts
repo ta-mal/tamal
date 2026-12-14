@@ -529,7 +529,7 @@ export const S = {
       order_not_open: 'Este pedido ya no está abierto.',
       not_found: 'No encontramos ese platillo en el pedido.',
       not_saved:
-        'Este navegador no guarda los pedidos al cerrarse, así que no se pueden tomar aquí. Abre Tamal en otro navegador, como Chrome.',
+        'Esta pestaña no guarda los pedidos. Cierra las otras pestañas de Tamal y recarga; si sigue igual, usa Chrome.',
       no_stations:
         'Este restaurante no tiene estaciones (cocina, barra). Un gerente puede agregarlas en Menú, Estaciones.',
       device_not_ready: 'La tablet todavía no descarga el menú. Espera un momento.',
