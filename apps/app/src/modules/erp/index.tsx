@@ -3,6 +3,7 @@ import { ModulePlaceholder } from '../ModulePlaceholder';
 import type { ModuleScreenProps } from '../types';
 import { useAdmin } from '../admin/AdminContext';
 import { DishCosting } from './costing/DishCosting';
+import { StockScreen } from './StockScreen';
 
 /**
  * The business family (reports, inventory, purchasing, costs, finance, alerts). The screens
@@ -15,6 +16,7 @@ export default function ErpModule(props: ModuleScreenProps) {
   const built: Record<string, ReactNode> = {};
   if (admin !== null) {
     if (props.moduleId === 'costing') built.dishes = <DishCosting admin={admin} />;
+    if (props.moduleId === 'inventory') built.stock = <StockScreen admin={admin} />;
   }
   return <ModulePlaceholder {...props} built={built} />;
 }

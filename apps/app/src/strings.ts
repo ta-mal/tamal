@@ -1,6 +1,7 @@
 /** Every word a person reads in the app, in Mexican Spanish (tú). */
 import type { Role } from '@tamal/api-client';
 import { ADMIN_ES } from './modules/admin/strings';
+import { ERP_ES } from './erpStrings';
 import { COSTING_ES } from './modules/costingStrings';
 import type { ModuleGroup, ModuleId } from './modules/types';
 
@@ -1139,6 +1140,7 @@ export const S = {
   },
   modules: MODULES_ES,
   admin: ADMIN_ES,
+  erp: ERP_ES,
   dishCosts: COSTING_ES,
   shell: {
     /** The navigation's name, read by screen readers. */
