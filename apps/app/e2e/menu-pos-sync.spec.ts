@@ -38,6 +38,9 @@ test('a dish made in the menu editor reaches an open tablet on its next sync', a
     const mp = await manager.newPage();
     await signInDemo(mp, 'gerente');
     await navigation(mp).getByRole('button', { name: 'Menú' }).click();
+    // The form's category list comes with the list: opened before it, the select has only
+    // "new category" at index 1 and the dish is never made.
+    await expect(mp.getByRole('list', { name: 'Platillos del menú' })).toBeVisible();
     await mp.getByRole('button', { name: /Nuevo platillo/ }).click();
     await mp.getByLabel('Nombre', { exact: true }).fill(name);
     await mp.getByLabel('Categoría', { exact: true }).selectOption({ index: 1 });
