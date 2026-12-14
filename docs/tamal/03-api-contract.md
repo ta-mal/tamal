@@ -1,6 +1,10 @@
 # 03 - Tamal API contract (v0.34)
 
-Date: 2026-12-02. Status: **proposed, v0.38.0** (`API_VERSION` 0.38.0; v0.38.0, 2026-12-14, #750, proposed:
+Date: 2026-12-02. Status: **proposed, v0.39.0** (`API_VERSION` 0.39.0; v0.39.0, 2026-12-14, #629, proposed:
+`DishCost.category_id` (and so `DishCostDetail`) may be null, `UUID | None = None`: `GET /v1/costing/dishes`
+lists a dish with no category (the importer can make them) with its cost like any other; a client that
+read `category_id` as always set must handle null; the `category_id` filter still returns only that
+category (the costing routes); v0.38.0, 2026-12-14, #750, proposed:
 `OrderLine.price_approval` (`LinePriceApproval`: `at`, `authorized_by`, `authorization_proof`), a
 manager's PIN allowing an open price under the dish's floor; the proof is for subject `line_price`
 and the line's id (section 5.7); a line under the floor with a proven approval of a person who

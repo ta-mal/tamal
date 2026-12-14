@@ -131,6 +131,17 @@ def test_every_get_answers(path: str, query: dict[str, str]) -> None:
     assert response.status_code == 200, response.text
 
 
+def test_a_dish_without_a_category_is_costed_and_the_category_filter_leaves_it_out() -> None:
+    listed = client.get("/v1/costing/dishes", params={"location_id": LOC}).json()["items"]
+    (bare,) = [d for d in listed if d["category_id"] is None]
+    assert bare["cost"] is not None and bare["menu_item_id"] == str(demo.UNCATEGORIZED_DISH_ID)
+    one = client.get(f"/v1/costing/dishes/{bare['menu_item_id']}", params={"location_id": LOC})
+    assert one.status_code == 200 and one.json()["category_id"] is None
+    cat = str(demo.ITEM[demo.item_id("P002")].category_id)
+    only = client.get("/v1/costing/dishes", params={"location_id": LOC, "category_id": cat})
+    assert only.json()["items"] and all(d["category_id"] == cat for d in only.json()["items"])
+
+
 def test_no_get_of_the_contract_is_left_untested() -> None:
     def shape(path: str) -> str:
         return "/".join(
@@ -1048,7 +1059,7 @@ def test_an_un_paired_device_is_told_so() -> None:
 
 def test_the_server_answers_with_no_token_at_all() -> None:
     health = Health.model_validate(client.get("/v1/health").json())
-    assert health.status == "ok" and health.api_version == SPEC["info"]["version"] == "0.38.0"
+    assert health.status == "ok" and health.api_version == SPEC["info"]["version"] == "0.39.0"
     assert health.min_app_version == "0.1.0"
 
 
