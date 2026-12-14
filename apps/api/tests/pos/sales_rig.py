@@ -43,7 +43,7 @@ def paid_order(
     )
     pay = p.Payment(
         id=uuid4(), check_id=check, shift_id=uuid4(), method=p.PaymentMethod.card,
-        amount=order.totals.total, tip=1000, reference="4242",
+        amount=order.totals.total, tip=min(1000, order.totals.total), reference="4242",
         created_at=when + dt.timedelta(minutes=30), created_by=by, device_id=device,
     )  # fmt: skip
     return edited(
