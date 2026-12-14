@@ -2,6 +2,7 @@ import { useEffect, useState, useSyncExternalStore } from 'react';
 import { connectivity } from '../connectivity/store';
 import { openLocalDb } from '../db/open';
 import type { LocalDb } from '../db/types';
+import { forgetPrinting } from '../print/service';
 import { cachedOpener } from './opener';
 import { type Floor, readFloor, readMenu, type MenuSection } from './queries';
 import { createSyncEngine, type SyncState } from './sync';
@@ -23,6 +24,8 @@ export const localSync = createSyncEngine({ db: localDb, connectivity });
  * database that will not open is left as it is: the next start without a pairing tries again.
  */
 export function forgetLocal(): void {
+  // The printers and the tickets waiting for them belong to the location too.
+  forgetPrinting();
   localSync.forget().catch(() => undefined);
 }
 

@@ -82,6 +82,11 @@ export const P = {
   shiftReport: {
     button: 'Imprimir corte',
     again: 'Imprimir otra copia',
-    queued: 'El corte se está imprimiendo. Mira su estado en Dispositivos, Impresoras.',
+    waiting: 'La impresora no responde. El corte espera y se vuelve a intentar solo.',
+    printing: 'Imprimiendo el corte…',
+    printed: 'El corte salió.',
+    uncertain: 'Revisa el papel: el corte puede haber salido.',
+    failed: (why: string) => `No salió el corte: ${why}`,
+    retry: 'Reintentar el corte',
   },
 } as const;

@@ -104,7 +104,7 @@ shift) and the reprints of the screen "Impresiones". A job is saved on the devic
 
 A browser cannot open a raw TCP connection. The shell sets `window.tamalPrinterTransport` with
 `send({ host, port, bytes, jobId })`, which answers `{ ok: true }` or `{ ok: false, reason }` and
-never throws for a printer that does not answer. Tests and the browser tests plug in a fake. Until a
+never throws for a printer that does not answer. The shell also decides which addresses it may open (never loopback, link-local or public ones) and installs the object where page scripts cannot overwrite it (`# TODO: #167` in `transport.ts`). Tests and the browser tests plug in a fake. Until a
 shell provides one, the printers screen saves printers and assignments and says tests need the
 tablet's app.
 
@@ -126,6 +126,6 @@ Spanish (Mexico), in `apps/app/src/print/printStrings.ts`, each set marked as a 
 - Opening the cash drawer on a cash payment is in the receipt ticket (`openDrawer`) and the routing
   driver sends it; it has not been tried on a drawer.
 - Asking the printer for its status and the end of a job (section 6).
-- Sending a held job to another printer; printing by itself when a printer comes back.
+- Sending a held job to another printer; printing by itself when a printer comes back after the retries ended (about a minute and a half).
 - Finding printers on the network by themselves: an address is typed.
 - A printer permission in the contract, and printers shared between tablets.

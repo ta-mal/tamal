@@ -175,6 +175,23 @@ describe('the print queue', () => {
     expect(queue.jobs().find((each) => each.id === copyId)?.copy).toBe(true);
   });
 
+  it('a reprint after a discarded copy never reuses an id the driver already printed', async () => {
+    const driver = scripted([]);
+    const queue = queueOf(driver);
+    queue.submit(job());
+    await settle();
+    const first = queue.reprintAsCopy('j1');
+    const second = queue.reprintAsCopy('j1');
+    await settle();
+    if (first === null) throw new Error('no copy');
+    queue.discard(first);
+    const third = queue.reprintAsCopy('j1');
+    await settle();
+    expect(new Set([first, second, third]).size).toBe(3);
+    expect(new Set(queue.jobs().map((each) => each.id)).size).toBe(queue.jobs().length);
+    expect(driver.seen.map((each) => each.id)).toHaveLength(4);
+  });
+
   it('retrying every held job at once (the printer is back)', async () => {
     const driver = scripted([
       { ok: false, reason: 'cover_open' },
@@ -251,6 +268,40 @@ describe('a queue that was saved and the app started again', () => {
     expect(state(second, 'j1')).toBe('failed');
     expect(second.jobs()[0]?.reason).toBe('stale');
     expect(driver.seen).toHaveLength(0);
+  });
+
+  it('ignores a saved job with no ticket', () => {
+    const bad = { id: 'x', createdAt: 1, state: 'waiting', tries: 0, copy: false, job: {} };
+    const queue = queueOf(
+      scripted([]),
+      memory({ 'tamal.print.queue': JSON.stringify({ version: 1, jobs: [bad] }) }),
+    );
+    expect(queue.jobs()).toEqual([]);
+  });
+
+  it('clear forgets every job, stops the retries and empties what was saved', async () => {
+    const kv = memory();
+    const driver = scripted([{ ok: false, reason: 'offline' }]);
+    const queue = queueOf(driver, kv);
+    queue.submit(job());
+    await settle();
+    queue.clear();
+    await vi.advanceTimersByTimeAsync(10 * 60_000);
+    expect(queue.jobs()).toEqual([]);
+    expect(driver.seen).toHaveLength(1);
+    expect(queueOf(scripted([]), kv).jobs()).toEqual([]);
+  });
+
+  it('when it must drop jobs it drops printed ones before failed ones', async () => {
+    const outcomes: PrintOutcome[] = [{ ok: false, reason: 'no_printer' }];
+    const queue = queueOf(scripted(outcomes));
+    queue.submit(job('failed-first'));
+    await settle();
+    for (let i = 0; i < 55; i += 1) {
+      queue.submit(job(`p${String(i)}`));
+      await settle();
+    }
+    expect(queue.jobs().some((each) => each.id === 'failed-first')).toBe(true);
   });
 
   it('ignores a saved queue it cannot read', () => {

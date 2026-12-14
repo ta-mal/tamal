@@ -63,6 +63,8 @@ export interface PrintQueue {
   /** A new job with the same ticket, marked as a copy. Returns its id, or null if `id` is unknown. */
   reprintAsCopy: (id: string) => string | null;
   discard: (id: string) => void;
+  /** Forgets every job and stops every retry: the tablet left its location. */
+  clear: () => void;
 }
 
 export interface QueueDeps {
@@ -81,15 +83,21 @@ function readSaved(raw: string | null): HeldJob[] {
     if (typeof saved !== 'object' || saved === null) return [];
     const { version, jobs } = saved as { version?: unknown; jobs?: unknown };
     if (version !== VERSION || !Array.isArray(jobs)) return [];
-    return (jobs as unknown[]).filter(
-      (each): each is HeldJob =>
-        typeof each === 'object' &&
-        each !== null &&
-        typeof (each as HeldJob).id === 'string' &&
-        typeof (each as HeldJob).createdAt === 'number' &&
-        typeof (each as HeldJob).job === 'object' &&
-        ['waiting', 'printing', 'printed', 'failed', 'uncertain'].includes((each as HeldJob).state),
-    );
+    return (jobs as unknown[]).filter((each): each is HeldJob => {
+      if (typeof each !== 'object' || each === null) return false;
+      const held = each as Partial<Record<keyof HeldJob, unknown>>;
+      const job = held.job;
+      return (
+        typeof held.id === 'string' &&
+        typeof held.createdAt === 'number' &&
+        typeof held.tries === 'number' &&
+        typeof job === 'object' &&
+        job !== null &&
+        typeof (job as { ticket?: unknown }).ticket === 'object' &&
+        typeof held.state === 'string' &&
+        ['waiting', 'printing', 'printed', 'failed', 'uncertain'].includes(held.state)
+      );
+    });
   } catch {
     return [];
   }
@@ -125,7 +133,11 @@ export function createPrintQueue(deps: QueueDeps): PrintQueue {
   function prune(): void {
     const excess = list.length - KEEP;
     if (excess <= 0) return;
-    const droppable = list.filter((held) => held.state === 'printed' || held.state === 'failed');
+    // Printed ones first: a failed job is one a person may still want to retry.
+    const droppable = [
+      ...list.filter((held) => held.state === 'printed'),
+      ...list.filter((held) => held.state === 'failed'),
+    ];
     const drop = new Set(droppable.slice(0, excess).map((held) => held.id));
     commit(list.filter((held) => !drop.has(held.id)));
   }
@@ -226,8 +238,9 @@ export function createPrintQueue(deps: QueueDeps): PrintQueue {
       const held = list.find((each) => each.id === id);
       if (held === undefined) return null;
       const base = held.id.split(':copy:')[0] ?? held.id;
-      const n = list.filter((each) => each.id.startsWith(`${base}:copy:`)).length + 1;
-      const copyId = `${base}:copy:${String(n)}`;
+      // Never a number that was used: the driver remembers the id of what it printed, so a
+      // reused id would answer "printed" with no paper.
+      const copyId = `${base}:copy:${crypto.randomUUID().slice(0, 8)}`;
       // A copy is for reading: it never opens the cash drawer.
       const rest = { ...held.job.ticket, openDrawer: false };
       commit([
@@ -243,6 +256,12 @@ export function createPrintQueue(deps: QueueDeps): PrintQueue {
       ]);
       enqueue(copyId);
       return copyId;
+    },
+    clear() {
+      for (const timer of timers.values()) clearTimeout(timer);
+      timers.clear();
+      ready.length = 0;
+      commit([]);
     },
     discard(id) {
       clearTimeout(timers.get(id));

@@ -3,6 +3,7 @@ import { useEffect, useState } from 'react';
 import { localDb, useSyncState } from '../local/store';
 import { readStations } from '../local/queries';
 import type { PrinterConfig } from './config';
+import type { PrintOutcome } from './queue';
 import { PrinterForm } from './PrinterForm';
 import { PrintJobs } from './PrintJobs';
 import { P } from './printStrings';
@@ -10,6 +11,9 @@ import { sendTestPage } from './routing';
 import { printConfig, usePrintConfig } from './service';
 import { currentTransport } from './transport';
 import './printers.css';
+
+/** How long a test print waits for the printer before saying it took too long. */
+const TEST_TIMEOUT_MS = 20_000;
 
 /** Why a test or a job did not print, in words. */
 type Result = { printerId: string; ok: boolean; text: string } | null;
@@ -55,10 +59,18 @@ export function PrintersScreen() {
     if (transport === null) return;
     setTesting(printer.id);
     setResult(null);
-    const outcome = await sendTestPage(printer, transport, {
-      now: new Date().toISOString(),
-      timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone,
-    });
+    const outcome = await Promise.race([
+      sendTestPage(printer, transport, {
+        now: new Date().toISOString(),
+        timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone,
+      }),
+      // A transport that never answers must not leave every test button disabled.
+      new Promise<PrintOutcome>((resolve) => {
+        setTimeout(() => {
+          resolve({ ok: false, reason: 'timeout' });
+        }, TEST_TIMEOUT_MS);
+      }),
+    ]);
     setTesting(null);
     setResult({
       printerId: printer.id,

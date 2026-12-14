@@ -31,6 +31,12 @@ export const printQueue: PrintQueue = createPrintQueue({
   store: kv,
 });
 
+/** The tablet left its location: nothing of its printers or its tickets stays. */
+export function forgetPrinting(): void {
+  printQueue.clear();
+  printConfig.clear();
+}
+
 export function installPrinting(): void {
   setPrintDriver(routing);
 }

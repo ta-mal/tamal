@@ -38,6 +38,33 @@ async function plugTransport(page: Page): Promise<void> {
 const sent = (page: Page) =>
   page.evaluate(() => (window as unknown as { sent: { host: string; text: string }[] }).sent);
 
+/**
+ * The cashier's tablet already has its printer set up (it lives on the tablet). Seeded after
+ * pairing: a tablet that is not paired keeps nothing, so a start before pairing clears it.
+ */
+async function seedPrinter(page: Page, host: string): Promise<void> {
+  await page.evaluate((address) => {
+    window.localStorage.setItem(
+      'tamal.print.config',
+      JSON.stringify({
+        version: 1,
+        printers: [
+          {
+            id: 'p-caja',
+            name: 'Caja',
+            host: address,
+            port: 9100,
+            settings: { model: 'epson', paper: 80 },
+          },
+        ],
+        stations: {},
+        receipts: 'p-caja',
+      }),
+    );
+  }, host);
+  await page.reload();
+}
+
 async function openPrinters(page: Page): Promise<void> {
   await keepSalesOnTablet(page);
   await plugTransport(page);
@@ -144,29 +171,8 @@ test.describe('printers (#167)', () => {
   }) => {
     await keepSalesOnTablet(page);
     await plugTransport(page);
-    // The cashier's tablet already has its printer set up (it lives on the tablet).
-    await page.addInitScript(() => {
-      if (window.localStorage.getItem('tamal.print.config') === null) {
-        window.localStorage.setItem(
-          'tamal.print.config',
-          JSON.stringify({
-            version: 1,
-            printers: [
-              {
-                id: 'p-caja',
-                name: 'Caja',
-                host: '192.168.1.52',
-                port: 9100,
-                settings: { model: 'epson', paper: 80 },
-              },
-            ],
-            stations: {},
-            receipts: 'p-caja',
-          }),
-        );
-      }
-    });
     await pairByLink(page);
+    await seedPrinter(page, '192.168.1.52');
     await enter(page, 'Beto', '2222');
     await navigation(page).getByRole('button', { name: 'Caja' }).click();
     await page.getByLabel('Fondo de caja').fill('1000');
@@ -181,6 +187,7 @@ test.describe('printers (#167)', () => {
     const [first] = await sent(page);
     expect(first?.host).toBe('192.168.1.52');
     expect(first?.text).not.toContain('REIMPRESI');
+    await expect(page.getByRole('status').filter({ hasText: 'El corte salió.' })).toBeVisible();
 
     await page.getByRole('button', { name: 'Imprimir otra copia' }).click();
     await expect.poll(async () => (await sent(page)).length).toBe(2);
@@ -190,26 +197,8 @@ test.describe('printers (#167)', () => {
   test('a corte held while the printer is off comes out when it is back', async ({ page }) => {
     await keepSalesOnTablet(page);
     await plugTransport(page);
-    await page.addInitScript(() => {
-      window.localStorage.setItem(
-        'tamal.print.config',
-        JSON.stringify({
-          version: 1,
-          printers: [
-            {
-              id: 'p-caja',
-              name: 'Caja',
-              host: '192.168.1.53',
-              port: 9100,
-              settings: { model: 'epson', paper: 80 },
-            },
-          ],
-          stations: {},
-          receipts: 'p-caja',
-        }),
-      );
-    });
     await pairByLink(page);
+    await seedPrinter(page, '192.168.1.53');
     await enter(page, 'Beto', '2222');
     await navigation(page).getByRole('button', { name: 'Caja' }).click();
     await page.getByLabel('Fondo de caja').fill('1000');
@@ -226,6 +215,7 @@ test.describe('printers (#167)', () => {
     await page.evaluate(() => {
       (window as unknown as { down: string | null }).down = null;
     });
+    await expect(page.getByText('La impresora no responde. El corte espera')).toBeVisible();
     // The queue tries again by itself after its first wait (2 s).
     await expect.poll(async () => (await sent(page)).length, { timeout: 15_000 }).toBe(1);
   });

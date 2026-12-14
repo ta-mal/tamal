@@ -11,18 +11,24 @@ export function printShiftReport(
   queue: PrintQueue,
   input: { shiftId: string; report: ShiftReport; context: TicketContext; nowIso: string },
 ): 'printing' | 'copy' {
-  const id = `shift:${input.shiftId}`;
-  const before = queue.jobs().find((held) => held.id === id);
+  const prefix = `shift:${input.shiftId}:`;
+  // The latest corte of this shift in the queue that is not itself a copy.
+  const before = [...queue.jobs()]
+    .reverse()
+    .find((held) => held.id.startsWith(prefix) && !held.copy);
   if (before !== undefined) {
     // One that never came out is tried again; a second copy of nothing would be a first print
     // marked REIMPRESIÓN. One in the printer's hands is left alone.
     if (before.state === 'printed' || before.state === 'uncertain') {
-      queue.reprintAsCopy(id);
+      queue.reprintAsCopy(before.id);
       return 'copy';
     }
-    queue.retry(id);
+    queue.retry(before.id);
     return 'printing';
   }
+  // A new id each time nothing of this corte is in the queue: the driver remembers the ids it
+  // printed, so an id that was printed and discarded would answer "printed" with no paper.
+  const id = `${prefix}${crypto.randomUUID().slice(0, 8)}`;
   queue.submit({
     id,
     stationId: 'cashier',

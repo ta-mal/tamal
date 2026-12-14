@@ -8,6 +8,11 @@ import type { PrintOutcome } from './queue';
  * The contract with the shell: `send` answers only when the printer has the job (or why it did
  * not), never throws for a printer that does not answer, and skips a `jobId` it already sent
  * (a retry after a late answer must not pulse the cash drawer twice).
+ *
+ * TODO: #167 the shell, not this app, decides which addresses it may open: the app accepts any
+ * IPv4 address or host name a manager types, so the shell must refuse loopback, link-local and
+ * public addresses (a printer is on the restaurant's own network) and install this object as a
+ * property page scripts cannot overwrite.
  */
 export interface PrinterTransport {
   send(request: {

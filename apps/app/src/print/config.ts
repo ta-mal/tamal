@@ -160,6 +160,8 @@ export interface PrinterConfigStore {
   /** `null` leaves the station without a printer on this device. */
   assignStation: (stationId: string, printerId: string | null) => void;
   assignReceipts: (printerId: string | null) => void;
+  /** Forgets every printer and assignment: the tablet left its location. */
+  clear: () => void;
 }
 
 export function createPrinterConfigStore(kv: KeyValue): PrinterConfigStore {
@@ -208,6 +210,9 @@ export function createPrinterConfigStore(kv: KeyValue): PrinterConfigStore {
         stations:
           printerId !== null && exists(printerId) ? { ...rest, [stationId]: printerId } : rest,
       });
+    },
+    clear() {
+      set(EMPTY_CONFIG);
     },
     assignReceipts(printerId) {
       set({ ...state, receipts: exists(printerId) ? printerId : null });

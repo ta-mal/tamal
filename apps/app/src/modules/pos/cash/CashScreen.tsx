@@ -5,6 +5,7 @@ import { type CashDesk, useCashDesk, useShiftCommands } from '../../../local/shi
 import { readCashReasons, readShiftReport, shiftReportLines } from '../../../local/shiftReport';
 import { P as PRINT } from '../../../print/printStrings';
 import { printQueue } from '../../../print/service';
+import { ShiftPrintStatus } from '../../../print/ShiftPrintStatus';
 import { printShiftReport } from '../../../print/shiftPrint';
 import { formatCentavos, S } from '../../../strings';
 import { Sheet } from '../floor/FloorSheet';
@@ -589,11 +590,7 @@ function Closed({ shiftId, onDone }: { shiftId: string; onDone: () => void }) {
           >
             {printed === null ? PT.button : PT.again}
           </button>
-          {printed !== null && (
-            <p className="notice notice-ok" role="status">
-              {PT.queued}
-            </p>
-          )}
+          {printed !== null && <ShiftPrintStatus shiftId={shiftId} />}
         </>
       )}
       <button type="button" className="btn btn-primary btn-pos pos-submit" onClick={onDone}>
