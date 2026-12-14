@@ -139,6 +139,18 @@ jobs:
       - name: Browser tests
         run: pnpm --filter @tamal/app test:e2e --project=${{ matrix.project }}
 
+      # TM-822: traces, screenshots and videos of a failed run were thrown away with the runner.
+      - name: Keep the Playwright results of a failed run
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: playwright-results-${{ matrix.project }}
+          path: apps/app/e2e/.results/output
+          retention-days: 7
+          # `.results` is a hidden folder, which upload-artifact skips unless told otherwise.
+          include-hidden-files: true
+          if-no-files-found: warn
+
   # Keeps the earlier check name, so anything that waits for it still works. Fails when either
   # browser job failed, was cancelled or was skipped.
   app-e2e:
