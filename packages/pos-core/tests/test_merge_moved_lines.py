@@ -182,3 +182,23 @@ def test_a_re_push_that_points_the_merge_elsewhere_keeps_the_flag() -> None:
     again, flags = _push([_b(COPY), _a(prepared=False)], [c, elsewhere])
     assert SyncFlag.permission_missing in flags
     assert again.merged_into_order_id == B_ID and again.lines == first.lines
+
+
+def test_the_order_a_tablet_ends_a_millisecond_after_its_merge_still_moves_its_lines() -> None:
+    """#170: the tablet writes the merge, then cancels the emptied order 1 ms later (the merge
+    first, so a cancel that follows it keeps what the merge moved). The void stays a move, and a
+    person who may void (the waiter's void is the manager's) raises no flag."""
+    ended = _a().model_copy(
+        update={
+            "status": p.OrderStatus.cancelled,
+            "cancelled_at": at(MERGE_T + 0.001),
+            "events": [
+                *_a().events,
+                event(9, "cancelled", t=MERGE_T + 0.001, by=WAITER),
+            ],
+        }
+    )
+    held, flags = _push([_b(COPY), ended], ctx=replace(STAFFED, staff=None))
+    assert _prepared(held) == [False]
+    assert held.merged_into_order_id == B_ID
+    assert flags == []

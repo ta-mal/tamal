@@ -43,6 +43,33 @@
 .pos-back-button:active {
   transform: scale(0.97);
 }
+/* Move, join or hand over (#170): the bar's one quiet action, pushed to the right edge. */
+.pos-transfer-button {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
+  margin-left: auto;
+  padding: 0 16px 0 12px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: var(--card);
+  color: var(--foreground);
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+.pos-transfer-button .icon {
+  width: 20px;
+  height: 20px;
+}
+.pos-transfer-button:active {
+  transform: scale(0.97);
+}
+.pos-transfer-button:focus-visible {
+  outline: 3px solid var(--ring);
+  outline-offset: 2px;
+}
 
 .pos-order-body {
   display: grid;

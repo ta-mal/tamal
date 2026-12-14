@@ -54,6 +54,7 @@ function floorOf(orders: ReturnType<typeof openOrderOf>[]): Floor {
     ],
     elsewhere: orders.filter((order) => order.table_id == null),
     names: { [ANA_ID]: 'Ana', [BETO_ID]: 'Beto' },
+    waiters: [],
   };
 }
 

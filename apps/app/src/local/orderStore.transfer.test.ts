@@ -1,0 +1,168 @@
+import type { Permission, PosStaff, Station } from '@tamal/api-client';
+import { describe, expect, it } from 'vitest';
+import { openTestDb } from '../db/drivers/node.testing';
+import { migrate } from '../db/schema';
+import type { PinKeys } from '../pin/pinCrypto';
+import type { PrintDriver } from '../print/queue';
+import { applySnapshot } from './apply';
+import { ANA, id, LOCATION_ID, PASTOR, snapshotOf } from './fixtures.testing';
+import { nextBatch } from './outbox';
+import { createOrderCommands } from './orderStore';
+import { readOrder } from './queries';
+
+const BETO: PosStaff = { ...ANA, id: id(302), display_name: 'Beto' };
+const COOK: PosStaff = { ...ANA, id: id(303), display_name: 'Cocina', permissions: [] };
+const GONE: PosStaff = { ...ANA, id: id(304), display_name: 'Ex', is_active: false };
+const MANAGER = id(301);
+const COCINA: Station = {
+  id: id(700),
+  name: 'Cocina',
+  kind: 'kitchen',
+  location_id: LOCATION_ID,
+  version: 1,
+};
+const TACO = { ...PASTOR, station_id: COCINA.id };
+const driver: PrintDriver = { print: () => Promise.resolve({ ok: true }) };
+const proofKey = (): PinKeys => ({ proofKey: crypto.getRandomValues(new Uint8Array(32)) });
+
+async function tablet(permissions: Permission[] = ['pos.sell']) {
+  const memory = openTestDb();
+  const db = Object.create(memory, { persistent: { value: true } }) as typeof memory;
+  await migrate(db);
+  await applySnapshot(
+    db,
+    snapshotOf({
+      stations: [COCINA],
+      menu_items: [TACO],
+      staff: [ANA, BETO, COOK, GONE],
+      tables: [
+        { id: id(401), area_id: id(400), label: '1', version: 1 },
+        { id: id(402), area_id: id(400), label: '2', version: 1 },
+        { id: id(403), area_id: id(400), label: '3', version: 1 },
+      ],
+      open_orders: [],
+    }),
+  );
+  let clock = Date.parse('2026-12-13T18:00:00Z');
+  const commands = createOrderCommands(
+    () => Promise.resolve(db),
+    { staffId: ANA.id, deviceId: id(900), folioPrefix: 'A', permissions },
+    () => (clock += 1000),
+    () => driver,
+  );
+  const open = (tableId: string) =>
+    commands.addDish({ orderId: null, tableId }, { menuItemId: TACO.id, qty: 2 });
+  return { db, commands, open };
+}
+
+describe('moving a table and changing the waiter (#170)', () => {
+  it('moves the order, frees the old table, and queues it to push', async () => {
+    const { db, commands, open } = await tablet();
+    const order = await open(id(401));
+    const moved = await commands.moveTable(order.id, id(403));
+    expect((await readOrder(db, order.id))?.table_label).toBe('3');
+    expect(moved.events?.at(-1)?.kind).toBe('table_changed');
+    const [free] = await db.query(`SELECT id FROM pos_order WHERE table_id = ?`, [id(401)]);
+    expect(free).toBeUndefined();
+    const [pending] = await db.query(`SELECT rev FROM order_pending WHERE order_id = ?`, [
+      order.id,
+    ]);
+    expect(Number(pending?.rev)).toBeGreaterThan(1);
+  });
+
+  it('refuses a table that has an open order: that is a merge', async () => {
+    const { commands, open } = await tablet();
+    const order = await open(id(401));
+    await open(id(402));
+    await expect(commands.moveTable(order.id, id(402))).rejects.toMatchObject({
+      code: 'table_taken',
+    });
+    await expect(commands.moveTable(order.id, id(999))).rejects.toMatchObject({
+      code: 'not_found',
+    });
+  });
+
+  it('refuses without pos.sell', async () => {
+    const full = await tablet();
+    const order = await full.open(id(401));
+    const { commands } = await tablet(['pos.pay']);
+    await expect(commands.moveTable(order.id, id(403))).rejects.toMatchObject({
+      code: 'sell_permission_missing',
+    });
+    await expect(commands.changeWaiter(order.id, BETO.id)).rejects.toMatchObject({
+      code: 'sell_permission_missing',
+    });
+  });
+
+  it('hands the order to a waiter who may sell, never to a cook or a person who left', async () => {
+    const { commands, open } = await tablet();
+    const order = await open(id(401));
+    const handed = await commands.changeWaiter(order.id, BETO.id);
+    expect(handed.assigned_to).toBe(BETO.id);
+    expect(handed.events?.at(-1)).toMatchObject({ kind: 'waiter_changed', by: ANA.id });
+    for (const who of [COOK.id, GONE.id, id(999)]) {
+      await expect(commands.changeWaiter(order.id, who)).rejects.toMatchObject({
+        code: 'waiter_not_allowed',
+      });
+    }
+  });
+});
+
+describe('merging tables saved on the tablet (#170)', () => {
+  it('writes both orders in one save, adjacent in the push queue, with the total of both', async () => {
+    const { db, commands, open } = await tablet();
+    const a = await open(id(401));
+    const b = await open(id(402));
+    const joined = await commands.mergeOrders(a.id, b.id);
+    expect(joined.totals.total).toBe(a.totals.total + b.totals.total);
+    const source = await readOrder(db, a.id);
+    expect(source?.merged_into_order_id).toBe(b.id);
+    expect(source?.status).toBe('cancelled');
+    const [onTable] = await db.query(
+      `SELECT id FROM pos_order WHERE status = 'open' AND table_id = ?`,
+      [id(401)],
+    );
+    expect(onTable).toBeUndefined();
+    const batch = await nextBatch(db, LOCATION_ID, Date.now());
+    expect(batch?.orders.map((o) => o.id).sort()).toEqual([a.id, b.id].sort());
+  });
+
+  it('a waiter without pos.void needs a manager for sent dishes; one who may void does not', async () => {
+    const waiter = await tablet();
+    const a = await waiter.open(id(401));
+    const b = await waiter.open(id(402));
+    await waiter.commands.sendOrder(a.id);
+    await expect(waiter.commands.mergeOrders(a.id, b.id)).rejects.toMatchObject({
+      code: 'authorization_needed',
+    });
+    expect((await readOrder(waiter.db, a.id))?.merged_into_order_id).toBeNull();
+    const keys = proofKey();
+    await waiter.commands.mergeOrders(a.id, b.id, { staffId: MANAGER, keys });
+    expect(keys.proofKey.every((x) => x === 0)).toBe(true);
+    const voided = (await readOrder(waiter.db, a.id))?.lines?.[0]?.void;
+    expect(voided).toMatchObject({ authorized_by: MANAGER, was_prepared: false });
+    expect(voided?.authorization_proof).toBeTruthy();
+
+    const boss = await tablet(['pos.sell', 'pos.void']);
+    const c = await boss.open(id(401));
+    const d = await boss.open(id(402));
+    await boss.commands.sendOrder(c.id);
+    await boss.commands.mergeOrders(c.id, d.id);
+    expect((await readOrder(boss.db, c.id))?.lines?.[0]?.void?.authorized_by).toBeNull();
+  });
+
+  it('refuses a merge into itself or a missing order, and still forgets the key', async () => {
+    const { commands, open } = await tablet();
+    const a = await open(id(401));
+    const b = await open(id(402));
+    const keys = proofKey();
+    await expect(
+      commands.mergeOrders(a.id, a.id, { staffId: MANAGER, keys }),
+    ).rejects.toMatchObject({
+      code: 'merge_same',
+    });
+    expect(keys.proofKey.every((x) => x === 0)).toBe(true);
+    await expect(commands.mergeOrders(a.id, id(999))).rejects.toMatchObject({ code: 'not_found' });
+    expect(b.id).toBeTruthy();
+  });
+});

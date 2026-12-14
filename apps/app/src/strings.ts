@@ -636,6 +636,40 @@ export const S = {
       noReasons: 'No hay motivos de anulación. Pide a un gerente que los agregue en Ajustes.',
       voidedToast: (name: string) => `${name} anulado.`,
     },
+    // DECISION (proposed, 2026-12-14, #170): moving an order to a free table, joining it into
+    // another open order and handing it to another waiter. Anyone who may sell does the first
+    // and the last; joining dishes the kitchen has needs `pos.void` or a manager's PIN.
+    transferSheet: {
+      open: 'Mover o unir',
+      subtitle: 'Cambia la cuenta de mesa, únela con otra o pásala a otro mesero.',
+      modes: {
+        move: 'Cambiar de mesa',
+        merge: 'Unir cuentas',
+        waiter: 'Cambiar mesero',
+      },
+      moveHint: 'Elige una mesa libre.',
+      noFreeTables: 'No hay mesas libres.',
+      moveConfirm: (label: string) => `Mover a Mesa ${label}`,
+      moved: (label: string) => `Cuenta movida a Mesa ${label}.`,
+      mergeHint: 'Los platillos pasan a la cuenta que elijas y esta cuenta se cierra sin cobrar.',
+      noOthers: 'No hay otras cuentas abiertas.',
+      mergeConfirm: (name: string) => `Unir con ${name}`,
+      merged: (name: string) => `Cuentas unidas en ${name}.`,
+      mergePaid: 'Esta cuenta ya tiene pagos: no se puede unir con otra.',
+      mergeSplit: 'Una cuenta dividida por platillo debe volver a una sola cuenta antes de unirse.',
+      mergeManager:
+        'Hay platillos que ya se enviaron a cocina: un gerente debe autorizarlo con su PIN.',
+      mergeNoManagers:
+        'Nadie con permiso para anular tiene PIN en esta sucursal. Pide al dueño que lo configure.',
+      who: 'Gerente que autoriza',
+      choose: 'Elige la cuenta y quién autoriza para escribir el PIN.',
+      typePin: (name: string) => `${name}, escribe tu PIN para unir.`,
+      waiterHint: 'Elige quién atiende esta cuenta.',
+      waiterNow: (name: string) => `Ahora la atiende ${name}.`,
+      noWaiters: 'No hay otras personas que puedan tomar cuentas.',
+      waiterConfirm: (name: string) => `Pasar a ${name}`,
+      handed: (name: string) => `Cuenta pasada a ${name}.`,
+    },
     // DECISION (proposed, 2026-12-14, #727): reopening a closed check. A manager allows it with
     // their PIN and a reason; it stays on the check's trail.
     reopenSheet: {
@@ -746,6 +780,14 @@ export const S = {
       noNetwork: 'Se guarda en esta tablet.',
     },
     errors: {
+      table_taken: 'Esa mesa ya tiene una cuenta abierta. Elige una mesa libre o une las cuentas.',
+      not_dine_in: 'Esta cuenta no tiene mesa que cambiar.',
+      waiter_not_allowed: 'Esa persona no puede tomar cuentas.',
+      merge_same: 'Elige otra cuenta: una cuenta no se une consigo misma.',
+      merge_paid: 'Esta cuenta ya tiene pagos: no se puede unir con otra.',
+      merge_split:
+        'Una cuenta dividida por platillo debe volver a una sola cuenta antes de unirse.',
+      merge_location: 'Esas cuentas son de sucursales distintas.',
       shift_already_open: 'Esta tablet ya tiene un turno abierto.',
       permission_missing: 'No tienes permiso para hacer esto. Pide a un gerente que lo haga.',
       invalid_amount: 'Revisa el monto: debe ser en pesos y centavos, y mayor que cero.',

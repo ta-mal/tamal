@@ -1,0 +1,322 @@
+import type { Order } from '@tamal/api-client';
+import { useCallback, useMemo, useState } from 'react';
+import type { Floor } from '../../../local/queries';
+import { sentToMove } from '../../../local/transferDocs';
+import type { PinKeys } from '../../../pin/pinCrypto';
+import type { Authority } from '../../../pin/authority';
+import { PinPad } from '../../../screens/PinPad';
+import { clock, formatCentavos, S } from '../../../strings';
+import { Sheet } from '../floor/FloorSheet';
+import '../orderSheet.css';
+import { orderTitle } from '../orders';
+import { messageOf } from '../useOrderActions';
+import { useManagerPin } from './useManagerPin';
+
+const T = S.pos.transferSheet;
+
+type Mode = 'move' | 'merge' | 'waiter';
+
+interface Props {
+  order: Order;
+  floor: Floor;
+  authority: Authority;
+  /** The person at the screen may void what the kitchen has (`pos.void`): no manager needed to join. */
+  canVoid: boolean;
+  onMove: (tableId: string, label: string) => Promise<void>;
+  onWaiter: (staffId: string, name: string) => Promise<void>;
+  onMerge: (target: Order, authorizer?: { staffId: string; keys: PinKeys }) => Promise<void>;
+  onClose: () => void;
+}
+
+/**
+ * One sheet for the three changes of an open order (#170): move it to a free table, join it into
+ * another open order, hand it to another waiter. Each change is saved on the tablet at once and
+ * written on the order's history; the sheet only chooses.
+ */
+export function TransferSheet(props: Props) {
+  const { order, onClose } = props;
+  const [mode, setMode] = useState<Mode>('move');
+  const modes: Mode[] = order.table_id == null ? ['merge', 'waiter'] : ['move', 'merge', 'waiter'];
+  const active = modes.includes(mode) ? mode : (modes[0] ?? 'waiter');
+  return (
+    <Sheet onClose={onClose} title={orderTitle(order)} subtitle={T.subtitle}>
+      <div className="pos-item-form pos-transfer">
+        <div className="pos-group" role="group" aria-label={T.subtitle}>
+          <div className="pos-quick">
+            {modes.map((each) => (
+              <button
+                key={each}
+                type="button"
+                className="pos-chip"
+                aria-pressed={active === each}
+                data-mode={each}
+                onClick={() => {
+                  setMode(each);
+                }}
+              >
+                {T.modes[each]}
+              </button>
+            ))}
+          </div>
+        </div>
+        {active === 'move' && <MovePanel {...props} />}
+        {active === 'merge' && <MergePanel {...props} />}
+        {active === 'waiter' && <WaiterPanel {...props} />}
+      </div>
+    </Sheet>
+  );
+}
+
+/** Runs a change, says why when it is refused and closes the sheet when it was saved. */
+function useSaving(onClose: () => void) {
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const run = useCallback(
+    async (change: () => Promise<void>) => {
+      setBusy(true);
+      setError(null);
+      try {
+        await change();
+        onClose();
+      } catch (failure) {
+        setError(messageOf(failure));
+        setBusy(false);
+      }
+    },
+    [onClose],
+  );
+  return { busy, error, run };
+}
+
+function Failure({ error }: { error: string | null }) {
+  return error === null ? null : (
+    <p className="pos-ticket-error" role="alert">
+      <span>{error}</span>
+    </p>
+  );
+}
+
+function MovePanel({ order, floor, onMove, onClose }: Props) {
+  const [picked, setPicked] = useState<{ id: string; label: string } | null>(null);
+  const { busy, error, run } = useSaving(onClose);
+  const areas = floor.areas
+    .map((area) => ({
+      name: area.area.name,
+      free: area.tables.filter((t) => t.orders.length === 0 && t.table.id !== order.table_id),
+    }))
+    .filter((area) => area.free.length > 0);
+  return (
+    <>
+      <p className="pos-field-hint">{areas.length === 0 ? T.noFreeTables : T.moveHint}</p>
+      {areas.map((area) => (
+        <div className="pos-group" role="group" aria-label={area.name} key={area.name}>
+          <span className="pos-label">{area.name}</span>
+          <div className="pos-quick">
+            {area.free.map(({ table }) => (
+              <button
+                key={table.id}
+                type="button"
+                className="pos-chip"
+                aria-pressed={picked?.id === table.id}
+                data-table-id={table.id}
+                disabled={busy}
+                onClick={() => {
+                  setPicked({ id: table.id, label: table.label });
+                }}
+              >
+                {table.label}
+              </button>
+            ))}
+          </div>
+        </div>
+      ))}
+      <Failure error={error} />
+      <button
+        type="button"
+        className="btn btn-primary btn-pos btn-block"
+        disabled={picked === null || busy}
+        onClick={() => {
+          if (picked !== null) void run(() => onMove(picked.id, picked.label));
+        }}
+      >
+        {picked === null ? T.modes.move : T.moveConfirm(picked.label)}
+      </button>
+    </>
+  );
+}
+
+function WaiterPanel({ order, floor, onWaiter, onClose }: Props) {
+  const [picked, setPicked] = useState<{ id: string; name: string } | null>(null);
+  const { busy, error, run } = useSaving(onClose);
+  const others = floor.waiters.filter((person) => person.id !== order.assigned_to);
+  const now = floor.names[order.assigned_to];
+  return (
+    <>
+      {now !== undefined && <p className="pos-field-hint">{T.waiterNow(now)}</p>}
+      <p className="pos-field-hint">{others.length === 0 ? T.noWaiters : T.waiterHint}</p>
+      <div className="pos-quick" role="group" aria-label={T.modes.waiter}>
+        {others.map((person) => (
+          <button
+            key={person.id}
+            type="button"
+            className="pos-chip"
+            aria-pressed={picked?.id === person.id}
+            data-staff-id={person.id}
+            disabled={busy}
+            onClick={() => {
+              setPicked(person);
+            }}
+          >
+            {person.name}
+          </button>
+        ))}
+      </div>
+      <Failure error={error} />
+      <button
+        type="button"
+        className="btn btn-primary btn-pos btn-block"
+        disabled={picked === null || busy}
+        onClick={() => {
+          if (picked !== null) void run(() => onWaiter(picked.id, picked.name));
+        }}
+      >
+        {picked === null ? T.modes.waiter : T.waiterConfirm(picked.name)}
+      </button>
+    </>
+  );
+}
+
+/** Every other open order of the location, the table's ones first: where this one can go. */
+function candidates(order: Order, floor: Floor): Order[] {
+  const all = [
+    ...floor.areas.flatMap((a) => a.tables.flatMap((t) => t.orders)),
+    ...floor.elsewhere,
+  ];
+  return all.filter((each) => each.id !== order.id && each.location_id === order.location_id);
+}
+
+function MergePanel({ order, floor, authority, canVoid, onMerge, onClose }: Props) {
+  const [picked, setPicked] = useState<Order | null>(null);
+  const { busy, error, run } = useSaving(onClose);
+  const options = useMemo(() => candidates(order, floor), [order, floor]);
+  const needsManager = !canVoid && sentToMove(order).length > 0;
+  const blocked =
+    (order.payments ?? []).length > 0
+      ? T.mergePaid
+      : order.split_mode === 'by_item'
+        ? T.mergeSplit
+        : needsManager && authority.managers.length === 0
+          ? T.mergeNoManagers
+          : null;
+
+  const confirm = useCallback(
+    async (who: { id: string }, keys: PinKeys) => {
+      if (picked === null) return;
+      await onMerge(picked, { staffId: who.id, keys });
+      onClose();
+    },
+    [onMerge, onClose, picked],
+  );
+  const pin = useManagerPin(
+    authority,
+    authority.managers,
+    picked !== null && needsManager,
+    confirm,
+  );
+  const { manager, ready, waitMs } = pin;
+
+  if (blocked !== null) {
+    return (
+      <p className="pos-ticket-error" role="alert">
+        <span>{blocked}</span>
+      </p>
+    );
+  }
+  return (
+    <>
+      <p className="pos-field-hint">{options.length === 0 ? T.noOthers : T.mergeHint}</p>
+      <div className="pos-quick" role="group" aria-label={T.modes.merge}>
+        {options.map((each) => (
+          <button
+            key={each.id}
+            type="button"
+            className="pos-chip"
+            aria-pressed={picked?.id === each.id}
+            data-order-id={each.id}
+            disabled={busy || pin.busy}
+            onClick={() => {
+              setPicked(each);
+            }}
+          >
+            {orderTitle(each)}
+            <small>
+              {each.folio} · {formatCentavos(each.totals.total)}
+            </small>
+          </button>
+        ))}
+      </div>
+      {needsManager ? (
+        <>
+          <p className="pos-field-hint">{T.mergeManager}</p>
+          <div className="pos-group" role="group" aria-labelledby="merge-who">
+            <span className="pos-label" id="merge-who">
+              {T.who}
+            </span>
+            <div className="pos-quick">
+              {authority.managers.map((person) => (
+                <button
+                  key={person.id}
+                  type="button"
+                  className="pos-chip"
+                  aria-pressed={manager?.id === person.id}
+                  disabled={pin.busy}
+                  onClick={() => {
+                    pin.setManager(person);
+                  }}
+                >
+                  {person.display_name}
+                </button>
+              ))}
+            </div>
+          </div>
+          <section className="pos-void-pad" aria-label={T.who} data-ready={ready}>
+            <PinPad
+              length={manager?.pin?.digits ?? 4}
+              typed={pin.typed}
+              disabled={!ready || pin.busy || waitMs > 0}
+              shake={pin.shake}
+              message={
+                pin.busy
+                  ? S.lock.checking
+                  : ready
+                    ? (pin.message ?? T.typePin(manager?.display_name ?? ''))
+                    : T.choose
+              }
+              wait={
+                waitMs > 0 && manager !== null
+                  ? { caption: S.lock.wait(manager.display_name), time: clock(waitMs) }
+                  : null
+              }
+              onDigit={pin.onDigit}
+              onErase={pin.onErase}
+            />
+          </section>
+        </>
+      ) : (
+        <>
+          <Failure error={error} />
+          <button
+            type="button"
+            className="btn btn-primary btn-pos btn-block"
+            disabled={picked === null || busy}
+            onClick={() => {
+              if (picked !== null) void run(() => onMerge(picked));
+            }}
+          >
+            {picked === null ? T.modes.merge : T.mergeConfirm(orderTitle(picked))}
+          </button>
+        </>
+      )}
+    </>
+  );
+}
