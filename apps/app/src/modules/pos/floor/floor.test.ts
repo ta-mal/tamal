@@ -17,6 +17,7 @@ import {
   filterAreas,
   oldestOf,
   openOrdersOf,
+  parseGuests,
   summarize,
   tableStage,
   totalOf,
@@ -175,5 +176,21 @@ describe('the floor', () => {
     // Nothing was copied: the screen redraws nothing that did not change.
     expect(all[0]).toBe(floor.areas[0]);
     expect(filterAreas(floor, id(999))).toBe(floor.areas);
+  });
+});
+
+describe('parseGuests (#164)', () => {
+  it('reads nothing as "not said", and a whole number from 1 to 99 as itself', () => {
+    expect(parseGuests('')).toEqual({ ok: true, guests: null });
+    expect(parseGuests('  ')).toEqual({ ok: true, guests: null });
+    expect(parseGuests('4')).toEqual({ ok: true, guests: 4 });
+    expect(parseGuests(' 12 ')).toEqual({ ok: true, guests: 12 });
+    expect(parseGuests('99')).toEqual({ ok: true, guests: 99 });
+  });
+
+  it('refuses zero, decimals, negatives, text and more than 99', () => {
+    for (const text of ['0', '2.5', '-3', 'tres', '100', '1e1', '+2']) {
+      expect(parseGuests(text)).toEqual({ ok: false });
+    }
   });
 });

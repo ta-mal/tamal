@@ -18,6 +18,8 @@ export interface OrderTarget {
   tableLabel?: string | null;
   /** With no table: "Para llevar" (default) or "Venta rápida". */
   channel?: 'takeout' | 'counter';
+  /** The people at a table that has no order yet, when the waiter said (optional). */
+  guests?: number | null;
 }
 
 const ERRORS: Readonly<Record<string, string>> = S.pos.errors;
@@ -126,6 +128,7 @@ export function useOrderActions(
             orderId: known.current.id,
             tableId: target.tableId,
             ...(target.channel === undefined ? {} : { channel: target.channel }),
+            ...(target.guests === undefined ? {} : { guests: target.guests }),
           },
           { ...input, menuItemId: item.id },
           { merge },

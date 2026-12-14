@@ -9,7 +9,7 @@ Status (2026-12-07): Tamal is a POS and an ERP in one app; milestones M0, M1, M2
 - 2026-12-07: M0 (contracts and foundations) is mostly on main: contract v0.4 (#278), ERP tables (#279), design system (#281), `/v1` skeleton (#301), demo restaurant (#299), POS flows wireframe (#303).
 - 2026-12-07: M1 (POS core loop, inventory, costing, finance) is in progress. Open client PRs by Guillermo (#245 to #266) are not merged.
 - 2026-12-13: the menu editor's first slice (dishes: list, create, edit, duplicate, archive) is on main (#679); the second slice (modifier groups, the groups a dish asks, "Agotado" per location) is on main once TM-158's second PR merges. Per-location prices and bulk prices (#134) are still open on #158. 2026-12-14: the third slice (the dish's tax rate and station) is on main once TM-158's third PR merges.
-- 2026-12-14: the POS floor's "Para llevar" and "Venta rápida" buttons are on main once the TM-164 takeout PR merges; the number of guests is still open on #164.
+- 2026-12-14: the POS floor's "Para llevar" and "Venta rápida" buttons are on main once the TM-164 takeout PR merges; the number of guests is still open on #164. 2026-12-14: the optional guests field when opening a table is on main once the TM-164 guests PR merges.
 - 2026-12-14: a dish archived while its form is open closes that form (#806, on main once its PR merges). A late modifier-group answer likewise touches only its own form (#813, on main once its PR merges).
 - Next: M2 pilot readiness. Customer CFDI invoicing in M2 starts with a decision ticket (TM-216).
 - Waiting on: price analysis (TM-223, open).
@@ -167,3 +167,12 @@ Status (2026-12-07): Tamal is a POS and an ERP in one app; milestones M0, M1, M2
 - Why: scope for the MVP.
 - What it means: delivery app integrations, self-service kiosk, customer-facing display (except the pay-at-table page), loyalty, marketing, payroll calculation, formal accounting, automatic orders sent to suppliers.
 - Links: `docs/tamal/00-roadmap.md` ("Not doing").
+
+### 2026-12-14 · Guests when opening a table are optional, 1 to 99
+
+- Status: proposed (recommended default)
+- Decided by: proposed by the lane; not yet confirmed by a founder
+- Why: the issue asks for the number of guests "(optional)"; it must not slow a waiter down, and the order's `guests` field takes a whole number.
+- What it means: tapping a free table shows "Personas (opcional)" above "Abrir pedido". Blank means not said; a whole number from 1 to 99 is kept on the order; anything else disables "Abrir pedido" and says why. Takeout and quick sale do not ask. The guests are saved with the order when its first dish is added, with no network needed.
+- Copy (proposed): "Personas (opcional)", "Escribe un número de personas del 1 al 99, o déjalo vacío."
+- Links: #164, `apps/app/src/modules/pos/floor/FloorSheet.tsx`.
