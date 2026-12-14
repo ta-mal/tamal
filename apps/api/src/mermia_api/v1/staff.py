@@ -20,10 +20,11 @@
 - Adding a location to a person who has a PIN REMOVES the PIN (it cannot be derived for the new
   location): the answer says `has_pin: false`, the audit row says `pin_cleared: locations_changed`,
   and the person has no PIN until `PUT /pin` sets it again (removing a location keeps it).
-- TM-694: bringing a deactivated person back (`is_active` true) also REMOVES the PIN (the old one never
-  comes back to life; no collision is possible, so nothing is counted): `has_pin: false`, audit
-  `pin_cleared: reactivated`. `Staff.editable` says whether the caller may change that person (their
-  scope and the role rules above), so a screen can hide what the server would refuse.
+- TM-694: bringing a deactivated person back (`is_active` true) also REMOVES the PIN (the old
+  one never comes back to life; no collision is possible, so nothing is counted):
+  `has_pin: false`, audit `pin_cleared: reactivated`. `Staff.editable` says whether the caller
+  may change that person (their scope and the role rules above), so a screen can hide what the
+  server would refuse.
 - At most 20 requests that carry a PIN per account per hour (sliding window), colliding or not:
   a create with a PIN and `PUT /pin`. The 21st is `429
   rate_limited` with `Retry-After` and no derivation (no PBKDF2). Each attempt is an audit row
