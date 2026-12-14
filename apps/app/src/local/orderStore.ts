@@ -477,7 +477,14 @@ export function createOrderCommands(
                 before.guests == null && target.guests != null
                   ? saved(before, instantOf(now), {
                       guests: target.guests,
-                      changed_at: { ...before.changed_at, guests: instantOf(now) },
+                      changed_at: {
+                        ...before.changed_at,
+                        // Contract section 5: at least 1 ms after the clock it replaces, whatever
+                        // this device's clock says.
+                        guests: instantOf(
+                          Math.max(now, Date.parse(before.changed_at?.guests ?? '') + 1 || now),
+                        ),
+                      },
                     })
                   : before;
               const after = addLine(
