@@ -13,7 +13,7 @@ import datetime as dt
 from uuid import uuid4
 
 import pytest
-from merge_rig import listed, merged, reversed_, void
+from merge_rig import listed, merged, reopened, reversed_, void
 from push_rig import Rig
 from sales_rig import (
     IVAN,
@@ -46,8 +46,11 @@ def _merged_away(rig: Rig, day: dt.date) -> p.Order:
     b = paid_order(rig, tablet, cashier, on(day, 15), 3100)
     rig.push(tablet, orders=[a, b])
     late = on(day, 18)
-    emptied = edited(
+    emptied = reopened(
         a,
+        manager,
+        tablet,
+        late,
         lines=[void(x, manager, late, "cliente_cambio") for x in a.lines],
         payments=[reversed_(a.payments[0], manager, late)],
     )

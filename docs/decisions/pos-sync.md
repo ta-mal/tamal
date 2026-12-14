@@ -1394,3 +1394,12 @@ Status (2026-12-08): `GET /v1/pos/snapshot`, `GET /v1/pos/sync/pull` and `POST /
   2. The order is stored as pushed; the flag is worked out again on every push, like the payment rule. A person the server does not know gets only `unknown_staff`.
 - What it means: a kitchen login on an old tablet rings a taco and sends it; the sale is stored and shows in held sales for a manager, who clears it. Waiters, cashiers and managers are unchanged.
 - Links: issue #838, `packages/pos-core/src/tamal_pos_core/flags.py` (`_order_has_permissions`), `tests/test_flags_sell_permission.py`, contract section 5.
+
+### 2026-12-14 · A reversal on a closed order is stored and flagged, never refused (#831, proposed)
+
+- Status: proposed, the recommended default. Nobody was asked. Contract v0.43.1 (no field changes).
+- Recorded by: the TM-831 PR, author campolloram (Guillermo's agent). Arturo has not reviewed it.
+- Why: the tablet asks for a reopening before a reversal, but the server did not check it. The server never refuses a sale that already happened, so a refusal would lose a refund a device really made.
+- DECISION (proposed): a payment reversed at an instant when the merged order stood closed (its latest `closed` event or `closed_at` up to then is later than its latest `reopened` event) raises `sync_conflict` on the order: stored whole, held for a person. It still needs its manager proof. A reopening dated before the reversal counts as open, in the same push or whenever it arrives, so a tablet that reopens and reverses offline raises nothing. Facts are never removed, so a person can clear the hold but it is held again on the order's next flagged change (a named exception to "describes", contract 5.2; carrying a clearance over would need ERMO's decision); a tablet clock behind the reopening tablet's can raise it by mistake (no tolerance). Options: (a) this; (b) a new flag (a contract bump); (c) refuse.
+- What it means: a second tablet reverses a payment of a check the first one closed, with no reopening: the order is held as "las tabletas no coinciden" and a manager looks at it. Before, a refund that left nothing due raised nothing. The unused string `closedHint` is removed from the app.
+- Links: issue #831, #826, #803, `packages/pos-core/tests/test_flags_reversal_open.py`.

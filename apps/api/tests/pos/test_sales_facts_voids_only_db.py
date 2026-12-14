@@ -13,7 +13,7 @@ from typing import Any
 from uuid import UUID
 
 import pytest
-from merge_rig import cancellations, merged, reversed_, void
+from merge_rig import cancellations, merged, reopened, reversed_, void
 from push_rig import Rig
 from sales_rig import LUPITA, day_sales, edited, found, gap, held_seq, on, paid_order
 
@@ -73,10 +73,13 @@ def _two_paid(rig: Rig, day: dt.date, tablet: UUID, cashier: UUID) -> tuple[p.Or
     return a, b
 
 
-def _emptied(a: p.Order, manager: UUID, when: dt.datetime) -> p.Order:
-    """A manager voids every line of A and reverses its card: whole again, total 0."""
-    return edited(
+def _emptied(a: p.Order, manager: UUID, tablet: UUID, when: dt.datetime) -> p.Order:
+    """A manager reopens A, voids every line and reverses its card: whole again, total 0."""
+    return reopened(
         a,
+        manager,
+        tablet,
+        when,
         lines=[void(x, manager, when, "cliente_cambio") for x in a.lines],
         payments=[reversed_(a.payments[0], manager, when)],
     )
@@ -93,7 +96,7 @@ def test_a_ticket_kept_only_for_its_voids_counts_as_no_ticket(rig: Rig) -> None:
     tablet = rig.device()
     cashier, manager = rig.person("cashier"), rig.person("manager")
     a, b = _two_paid(rig, DAY, tablet, cashier)
-    emptied = _emptied(a, manager, on(DAY, 18))
+    emptied = _emptied(a, manager, tablet, on(DAY, 18))
     rig.push(tablet, orders=[emptied])
     rig.push(tablet, orders=[merged(emptied, b.id, manager, tablet, on(DAY, 19))])
 
@@ -146,7 +149,7 @@ def test_a_fully_voided_paid_order_never_merged_still_counts_as_a_ticket(rig: Ri
     tablet = rig.device()
     cashier, manager = rig.person("cashier"), rig.person("manager")
     a, _ = _two_paid(rig, day, tablet, cashier)
-    rig.push(tablet, orders=[_emptied(a, manager, on(day, 18))])
+    rig.push(tablet, orders=[_emptied(a, manager, tablet, on(day, 18))])
 
     figures = _figures(rig, day)
     assert (figures["tickets"], figures["guests"], figures["paid_tickets"]) == (2, 5, 2)
