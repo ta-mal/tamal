@@ -236,12 +236,12 @@ export function createSyncEngine(options: SyncOptions): SyncEngine {
 
   /** Keeps the pauses still running and gives each order the cycle left stuck a longer one. */
   function pauseStuck(
-    paused: ReadonlySet<string>,
     stuck: readonly string[],
     misplacedIds: readonly string[],
   ): Map<string, StuckOrder> {
-    const next = new Map<string, StuckOrder>();
-    for (const [id, each] of stuckOrders) if (paused.has(id)) next.set(id, each);
+    // An order whose pause ended keeps its tries too: a cycle that never settled it (a failed
+    // later push) must not restart its backoff. `pushStep` drops them once nothing waits (#724).
+    const next = new Map<string, StuckOrder>(stuckOrders);
     for (const id of stuck) {
       const tries = (stuckOrders.get(id)?.tries ?? 0) + 1;
       const wait = Math.min(MAX_PUSH_PAUSE_MS, PUSH_PAUSE_MS * 2 ** (tries - 1));
@@ -249,6 +249,11 @@ export function createSyncEngine(options: SyncOptions): SyncEngine {
     }
     stuckOrders = next;
     return next;
+  }
+
+  /** How many of the paused orders were refused for the pairing. */
+  function keptMisplaced(paused: ReadonlySet<string>): number {
+    return [...paused].filter((id) => stuckOrders.get(id)?.misplaced === true).length;
   }
 
   /**
@@ -273,11 +278,14 @@ export function createSyncEngine(options: SyncOptions): SyncEngine {
       if (!stillMine()) return;
       pushFailures = 0;
       pushNotBefore = 0;
-      const next = pauseStuck(paused, cycle.stuck, cycle.misplacedIds);
+      pauseStuck(cycle.stuck, cycle.misplacedIds);
       // Orders refused for this device or location stay waiting while others got through: a
       // pairing problem that the clean look of the push would hide. The paused ones count too.
-      const kept = [...paused].filter((id) => next.get(id)?.misplaced === true).length;
-      setOutbox({ problem: null, retryAt: null, misplaced: cycle.misplaced + kept });
+      setOutbox({
+        problem: null,
+        retryAt: null,
+        misplaced: cycle.misplaced + keptMisplaced(paused),
+      });
     } catch (error) {
       if (unpairedBy(error) !== null) throw error;
       // An old run's failure must not write over what `start` or `forget` reset.
@@ -292,8 +300,10 @@ export function createSyncEngine(options: SyncOptions): SyncEngine {
       // A failure of the cash push alone ends the cycle after the orders went: the orders it
       // could not settle keep their own pause all the same (#718).
       if (!(error instanceof StalledPushError) && (tally.stuck?.length ?? 0) > 0) {
-        pauseStuck(paused, tally.stuck ?? [], tally.misplacedIds ?? []);
+        pauseStuck(tally.stuck ?? [], tally.misplacedIds ?? []);
       }
+      // The paused orders refused for the pairing still count, as on a clean cycle (#724).
+      const kept = keptMisplaced(paused);
       pushFailures += 1;
       pushNotBefore =
         now() + (asked ?? Math.min(MAX_PUSH_PAUSE_MS, PUSH_PAUSE_MS * 2 ** (pushFailures - 1)));
@@ -301,13 +311,14 @@ export function createSyncEngine(options: SyncOptions): SyncEngine {
         problem,
         retryAt: pushNotBefore,
         ...(error instanceof StalledPushError
-          ? { misplaced: error.misplaced }
+          ? { misplaced: error.misplaced + kept }
           : tally.misplaced > 0
-            ? { misplaced: tally.misplaced }
+            ? { misplaced: tally.misplaced + kept }
             : {}),
       });
     } finally {
-      await countOutbox(db, run.locationId);
+      // Nothing waits any more: no order has a backoff to remember.
+      if ((await countOutbox(db, run.locationId)) === 0 && stillMine()) stuckOrders = new Map();
     }
   }
 
