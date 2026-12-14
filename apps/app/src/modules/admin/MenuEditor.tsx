@@ -87,8 +87,16 @@ export function MenuEditor({ api, onExpired }: { api: ApiClient; onExpired: () =
   }, []);
   const names = useMemo(() => new Map(categories.map((c) => [c.id, c.name])), [categories]);
 
-  function done(message: string, open?: MenuItem) {
+  function done(message: string, open?: MenuItem, saved?: MenuItem) {
     setNotice(message);
+    if (saved !== undefined) {
+      // The list reloads below; until it does, a row opened now must show what was just saved.
+      setLoad((l) =>
+        l.k === 'ready'
+          ? { k: 'ready', items: l.items.map((i) => (i.id === saved.id ? saved : i)) }
+          : l,
+      );
+    }
     setMode(open === undefined ? { k: 'none' } : { k: 'edit', item: open });
     reload();
   }
