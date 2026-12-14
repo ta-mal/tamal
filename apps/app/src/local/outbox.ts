@@ -115,7 +115,7 @@ async function heldAgain(
   const [held] = await db.query(`SELECT key, digest, sent FROM push_batch`);
   if (held === undefined) return null;
   const sent = JSON.parse(String(held.sent)) as SentOrder[];
-  // Asked for fewer (a push too big, a 422 being narrowed down): a new batch.
+  // Asked for fewer (a push too large is being halved): a new batch.
   if (sent.length === 0 || sent.length > maxOrders) return null;
   const rows = await db.query(`${WAITING} AND p.order_id IN (${sent.map(() => '?').join(', ')})`, [
     locationId,

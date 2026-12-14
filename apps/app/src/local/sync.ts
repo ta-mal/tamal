@@ -208,6 +208,8 @@ export function createSyncEngine(options: SyncOptions): SyncEngine {
     if (now() < pushNotBefore) return;
     try {
       await pushOutbox(db, run.api, run.locationId, now, () => !stillMine());
+      // Stopped between two pushes: what it did not try says nothing about the server.
+      if (!stillMine()) return;
       pushFailures = 0;
       pushNotBefore = 0;
       setOutbox({ problem: null, retryAt: null });
