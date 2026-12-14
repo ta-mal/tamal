@@ -230,3 +230,104 @@ test('typing the price shown for every location again still writes it to all', a
   expect(patches[0]).toMatchObject({ price: 3500 });
   expect(Object.keys(patches[0] ?? {})).not.toContain('location_id');
 });
+
+test('after a conflict, the re-read price is not written to every location by itself', async ({
+  page,
+}) => {
+  await twoLocations(page);
+  await openMenu(page);
+  const name = unique('Huarache');
+  await page.getByRole('button', { name: /Nuevo platillo/ }).click();
+  await page.getByLabel('Nombre', { exact: true }).fill(name);
+  await page.getByLabel('Categoría', { exact: true }).selectOption({ index: 1 });
+  await page.getByLabel('Precio con IVA').fill('35');
+  await page.getByRole('button', { name: 'Crear platillo' }).click();
+  await expect(page.locator('p[role="status"]')).toContainText('quedó en el menú.');
+  await openDish(page, name);
+  // Someone raised the price to 30 for everyone: the first save is refused as stale, and
+  // the dish read again has the new price.
+  const sent: unknown[] = [];
+  await page.route(/\/v1\/menu\/items\/[0-9a-f-]{36}(\?.*)?$/, async (route) => {
+    const request = route.request();
+    if (request.method() === 'PATCH') {
+      sent.push(request.postDataJSON());
+      return route.fulfill({
+        status: 409,
+        contentType: 'application/json',
+        body: JSON.stringify({
+          error: { code: 'version_conflict', message: 'x', message_es: 'Cambió.' },
+        }),
+      });
+    }
+    if (request.method() !== 'GET') return route.fallback();
+    const answer = await route.fetch();
+    const item = (await answer.json()) as Record<string, unknown>;
+    await route.fulfill({ response: answer, json: { ...item, price: 3000 } });
+  });
+  // The price shown for every location is typed again: it goes out with the first save.
+  const field = page.getByLabel('Precio con IVA', { exact: true });
+  const shown = await field.inputValue();
+  await field.fill('1');
+  await field.fill(shown);
+  await page.getByRole('button', { name: 'Guardar' }).click();
+  await expect(page.getByText('Este platillo cambió desde que lo viste.')).toBeVisible();
+  expect(sent).toHaveLength(1);
+  await expect(field).toHaveValue(/^30(\.00)?$/);
+  // Saved again with nothing typed since: it writes nothing, not the re-read 30 to all.
+  await page.getByRole('button', { name: 'Guardar' }).click();
+  await expect(page.getByRole('alert')).toContainText('No cambiaste nada.');
+  expect(sent).toHaveLength(1);
+});
+
+test('after a conflict, a price typed that differs from the one read is still written to all', async ({
+  page,
+}) => {
+  await twoLocations(page);
+  await openMenu(page);
+  const name = unique('Pambazo');
+  await page.getByRole('button', { name: /Nuevo platillo/ }).click();
+  await page.getByLabel('Nombre', { exact: true }).fill(name);
+  await page.getByLabel('Categoría', { exact: true }).selectOption({ index: 1 });
+  await page.getByLabel('Precio con IVA').fill('35');
+  await page.getByRole('button', { name: 'Crear platillo' }).click();
+  await expect(page.locator('p[role="status"]')).toContainText('quedó en el menú.');
+  await openDish(page, name);
+  // The person types 40 for every location; meanwhile someone else made it 40 too, so the first
+  // save is refused as stale and the dish read again already costs 40.
+  const sent: Record<string, unknown>[] = [];
+  await page.route(/\/v1\/menu\/items\/[0-9a-f-]{36}(\?.*)?$/, async (route) => {
+    const request = route.request();
+    if (request.method() === 'PATCH') {
+      sent.push(request.postDataJSON() as Record<string, unknown>);
+      if (sent.length > 1) {
+        try {
+          const answer = await route.fetch({ method: 'GET', postData: undefined });
+          const item = (await answer.json()) as Record<string, unknown>;
+          await route.fulfill({ response: answer, json: { ...item, price: 4000 } });
+        } catch {
+          // The test ended while this answer was in flight; the request was already counted.
+        }
+        return;
+      }
+      return route.fulfill({
+        status: 409,
+        contentType: 'application/json',
+        body: JSON.stringify({
+          error: { code: 'version_conflict', message: 'x', message_es: 'Cambió.' },
+        }),
+      });
+    }
+    if (request.method() !== 'GET') return route.fallback();
+    const answer = await route.fetch();
+    const item = (await answer.json()) as Record<string, unknown>;
+    await route.fulfill({ response: answer, json: { ...item, price: 4000 } });
+  });
+  await page.getByLabel('Precio con IVA', { exact: true }).fill('40');
+  await page.getByRole('button', { name: 'Guardar' }).click();
+  await expect(page.getByText('Este platillo cambió desde que lo viste.')).toBeVisible();
+  // Saved again: the 40 typed still goes to every location, as the second location may differ.
+  await page.getByRole('button', { name: 'Guardar' }).click();
+  await expect.poll(() => sent.length).toBe(2);
+  expect(sent[1]).toMatchObject({ price: 4000 });
+  expect(Object.keys(sent[1] ?? {})).not.toContain('location_id');
+});

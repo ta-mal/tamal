@@ -74,7 +74,8 @@ export function MenuEditor({ api, onExpired }: { api: ApiClient; onExpired: () =
           }),
         ]);
         if (run.stopped) return;
-        setCategories(cats.filter((c) => c.is_active !== false));
+        // Archived ones stay: a dish still in one shows its name and keeps it in its form.
+        setCategories(cats);
         setGroups(found.filter((g) => g.is_active !== false));
         setLocations(places);
         setStations(kitchens.filter((s) => s.is_active !== false));
@@ -150,6 +151,24 @@ export function MenuEditor({ api, onExpired }: { api: ApiClient; onExpired: () =
     reload();
   }
 
+  // When a form closes, focus goes back to the list: the row of the dish that was open if it is
+  // still listed, else the "Nuevo platillo" button. Without it focus falls to the page's start.
+  const newButton = useRef<HTMLButtonElement>(null);
+  const listRef = useRef<HTMLUListElement>(null);
+  const wasOpen = useRef<string | null>(null);
+  const key = modeKey(mode);
+  useEffect(() => {
+    const closed = wasOpen.current;
+    wasOpen.current = key === '' ? null : key;
+    if (key !== '' || closed === null) return;
+    // Focus that moved elsewhere (the search box) while the answer was on its way stays there;
+    // after the form's own button went away it is on the page body.
+    if (document.activeElement !== document.body) return;
+    const rows = listRef.current?.querySelectorAll<HTMLElement>('[data-dish]');
+    const row = Array.from(rows ?? []).find((r) => r.dataset.dish === closed);
+    (row ?? newButton.current)?.focus();
+  }, [key]);
+
   const editing = mode.k !== 'none';
   const items = load.k === 'ready' ? load.items : [];
   return (
@@ -178,15 +197,18 @@ export function MenuEditor({ api, onExpired }: { api: ApiClient; onExpired: () =
               }}
             >
               <option value="">{S.menu.allCategories}</option>
-              {categories.map((c) => (
-                <option key={c.id} value={c.id}>
-                  {c.name}
-                </option>
-              ))}
+              {categories
+                .filter((c) => c.is_active !== false || c.id === categoryId)
+                .map((c) => (
+                  <option key={c.id} value={c.id}>
+                    {c.is_active === false ? S.menu.categoryArchived(c.name) : c.name}
+                  </option>
+                ))}
             </select>
           </div>
           <button
             type="button"
+            ref={newButton}
             className="btn btn-primary btn-pos"
             onClick={() => {
               openForm({ k: 'new' });
@@ -221,12 +243,13 @@ export function MenuEditor({ api, onExpired }: { api: ApiClient; onExpired: () =
           </p>
         )}
         {items.length > 0 && (
-          <ul className="menu-list" aria-label={S.menu.listLabel}>
+          <ul className="menu-list" aria-label={S.menu.listLabel} ref={listRef}>
             {items.map((item) => (
               <li key={item.id}>
                 <button
                   type="button"
                   className="menu-row"
+                  data-dish={item.id}
                   aria-pressed={mode.k === 'edit' && mode.item.id === item.id}
                   onClick={() => {
                     openForm({ k: 'edit', item });
