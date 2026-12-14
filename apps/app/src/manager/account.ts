@@ -1,13 +1,13 @@
 /**
- * The manager's account session, until #140 brings the real sign-in (with refresh and a location
- * picker). For now it lives in memory only: leaving the manager's side, or a reload, signs out,
- * so a manager who signs in on a shared tablet and walks away leaves nothing behind.
+ * The manager's account session (#140).
  *
  * - `password`: Supabase Auth's password sign-in, through the dev server (which adds the
- *   project's public key on the way), against a real API.
- * - `demo`: the mock API's demo accounts (`mock-manager`, `mock-owner`). Never a real server.
+ *   project's public key on the way), against a real API. The session is kept across restarts by
+ *   `SessionKeeper` (sessionKeeper.ts): only the refresh token is stored, and it is traded for a
+ *   new access token when the app opens and shortly before each one runs out.
+ * - `demo`: the mock API's demo accounts (`mock-manager`, `mock-owner`). Never a real server,
+ *   never kept: a reload signs out.
  */
-// TODO: #140 keep the session in the platform's protected store with a short idle timeout.
 
 import { S } from '../strings';
 
@@ -15,6 +15,8 @@ export interface Account {
   token: string;
   /** Milliseconds since 1970. */
   expiresAt: number;
+  /** Absent for a demo account. Never shown, logged or put in a URL. */
+  refreshToken?: string;
 }
 
 export class BadLogin extends Error {
@@ -26,6 +28,11 @@ export class NotSetUp extends Error {
   override name = 'NotSetUp';
 }
 
+/** The server no longer accepts this session (revoked, used up or unknown): sign in again. */
+export class SessionOver extends Error {
+  override name = 'SessionOver';
+}
+
 /** What the sign-in form tells the manager for a failed attempt. */
 export function signInErrorText(err: unknown): string {
   if (err instanceof BadLogin) return S.manager.badLogin;
@@ -33,7 +40,10 @@ export function signInErrorText(err: unknown): string {
   return S.pairing.offline;
 }
 
-export async function signInWithPassword(email: string, password: string): Promise<Account> {
+async function grant(
+  grantType: 'password' | 'refresh_token',
+  body: Record<string, string>,
+): Promise<Account> {
   // The hosted build calls Supabase Auth itself with the project's public key (#618); in
   // development both constants are empty and the dev server passes `/auth/v1` on.
   if (__TAMAL_HOSTED__ && (__TAMAL_AUTH_URL__ === '' || __TAMAL_AUTH_KEY__ === '')) {
@@ -41,24 +51,47 @@ export async function signInWithPassword(email: string, password: string): Promi
   }
   let response: Response;
   try {
-    response = await fetch(`${__TAMAL_AUTH_URL__}/auth/v1/token?grant_type=password`, {
+    response = await fetch(`${__TAMAL_AUTH_URL__}/auth/v1/token?grant_type=${grantType}`, {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
         ...(__TAMAL_AUTH_KEY__ === '' ? {} : { apikey: __TAMAL_AUTH_KEY__ }),
       },
-      body: JSON.stringify({ email, password }),
+      body: JSON.stringify(body),
     });
   } catch (cause) {
     throw new Error('Auth server unreachable', { cause });
   }
-  if (response.status === 400 || response.status === 401) throw new BadLogin('Bad login');
+  if (grantType === 'password' && (response.status === 400 || response.status === 401)) {
+    throw new BadLogin('Bad login');
+  }
+  // A refresh the server turns down (not a busy or broken server) ends the session for good.
+  if (grantType === 'refresh_token' && [400, 401, 403].includes(response.status)) {
+    throw new SessionOver('Session is over');
+  }
   if (!response.ok) throw new Error(`Auth answered ${response.status}`);
-  const body = (await response.json()) as { access_token?: unknown; expires_in?: unknown };
-  if (typeof body.access_token !== 'string' || typeof body.expires_in !== 'number') {
+  const answer = (await response.json()) as {
+    access_token?: unknown;
+    expires_in?: unknown;
+    refresh_token?: unknown;
+  };
+  if (typeof answer.access_token !== 'string' || typeof answer.expires_in !== 'number') {
     throw new Error('Auth answered without a token');
   }
-  return { token: body.access_token, expiresAt: Date.now() + body.expires_in * 1000 };
+  return {
+    token: answer.access_token,
+    expiresAt: Date.now() + answer.expires_in * 1000,
+    ...(typeof answer.refresh_token === 'string' ? { refreshToken: answer.refresh_token } : {}),
+  };
+}
+
+export function signInWithPassword(email: string, password: string): Promise<Account> {
+  return grant('password', { email, password });
+}
+
+/** A new session for a refresh token. Throws `SessionOver` when the server refuses it. */
+export function refreshSession(refreshToken: string): Promise<Account> {
+  return grant('refresh_token', { refresh_token: refreshToken });
 }
 
 export function demoAccount(role: 'manager' | 'owner'): Account {

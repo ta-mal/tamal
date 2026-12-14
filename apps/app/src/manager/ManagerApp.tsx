@@ -9,7 +9,9 @@ import { Navigation } from '../shell/Navigation';
 import { useDestination } from '../shell/useDestination';
 import { S } from '../strings';
 import { Shell, Spinner } from '../ui/Shell';
-import type { Account } from './account';
+import { type Account, refreshSession } from './account';
+import { PlacePicker } from './PlacePicker';
+import { type EndReason, pageStore, SessionKeeper } from './sessionKeeper';
 import { PairTablet } from './PairTablet';
 import { Settings } from './Settings';
 import { SignIn } from './SignIn';
@@ -29,8 +31,28 @@ type State =
  * "Ajustes" is the restaurant's settings; the other places are still being built.
  */
 export function ManagerApp({ onBack }: { onBack: () => void }) {
-  // In memory only: this screen closing signs the manager out (see account.ts).
+  // The account, kept across restarts by the keeper (see sessionKeeper.ts). Only a sign-in or a
+  // sign-out changes it: a renewed token lives in the keeper, so a renewal reloads nothing.
   const [account, setAccount] = useState<Account | null>(null);
+  /** Opening the app: trading the kept session for a fresh one. */
+  const [boot, setBoot] = useState<'restoring' | 'offline' | 'ready'>('restoring');
+  /** Why the sign-in is showing again, when a session ended on its own. */
+  const [notice, setNotice] = useState<string | null>(null);
+  /** The location the manager works on; null until picked when there are several. */
+  const [place, setPlace] = useState<string | null>(null);
+  const endedRef = useRef<(reason: EndReason) => void>(() => undefined);
+  const [keeper] = useState(
+    () =>
+      new SessionKeeper({
+        store: pageStore(),
+        now: Date.now,
+        refresh: refreshSession,
+        onEnded: (reason) => {
+          endedRef.current(reason);
+        },
+      }),
+  );
+  const [attempt, setAttempt] = useState(0);
   const [state, setState] = useState<State>({ k: 'loading' });
   /** The tablet a live QR is for; null when no QR is on screen. */
   const [pending, setPending] = useState<PendingQr | null>(null);
@@ -52,14 +74,19 @@ export function ManagerApp({ onBack }: { onBack: () => void }) {
       setUnseen(true);
     }
   }, []);
-  const api = useMemo(() => makeApi({ user: () => account?.token ?? null }), [account]);
+  const api = useMemo(
+    () => makeApi({ user: () => (account === null ? null : keeper.token()) }),
+    [account, keeper],
+  );
 
   const me = account !== null && state.k === 'ready' ? state.me : null;
   const destinations = useMemo(() => (me === null ? [] : destinationsFor(me.permissions)), [me]);
   const { current, go, moved, reset } = useDestination(destinations, 'devices');
 
-  const signOut = useCallback(() => {
+  /** Clears everything one account left on screen. */
+  const clear = useCallback(() => {
     setAccount(null);
+    setPlace(null);
     setState({ k: 'loading' });
     setTablets([]);
     setPending(null);
@@ -68,15 +95,66 @@ export function ManagerApp({ onBack }: { onBack: () => void }) {
     reset();
     setSaved(false);
   }, [reset]);
+  const signOut = useCallback(() => {
+    setNotice(null);
+    keeper.end('signed-out');
+    clear();
+  }, [keeper, clear]);
+  /** The server turned the session down (a 401): same as signing out, but it says why. */
+  const expire = useCallback(() => {
+    keeper.end('expired');
+  }, [keeper]);
+  endedRef.current = () => {
+    setNotice(S.manager.sessionEnded);
+    clear();
+  };
+
+  useEffect(() => {
+    let current = true;
+    setBoot('restoring');
+    void keeper.restore().then((out) => {
+      if (!current) return;
+      if (out.k === 'account') setAccount(out.account);
+      if (out.k === 'ended') setNotice(S.manager.sessionEnded);
+      setBoot(out.k === 'offline' ? 'offline' : 'ready');
+    });
+    return () => {
+      current = false;
+    };
+  }, [keeper, attempt]);
+
+  // Using the app moves the idle clock on.
+  useEffect(() => {
+    if (account === null) return;
+    const touch = () => {
+      keeper.touch();
+    };
+    window.addEventListener('pointerdown', touch);
+    window.addEventListener('keydown', touch);
+    document.addEventListener('visibilitychange', touch);
+    return () => {
+      window.removeEventListener('pointerdown', touch);
+      window.removeEventListener('keydown', touch);
+      document.removeEventListener('visibilitychange', touch);
+    };
+  }, [account, keeper]);
 
   /** What the admin screens (the floor, the stations, the team) need from this account. */
-  const places = state.k === 'ready' ? state.locations : NO_PLACES;
+  const all = state.k === 'ready' ? state.locations : NO_PLACES;
+  // A real account with several locations is asked which one it works on. The mock's demo
+  // accounts are not: they open on every location, as before.
+  const asksPlace = __TAMAL_SIGN_IN__ !== 'demo' && all.length > 1;
+  // Once a location is picked, every screen works on it alone.
+  const places = useMemo(
+    () => (place === null ? all : all.filter((l) => l.id === place)),
+    [all, place],
+  );
   const role = state.k === 'ready' ? state.me.role : 'waiter';
   const staffId = state.k === 'ready' ? (state.me.staff_id ?? null) : null;
   const allLocations = state.k === 'ready' ? state.me.all_locations : true;
   const adminContext = useMemo(
-    () => ({ api, locations: places, allLocations, role, staffId, onExpired: signOut }),
-    [api, places, allLocations, role, staffId, signOut],
+    () => ({ api, locations: places, allLocations, role, staffId, onExpired: expire }),
+    [api, places, allLocations, role, staffId, expire],
   );
 
   useEffect(() => {
@@ -97,12 +175,18 @@ export function ManagerApp({ onBack }: { onBack: () => void }) {
           : answer.all_locations
             ? (await api.listAll('listLocations')).map((l) => ({ id: l.id, name: l.name }))
             : answer.locations;
-        if (!run.stopped) setState({ k: 'ready', me: answer, locations });
+        if (run.stopped) return;
+        const kept = keeper.chosenPlace();
+        setPlace(
+          locations.find((l) => l.id === kept)?.id ??
+            (locations.length === 1 ? (locations[0]?.id ?? null) : null),
+        );
+        setState({ k: 'ready', me: answer, locations });
       } catch (error) {
         if (run.stopped) return;
         if (isApiError(error) && error.status === 401) {
           // A sign-in that ended leaves nothing for the next account: no place, no QR, no list.
-          signOut();
+          expire();
         } else {
           setState({
             k: 'error',
@@ -114,20 +198,66 @@ export function ManagerApp({ onBack }: { onBack: () => void }) {
     return () => {
       run.stopped = true;
     };
-  }, [account, api, signOut]);
+  }, [account, api, expire, keeper]);
 
   const bar = (
-    <button type="button" className="btn btn-on-dark" onClick={account === null ? onBack : signOut}>
-      {account === null ? S.manager.back : S.manager.signOut}
-    </button>
+    <>
+      {account !== null && asksPlace && place !== null && (
+        <button
+          type="button"
+          className="btn btn-on-dark"
+          onClick={() => {
+            keeper.forgetPlace();
+            setPlace(null);
+          }}
+        >
+          {S.manager.changePlace}
+        </button>
+      )}
+      <button
+        type="button"
+        className="btn btn-on-dark"
+        onClick={account === null ? onBack : signOut}
+      >
+        {account === null ? S.manager.back : S.manager.signOut}
+      </button>
+    </>
   );
+
+  if (account === null && boot !== 'ready') {
+    return (
+      <Shell center actions={bar}>
+        {boot === 'restoring' ? (
+          <Spinner />
+        ) : (
+          <div className="stack narrow">
+            <p className="notice notice-error" role="alert">
+              {S.manager.restoreOffline}
+            </p>
+            <button
+              type="button"
+              className="btn btn-primary btn-pos"
+              onClick={() => {
+                setAttempt((n) => n + 1);
+              }}
+            >
+              {S.manager.retry}
+            </button>
+          </div>
+        )}
+      </Shell>
+    );
+  }
 
   if (account === null || state.k !== 'ready') {
     return (
       <Shell center actions={bar}>
         {account === null ? (
           <SignIn
+            notice={notice}
             onSignedIn={(a) => {
+              setNotice(null);
+              keeper.begin(a);
               setAccount(a);
             }}
           />
@@ -138,6 +268,20 @@ export function ManagerApp({ onBack }: { onBack: () => void }) {
         ) : (
           <Spinner />
         )}
+      </Shell>
+    );
+  }
+
+  if (asksPlace && place === null) {
+    return (
+      <Shell center actions={bar}>
+        <PlacePicker
+          locations={all}
+          onPick={(id) => {
+            keeper.choosePlace(id);
+            setPlace(id);
+          }}
+        />
       </Shell>
     );
   }
@@ -164,7 +308,7 @@ export function ManagerApp({ onBack }: { onBack: () => void }) {
       )}
       <PairTablet
         api={api}
-        locations={state.locations}
+        locations={places}
         onShowing={setPending}
         tablets={tablets}
         spent={spent}
@@ -179,10 +323,10 @@ export function ManagerApp({ onBack }: { onBack: () => void }) {
       />
       <TabletList
         api={api}
-        locations={state.locations}
+        locations={places}
         watching={pending !== null}
         pending={pending}
-        onExpired={signOut}
+        onExpired={expire}
         onList={onList}
       />
     </div>

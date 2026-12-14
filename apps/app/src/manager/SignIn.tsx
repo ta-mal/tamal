@@ -4,7 +4,14 @@ import { Spinner } from '../ui/Shell';
 import { type Account, demoAccount, signInErrorText, signInWithPassword } from './account';
 
 /** The manager's sign-in: a real account, or the mock's demo accounts. */
-export function SignIn({ onSignedIn }: { onSignedIn: (a: Account) => void }) {
+export function SignIn({
+  onSignedIn,
+  notice = null,
+}: {
+  onSignedIn: (a: Account) => void;
+  /** Why the manager is back here (a session that ended). */
+  notice?: string | null;
+}) {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [error, setError] = useState<string | null>(null);
@@ -62,6 +69,11 @@ export function SignIn({ onSignedIn }: { onSignedIn: (a: Account) => void }) {
       <h1 id="signin-title" className="title">
         {S.manager.signInTitle}
       </h1>
+      {notice !== null && (
+        <p className="notice" role="status">
+          {notice}
+        </p>
+      )}
       <div className="field">
         <label htmlFor="email">{S.manager.email}</label>
         <input

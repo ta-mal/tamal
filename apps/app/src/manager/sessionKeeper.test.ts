@@ -1,0 +1,197 @@
+import { describe, expect, it, vi } from 'vitest';
+import { type Account, SessionOver } from './account';
+import {
+  IDLE_LIMIT_MS,
+  type KeyValueStore,
+  PLACE_KEY,
+  REFRESH_AHEAD_MS,
+  SESSION_KEY,
+  SessionKeeper,
+} from './sessionKeeper';
+
+function memory(): KeyValueStore & { data: Map<string, string> } {
+  const data = new Map<string, string>();
+  return {
+    data,
+    getItem: (k) => data.get(k) ?? null,
+    setItem: (k, v) => void data.set(k, v),
+    removeItem: (k) => void data.delete(k),
+  };
+}
+
+const T0 = 1_800_000_000_000;
+const acct = (over: Partial<Account> = {}): Account => ({
+  token: 'access-1',
+  refreshToken: 'refresh-1',
+  expiresAt: T0 + 3600_000,
+  ...over,
+});
+
+function keeper(refresh = vi.fn(), store = memory(), clock = { t: T0 }) {
+  const ended = vi.fn();
+  const k = new SessionKeeper({ store, now: () => clock.t, refresh, onEnded: ended });
+  return { k, store, refresh, ended, clock };
+}
+
+describe('staying signed in', () => {
+  it('keeps only the refresh token on the device, never the access token or a password', () => {
+    const { k, store } = keeper();
+    k.begin(acct());
+    const raw = store.getItem(SESSION_KEY) ?? '';
+    expect(raw).toContain('refresh-1');
+    expect(raw).not.toContain('access-1');
+    expect([...store.data.keys()]).toEqual([SESSION_KEY]);
+  });
+
+  it('keeps nothing for a demo account (no refresh token)', () => {
+    const { k, store } = keeper();
+    k.begin({ token: 'mock-manager', expiresAt: T0 + 1000 });
+    expect(store.data.size).toBe(0);
+  });
+
+  it('opens again after a restart: trades the refresh token for a new session and keeps the new one', async () => {
+    const first = keeper();
+    first.k.begin(acct());
+    const refresh = vi.fn(() =>
+      Promise.resolve(acct({ token: 'access-2', refreshToken: 'refresh-2' })),
+    );
+    const second = keeper(refresh, first.store, first.clock);
+    const out = await second.k.restore();
+    expect(out).toMatchObject({ k: 'account', account: { token: 'access-2' } });
+    expect(refresh).toHaveBeenCalledWith('refresh-1');
+    expect(first.store.getItem(SESSION_KEY)).toContain('refresh-2');
+    expect(first.store.getItem(SESSION_KEY)).not.toContain('refresh-1');
+  });
+
+  it('trades a refresh token once, however many times the restore is asked for', async () => {
+    const first = keeper();
+    first.k.begin(acct());
+    const refresh = vi.fn(() => Promise.resolve(acct({ refreshToken: 'refresh-2' })));
+    const second = keeper(refresh, first.store, first.clock);
+    const [a, b] = await Promise.all([second.k.restore(), second.k.restore()]);
+    expect(refresh).toHaveBeenCalledTimes(1);
+    expect(a).toEqual(b);
+  });
+
+  it('restores nothing when nobody was signed in', async () => {
+    const { k, refresh } = keeper();
+    expect(await k.restore()).toEqual({ k: 'none' });
+    expect(refresh).not.toHaveBeenCalled();
+  });
+
+  it('ends a session left idle too long, without calling the server', async () => {
+    const first = keeper();
+    first.k.begin(acct());
+    first.clock.t += IDLE_LIMIT_MS + 1;
+    const second = keeper(vi.fn(), first.store, first.clock);
+    expect(await second.k.restore()).toEqual({ k: 'none' });
+    expect(second.refresh).not.toHaveBeenCalled();
+    expect(first.store.data.size).toBe(0);
+  });
+
+  it('ends the session when the server no longer knows the refresh token', async () => {
+    const first = keeper();
+    first.k.begin(acct());
+    const refresh = vi.fn(() => Promise.reject(new SessionOver('gone')));
+    const second = keeper(refresh, first.store, first.clock);
+    expect(await second.k.restore()).toEqual({ k: 'ended' });
+    expect(first.store.data.size).toBe(0);
+  });
+
+  it('keeps the session when the restore only failed for lack of internet', async () => {
+    const first = keeper();
+    first.k.begin(acct());
+    const refresh = vi.fn(() => Promise.reject(new Error('Auth server unreachable')));
+    const second = keeper(refresh, first.store, first.clock);
+    expect(await second.k.restore()).toEqual({ k: 'offline' });
+    expect(first.store.getItem(SESSION_KEY)).toContain('refresh-1');
+  });
+
+  it('treats a garbled stored value as signed out', async () => {
+    const { k, store, refresh } = keeper();
+    store.setItem(SESSION_KEY, '{"refreshToken": 5}');
+    expect(await k.restore()).toEqual({ k: 'none' });
+    expect(refresh).not.toHaveBeenCalled();
+  });
+
+  it('works with no storage at all (a browser that refuses it)', async () => {
+    const k = new SessionKeeper({
+      store: null,
+      now: () => T0,
+      refresh: vi.fn(),
+      onEnded: vi.fn(),
+    });
+    k.begin(acct());
+    expect(await k.token()).toBe('access-1');
+    expect(await k.restore()).toEqual({ k: 'none' });
+  });
+});
+
+describe('the token on each call', () => {
+  it('is the current one while it has time left', async () => {
+    const { k, refresh } = keeper();
+    k.begin(acct());
+    expect(await k.token()).toBe('access-1');
+    expect(refresh).not.toHaveBeenCalled();
+  });
+
+  it('is renewed just before it runs out, once for calls made together', async () => {
+    const refresh = vi.fn(() =>
+      Promise.resolve(acct({ token: 'access-2', refreshToken: 'refresh-2' })),
+    );
+    const { k, clock, store } = keeper(refresh);
+    k.begin(acct());
+    clock.t = T0 + 3600_000 - REFRESH_AHEAD_MS + 1;
+    const tokens = await Promise.all([k.token(), k.token(), k.token()]);
+    expect(tokens).toEqual(['access-2', 'access-2', 'access-2']);
+    expect(refresh).toHaveBeenCalledTimes(1);
+    expect(store.getItem(SESSION_KEY)).toContain('refresh-2');
+  });
+
+  it('ends the session, and says so, when the renewal is refused', async () => {
+    const refresh = vi.fn(() => Promise.reject(new SessionOver('revoked')));
+    const { k, clock, ended, store } = keeper(refresh);
+    k.begin(acct());
+    clock.t = T0 + 3600_000;
+    expect(await k.token()).toBeNull();
+    expect(ended).toHaveBeenCalledWith('expired');
+    expect(store.data.size).toBe(0);
+  });
+
+  it('keeps the session when the renewal cannot reach the server', async () => {
+    const refresh = vi.fn(() => Promise.reject(new Error('Auth server unreachable')));
+    const { k, clock, ended, store } = keeper(refresh);
+    k.begin(acct());
+    clock.t = T0 + 3600_000;
+    expect(await k.token()).toBe('access-1');
+    expect(ended).not.toHaveBeenCalled();
+    expect(store.getItem(SESSION_KEY)).toContain('refresh-1');
+  });
+});
+
+describe('signing out and a session that ended', () => {
+  it('forgets the session and the chosen place, and nothing else on the device', () => {
+    const { k, store } = keeper();
+    store.setItem('tamal.outbox.unsent', 'a sale not yet sent');
+    k.begin(acct());
+    k.choosePlace('loc-1');
+    expect(store.getItem(PLACE_KEY)).toBe('loc-1');
+    k.end('signed-out');
+    expect([...store.data.keys()]).toEqual(['tamal.outbox.unsent']);
+    expect(store.getItem('tamal.outbox.unsent')).toBe('a sale not yet sent');
+  });
+
+  it('a rejected token (a 401 on a call) ends the session and tells the screen why', () => {
+    const { k, ended } = keeper();
+    k.begin(acct());
+    k.end('expired');
+    expect(ended).toHaveBeenCalledWith('expired');
+  });
+
+  it('does not call the screen back for a sign-out the person chose', () => {
+    const { k, ended } = keeper();
+    k.begin(acct());
+    k.end('signed-out');
+    expect(ended).not.toHaveBeenCalled();
+  });
+});
