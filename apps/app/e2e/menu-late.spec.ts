@@ -141,7 +141,9 @@ test.describe('a late answer of the menu form (TM-786)', () => {
     await expect(page.getByLabel('Precio con IVA')).toHaveValue('58');
   });
 
-  test('an archive answered late does not close the same dish opened again', async ({ page }) => {
+  test('an archive answered late closes the form of the same dish opened again (#806)', async ({
+    page,
+  }) => {
     await openMenu(page);
     const a = unique('Chilaquiles');
     const b = unique('Birria');
@@ -156,9 +158,30 @@ test.describe('a late answer of the menu form (TM-786)', () => {
     await row(page, a).click();
     await page.getByLabel('Precio con IVA').fill('88');
     held.release();
+    // The dish is archived: its reopened form must not stay editable.
     await expect(page.locator('p[role="status"]')).toContainText(`“${a}” se archivó.`);
-    await expect(page.getByLabel('Nombre', { exact: true })).toHaveValue(a);
-    await expect(page.getByLabel('Precio con IVA')).toHaveValue('88');
+    await expect(page.getByLabel('Nombre', { exact: true })).toHaveCount(0);
+    await expect(page.getByRole('button', { name: 'Guardar cambios' })).toHaveCount(0);
+    await expect(row(page, a)).toHaveCount(0);
+  });
+
+  test('an archive answered late leaves the form of another dish open', async ({ page }) => {
+    await openMenu(page);
+    const a = unique('Pambazo');
+    const b = unique('Tostada');
+    await create(page, a, '50');
+    await create(page, b, '40');
+    await row(page, a).click();
+    await page.getByRole('button', { name: 'Archivar' }).click();
+    const held = await hold(page, 'DELETE', isItem);
+    await page.getByRole('button', { name: 'Sí, archivar' }).click();
+    await held.sent;
+    await row(page, b).click();
+    await page.getByLabel('Precio con IVA').fill('41');
+    held.release();
+    await expect(page.locator('p[role="status"]')).toContainText(`“${a}” se archivó.`);
+    await expect(page.getByLabel('Nombre', { exact: true })).toHaveValue(b);
+    await expect(page.getByLabel('Precio con IVA')).toHaveValue('41');
   });
 });
 
@@ -296,5 +319,137 @@ test.describe('a copy refused to a manager limited to several locations (TM-772)
     await expect(message).toContainText('Presiona “Duplicar”');
     await expect(message).not.toContainText('elige la sucursal');
     await expect(message).not.toContainText('No cambiaste nada');
+  });
+});
+
+const isGroups = (p: string) => p === '/v1/menu/modifier-groups';
+const isGroup = (p: string) => p.startsWith('/v1/menu/modifier-groups/');
+const group = (page: Page, name: string) =>
+  page
+    .getByRole('list', { name: 'Grupos de modificadores' })
+    .getByRole('button', { name: new RegExp(name) });
+
+async function openGroups(page: Page): Promise<void> {
+  await openMenu(page);
+  await page.getByRole('button', { name: 'Modificadores', exact: true }).click();
+  await expect(page.getByRole('button', { name: /Nuevo grupo/ })).toBeVisible();
+}
+
+async function fillGroup(page: Page, name: string): Promise<void> {
+  await page.getByLabel('Nombre del grupo').fill(name);
+  await page.getByLabel('Nombre de la opción 1').fill('Verde');
+  await page.getByLabel('Nombre de la opción 2').fill('Roja');
+}
+
+async function makeGroup(page: Page, name: string): Promise<void> {
+  await page.getByRole('button', { name: /Nuevo grupo/ }).click();
+  await fillGroup(page, name);
+  await page.getByRole('button', { name: 'Crear grupo' }).click();
+  await expect(page.locator('p[role="status"]')).toContainText(`El grupo “${name}” quedó creado.`);
+}
+
+test.describe('a late answer of the modifier-group form (#813)', () => {
+  test.beforeEach(async ({ page }) => {
+    await page.setViewportSize(SIZES.desktop);
+  });
+
+  test('a new group answered late does not close a second new-group form', async ({ page }) => {
+    await openGroups(page);
+    const other = unique('Tamaños');
+    const first = unique('Salsas');
+    await makeGroup(page, other);
+    await page.getByRole('button', { name: /Nuevo grupo/ }).click();
+    await fillGroup(page, first);
+    const held = await hold(page, 'POST', isGroups);
+    await page.getByRole('button', { name: 'Crear grupo' }).click();
+    await held.sent;
+    await group(page, other).click();
+    await page.getByRole('button', { name: /Nuevo grupo/ }).click();
+    await page.getByLabel('Nombre del grupo').fill('Borrador');
+    held.release();
+    await expect(page.locator('p[role="status"]')).toContainText(
+      `El grupo “${first}” quedó creado.`,
+    );
+    await expect(page.getByLabel('Nombre del grupo')).toHaveValue('Borrador');
+  });
+
+  test('a save answered late leaves the form of another group open', async ({ page }) => {
+    await openGroups(page);
+    const a = unique('Término');
+    const b = unique('Extras');
+    await makeGroup(page, a);
+    await makeGroup(page, b);
+    await group(page, a).click();
+    await page.getByLabel('Precio extra de la opción 1').fill('3');
+    const held = await hold(page, 'PATCH', isGroup);
+    await page.getByRole('button', { name: 'Guardar cambios' }).click();
+    await held.sent;
+    await group(page, b).click();
+    await page.getByLabel('Precio extra de la opción 1').fill('9');
+    held.release();
+    await expect(page.locator('p[role="status"]')).toContainText(`“${a}” se guardó.`);
+    await expect(page.getByLabel('Nombre del grupo')).toHaveValue(b);
+    await expect(page.getByLabel('Precio extra de la opción 1')).toHaveValue('9');
+  });
+
+  test('a save answered late does not close the same group opened again', async ({ page }) => {
+    await openGroups(page);
+    const a = unique('Salsa');
+    const b = unique('Queso');
+    await makeGroup(page, a);
+    await makeGroup(page, b);
+    await group(page, a).click();
+    await page.getByLabel('Precio extra de la opción 1').fill('3');
+    const held = await hold(page, 'PATCH', isGroup);
+    await page.getByRole('button', { name: 'Guardar cambios' }).click();
+    await held.sent;
+    await group(page, b).click();
+    await group(page, a).click();
+    await page.getByLabel('Precio extra de la opción 1').fill('7');
+    held.release();
+    await expect(page.locator('p[role="status"]')).toContainText(`“${a}” se guardó.`);
+    await expect(page.getByLabel('Nombre del grupo')).toHaveValue(a);
+    await expect(page.getByLabel('Precio extra de la opción 1')).toHaveValue('7');
+  });
+
+  test('an archive answered late closes the form of the same group opened again', async ({
+    page,
+  }) => {
+    await openGroups(page);
+    const a = unique('Guarnición');
+    const b = unique('Bebida');
+    await makeGroup(page, a);
+    await makeGroup(page, b);
+    await group(page, a).click();
+    await page.getByRole('button', { name: 'Archivar' }).click();
+    const held = await hold(page, 'DELETE', isGroup);
+    await page.getByRole('button', { name: 'Sí, archivar' }).click();
+    await held.sent;
+    await group(page, b).click();
+    await group(page, a).click();
+    await page.getByLabel('Precio extra de la opción 1').fill('4');
+    held.release();
+    await expect(page.locator('p[role="status"]')).toContainText(`“${a}” se archivó.`);
+    await expect(page.getByLabel('Nombre del grupo')).toHaveCount(0);
+    await expect(group(page, a)).toHaveCount(0);
+  });
+
+  test('an archive answered late leaves the form of another group open', async ({ page }) => {
+    await openGroups(page);
+    const a = unique('Picante');
+    const b = unique('Pan');
+    await makeGroup(page, a);
+    await makeGroup(page, b);
+    await group(page, a).click();
+    await page.getByRole('button', { name: 'Archivar' }).click();
+    const held = await hold(page, 'DELETE', isGroup);
+    await page.getByRole('button', { name: 'Sí, archivar' }).click();
+    await held.sent;
+    await group(page, b).click();
+    await page.getByLabel('Precio extra de la opción 1').fill('2');
+    held.release();
+    await expect(page.locator('p[role="status"]')).toContainText(`“${a}” se archivó.`);
+    await expect(page.getByLabel('Nombre del grupo')).toHaveValue(b);
+    await expect(page.getByLabel('Precio extra de la opción 1')).toHaveValue('2');
   });
 });

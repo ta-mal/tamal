@@ -571,6 +571,12 @@ select is(pg_temp.line('{"price_approved_at": "2026-12-01T20:00:00Z", "price_app
 select is((select price_approved_at from public.pos_order_line where id = '11ae0000-0000-7000-8000-000000000001'), null, 'a line with no approval has none');
 select throws_ok($$update public.pos_order_line set price_approved_by = '57aff000-0000-7000-8000-000000000002' where price_approved_at is not null$$,
   '42501', null, 'an approval is fixed once written');
+-- #796 (proposed): the server's mark that it proved an approval; only on a line that has one
+select is(pg_temp.line('{"price_approved_at": "2026-12-01T20:00:00Z", "price_approved_by": "57aff000-0000-7000-8000-000000000001", "price_authorization_proof": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=", "price_approval_verified": true}'), 'OK', 'an approval the server proved is marked');
+select is(pg_temp.line('{"price_approval_verified": true}'), 'ERR 23514', 'a line with no approval cannot be marked proved');
+select is((select price_approval_verified from public.pos_order_line where id = '11ae0000-0000-7000-8000-000000000001'), false, 'a line is not marked unless the server proved it');
+select throws_ok($$update public.pos_order_line set price_approval_verified = not price_approval_verified where price_approved_at is not null$$,
+  '42501', null, 'the mark is fixed once written');
 -- whole numbers that are not money stop at 9,999; a tax rate is never negative
 select is(pg_temp.line('{"seat": 1}'), 'OK', 'seat 1');
 select is(pg_temp.line('{"seat": 9999}'), 'OK', 'seat 9,999');

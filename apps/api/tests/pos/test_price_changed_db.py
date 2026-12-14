@@ -171,7 +171,10 @@ def test_a_manager_allowed_price_under_the_floor_is_stored_without_the_flag(
         assert found(menu, order.id)["total"] == 14000
         kept = menu.stored(order.id)
         assert kept is not None
-        assert kept.lines[0].price_approval == order.lines[0].price_approval
+        sent = order.lines[0].price_approval
+        assert sent is not None
+        # #796 (proposed): the server marks the approval it proved, and keeps the mark
+        assert kept.lines[0].price_approval == sent.model_copy(update={"server_verified": True})
         again = menu.push(device, orders=[order]).results[0].flags
         assert PRICE not in again
         held = _rung(menu, 14000, by=menu.person("waiter"))
@@ -192,7 +195,10 @@ def test_an_approval_whose_proof_is_for_another_line_is_held_and_stored(
         order = _approved(menu, 14000, wrong=True)
         flags = menu.push(menu.devices[-1], orders=[order]).results[0].flags
         assert PRICE in flags and p.SyncFlag.identity_unverified in flags
-        assert menu.stored(order.id) is not None
+        kept = menu.stored(order.id)
+        assert kept is not None
+        approval = kept.lines[0].price_approval
+        assert approval is not None and approval.server_verified is False
     finally:
         min_price(db_url, menu.item, None)
 
