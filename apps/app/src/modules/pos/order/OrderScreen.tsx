@@ -97,7 +97,11 @@ export function OrderScreen({ target, headingLevel, onLeave }: OrderScreenProps)
   const fallbackTitle =
     target.tableLabel != null
       ? S.pos.orderTitle.table(target.tableLabel)
-      : S.pos.orderTitle.noTable;
+      : target.channel === 'counter'
+        ? S.pos.orderTitle.counter
+        : target.channel === 'takeout'
+          ? S.pos.orderTitle.takeout
+          : S.pos.orderTitle.noTable;
   const header = (
     <OrderHeader
       order={order}

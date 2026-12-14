@@ -49,6 +49,15 @@ function fresh() {
   return openOrder({ location: LOCATION, folio: 'A-0001', table: TABLE }, ana());
 }
 
+describe('opening an order with no table', () => {
+  it('is takeout unless a quick sale is asked for, and a table wins over both', () => {
+    const base = { location: LOCATION, folio: 'A-0001' };
+    expect(openOrder({ ...base, table: null }, ana()).channel).toBe('takeout');
+    expect(openOrder({ ...base, table: null, channel: 'counter' }, ana()).channel).toBe('counter');
+    expect(openOrder({ ...base, table: TABLE, channel: 'counter' }, ana()).channel).toBe('dine_in');
+  });
+});
+
 describe('opening an order', () => {
   it('is a whole, empty document with the device facts and no amounts', () => {
     const order = fresh();

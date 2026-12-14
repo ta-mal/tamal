@@ -155,6 +155,16 @@ def _staff_for(row: i.Staff, auth: UserAuth) -> i.Staff:
     return row.model_copy(update={"editable": ok})
 
 
+def _staff_pin_after(old: i.Staff, new: i.Staff) -> i.Staff:
+    """As the real API: a place added to a person with a PIN, or a deactivated person brought
+    back, clears the PIN (`has_pin` false); a rename or a removed place keeps it."""
+    added = set(new.location_ids) - set(old.location_ids)
+    woke = new.is_active and not old.is_active
+    if old.has_pin and (added or woke):
+        return new.model_copy(update={"has_pin": False})
+    return new
+
+
 crud(
     router,
     "/staff",
@@ -179,6 +189,7 @@ crud(
         editable=True,
     ),
     shown=_staff_for,
+    settle=_staff_pin_after,
 )
 
 

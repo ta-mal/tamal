@@ -196,9 +196,11 @@ export interface OpenOrder {
   /** The device's next human number (`A-0017`). */
   folio: string;
   table: { id: string; label: string } | null;
+  /** With no table: takeout (the default) or a quick sale at the counter. A table wins. */
+  channel?: 'takeout' | 'counter';
 }
 
-/** A dine-in order (or takeout with no table) for the person at the screen, with no lines yet. */
+/** A dine-in order (or takeout or quick sale with no table) for the person at the screen, with no lines yet. */
 export function openOrder(input: OpenOrder, actor: Actor): Order {
   const at = instantOf(actor.now);
   const checkId = uuidv7(actor.now);
@@ -207,7 +209,7 @@ export function openOrder(input: OpenOrder, actor: Actor): Order {
     location_id: input.location.id,
     business_date: businessDate(at, input.location.timezone, input.location.business_day_cutoff),
     folio: input.folio,
-    channel: input.table === null ? 'takeout' : 'dine_in',
+    channel: input.table === null ? (input.channel ?? 'takeout') : 'dine_in',
     table_id: input.table?.id ?? null,
     table_label: input.table?.label ?? null,
     guests: null,

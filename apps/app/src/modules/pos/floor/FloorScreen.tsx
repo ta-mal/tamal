@@ -2,6 +2,7 @@ import { useCallback, useEffect, useId, useMemo, useState } from 'react';
 import { useLocalFloor, useSyncState } from '../../../local/store';
 import type { Floor, FloorTable } from '../../../local/queries';
 import { formatCentavos, S } from '../../../strings';
+import { Icon } from '../../../ui/Icon';
 import type { OrderTarget } from '../useOrderActions';
 import { byAttention, filterAreas, openOrdersOf, summarize } from './floor';
 import { FloorSheet, type Picked } from './FloorSheet';
@@ -98,6 +99,30 @@ function FloorBody({ floor, onOrder }: { floor: Floor; onOrder: (target: OrderTa
 
   return (
     <div className="pos-floor">
+      {/* TODO: #164 ask for the number of guests (optional) when opening a table or an order. */}
+      <div className="pos-floor-new" role="group" aria-label={S.pos.floor.newOrder}>
+        <button
+          type="button"
+          className="pos-new"
+          onClick={() => {
+            onOrder({ orderId: null, tableId: null, channel: 'takeout' });
+          }}
+        >
+          <Icon name="bag" />
+          {S.pos.floor.newTakeout}
+        </button>
+        <button
+          type="button"
+          className="pos-new"
+          onClick={() => {
+            onOrder({ orderId: null, tableId: null, channel: 'counter' });
+          }}
+        >
+          <Icon name="bolt" />
+          {S.pos.floor.newQuickSale}
+        </button>
+      </div>
+
       <div className="pos-floor-filters" role="group" aria-label={S.pos.floor.areas}>
         <button
           type="button"

@@ -111,6 +111,43 @@ async function serverQuantities(page: Page, name: string): Promise<number[]> {
   return found;
 }
 
+test.describe('orders with no table (#164)', () => {
+  for (const [button, title] of [
+    ['Para llevar', 'Para llevar'],
+    ['Venta rápida', 'Venta rápida'],
+  ] as const) {
+    test(`${button}: opens with the first dish, shows under "Sin mesa" and takes no table`, async ({
+      page,
+    }) => {
+      const { water } = await makeDishes(page).then(async (dishes) => {
+        await keepSalesOnTablet(page);
+        await pairByLink(page);
+        await enter(page, 'Ana', '3333');
+        return dishes;
+      });
+      await expect(table(page, 'T1')).toBeVisible();
+      await page
+        .getByRole('group', { name: 'Pedido sin mesa' })
+        .getByRole('button', { name: button })
+        .click();
+      await expect(page.getByRole('heading', { name: title })).toBeVisible();
+      await expect(ticket(page)).toContainText('El pedido está vacío');
+      await (await dish(page, water)).click();
+      await expect(total(page)).toHaveText('$35.00');
+      // This order's own folio: other tests' orders on the floor do not matter.
+      const folio = (await page.locator('.pos-folio').first().textContent()) ?? '';
+      expect(folio).not.toBe('');
+      await page.getByRole('button', { name: 'Volver a las mesas' }).click();
+      const mine = page
+        .getByRole('region', { name: 'Sin mesa' })
+        .locator('[data-order-id]', { has: page.locator('.pos-folio', { hasText: folio }) });
+      await expect(mine).toHaveCount(1);
+      await expect(mine).toContainText(title);
+      await expect(mine).toContainText('$35.00');
+    });
+  }
+});
+
 test.describe('the order screen (#165)', () => {
   test('a table opened and left stays free until the first dish', async ({ page }) => {
     await startOrder(page, 'T1');

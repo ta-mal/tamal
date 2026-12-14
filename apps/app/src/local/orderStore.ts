@@ -75,7 +75,7 @@ export interface OrderCommands {
    * first dish, so a table nobody ordered at stays free. Returns the saved order.
    */
   addDish(
-    target: { orderId: string | null; tableId: string | null },
+    target: { orderId: string | null; tableId: string | null; channel?: 'takeout' | 'counter' },
     input: DishInput,
     options?: { merge?: boolean },
   ): Promise<Order>;
@@ -357,7 +357,12 @@ export function createOrderCommands(
         const next = Number(counter?.value ?? 0) + 1;
         const folio = `${who.folioPrefix}-${String(next).padStart(4, '0')}`;
         const empty = openOrder(
-          { location, folio, table: table === null ? null : { id: table.id, label: table.label } },
+          {
+            location,
+            folio,
+            table: table === null ? null : { id: table.id, label: table.label },
+            ...(target.channel === undefined ? {} : { channel: target.channel }),
+          },
           actor,
         );
         const order = addLine(empty, { ...(await lineInput(db, input)), merge }, actor);
