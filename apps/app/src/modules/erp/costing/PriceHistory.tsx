@@ -17,8 +17,7 @@ export function PriceHistory({
   const { api, onExpired } = admin;
   const fetchPoints = useCallback(
     async (): Promise<IngredientPricePoint[]> =>
-      (await api.call('getIngredientPriceHistory', { path: { id: component.ingredient_id } }))
-        .items,
+      api.listAll('getIngredientPriceHistory', { path: { id: component.ingredient_id } }),
     [api, component.ingredient_id],
   );
   const { data, failed } = useServerData(
@@ -43,7 +42,7 @@ export function PriceHistory({
           {[...data]
             .sort((a, b) => b.effective_from.localeCompare(a.effective_from))
             .map((p) => (
-              <li key={`${p.effective_from}-${p.source}-${p.unit_price}`}>
+              <li key={`${p.effective_from}-${p.source}-${p.unit_price}-${p.purchase_id ?? ''}`}>
                 {T.historyRow(
                   dateEs(p.effective_from),
                   `$${fewerZeros(p.unit_price)}`,

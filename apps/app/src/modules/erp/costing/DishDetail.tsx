@@ -83,11 +83,10 @@ export function DishDetail({
           value={d.margin_after_card_fee == null ? T.none : pesos(d.margin_after_card_fee)}
         />
       </dl>
-      {d.suggested_price != null ? (
+      {d.over_target && d.suggested_price != null && (
         <p className="notice">{T.suggestedHint(pesos(d.suggested_price))}</p>
-      ) : (
-        d.cost != null && <p className="hint">{T.noSuggested}</p>
       )}
+      {!d.over_target && d.cost != null && <p className="hint">{T.noSuggested}</p>}
       {failed !== null ? (
         <p className="notice notice-error" role="alert">
           {failed}

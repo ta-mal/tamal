@@ -42,6 +42,7 @@ export function DishRows({ rows, view, categoryNames, onOpen }: Props) {
             <button
               type="button"
               className="costing-open"
+              data-dish={d.menu_item_id}
               onClick={() => {
                 onOpen(d);
               }}
@@ -115,6 +116,7 @@ export function DishRows({ rows, view, categoryNames, onOpen }: Props) {
                 <button
                   type="button"
                   className="costing-link"
+                  data-dish={d.menu_item_id}
                   aria-label={T.open(d.name)}
                   onClick={() => {
                     onOpen(d);

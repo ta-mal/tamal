@@ -108,6 +108,8 @@ test.describe('dish costing (#191)', () => {
     await expect(page.getByText('Compra').first()).toBeVisible();
     await page.getByRole('button', { name: 'Volver a la lista' }).click();
     await expect(rowOf(page, 'Gringa de pastor')).toBeVisible();
+    // The keyboard goes back to the dish just closed, not to the top of the page.
+    await expect(rowOf(page, 'Gringa de pastor').getByRole('button')).toBeFocused();
   });
 
   test('a failed read says so and can be retried', async ({ page }) => {

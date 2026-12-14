@@ -1,4 +1,4 @@
-import { useCallback, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import type { DishCost, MenuCategory } from '@tamal/api-client';
 import { S } from '../../../strings';
 import { Spinner } from '../../../ui/Shell';
@@ -10,6 +10,8 @@ import { DishDetail } from './DishDetail';
 import { DishRows } from './DishRows';
 
 interface Loaded {
+  /** The place these rows are for: a late answer of another place is never shown. */
+  locationId: string;
   dishes: DishCost[];
   categories: MenuCategory[];
 }
@@ -28,6 +30,13 @@ export function DishCosting({ admin }: { admin: AdminContextValue }) {
   const [sort, setSort] = useState<CostSort>('margin-desc');
   const [view, setView] = useState<'list' | 'table'>('list');
   const [open, setOpen] = useState<DishCost | null>(null);
+  // The dish whose detail was just closed: the keyboard goes back to its row.
+  const [back, setBack] = useState<string | null>(null);
+  useEffect(() => {
+    if (open !== null || back === null) return;
+    document.querySelector<HTMLElement>(`[data-dish="${back}"]`)?.focus();
+    setBack(null);
+  }, [open, back]);
 
   const fetchAll = useCallback(async (): Promise<Loaded> => {
     const [dishes, categories] = await Promise.all([
@@ -35,7 +44,7 @@ export function DishCosting({ admin }: { admin: AdminContextValue }) {
       // The filter is a help: the list still works if the categories can't be read.
       api.listAll('listMenuCategories').catch((): MenuCategory[] => []),
     ]);
-    return { dishes, categories };
+    return { dishes, categories, locationId };
   }, [api, locationId]);
   const { data, failed, reload } = useServerData(
     fetchAll,
@@ -66,6 +75,7 @@ export function DishCosting({ admin }: { admin: AdminContextValue }) {
         locationId={locationId}
         dish={open}
         onBack={() => {
+          setBack(open.menu_item_id);
           setOpen(null);
         }}
       />
@@ -92,7 +102,7 @@ export function DishCosting({ admin }: { admin: AdminContextValue }) {
             {T.retry}
           </button>
         </div>
-      ) : data === null ? (
+      ) : data?.locationId !== locationId ? (
         <p className="hint costing-loading" role="status">
           <Spinner /> {T.loading}
         </p>
