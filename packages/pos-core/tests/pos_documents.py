@@ -281,7 +281,16 @@ def shift(n: int = 1, *, t: float = 0, close: p.ShiftClose | None = None, **fiel
 
 
 def shift_close(t: float = 0, counted: int = 150000, *, by: UUID = CASHIER) -> p.ShiftClose:
-    return p.ShiftClose(at=at(t), by=by, counted_cash=counted, expected_cash=counted, difference=0)
+    rows: list[p.DenominationCount] = []
+    left = counted
+    for denomination in (100000, 50000, 20000, 10000, 5000, 2000, 1000, 500, 200, 100, 50, 1):
+        if left >= denomination:
+            rows.append(p.DenominationCount(denomination=denomination, count=left // denomination))
+            left %= denomination
+    rows = rows or [p.DenominationCount(denomination=100, count=0)]  # a counted, empty drawer
+    return p.ShiftClose(
+        at=at(t), by=by, counted=rows, counted_cash=counted, expected_cash=counted, difference=0
+    )
 
 
 def cash(

@@ -234,6 +234,23 @@ export function createSyncEngine(options: SyncOptions): SyncEngine {
     return counts.waiting + counts.refused + counts.elsewhere;
   }
 
+  /** Keeps the pauses still running and gives each order the cycle left stuck a longer one. */
+  function pauseStuck(
+    paused: ReadonlySet<string>,
+    stuck: readonly string[],
+    misplacedIds: readonly string[],
+  ): Map<string, StuckOrder> {
+    const next = new Map<string, StuckOrder>();
+    for (const [id, each] of stuckOrders) if (paused.has(id)) next.set(id, each);
+    for (const id of stuck) {
+      const tries = (stuckOrders.get(id)?.tries ?? 0) + 1;
+      const wait = Math.min(MAX_PUSH_PAUSE_MS, PUSH_PAUSE_MS * 2 ** (tries - 1));
+      next.set(id, { tries, until: now() + wait, misplaced: misplacedIds.includes(id) });
+    }
+    stuckOrders = next;
+    return next;
+  }
+
   /**
    * Pushes what waits, unless a server failure asked for a pause. A dead network ends the cycle
    * (the pull would fail too) and costs no try: the push goes again as soon as the network is
@@ -242,7 +259,9 @@ export function createSyncEngine(options: SyncOptions): SyncEngine {
    */
   async function pushStep(db: LocalDb, run: SyncRun, stillMine: () => boolean): Promise<void> {
     if (now() < pushNotBefore) return;
-    const tally = { misplaced: 0 };
+    const tally: { misplaced: number; stuck?: string[]; misplacedIds?: string[] } = {
+      misplaced: 0,
+    };
     const paused = new Set<string>();
     for (const [id, each] of stuckOrders) if (each.until > now()) paused.add(id);
     try {
@@ -254,14 +273,7 @@ export function createSyncEngine(options: SyncOptions): SyncEngine {
       if (!stillMine()) return;
       pushFailures = 0;
       pushNotBefore = 0;
-      const next = new Map<string, StuckOrder>();
-      for (const [id, each] of stuckOrders) if (paused.has(id)) next.set(id, each);
-      for (const id of cycle.stuck) {
-        const tries = (stuckOrders.get(id)?.tries ?? 0) + 1;
-        const wait = Math.min(MAX_PUSH_PAUSE_MS, PUSH_PAUSE_MS * 2 ** (tries - 1));
-        next.set(id, { tries, until: now() + wait, misplaced: cycle.misplacedIds.includes(id) });
-      }
-      stuckOrders = next;
+      const next = pauseStuck(paused, cycle.stuck, cycle.misplacedIds);
       // Orders refused for this device or location stay waiting while others got through: a
       // pairing problem that the clean look of the push would hide. The paused ones count too.
       const kept = [...paused].filter((id) => next.get(id)?.misplaced === true).length;
@@ -276,6 +288,11 @@ export function createSyncEngine(options: SyncOptions): SyncEngine {
         pushNotBefore = asked === null ? 0 : now() + asked;
         setOutbox({ problem, retryAt: asked === null ? null : pushNotBefore });
         throw error;
+      }
+      // A failure of the cash push alone ends the cycle after the orders went: the orders it
+      // could not settle keep their own pause all the same (#718).
+      if (!(error instanceof StalledPushError) && (tally.stuck?.length ?? 0) > 0) {
+        pauseStuck(paused, tally.stuck ?? [], tally.misplacedIds ?? []);
       }
       pushFailures += 1;
       pushNotBefore =

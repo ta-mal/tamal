@@ -28,6 +28,7 @@ log = logging.getLogger(__name__)
 _ROWS = """
 select s.business_date, s.id, s.change_seq, app.pos_shift_document(s.tenant_id, s.id)::text
 from public.pos_shift s
+-- TODO: #732 also list shifts flagged totals_mismatch (a close with no count)
 where s.tenant_id = %(tenant)s and 'sync_conflict' = any(s.flags)
   and s.location_id = any(%(scope)s)
   and (%(location)s::uuid is null or s.location_id = %(location)s::uuid)
