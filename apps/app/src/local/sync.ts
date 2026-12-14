@@ -142,6 +142,13 @@ const PUSH_PAUSE_MS = 2000;
 const MAX_PUSH_PAUSE_MS = 120_000;
 const MAX_RETRY_AFTER_MS = 600_000;
 
+/** An order a push could not settle: how many times in a row, until when, refused or not. */
+interface StuckOrder {
+  tries: number;
+  until: number;
+  misplaced: boolean;
+}
+
 function retryAfterMs(error: unknown): number | null {
   if (!isApiError(error) || error.retryAfterSeconds === null) return null;
   return Math.min(MAX_RETRY_AFTER_MS, Math.max(0, error.retryAfterSeconds * 1000));
@@ -176,6 +183,11 @@ export function createSyncEngine(options: SyncOptions): SyncEngine {
   /** Server failures of the push in a row, and when it may try again. A dead network is neither. */
   let pushFailures = 0;
   let pushNotBefore = 0;
+  /**
+   * Orders a cycle that got others through could not settle: each waits its own pause, longer
+   * each time, so it is not sent again every cycle.
+   */
+  let stuckOrders = new Map<string, StuckOrder>();
   /** Goes up when a run stops: a cycle of an older run writes nothing more. */
   let generation = 0;
   let running: Promise<void> | null = null;
@@ -218,18 +230,34 @@ export function createSyncEngine(options: SyncOptions): SyncEngine {
    */
   async function pushStep(db: LocalDb, run: SyncRun, stillMine: () => boolean): Promise<void> {
     if (now() < pushNotBefore) return;
+    const tally = { misplaced: 0 };
+    const paused = new Set<string>();
+    for (const [id, each] of stuckOrders) if (each.until > now()) paused.add(id);
     try {
-      // TODO: #710 reset `misplaced` on start/forget; keep it when a 413 ends the cycle.
-      const cycle = await pushOutbox(db, run.api, run.locationId, now, () => !stillMine());
+      const cycle = await pushOutbox(db, run.api, run.locationId, now, () => !stillMine(), {
+        paused,
+        tally,
+      });
       // Stopped between two pushes: what it did not try says nothing about the server.
       if (!stillMine()) return;
       pushFailures = 0;
       pushNotBefore = 0;
+      const next = new Map<string, StuckOrder>();
+      for (const [id, each] of stuckOrders) if (paused.has(id)) next.set(id, each);
+      for (const id of cycle.stuck) {
+        const tries = (stuckOrders.get(id)?.tries ?? 0) + 1;
+        const wait = Math.min(MAX_PUSH_PAUSE_MS, PUSH_PAUSE_MS * 2 ** (tries - 1));
+        next.set(id, { tries, until: now() + wait, misplaced: cycle.misplacedIds.includes(id) });
+      }
+      stuckOrders = next;
       // Orders refused for this device or location stay waiting while others got through: a
-      // pairing problem that the clean look of the push would hide.
-      setOutbox({ problem: null, retryAt: null, misplaced: cycle.misplaced });
+      // pairing problem that the clean look of the push would hide. The paused ones count too.
+      const kept = [...paused].filter((id) => next.get(id)?.misplaced === true).length;
+      setOutbox({ problem: null, retryAt: null, misplaced: cycle.misplaced + kept });
     } catch (error) {
       if (unpairedBy(error) !== null) throw error;
+      // An old run's failure must not write over what `start` or `forget` reset.
+      if (!stillMine()) return;
       const problem = problemOf(error);
       const asked = retryAfterMs(error);
       if (problem === 'unreachable') {
@@ -243,7 +271,11 @@ export function createSyncEngine(options: SyncOptions): SyncEngine {
       setOutbox({
         problem,
         retryAt: pushNotBefore,
-        ...(error instanceof StalledPushError ? { misplaced: error.misplaced } : {}),
+        ...(error instanceof StalledPushError
+          ? { misplaced: error.misplaced }
+          : tally.misplaced > 0
+            ? { misplaced: tally.misplaced }
+            : {}),
       });
     } finally {
       await countOutbox(db, run.locationId);
@@ -393,6 +425,8 @@ export function createSyncEngine(options: SyncOptions): SyncEngine {
       notBefore = 0;
       pushFailures = 0;
       pushNotBefore = 0;
+      stuckOrders = new Map();
+      setOutbox({ misplaced: 0 });
       set({ active: true });
       let wasOffline = offline(connectivity.getState());
       const stopConnectivity = connectivity.subscribe(() => {
@@ -426,6 +460,8 @@ export function createSyncEngine(options: SyncOptions): SyncEngine {
       current = null;
       generation += 1;
       const mine = generation;
+      stuckOrders = new Map();
+      setOutbox({ misplaced: 0 });
       // The cycle in flight belongs to the old run: it ends without writing more (`stillMine`)
       // and its loop stops there. A new pairing's cycles wait for the database to be empty.
       // An earlier `forget` still emptying goes first, so the last one asked is the last to
