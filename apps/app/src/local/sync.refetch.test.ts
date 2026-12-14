@@ -145,6 +145,45 @@ describe('a snapshot asked for by a confirmed push is not taken again and again 
     expect(server.asked.slice(2)).toEqual(['push', 'snapshot', 'pull 11']);
   });
 
+  it('a push that keeps failing for good holds the snapshot only a few cycles', async () => {
+    const asked: string[] = [];
+    const api: SyncApi = {
+      snapshot() {
+        asked.push('snapshot');
+        return Promise.resolve(snapshotOf({ open_orders: [], cursor: '11' }));
+      },
+      pull(_locationId, cursor) {
+        asked.push('pull');
+        return Promise.resolve(pullOf(cursor));
+      },
+      push() {
+        asked.push('push');
+        return Promise.reject(new Error('the server failed'));
+      },
+      pushCash: () => Promise.reject(new Error('no cash in this test')),
+    };
+    const db = openTestDb();
+    await migrate(db);
+    await applySnapshot(db, snapshotOf({ open_orders: [], cursor: '10' }));
+    await sell(db, mine);
+    await askForSnapshot(db);
+    let clock = T;
+    const engine = createSyncEngine({
+      db: () => Promise.resolve(db),
+      connectivity,
+      pollMs: 1_000_000,
+      now: () => clock,
+    });
+    engine.start({ api, locationId: LOCATION_ID, onUnpaired: () => undefined });
+    for (let cycle = 0; cycle < 5; cycle += 1) {
+      await engine.syncNow();
+      clock += 3_600_000;
+    }
+    expect(asked.filter((each) => each === 'snapshot')).toHaveLength(0);
+    await engine.syncNow();
+    expect(asked.filter((each) => each === 'snapshot')).toHaveLength(1);
+  });
+
   it('an order too large alone is no push on its way: the snapshot comes', async () => {
     const asked: string[] = [];
     const api: SyncApi = {
