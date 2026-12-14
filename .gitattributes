@@ -9,3 +9,5 @@ packages/api-contracts/openapi/*.json linguist-generated=true text eol=lf
 packages/api-contracts/vectors/*.json linguist-generated=true text eol=lf
 # TM-123: the TypeScript API types, written by `pnpm generate:api` and compared byte by byte
 packages/api-client/src/generated/*.ts linguist-generated=true text eol=lf
+# TM-728: decision logs are append-only, and every PR adds its entry at the same spot; keep both sides' lines instead of conflicting
+docs/decisions/*.md merge=union
