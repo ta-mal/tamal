@@ -148,8 +148,38 @@ describe('the guests said when opening a table', () => {
     );
     expect(joined.id).toBe(first.id);
     expect(joined.guests).toBe(4);
-    expect(joined.changed_at?.guests).not.toBeNull();
+    // The device clock ticks 1 s per call: the guests' clock is the instant of the joining tap.
+    expect(joined.changed_at?.guests).toBe(joined.updated_at);
+    expect(Date.parse(joined.changed_at?.guests ?? '')).toBeGreaterThan(
+      Date.parse(first.updated_at),
+    );
     expect((await readOrder(db, first.id))?.guests).toBe(4);
+    // Queued to push: once for the opening, once more for the join.
+    expect(await pending(db)).toEqual([{ order_id: first.id, rev: 2 }]);
+  });
+
+  it('put the guests clock at least one ms after the clock the order already has', async () => {
+    const { db, commands } = await tablet();
+    const first = await commands.addDish(
+      { orderId: null, tableId: TABLE_ID },
+      { menuItemId: PASTOR.id },
+    );
+    // Another tablet, whose clock ran ahead, cleared the guests: the order has a later clock.
+    const ahead = '2030-01-01T00:00:00.000Z';
+    const stored = { ...first, changed_at: { ...first.changed_at, guests: ahead } };
+    await db.batch([
+      {
+        sql: `UPDATE pos_order SET doc = ? WHERE id = ?`,
+        params: [JSON.stringify(stored), first.id],
+      },
+    ]);
+    const joined = await commands.addDish(
+      { orderId: null, tableId: TABLE_ID, guests: 4 },
+      { menuItemId: PASTOR.id },
+    );
+    expect(joined.guests).toBe(4);
+    expect(joined.changed_at?.guests).toBe('2030-01-01T00:00:00.001Z');
+    expect((await readOrder(db, first.id))?.changed_at?.guests).toBe('2030-01-01T00:00:00.001Z');
   });
 
   it('never replace the guests an order already has', async () => {
