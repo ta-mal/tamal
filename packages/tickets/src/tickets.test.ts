@@ -2,6 +2,7 @@ import path from 'node:path';
 import {
   type Centavos,
   centavos,
+  type MovedSale,
   type Order,
   type OrderLine,
   type ShiftReport,
@@ -595,6 +596,104 @@ describe('what the contract says a ticket prints (#673)', () => {
       const out = print({});
       expect(out).not.toContain('DESPUÉS DEL CIERRE');
       expect(out).not.toContain('PAGOS SIN TURNO');
+      expect(out).not.toContain('COBROS A TURNOS CERRADOS');
+      expect(out).not.toContain('VENTAS MOVIDAS');
+    });
+
+    it("heads the report with the report's own location name, not the device's", () => {
+      const out = print(
+        { location_name: 'Sucursal Norte' },
+        { ...SAMPLE_CONTEXT, location: { ...SAMPLE_CONTEXT.location, name: 'Otro nombre' } },
+      );
+      expect(out).toContain('Sucursal Norte');
+      expect(out).not.toContain('Otro nombre');
+    });
+
+    it("prints who authorized a cash movement, from the report's staff_names", () => {
+      const [first, ...rest] = SAMPLE_SHIFT_REPORT.cash_movements;
+      if (first === undefined) throw new Error('sample has movements');
+      const out = print({
+        cash_movements: [{ ...first, authorized_by: SAMPLE_SHIFT_REPORT.shift.opened_by }, ...rest],
+      });
+      expect(out).toContain('Autorizó Beto');
+      expect(print({})).not.toContain('Autorizó');
+      // A person the server does not know prints no line, like the person who recorded.
+      const unknown = print({ cash_movements: [{ ...first, authorized_by: 'nobody' }, ...rest] });
+      expect(unknown).not.toContain('Autorizó');
+    });
+
+    it('lists the payments taken into this drawer that name an earlier shift, and the rows left out', () => {
+      const out = print({
+        paid_into_closed: [
+          {
+            kind: 'paid',
+            at: at('09:30'),
+            folio: 'B-0070',
+            order_id: 'o1',
+            amount: centavos(20000),
+            shift_id: 'earlier-shift',
+          },
+        ],
+        paid_into_closed_omitted: 4,
+      });
+      expect(out).toContain('COBROS A TURNOS CERRADOS');
+      expect(out).toMatch(/09:30 Pago B-0070 +\$200\.00/);
+      expect(out).toContain('Y 4 más sin listar');
+    });
+
+    describe('the sales that moved after the count', () => {
+      const SHIFT_ID = SAMPLE_SHIFT_REPORT.shift.id;
+      // A long sentence wraps on the paper: compare it as one line.
+      const moved = (row: Partial<MovedSale>) =>
+        print({
+          moved_sales: [
+            {
+              amount: centavos(5000),
+              folio: 'B-0080',
+              order_id: 'o1',
+              from_shift_id: SHIFT_ID,
+              to_shift_id: 'other-shift',
+              other_cashier_id: SAMPLE_SHIFT_REPORT.shift.opened_by,
+              ...row,
+            },
+          ],
+          moved_sales_omitted: 2,
+        }).replace(/\s+/g, ' ');
+
+      it('says where a sale that left went, by name', () => {
+        const out = moved({});
+        expect(out).toContain('VENTAS MOVIDAS DESPUÉS DEL CIERRE');
+        expect(out).toContain('B-0080 Venta de $50.00 movida al turno de Beto');
+        expect(out).toContain('Y 2 más sin listar');
+      });
+
+      it('says a sale that left and counts in no shift now', () => {
+        expect(moved({ to_shift_id: null, other_cashier_id: null })).toContain(
+          'B-0080 Venta de $50.00 movida: ya no cuenta en ningún turno',
+        );
+      });
+
+      it('says where a sale that came in came from', () => {
+        expect(moved({ from_shift_id: 'other-shift', to_shift_id: SHIFT_ID })).toContain(
+          'B-0080 Venta de $50.00 movida desde el turno de Beto',
+        );
+        expect(
+          moved({ from_shift_id: null, to_shift_id: SHIFT_ID, other_cashier_id: null }),
+        ).toContain('B-0080 Venta de $50.00 movida a este turno');
+      });
+
+      it('names no one when the server does not know the other cashier', () => {
+        expect(moved({ other_cashier_id: 'nobody' })).toContain(
+          'B-0080 Venta de $50.00 movida a otro turno',
+        );
+        expect(
+          moved({
+            from_shift_id: 'other-shift',
+            to_shift_id: SHIFT_ID,
+            other_cashier_id: 'nobody',
+          }),
+        ).toContain('B-0080 Venta de $50.00 movida desde otro turno');
+      });
     });
 
     it("names people from the report's own staff_names, not from the device's list", () => {
