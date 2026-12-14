@@ -1,0 +1,645 @@
+# 08 - POS design: fewest taps for the waiter
+
+Date: 2026-12-14. Ticket: #866. Status: **proposed**, waiting for both founders' approval.
+When approved, `CLAUDE.md` points every agent here, and every POS screen follows this file.
+
+Mockups: `docs/tamal/pos-design/index.html` (open it from the file system; no build, no network).
+
+This file builds on what exists and does not replace it:
+
+- `DESIGN.md` is the visual system (tokens, the tiled wall, the One Lifted Rule) and its
+  section "POS Flows (TM-135)" chose **tiles with shortcuts**: a tile face adds the dish,
+  **+ Extras** and **Nota** sit under it. This file keeps that choice and goes further on taps.
+- `docs/tamal/05-app-shell.md` is the frame (rail, phone bar, the four layouts).
+- `docs/tamal/03-api-contract.md` section 5 is the law for what a device may write. Every flow
+  here fits it; where a flow would need a contract change it says so and it is an open
+  question (section 11), not part of the design.
+
+## Contents
+
+1. Principles
+2. What the research found (Toast, Polo)
+3. Information architecture
+4. Tap counts: today, proposed, Toast, Polo
+5. Waiter flows, one by one
+6. Cashier flows (pay, shift close)
+7. Layout per device
+8. Components
+9. States: offline, syncing, held, errors
+10. Copy (Mexican Spanish)
+11. Open questions for the founders
+12. What a build agent must not do
+13. Sources
+
+---
+
+## 1. Principles
+
+Eight rules. A screen that breaks one needs a written reason.
+
+1. **The common case is one tap.** Opening a table, adding a plain dish, sending to the kitchen
+   and returning to an open table are one tap each. Anything rarer may cost more, never less
+   clear.
+2. **No confirm dialogs for reversible things.** Moving a table, handing it to another waiter
+   and adding a dish happen at once and offer **Deshacer** for 5 seconds. A confirm step is kept
+   only where money leaves or the kitchen wastes food (void, discount, reversal), and there the
+   manager's PIN is the confirmation.
+3. **The tap that chooses is the tap that does.** Picking the last required option adds the
+   dish; tapping a quick-cash bill takes the payment; tapping the target table moves the order.
+   No "Agregar", "Aplicar" or "Confirmar" after a choice that has only one possible outcome.
+4. **Never ask what the device already knows.** The waiter is the person logged in; the check is
+   the only open check; the amount is what is due; the manager is the one whose PIN was typed.
+5. **Optional things never block.** Guests, seats and notes are offered, never required.
+6. **The sale always completes on the device.** No screen waits for the internet. Offline is a
+   yellow chip, never a modal (contract section 5, `01-architecture.md` T6). The one wait is the
+   kitchen printer on the restaurant's own network after "Enviar" (`07-printing.md` §3): the
+   button says "Imprimiendo en Cocina…" and gives up after 8 seconds (proposed; section 9).
+7. **Words, not colour alone, and nothing smaller than 13 px** (DESIGN.md), except the 12 px
+   names under the rail and phone bar icons, which DESIGN.md allows. Every primary action is
+   56 px tall; every target is at least 48 px each way.
+8. **The same action has the same name everywhere.** "Enviar" sends to the kitchen, "Imprimir
+   cuenta" prints the bill, "Cobrar" takes money, "Cambiar de mesa" moves an order. The toast after an action repeats its verb
+   ("Enviado a Cocina y Barra").
+
+## 2. What the research found
+
+Public material only (help centers, product pages, reviews); no sign-in, no trial, no app
+download. Counts marked *est.* are inferred from published steps, not stated by the vendor.
+
+### Toast (United States, the reference for table service)
+
+- **Layout.** Terminal: floor plan, tap a table, then the check on the left and the menu on
+  the right; Hold, Send and Stay at the foot of the check; split, guests, void and reprint in an
+  overflow menu. Handheld (Toast Go, phone-sized): the menu first, the check stacks above it as
+  items are added, Print and Pay always visible, Split and Discount in the overflow menu.
+- **Tap savers worth taking.** Tapping a table opens it (1 tap, no sheet). **Send** fires and
+  returns to the floor; **Stay** fires and stays. Required modifiers prompt by themselves;
+  optional ones sit at the foot of the screen. **Fast cash** buttons sized to the amount due.
+  Split by seat is one tap when seats were entered. Moving a check onto an occupied table
+  offers to merge, so merge is a by-product of move. Manager passcode appears inline when the
+  person lacks the permission, then the flow continues.
+- **What reviewers say.** Praise: easy to train new servers ("everything is where it needs to
+  be"), ease of use rated above older systems, many tutorials. Complaints: too many taps to reach
+  some items (nested menus), clock-out takes five steps, a learning curve for people from older
+  systems, Wi-Fi risk on handhelds.
+- **Offline.** After about 40 s offline, ordering and cash keep working and kitchen printers on
+  the local network still print; other terminals do not see the orders; closing a shift and
+  declaring tips are blocked.
+
+### Polo (PoloTab, Mexico)
+
+- **What it is.** A Mexican POS with its own terminal (PoloPOS), a handheld (PoloMini) that is
+  waiter order pad ("comandero"), card terminal and guest screen at once, and a kitchen display.
+  The phone app is for owners' reports only.
+- **Tap savers worth taking.** The guest picks the tip on the handheld before tapping the card;
+  tables carry a zone prefix (M1, T1, P1) so a short label says where they are; required
+  modifier groups prompt before the item is added; the shift close sends a summary by WhatsApp.
+- **Vocabulary it uses** (useful for our copy): Mesas, Comandas, Comandero, Modificadores
+  (requeridos), Propina, Movimiento de caja, Arqueo, Corte, Inicio y Cierre de operaciones.
+- **What reviewers say.** No public reviews exist yet (0 on G2, Capterra, GetApp and the Spanish
+  comparison sites); the vendor claims staff learn it "en menos de 15 minutos". Public help pages
+  do not describe split, transfer, merge or reprint step by step, so Polo's column in section 4
+  is mostly "not published".
+- **Offline.** On the local network, orders, cash, comandas and printing keep working and sync
+  later; cards (outside its own terminal with a SIM), delivery apps and CFDI need internet.
+
+### What this means for Tamal
+
+- Tamal already matches the best on adding a plain dish (1 tap) and sending (1 tap).
+- Tamal loses taps today at the **edges of every visit**: a sheet before a free table opens, a
+  sheet before an occupied table opens, a separate tap back after sending, a sheet to add a note
+  to a plain dish, typing the cash received, and three to four steps to move, merge or hand over
+  a table from inside the order.
+- Both products put **a phone-sized device in the waiter's hand** (Toast Go, PoloMini). Tamal
+  needs no extra hardware for that: the same app runs on the waiter's own Android phone paired
+  to the location (T7). Section 7 designs it.
+
+## 3. Information architecture
+
+```
+Bloqueo (PIN) ──► Mesas ─┬─► Pedido (mesa) ──► Cobrar (cajero, o mesero si se permite)
+                         │        │  ├─ hoja: Extras · Nota · Opción obligatoria
+                         │        │  ├─ hoja: Dividir
+                         │        │  ├─ hoja: Descuento / Anular  (PIN de gerente)
+                         │        │  └─ al salir con platillos sin enviar: Enviar / Dejar
+                         ├─► Acciones de mesa (⋯ o mantener presionada): Imprimir cuenta ·
+                         │       Dividir · Cambiar de mesa · Unir · Cambiar mesero
+                         ├─► Para llevar · Venta rápida (sin mesa)
+                         ├─► Cuentas cerradas (reimprimir, reabrir con PIN)
+                         └─► Mi turno (mesero)            Caja (cajero): turno, movimientos, corte
+```
+
+- **Mesas is home.** A paired POS device opens on Mesas after the PIN. A waiter sees **Mis
+  mesas** first (their open tables, oldest first), then the area's map with only the free tables
+  tappable and the other waiters' tables dimmed with their initials; each table appears once. The
+  toggle **Todas** shows every table at full strength (for a manager or a waiter covering).
+- **Pedido is one screen** with the menu and the order side by side (tablet) or the menu with a
+  bottom bar (phone). Every other screen is a sheet over it, so the waiter never loses the table.
+- **Table actions live on the table.** A long press on a table tile (or the **⋯** button on the
+  tile, for those who do not long-press) opens the table's actions. The same actions also sit in
+  the order header. Nothing about a table needs the waiter to open it first.
+- **After an idle lock, the same person's PIN returns to the screen that was open** (today it
+  returns to the start). A waiter who was mid-order is back on that order. "Soy otra persona"
+  always lands on Mesas, never on someone else's order.
+- **Table actions on the phone** use the same **⋯** button on each of "Mis mesas" rows; long press
+  is a shortcut, never the only way.
+- **POS mode rail.** On a paired POS device the rail shrinks to icons (76 px) so the menu gets
+  the width; names show under the icons at 12 px, as the phone bar does. Owner and manager
+  sessions on a laptop keep DESIGN.md's 232 px rail. (Open question 8.)
+
+## 4. Tap counts
+
+The person is already logged in. Rows 1, 2, 11 and 17 to 19 start on Mesas; rows 3 to 10 and 12
+to 16 start inside the order; the cashier's rows 20 to 25 start with the order open (opening it
+from Mesas adds 2 taps today and 1 proposed, as row 2). A digit typed on a pad counts as one tap;
+a PIN is written "+PIN" (4 to 6 digits, submits itself on the last digit). A sheet that closes by
+itself after its last choice costs nothing to close; one that needs "Listo" counts that tap.
+"Today" is `main` on 2026-12-14 (`apps/app/src/modules/pos`). The last two columns are research
+(the two products of section 2), best cases; *est.* means inferred; "n/p" means not published.
+
+| # | Flow | Today | Proposed | Toast | Polo |
+|---|---|---|---|---|---|
+| 1 | Open a free table and add a plain dish | 3 | **2** | 2 *est.* | 3 *est.* |
+| 2 | Go back into an occupied table | 2 | **1** | 1 | 1 *est.* |
+| 3 | Add a plain dish | 1 | 1 | 1 to 3 | 1 *est.* |
+| 4 | Add a dish with a required choice (tortilla: maíz o harina) | 3 | **2** | 2 to 3 *est.* | 2 to 3 *est.* |
+| 5 | Add a dish with one extra (+ queso); two extras | 3; 4 | **2**; 4 | 2 *est.* | n/p |
+| 6 | Add a plain dish with a quick note (sin cebolla) | 4 | **2** (3 if it has a required choice) | 3 + typing *est.* | n/p |
+| 7 | One more of a dish not sent yet | 1 | 1 | 2 *est.* | n/p |
+| 8 | Repeat a round of 4 drinks already sent | 4 | **1** | 2+ *est.* | n/p |
+| 9 | Send to the kitchen and go back to Mesas | 2 | **1** | 1 | 1 *est.* |
+| 10 | Send only some dishes (the rest later) | n/a | 1 + 1 per dish held back | 2+ *est.* | n/p |
+| 11 | Print the bill from Mesas | 3 | **2** | 2 *est.* | n/p |
+| 12 | Split in 3 equal parts | 3 | **2** | 3 *est.* | 2 *est.* |
+| 13 | Split by seat (seats were entered) | 3 + 1 per dish | **2** | 3 *est.* | n/p |
+| 14 | 10 % off a dish, waiter asks, manager approves (2+ managers on file) | 4 + PIN | 5 + PIN (4 + PIN with Q10) | 3 + code *est.* | n/p |
+| 15 | 10 % off a dish, given by a person who may discount | 4 | 4 | 3 *est.* | n/p |
+| 16 | Void a dish already sent (2+ managers on file) | 4 + PIN | 5 + PIN (4 + PIN with Q10) | 3 + code *est.* | n/p |
+| 17 | Move the order to a free table | 5 | **3** | 4 *est.* | n/p |
+| 18 | Join two tables | 6 (+PIN) | **4** (3 + PIN; +1 with the picker until Q10) | 4 *est.* | n/p |
+| 19 | Hand a table to another waiter | 6 | **3** | 3 *est.* | n/p |
+| 20 | Pay cash, exact (cashier) | 3 | **2** | 3 *est.* | n/p |
+| 21 | Pay cash with a $500 bill | 7 | **3** | 3 *est.* | n/p |
+| 22 | Pay by card with a 10 % tip | 10 | **8** (4 if Q3) | 3 *est.* | 3 *est.* |
+| 23 | Mixed: $300 cash, the rest by card | 15 | **12** (8 if Q3) | n/p | n/p |
+| 24 | Reprint the receipt of a closed check | 2 | 2 | 3 *est.* | n/p |
+| 25 | Reprint a kitchen ticket | 3 | **2** | 3 *est.* | n/p |
+| 26 | Switch waiter on a shared tablet | 2 + PIN | 2 + PIN (1 + PIN, Q10) | 1 + code | 1 + PIN *est.* |
+| 27 | Waiter checks their own shift (sales, tips, open tables) | n/a | **1** | 4 to 6 *est.* | n/p |
+| 28 | Cashier closes the shift (blind count of 8 denominations) | 3 + count | 3 + count | 4 to 6 *est.* | 6 to 8 *est.* |
+
+**A typical table**, four guests, start to finish (category taps left out: they are the same in
+both):
+
+| Visit | Today | Proposed |
+|---|---|---|
+| Open, 4 drinks, send, back | 1 + 1 + 4 + 1 + 1 = 8 | 1 + 4 + 1 = 6 |
+| 6 dishes: 3 plain, 2 with a quick note, 1 with a required choice; send, back | 1 + 1 + 3 + 8 + 3 + 1 + 1 = 18 | 1 + 3 + 4 + 2 + 1 = 11 |
+| The same 4 drinks again | 1 + 1 + 4 + 1 + 1 = 8 | 1 + 1 (Repetir) + 1 = 3 |
+| 2 desserts | 1 + 1 + 2 + 1 + 1 = 6 | 1 + 2 + 1 = 4 |
+| Bill from Mesas | 3 | 2 |
+| Cashier opens it from Mesas, cash with a $500 bill | 2 + 7 = 9 | 1 + 3 = 4 |
+| **Total** | **52** | **30** |
+
+The savings come from rows 1, 2, 6, 8, 9 and 21, which happen at every table, not from the rare
+flows. Rows 14 to 16 cost one tap more than today: discount and void move from buttons always on
+the line into the line's actions (one tap on the line opens them), which keeps a 360 px order
+column readable. Open question 10 wins that tap back.
+
+## 5. Waiter flows
+
+Each flow lists the taps, what the screen shows, and what is written to the order (so a build
+agent knows the contract part). "Today" names the file it changes.
+
+### 5.1 Open a table (rows 1, 2)
+
+- **Free table: one tap opens the order screen.** No sheet. The order document is created at
+  the first dish, as today (an opened, untouched table stays free).
+- **Guests are asked inside the order, not before it**: a row of chips in the order column
+  header, `¿Cuántas personas? 1 2 3 4 5 6 +`, visible until the first send, then folded into the
+  title ("Mesa 7 · 4 pers."). Tapping a chip sets `guests` (and its `changed_at`); ignoring it is
+  fine.
+- **Occupied table: one tap opens the order.** The floor tile already shows what the old sheet
+  showed (amount, time, unsent count, waiter), so the preview sheet goes. A table with more than
+  one open order still asks which (rare).
+- Today: `floor/FloorSheet.tsx` (the free-table sheet and the "Seguir pedido" step go).
+- **Para llevar / Venta rápida:** one tap on the floor's top buttons opens an order with no
+  table, as today.
+
+### 5.2 Add dishes (rows 3 to 8)
+
+The tile (DESIGN.md "POS Tiles"): face, name, price; under the face two 48 px buttons,
+**+ Extras** and **Nota**, only when the dish has optional groups or for every food dish
+(Nota). A badge shows how many are on the order and not sent.
+
+- **Face tap, plain dish:** adds one. An aviso "1 × Taco al pastor en el pedido" with
+  **Deshacer** for 5 s; the line appears.
+- **Face tap, dish with a required group:** a compact choice sheet anchored to the tile shows
+  only the required group(s) as large chips. **The tap on the last required choice adds the
+  dish**; there is no "Agregar". With two required groups the sheet shows both and adds when both
+  are chosen. Optional groups are not shown here (they are under + Extras). The sheet has no
+  quantity row: a second one is the line's `+`. Today `order/ItemSheet.tsx` always shows every
+  group and asks for "Agregar" (3 taps).
+- **+ Extras:** a sheet with the optional groups; each chip shows its price (`+ $15`). **The
+  extra tapped adds the dish with that extra and closes the sheet** (most dishes get one extra).
+  The aviso says "Gringa + queso en el pedido" with **Otro extra**, which reopens the sheet on
+  that line; a second extra replaces the unsent line (contract rule 5.3.2). Two extras: 4 taps,
+  as today.
+- **Nota:** the quick notes from the location settings as chips (`Sin cebolla`, `Sin cilantro`,
+  `Sin salsa`, `Bien dorado`, `Empacar`), then a text field. **Tapping a chip adds the dish
+  with that note.** Typing a note and "Agregar" is the slow path. The note shows in italics
+  under the line, as DESIGN.md says.
+- **Required groups come first on every path.** When the dish has a required group, the Extras
+  and Nota sheets show that group at the top and add nothing until it is chosen: the note chip
+  then adds the dish (row 6 becomes 3 taps for such a dish). No path adds a line without its
+  required options.
+- **Weight and open price** still open the full sheet (they must be typed), as today.
+- **One more / one less** of an unsent line: the `−` and `+` on the line (1 tap), as today.
+- **Repeat a round:** each sent group in the order column has a header "Enviado 14:32" with a
+  **Repetir** button: it adds copies of that group's live lines as new unsent lines (new ids,
+  `replaces_line_id` null). 1 tap for any round of drinks. The copies take today's menu name,
+  price and options (contract §5.3 rule 14, so no `price_changed` hold); sold-out and archived
+  dishes are skipped and the aviso says so ("Se repitieron 3; Guacamole está agotado"), with
+  **Deshacer** for 5 s, which removes the unsent copies.
+- **Seats** (only if the restaurant turns them on, open question 7): a seat strip
+  `Mesa · 1 · 2 · 3 · 4` above the order lines; dishes go to the selected seat. Off by default.
+- **Search:** the field above the categories; results replace the tiles. Unchanged.
+- **Categories:** a single row of 48 px segmented tabs. The first tab is **Lo más pedido**, the
+  12 dishes this location sold most in the last 14 days (computed on the device from its
+  orders), so the top sellers are 1 tap from any category. It replaces nothing; it is first.
+
+### 5.3 Send to the kitchen (rows 9, 10)
+
+- **"Enviar (3)" sends every unsent line and returns to Mesas.** A toast on Mesas says
+  "Mesa 7: enviado a Cocina y Barra" with **Volver a la mesa** for 5 s. This is the "send and
+  leave" pattern from section 2. Today `order/Ticket.tsx` stays on the order (2 taps to get back).
+- **Send only some:** every unsent line starts checked by a circle at its left. Tapping a circle
+  holds that line back, and the button says so in words: "Enviar 2 · 2 se quedan". A stray tap
+  is therefore visible on the button the waiter is about to press. The held lines stay unsent and
+  the table tile says "2 sin enviar". No contract change: `sent_at` is per line. The phone shows
+  the same circles in its order sheet.
+- **Leaving with unsent lines** (back, or tapping Mesas in the rail) asks once, in a small sheet:
+  "Hay 3 platillos sin enviar" — **Enviar** / **Dejar sin enviar**. This replaces a forgotten
+  comanda with one tap.
+- **While it prints:** "Enviar" turns into "Imprimiendo en Cocina…" (disabled) until each
+  station's printer answers, at most 8 seconds (proposed; a printer on the restaurant's network,
+  never the internet).
+- **Printer fails** (`offline`, `paper_out`, `cover_open`, no answer at all): the order stays
+  open on screen (it does not return to Mesas), the lines stay unsent and a banner says which
+  station failed (section 9). Today's rule, kept.
+- **Printer may have printed** (`timeout` after the bytes went out, or the app closed while
+  printing; `07-printing.md` §4 `uncertain`): the lines are not marked sent, and a sheet asks
+  "¿Salió la comanda de Cocina?" — **Sí, salió** (marks them sent) / **Reimprimir** (a copy
+  marked REIMPRESIÓN; when it comes out the lines are marked sent). The kitchen sees at most a
+  copy, never a silent duplicate. Because the first may never have come out, the kitchen rule
+  is "a REIMPRESIÓN with no original is the order"; the copy's header says so in words
+  ("Si no llegó la primera, prepárala").
+
+### 5.4 Bill (row 11)
+
+- **Imprimir cuenta** prints the pre-bill, as today, from the order foot or from the table's actions
+  (**⋯** or long press, then Imprimir cuenta: 2 taps from Mesas). The tile turns to "Cuenta
+  pedida".
+
+### 5.5 Split (rows 12, 13)
+
+**Dividir** (order header or table actions) opens one sheet with three ways, the most likely
+first:
+
+- **Por asiento** (only when lines have seats): 1 tap, one check per seat.
+- **En partes iguales:** chips `2 3 4 5 6 · Otro`. **Tapping a number splits** (no "Dividir"
+  button). Leftover centavos go to the first parts (T8).
+- **Por platillo:** today's flow (each dish taps to a check), with "Dividir" at the end, since it
+  needs many taps anyway.
+
+All three write the split as one action (contract 5.3.5). Once any payment exists the split is
+fixed, as today.
+
+### 5.6 Discount, courtesy, void (rows 14 to 16)
+
+Tapping a line opens its row of actions in place (no sheet): `− +` (unsent), **Nota**,
+**Descuento**, **Quitar** (unsent) or **Anular** (sent).
+
+- **Descuento** opens a sheet: `10 % · 15 % · 20 % · Otro · Cortesía` (the percentages come
+  from settings; Cortesía sets the line to $0.00), then the reasons from
+  `settings.discount_reasons` as chips. **When the person may discount (`pos.discount`), the
+  reason tap applies it** (2 taps). Otherwise the PIN pad appears in the same sheet, already
+  saying "Gerente: escribe tu PIN para autorizar 10 % en Gringa", and **the last digit applies
+  it**.
+- **Who approves.** With one approver on file, no picker, as today. With more, the picker stays
+  (today's `order/useManagerPin.ts`), with the last approver first, until the location meets
+  open question 10's rule: **every approver's PIN has the same length and no two are equal**,
+  enforced when a PIN is set. Only then does the device find the manager from the PIN alone; the
+  pad knows when the PIN is complete and the match is unique. A wrong PIN says so and clears
+  the digits; five wrong in a row lock the pad for a minute, since checking N approvers makes a
+  guess N times likelier.
+- **Anular** (a sent dish): reasons as chips, then `¿Ya se preparó? Sí (merma) / No`, then the
+  PIN. Tap the line, Anular, reason, prepared: 4 + PIN (+1 with the picker). The trail is
+  today's (who, who allowed, why, prepared).
+- **Descuento a la cuenta** (whole check) sits in the order foot's **⋯** menu; same sheet.
+
+### 5.7 Move, join, hand over (rows 17 to 19)
+
+From Mesas, long press (or **⋯**) on the table:
+
+- **Cambiar de mesa:** the floor enters a pick mode (free tables lift, occupied ones dim, a bar
+  says "Toca la mesa nueva para Mesa 7" with **Cancelar**). **Tapping a free table moves the
+  order**; a toast offers **Deshacer** for 5 s. Occupied tables are dimmed and do nothing in
+  this mode, so a slip never joins two tables.
+- **Unir con otra mesa:** a separate pick mode where only the tables that may be joined lift;
+  tapping one asks "¿Unir Mesa 7 con Mesa 12? No se puede deshacer." — **Unir** / **Cancelar**,
+  because a join has no undo (4 taps, or the PIN pad replaces "Unir" when dishes were already
+  sent; the last digit joins). Today's `TransferSheet.tsx` rules (paid, split by dish or
+  discounted orders cannot be joined) show on each target tile in this mode ("Ya tiene un
+  pago"), since they depend on the target. When the order itself cannot be joined, the menu
+  line is greyed with the reason.
+- **Cambiar mesero:** the list of people on shift as large name buttons; **tapping a name hands
+  it over**, with Deshacer.
+- Undo is a new fact (another move or hand-over with its own `changed_at`), so it works offline
+  and merges like any other change. A join is undone only by a manager (it voids and copies
+  lines, contract 5.3.17), so a join has no Deshacer and says so in its toast.
+
+### 5.8 Reprint (rows 24, 25)
+
+- **Receipt of a closed check:** Mesas, Cuentas cerradas, the check's **Reimprimir recibo**
+  (2 taps). Unchanged.
+- **Kitchen ticket:** in the order, the sent group's header has **⋯**, **Reimprimir comanda**
+  (a copy marked REIMPRESIÓN that goes through the queue, `07-printing.md` section 4). 2 taps
+  from inside the order.
+
+### 5.9 Waiter's shift (row 27)
+
+**Mi turno** (rail, under the person's name) is read-only: my open tables (with **Cambiar
+mesero** on each, so a waiter who leaves hands them over in 2 taps each), my sales today, my
+tips by method, and a line saying what is still on this device only. Built from the orders on
+the device; when online it adds what other devices did. A waiter with open tables who taps
+**Salir** is asked to hand them over first. (Open question 12.)
+
+## 6. Cashier flows
+
+A waiter has no **Cobrar** today (#727: only `pos.pay`). These flows are the cashier's and a
+manager's; open question 2 asks whether waiters may collect at the table.
+
+### 6.1 Pay (rows 20 to 23)
+
+The pay sheet opens with the check due and **cash already chosen**. It has four zones, top to
+bottom:
+
+1. **The amount:** "Por cobrar $430.00" in the rolling figure; under it the checks, if split,
+   as chips (`Cuenta 1 · Cuenta 2 · Cuenta 3`), and **Dividir el pago** (`Entre 2 · 3 · 4 ·
+   Otro monto`).
+2. **Propina:** `Sin propina · 10 % · 15 % · 20 % · Otra`, from `settings.tip_presets_pct`.
+3. **Método:** `Efectivo · Tarjeta · Transferencia · Otro` as a segmented row.
+4. **Cash:** quick bills **Exacto · $500 · $1,000** (the next round amounts above what is due,
+   from the Mexican bills $50, $100, $200, $500, $1,000), then **Otro** opens the pad, under the
+   title "Paga en efectivo con". **Each bill tap takes the payment.** No bill is filled or looks
+   like a default: a card payer and a hurried tap must not close the check as cash, which only a
+   manager can reverse. Exact closes and returns to Mesas with a toast ("Mesa 7 cobrada");
+   a bill with change shows the change screen, "Da de cambio $70.00", in the large figure, and
+   **Listo**.
+   **Card / transfer / other:** the reference pad is open and focused (no field to tap first),
+   4 digits, then **Cobrar $473.00**.
+
+Mixed payment: **Otro monto** on the amount row, type it, choose the method, pay; the sheet
+stays with "Falta cobrar $X" and the rest selected. Today's `pay/PaySheet.tsx` has the parts
+(method, amount, tip, tendered, reference); the change is the order and the quick bills.
+
+### 6.2 Close the shift (row 28)
+
+Today's blind count by denomination is right (DESIGN.md screen 6). Two changes: each
+denomination row is a stepper with a count field (tap the row, type the count on a pad that
+moves to the next row on its own), and the result shows **Debía haber · Contaste · Diferencia**
+with a shortfall in Loss Red ("Falta $120.00") and a surplus in plain text.
+
+## 7. Layout per device
+
+| Device | Size | Who | Layout |
+|---|---|---|---|
+| Android tablet, landscape (first) | 1280 × 800 | waiter, cashier | icon rail 76 px · menu (4 tile columns) · order column 360 px |
+| Tablet, portrait | 800 × 1280 | waiter | DESIGN.md "Meseros": tables in the top bar, menu 3 columns, the order as a bottom panel |
+| Waiter's phone | 390 × 844 | waiter | menu first, bottom bar with total, unsent count and **Enviar**; order as a sheet |
+| Laptop | 1440+ | owner, manager | DESIGN.md desktop rail, same POS screens wider |
+
+**Tablet, landscape** (mockups 01 to 05 and 07). Mesas: a header with the area tabs, **Mis mesas /
+Todas**, the sync chip and the two quick buttons (Para llevar, Venta rápida); tables as 104 px
+tall tiles grouped by area. Pedido: header with **Mesas** (back), the title, folio and the table
+actions; the menu with categories and tiles; the order column with guests chips, lines, totals
+and the two 56 px buttons (**Enviar** and **Imprimir cuenta** for a waiter; **Enviar** and
+**Cobrar** for a cashier).
+
+**Phone** (mockup 06). The research supports it: both products put a phone-sized device in the
+waiter's hand, and in Mexico the waiter's own Android phone is the cheapest one. It runs the
+same native shell as the tablet, so it prints over the restaurant's Wi-Fi with the shell's
+transport (`07-printing.md` §3); a browser or mobile data cannot reach a kitchen printer. On
+mobile data the phone keeps taking orders, and "Enviar" says "Conéctate al Wi-Fi del
+restaurante para enviar a cocina" and leaves the lines unsent. The shell tells the two failures
+apart before sending: not on the location's network (saved when the phone was paired) gives the
+Wi-Fi message; on it with no answer from the printer gives the tablet's printer banner. Screens:
+
+1. **Mis mesas:** my tables as rows (label, time, total, unsent) with **⋯** on each, the sync
+   chip, free tables of my area as a grid below, Para llevar and Venta rápida at the top.
+2. **Pedido:** the sync chip in the header, categories as a horizontal scroller, tiles in 2
+   columns with + Extras and Nota under the face, and a fixed bottom bar:
+   `4 sin enviar · $264.00 · [Enviar (4)]`. **Enviar is in the bar** (1 tap; DESIGN.md's phone
+   page had 2: "Ver cuenta", then "A cocina"). Tapping the bar's left half opens the order as a
+   sheet (lines with send circles, Imprimir cuenta, Dividir, Cambiar de mesa, the line actions).
+3. **Cobrar en la mesa** (only if open question 2 says yes): the same pay sheet, full screen,
+   scrolled: Dividir el pago sits above the tip; the tip row scrolls sideways to **Otra**.
+
+Extras, notes and the PIN pad are bottom sheets on the phone; anchored sheets on the tablet.
+
+## 8. Components
+
+New or changed; everything else is DESIGN.md's.
+
+| Component | What it is | Rules |
+|---|---|---|
+| Table tile | 104 px tall card: label (headline), state word, time, amount (mono), waiter initials, unsent pill, **⋯** | States: Libre (wash, slate), Abierta (white), Cuenta pedida (warning-soft with ochre line), Sin enviar (unsent pill), No salió a cocina (wine pill). One lifted at a time (pick mode). |
+| Table actions | Anchored menu of 56 px rows | Imprimir cuenta, Dividir, Cambiar de mesa, Unir con otra mesa, Cambiar mesero; a row the order cannot do is greyed and says why. |
+| Pick mode bar | Cobalt bar across the floor | "Toca la mesa nueva para Mesa 7" + Cancelar; in move mode occupied tables do nothing. |
+| Menu tile | DESIGN.md tile + two 48 px buttons under the face | Face adds; + Extras only if the dish has groups; Nota on food. Unsent badge top right. |
+| Choice sheet | Anchored to the tile, required groups only, no quantity row | Chips 56 px; the last required chip adds the dish. |
+| Extras sheet | Optional groups as priced chips | The chip adds the dish and closes; "Otro extra" in the aviso reopens it on that line. |
+| Note sheet | Required groups first (if any), quick notes as chips, a text field | A chip adds the dish with that note once required choices are made. |
+| Order line | 56 px row: send circle (if unsent, checked), qty chip, name, price; note and extras under it | Tap opens its action row in place. |
+| Sent group header | "Enviado 14:32 · Cocina" + Repetir + ⋯ | Repetir copies the group as unsent lines. |
+| Guests chips | `1 2 3 4 5 6 +` in the order column header | Until the first send. |
+| Send button | POS large primary, "Enviar (3)" or "Enviar 2 · 2 se quedan" | "Imprimiendo en Cocina…" while it waits (8 s at most); disabled "Todo enviado" when nothing is unsent. |
+| PIN pad (approve) | 3 × 4 keys of 72 px in a sheet, the action written above | Submits on the last digit; picker only while open question 10's rule is not met; "PIN incorrecto" in wine under the dots. |
+| Quick bills | Row of 64 px outline buttons in mono, under "Paga en efectivo con" | Exacto first; none filled; each tap pays. |
+| Undo toast | Ink toast at the bottom, 5 s, with **Deshacer** | One at a time; a new one replaces it. |
+| Sync chip | Pill in the header | See section 9. |
+
+Tile states, line states and the sync chip each carry a word (DESIGN.md: never colour alone).
+
+## 9. States
+
+| State | Where | What it looks like | What the person can do |
+|---|---|---|---|
+| **Al día** | header chip | green dot + "Al día" | nothing to do |
+| **Sincronizando** | header chip | spinner + "Sincronizando 3" | nothing; it clears by itself |
+| **Sin internet** | header chip, yellow (tablet and phone) | "Sin internet · se guarda aquí" | keep selling; tapping the chip explains: sales are kept on this device and go up when it reconnects; other devices do not see new orders until then |
+| **Sin internet for 10 min+** | a quiet line on Mesas | "3 pedidos esperan internet. Se guardan en este equipo." | tell the manager if it lasts |
+| **Update needed** | header chip, yellow | "Actualiza la app: no se suben ni llegan cambios" | keep selling; this device neither sends its orders nor sees other devices' changes until a manager updates it |
+| **Phone off the restaurant's Wi-Fi** | the phone's Enviar | "Conéctate al Wi-Fi del restaurante para enviar a cocina" | join the Wi-Fi; the lines stay unsent |
+| **Could not sync** | header chip, yellow | "No se pudo subir · avisa al gerente" | keep selling; the manager sees the detail |
+| **Printing the kitchen ticket** | the Enviar button | "Imprimiendo en Cocina…", disabled, 8 s at most | wait |
+| **Kitchen printer failed** | banner on the order + wine pill on the tile | "No salió la comanda de Cocina: se acabó el papel. Los platillos siguen sin enviar." **Reintentar** | fix the printer and retry; the order stays open |
+| **Kitchen ticket may have printed** | sheet on the order | "¿Salió la comanda de Cocina? No sabemos si se imprimió." **Sí, salió** / **Reimprimir** | look at the printer; a reprint is marked REIMPRESIÓN |
+| **Print job held** | Impresiones screen (queue) | `07-printing.md` states | Reintentar, Sí salió bien, Reimprimir como copia, Descartar |
+| **Held sale** (flagged by the server) | **never on the waiter's screen** (contract 5.3.13) | the manager sees it in Reportes, "Ventas por revisar" | the manager clears it |
+| **Another device closed the order** | full panel in place of the order | "Otro equipo cerró esta cuenta. Lo que agregaste aquí se guardó y el gerente lo revisa." **Abrir otra cuenta en Mesa 6** / **Volver a Mesas** | open a new, empty check for what is still to come, or go back. The lines this device added stay on the closed check, stored by the server, and the manager decides them (charge them in the new check or write them off), so nothing is charged twice; the waiter never decides a conflict |
+| **Sold out** | tile | grey, "Agotado · se acabó el aguacate" | tap says why, nothing is added |
+| **Locked after idle** | lock screen | "Sofía, escribe tu PIN para seguir" | the same person's PIN returns to the same screen; "Soy otra persona" goes to Mesas |
+| **Busy (saving)** | the button pressed | ring spinner before the label, `aria-busy` | wait; a local write, or the kitchen printer on Enviar (8 s at most) |
+
+Offline is never a modal, never blocks a tap, and never asks the waiter to decide anything.
+Server flags are for managers only.
+
+## 10. Copy
+
+Mexican Spanish, tú, sentence case, verbs on buttons. New strings (the rest are today's in
+`apps/app/src/strings.ts`):
+
+| Key (proposed) | Text |
+|---|---|
+| floor.mine / floor.all | Mis mesas / Todas |
+| floor.actions | Acciones de la mesa |
+| floor.pickTarget | Toca la mesa nueva para {mesa} |
+| floor.pickJoin | Toca la mesa que se une con {mesa} |
+| floor.cancelPick | Cancelar |
+| floor.moved | {mesa} ahora es {nueva}. |
+| floor.handed | {mesa} ahora la atiende {nombre}. |
+| floor.joined | {mesa} se unió con {otra}. Para separarlas, pide ayuda al gerente. |
+| floor.undo | Deshacer |
+| floor.waiting | {n} pedidos esperan internet. Se guardan en este equipo. |
+| floor.joinAsk | ¿Unir {mesa} con {otra}? No se puede deshacer. |
+| order.guestsAsk | ¿Cuántas personas? |
+| order.sendAll | Enviar ({n}) |
+| order.sendSome | Enviar {k} · {n} se quedan |
+| order.printing | Imprimiendo en {estación}… |
+| order.printUnsure | ¿Salió la comanda de {estación}? No sabemos si se imprimió. |
+| order.printUnsureYes / order.printUnsureAgain | Sí, salió / Reimprimir |
+| order.needWifi | Conéctate al Wi-Fi del restaurante para enviar a cocina |
+| order.printBill | Imprimir cuenta |
+| order.closedElsewhere | Otro equipo cerró esta cuenta. Lo que agregaste aquí se guardó y el gerente lo revisa. |
+| order.added | {n} × {platillo} en el pedido |
+| order.repeated | Se repitieron {n}. {platillo} está agotado. |
+| order.sentToast | {mesa}: enviado a {estaciones}. |
+| order.backToTable | Volver a la mesa |
+| order.leaveUnsent | Hay {n} platillos sin enviar |
+| order.leaveSend / order.leaveKeep | Enviar / Dejar sin enviar |
+| order.repeat | Repetir |
+| order.reprintTicket | Reimprimir comanda |
+| order.topSellers | Lo más pedido |
+| item.extras / item.note | + Extras / Nota |
+| item.anotherExtra | Otro extra |
+| split.bySeat | Por asiento |
+| approve.title | Gerente: escribe tu PIN para autorizar {qué} |
+| approve.wrong | PIN incorrecto. Intenta otra vez. |
+| pay.cashWith | Paga en efectivo con |
+| pay.exact | Exacto |
+| pay.splitPay | Dividir el pago |
+| pay.paidToast | {mesa} cobrada. |
+| shift.mine | Mi turno |
+| shift.handOverFirst | Tienes {n} mesas abiertas. Pásalas a otro mesero antes de salir. |
+| sync.offlineShort | Sin internet · se guarda aquí |
+| sync.offlineExplain | Las ventas se guardan en este equipo y se suben solas cuando vuelva el internet. Los otros equipos no ven los pedidos nuevos hasta entonces. |
+| sync.updateNeeded | Actualiza la app: no se suben ni llegan cambios |
+
+## 11. Open questions for the founders
+
+Each has a recommendation. Nothing here is decided until both founders say so.
+
+1. **Does "Enviar" return to Mesas?** Recommended: **yes**, with "Volver a la mesa" in the
+   toast (section 2). The alternative stays on the order and costs a tap at every send.
+2. **May waiters collect at the table?** Today only `pos.pay` roles collect. Recommended: **a
+   location setting, off by default**, "Los meseros pueden cobrar". It needs a contract change
+   (the role table in `tamal_contracts.permissions`, or a setting the server reads), and the
+   waiter's cash then needs its own shift or a hand-in to the cashier. Until then the phone shows
+   **Imprimir cuenta**, not **Cobrar**.
+3. **Is the card reference required?** Today a card payment needs the last 4 digits or the
+   approval code (#173, so no money is untraceable). Removing it saves 4 taps per card payment.
+   Recommended: **optional for card, still required for transfer**; the corte lists card
+   payments without a reference so the cashier can match them to the terminal's slip.
+4. **A default option in a required group** (for example "Maíz" for tortilla). It makes a
+   dish with a required choice 1 tap instead of 2. Recommended: **yes, after the MVP**: a small
+   catalog contract change (`is_default` on an option) that both devs approve.
+5. **Courses ("tiempos")**, hold and fire by course. Recommended: **not in the MVP**. "Send only
+   some" (5.3) covers "the main course later" with no contract change; a `course` field on the
+   line can come when a restaurant asks.
+6. **Guests count.** Recommended: **optional chips in the order** (5.1), never a step before it.
+7. **Seats.** Recommended: **off by default**, on per location for restaurants that split by
+   seat. When off, no seat strip shows.
+8. **The icon rail on POS devices** (76 px instead of 232 px). Recommended: **yes on paired POS
+   devices**; it gives the menu a fourth tile column at 1280 px.
+9. **Undo instead of confirm** for moving a table and changing waiter. Recommended: **yes**; a
+   join keeps no undo, so it asks once ("No se puede deshacer") or takes the PIN when dishes
+   were sent.
+10. **The PIN finds the person.** PINs are 4 to 6 digits and each person has their own length
+    today, so without a picker the pad cannot tell when a PIN is complete, a short PIN can match
+    the start of a longer one, and two equal PINs are ambiguous. For approvals (1 to 4 managers)
+    recommended **yes, only under a location rule**: every approver's PIN has the same length
+    and no two are equal, checked when a PIN is set (a settings and contract change). The device
+    then checks the PIN against each approver (PBKDF2, 200,000 iterations, about 0.2 to 0.5 s
+    each on a cheap tablet, run in parallel), and five wrong tries lock the pad for a minute,
+    because each guess is tried against every approver. Until then the picker stays (+1 tap on
+    rows 14 and 16). For switching waiter on a shared tablet (10 to 30 people) recommended **not
+    yet**: keep tapping the name first, with the last 6 people who used the tablet at the top;
+    measure on the H2 tablet before deciding.
+11. **"Lo más pedido" first tab.** Recommended: **yes**, computed on the device from its last 14
+    days; no contract change.
+12. **Mi turno for waiters.** Recommended: **yes, read-only**, from the device's orders plus the
+    server's when online; tip-outs and payroll stay out (PRODUCT.md "Not doing").
+
+## 12. What a build agent must not do
+
+- Add a confirm dialog where this file says the tap does the action.
+- Show a server flag, a sync conflict or a held sale to a waiter.
+- Block a tap because the device is offline.
+- Ask for the manager's name when one PIN can identify them (once question 10 is approved and
+  the location meets its rule), or drop the picker before then.
+- Add a line from any path (face, Extras, Nota, Repetir) without its required options.
+- Put a competitor's name, look or wording in the product.
+- Change a flow's tap count upward without updating section 4 and saying why in the PR.
+
+## 13. Sources
+
+Public pages read for this design (2026-12-14). No account, trial or download was used.
+
+Toast:
+
+- https://support.toasttab.com/en/article/Starting-Sending-an-Order
+- https://support.toasttab.com/en/article/New-POS-Experience-Ordering-Screens
+- https://support.toasttab.com/en/article/New-POS-Managing-Tables
+- https://support.toasttab.com/en/article/New-POS-Managing-Payments
+- https://support.toasttab.com/en/article/Taking-Payments
+- https://support.toasttab.com/en/article/Splitting-Checks-by-Item-1492811097734
+- https://support.toasttab.com/article/Differences-Between-the-Send-Stay-and-Hold-Buttons
+- https://support.toasttab.com/en/article/Discounting-Items-and-Checks
+- https://support.toasttab.com/en/article/Voiding-Items-Payments-and-Checks
+- https://support.toasttab.com/en/article/How-can-I-reprint-kitchen-tickets-for-an-order-that-was-already-sent-to-the-kitchen
+- https://support.toasttab.com/en/article/Required-Optional-Modifiers
+- https://support.toasttab.com/en/article/Declaring-Cash-Tips
+- https://support.toasttab.com/en/article/Offline-Mode-Overview-1492794307880
+- https://doc.toasttab.com/doc/platformguide/platformCompletingShiftReview.html
+- https://doc.toasttab.com/doc/platformguide/platformOfflineModeLocalSync.html
+- https://www.capterra.com/p/136301/Toast-POS/reviews/
+- https://www.g2.com/products/toasttab-com/reviews
+
+Polo (PoloTab):
+
+- https://polotab.com
+- https://polotab.com/soporte
+- https://polotab.com/soporte/como-funcionan-mesas
+- https://polotab.com/soporte/como-agrego-modificadores-a-mi-producto
+- https://polotab.com/soporte/como-limito-accesos-de-cada-empleado
+- https://polotab.com/soporte/como-funciona-la-polomini
+- https://polotab.com/blog/corte-de-caja-restaurante
+- https://polotab.com/blog/cobrar-con-tarjeta-restaurante-cafeteria-mexico
+- https://polotab.com/blog/punto-de-venta-en-la-nube-para-restaurantes-mexico
+- https://www.comparasoftware.com/polotab
+
+Other POS used in Mexico, checked for public flow material and found none usable: Soft
+Restaurant (https://www.capterra.es/software/200701/soft-restaurant), Parrot
+(https://www.capterra.es/software/220120/parrot-software).

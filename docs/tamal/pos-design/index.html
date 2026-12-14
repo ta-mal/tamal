@@ -1,0 +1,136 @@
+<!doctype html>
+<html lang="es-MX">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Tamal POS · Diseño: menos toques para el mesero</title>
+<style>
+/* DESIGN.md tokens (apps/app/src/styles/tokens.css). */
+:root{--primary:#1f3fa8;--background:#eef1f6;--foreground:#111a33;--card:#fff;--secondary:#e4e9f2;--muted:#f6f8fb;--muted-foreground:#56627a;--accent:#e8edff;--border:#dce2ec;--input:#cbd3e0;--sidebar-foreground:#d6dfff;--focus-on-dark:#ffe07a;--success:#17784a;--success-soft:#e2f4ea;--warning:#f2b705;--warning-soft:#fff4cc;--warning-line:#eed98a;--warning-foreground:#5c4500;--mod-ventas:#f2b705;--mod-inventario:#5fd39a;--mod-recetas:#9db4ff;--mod-compras:#c9d4ff;--mod-gastos:#f28b4b;--mod-alertas:#ffc9b8;--shadow-card:0 1px 2px rgba(17,26,51,.05),0 4px 12px rgba(17,26,51,.06);--highlight:inset 0 1px 0 rgba(255,255,255,.22);--sans:"Geist","Geist Variable",ui-sans-serif,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;--mono:"Geist Mono","Geist Mono Variable",ui-monospace,"SF Mono",Menlo,Consolas,monospace}
+*{box-sizing:border-box;margin:0;padding:0}
+body{font:16px/1.5 var(--sans);color:var(--foreground);background:var(--primary);padding:10px}
+a{color:inherit}
+.wall{background:var(--background);border-radius:18px;box-shadow:0 2px 6px rgba(0,0,0,.16);padding:40px 48px 56px;max-width:1280px;margin:0 auto}
+header{display:grid;grid-template-columns:1fr auto;gap:32px;align-items:end;padding-bottom:28px;border-bottom:1px solid var(--border)}
+.mark{width:56px;height:56px;border-radius:14px;background:var(--warning);display:grid;place-items:center;margin-bottom:18px;box-shadow:var(--highlight)}
+.mark i{width:20px;height:20px;background:var(--primary);transform:rotate(45deg);border-radius:4px}
+h1{font-size:38px;line-height:1.05;letter-spacing:-.03em;max-width:20ch}
+header p{color:var(--muted-foreground);max-width:66ch;margin-top:12px}
+.big{background:var(--card);border:1px solid var(--border);border-radius:14px;box-shadow:var(--shadow-card);display:grid;grid-template-columns:1fr 1fr;min-width:360px}
+.big div{padding:18px 22px}
+.big div+div{border-left:1px solid var(--border)}
+.big small{display:flex;gap:8px;align-items:center;font-size:14px;font-weight:500;color:var(--muted-foreground)}
+.big small i{width:12px;height:12px;border-radius:4px}
+.big b{display:block;font:600 42px/1 var(--mono);letter-spacing:-.03em;margin-top:8px}
+.big span{font-size:13px;color:var(--muted-foreground)}
+h2{font-size:24px;letter-spacing:-.03em;margin:40px 0 6px}
+.lead{color:var(--muted-foreground);max-width:72ch;margin-bottom:16px}
+.screens{display:grid;grid-template-columns:repeat(4,1fr);gap:12px}
+.screens a{display:flex;flex-direction:column;gap:8px;min-height:150px;padding:18px;background:var(--card);border:1px solid var(--border);border-radius:14px;box-shadow:var(--shadow-card);text-decoration:none}
+.screens a:hover{border-color:var(--primary)}
+.screens a:focus-visible{outline:3px solid var(--primary);outline-offset:2px}
+.screens b{font-size:17px;font-weight:600;display:flex;gap:10px;align-items:center}
+.screens b i{width:12px;height:12px;border-radius:4px;flex:none}
+.screens span{font-size:14px;color:var(--muted-foreground)}
+.screens em{margin-top:auto;font:600 13px var(--mono);font-style:normal;color:var(--primary)}
+.flows{display:grid;gap:10px}
+.flow{display:grid;grid-template-columns:230px 1fr 64px;gap:16px;align-items:center;background:var(--card);border:1px solid var(--border);border-radius:14px;padding:14px 18px;box-shadow:var(--shadow-card)}
+.flow h3{font-size:16px;font-weight:600;line-height:1.3}
+.steps{display:grid;gap:8px}
+.steps div{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+.steps label{width:80px;font-size:13px;font-weight:600;color:var(--muted-foreground)}
+.steps s,.steps u{text-decoration:none;font-size:14px;font-weight:500;border-radius:8px;padding:3px 9px;border:1px solid var(--border);background:var(--muted);white-space:nowrap}
+.steps u{background:var(--accent);border-color:var(--primary);color:var(--primary);font-weight:600}
+.steps .arrow{color:var(--input);font-size:13px}
+.saved{text-align:center}
+.saved b{display:block;font:600 26px/1 var(--mono);color:var(--success)}
+.saved span{font-size:13px;color:var(--muted-foreground)}
+table{width:100%;border-collapse:collapse;background:var(--card);border-radius:14px;overflow:hidden;box-shadow:var(--shadow-card);border:1px solid var(--border);font-size:15px}
+th,td{padding:10px 16px;text-align:left;border-bottom:1px solid var(--border)}
+th{background:var(--muted);font-size:13px;font-weight:600;color:var(--muted-foreground)}
+td.n{font-family:var(--mono);text-align:right;white-space:nowrap}
+th.n{text-align:right}
+tr:last-child td{border-bottom:0;font-weight:600}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:24px}
+.note{background:var(--card);border:1px solid var(--border);border-radius:14px;padding:18px 22px;box-shadow:var(--shadow-card)}
+.note h3{font-size:17px;margin-bottom:6px}
+.note p,.note li{font-size:15px;color:var(--muted-foreground)}
+.note ul{padding-left:20px;display:grid;gap:4px}
+.tap{display:inline-block;width:26px;height:26px;border-radius:50%;background:var(--warning);font:700 14px/26px var(--sans);text-align:center;box-shadow:0 0 0 2px #fff,0 2px 6px rgba(17,26,51,.3);margin-right:6px;vertical-align:middle}
+@media (max-width:900px){.wall{padding:24px}header,.two{grid-template-columns:1fr}.screens{grid-template-columns:1fr 1fr}.flow{grid-template-columns:1fr}}
+</style>
+</head>
+<body>
+<main class="wall">
+  <header>
+    <div>
+      <div class="mark"><i></i></div>
+      <h1>POS de Tamal: menos toques para el mesero</h1>
+      <p>Static mockups for <code>docs/tamal/08-pos-design.md</code> (ticket #866, proposed). They reuse DESIGN.md's tiled wall and tokens; flow ideas come from a study of two POS products, whose names appear only in the doc's research section. Every screen is 1280 × 800 (Android tablet, landscape) unless it says phone. Yellow numbered circles are the taps of a flow: design notes, not part of the app.</p>
+    </div>
+    <div class="big">
+      <div><small><i style="background:var(--mod-alertas)"></i>Una mesa típica, hoy</small><b>52</b><span>toques de abrir a cobrar</span></div>
+      <div><small><i style="background:var(--mod-inventario)"></i>Propuesta</small><b>30</b><span>los mismos platillos</span></div>
+    </div>
+  </header>
+
+  <h2>Pantallas</h2>
+  <p class="lead">Open them in order; each has its states as separate frames with a caption that says what changed and why.</p>
+  <nav class="screens" aria-label="Pantallas">
+    <a href="01-mesas.html"><b><i style="background:var(--mod-ventas)"></i>01 · Mesas</b><span>My tables first; one tap opens any table; table actions on the table; move by tapping the new table.</span><em>abrir mesa 2 → 1 · mover 5 → 3</em></a>
+    <a href="02-pedido.html"><b><i style="background:var(--mod-ventas)"></i>02 · Pedido</b><span>Tiles with + Extras and Nota; the choice adds the dish; "Enviar" returns to Mesas; "Repetir" a round.</span><em>nota 4 → 2 · enviar y salir 2 → 1</em></a>
+    <a href="03-autorizar-dividir.html"><b><i style="background:var(--mod-recetas)"></i>03 · Autorizar y dividir</b><span>Discount, courtesy and void with the manager's PIN as the confirmation; split by a number.</span><em>dividir 3 → 2 · descuento +1 hasta la pregunta 10</em></a>
+    <a href="04-cobrar.html"><b><i style="background:var(--mod-inventario)"></i>04 · Cobrar</b><span>Cash first; quick bills pay on tap; the card reference pad is already open.</span><em>efectivo con $500: 7 → 3</em></a>
+    <a href="05-estados.html"><b><i style="background:var(--mod-alertas)"></i>05 · Estados</b><span>No internet, syncing, printer failure, another tablet closed it, sold out, locked.</span><em>offline nunca bloquea</em></a>
+    <a href="06-celular.html"><b><i style="background:var(--mod-compras)"></i>06 · Celular</b><span>The waiter's own phone: my tables, the menu with the order in a bar, "Enviar" in the bar.</span><em>enviar 2 → 1</em></a>
+    <a href="07-turno.html"><b><i style="background:var(--mod-gastos)"></i>07 · Mi turno y corte</b><span>The waiter's shift at a glance; the cashier's blind count with a pad that moves by itself.</span><em>nuevo: mi turno en 1 toque</em></a>
+    <a href="../08-pos-design.md"><b><i style="background:var(--secondary)"></i>El documento</b><span>Principles, every flow with its tap count beside the two reference products, states, copy, open questions.</span><em>08-pos-design.md</em></a>
+  </nav>
+
+  <h2>Before and after: the biggest savings</h2>
+  <p class="lead">"Today" is <code>main</code> on 2026-12-14 (<code>apps/app/src/modules/pos</code>). Each step is one tap.</p>
+  <div class="flows">
+    <div class="flow"><h3>Send to the kitchen and go back to the tables</h3><div class="steps"><div><label>Today</label><s>Enviar (4)</s><span class="arrow">›</span><s>Volver a las mesas</s></div><div><label>Proposed</label><u>Enviar (4)</u></div></div><div class="saved"><b>−1</b><span>every send</span></div></div>
+    <div class="flow"><h3>Open a free table and add the first dish</h3><div class="steps"><div><label>Today</label><s>Mesa 3</s><span class="arrow">›</span><s>Abrir pedido</s><span class="arrow">›</span><s>Taco al pastor</s></div><div><label>Proposed</label><u>Mesa 3</u><span class="arrow">›</span><u>Taco al pastor</u></div></div><div class="saved"><b>−1</b><span>every table</span></div></div>
+    <div class="flow"><h3>Go back into an occupied table</h3><div class="steps"><div><label>Today</label><s>Mesa 9</s><span class="arrow">›</span><s>Seguir pedido</s></div><div><label>Proposed</label><u>Mesa 9</u></div></div><div class="saved"><b>−1</b><span>every visit</span></div></div>
+    <div class="flow"><h3>A plain dish with a quick note</h3><div class="steps"><div><label>Today</label><s>Volcán</s><span class="arrow">›</span><s>Cambiar</s><span class="arrow">›</span><s>Sin cebolla</s><span class="arrow">›</span><s>Guardar</s></div><div><label>Proposed</label><u>Nota</u><span class="arrow">›</span><u>Sin cebolla</u></div></div><div class="saved"><b>−2</b><span>per note</span></div></div>
+    <div class="flow"><h3>The same round of four drinks again</h3><div class="steps"><div><label>Today</label><s>Horchata</s><span class="arrow">›</span><s>Horchata</s><span class="arrow">›</span><s>Jamaica</s><span class="arrow">›</span><s>Cerveza</s></div><div><label>Proposed</label><u>Repetir</u></div></div><div class="saved"><b>−3</b><span>per round</span></div></div>
+    <div class="flow"><h3>Cash with a $500 bill (cashier)</h3><div class="steps"><div><label>Today</label><s>Cobrar</s><span class="arrow">›</span><s>Recibido</s><span class="arrow">›</span><s>5</s><s>0</s><s>0</s><span class="arrow">›</span><s>Cobrar $430.00</s><span class="arrow">›</span><s>Listo</s></div><div><label>Proposed</label><u>Cobrar</u><span class="arrow">›</span><u>$500</u><span class="arrow">›</span><u>Listo</u></div></div><div class="saved"><b>−4</b><span>per payment</span></div></div>
+    <div class="flow"><h3>Move a table (hand over works the same way; join asks once more)</h3><div class="steps"><div><label>Today</label><s>Mesa 7</s><span class="arrow">›</span><s>Seguir pedido</s><span class="arrow">›</span><s>Mover o unir</s><span class="arrow">›</span><s>Mesa 15</s><span class="arrow">›</span><s>Mover a Mesa 15</s></div><div><label>Proposed</label><u>⋯ Mesa 7</u><span class="arrow">›</span><u>Cambiar de mesa</u><span class="arrow">›</span><u>Mesa 15</u></div></div><div class="saved"><b>−2</b><span>Deshacer 5 s</span></div></div>
+    <div class="flow"><h3>A dish with a required choice</h3><div class="steps"><div><label>Today</label><s>Orden al pastor</s><span class="arrow">›</span><s>Maíz</s><span class="arrow">›</span><s>Agregar</s></div><div><label>Proposed</label><u>Orden al pastor</u><span class="arrow">›</span><u>Maíz</u></div></div><div class="saved"><b>−1</b><span>per dish</span></div></div>
+  </div>
+
+  <h2>A typical table, start to finish</h2>
+  <p class="lead">Four guests, two rounds of drinks, six dishes (three plain, two with a quick note, one with a required choice), two desserts, the bill, then cash with a $500 bill. Category taps are left out: they are the same in both.</p>
+  <table>
+    <thead><tr><th>Visit</th><th class="n">Today</th><th class="n">Proposed</th></tr></thead>
+    <tbody>
+      <tr><td>Open, 4 drinks, send, back</td><td class="n">8</td><td class="n">6</td></tr>
+      <tr><td>6 dishes, send, back</td><td class="n">18</td><td class="n">11</td></tr>
+      <tr><td>The same 4 drinks again</td><td class="n">8</td><td class="n">3</td></tr>
+      <tr><td>2 desserts</td><td class="n">6</td><td class="n">4</td></tr>
+      <tr><td>Bill from Mesas</td><td class="n">3</td><td class="n">2</td></tr>
+      <tr><td>Cashier opens it from Mesas, cash with a $500 bill</td><td class="n">9</td><td class="n">4</td></tr>
+      <tr><td>Total</td><td class="n">52</td><td class="n">30</td></tr>
+    </tbody>
+  </table>
+
+  <div class="two" style="margin-top:32px">
+    <div class="note">
+      <h3>The rules behind every screen</h3>
+      <ul>
+        <li>The common case is one tap; the tap that chooses is the tap that does.</li>
+        <li>No confirm dialog for what can be undone; Deshacer for 5 s instead.</li>
+        <li>The manager's PIN is the only confirmation, where money leaves or food is wasted.</li>
+        <li>Offline is a yellow chip, never a modal; the sale always completes on the device.</li>
+        <li>Every target 48 px or more, primary actions 56 px, nothing below 13 px, never colour alone.</li>
+      </ul>
+    </div>
+    <div class="note">
+      <h3>How to read the mockups</h3>
+      <p><span class="tap">1</span>Yellow circles number the taps of the flow in each frame. Each page has "Ocultar toques" to hide them. Names of people and dishes are made up. The mockups need no network: system fonts stand in for Geist, which the app ships itself.</p>
+    </div>
+  </div>
+</main>
+</body>
+</html>

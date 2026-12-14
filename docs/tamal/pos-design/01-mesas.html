@@ -1,0 +1,372 @@
+<!doctype html>
+<html lang="es-MX">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=1360">
+<title>Tamal POS · 01 Mesas</title>
+<style>
+/* Tamal POS mockups: DESIGN.md tokens (apps/app/src/styles/tokens.css). Same block in every file. */
+:root{--primary:#1f3fa8;--primary-hover:#2a4cc0;--background:#eef1f6;--foreground:#111a33;--card:#fff;--secondary:#e4e9f2;--muted:#f6f8fb;--muted-foreground:#56627a;--accent:#e8edff;--border:#dce2ec;--input:#cbd3e0;--ring:#3558d6;--sidebar-foreground:#d6dfff;--sidebar-accent:rgba(255,255,255,.14);--focus-on-dark:#ffe07a;--loss:#b5340e;--loss-soft:#fcebe4;--destructive:#9f1f3a;--destructive-soft:#fbe9ed;--success:#17784a;--success-soft:#e2f4ea;--warning:#f2b705;--warning-soft:#fff4cc;--warning-line:#eed98a;--warning-foreground:#5c4500;--mod-ventas:#f2b705;--mod-inventario:#5fd39a;--mod-recetas:#9db4ff;--shadow-sm:0 1px 2px rgba(17,26,51,.06);--shadow-card:0 1px 2px rgba(17,26,51,.05),0 4px 12px rgba(17,26,51,.06);--shadow-lift:0 2px 4px rgba(17,26,51,.08),0 12px 24px rgba(17,26,51,.14);--highlight:inset 0 1px 0 rgba(255,255,255,.22);--glaze:inset 0 1px 0 rgba(255,255,255,.8);--sans:"Geist","Geist Variable",ui-sans-serif,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;--mono:"Geist Mono","Geist Mono Variable",ui-monospace,"SF Mono",Menlo,Consolas,monospace}
+*{box-sizing:border-box;margin:0;padding:0}
+body{font:16px/1.5 var(--sans);color:var(--foreground);background:#dfe4ed;padding:32px 40px 64px}
+button{font:inherit;color:inherit;border:0;background:none;cursor:pointer;text-align:inherit}
+svg{width:20px;height:20px;flex:none}
+.mono{font-family:var(--mono);font-variant-numeric:tabular-nums;letter-spacing:-.02em}
+.doc{width:1280px;margin:0 auto}
+.doc-head{display:flex;justify-content:space-between;align-items:flex-end;gap:24px;margin-bottom:8px}
+.doc-head h1{font-size:30px;line-height:1.1;letter-spacing:-.03em}
+.doc-head p{color:var(--muted-foreground);max-width:72ch;margin-top:6px}
+.doc-nav{display:flex;gap:16px;align-items:center}
+.doc-nav a{color:var(--primary);font-weight:600;text-decoration:none;min-height:48px;display:inline-flex;align-items:center}
+.toggle{display:flex;gap:8px;align-items:center;font-size:14px;font-weight:500;min-height:48px}
+.toggle input{width:20px;height:20px}
+body:has(#hide-taps:checked) .tap{display:none}
+.cap{margin:44px 0 16px;display:flex;gap:12px;align-items:baseline;flex-wrap:wrap}
+.cap h2{font-size:21px;letter-spacing:-.03em}
+.cap p{color:var(--muted-foreground);font-size:15px;flex-basis:100%;max-width:96ch}
+.count{font:600 13px var(--mono);background:var(--warning-soft);color:var(--warning-foreground);border:1px solid var(--warning-line);border-radius:999px;padding:3px 10px}
+.count.was{background:var(--secondary);color:var(--muted-foreground);border-color:var(--border)}
+.tap{position:absolute;z-index:40;width:30px;height:30px;border-radius:50%;background:var(--warning);color:var(--foreground);font:700 15px/30px var(--sans);text-align:center;box-shadow:0 0 0 3px #fff,0 4px 10px rgba(17,26,51,.35);pointer-events:none}
+.tablet{width:1280px;height:800px;border-radius:22px;background:var(--primary);display:grid;grid-template-columns:76px 1fr;overflow:hidden;position:relative;box-shadow:0 0 0 10px #1a2140,0 30px 60px rgba(17,26,51,.3)}
+.rail{display:flex;flex-direction:column;align-items:center;gap:6px;padding:14px 0 12px;color:var(--sidebar-foreground)}
+.mark{width:44px;height:44px;border-radius:12px;background:var(--warning);display:grid;place-items:center;margin-bottom:10px;box-shadow:var(--highlight)}
+.mark i{width:16px;height:16px;background:var(--primary);transform:rotate(45deg);border-radius:3px}
+.rail .item{width:64px;min-height:60px;border-radius:10px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;font-size:12px;font-weight:500;line-height:1.1;text-align:center}
+.rail .item.on{background:var(--sidebar-accent);color:#fff;box-shadow:var(--highlight)}
+.rail .item svg{width:22px;height:22px}
+.rail .spacer{flex:1}
+.avatar{width:36px;height:36px;border-radius:50%;background:rgba(255,255,255,.18);display:grid;place-items:center;font-weight:700;font-size:13px;color:#fff}
+.panel{background:var(--background);margin:10px 10px 10px 0;border-radius:18px;box-shadow:0 2px 6px rgba(0,0,0,.16);overflow:hidden;position:relative;display:flex;flex-direction:column;min-width:0}
+.bar{display:flex;align-items:center;gap:12px;padding:12px 16px;min-height:72px}
+.bar h1{font-size:24px;letter-spacing:-.03em;line-height:1.1}
+.bar small{font:500 13px var(--mono);color:var(--muted-foreground)}
+.grow{flex:1}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:48px;padding:0 16px;border-radius:10px;font-weight:600;font-size:15px;white-space:nowrap}
+.btn-o{background:var(--card);border:1px solid var(--border);box-shadow:var(--shadow-sm)}
+.btn-p{background:var(--primary);color:#fff;box-shadow:var(--highlight),0 1px 2px rgba(17,26,51,.2)}
+.btn-d{background:var(--destructive);color:#fff}
+.btn-pos{min-height:56px;border-radius:12px;font-size:17px;padding:0 22px}
+.btn-g{color:var(--muted-foreground)}
+.btn-i{width:48px;padding:0}
+.seg{display:inline-flex;background:var(--secondary);border-radius:10px;padding:3px;gap:2px}
+.seg b{min-height:48px;min-width:48px;padding:0 16px;display:flex;align-items:center;justify-content:center;gap:6px;border-radius:8px;font-weight:500;font-size:15px;color:var(--muted-foreground);white-space:nowrap}
+.seg b.on{background:var(--card);color:var(--foreground);font-weight:600;box-shadow:var(--shadow-sm)}
+.seg b em{font:600 13px var(--mono);font-style:normal;background:var(--accent);color:var(--primary);border-radius:999px;padding:0 7px}
+.sync{display:inline-flex;align-items:center;gap:8px;min-height:48px;padding:0 14px;border-radius:999px;font-size:14px;font-weight:600;background:var(--card);border:1px solid var(--border);white-space:nowrap}
+.sync i{width:8px;height:8px;border-radius:50%;background:var(--success)}
+.sync.off{background:var(--warning-soft);border-color:var(--warning-line);color:var(--warning-foreground)}
+.sync.off i{background:var(--warning)}
+.pill{display:inline-flex;align-items:center;border-radius:999px;padding:1px 9px;font-size:13px;font-weight:600;white-space:nowrap;line-height:20px}
+.pill.warn{background:var(--warning-soft);color:var(--warning-foreground);border:1px solid var(--warning-line)}
+.pill.ok{background:var(--success-soft);color:var(--success)}
+.pill.neu{background:var(--secondary);color:var(--muted-foreground)}
+.pill.bad{background:var(--destructive-soft);color:var(--destructive)}
+.scrim{position:absolute;inset:0;background:rgba(17,26,51,.42);z-index:10}
+.sheet{position:absolute;z-index:20;background:var(--card);border-radius:18px;box-shadow:0 24px 48px rgba(17,26,51,.3);padding:20px 24px}
+.sheet h3{font-size:21px;letter-spacing:-.03em;line-height:1.2}
+.sheet .sub{color:var(--muted-foreground);font-size:15px;margin-top:2px}
+.label{font-size:14px;font-weight:600;margin:16px 0 8px;display:block}
+.chips{display:flex;flex-wrap:wrap;gap:8px}
+.ch{min-height:56px;min-width:56px;padding:0 18px;border-radius:12px;background:var(--card);border:1px solid var(--input);display:inline-flex;align-items:center;justify-content:center;font-weight:600;font-size:16px;gap:8px;white-space:nowrap}
+.ch.on{background:var(--accent);border-color:var(--primary);color:var(--primary);box-shadow:inset 0 0 0 1px var(--primary)}
+.ch small{font:600 14px var(--mono);color:var(--muted-foreground)}
+.toast{position:absolute;z-index:25;left:50%;transform:translateX(-50%);bottom:20px;background:var(--foreground);color:#e6ebf7;border-radius:14px;padding:6px 6px 6px 18px;display:flex;align-items:center;gap:14px;font-size:15px;box-shadow:0 12px 24px rgba(17,26,51,.3);white-space:nowrap}
+.toast .btn{background:rgba(255,255,255,.12);color:var(--focus-on-dark)}
+.ghost{background:var(--secondary);border-radius:14px}
+/* floor */
+.floor{flex:1;overflow:hidden;padding:0 16px 16px}
+.area-h{display:flex;align-items:center;gap:10px;margin:10px 0 10px;font-size:15px;font-weight:600}
+.area-h .sq{width:12px;height:12px;border-radius:4px;background:var(--mod-ventas)}
+.area-h .sq.g{background:var(--mod-inventario)}.area-h .sq.b{background:var(--mod-recetas)}
+.area-h span{color:var(--muted-foreground);font-weight:500}
+.tables{display:grid;grid-template-columns:repeat(8,1fr);gap:12px}
+.t{position:relative;height:104px;border-radius:12px;background:var(--card);border:1px solid var(--border);box-shadow:var(--shadow-card);padding:10px 12px;display:flex;flex-direction:column;justify-content:space-between}
+.t .n{font-size:24px;font-weight:700;letter-spacing:-.03em;line-height:1}
+.t .meta{font-size:13px;font-weight:500;color:var(--muted-foreground);line-height:1.3}
+.t .row{display:flex;align-items:center;justify-content:space-between;gap:6px}
+.t .amt{font:600 16px var(--mono);letter-spacing:-.02em}
+.t .ini{width:30px;height:30px;border-radius:50%;background:var(--secondary);font-size:13px;letter-spacing:-.02em;font-weight:700;display:grid;place-items:center;color:var(--muted-foreground)}
+.t .ini.me{background:var(--primary);color:#fff}
+.t .more{position:absolute;top:0;right:0;width:48px;height:48px;border-radius:10px;display:grid;place-items:center;color:var(--muted-foreground)}
+.t.free{background:var(--muted);box-shadow:none;border-style:dashed;color:var(--muted-foreground)}
+.t.bill{background:var(--warning-soft);border-color:var(--warning-line)}
+.t.fail{border-color:var(--destructive);box-shadow:0 0 0 1px var(--destructive),var(--shadow-card)}
+.t.lift{background:var(--primary);color:#fff;transform:translateY(-4px);box-shadow:var(--shadow-lift);border-color:var(--primary)}
+.t.lift .meta,.t.lift .more{color:var(--sidebar-foreground)}
+.t.target{border:2px dashed var(--primary);background:var(--card);color:var(--primary)}
+.dim .t:not(.lift):not(.target){opacity:.4}
+/* order */
+.order{flex:1;display:grid;grid-template-columns:1fr 360px;min-height:0;border-top:1px solid var(--border)}
+.menu{background:var(--muted);padding:12px 16px;display:flex;flex-direction:column;gap:12px;min-width:0;position:relative}
+.search{min-height:48px;border:1px solid var(--input);background:var(--card);border-radius:10px;display:flex;align-items:center;gap:10px;padding:0 14px;color:var(--muted-foreground);box-shadow:var(--shadow-sm);font-size:16px}
+.tiles{display:grid;grid-template-columns:repeat(4,1fr);gap:12px}
+.tile{position:relative;border-radius:14px;background:linear-gradient(180deg,#fff,#f7f9fc);border:1px solid var(--border);box-shadow:var(--glaze),var(--shadow-card);display:flex;flex-direction:column;overflow:hidden;min-height:162px}
+.tile .face{flex:1;padding:14px 14px 10px;display:flex;flex-direction:column;justify-content:space-between;gap:6px}
+.tile .face b{font-size:17px;font-weight:600;line-height:1.2;padding-right:30px}
+.tile .face .p{font:600 20px var(--mono);letter-spacing:-.03em}
+.tile .face .hint{font-size:13px;color:var(--muted-foreground);font-weight:500}
+.tile .acts{display:grid;grid-template-columns:1fr 1fr;border-top:1px solid var(--border)}
+.tile .acts.one{grid-template-columns:1fr}
+.tile .acts button{min-height:48px;font-size:14px;font-weight:600;color:var(--primary);text-align:center}
+.tile .acts button+button{border-left:1px solid var(--border)}
+.tile.taco{background:linear-gradient(180deg,#fffbf0,var(--warning-soft));border-color:var(--warning-line)}
+.tile.taco .acts,.tile.taco .acts button+button{border-color:var(--warning-line)}
+.tile .badge{position:absolute;top:10px;right:10px;min-width:28px;height:28px;border-radius:999px;background:var(--primary);color:#fff;font:700 14px/28px var(--mono);text-align:center;padding:0 8px}
+.tile.out{background:var(--secondary);box-shadow:none;color:var(--muted-foreground)}
+.col{background:var(--card);border-left:1px solid var(--border);display:flex;flex-direction:column;min-height:0;position:relative}
+.col-h{padding:10px 16px 12px;border-bottom:1px solid var(--border)}
+.col-h .lbl{font-size:14px;font-weight:600;color:var(--muted-foreground)}
+.guests{display:flex;gap:6px;margin-top:6px}
+.guests b{width:48px;height:48px;border-radius:10px;border:1px solid var(--input);display:grid;place-items:center;font:600 16px var(--mono)}
+.guests b.on{background:var(--accent);border-color:var(--primary);color:var(--primary);box-shadow:inset 0 0 0 1px var(--primary)}
+.lines{flex:1;overflow:hidden}
+.grp{display:flex;align-items:center;gap:8px;padding:0 6px 0 16px;min-height:48px;font-size:13px;font-weight:600;color:var(--muted-foreground);background:var(--muted);border-bottom:1px solid var(--border)}
+.grp .btn{min-height:48px;padding:0 10px;font-size:14px;color:var(--primary)}
+.ln{display:grid;grid-template-columns:48px 36px 1fr auto;align-items:center;gap:8px;min-height:56px;padding:2px 16px 2px 0;border-bottom:1px solid var(--muted)}
+.ln .ck{width:48px;height:48px;display:grid;place-items:center}
+.ln .ck i{width:22px;height:22px;border-radius:50%;border:2px solid var(--input)}
+.ln .ck i.on{background:var(--primary);border-color:var(--primary);box-shadow:inset 0 0 0 4px #fff}
+.ln .q{width:36px;height:32px;border-radius:8px;background:var(--secondary);display:grid;place-items:center;font:600 15px var(--mono)}
+.ln .nm{font-size:16px;line-height:1.25}
+.ln .nm em{display:block;font-size:13px;color:var(--muted-foreground)}
+.ln .pr{font:600 15px var(--mono);letter-spacing:-.02em}
+.ln.sent{grid-template-columns:4px 36px 1fr auto;padding-left:12px}
+.ln.open{background:var(--accent);border-bottom-color:var(--accent)}
+.ln-acts{display:flex;gap:6px;padding:0 12px 10px 56px;background:var(--accent)}
+.ln-acts button{min-height:48px;min-width:48px;padding:0 11px;border-radius:10px;background:var(--card);border:1px solid var(--border);font-weight:600;font-size:14px;display:inline-flex;align-items:center;justify-content:center}
+.tot{padding:10px 16px;border-top:1px solid var(--border);display:flex;justify-content:space-between;align-items:center}
+.tot .fig{font:600 38px/1 var(--mono);letter-spacing:-.03em}
+.tot small{display:block;font-size:13px;color:var(--muted-foreground);font-weight:500}
+.foot{display:grid;grid-template-columns:1fr 1.7fr;gap:10px;padding:0 16px 16px}
+.banner{display:flex;gap:12px;align-items:flex-start;margin:10px 12px 0;padding:12px 12px 12px 14px;border-radius:12px;background:var(--destructive-soft);border:1px solid rgba(159,31,58,.25);color:var(--destructive);font-size:14px;font-weight:500;line-height:1.35}
+.banner b{display:block;font-size:15px}
+.pad{display:grid;grid-template-columns:repeat(3,72px);gap:10px;justify-content:center}
+.pad b{height:64px;border-radius:12px;background:var(--muted);border:1px solid var(--border);display:grid;place-items:center;font:600 24px var(--mono)}
+.dots{display:flex;gap:14px;justify-content:center;margin:12px 0 14px}
+.dots i{width:16px;height:16px;border-radius:50%;border:2px solid var(--input)}
+.dots i.on{background:var(--foreground);border-color:var(--foreground)}
+.phone{width:390px;height:844px;border-radius:44px;background:var(--background);position:relative;overflow:hidden;box-shadow:0 0 0 10px #1a2140,0 24px 48px rgba(17,26,51,.3);display:flex;flex-direction:column}
+.menu-pop{position:absolute;z-index:20;background:var(--card);border-radius:14px;box-shadow:0 18px 40px rgba(17,26,51,.28);padding:6px;border:1px solid var(--border)}
+.menu-pop button{display:flex;align-items:center;gap:12px;width:100%;min-height:56px;padding:0 14px;border-radius:10px;font-weight:600;font-size:16px}
+.menu-pop button.off{color:var(--muted-foreground);font-weight:500}
+.menu-pop button small{display:block;font-size:13px;font-weight:500;color:var(--muted-foreground)}
+.menu-pop hr{border:0;border-top:1px solid var(--border);margin:4px 8px}
+</style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+<defs>
+<symbol id="i-grid" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/></symbol>
+<symbol id="i-clock" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></symbol>
+<symbol id="i-lock" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></symbol>
+<symbol id="i-more" viewBox="0 0 24 24" fill="currentColor"><circle cx="5" cy="12" r="1.8"/><circle cx="12" cy="12" r="1.8"/><circle cx="19" cy="12" r="1.8"/></symbol>
+<symbol id="i-bag" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 2 3 6v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6l-3-4Z"/><path d="M3 6h18"/><path d="M16 10a4 4 0 0 1-8 0"/></symbol>
+<symbol id="i-zap" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M13 2 3 14h9l-1 8 10-12h-9l1-8z"/></symbol>
+<symbol id="i-printer" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9V2h12v7"/><rect x="3" y="9" width="18" height="8" rx="2"/><path d="M6 14h12v8H6z"/></symbol>
+<symbol id="i-move" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M8 3 4 7l4 4"/><path d="M4 7h16"/><path d="m16 21 4-4-4-4"/><path d="M20 17H4"/></symbol>
+<symbol id="i-join" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M8 6H4v12h4"/><path d="M16 6h4v12h-4"/><path d="M9 12h6"/></symbol>
+<symbol id="i-user" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/></symbol>
+<symbol id="i-split" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M16 3h5v5"/><path d="M8 3H3v5"/><path d="M12 22v-8.3a4 4 0 0 0-1.2-2.9L3 3"/><path d="m15 9 6-6"/></symbol>
+</defs>
+</svg>
+<main class="doc">
+  <header class="doc-head">
+    <div>
+      <h1>01 · Mesas</h1>
+      <p>Home of a paired POS tablet. The waiter's own tables come first; every table action lives on the table, so nothing needs the order to be opened first. Design: <code>docs/tamal/08-pos-design.md</code> §5.1, §5.7.</p>
+    </div>
+    <nav class="doc-nav"><a href="index.html">Todas las pantallas</a><a href="02-pedido.html">Siguiente: Pedido</a><label class="toggle"><input type="checkbox" id="hide-taps"> Ocultar toques</label></nav>
+  </header>
+
+  <section class="cap">
+    <h2>A · Mesas, right after sending Mesa 4</h2>
+    <span class="count was">today: open a free table 2 taps · back into a table 2</span>
+    <span class="count">proposed: 1 tap each</span>
+    <p>"Enviar" returned the waiter here; the toast offers the way back for 5 s. Tapping a free table (tap 1, Mesa 3) opens its order with no sheet; tapping an occupied one (Mesa 9) opens it too. The tile shows what the old preview sheet showed: guests, time, amount, waiter, unsent dishes. The ⋯ on each tile (or a long press) opens the table's actions. Each table appears once: mine on top, then the area's free tables, with other waiters' tables dimmed; "Todas" shows every table at full strength.</p>
+  </section>
+  <div class="tablet">
+    <nav class="rail" aria-label="Navegación">
+      <div class="mark"><i></i></div>
+      <a class="item on"><svg><use href="#i-grid"/></svg>Mesas</a>
+      <a class="item"><svg><use href="#i-clock"/></svg>Mi turno</a>
+      <div class="spacer"></div>
+      <a class="item"><span class="avatar">SO</span>Sofía</a>
+      <a class="item"><svg><use href="#i-lock"/></svg>Bloquear</a>
+    </nav>
+    <section class="panel">
+      <div class="bar">
+        <h1>Mesas</h1>
+        <div class="seg" style="margin-left:8px"><b class="on">Mis mesas <em>4</em></b><b>Todas</b></div>
+        <div class="seg"><b class="on">Salón</b><b>Terraza</b><b>Barra</b></div>
+        <span class="grow"></span>
+        <span class="sync"><i></i>Al día</span>
+        <button class="btn btn-o"><svg><use href="#i-bag"/></svg>Para llevar</button>
+        <button class="btn btn-o"><svg><use href="#i-zap"/></svg>Venta rápida</button>
+      </div>
+      <div class="floor">
+        <div class="area-h"><span class="sq"></span>Mis mesas <span>4 abiertas · $2,485.00 por cobrar</span></div>
+        <div class="tables">
+          <div class="t"><span class="n">4</span><span class="meta">2 pers. · 1 min<br>Enviado</span><span class="row"><span class="amt">$326.00</span><span class="ini me">SO</span></span><button class="more"><svg><use href="#i-more"/></svg></button></div>
+          <div class="t bill"><span class="n">7</span><span class="meta"><span class="pill warn">Cuenta pedida</span></span><span class="row"><span class="amt">$612.00</span><span class="ini me">SO</span></span><button class="more"><svg><use href="#i-more"/></svg></button></div>
+          <div class="t"><span class="n">9</span><span class="meta"><span class="pill warn">4 sin enviar</span></span><span class="row"><span class="amt">$299.00</span><span class="ini me">SO</span></span><button class="more"><svg><use href="#i-more"/></svg></button></div>
+          <div class="t"><span class="n">12</span><span class="meta">6 pers. · 41 min</span><span class="row"><span class="amt">$1,248.00</span><span class="ini me">SO</span></span><button class="more"><svg><use href="#i-more"/></svg></button></div>
+        </div>
+        <div class="area-h"><span class="sq g"></span>Salón <span>7 libres · las otras son de Beto y Ana</span></div>
+        <div class="tables">
+          <div class="t free"><span class="n">1</span><span class="meta">Libre · 4 lugares</span></div>
+          <div class="t" style="opacity:.55"><span class="n">2</span><span class="meta">Beto · 22 min</span><span class="row"><span class="ini">BE</span></span></div>
+          <div class="t free" data-tap="1"><span class="n">3</span><span class="meta">Libre · 4 lugares</span></div>
+          <div class="t free"><span class="n">5</span><span class="meta">Libre · 2 lugares</span></div>
+          <div class="t" style="opacity:.55"><span class="n">6</span><span class="meta">Ana · 1 h 05</span><span class="row"><span class="ini">AN</span></span></div>
+          <div class="t free"><span class="n">8</span><span class="meta">Libre · 6 lugares</span></div>
+          <div class="t free"><span class="n">10</span><span class="meta">Libre · 4 lugares</span></div>
+          <div class="t" style="opacity:.55"><span class="n">11</span><span class="meta">Beto · 9 min</span><span class="row"><span class="ini">BE</span></span></div>
+          <div class="t free"><span class="n">13</span><span class="meta">Libre · 4 lugares</span></div>
+          <div class="t" style="opacity:.55"><span class="n">14</span><span class="meta">Ana · 33 min</span><span class="row"><span class="ini">AN</span></span></div>
+          <div class="t free"><span class="n">15</span><span class="meta">Libre · 8 lugares</span></div>
+          <div class="t" style="opacity:.55"><span class="n">16</span><span class="meta">Beto · 18 min</span><span class="row"><span class="ini">BE</span></span></div>
+        </div>
+        <div class="area-h"><span class="sq b"></span>Sin mesa <span>2 pedidos</span></div>
+        <div class="tables">
+          <div class="t"><span class="n" style="font-size:18px">Llevar 1</span><span class="meta">8 min</span><span class="row"><span class="amt">$190.00</span><span class="ini me">SO</span></span></div>
+          <div class="t"><span class="n" style="font-size:18px">Rápida 2</span><span class="meta">3 min</span><span class="row"><span class="amt">$70.00</span><span class="ini">AN</span></span></div>
+        </div>
+      </div>
+      <div class="toast">Mesa 4: enviado a Cocina y Barra. <button class="btn">Volver a la mesa</button></div>
+    </section>
+  </div>
+
+  <section class="cap">
+    <h2>B · Table actions: long press on Mesa 7, or its ⋯</h2>
+    <span class="count was">today: move 5 taps · join 6 · hand over 6 · bill 3</span>
+    <span class="count">proposed: 3 · 4 · 3 · 2</span>
+    <p>Mesa 7 lifts (the One Lifted Rule) and the rest dims. An action this order cannot take at all stays in the list, greyed, with the reason (here: Dividir, after a payment). Whether two tables may join depends on the other table, so that reason shows on the target in the join pick mode. Tap 2 picks "Cambiar de mesa"; the floor goes to pick mode (C).</p>
+  </section>
+  <div class="tablet">
+    <nav class="rail" aria-label="Navegación">
+      <div class="mark"><i></i></div>
+      <a class="item on"><svg><use href="#i-grid"/></svg>Mesas</a>
+      <a class="item"><svg><use href="#i-clock"/></svg>Mi turno</a>
+      <div class="spacer"></div>
+      <a class="item"><span class="avatar">SO</span>Sofía</a>
+      <a class="item"><svg><use href="#i-lock"/></svg>Bloquear</a>
+    </nav>
+    <section class="panel">
+      <div class="bar">
+        <h1>Mesas</h1>
+        <div class="seg" style="margin-left:8px"><b class="on">Mis mesas <em>4</em></b><b>Todas</b></div>
+        <div class="seg"><b class="on">Salón</b><b>Terraza</b><b>Barra</b></div>
+        <span class="grow"></span>
+        <span class="sync"><i></i>Al día</span>
+        <button class="btn btn-o"><svg><use href="#i-bag"/></svg>Para llevar</button>
+        <button class="btn btn-o"><svg><use href="#i-zap"/></svg>Venta rápida</button>
+      </div>
+      <div class="floor dim">
+        <div class="area-h"><span class="sq"></span>Mis mesas <span>4 abiertas · $2,485.00 por cobrar</span></div>
+        <div class="tables">
+          <div class="t"><span class="n">4</span><span class="meta">2 pers. · 2 min</span><span class="row"><span class="amt">$326.00</span><span class="ini me">SO</span></span></div>
+          <div class="t lift"><span class="n">7</span><span class="meta">4 pers. · 58 min<br>Cuenta pedida</span><span class="row"><span class="amt">$612.00</span><span class="ini me">SO</span></span><button class="more" data-tap="1"><svg><use href="#i-more"/></svg></button></div>
+          <div class="t"><span class="n">9</span><span class="meta"><span class="pill warn">4 sin enviar</span></span><span class="row"><span class="amt">$299.00</span><span class="ini me">SO</span></span></div>
+          <div class="t"><span class="n">12</span><span class="meta">6 pers. · 41 min</span><span class="row"><span class="amt">$1,248.00</span><span class="ini me">SO</span></span></div>
+        </div>
+        <div class="area-h"><span class="sq g"></span>Salón <span>7 libres</span></div>
+        <div class="tables">
+          <div class="t free"><span class="n">1</span><span class="meta">Libre</span></div>
+          <div class="t"><span class="n">2</span><span class="meta">3 pers.</span></div>
+          <div class="t free"><span class="n">3</span><span class="meta">Libre</span></div>
+          <div class="t free"><span class="n">5</span><span class="meta">Libre</span></div>
+          <div class="t"><span class="n">6</span><span class="meta">4 pers.</span></div>
+          <div class="t free"><span class="n">8</span><span class="meta">Libre</span></div>
+          <div class="t free"><span class="n">10</span><span class="meta">Libre</span></div>
+          <div class="t"><span class="n">11</span><span class="meta">2 pers.</span></div>
+          <div class="t free"><span class="n">13</span><span class="meta">Libre</span></div>
+          <div class="t"><span class="n">14</span><span class="meta">5 pers.</span></div>
+          <div class="t free"><span class="n">15</span><span class="meta">Libre</span></div>
+          <div class="t"><span class="n">16</span><span class="meta">2 pers.</span></div>
+        </div>
+      </div>
+      <div class="menu-pop" style="left:318px;top:196px;width:330px" role="menu" aria-label="Acciones de Mesa 7">
+        <button><svg><use href="#i-printer"/></svg>Imprimir cuenta</button>
+        <button class="off"><svg><use href="#i-split"/></svg><span>Dividir<small>Ya tiene un pago: la división quedó fija.</small></span></button>
+        <hr>
+        <button data-tap="2"><svg><use href="#i-move"/></svg>Cambiar de mesa</button>
+        <button><svg><use href="#i-join"/></svg>Unir con otra mesa</button>
+        <button><svg><use href="#i-user"/></svg>Cambiar mesero</button>
+      </div>
+    </section>
+  </div>
+
+  <section class="cap">
+    <h2>C · Pick mode: "Toca la mesa nueva para Mesa 7"</h2>
+    <span class="count">tap 3 moves it · no confirm · Deshacer for 5 s</span>
+    <p>Free tables take a dashed cobalt edge; the source table stays marked. Tapping a free table moves the order at once. Occupied tables are dimmed and do nothing in this mode, so a slip can never join two tables (joining has its own pick mode and asks once, since it cannot be undone). The undo is a new fact with its own clock, so it works offline. The toast below is what the waiter sees after tap 3.</p>
+  </section>
+  <div class="tablet">
+    <nav class="rail" aria-label="Navegación">
+      <div class="mark"><i></i></div>
+      <a class="item on"><svg><use href="#i-grid"/></svg>Mesas</a>
+      <a class="item"><svg><use href="#i-clock"/></svg>Mi turno</a>
+      <div class="spacer"></div>
+      <a class="item"><span class="avatar">SO</span>Sofía</a>
+      <a class="item"><svg><use href="#i-lock"/></svg>Bloquear</a>
+    </nav>
+    <section class="panel">
+      <div class="bar" style="background:var(--primary);color:#fff">
+        <svg style="width:24px;height:24px"><use href="#i-move"/></svg>
+        <h1 style="font-size:21px">Toca la mesa nueva para Mesa 7</h1>
+        <span style="color:var(--sidebar-foreground);font-size:15px">Solo las mesas libres.</span>
+        <span class="grow"></span>
+        <button class="btn" style="background:rgba(255,255,255,.14);color:#fff">Cancelar</button>
+      </div>
+      <div class="floor dim">
+        <div class="area-h"><span class="sq g"></span>Salón <span>7 de 16 libres</span></div>
+        <div class="tables">
+          <div class="t target"><span class="n">1</span><span class="meta" style="color:var(--primary)">Libre · 4 lugares</span></div>
+          <div class="t"><span class="n">2</span><span class="meta">3 pers. · Beto</span></div>
+          <div class="t target"><span class="n">3</span><span class="meta" style="color:var(--primary)">Libre · 4 lugares</span></div>
+          <div class="t"><span class="n">4</span><span class="meta">2 pers. · Sofía</span></div>
+          <div class="t target"><span class="n">5</span><span class="meta" style="color:var(--primary)">Libre · 2 lugares</span></div>
+          <div class="t"><span class="n">6</span><span class="meta">4 pers. · Ana</span></div>
+          <div class="t lift"><span class="n">7</span><span class="meta">Moviendo…</span><span class="row"><span class="amt">$612.00</span></span></div>
+          <div class="t target"><span class="n">8</span><span class="meta" style="color:var(--primary)">Libre · 6 lugares</span></div>
+          <div class="t"><span class="n">9</span><span class="meta">3 pers. · Sofía</span></div>
+          <div class="t target"><span class="n">10</span><span class="meta" style="color:var(--primary)">Libre · 4 lugares</span></div>
+          <div class="t"><span class="n">11</span><span class="meta">2 pers. · Beto</span></div>
+          <div class="t"><span class="n">12</span><span class="meta">6 pers. · Sofía</span></div>
+          <div class="t target"><span class="n">13</span><span class="meta" style="color:var(--primary)">Libre · 4 lugares</span></div>
+          <div class="t"><span class="n">14</span><span class="meta">5 pers. · Ana</span></div>
+          <div class="t target" data-tap="3"><span class="n">15</span><span class="meta" style="color:var(--primary)">Libre · 8 lugares</span></div>
+          <div class="t"><span class="n">16</span><span class="meta">2 pers. · Beto</span></div>
+        </div>
+        <div class="area-h"><span class="sq b"></span>Terraza <span>4 de 8 libres</span></div>
+        <div class="tables">
+          <div class="t target"><span class="n">T1</span><span class="meta" style="color:var(--primary)">Libre</span></div>
+          <div class="t"><span class="n">T2</span><span class="meta">2 pers. · Ana</span></div>
+          <div class="t target"><span class="n">T3</span><span class="meta" style="color:var(--primary)">Libre</span></div>
+          <div class="t"><span class="n">T4</span><span class="meta">4 pers. · Beto</span></div>
+          <div class="t target"><span class="n">T5</span><span class="meta" style="color:var(--primary)">Libre</span></div>
+          <div class="t"><span class="n">T6</span><span class="meta">3 pers. · Sofía</span></div>
+          <div class="t target"><span class="n">T7</span><span class="meta" style="color:var(--primary)">Libre</span></div>
+          <div class="t"><span class="n">T8</span><span class="meta">2 pers. · Ana</span></div>
+        </div>
+      </div>
+      <div class="toast">Mesa 7 ahora es Mesa 15. <button class="btn">Deshacer</button></div>
+    </section>
+  </div>
+</main>
+<script>
+/* Places the numbered tap markers (design notes, not part of the app) on the elements that carry data-tap. */
+for (const el of document.querySelectorAll('[data-tap]')) {
+  const box = el.closest('.tablet,.phone,.detail');
+  const b = box.getBoundingClientRect(), r = el.getBoundingClientRect();
+  const m = document.createElement('span');
+  m.className = 'tap';
+  m.textContent = el.dataset.tap;
+  if (m.textContent.length > 2) { m.style.width = 'auto'; m.style.padding = '0 10px'; m.style.borderRadius = '15px'; }
+  m.style.left = (r.right - b.left - 22) + 'px';
+  m.style.top = (r.top - b.top - 14) + 'px';
+  box.appendChild(m);
+}
+</script>
+</body>
+</html>
