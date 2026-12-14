@@ -132,8 +132,9 @@ def reversed_while_closed(order: Order) -> bool:
     `closed` event (or `closed_at`) up to then is later than its latest `reopened` event. The
     tablet asks for a reopening first, but the server does not trust that (#831). Reads the
     merged document, so a reopening that came in the same push, or earlier, counts, whichever
-    order the devices arrived in. A cancelled order is not read: refunding what a cancel left
-    paid is how its `sync_conflict` is fixed."""
+    order the devices arrived in. Facts are never removed, so once true this stays true: only
+    a person's clearance (section 5.9) ends the hold, a named exception in contract 5.2.
+    A clock behind another tablet's can stamp a reversal before the reopening (no tolerance)."""
     closes = [e.at for e in order.events if e.kind is OrderEventKind.closed]
     if order.closed_at is not None:
         closes.append(order.closed_at)

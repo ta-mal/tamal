@@ -1043,9 +1043,10 @@ A flag that **happened** stays on the document (nothing in v0 clears it; one exc
 shift's `totals_mismatch` is cleared with the shift's clearance, section 5.9, and a replay of the
 same close does not raise it again, since v0.35). A flag that
 **describes** the document is worked out again on every push: it goes away when the document
-is right again, and it never depends on who arrived first. One exception: `sync_conflict` on a
+is right again, and it never depends on who arrived first. Two exceptions: `sync_conflict` on a
 shift stays until a person clears it (section 5.9): a device that sends the kept value again
-does not make the other one go away. Exactly when each one is raised:
+does not make the other one go away; and, since v0.42.1, `sync_conflict` on an order for a
+payment reversed while it stood closed (below), which no later fact can undo. Exactly when each one is raised:
 
 - `totals_mismatch`: (a) the amounts on the pushed document are not what the money rules give
   for that same document. They are not compared with the merged document: a device that has
@@ -1064,8 +1065,11 @@ does not make the other one go away. Exactly when each one is raised:
   the tips; stored as sent); two lines of one family that were both sent (section 5.1, rule 10);
   since v0.42.1 (#831, proposed) a payment whose `reversal.at` falls when the merged order
   stood closed, that is its latest `closed` event or `closed_at` up to then is later than its
-  latest `reopened` event (a reopening in the same push, or any arrival order, counts as open).
-  The reversal is stored, never refused (it still needs its manager proof); the tablet reopens first.
+  latest `reopened` event (a reopening dated before the reversal counts as open, in the same
+  push or whenever it arrives). The reversal is stored, never refused (it still needs its
+  manager proof); the tablet reopens first. Facts are never removed, so this cause does not go
+  away by itself: like a shift's, it stays until a person clears it from the held list. A tablet
+  whose clock is behind the one that reopened can raise it by mistake.
   Each device may have been right about what it knew, and the money rules have nothing to
   report: this flag is for that.
 - `sync_conflict` on a shift: a push brought an opening or a close the server had not
