@@ -110,6 +110,16 @@ const MIGRATIONS: readonly (readonly string[])[] = [
        SELECT 1 FROM push_batch, json_each(push_batch.sent) AS sent
        WHERE json_extract(sent.value, '$.id') = order_pending.order_id)`,
   ],
+  // 6. #734: the same marks for a cash shift this device opened or closed and has not pushed
+  // (`shift_pending`), against the cash push on its way (`cash_batch`). Cash movements are
+  // append-only: a pull never passes over a newer copy of one.
+  [
+    `ALTER TABLE shift_pending ADD COLUMN skipped TEXT CHECK (skipped IN ('pull', 'snapshot'))`,
+    `ALTER TABLE shift_pending ADD COLUMN skipped_in_flight INTEGER NOT NULL DEFAULT 0`,
+    `UPDATE shift_pending SET skipped = 'snapshot', skipped_in_flight = EXISTS (
+       SELECT 1 FROM cash_batch, json_each(cash_batch.sent, '$.shifts') AS sent
+       WHERE json_extract(sent.value, '$.id') = shift_pending.shift_id)`,
+  ],
 ];
 
 /** The newest schema: what a device has after `migrate`. */

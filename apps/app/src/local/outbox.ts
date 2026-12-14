@@ -1,5 +1,6 @@
 import { newIdempotencyKey, type Order, type PushResult } from '@tamal/api-client';
 import type { LocalDb, SqlStatement } from '../db/types';
+import { askAgain, dropRefetchFrom, unpin, WAITING_ORDERS } from './refetch';
 
 /**
  * The orders this device changed and the server has not confirmed (`order_pending`), and the
@@ -220,22 +221,11 @@ const MISPLACED: ReadonlySet<string> = new Set(['wrong_device', 'wrong_location'
 const MAX_REFUSAL_CHARS = 500;
 
 /**
- * An order the server refused, refused for this device, or left unanswered may wait for a long
- * time: it stops holding `refetch_from` (the earliest page to go back to, `apply.ts`), so other
- * orders never go back that far for it. Its own copy then needs a snapshot, if a later push of
- * it writes nothing newer (#720). `rev`: only that revision (a refusal of an older one is moot).
- */
-const unpin = (orderId: string, rev?: number): SqlStatement => ({
-  sql: `UPDATE order_pending SET skipped = 'snapshot'
-        WHERE order_id = ? AND skipped = 'pull' AND (? IS NULL OR rev = ?)`,
-  params: [orderId, rev ?? null, rev ?? null],
-});
-
-/**
  * What the server answered, in one transaction. `applied`, `merged` and `unchanged` confirm the
  * revision that was sent; when a page passed over that order's server copy and the server wrote
  * nothing newer, they send the next pull back before that page (or ask for a snapshot), so the
- * copy comes again (#720). `rejected` (`invalid`, `out_of_range`) is kept, marked with the
+ * copy comes again (#720). An order refused, misplaced or left unanswered stops holding the
+ * place to go back to (`unpin`, `refetch.ts`). `rejected` (`invalid`, `out_of_range`) is kept, marked with the
  * server's code and message, and is not sent again until the order changes. `rejected` for the
  * device or the location (`misplaced`), an outcome this app does not know, or no answer at all
  * leave the order waiting. The batch is forgotten.
@@ -269,7 +259,7 @@ export async function settle(
       if (result.code === 'wrong_device') report.wrongDevice += 1;
       report.misplacedIds.push(result.id);
       report.stuck.push(result.id);
-      statements.push(unpin(result.id));
+      statements.push(unpin(WAITING_ORDERS, result.id));
     } else if (result.outcome === 'rejected') {
       report.refused += 1;
       const words = `${result.code ?? 'rejected'}: ${result.message ?? ''}`.trim();
@@ -278,34 +268,13 @@ export async function settle(
           sql: `UPDATE order_pending SET refused = ? WHERE order_id = ? AND rev = ?`,
           params: [words.slice(0, MAX_REFUSAL_CHARS), result.id, rev],
         },
-        unpin(result.id, rev),
+        unpin(WAITING_ORDERS, result.id, rev),
       );
     } else if (CONFIRMING.has(result.outcome)) {
       report.confirmed += 1;
-      // A pull or a snapshot passed over the server's copy while this revision waited
-      // (`apply.ts`). If the server wrote nothing newer than that copy, ask again so it comes
-      // the usual way: after `unchanged`, or after any answer to a push that was out when the
-      // copy was skipped (a replay may repeat an answer given before it, #726). Otherwise the
-      // server wrote this push after the skip, and the next pull brings it (#720). The device
-      // never merges copies itself.
-      const waited = `EXISTS (
-        SELECT 1 FROM order_pending WHERE order_id = ? AND rev = ? AND skipped = ?
-          AND (? = 'unchanged' OR skipped_in_flight = 1))`;
-      statements.push(
-        {
-          sql: `UPDATE local_state
-                SET value = (SELECT value FROM local_state WHERE key = 'refetch_from')
-                WHERE key = 'cursor'
-                  AND EXISTS (SELECT 1 FROM local_state WHERE key = 'refetch_from')
-                  AND ${waited}`,
-          params: [result.id, rev, 'pull', result.outcome],
-        },
-        {
-          sql: `INSERT OR REPLACE INTO local_state (key, value)
-                SELECT 'snapshot_due', '1' WHERE ${waited}`,
-          params: [result.id, rev, 'snapshot', result.outcome],
-        },
-      );
+      // A pull or a snapshot may have passed over the server's copy while this revision
+      // waited: ask again if the server wrote nothing newer (`refetch.ts`, #720).
+      statements.push(...askAgain(WAITING_ORDERS, result.id, rev, result.outcome));
       statements.push({
         sql: `DELETE FROM order_pending WHERE order_id = ? AND rev = ?`,
         params: [result.id, rev],
@@ -318,14 +287,9 @@ export async function settle(
   for (const each of batch.sent) {
     if (answered.has(each.id)) continue;
     report.stuck.push(each.id);
-    statements.push(unpin(each.id));
+    statements.push(unpin(WAITING_ORDERS, each.id));
   }
-  // The earliest skipped page is kept while an order a pull skipped still waits: every other
-  // one was skipped on that page or later, so going back there brings each of them.
-  statements.push({
-    sql: `DELETE FROM local_state WHERE key = 'refetch_from'
-            AND NOT EXISTS (SELECT 1 FROM order_pending WHERE skipped = 'pull')`,
-  });
+  statements.push(dropRefetchFrom());
   await db.batch(statements);
   return report;
 }
