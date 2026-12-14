@@ -1,4 +1,5 @@
 import type { Order } from '@tamal/api-client';
+import { formatLineQty } from '@tamal/tickets';
 import { type MouseEvent, type ReactNode, useEffect, useId, useLayoutEffect, useRef } from 'react';
 import type { FloorTable } from '../../../local/queries';
 import { formatCentavos, S } from '../../../strings';
@@ -70,10 +71,11 @@ interface OrderDetailProps {
   order: Order;
   now: number;
   who: (staffId: string) => string | null;
+  weightItems?: ReadonlySet<string> | undefined;
 }
 
 /** An order as the card of its table: who, how long, what was asked for and what is owed. */
-function OrderDetail({ order, now, who }: OrderDetailProps) {
+function OrderDetail({ order, now, who, weightItems }: OrderDetailProps) {
   const stage = stageOf(order);
   // A dish changed before it was sent is one line on the card: the one that replaced the other.
   const lines = (order.lines ?? []).filter(counts);
@@ -97,8 +99,7 @@ function OrderDetail({ order, now, who }: OrderDetailProps) {
         <ul className="pos-lines">
           {lines.map((line) => (
             <li key={line.id}>
-              {/* TODO: #749 a weight reads as a count here (and on the bill and kitchen ticket). */}
-              <span className="pos-line-qty">{Number(line.qty)}</span>
+              <span className="pos-line-qty">{formatLineQty(line, weightItems)}</span>
               <span className="pos-line-name">
                 {line.name}
                 {line.note != null && line.note !== '' && <small>{line.note}</small>}
@@ -137,6 +138,8 @@ interface FloorSheetProps {
   elsewhere: readonly Order[];
   now: number;
   who: (staffId: string) => string | null;
+  /** The dishes sold by weight, so a line of "2" reads "2 kg" (#749). */
+  weightItems?: ReadonlySet<string> | undefined;
   onPickOrder: (orderId: string) => void;
   onBack: () => void;
   onClose: () => void;
@@ -155,6 +158,7 @@ export function FloorSheet({
   elsewhere,
   now,
   who,
+  weightItems,
   onPickOrder,
   onBack,
   onClose,
@@ -211,7 +215,7 @@ export function FloorSheet({
             {S.pos.floor.back}
           </button>
         )}
-        <OrderDetail order={order} now={now} who={who} />
+        <OrderDetail order={order} now={now} who={who} weightItems={weightItems} />
       </Sheet>
     );
   }

@@ -137,7 +137,7 @@ interface TicketProps extends TicketHandlers {
   /** Lines voided after they were sent: shown crossed out, with who, why and when. */
   voided: readonly OrderLine[];
   /** The ids of the dishes sold by weight: a voided "2" of one of them is 2 kg. */
-  weightItems?: ReadonlySet<string>;
+  weightItems?: ReadonlySet<string> | undefined;
   names: Readonly<Record<string, string>>;
   reasons: Readonly<Record<string, string>>;
 }

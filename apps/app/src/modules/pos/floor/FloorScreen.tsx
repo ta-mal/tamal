@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useId, useMemo, useState } from 'react';
+import { useLocalCatalog } from '../../../local/orderStore';
 import { useLocalFloor, useSyncState } from '../../../local/store';
 import type { Floor, FloorTable } from '../../../local/queries';
 import { formatCentavos, S } from '../../../strings';
@@ -75,6 +76,7 @@ export function FloorScreen({ onOrder }: { onOrder: (target: OrderTarget) => voi
 
 function FloorBody({ floor, onOrder }: { floor: Floor; onOrder: (target: OrderTarget) => void }) {
   const now = useNow();
+  const { catalog } = useLocalCatalog();
   const [areaId, setAreaId] = useState<string | null>(null);
   const [picked, setPicked] = useState<Picked | null>(null);
   const idBase = useId();
@@ -224,6 +226,7 @@ function FloorBody({ floor, onOrder }: { floor: Floor; onOrder: (target: OrderTa
         elsewhere={floor.elsewhere}
         now={now}
         who={who}
+        weightItems={catalog?.weightItems}
         onPickOrder={(orderId) => {
           setPicked((before) => (before?.kind === 'table' ? { ...before, orderId } : before));
         }}

@@ -807,6 +807,65 @@ describe('what the contract says a ticket prints (#673)', () => {
   });
 });
 
+describe('a line sold by weight (#749)', () => {
+  const text = (ticket: Ticket) =>
+    ticketToText(composeTicket(ticket, { columns: 48, codePage: 'cp850' })).join('\n');
+  const first = (SAMPLE_OPEN_ORDER.lines ?? []).find((line) => line.void == null);
+  if (first === undefined) throw new Error('the sample order has no line');
+  // The server writes "2.000" back as "2": only the dish says it is kilos.
+  const kilo = (qty: string): Order => ({
+    ...SAMPLE_OPEN_ORDER,
+    lines: [
+      { ...first, name: 'Carnitas', qty: qty as OrderLine['qty'], sent_at: null, short_name: null },
+    ],
+  });
+  const weighed = { ...SAMPLE_CONTEXT, weightItems: new Set([first.menu_item_id]) };
+  const printedAt = '2026-12-01T14:10:00-06:00';
+  const kitchen = (order: Order, context: typeof SAMPLE_CONTEXT) =>
+    text(
+      kitchenTicket({
+        order,
+        station: SAMPLE_KITCHEN,
+        lines: order.lines ?? [],
+        sentAt: printedAt,
+        context,
+      }),
+    );
+
+  it('prints the weight on a kitchen ticket, with its decimals', () => {
+    expect(kitchen(kilo('0.350'), weighed)).toContain('0.35 kg Carnitas');
+  });
+
+  it('prints a whole number of kilos as kilos, not as pieces, when the dish is sold by weight', () => {
+    const out = kitchen(kilo('2'), weighed);
+    expect(out).toContain('2 kg Carnitas');
+    expect(out).not.toContain('2 x Carnitas');
+  });
+
+  it('prints a quantity with decimals as a weight even when the dish is not known', () => {
+    expect(kitchen(kilo('0.75'), SAMPLE_CONTEXT)).toContain('0.75 kg Carnitas');
+  });
+
+  it('still prints a count as a count', () => {
+    expect(kitchen(kilo('2'), SAMPLE_CONTEXT)).toContain('2 x Carnitas');
+  });
+
+  it('prints the weight on the bill and on the receipt', () => {
+    for (const make of [billTicket, receiptTicket]) {
+      const out = text(make({ order: kilo('2'), printedAt, context: weighed }));
+      expect(out).toContain('2 kg Carnitas');
+      const decimals = text(make({ order: kilo('0.350'), printedAt, context: weighed }));
+      expect(decimals).toContain('0.35 kg Carnitas');
+    }
+  });
+
+  it('prints a count on the bill as before', () => {
+    expect(text(billTicket({ order: kilo('2'), printedAt, context: SAMPLE_CONTEXT }))).toContain(
+      '2 Carnitas',
+    );
+  });
+});
+
 describe('a reprint', () => {
   it('starts and ends with the mark, in every template', () => {
     for (const id of SAMPLE_IDS) {

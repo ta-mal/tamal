@@ -18,6 +18,12 @@ export interface TicketContext {
    * that is missing is printed as it is.
    */
   reasons?: Readonly<Record<string, string>>;
+  /**
+   * Ids of the dishes sold by weight, archived ones included. The server writes "2.000" back
+   * as "2", so only the dish says a whole number is kilos. A quantity with decimals is a
+   * weight whatever this holds (#749).
+   */
+  weightItems?: ReadonlySet<string>;
 }
 
 /** Where the order goes, as a cook or a customer reads it: "Mesa 4", "Para llevar". */

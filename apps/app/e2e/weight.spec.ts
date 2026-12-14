@@ -90,6 +90,23 @@ test.describe('weight, open price and seat (#720)', () => {
     await expect(total(page)).toHaveText('$168.00');
   });
 
+  test('the floor card of the order says kilos, not pieces (#749)', async ({ page }) => {
+    const { kilo } = await startCounterOrder(page);
+    await (await dish(page, kilo)).click();
+    await sheet(page).getByLabel('Peso en kilos').fill('2');
+    await sheet(page)
+      .getByRole('button', { name: /^Agregar/ })
+      .click();
+    await expect(ticket(page)).toContainText('2 kg');
+    // The folio tells this order from the ones other tests leave on the floor.
+    const folio = (await page.locator('.pos-folio').first().innerText()).trim();
+    await page.getByRole('button', { name: 'Volver a las mesas' }).click();
+    await page.getByRole('button', { name: new RegExp(`Venta rápida.*${folio}`) }).click();
+    const card = page.getByRole('dialog');
+    await expect(card).toContainText(kilo);
+    await expect(card.locator('.pos-line-qty')).toHaveText('2 kg');
+  });
+
   test('an open-price dish asks for the price; a change keeps the weight and takes a seat', async ({
     page,
   }) => {
