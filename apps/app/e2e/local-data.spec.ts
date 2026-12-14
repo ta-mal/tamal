@@ -1,0 +1,80 @@
+import { expect, type Page, test } from '@playwright/test';
+import { enter, pairByLink } from './helpers';
+
+/**
+ * The tablet's local database (#142), against the mock API: SQLite in WebAssembly, stored in
+ * the browser's private file system. The menu comes from the device, never from the network.
+ */
+
+interface Item {
+  id: string;
+  name: string;
+  price: number;
+  is_active?: boolean;
+}
+
+const OWNER = { Authorization: 'Bearer mock-owner' };
+
+/** A menu item for this browser alone: the mock is shared by the tests running beside these. */
+async function itemFor(page: Page, project: string): Promise<Item> {
+  const answer = await page.request.get('/v1/menu/items', { headers: OWNER });
+  const { items } = (await answer.json()) as { items: Item[] };
+  const active = items.filter((i) => i.is_active !== false);
+  const chosen = active[project === 'chromium' ? 0 : 1];
+  if (chosen === undefined) throw new Error('The demo menu has fewer than two items.');
+  return chosen;
+}
+
+const menu = (page: Page) => page.getByRole('region', { name: 'Menú en esta tablet' });
+const row = (page: Page, item: Item) => menu(page).locator(`[data-item-id="${item.id}"]`);
+
+test.describe('the menu on the tablet (#142)', () => {
+  test('appears after the first run, and after a restart with no network', async ({
+    page,
+  }, info) => {
+    const item = await itemFor(page, info.project.name);
+    await pairByLink(page);
+    await enter(page, 'Ana', '3333');
+    await expect(row(page, item)).toContainText(item.name);
+    await expect(page.getByText('Al día', { exact: true })).toBeVisible({ timeout: 15_000 });
+    await expect(menu(page).getByText(/no guarda el menú/)).toHaveCount(0);
+
+    await page.route('**/v1/**', (route) => route.abort('internetdisconnected'));
+    await page.reload();
+    await enter(page, 'Ana', '3333');
+    await expect(row(page, item)).toContainText(item.name);
+    await expect(page.getByText('Sin conexión', { exact: true })).toBeVisible();
+  });
+
+  test('a price changed on the server shows up after the next pull', async ({ page }, info) => {
+    const item = await itemFor(page, info.project.name);
+    await pairByLink(page);
+    await enter(page, 'Ana', '3333');
+    await expect(row(page, item)).toBeVisible();
+    // A price no other run uses, so this browser sees its own change.
+    const price = item.price + 100 + Math.floor(Math.random() * 9000);
+    const changed = await page.request.patch(`/v1/menu/items/${item.id}`, {
+      headers: OWNER,
+      data: { price },
+    });
+    expect(changed.ok()).toBe(true);
+    const shown = new Intl.NumberFormat('es-MX', { style: 'currency', currency: 'MXN' }).format(
+      price / 100,
+    );
+    // The tablet asks every 5 seconds; nothing here asks it to.
+    await expect(row(page, item)).toContainText(shown, { timeout: 20_000 });
+  });
+
+  test('a tablet a manager un-paired finds out at its next pull', async ({ page }) => {
+    const deviceId = await pairByLink(page);
+    await enter(page, 'Ana', '3333');
+    await expect(menu(page).locator('li').first()).toBeVisible();
+    const gone = await page.request.delete(`/v1/devices/${deviceId}`, { headers: OWNER });
+    expect(gone.ok()).toBe(true);
+    // The staff list is refreshed every 5 minutes; the pull, every 5 seconds, sees it first.
+    const revoked = page.getByRole('heading', { name: 'Un gerente desvinculó esta tablet' });
+    await expect(revoked).toBeVisible({ timeout: 20_000 });
+    await page.reload();
+    await expect(revoked).toBeVisible();
+  });
+});

@@ -1,0 +1,113 @@
+import type { LocalDb, SqlStatement } from './types';
+
+/**
+ * The device's schema, as changes in order. Never edit one that has shipped: add the next one.
+ * Each is applied whole, with its number, in one transaction, or not at all; a device only goes
+ * forward (docs/tamal/04-client-stack.md section 4.5), and a fresh snapshot is always a way out
+ * because the server holds the truth for everything that has synced.
+ *
+ * A row is one document of the contract, kept whole as JSON in `doc`: that is the unit the
+ * server sends and takes back. The columns beside it are copies of the few facts the device
+ * looks rows up or sorts by; `local/apply.ts` is the one place that writes both.
+ *
+ * STRICT makes SQLite refuse a text where an integer belongs, which is what money needs.
+ */
+const MIGRATIONS: readonly (readonly string[])[] = [
+  // 1. #142: the snapshot and the pull.
+  [
+    // What exists once: the location, its settings, the tenant, the cursor of the pull.
+    `CREATE TABLE local_state (key TEXT PRIMARY KEY, value TEXT NOT NULL) STRICT, WITHOUT ROWID`,
+
+    // The catalog. The server owns every row: the device only replaces or deletes them.
+    `CREATE TABLE menu_category (
+       id TEXT PRIMARY KEY, sort_order INTEGER NOT NULL, name TEXT NOT NULL,
+       doc TEXT NOT NULL) STRICT`,
+    `CREATE TABLE menu_item (
+       id TEXT PRIMARY KEY, sort_order INTEGER NOT NULL, name TEXT NOT NULL,
+       category_id TEXT NOT NULL, price INTEGER NOT NULL, doc TEXT NOT NULL) STRICT`,
+    `CREATE INDEX menu_item_by_category ON menu_item (category_id, sort_order)`,
+    `CREATE TABLE modifier_group (
+       id TEXT PRIMARY KEY, sort_order INTEGER NOT NULL, name TEXT NOT NULL,
+       doc TEXT NOT NULL) STRICT`,
+    `CREATE TABLE area (
+       id TEXT PRIMARY KEY, sort_order INTEGER NOT NULL, name TEXT NOT NULL,
+       doc TEXT NOT NULL) STRICT`,
+    `CREATE TABLE floor_table (
+       id TEXT PRIMARY KEY, sort_order INTEGER NOT NULL, name TEXT NOT NULL,
+       area_id TEXT NOT NULL, doc TEXT NOT NULL) STRICT`,
+    `CREATE TABLE station (
+       id TEXT PRIMARY KEY, sort_order INTEGER NOT NULL, name TEXT NOT NULL,
+       doc TEXT NOT NULL) STRICT`,
+    // Without their PIN verifiers: those stay sealed in the tablet's vault (device/tablet.ts).
+    `CREATE TABLE staff (
+       id TEXT PRIMARY KEY, sort_order INTEGER NOT NULL, name TEXT NOT NULL,
+       doc TEXT NOT NULL) STRICT`,
+
+    // The working documents, as the server last sent them. #143 adds what the device changed.
+    `CREATE TABLE pos_order (
+       id TEXT PRIMARY KEY, status TEXT NOT NULL, table_id TEXT, doc TEXT NOT NULL) STRICT`,
+    `CREATE INDEX pos_order_by_status ON pos_order (status)`,
+    `CREATE TABLE pos_shift (id TEXT PRIMARY KEY, status TEXT NOT NULL, doc TEXT NOT NULL) STRICT`,
+    `CREATE TABLE pos_cash_movement (
+       id TEXT PRIMARY KEY, shift_id TEXT NOT NULL, doc TEXT NOT NULL) STRICT`,
+    `CREATE INDEX pos_cash_movement_by_shift ON pos_cash_movement (shift_id)`,
+  ],
+];
+
+/** The newest schema: what a device has after `migrate`. */
+export const SCHEMA_VERSION = MIGRATIONS.length;
+
+/** Every table that holds the location's data, for a snapshot or a reset to empty. */
+export const DATA_TABLES = [
+  'local_state',
+  'menu_category',
+  'menu_item',
+  'modifier_group',
+  'area',
+  'floor_table',
+  'station',
+  'staff',
+  'pos_order',
+  'pos_shift',
+  'pos_cash_movement',
+] as const;
+
+/** Every driver's database before first use: settings of the connection, then the schema. */
+export async function prepare(db: LocalDb): Promise<void> {
+  // Deleted rows are overwritten with zeros, not only unlinked: what a tablet empties when it
+  // leaves its location (staff names, orders) cannot be read back from the file.
+  await db.query('PRAGMA secure_delete = ON');
+  await migrate(db);
+}
+
+/**
+ * Brings the database to the current schema. Safe to call on every start, and safe to be killed
+ * in: a migration that did not finish left nothing behind. A database from a newer version of
+ * the app (an older build installed over it) is refused, not guessed at.
+ */
+export async function migrate(db: LocalDb): Promise<void> {
+  const known = await db.query(
+    `SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'schema_migration'`,
+  );
+  if (known.length === 0) {
+    await db.batch([
+      { sql: `CREATE TABLE IF NOT EXISTS schema_migration (version INTEGER PRIMARY KEY)` },
+    ]);
+  }
+  const rows = await db.query(`SELECT COALESCE(MAX(version), 0) AS version FROM schema_migration`);
+  const current = Number(rows[0]?.version ?? 0);
+  if (current > SCHEMA_VERSION) {
+    throw new Error(
+      `The local database is at schema ${String(current)} and this app knows up to ${String(SCHEMA_VERSION)}: update the app.`,
+    );
+  }
+  for (const [index, statements] of MIGRATIONS.entries()) {
+    const version = index + 1;
+    if (version <= current) continue;
+    const batch: SqlStatement[] = statements.map((sql) => ({ sql }));
+    // Inserted, not upserted: a second copy of the app migrating at the same moment fails here,
+    // and its whole migration is undone.
+    batch.push({ sql: `INSERT INTO schema_migration (version) VALUES (?)`, params: [version] });
+    await db.batch(batch);
+  }
+}
