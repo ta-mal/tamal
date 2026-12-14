@@ -278,6 +278,10 @@ export interface LineInput {
   options?: readonly { optionId: string; qty?: number }[];
   /** Whole, from 1. Left out: 1. */
   qty?: number;
+  /** A dish sold by weight: the kilos as text ("0.35"), to the gram. `qty` is not used. */
+  weightKg?: string;
+  /** An open-price dish: its price in centavos (per kilo when it is also sold by weight). */
+  unitPrice?: number;
   note?: string | null;
   seat?: number | null;
   /**
@@ -360,12 +364,63 @@ function firstCheck(order: Order): string {
   return first.id;
 }
 
+/** A weight is held to the gram, between 1 g and a tonne (contract 5.1, the 1 g floor). */
+const WEIGHT_TEXT = /^(\d{1,4})(?:\.(\d{1,3}))?$/;
+
+/**
+ * The weight of a dish sold by weight, as the line's `qty`: kilos with three decimals ("2.000"),
+ * so a weight never reads as a count of pieces. Text only, never a float.
+ */
+export function weightQty(item: MenuItem, weightKg: string | undefined): DecimalString {
+  if (weightKg === undefined) {
+    throw new PosError('weight_required', `"${item.name}" is sold by weight`);
+  }
+  const match = WEIGHT_TEXT.exec(weightKg.trim());
+  if (match === null) throw new PosError('weight_invalid', `not a weight in kilos: ${weightKg}`);
+  const grams = BigInt((match[1] ?? '0') + (match[2] ?? '').padEnd(3, '0'));
+  if (grams < 1n || grams > 1_000_000n) {
+    throw new PosError('weight_invalid', 'a weight is from 0.001 to 1000 kilos');
+  }
+  if (item.min_weight_kg != null) {
+    const [whole = '0', part = ''] = String(item.min_weight_kg).split('.');
+    // Finer than a gram: the next gram up is the least that is enough.
+    const minimum =
+      BigInt(whole + part.slice(0, 3).padEnd(3, '0')) + (/[1-9]/.test(part.slice(3)) ? 1n : 0n);
+    if (grams < minimum) {
+      throw new PosError(
+        'weight_too_small',
+        `"${item.name}" is sold from ${item.min_weight_kg} kg`,
+      );
+    }
+  }
+  const text = grams.toString().padStart(4, '0');
+  return `${text.slice(0, -3)}.${text.slice(-3)}` as DecimalString;
+}
+
+/**
+ * The open price a waiter typed, in whole centavos above zero.
+ * TODO: #746 a floor per dish, or a manager's PIN under it: today any seller may ring $0.01.
+ */
+function openPriceOf(input: LineInput): Centavos {
+  const { item, unitPrice } = input;
+  if (unitPrice === undefined) throw new PosError('price_required', `"${item.name}" needs a price`);
+  if (!Number.isSafeInteger(unitPrice) || unitPrice < 1) {
+    throw new PosError('price_invalid', 'a price is whole centavos above zero');
+  }
+  return unitPrice as Centavos;
+}
+
 function lineOf(input: LineInput, order: Order, actor: Actor, alreadyOrdered: boolean): OrderLine {
   const { item } = input;
-  if (item.sold_by_weight === true || item.open_price === true) {
-    // TODO: #720 dishes sold by weight or at an open price need their own entry (weight, price).
-    throw new PosError('invalid', `"${item.name}" is sold by weight or at an open price`);
+  const byWeight = item.sold_by_weight === true;
+  if (!byWeight && input.weightKg !== undefined) {
+    throw new PosError('invalid', `"${item.name}" is not sold by weight`);
   }
+  // A dish that is not open price sells at the menu's price whatever else was passed.
+  const price = item.open_price === true ? openPriceOf(input) : item.price;
+  const qty = byWeight
+    ? weightQty(item, input.weightKg)
+    : (String(wholeQty(input.qty)) as DecimalString);
   // What is already on the order may be kept or reduced after the dish ran out.
   if (!alreadyOrdered && (item.is_active === false || item.is_available === false)) {
     throw new PosError('item_unavailable', `"${item.name}" cannot be sold right now`);
@@ -375,8 +430,8 @@ function lineOf(input: LineInput, order: Order, actor: Actor, alreadyOrdered: bo
     menu_item_id: item.id,
     name: item.name,
     short_name: item.short_name ?? null,
-    qty: String(wholeQty(input.qty)) as DecimalString,
-    price: item.price,
+    qty,
+    price,
     tax_rate: item.tax_rate,
     modifiers: modifiersOf(input),
     note: textOrNull(input.note),
@@ -429,7 +484,8 @@ function put(order: Order, input: LineInput, actor: Actor, replaced: OrderLine |
     replaced !== null && replaced.menu_item_id === input.item.id,
   );
   let replaces = replaced;
-  if (replaces === null && input.merge === true) {
+  // A weight is its own line: two weighings are not one count.
+  if (replaces === null && input.merge === true && /^\d+$/.test(added.qty)) {
     const same = (order.lines ?? []).filter(
       (line) =>
         counts(line) && line.sent_at == null && /^\d+$/.test(line.qty) && sameThing(line, added),

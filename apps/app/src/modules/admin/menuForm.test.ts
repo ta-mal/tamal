@@ -8,7 +8,10 @@ import {
   formatCents,
   type ItemForm,
   mergeFresh,
+  normRate,
   pesosToCents,
+  ratePercent,
+  taxChoices,
   updateBody,
   validateItem,
 } from './menuForm';
@@ -202,5 +205,101 @@ describe('duplicateBody', () => {
     const body = duplicateBody({ ...ITEM, sold_by_weight: true, min_weight_kg: decimal('0.1') });
     expect(body.sold_by_weight).toBe(true);
     expect(body.min_weight_kg).toBe('0.1');
+  });
+});
+
+describe('tax rates as decimal strings (#158)', () => {
+  it('normRate drops trailing zeros without a float', () => {
+    expect(normRate('0.1600')).toBe('0.16');
+    expect(normRate('0.16')).toBe('0.16');
+    expect(normRate('0.0000')).toBe('0');
+    expect(normRate('0')).toBe('0');
+    expect(normRate('1.0')).toBe('1');
+  });
+  it('ratePercent moves the point two places: 0.16 is 16, 0.075 is 7.5', () => {
+    expect(ratePercent('0.16')).toBe('16');
+    expect(ratePercent('0.08')).toBe('8');
+    expect(ratePercent('0')).toBe('0');
+    expect(ratePercent('0.075')).toBe('7.5');
+    expect(ratePercent('0.1600')).toBe('16');
+    expect(ratePercent('1.5')).toBe('150');
+  });
+  it('offers the restaurant default, 16 %, 8 % and 0 %, and any other rate a dish already has', () => {
+    expect(taxChoices(null).map((c) => c.value)).toEqual(['', '0.16', '0.08', '0']);
+    expect(taxChoices('0.1600').map((c) => c.value)).toEqual(['', '0.16', '0.08', '0']);
+    expect(taxChoices('0.1').map((c) => c.value)).toEqual(['', '0.16', '0.08', '0', '0.1']);
+  });
+});
+
+describe('station and tax on the form (#158)', () => {
+  const base: ItemForm = { name: 'Taco de bistec', categoryId: CAT, price: '28' };
+  const STATION = '44444444-4444-4444-8444-444444444444';
+  const OTHER_STATION = '66666666-6666-4666-8666-666666666666';
+
+  it('a form that does not carry them leaves them alone', () => {
+    expect(updateBody(ITEM, base)).toBeNull();
+  });
+  it('sends a new tax rate and station on a create, and nothing when left on the defaults', () => {
+    expect(createBody({ ...base, taxRate: '0.08', stationId: OTHER_STATION })).toEqual({
+      name: 'Taco de bistec',
+      category_id: CAT,
+      price: 2800,
+      tax_rate: '0.08',
+      station_id: OTHER_STATION,
+    });
+    expect(createBody({ ...base, taxRate: '', stationId: '' })).toEqual({
+      name: 'Taco de bistec',
+      category_id: CAT,
+      price: 2800,
+    });
+  });
+  it('sends only the tax rate that changed; 0.1600 is the same as 0.16', () => {
+    expect(updateBody(ITEM, { ...base, taxRate: '0.16' })).toBeNull();
+    expect(
+      updateBody({ ...ITEM, tax_rate: decimal('0.1600') }, { ...base, taxRate: '0.16' }),
+    ).toBeNull();
+    expect(updateBody(ITEM, { ...base, taxRate: '0' })).toEqual({ tax_rate: '0', version: 4 });
+  });
+  it('"like the restaurant" puts the rate back to the default with a null', () => {
+    expect(updateBody(ITEM, { ...base, taxRate: '' })).toEqual({ tax_rate: null, version: 4 });
+  });
+  it('changes the station, and "no station" clears it with a null', () => {
+    expect(updateBody(ITEM, { ...base, stationId: STATION })).toBeNull();
+    expect(updateBody(ITEM, { ...base, stationId: OTHER_STATION })).toEqual({
+      station_id: OTHER_STATION,
+      version: 4,
+    });
+    expect(updateBody(ITEM, { ...base, stationId: '' })).toEqual({
+      station_id: null,
+      version: 4,
+    });
+    expect(updateBody({ ...ITEM, station_id: null }, { ...base, stationId: '' })).toBeNull();
+  });
+  it('a tax or station change is for the one location the form shows (location_id); others are not', () => {
+    const LOC = '77777777-7777-4777-8777-777777777777';
+    expect(updateBody(ITEM, { ...base, taxRate: '0' }, LOC)).toEqual({
+      tax_rate: '0',
+      location_id: LOC,
+      version: 4,
+    });
+    expect(updateBody(ITEM, { ...base, stationId: '' }, LOC)).toEqual({
+      station_id: null,
+      location_id: LOC,
+      version: 4,
+    });
+    // A price change alone is not scoped by this form.
+    expect(updateBody(ITEM, { ...base, price: '30' }, LOC)).toEqual({ price: 3000, version: 4 });
+    // A create never carries a location: that would make the dish belong to it alone, for good.
+    expect(createBody({ ...base, stationId: STATION })).not.toHaveProperty('location_id');
+    expect(createBody({ ...base, taxRate: '0.08' })).not.toHaveProperty('location_id');
+  });
+  it('after a conflict the person typed tax is kept and an untouched station is the new one', () => {
+    const was = { ...base, taxRate: '0.16', stationId: STATION };
+    const fresh: MenuItem = { ...ITEM, tax_rate: decimal('0.08'), station_id: OTHER_STATION };
+    expect(mergeFresh(ITEM, fresh, { ...was, taxRate: '0' })).toEqual({
+      ...was,
+      taxRate: '0',
+      stationId: OTHER_STATION,
+    });
   });
 });

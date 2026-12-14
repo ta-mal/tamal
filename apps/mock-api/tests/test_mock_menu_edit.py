@@ -2,6 +2,7 @@
 dish is listed (and reaches the devices), an archived one is hidden unless asked for."""
 
 from collections.abc import Iterator
+from decimal import Decimal
 from uuid import UUID
 
 import pytest
@@ -78,6 +79,38 @@ def test_a_created_category_is_listed_and_can_hold_an_item() -> None:
     assert made.json()["id"] in {c["id"] for c in listed}
     again = client.get(f"/v1/menu/categories/{made.json()['id']}")
     assert again.status_code == 200
+
+
+def test_a_zero_tax_rate_is_kept_not_replaced_by_the_default() -> None:
+    category = demo.CATEGORIES[0].id
+    made = client.post(
+        "/v1/menu/items",
+        json={"name": "Tasa cero", "category_id": str(category), "price": 5000, "tax_rate": "0"},
+    )
+    assert made.status_code == 201, made.text
+    assert Decimal(made.json()["tax_rate"]) == 0
+
+
+def test_a_null_tax_rate_or_station_clears_it_as_on_the_real_api() -> None:
+    station = demo.STATIONS[0].id
+    category = demo.CATEGORIES[0].id
+    made = client.post(
+        "/v1/menu/items",
+        json={
+            "name": "Con estación",
+            "category_id": str(category),
+            "price": 5000,
+            "tax_rate": "0.08",
+            "station_id": str(station),
+        },
+    ).json()
+    assert made["station_id"] == str(station)
+    cleared = client.patch(
+        f"/v1/menu/items/{made['id']}", json={"tax_rate": None, "station_id": None}
+    )
+    assert cleared.status_code == 200, cleared.text
+    assert cleared.json()["station_id"] is None
+    assert Decimal(cleared.json()["tax_rate"]) == demo.SETTINGS.default_tax_rate
 
 
 def test_an_item_that_is_not_there_is_404() -> None:

@@ -64,6 +64,10 @@ export interface DishInput {
   menuItemId: string;
   /** Whole, from 1. Left out: 1. */
   qty?: number;
+  /** A dish sold by weight: the kilos as text, to the gram (#720). */
+  weightKg?: string;
+  /** An open-price dish: its price in centavos, per kilo when sold by weight (#720). */
+  unitPrice?: number;
   options?: readonly { optionId: string; qty?: number }[];
   note?: string | null;
   seat?: number | null;
@@ -193,6 +197,8 @@ async function lineInput(db: LocalDb, input: DishInput): Promise<Omit<LineInput,
     item,
     groups,
     ...(input.qty === undefined ? {} : { qty: input.qty }),
+    ...(input.weightKg === undefined ? {} : { weightKg: input.weightKg }),
+    ...(input.unitPrice === undefined ? {} : { unitPrice: input.unitPrice }),
     ...(input.options === undefined ? {} : { options: input.options }),
     note: input.note ?? null,
     seat: input.seat ?? null,

@@ -108,6 +108,27 @@
   outline: 2px solid var(--ring);
   outline-offset: 1px;
 }
+/* A weight or a price typed on the sheet: big digits that line up, easy to read at the counter. */
+.pos-input-number {
+  font-size: 24px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0.01em;
+}
+.pos-input-number::placeholder {
+  font-size: 18px;
+  font-weight: 400;
+  letter-spacing: 0;
+}
+.pos-input[aria-invalid='true'] {
+  border-color: var(--destructive);
+}
+.pos-field-error {
+  margin: 0;
+  color: var(--destructive);
+  font-size: 14px;
+  font-weight: 600;
+}
 .pos-stepper-row {
   display: flex;
   align-items: center;

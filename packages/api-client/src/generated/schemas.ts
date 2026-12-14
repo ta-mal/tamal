@@ -1,5 +1,5 @@
 /**
- * Generated from packages/api-contracts/openapi/tamal.v1.json (contract 0.34.1).
+ * Generated from packages/api-contracts/openapi/tamal.v1.json (contract 0.35.0).
  * Do not edit: run `pnpm generate:api`.
  */
 export type AdjustmentKind = 'opening_balance' | 'manual_adjustment';
@@ -979,7 +979,12 @@ export interface Health {
  * What holds a `held` order: the first of its flags, in this order, or the merge.
  */
 export type HoldCause =
-  'permission_missing' | 'sync_conflict' | 'identity_unverified' | 'price_changed' | 'merged_into';
+  | 'permission_missing'
+  | 'sync_conflict'
+  | 'identity_unverified'
+  | 'price_changed'
+  | 'merged_into'
+  | 'totals_mismatch';
 export interface StatementLines {
   /** Centavos, >= 0. */
   card_fees: Centavos;
@@ -1721,6 +1726,7 @@ export interface SalesReviewItem {
   why_es: string;
 }
 
+export type ShiftReviewItemHeldBecause = 'sync_conflict' | 'totals_mismatch';
 export interface ShiftClose {
   at: string;
   by: string;
@@ -1779,7 +1785,7 @@ export interface ShiftReviewItem {
   change_seq: Centavos;
   /** The count that stands today, the same way. Null: the shift is open. */
   counted_cash: Centavos | null;
-  held_because?: 'sync_conflict';
+  held_because?: ShiftReviewItemHeldBecause;
   kind?: 'shift';
   location_id: string;
   /** The float that stands today: the last resolution's, else the kept one. */
