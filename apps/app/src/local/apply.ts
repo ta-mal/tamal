@@ -365,11 +365,15 @@ export async function readHeld(db: LocalDb): Promise<Held | null> {
  * Where the next pull starts, read after the push (which may send it back, #720); null when
  * the device has no cursor or a confirmed push needs a new snapshot (`snapshot_due`).
  */
-export async function readCursor(db: LocalDb): Promise<string | null> {
+export async function readCursor(
+  db: LocalDb,
+  /** True: the cursor the device holds, whatever a pending `snapshot_due` says (#735). */
+  ignoreSnapshotDue = false,
+): Promise<string | null> {
   const rows = await db.query(
     `SELECT key, value FROM local_state WHERE key IN ('cursor', 'snapshot_due')`,
   );
-  if (rows.some((row) => row.key === 'snapshot_due')) return null;
+  if (!ignoreSnapshotDue && rows.some((row) => row.key === 'snapshot_due')) return null;
   const cursor = rows.find((row) => row.key === 'cursor')?.value;
   return typeof cursor === 'string' ? cursor : null;
 }

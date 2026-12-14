@@ -349,6 +349,31 @@ def test_a_line_carries_whether_it_was_sold_by_weight() -> None:
             p.Order.model_validate(document)
 
 
+def test_a_line_carries_the_proof_a_manager_allowed_its_price() -> None:
+    """#750 (proposed): a price under the dish's floor is allowed by a manager's PIN, typed for
+    this line; the approval is a fact of the line, with the manager and the proof."""
+    document = order([line(1, 1000)]).model_dump()
+    assert document["lines"][0]["price_approval"] is None
+    del document["lines"][0]["price_approval"]
+    assert p.Order.model_validate(document).lines[0].price_approval is None
+    proof = "A" * 42 + "A="
+    approval = {"at": T0.isoformat(), "authorized_by": str(STAFF), "authorization_proof": proof}
+    document["lines"][0]["price_approval"] = approval
+    got = p.Order.model_validate(document).lines[0].price_approval
+    assert got is not None and got.authorized_by == STAFF and got.authorization_proof == proof
+    for bad in (
+        {**approval, "authorized_by": None},
+        {**approval, "authorization_proof": None},
+        {**approval, "authorization_proof": "short"},
+        {**approval, "at": None},
+        {"at": approval["at"]},
+        {**approval, "by": str(STAFF)},
+    ):
+        document["lines"][0]["price_approval"] = bad
+        with pytest.raises(ValidationError):
+            p.Order.model_validate(document)
+
+
 def test_a_line_carries_the_short_name_it_was_sold_with() -> None:
     document = order([line(1, 1000)]).model_dump()
     assert document["lines"][0]["short_name"] is None

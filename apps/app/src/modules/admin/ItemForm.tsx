@@ -45,8 +45,11 @@ interface Props {
   /** The active stations of the restaurant's one location. */
   stations: readonly Station[];
   /** Saved, duplicated or archived: the list reloads and says so. `open` is the dish to edit next. */
-  /** `saved`: the dish as the server now has it, so the list shows it before it reloads. */
-  onDone: (notice: string, open?: MenuItem, saved?: MenuItem) => void;
+  /**
+   * `listed`: what the list shows before it reloads: the dish as the server now has it (saved,
+   * made or copied), or `{ removed }` for an archived one (#782).
+   */
+  onDone: (notice: string, open?: MenuItem, listed?: MenuItem | { removed: string }) => void;
   onCancel: () => void;
   /** The dish's sold-out mark changed: the list reloads, the form stays open. */
   onChanged: (notice: string) => void;
@@ -232,7 +235,11 @@ export function ItemForm({
         );
         if (result === null) return;
         const { made, place: only } = result;
-        onDone(only === null ? S.menu.created(made.name) : S.menu.createdHere(made.name, only));
+        onDone(
+          only === null ? S.menu.created(made.name) : S.menu.createdHere(made.name, only),
+          undefined,
+          made,
+        );
         return;
       }
       const body = updateBody(current, ready, place);
@@ -274,6 +281,7 @@ export function ItemForm({
       onDone(
         only === null ? S.menu.duplicated(copy.name) : S.menu.duplicatedHere(copy.name, only),
         copy,
+        copy,
       );
     } catch (error) {
       setProblem(words(error, S.menu.saveError));
@@ -288,7 +296,7 @@ export function ItemForm({
     setProblem(null);
     try {
       await api.call('archiveMenuItem', { path: { id: current.id } });
-      onDone(S.menu.archived(current.name));
+      onDone(S.menu.archived(current.name), undefined, { removed: current.id });
     } catch (error) {
       setConfirming(false);
       setProblem(words(error, S.menu.saveError));

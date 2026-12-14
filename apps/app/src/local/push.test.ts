@@ -242,6 +242,32 @@ describe('one push cycle', () => {
     expect(left.map((row) => String(row.order_id))).toEqual([tooLarge]);
   });
 
+  it('a lone order too large stops holding the page to go back to (#735)', async () => {
+    const db = await withOrders(1);
+    // A pull passed over it earlier: it is marked, and the page is held.
+    await db.batch([
+      { sql: `UPDATE order_pending SET skipped = 'pull'` },
+      { sql: `INSERT INTO local_state (key, value) VALUES ('refetch_from', '10')` },
+    ]);
+    const { api } = server(undefined, [error('payload_too_large', 413)]);
+    await expect(pushOutbox(db, api, LOCATION_ID, () => NOW)).rejects.toMatchObject({
+      status: 413,
+    });
+    const [row] = await db.query(`SELECT skipped FROM order_pending`);
+    expect(row?.skipped).toBe('snapshot');
+    const held = await db.query(`SELECT 1 FROM local_state WHERE key = 'refetch_from'`);
+    expect(held).toHaveLength(0);
+  });
+
+  it('a lone order too large leaves no push on its way: the snapshot and the pull are not held (#735)', async () => {
+    const db = await withOrders(1);
+    const { api } = server(undefined, [error('payload_too_large', 413)]);
+    await expect(pushOutbox(db, api, LOCATION_ID, () => NOW)).rejects.toMatchObject({
+      status: 413,
+    });
+    expect(await db.query(`SELECT 1 FROM push_batch`)).toHaveLength(0);
+  });
+
   it('a lone order too large that nothing else follows still throws the 413', async () => {
     const db = await withOrders(1);
     const { api, sizes } = server(undefined, [error('payload_too_large', 413)]);

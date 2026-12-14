@@ -31,6 +31,14 @@ export interface TicketRow {
   weight: boolean;
 }
 
+/**
+ * Whether a row has "one more" and "one less". A weight is changed from its sheet, and so is a
+ * line a manager allowed under the dish's floor (#750): a new line would need a new PIN.
+ */
+export function steppable(row: TicketRow): boolean {
+  return !row.weight && row.line.price_approval == null;
+}
+
 /** The lines that count, as rows, in the order the first of each chain was added. */
 export function ticketRows(order: Order, weightItems?: ReadonlySet<string>): TicketRow[] {
   const lines = order.lines ?? [];

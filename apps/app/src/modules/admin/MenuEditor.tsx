@@ -93,15 +93,25 @@ export function MenuEditor({ api, onExpired }: { api: ApiClient; onExpired: () =
   const names = useMemo(() => new Map(categories.map((c) => [c.id, c.name])), [categories]);
 
   // TODO: #783 a late answer closes the form of another dish opened meanwhile.
-  function done(message: string, open?: MenuItem, saved?: MenuItem) {
+  function done(message: string, open?: MenuItem, listed?: MenuItem | { removed: string }) {
     setNotice(message);
-    if (saved !== undefined) {
-      // The list reloads below; until it does, a row opened now must show what was just saved.
-      setLoad((l) =>
-        l.k === 'ready'
-          ? { k: 'ready', items: l.items.map((i) => (i.id === saved.id ? saved : i)) }
-          : l,
-      );
+    if (listed !== undefined) {
+      // The list reloads below; until it does, the rows must show what was just done: a row
+      // opened now shows what was saved, a new or copied dish is there, an archived one is gone.
+      setLoad((l) => {
+        if (l.k !== 'ready') return l;
+        if ('removed' in listed) {
+          return { k: 'ready', items: l.items.filter((i) => i.id !== listed.removed) };
+        }
+        if (l.items.some((i) => i.id === listed.id)) {
+          return { k: 'ready', items: l.items.map((i) => (i.id === listed.id ? listed : i)) };
+        }
+        // A new dish joins only a list it belongs to; the reload settles the rest.
+        const fits =
+          (categoryId === '' || categoryId === listed.category_id) &&
+          listed.name.toLowerCase().includes(q.toLowerCase());
+        return fits ? { k: 'ready', items: [...l.items, listed] } : l;
+      });
     }
     setMode(open === undefined ? { k: 'none' } : { k: 'edit', item: open });
     reload();

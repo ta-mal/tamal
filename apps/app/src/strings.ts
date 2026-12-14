@@ -428,6 +428,14 @@ export const S = {
       // DECISION (proposed, 2026-12-14, #750): what the sheet says under an open price below the
       // dish's floor.
       priceTooLowAt: (minimum: string) => `El precio mínimo de este platillo es ${minimum}.`,
+      // DECISION (proposed, 2026-12-14, #750): under the floor, a manager may allow the price
+      // with their PIN: what the sheet says, the button, and the pad's lines.
+      priceNeedsManager: (minimum: string) =>
+        `El precio mínimo de este platillo es ${minimum}. Un gerente puede autorizar un precio menor con su PIN.`,
+      askManager: 'Pedir PIN de gerente',
+      approvalWho: 'Gerente que autoriza',
+      approvalChoose: 'Elige quién autoriza para escribir el PIN.',
+      approvalTypePin: (name: string) => `${name}, escribe tu PIN para autorizar este precio.`,
       price: 'Precio',
       priceKilo: 'Precio por kilo',
       pricePlaceholder: 'Ej. 125.50',

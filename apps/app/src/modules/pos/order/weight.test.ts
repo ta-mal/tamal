@@ -8,6 +8,7 @@ import {
   parseKilos,
   pieces,
   seatChoices,
+  steppable,
   ticketRows,
   unsentByItem,
 } from './lines';
@@ -50,6 +51,17 @@ describe('a weight line', () => {
     expect(pieces(rows)).toBe(1);
     expect(unsentByItem(rows).get('kilo')).toBe(1);
     expect(ticketRows({ id: 'o', lines: [pulled] } as unknown as Order)[0]?.weight).toBe(false);
+  });
+
+  it('has no "one more" on a line a manager allowed under the floor (#750): that goes by its sheet', () => {
+    const approval = { at: 'x', authorized_by: 'm', authorization_proof: 'p' };
+    const rows = (extra: Record<string, unknown>) =>
+      ticketRows({ id: 'o', lines: [line(extra)] } as unknown as Order);
+    expect(rows({}).map(steppable)).toEqual([true]);
+    expect(rows({ price_approval: approval }).map(steppable)).toEqual([false]);
+    expect(rows({ qty: '2', menu_item_id: 'kilo', sold_by_weight: true }).map(steppable)).toEqual([
+      false,
+    ]);
   });
 
   it('says so itself when it was sold by weight (#760), whatever the menu holds', () => {

@@ -289,6 +289,12 @@ export interface LineInput {
    * it with one line of both quantities: five taps are one line of five for the kitchen.
    */
   merge?: boolean;
+  /**
+   * #750 (proposed): a manager's PIN allowed a price under the dish's floor. The proof was made
+   * for `lineId` (the id the new line takes) at the instant of the line (`created_at`): the store
+   * picks both before it asks for the proof. Ignored when the price is not under the floor.
+   */
+  priceApproval?: { authorizedBy: string; authorizationProof: string; lineId: string };
 }
 
 function requireOpen(order: Order): void {
@@ -399,8 +405,10 @@ export function weightQty(item: MenuItem, weightKg: string | undefined): Decimal
 
 /**
  * The open price a waiter typed, in whole centavos above zero and not under the dish's own floor
- * (`min_price`, #750, proposed). The server holds a lower one too and never refuses the sale.
- * TODO: #750 a manager's PIN under the floor, and under the 1 peso floor that only the server holds.
+ * (`min_price`, #750, proposed), unless a manager's approval comes with it. The server holds a
+ * lower one without a proven approval too and never refuses the sale.
+ * TODO: #788 under the 1 peso floor that only the server holds, a dish with no floor of its own
+ * can still be rung lower; the tablet asks for no PIN there.
  */
 function openPriceOf(input: LineInput): Centavos {
   const { item, unitPrice } = input;
@@ -408,7 +416,7 @@ function openPriceOf(input: LineInput): Centavos {
   if (!Number.isSafeInteger(unitPrice) || unitPrice < 1) {
     throw new PosError('price_invalid', 'a price is whole centavos above zero');
   }
-  if (item.min_price != null && unitPrice < item.min_price) {
+  if (item.min_price != null && unitPrice < item.min_price && input.priceApproval === undefined) {
     throw new PosError('price_too_low', `"${item.name}" is sold from ${item.min_price} centavos`);
   }
   return unitPrice as Centavos;
@@ -429,8 +437,14 @@ function lineOf(input: LineInput, order: Order, actor: Actor, alreadyOrdered: bo
   if (!alreadyOrdered && (item.is_active === false || item.is_available === false)) {
     throw new PosError('item_unavailable', `"${item.name}" cannot be sold right now`);
   }
+  const approval = input.priceApproval;
+  const approved =
+    approval !== undefined &&
+    item.open_price === true &&
+    item.min_price != null &&
+    price < item.min_price;
   return {
-    id: uuidv7(actor.now),
+    id: approval?.lineId ?? uuidv7(actor.now),
     menu_item_id: item.id,
     name: item.name,
     short_name: item.short_name ?? null,
@@ -438,6 +452,13 @@ function lineOf(input: LineInput, order: Order, actor: Actor, alreadyOrdered: bo
     sold_by_weight: byWeight,
     qty,
     price,
+    price_approval: approved
+      ? {
+          at: instantOf(actor.now),
+          authorized_by: approval.authorizedBy,
+          authorization_proof: approval.authorizationProof,
+        }
+      : null,
     tax_rate: item.tax_rate,
     modifiers: modifiersOf(input),
     note: textOrNull(input.note),
@@ -491,7 +512,13 @@ function put(order: Order, input: LineInput, actor: Actor, replaced: OrderLine |
   );
   let replaces = replaced;
   // A weight is its own line: two weighings are not one count.
-  if (replaces === null && input.merge === true && /^\d+$/.test(added.qty)) {
+  // A line with a manager's approval stays its own: the proof is for that line alone.
+  if (
+    replaces === null &&
+    input.merge === true &&
+    added.price_approval == null &&
+    /^\d+$/.test(added.qty)
+  ) {
     const same = (order.lines ?? []).filter(
       (line) =>
         counts(line) && line.sent_at == null && /^\d+$/.test(line.qty) && sameThing(line, added),

@@ -75,6 +75,12 @@ export interface DishInput {
   options?: readonly { optionId: string; qty?: number }[];
   note?: string | null;
   seat?: number | null;
+  /**
+   * #750 (proposed): an open price under the dish's floor allowed by a manager's PIN.
+   * `keys` is what that PIN gave, used for the one proof of this line and zeroed whatever
+   * happens, also when the line is refused.
+   */
+  priceApproval?: { staffId: string; keys: PinKeys };
 }
 
 export interface OrderCommands {
@@ -207,7 +213,20 @@ async function readDoc<T>(
   return row === undefined ? null : (JSON.parse(String(row.doc)) as T);
 }
 
-async function lineInput(db: LocalDb, input: DishInput): Promise<Omit<LineInput, 'merge'>> {
+/** Runs a change that may carry a manager's proof key and zeroes it whatever happens (#750). */
+async function forgetting<T>(input: DishInput, run: () => Promise<T>): Promise<T> {
+  try {
+    return await run();
+  } finally {
+    input.priceApproval?.keys.proofKey.fill(0);
+  }
+}
+
+async function lineInput(
+  db: LocalDb,
+  input: DishInput,
+  actor: Actor,
+): Promise<Omit<LineInput, 'merge'>> {
   const item = await readDoc<MenuItem>(db, 'menu_item', input.menuItemId);
   if (item === null) {
     throw new PosError('not_found', `dish ${input.menuItemId} is not on this device`);
@@ -217,9 +236,29 @@ async function lineInput(db: LocalDb, input: DishInput): Promise<Omit<LineInput,
     const group = await readDoc<ModifierGroup>(db, 'modifier_group', groupId);
     if (group !== null) groups.push(group);
   }
+  // #750 (proposed): the manager's proof is for the id the line will take and the instant of
+  // this change, both picked here before the line is built.
+  const allowed = input.priceApproval;
+  let priceApproval: LineInput['priceApproval'];
+  if (allowed !== undefined) {
+    const lineId = uuidv7(actor.now);
+    priceApproval = {
+      authorizedBy: allowed.staffId,
+      authorizationProof: await proveAuthorization(
+        allowed.keys,
+        allowed.staffId,
+        actor.deviceId,
+        'line_price',
+        lineId,
+        actor.now,
+      ),
+      lineId,
+    };
+  }
   return {
     item,
     groups,
+    ...(priceApproval === undefined ? {} : { priceApproval }),
     ...(input.qty === undefined ? {} : { qty: input.qty }),
     ...(input.weightKg === undefined ? {} : { weightKg: input.weightKg }),
     ...(input.unitPrice === undefined ? {} : { unitPrice: input.unitPrice }),
@@ -388,74 +427,83 @@ export function createOrderCommands(
   }
 
   return {
-    addDish: (target, input, options) => {
-      const merge = options?.merge === true;
-      if (target.orderId !== null) {
-        return onOrder(target.orderId, async (order, actor, db) =>
-          addLine(order, { ...(await lineInput(db, input)), merge }, actor),
-        );
-      }
-      return serially(async () => {
-        const db = await writable(database);
-        const now = clock();
-        const actor: Actor = { by: who.staffId, deviceId: who.deviceId, now };
-        // Taps that came together on a free table: the second finds the first one's order.
-        const [open] =
-          target.tableId === null
-            ? []
-            : await db.query(`SELECT id FROM pos_order WHERE status = 'open' AND table_id = ?`, [
-                target.tableId,
-              ]);
-        if (open !== undefined) {
-          const before = await readOrder(db, String(open.id));
-          if (before !== null) {
-            const after = addLine(before, { ...(await lineInput(db, input)), merge }, actor);
-            await db.batch(saveOrder(after, now));
-            notifyWrite();
-            return after;
-          }
-        }
-        const location = await readState<Location>(db, 'location');
-        if (location === null) {
-          throw new PosError(
-            'device_not_ready',
-            'the device has no snapshot yet: nothing to sell from',
+    addDish: (target, input, options) =>
+      forgetting(input, () => {
+        const merge = options?.merge === true;
+        if (target.orderId !== null) {
+          return onOrder(target.orderId, async (order, actor, db) =>
+            addLine(order, { ...(await lineInput(db, input, actor)), merge }, actor),
           );
         }
-        const table =
-          target.tableId === null ? null : await readDoc<Table>(db, 'floor_table', target.tableId);
-        if (target.tableId !== null && table === null) {
-          throw new PosError('not_found', `table ${target.tableId} is not on this device`);
-        }
-        const [counter] = await db.query(`SELECT value FROM folio_counter WHERE id = 1`);
-        const next = Number(counter?.value ?? 0) + 1;
-        const folio = `${who.folioPrefix}-${String(next).padStart(4, '0')}`;
-        const empty = openOrder(
-          {
-            location,
-            folio,
-            table: table === null ? null : { id: table.id, label: table.label },
-            ...(target.channel === undefined ? {} : { channel: target.channel }),
-          },
-          actor,
-        );
-        const order = addLine(empty, { ...(await lineInput(db, input)), merge }, actor);
-        await db.batch([
-          {
-            sql: `INSERT INTO folio_counter (id, value) VALUES (1, ?)
+        return serially(async () => {
+          const db = await writable(database);
+          const now = clock();
+          const actor: Actor = { by: who.staffId, deviceId: who.deviceId, now };
+          // Taps that came together on a free table: the second finds the first one's order.
+          const [open] =
+            target.tableId === null
+              ? []
+              : await db.query(`SELECT id FROM pos_order WHERE status = 'open' AND table_id = ?`, [
+                  target.tableId,
+                ]);
+          if (open !== undefined) {
+            const before = await readOrder(db, String(open.id));
+            if (before !== null) {
+              const after = addLine(
+                before,
+                { ...(await lineInput(db, input, actor)), merge },
+                actor,
+              );
+              await db.batch(saveOrder(after, now));
+              notifyWrite();
+              return after;
+            }
+          }
+          const location = await readState<Location>(db, 'location');
+          if (location === null) {
+            throw new PosError(
+              'device_not_ready',
+              'the device has no snapshot yet: nothing to sell from',
+            );
+          }
+          const table =
+            target.tableId === null
+              ? null
+              : await readDoc<Table>(db, 'floor_table', target.tableId);
+          if (target.tableId !== null && table === null) {
+            throw new PosError('not_found', `table ${target.tableId} is not on this device`);
+          }
+          const [counter] = await db.query(`SELECT value FROM folio_counter WHERE id = 1`);
+          const next = Number(counter?.value ?? 0) + 1;
+          const folio = `${who.folioPrefix}-${String(next).padStart(4, '0')}`;
+          const empty = openOrder(
+            {
+              location,
+              folio,
+              table: table === null ? null : { id: table.id, label: table.label },
+              ...(target.channel === undefined ? {} : { channel: target.channel }),
+            },
+            actor,
+          );
+          const order = addLine(empty, { ...(await lineInput(db, input, actor)), merge }, actor);
+          await db.batch([
+            {
+              sql: `INSERT INTO folio_counter (id, value) VALUES (1, ?)
                   ON CONFLICT (id) DO UPDATE SET value = excluded.value`,
-            params: [next],
-          },
-          ...saveOrder(order, now),
-        ]);
-        notifyWrite();
-        return order;
-      });
-    },
+              params: [next],
+            },
+            ...saveOrder(order, now),
+          ]);
+          notifyWrite();
+          return order;
+        });
+      }),
 
     replaceDish: (orderId, lineId, input) =>
-      onOrder(orderId, async (order, actor, db) =>
-        replaceLine(order, lineId, await lineInput(db, input), actor),
+      forgetting(input, () =>
+        onOrder(orderId, async (order, actor, db) =>
+          replaceLine(order, lineId, await lineInput(db, input, actor), actor),
+        ),
       ),
 
     removeDish: (orderId, lineId) =>

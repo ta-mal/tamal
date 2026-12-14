@@ -79,6 +79,19 @@ def new_acts_of_order(stored: Order | None, pushed: Order) -> list[Act]:
         had = had_lines.get(line.id)
         if had is None:
             acts.append(Act(line.created_by, line.created_at))
+            if line.price_approval is not None:
+                # #750 (proposed): the manager's PIN for this line's price, typed at `at`.
+                approval = line.price_approval
+                acts.append(
+                    Act(
+                        line.created_by,
+                        approval.at,
+                        approval.authorized_by,
+                        approval.authorization_proof,
+                        "line_price",
+                        line.id,
+                    )
+                )
         # A void that would replace a held one is asked for in `held_voids` (#620).
         if line.void is not None and (had is None or had.void is None):
             acts.append(void_act(line.id, line.void))

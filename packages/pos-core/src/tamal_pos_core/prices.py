@@ -28,8 +28,9 @@ A line is off the menu (each rule but the first is proposed by ERMO's agent, not
   order's date's when not lower (#473, proposed, `_rate_ok`).
 A line of an item marked "open price" (market fish, the daily special) is held only for the
 checks above that are not its price or quantity (#746, proposed: its options and tax rate), or
-when its `price` is under `OPEN_PRICE_FLOOR` or under the item's own floor, `MenuItem.min_price`
-(#750, proposed). A line of an item
+when its `price` is under `OPEN_PRICE_FLOOR` or under the item's own floor,
+`MenuItem.min_price` (#750, proposed), unless a manager's proven `price_approval`
+comes with it (`price_approved`). A line of an item
 the catalog does not know is `unknown_menu_item`'s. A discount recorded as a discount leaves
 `price` alone and is `permission_missing`'s (`pos.discount`).
 """
@@ -39,16 +40,43 @@ from collections import Counter
 from decimal import Decimal
 from uuid import UUID
 
+from tamal_contracts import pin
 from tamal_contracts.money import round_half_up
+from tamal_contracts.permissions import Permission
 from tamal_contracts.pos import Order, OrderLine, SyncFlag
-from tamal_pos_core.context import MenuPrices, PushContext
+from tamal_pos_core.context import UNCHECKED, MenuPrices, PushContext
 
 OPEN_PRICE_FLOOR = 100
 """#746 (proposed, the recommended default): the least an open-price line's `price` may be, in
 centavos (1 peso; for an item sold by weight, per kilo). Under it the line is held, so a
 waiter cannot ring the fish at 1 centavo. Since #750 (proposed) a dish may have a higher floor of
 its own (`MenuPrices.min_price`)."""
-# TODO: #750 a manager PIN under the floor on the tablet.
+
+
+def price_approved(line: OrderLine, ctx: PushContext) -> bool:
+    """#750 (proposed): a manager allowed this line's open price under the floor. The line carries
+    `price_approval`, whose person may discount (`pos.discount`, when the staff is known) and
+    whose proof is the one only that person's PIN, typed on the pushing device for this very line
+    at that instant, could make (`UNCHECKED`: taken as given, like every proof then). An approval
+    that does not check lifts nothing: the line is held as without one, and the proof is also
+    `identity_unverified`'s (`identity.new_acts_of_order`)."""
+    approval = line.price_approval
+    if approval is None:
+        return False
+    if ctx.staff is not None and Permission.pos_discount not in ctx.staff.get(
+        approval.authorized_by, ()
+    ):
+        return False
+    if ctx.proof_keys is UNCHECKED:
+        return True
+    key = ctx.proof_keys.get(approval.authorized_by)
+    if key is None:
+        return False
+    message = pin.authorization_message(
+        approval.authorized_by, ctx.device_id, "line_price", line.id, approval.at
+    )
+    return pin.verify(key, message, approval.authorization_proof)
+
 
 MIN_WEIGHT_KG = Decimal("0.001")
 """#470 (proposed, the recommended default): the least a line of an item sold by weight may weigh,
@@ -107,17 +135,25 @@ def _least_weight(item: UUID, days: tuple[dt.date, ...], prices: MenuPrices) -> 
     return min(least(day) for day in days)
 
 
-def _off_menu(line: OrderLine, days: tuple[dt.date, ...], prices: MenuPrices) -> bool:
+def _off_menu(
+    line: OrderLine, days: tuple[dt.date, ...], prices: MenuPrices, approved: bool = False
+) -> bool:
     item = line.menu_item_id
     if item in prices.open_price:
         # #746 (proposed): open price turns off the price and quantity checks only; a price
         # under the floor, the tax rate and the options are checked like any other line's. The
         # floor is on the price and on what the line charges (a tiny quantity or a money-off
         # option must not get round it).
+        # #750 (proposed): a manager's proven approval lifts the floors, the 1 peso one and the
+        # dish's own, but not a line that charges nothing (a free plate is a courtesy's job) and
+        # not a part of a plate.
         charged = round_half_up(
             line.qty * (line.price + sum(m.price_delta * m.qty for m in line.modifiers))
         )
-        if line.price < OPEN_PRICE_FLOOR or charged < OPEN_PRICE_FLOOR:
+        if approved:
+            if line.price < 1 or charged < 1:
+                return True
+        elif line.price < OPEN_PRICE_FLOOR or charged < OPEN_PRICE_FLOOR:
             return True
         # #750 (proposed): the dish's own floor, when an owner set one, on the net unit price
         # (a money-off option must not get under it); and a part of a plate of a dish not sold
@@ -125,10 +161,8 @@ def _off_menu(line: OrderLine, days: tuple[dt.date, ...], prices: MenuPrices) ->
         floor = prices.min_price.get(item)
         if floor is not None:
             net = line.price + sum(m.price_delta * m.qty for m in line.modifiers)
-            if (
-                line.price < floor
-                or net < floor
-                or (item not in prices.by_weight and line.qty != line.qty.to_integral_value())
+            if (not approved and (line.price < floor or net < floor)) or (
+                item not in prices.by_weight and line.qty != line.qty.to_integral_value()
             ):
                 return True
     elif any(line.price != prices.price_on(item, day) for day in days):
@@ -195,6 +229,8 @@ def rung_off_menu(stored: Order | None, merged: Order, ctx: PushContext) -> bool
     for line in merged.lines:
         if known is not None and line.menu_item_id not in known:
             continue
-        if (line.id not in seen or unchecked) and _off_menu(line, days, prices):
+        if (line.id not in seen or unchecked) and _off_menu(
+            line, days, prices, price_approved(line, ctx)
+        ):
             return True
     return False
