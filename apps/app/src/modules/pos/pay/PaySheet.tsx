@@ -44,7 +44,9 @@ export function ClosedNotice({ orderId, hasTable }: { orderId: string; hasTable:
   const commands = useOrderCommands();
   const pos = usePosContext();
   const mayPrint = pos !== null && hasPermission(pos.permissions, 'pos.pay');
-  const [state, setState] = useState<ReceiptState>('printing');
+  // TODO: #733 a browser test of this notice for a person without `pos.pay` (kitchen still sent,
+  // no receipt, retry only for the kitchen).
+  const [state, setState] = useState<ReceiptState>(mayPrint ? 'printing' : 'none');
   const started = useRef(false);
   const [kitchen, setKitchen] = useState<string | null>(null);
   // What already went: a retry redoes only the step that failed, never a receipt that came out.
