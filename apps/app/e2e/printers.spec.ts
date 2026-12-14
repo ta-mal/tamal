@@ -43,6 +43,11 @@ const sent = (page: Page) =>
  * pairing: a tablet that is not paired keeps nothing, so a start before pairing clears it.
  */
 async function seedPrinter(page: Page, host: string): Promise<void> {
+  // Reload only once the tablet's first download is stored ("Al día"). A reload right after
+  // pairing cuts the sync engine off while it holds the local database open, and the next page
+  // then cannot open it (SQLITE_CANTOPEN): Caja stays empty. Beto signs in again after this.
+  await enter(page, 'Beto', '2222');
+  await expect(page.getByText('Al día', { exact: true })).toBeVisible({ timeout: 15_000 });
   await page.evaluate((address) => {
     window.localStorage.setItem(
       'tamal.print.config',
@@ -65,14 +70,25 @@ async function seedPrinter(page: Page, host: string): Promise<void> {
   await page.reload();
 }
 
+/**
+ * Opens Impresoras once the tablet's navigation has settled. A manager first sees only the POS
+ * places (from the staff list on the tablet); when `GET /v1/me` answers, the Negocio group and the
+ * group titles appear and push every item down. A click in that moment lands on the item that
+ * moved under it (Mesas, in Firefox on a slow runner), so wait for the Negocio group first.
+ */
+async function goToPrinters(page: Page): Promise<void> {
+  await expect(navigation(page).getByText('Negocio', { exact: true })).toBeVisible();
+  await navigation(page).getByRole('button', { name: 'Impresoras' }).click();
+  await expect(page.getByRole('heading', { name: 'Impresoras', level: 2 })).toBeVisible();
+}
+
 async function openPrinters(page: Page): Promise<void> {
   await keepSalesOnTablet(page);
   await plugTransport(page);
   await pairByLink(page);
   await enter(page, 'Marisol', '1111');
   await expect(page.getByRole('heading', { name: 'Hola, Marisol' })).toBeVisible();
-  await navigation(page).getByRole('button', { name: 'Impresoras' }).click();
-  await expect(page.getByRole('heading', { name: 'Impresoras', level: 2 })).toBeVisible();
+  await goToPrinters(page);
 }
 
 async function addPrinter(page: Page, name: string, host: string, paper = '80 mm'): Promise<void> {
@@ -116,7 +132,7 @@ test.describe('printers (#167)', () => {
     // What the setting is, still there after a reload: it lives on the tablet.
     await page.reload();
     await enter(page, 'Marisol', '1111');
-    await navigation(page).getByRole('button', { name: 'Impresoras' }).click();
+    await goToPrinters(page);
     await expect(page.locator('.printer-row', { hasText: 'Cocina' })).toBeVisible();
   });
 
