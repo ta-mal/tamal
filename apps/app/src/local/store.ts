@@ -39,7 +39,7 @@ export interface LocalFloor {
 
 /** The floor on the device, read again every time the sync changed the local data. */
 export function useLocalFloor(): LocalFloor {
-  const { changes: synced } = useSyncState();
+  const { changes: synced, hasSnapshot } = useSyncState();
   // Also when this device wrote an order: the table shows it at once.
   const writes = useSyncExternalStore(localWrites.subscribe, localWrites.getCount);
   const changes = `${String(synced)}:${String(writes)}`;
@@ -47,7 +47,8 @@ export function useLocalFloor(): LocalFloor {
   useEffect(() => {
     let stopped = false;
     void localDb()
-      .then(readFloor)
+      // The device holds another location's data (an emptying that failed): no floor of it (#697).
+      .then((db) => (hasSnapshot === false ? NO_FLOOR : readFloor(db)))
       .then(
         (floor) => {
           if (!stopped) setState({ floor, failed: false });
@@ -59,9 +60,11 @@ export function useLocalFloor(): LocalFloor {
     return () => {
       stopped = true;
     };
-  }, [changes]);
+  }, [changes, hasSnapshot]);
   return state;
 }
+
+const NO_FLOOR: Floor = { areas: [], elsewhere: [], names: {} };
 
 export interface LocalMenu {
   /** Null until the first read answers. */
@@ -71,14 +74,17 @@ export interface LocalMenu {
 }
 
 /** The menu on the device, read again every time the sync changed the local data. */
-// TODO: #697 show it only when the data on the device is the paired location's.
 export function useLocalMenu(): LocalMenu {
-  const { changes } = useSyncState();
+  const { changes, hasSnapshot } = useSyncState();
   const [menu, setMenu] = useState<LocalMenu>({ sections: null, persistent: true });
   useEffect(() => {
     let stopped = false;
     void localDb()
-      .then(async (db) => ({ sections: await readMenu(db), persistent: db.persistent }))
+      .then(async (db) => ({
+        // Another location's data (an emptying that failed) is not shown (#697).
+        sections: hasSnapshot === false ? [] : await readMenu(db),
+        persistent: db.persistent,
+      }))
       .then(
         (next) => {
           if (!stopped) setMenu(next);
@@ -91,6 +97,6 @@ export function useLocalMenu(): LocalMenu {
     return () => {
       stopped = true;
     };
-  }, [changes]);
+  }, [changes, hasSnapshot]);
   return menu;
 }
