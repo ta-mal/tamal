@@ -1,6 +1,71 @@
 import { describe, expect, it } from 'vitest';
 import { ApiError } from '@tamal/api-client';
-import { unpairedBy } from './sync';
+import type { ApiClient, PosSnapshot } from '@tamal/api-client';
+import { MemoryKeyValue } from './store';
+import { type Paired, Tablet } from './tablet';
+import { startStaffRefresh, unpairedBy } from './sync';
+
+const PAIRED: Paired = {
+  deviceId: 'dev-1',
+  name: 'Caja 1',
+  folioPrefix: 'A',
+  tenant: { id: 't1', name: 'Taquería' },
+  location: { id: 'l1', name: 'Centro' },
+};
+
+/** An api whose only call is the snapshot; `calls` counts the downloads. */
+function snapshotApi() {
+  const api = {
+    calls: 0,
+    call(operation: string) {
+      expect(operation).toBe('getPosSnapshot');
+      api.calls += 1;
+      return Promise.resolve({
+        staff: [],
+        generated_at: new Date().toISOString(),
+      } as unknown as PosSnapshot);
+    },
+  };
+  return api;
+}
+
+const flush = () => new Promise((r) => setTimeout(r, 20));
+
+describe('the staff refresh at the start of the app (#774)', () => {
+  it('a tablet that took the staff list a moment ago does not download the snapshot again', async () => {
+    const tablet = new Tablet(new MemoryKeyValue());
+    await tablet.saveStaff([], new Date().toISOString());
+    const api = snapshotApi();
+    const stop = startStaffRefresh({
+      api: api as unknown as ApiClient,
+      tablet,
+      paired: PAIRED,
+      everyMs: 60_000,
+      onResult: () => undefined,
+    });
+    await flush();
+    stop();
+    expect(api.calls).toBe(0);
+  });
+
+  it('React starting the effect twice (start, stop, start) downloads once, not twice', async () => {
+    const tablet = new Tablet(new MemoryKeyValue());
+    const api = snapshotApi();
+    const options = {
+      api: api as unknown as ApiClient,
+      tablet,
+      paired: PAIRED,
+      everyMs: 60_000,
+      onResult: () => undefined,
+    };
+    startStaffRefresh(options)();
+    const stop = startStaffRefresh(options);
+    await flush();
+    stop();
+    expect(api.calls).toBe(1);
+    expect((await tablet.loadStaff())?.staff).toEqual([]);
+  });
+});
 
 function err(code: ApiError['code'], status: number, operation: ApiError['operation']) {
   return new ApiError({ operation, code, status, message: code, messageEs: code });

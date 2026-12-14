@@ -5,7 +5,7 @@ import { codeFromLocation } from './device/pairingLink';
 import { IndexedDbKeyValue } from './device/store';
 import { forgetLocal, localSync } from './local/store';
 import { syncApiOf } from './local/sync';
-import { refreshStaff, unpairedBy } from './device/sync';
+import { type StaffRefresh, startStaffRefresh, unpairedBy } from './device/sync';
 import { type Paired, type Secrets, Tablet, type UnpairedReason } from './device/tablet';
 import { StaffTokens } from './pin/pinSession';
 import { useIdleLock } from './pin/useIdleLock';
@@ -118,8 +118,7 @@ export function DeviceApp({ onManager }: { onManager: () => void }) {
   useEffect(() => {
     if (paired === null) return;
     let stopped = false;
-    const refresh = async () => {
-      const result = await refreshStaff(api, tablet, paired);
+    const onResult = async (result: StaffRefresh) => {
       if (stopped) return;
       if (result === 'ok') {
         setOnline(true);
@@ -130,11 +129,16 @@ export function DeviceApp({ onManager }: { onManager: () => void }) {
         unpair(result);
       }
     };
-    void refresh();
-    const t = window.setInterval(() => void refresh(), REFRESH_MS);
+    const stop = startStaffRefresh({
+      api,
+      tablet,
+      paired,
+      everyMs: REFRESH_MS,
+      onResult: (result) => void onResult(result),
+    });
     return () => {
       stopped = true;
-      window.clearInterval(t);
+      stop();
     };
   }, [api, paired, unpair]);
 
