@@ -180,6 +180,7 @@ function saved(order: Order, now: string, patch: Partial<Order>, events: OrderEv
     ...patch,
     lines,
     events: [...(order.events ?? []), ...events],
+    // TODO: #702 compare instants (Date.parse), not text.
     updated_at: now > order.updated_at ? now : order.updated_at,
   });
 }
