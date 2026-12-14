@@ -141,6 +141,17 @@ def _order_has_permissions(order: Order, staff: Staff) -> bool:
     return all(_allowed(staff, permission, by, auth) for permission, by, auth in needs)
 
 
+def reopened_with_no_new_event(stored: Order | None, merged: Order) -> bool:
+    """This push raised `reopen_count` and brought no `reopened` event the server did not have:
+    nobody is named for the new reopening (#837). Compared with what is stored, because events
+    of an earlier merged reopening (two devices, one count) must not pay for a later one."""
+    before = stored.reopen_count if stored is not None else 0
+    if merged.reopen_count <= before:
+        return False
+    known = {e.id for e in stored.events} if stored is not None else set()
+    return not any(e.kind is OrderEventKind.reopened and e.id not in known for e in merged.events)
+
+
 def reversed_while_closed(order: Order) -> bool:
     """A payment was reversed at an instant when the merged order stood closed: its latest
     `closed` event (or `closed_at`) up to then is later than its latest `reopened` event. The

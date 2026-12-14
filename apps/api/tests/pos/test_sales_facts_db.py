@@ -123,7 +123,7 @@ def test_late_facts_change_the_ticket_on_its_own_business_date(rig: Rig) -> None
     assert gap(rig, order.id) is None
 
     # reopened: no facts; closed again: the facts are back, on the same ticket
-    reopened = edited(settled, status=p.OrderStatus.open, reopen_count=2)
+    reopened = _reopened(settled, manager, b, late, status=p.OrderStatus.open)
     rig.push(b, orders=[reopened])
     assert ticket(rig, order.id) is None
     assert gap(rig, order.id) is None  # an open order owes no facts

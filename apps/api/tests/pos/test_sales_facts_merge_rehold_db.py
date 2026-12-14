@@ -12,6 +12,7 @@ import datetime as dt
 from uuid import UUID, uuid4
 
 import pytest
+from merge_rig import reopened
 from push_rig import Rig
 from sales_rig import (
     LUPITA,
@@ -196,7 +197,8 @@ def test_a_table_move_after_the_target_stops_counting_is_held_again(rig: Rig) ->
     assert b_id is not None
     b = rig.stored(b_id)
     assert b is not None
-    rig.push(one, orders=[edited(b, status=p.OrderStatus.open, reopen_count=1)])
+    manager = rig.person("manager")
+    rig.push(one, orders=[reopened(b, manager, one, on(day, 19), status=p.OrderStatus.open)])
     assert gap(rig, a.id) == "held: merged_into"  # in B's push (#457)
 
     at = on(day, 21)
@@ -226,7 +228,8 @@ def test_the_target_reopened_and_closed_again_lifts_the_hold_on_the_next_re_proj
     rig.push(one, orders=[b])
     assert _facts(rig, a.id) == (0, 0, [7300], "merged_away")  # B still counts: A as cleared
 
-    rig.push(one, orders=[edited(b, status=p.OrderStatus.open, reopen_count=1)])
+    manager = rig.person("manager")
+    rig.push(one, orders=[reopened(b, manager, one, on(day, 21), status=p.OrderStatus.open)])
     assert gap(rig, a.id) == "held: merged_into"
     again = rig.stored(b.id)
     assert again is not None

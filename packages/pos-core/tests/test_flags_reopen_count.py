@@ -35,7 +35,46 @@ def test_a_raised_reopen_count_with_no_reopened_event_is_stored_and_flagged() ->
     merged = merge_order(closed(), pushed, KNOWS)
     assert merged.result.outcome is not PushOutcome.rejected
     assert merged.document is not None and merged.document.reopen_count == 1  # stored
-    assert merged.result.flags == [SyncFlag.permission_missing]
+    assert set(merged.result.flags) == {SyncFlag.permission_missing, SyncFlag.identity_unverified}
+
+
+def test_spare_events_of_a_merged_reopening_do_not_pay_for_a_later_bare_count() -> None:
+    """Two tablets reopened as the manager (count 1, two events); closed again; then a push
+    raises the count to 2 with no new event. The old events must not cover it."""
+
+    def reopened_on(device: int) -> p.Order:
+        return edit(
+            closed(),
+            20 + device,
+            status=p.OrderStatus.open,
+            closed_at=None,
+            reopen_count=1,
+            events=[
+                event(1, "closed", t=10),
+                event(10 + device, "reopened", t=20 + device, device=device, by=MANAGER),
+            ],
+        )
+
+    one = merge_order(closed(), reopened_on(1), KNOWS).document
+    assert one is not None
+    both = merge_order(one, reopened_on(2), KNOWS).document
+    assert both is not None and len(both.events) == 3
+    again = edit(
+        both,
+        40,
+        status=p.OrderStatus.closed,
+        closed_at=at(40),
+        events=[*both.events, event(30, "closed", t=40)],
+    )
+    shut = merge_order(both, again, KNOWS).document
+    assert shut is not None and shut.status is p.OrderStatus.closed
+    bare = edit(shut, 50, status=p.OrderStatus.open, closed_at=None, reopen_count=2)
+    flags = flags_of(bare, stored=shut)
+    assert SyncFlag.permission_missing in flags and SyncFlag.identity_unverified in flags
+    # the hold stays on the next push, which brings nothing new
+    held = merge_order(shut, bare, KNOWS).document
+    assert held is not None
+    assert SyncFlag.identity_unverified in flags_of(held, stored=held)
 
 
 def test_a_reopening_with_its_event_by_a_manager_raises_nothing() -> None:
