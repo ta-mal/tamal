@@ -549,6 +549,37 @@ describe('the push (contract 5.3, rules 9 and 10)', () => {
     expect(sent).not.toContain(order(500).id);
   });
 
+  it('an order that was settled and is edited later starts again at the first pause (#724)', async () => {
+    const { db, server, engine, advance } = await setup();
+    let silent = true;
+    const sent: string[] = [];
+    const normal = server.api.push.bind(server.api);
+    server.api.push = (locationId, orders, key) => {
+      sent.push(...orders.map((each) => each.id));
+      return normal(locationId, orders, key).then((answer) => ({
+        ...answer,
+        results: answer.results.filter((each) => !(silent && each.id === order(1).id)),
+      }));
+    };
+    await sell(db, order(1), T + 1);
+    await sell(db, order(2), T + 2);
+    await within(engine.syncNow());
+    // Answered after its pause: confirmed, so it leaves the queue.
+    silent = false;
+    advance(3_000);
+    await within(engine.syncNow());
+    expect(await server.stored.has(order(1).id)).toBe(true);
+    // Edited later, unanswered once while another order goes through: the first pause (2 s).
+    silent = true;
+    await sell(db, order(1), T + 10_000);
+    await sell(db, order(3), T + 10_001);
+    await within(engine.syncNow());
+    advance(2_500);
+    sent.length = 0;
+    await within(engine.syncNow());
+    expect(sent).toContain(order(1).id);
+  });
+
   it('an order the server never answers waits its own pause while others go through', async () => {
     const { db, server, engine, advance } = await setup();
     await sell(db, order(1), T + 1);

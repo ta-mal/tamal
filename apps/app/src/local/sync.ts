@@ -317,8 +317,19 @@ export function createSyncEngine(options: SyncOptions): SyncEngine {
             : {}),
       });
     } finally {
-      // Nothing waits any more: no order has a backoff to remember.
-      if ((await countOutbox(db, run.locationId)) === 0 && stillMine()) stuckOrders = new Map();
+      await countOutbox(db, run.locationId);
+      // An order that left the queue (confirmed or refused) forgets its tries: a later edit
+      // starts again at the first pause.
+      if (stuckOrders.size > 0) {
+        const waiting = new Set(
+          (await db.query(`SELECT order_id FROM order_pending WHERE refused IS NULL`)).map((row) =>
+            String(row.order_id),
+          ),
+        );
+        if (stillMine()) {
+          for (const id of [...stuckOrders.keys()]) if (!waiting.has(id)) stuckOrders.delete(id);
+        }
+      }
     }
   }
 
