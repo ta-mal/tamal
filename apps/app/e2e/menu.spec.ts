@@ -245,11 +245,22 @@ test.describe('the menu editor', () => {
     await expect(page.locator('p[role="status"]')).toContainText('quedó en el menú.');
     await row(page, name).click();
     await page.getByLabel('IVA', { exact: true }).selectOption({ label: 'Como el restaurante' });
+    // The save answers late (a slow Firefox run, #780): the form closes only then.
+    await page.route(
+      (url) => url.pathname.startsWith('/v1/menu/items/'),
+      async (route) => {
+        if (route.request().method() !== 'PATCH') return route.continue();
+        await new Promise((resolve) => setTimeout(resolve, 1000));
+        return route.continue();
+      },
+    );
     const patched = page.waitForRequest(
       (r) => r.method() === 'PATCH' && r.url().includes('/v1/menu/items/'),
     );
     await page.getByRole('button', { name: 'Guardar cambios' }).click();
     expect((await patched).postDataJSON()).toMatchObject({ tax_rate: null });
+    // Open the row only once the save is done: the form closes when the answer arrives.
+    await expect(page.locator('p[role="status"]')).toContainText(`“${name}” se guardó.`);
     await row(page, name).click();
     await expect(page.getByLabel('IVA', { exact: true })).toHaveValue('0.16');
   });
