@@ -19,6 +19,10 @@ type Load = { k: 'loading' } | { k: 'error'; message: string } | { k: 'ready'; i
 
 const SEARCH_WAIT_MS = 250;
 
+/** Which form is open: a dish's id, or 'new'. Also the form's React key. */
+// TODO: #786 a key that comes back (a second "new", a reopened dish) still matches a late answer.
+const modeKey = (m: Mode) => (m.k === 'edit' ? m.item.id : m.k === 'new' ? 'new' : '');
+
 /**
  * The menu's dishes (#158): a list with search and a category filter, a form to create one
  * with only a name, a category and a price, and the same form to edit, duplicate or archive.
@@ -92,8 +96,15 @@ export function MenuEditor({ api, onExpired }: { api: ApiClient; onExpired: () =
   }, []);
   const names = useMemo(() => new Map(categories.map((c) => [c.id, c.name])), [categories]);
 
-  // TODO: #783 a late answer closes the form of another dish opened meanwhile.
-  function done(message: string, open?: MenuItem, listed?: MenuItem | { removed: string }) {
+  // A form's answer may arrive after the user opened another dish (the list stays usable beside
+  // the form on a wide screen): it changes what is open only if its own form is still the open
+  // one (#783). The notice, the listed row and the reload apply either way.
+  function done(
+    formKey: string,
+    message: string,
+    open?: MenuItem,
+    listed?: MenuItem | { removed: string },
+  ) {
     setNotice(message);
     if (listed !== undefined) {
       // The list reloads below; until it does, the rows must show what was just done: a row
@@ -113,7 +124,13 @@ export function MenuEditor({ api, onExpired }: { api: ApiClient; onExpired: () =
         return fits ? { k: 'ready', items: [...l.items, listed] } : l;
       });
     }
-    setMode(open === undefined ? { k: 'none' } : { k: 'edit', item: open });
+    setMode((current) =>
+      modeKey(current) !== formKey
+        ? current
+        : open === undefined
+          ? { k: 'none' }
+          : { k: 'edit', item: open },
+    );
     reload();
   }
 
@@ -220,7 +237,7 @@ export function MenuEditor({ api, onExpired }: { api: ApiClient; onExpired: () =
       {mode.k !== 'none' && (
         <div className="menu-form-side">
           <ItemForm
-            key={mode.k === 'edit' ? mode.item.id : 'new'}
+            key={modeKey(mode)}
             api={api}
             item={mode.k === 'edit' ? mode.item : null}
             categories={categories}
@@ -228,7 +245,9 @@ export function MenuEditor({ api, onExpired }: { api: ApiClient; onExpired: () =
             locations={locations}
             limited={limited}
             stations={stations}
-            onDone={done}
+            onDone={(message, open, saved) => {
+              done(modeKey(mode), message, open, saved);
+            }}
             onCancel={() => {
               setMode({ k: 'none' });
             }}

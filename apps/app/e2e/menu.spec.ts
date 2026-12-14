@@ -292,6 +292,46 @@ test.describe('the menu editor', () => {
     expect(held).toBeGreaterThan(0);
   });
 
+  test('a save answer that arrives late leaves the form of another dish open (#783)', async ({
+    page,
+  }) => {
+    await page.setViewportSize(SIZES.desktop);
+    await openMenu(page);
+    const first = unique('Sope');
+    const second = unique('Gordita');
+    await create(page, first, '30');
+    await create(page, second, '40');
+    await row(page, first).click();
+    await page.getByLabel('Precio con IVA').fill('31');
+    // Hold the save's answer until the other dish is open and has text typed in it.
+    let release = (): void => undefined;
+    const gate = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    await page.route(
+      (url) => url.pathname.startsWith('/v1/menu/items/'),
+      async (route) => {
+        if (route.request().method() !== 'PATCH') return route.continue();
+        await gate;
+        return route.continue();
+      },
+    );
+    const patched = page.waitForRequest(
+      (r) => r.method() === 'PATCH' && r.url().includes('/v1/menu/items/'),
+    );
+    await page.getByRole('button', { name: 'Guardar cambios' }).click();
+    await patched;
+    await row(page, second).click();
+    await page.getByLabel('Precio con IVA').fill('44');
+    release();
+    await expect(page.locator('p[role="status"]')).toContainText(`“${first}” se guardó.`);
+    // The answer belongs to the first dish: the second one's form stays, with what was typed.
+    await expect(page.getByLabel('Nombre', { exact: true })).toHaveValue(second);
+    await expect(page.getByLabel('Precio con IVA')).toHaveValue('44');
+    // And the first dish's save is in the list.
+    await expect(row(page, first)).toContainText('$31.00');
+  });
+
   test('a new, copied or archived dish shows in the list before the list reloads (#782)', async ({
     page,
   }) => {
