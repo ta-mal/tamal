@@ -789,6 +789,15 @@ export const S = {
     // DECISION (proposed, 2026-12-14, TM-743): when the server refuses a dish for every location
     // (a manager limited to one of several), the dish is made for that location and the notice
     // says so.
+    // DECISION (proposed, 2026-12-14, TM-765): a manager limited to several locations is refused
+    // a dish for every location; the form asks in which one the dish is sold. A new category is
+    // every location's, so it is refused too and the text says who can make it.
+    placeNeeded:
+      'Tu cuenta no puede crear platillos para todas las sucursales. Elige en cuál se venderá.',
+    placeLabel: 'Sucursal del platillo',
+    placePick: 'Elige una sucursal',
+    categoryLimited:
+      'Una categoría nueva es de todo el restaurante y tu cuenta solo ve algunas sucursales. Pídele a un dueño que la cree.',
     createdHere: (name: string, place: string) => `“${name}” quedó en el menú, solo en ${place}.`,
     duplicatedHere: (name: string, place: string) =>
       `Se creó “${name}”, solo en ${place}. Cámbiale lo que haga falta.`,
