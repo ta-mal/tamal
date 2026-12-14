@@ -1,0 +1,148 @@
+import { expect, type Page, test } from './scoped';
+import { navigation, signInDemo } from './shell-helpers';
+
+/** TM-820: a dish's price can differ per location. The demo restaurant has one location and the
+ * mock keeps one price per dish, so the test gives the app two locations and answers the dish's
+ * per-location reads and writes itself, like the real API. Dish names are unique per run. */
+const unique = (base: string) => `${base} ${Math.random().toString(36).slice(2, 7)}`;
+
+const PLACES = [
+  { id: '00000000-0000-4000-8000-0000000000f1', name: 'Centro' },
+  { id: '00000000-0000-4000-8000-0000000000f2', name: 'Polanco' },
+];
+
+async function openMenu(page: Page): Promise<void> {
+  await signInDemo(page, 'gerente');
+  const direct = navigation(page).getByRole('button', { name: 'Menú' });
+  if ((await direct.count()) > 0) {
+    await direct.click();
+  } else {
+    await navigation(page).getByRole('button', { name: 'Más' }).click();
+    await page
+      .getByRole('dialog', { name: 'Más secciones' })
+      .getByRole('button', { name: /^Menú/ })
+      .click();
+  }
+  await expect(page.getByRole('list', { name: 'Platillos del menú' })).toBeVisible();
+}
+
+/** Two locations, and a dish whose price at a location is whatever was last written for it. */
+async function twoLocations(page: Page) {
+  const prices = new Map<string, number>();
+  const patches: Record<string, unknown>[] = [];
+  await page.route(
+    (url) => url.pathname === '/v1/locations',
+    async (route) => {
+      try {
+        const answer = await route.fetch();
+        const list = (await answer.json()) as { items: Record<string, unknown>[] };
+        const first = list.items[0] ?? {};
+        list.items = PLACES.map((p) => ({ ...first, ...p }));
+        await route.fulfill({ response: answer, json: list });
+      } catch {
+        // The app dropped this request (a reload started); nothing to answer.
+      }
+    },
+  );
+  await page.route(/\/v1\/menu\/items\/[0-9a-f-]{36}(\?.*)?$/, async (route) => {
+    const request = route.request();
+    const where = new URL(request.url()).searchParams.get('location_id');
+    if (request.method() === 'GET' && where !== null) {
+      const answer = await route.fetch();
+      const item = (await answer.json()) as { id: string; price: number };
+      await route.fulfill({
+        response: answer,
+        json: { ...item, price: prices.get(`${item.id}/${where}`) ?? item.price },
+      });
+      return;
+    }
+    if (request.method() !== 'PATCH') return route.fallback();
+    const body = request.postDataJSON() as { location_id?: string; price?: number };
+    patches.push(body);
+    if (body.location_id === undefined) return route.fallback();
+    const answer = await route.fetch({ method: 'GET', postData: undefined });
+    const item = (await answer.json()) as { id: string; price: number };
+    if (body.price !== undefined) prices.set(`${item.id}/${body.location_id}`, body.price);
+    await route.fulfill({
+      response: answer,
+      json: { ...item, price: body.price ?? item.price },
+    });
+  });
+  return { prices, patches };
+}
+
+test('a dish gets its own price at one location, and the form says which', async ({ page }) => {
+  const { patches } = await twoLocations(page);
+  await openMenu(page);
+  const name = unique('Taco');
+  await page.getByRole('button', { name: /Nuevo platillo/ }).click();
+  // A new dish has no location to pick: its price is for every location.
+  await expect(page.getByLabel('Precio para')).toHaveCount(0);
+  await page.getByLabel('Nombre', { exact: true }).fill(name);
+  await page.getByLabel('Categoría', { exact: true }).selectOption({ index: 1 });
+  await page.getByLabel('Precio con IVA').fill('40');
+  await page.getByRole('button', { name: 'Crear platillo' }).click();
+  await expect(page.locator('p[role="status"]')).toContainText('quedó en el menú.');
+
+  const open = () => page.getByRole('button', { name: new RegExp(name) }).click();
+  const price = page.getByLabel(/^Precio con IVA/);
+  await open();
+  const picker = page.getByLabel('Precio para');
+  await expect(picker).toHaveValue('');
+  await expect(page.getByText('El precio nuevo vale en todas las sucursales.')).toBeVisible();
+
+  await picker.selectOption({ label: 'Polanco' });
+  await expect(page.getByLabel('Precio con IVA en Polanco')).toHaveValue(/^40(\.00)?$/);
+  await expect(
+    page.getByText('Solo cambia el precio en Polanco. Las demás sucursales no cambian.'),
+  ).toBeVisible();
+  await price.fill('45');
+  await page.getByRole('button', { name: 'Guardar' }).click();
+  await expect(page.locator('p[role="status"]')).toContainText(
+    `“${name}” se guardó: $45.00 en Polanco.`,
+  );
+  expect(patches).toHaveLength(1);
+  expect(patches[0]).toMatchObject({ price: 4500, location_id: PLACES[1]?.id });
+
+  // Each location shows its own price when the dish is opened again.
+  await open();
+  await page.getByLabel('Precio para').selectOption({ label: 'Polanco' });
+  await expect(page.getByLabel('Precio con IVA en Polanco')).toHaveValue(/^45(\.00)?$/);
+  await page.getByLabel('Precio para').selectOption({ label: 'Centro' });
+  await expect(page.getByLabel('Precio con IVA en Centro')).toHaveValue(/^40(\.00)?$/);
+
+  // "Todas las sucursales" writes the price with no location, as before.
+  await page.getByLabel('Precio para').selectOption({ label: 'Todas las sucursales' });
+  await page.getByLabel('Precio con IVA', { exact: true }).fill('42');
+  await page.getByRole('button', { name: 'Guardar' }).click();
+  await expect(page.locator('p[role="status"]')).toContainText(`“${name}” se guardó.`);
+  expect(patches).toHaveLength(2);
+  expect(patches[1]).toMatchObject({ price: 4200 });
+  expect(Object.keys(patches[1] ?? {})).not.toContain('location_id');
+});
+
+test('a price that cannot be read for a location falls back to every location', async ({
+  page,
+}) => {
+  await twoLocations(page);
+  await openMenu(page);
+  const name = unique('Sope');
+  await page.getByRole('button', { name: /Nuevo platillo/ }).click();
+  await page.getByLabel('Nombre', { exact: true }).fill(name);
+  await page.getByLabel('Categoría', { exact: true }).selectOption({ index: 1 });
+  await page.getByLabel('Precio con IVA').fill('30');
+  await page.getByRole('button', { name: 'Crear platillo' }).click();
+  await expect(page.locator('p[role="status"]')).toContainText('quedó en el menú.');
+  await page.getByRole('button', { name: new RegExp(name) }).click();
+  await page.route(/\/v1\/menu\/items\/[0-9a-f-]{36}\?location_id=/, (route) =>
+    route.fulfill({
+      status: 500,
+      contentType: 'application/json',
+      body: JSON.stringify({ error: { code: 'internal', message: 'x', message_es: 'Falló.' } }),
+    }),
+  );
+  await page.getByLabel('Precio para').selectOption({ label: 'Polanco' });
+  await expect(page.getByRole('alert')).toContainText('Falló.');
+  await expect(page.getByLabel('Precio para')).toHaveValue('');
+  await expect(page.getByLabel('Precio con IVA', { exact: true })).toHaveValue(/^30(\.00)?$/);
+});

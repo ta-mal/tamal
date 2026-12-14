@@ -185,6 +185,9 @@ export function updateBody(
   item: MenuItem,
   form: ItemForm,
   locationId: string | null = null,
+  /** With several locations: the one whose price the form shows. `item.price` is then that
+   * location's price. Null: the price is the dish's, for every location (TM-820). */
+  priceLocationId: string | null = null,
 ): MenuItemUpdate | null {
   const name = form.name.trim();
   const price = pesosToCents(form.price);
@@ -214,7 +217,9 @@ export function updateBody(
   if (Object.keys(body).length === 0) return null;
   // Tax and station are per location: the form shows one location's, so it writes that one's.
   const scoped = locationId !== null && ('tax_rate' in body || 'station_id' in body);
-  return { ...body, ...(scoped ? { location_id: locationId } : {}), version: item.version };
+  const priced = priceLocationId !== null && 'price' in body;
+  const where = scoped ? locationId : priced ? priceLocationId : null;
+  return { ...body, ...(where === null ? {} : { location_id: where }), version: item.version };
 }
 
 /** "Agotado" at one location (or back on sale): the one field of the mark and where it is for. */
