@@ -49,6 +49,9 @@ STICKY = frozenset(
 )
 
 
+SELLING_EVENTS = frozenset({OrderEventKind.sent, OrderEventKind.split_changed})
+
+
 def in_contract_order(flags: Iterable[SyncFlag]) -> list[SyncFlag]:
     """No duplicates, in the order the contract declares them: stable for answers and tests."""
     found = set(flags)
@@ -98,11 +101,17 @@ def order_staff(order: Order) -> list[UUID | None]:
 
 
 def _order_has_permissions(order: Order, staff: Staff) -> bool:
-    """What `pos.void`, `pos.discount`, `pos.reopen` and `pos.pay` cover in the permission
-    table. A payment has no authorizer: the person who took it needs `pos.pay`. A table merge's
-    voids need `pos.void` too (#626, proposed: `merge_voids`)."""
+    """What `pos.void`, `pos.discount`, `pos.reopen`, `pos.pay` and `pos.sell` cover in the
+    permission table. A payment has no authorizer: the person who took it needs `pos.pay`. A
+    table merge's voids need `pos.void` too (#626, proposed: `merge_voids`)."""
     needs: list[tuple[Permission, UUID, UUID | None]] = []
     needs += [(Permission.pos_pay, payment.created_by, None) for payment in order.payments]
+    # Selling has no authorizer either: whoever added a line, sent to the kitchen or changed the
+    # split needs `pos.sell` (#838). A modified or old tablet may still push it.
+    # A person the server does not know is `unknown_staff`'s business, not raised twice.
+    sellers = [line.created_by for line in order.lines]
+    sellers += [event.by for event in order.events if event.kind in SELLING_EVENTS]
+    needs += [(Permission.pos_sell, who, None) for who in sellers if who in staff]
     if order.discount is not None:
         needs.append((Permission.pos_discount, order.discount.by, order.discount.authorized_by))
     for line in order.lines:

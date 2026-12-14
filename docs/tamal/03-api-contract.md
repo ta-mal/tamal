@@ -1043,7 +1043,7 @@ Everything else is stored and flagged:
 |---|---|---|
 | `totals_mismatch` | happened | The device's amounts differ from the server's. The server's are stored. |
 | `unknown_menu_item` / `unknown_staff` | describes | The id is not in the catalog (archived, or never synced). |
-| `permission_missing` | describes | A void, discount, reopening, payment, shift opening or closing, or a cash movement without the permission or an authorizer. |
+| `permission_missing` | describes | A void, discount, reopening, payment, sale (line, send, split), shift opening or closing, or a cash movement without the permission or an authorizer. |
 | `identity_unverified` | happened | Nothing proves that the person named did it: no PIN session of theirs covers it, or an authorization has no valid proof (section 5.7). |
 | `business_date_adjusted` | happened | The device's business date did not match the location's cutoff. |
 | `shift_closed` | happened | Cash arrived that the count of an already closed shift could not have had. |
@@ -1102,8 +1102,10 @@ next flagged change, as for any `sync_conflict` of an order (no carry-over). A t
   It also covers `pos.pay` (the person who took a payment, `created_by`; a payment has no
   authorizer), `pos.shift` (who opened a shift and who closed it, `opened_by` and `close.by`; a
   shift has no authorizer) and `pos.cash_movement` (a cash movement's `created_by` or its
-  `authorized_by`, either one). A person the server does not know gets both `unknown_staff`
-  and `permission_missing`, as with a void.
+  `authorized_by`, either one). It also covers `pos.sell` (#838, proposed): who added a line
+  (`created_by`) and who did a `sent` or `split_changed` event (`by`); selling has no authorizer,
+  and a person the server does not know gets only `unknown_staff` for it. Otherwise a person the
+  server does not know gets both `unknown_staff` and `permission_missing`, as with a void.
   **Cancelling an order nothing came of needs no permission**: when no line of the order was
   ever sent to a station and it has no payment at all (live or reversed), its `cancelled`
   event asks for nothing, like taking back a line nobody sent. An order opened by mistake is
