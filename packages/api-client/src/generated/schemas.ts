@@ -1,5 +1,5 @@
 /**
- * Generated from packages/api-contracts/openapi/tamal.v1.json (contract 0.40.0).
+ * Generated from packages/api-contracts/openapi/tamal.v1.json (contract 0.41.0).
  * Do not edit: run `pnpm generate:api`.
  */
 export type AdjustmentKind = 'opening_balance' | 'manual_adjustment';
@@ -3186,6 +3186,14 @@ export type CreateExpenseCategoryHeaders = {
 };
 
 export type ListExpensesParams = {
+  /** Also return archived rows. */
+  include_inactive?: boolean;
+  location_id?: string | null;
+  /** First business date, inclusive. */
+  start?: string | null;
+  /** Last business date, inclusive. */
+  end?: string | null;
+  category_id?: string | null;
   /**
    * @minimum 1
    * @maximum 200
@@ -3193,8 +3201,6 @@ export type ListExpensesParams = {
   limit?: number;
   /** `next_cursor` of the previous page. */
   cursor?: string | null;
-  /** Also return archived rows. */
-  include_inactive?: boolean;
 };
 
 export type CreateExpenseHeaders = {
@@ -3213,6 +3219,13 @@ export type GetIncomeStatementParams = {
 };
 
 export type ListPayrollEntriesParams = {
+  /** Also return archived rows. */
+  include_inactive?: boolean;
+  location_id?: string | null;
+  /** Entries that end on or after it. */
+  start?: string | null;
+  /** Entries that start on or before it. */
+  end?: string | null;
   /**
    * @minimum 1
    * @maximum 200
@@ -3220,8 +3233,6 @@ export type ListPayrollEntriesParams = {
   limit?: number;
   /** `next_cursor` of the previous page. */
   cursor?: string | null;
-  /** Also return archived rows. */
-  include_inactive?: boolean;
 };
 
 export type CreatePayrollEntryHeaders = {
@@ -3230,6 +3241,11 @@ export type CreatePayrollEntryHeaders = {
 };
 
 export type ListRecurringExpensesParams = {
+  /** Also return archived rows. */
+  include_inactive?: boolean;
+  location_id?: string | null;
+  /** Running on this date. */
+  active_on?: string | null;
   /**
    * @minimum 1
    * @maximum 200
@@ -3237,8 +3253,6 @@ export type ListRecurringExpensesParams = {
   limit?: number;
   /** `next_cursor` of the previous page. */
   cursor?: string | null;
-  /** Also return archived rows. */
-  include_inactive?: boolean;
 };
 
 export type CreateRecurringExpenseHeaders = {

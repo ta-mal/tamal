@@ -1,5 +1,5 @@
 /**
- * Generated from packages/api-contracts/openapi/tamal.v1.json (contract 0.40.0).
+ * Generated from packages/api-contracts/openapi/tamal.v1.json (contract 0.41.0).
  * Do not edit: run `pnpm generate:api`.
  */
 import type {
@@ -2251,7 +2251,15 @@ export const operations = {
     tag: 'finance',
     tags: ['Finance'],
     pathParams: [],
-    queryParams: ['limit', 'cursor', 'include_inactive'],
+    queryParams: [
+      'include_inactive',
+      'location_id',
+      'start',
+      'end',
+      'category_id',
+      'limit',
+      'cursor',
+    ],
     serialization: {
       explode: [],
       arrayFormat: [],
@@ -2408,7 +2416,7 @@ export const operations = {
     tag: 'finance',
     tags: ['Finance'],
     pathParams: [],
-    queryParams: ['limit', 'cursor', 'include_inactive'],
+    queryParams: ['include_inactive', 'location_id', 'start', 'end', 'limit', 'cursor'],
     serialization: {
       explode: [],
       arrayFormat: [],
@@ -2492,7 +2500,7 @@ export const operations = {
     tag: 'finance',
     tags: ['Finance'],
     pathParams: [],
-    queryParams: ['limit', 'cursor', 'include_inactive'],
+    queryParams: ['include_inactive', 'location_id', 'active_on', 'limit', 'cursor'],
     serialization: {
       explode: [],
       arrayFormat: [],

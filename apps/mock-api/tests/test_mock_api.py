@@ -1059,7 +1059,7 @@ def test_an_un_paired_device_is_told_so() -> None:
 
 def test_the_server_answers_with_no_token_at_all() -> None:
     health = Health.model_validate(client.get("/v1/health").json())
-    assert health.status == "ok" and health.api_version == SPEC["info"]["version"] == "0.40.0"
+    assert health.status == "ok" and health.api_version == SPEC["info"]["version"] == "0.41.0"
     assert health.min_app_version == "0.1.0"
 
 
@@ -1400,3 +1400,57 @@ def test_the_mock_starts_in_development(monkeypatch: pytest.MonkeyPatch) -> None
     monkeypatch.setenv(DEV_FLAG, "development")
     with TestClient(app) as started:
         assert started.get("/healthz").status_code == 200
+
+
+def _listed(path: str, **params: Any) -> list[str]:
+    r = client.get(path, params=params)
+    assert r.status_code == 200, r.text
+    return [x["id"] for x in r.json()["items"]]
+
+
+def test_finance_lists_take_the_same_filters_as_the_real_api() -> None:
+    """TM-632: location, range, category and active_on, with the 404 and 422 answers."""
+    nov, dec = demo.EXPENSES[1], demo.EXPENSES[0]  # 2026-11-30 and 2026-12-01
+    assert (nov.business_date, dec.business_date) == (dt.date(2026, 11, 30), dt.date(2026, 12, 1))
+    assert _listed("/v1/finance/expenses", location_id=demo.LOC) == [
+        str(e.id) for e in demo.EXPENSES
+    ]
+    assert _listed("/v1/finance/expenses", start="2026-12-01") == [str(dec.id)]
+    assert _listed("/v1/finance/expenses", end="2026-11-30") == [str(nov.id)]
+    assert _listed("/v1/finance/expenses", start="2026-12-01", end="2026-12-01") == [str(dec.id)]
+    assert _listed("/v1/finance/expenses", category_id=nov.category_id) == [str(nov.id)]
+    assert _listed("/v1/finance/expenses", category_id=uuid4()) == []
+    assert (
+        client.get("/v1/finance/expenses", params={"location_id": str(uuid4())}).status_code == 404
+    )
+    assert (
+        client.get(
+            "/v1/finance/expenses", params={"start": "2026-12-02", "end": "2026-12-01"}
+        ).status_code
+        == 422
+    )
+    # recurring: running on a day, and the location
+    assert _listed("/v1/finance/recurring-expenses", active_on="2026-12-01") == [
+        str(r.id) for r in demo.RECURRING
+    ]
+    assert _listed("/v1/finance/recurring-expenses", active_on="2025-12-31") == []
+    assert (
+        client.get(
+            "/v1/finance/recurring-expenses", params={"location_id": str(uuid4())}
+        ).status_code
+        == 404
+    )
+    # payroll: an entry that touches the range (2026-11-23 to 2026-11-29)
+    week = [str(demo.PAYROLL[0].id)]
+    assert _listed("/v1/finance/payroll", start="2026-11-29", end="2026-12-05") == week
+    assert _listed("/v1/finance/payroll", start="2026-11-30") == []
+    assert _listed("/v1/finance/payroll", end="2026-11-22") == []
+    assert (
+        client.get("/v1/finance/payroll", params={"location_id": str(uuid4())}).status_code == 404
+    )
+    assert (
+        client.get(
+            "/v1/finance/payroll", params={"start": "2026-12-02", "end": "2026-12-01"}
+        ).status_code
+        == 422
+    )
