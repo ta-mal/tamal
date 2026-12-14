@@ -307,6 +307,30 @@ describe('what the server sends never replaces what was not pushed', () => {
     expect(await readOrder(db, mine.id)).toEqual(mine);
   });
 
+  it('an older server copy never undoes a void or a reversal the device made (#720)', async () => {
+    const db = await fresh();
+    const was = { ...order(1), updated_at: '2026-12-14T10:00:00Z' };
+    const mine = { ...was, updated_at: '2026-12-14T10:05:00.000-06:00' };
+    await write(db, mine);
+    await applyPull(db, pullOf('11', { orders: [was] }));
+    const batch = await nextBatch(db, LOCATION_ID, NOW);
+    if (batch === null) throw new Error('no batch');
+    await settle(db, batch, [result(mine, 'unchanged')]);
+    expect(await readOrder(db, mine.id)).toEqual(mine);
+  });
+
+  it('a newer server copy is taken even when written in another offset (#720)', async () => {
+    const db = await fresh();
+    const mine = { ...order(1), updated_at: '2026-12-14T10:00:00-06:00' };
+    await write(db, mine);
+    const theirs = { ...order(1, 'closed'), updated_at: '2026-12-14T16:30:00Z' };
+    await applyPull(db, pullOf('11', { orders: [theirs] }));
+    const batch = await nextBatch(db, LOCATION_ID, NOW);
+    if (batch === null) throw new Error('no batch');
+    await settle(db, batch, [result(mine, 'unchanged')]);
+    expect(await readOrder(db, mine.id)).toEqual(theirs);
+  });
+
   it('a skipped copy with no status is not taken (#720)', async () => {
     const db = await fresh();
     const mine = { ...order(1), note: 'mía' };

@@ -269,8 +269,10 @@ export async function settle(
       // `merged` change the server's copy: the next pull brings the merge. Only the revision
       // that was sent: an order changed since keeps the device's copy and its row.
       // The copy is the one of the last pull, maybe older than the push: it is taken only when
-      // it holds every line, payment and event the device's copy has, so it can never hide
-      // something this tablet wrote (an older copy waits for the next pull instead).
+      // it holds every line, payment and event the device's copy has and is not older than it
+      // (`updated_at`, set on every change: a void, a reversal or a `sent_at` add no id), so it
+      // never hides something this tablet wrote; an older copy waits for the next pull instead.
+      // TODO: #726 the same takeover for `applied` and `merged` when the push was replayed.
       if (result.outcome === 'unchanged') {
         const lacks = (part: string) => `NOT EXISTS (
           SELECT 1 FROM pos_order AS mine, json_each(mine.doc, '$.${part}') AS each
@@ -287,7 +289,10 @@ export async function settle(
                 WHERE id = ? AND EXISTS (
                     SELECT 1 FROM order_pending
                     WHERE order_id = ? AND rev = ? AND server_doc IS NOT NULL
-                      AND json_extract(server_doc, '$.status') IS NOT NULL)
+                      AND json_extract(server_doc, '$.status') IS NOT NULL
+                      AND (julianday(json_extract(pos_order.doc, '$.updated_at')) IS NULL
+                           OR julianday(json_extract(server_doc, '$.updated_at'))
+                              >= julianday(json_extract(pos_order.doc, '$.updated_at'))))
                   AND ${lacks('lines')} AND ${lacks('payments')} AND ${lacks('events')}`,
           params: [...Array<string>(5).fill(result.id), rev, ...Array<string>(6).fill(result.id)],
         });
