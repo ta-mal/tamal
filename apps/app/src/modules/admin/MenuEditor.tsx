@@ -10,6 +10,7 @@ import {
 } from '@tamal/api-client';
 import { S } from '../../strings';
 import { Spinner } from '../../ui/Shell';
+import { useAdmin } from './AdminContext';
 import { ItemForm } from './ItemForm';
 import { formatCents } from './menuForm';
 
@@ -35,6 +36,12 @@ export function MenuEditor({ api, onExpired }: { api: ApiClient; onExpired: () =
   const [mode, setMode] = useState<Mode>({ k: 'none' });
   const [notice, setNotice] = useState<string | null>(null);
   const [attempt, setAttempt] = useState(0);
+  // An account limited to some locations may not make a dish for every location: with one in
+  // sight, a new dish (or a copy) is that location's own.
+  // TODO: #765 a manager limited to several (not all) locations still gets the server's refusal.
+  const admin = useAdmin();
+  const scope =
+    admin !== null && !admin.allLocations && locations.length === 1 ? (locations[0] ?? null) : null;
 
   useEffect(() => {
     const wait = setTimeout(() => {
@@ -210,6 +217,7 @@ export function MenuEditor({ api, onExpired }: { api: ApiClient; onExpired: () =
             categories={categories}
             groups={groups}
             locations={locations}
+            scope={scope}
             stations={stations}
             onDone={done}
             onCancel={() => {

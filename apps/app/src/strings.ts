@@ -786,6 +786,9 @@ export const S = {
     stationNone: 'Ninguna: no se imprime',
     stationArchived: 'Estación archivada',
     stationHint: 'Dónde se imprime el ticket de este platillo.',
+    // DECISION (proposed, 2026-12-14, TM-743): a manager limited to one location makes dishes
+    // for that location only, and the new-dish form says so.
+    scopedHint: (place: string) => `Este platillo solo se venderá en ${place}.`,
     create: 'Crear platillo',
     save: 'Guardar cambios',
     cancel: 'Cancelar',

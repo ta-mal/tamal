@@ -106,8 +106,10 @@ export function validateItem(form: ItemForm): ItemErrors {
 }
 
 /** What `POST /v1/menu/items` needs: a name, a category and a price. Call after `validateItem`. */
-export function createBody(form: ItemForm): MenuItemCreate {
+export function createBody(form: ItemForm, locationId: string | null = null): MenuItemCreate {
   return {
+    // Only for an account limited to one location: the dish is that location's own.
+    ...(locationId === null ? {} : { location_id: locationId }),
     name: form.name.trim(),
     category_id: form.categoryId,
     price: pesosToCents(form.price) ?? centavos(0),
@@ -221,9 +223,13 @@ export function afterAvailability(current: MenuItem, saved: MenuItem): MenuItem 
 
 /** A new dish like this one: same category, price, tax, station, groups and weight rules. The
  * SKU stays behind (it is unique to one dish). */
-export function duplicateBody(item: MenuItem): MenuItemCreate & { name: string } {
+export function duplicateBody(
+  item: MenuItem,
+  locationId: string | null = null,
+): MenuItemCreate & { name: string } {
   const room = MAX_NAME - COPY_SUFFIX.length;
   return {
+    ...(locationId === null ? {} : { location_id: locationId }),
     name: `${item.name.slice(0, room)}${COPY_SUFFIX}`,
     ...(item.short_name != null ? { short_name: item.short_name } : {}),
     category_id: item.category_id,

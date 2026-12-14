@@ -38,6 +38,8 @@ interface Props {
   /** The active modifier groups a dish can ask. */
   groups: readonly ModifierGroup[];
   locations: readonly Location[];
+  /** The one location a limited account makes new dishes for; none for an account that sees all. */
+  scope: Location | null;
   /** The active stations of the restaurant's one location. */
   stations: readonly Station[];
   /** Saved, duplicated or archived: the list reloads and says so. `open` is the dish to edit next. */
@@ -84,6 +86,7 @@ export function ItemForm({
   categories,
   groups,
   locations,
+  scope,
   stations,
   onDone,
   onCancel,
@@ -150,7 +153,7 @@ export function ItemForm({
       const ready = { ...form, categoryId };
       if (current === null) {
         const made = await api.call('createMenuItem', {
-          body: createBody(ready),
+          body: createBody(ready, scope?.id ?? null),
           idempotencyKey: keyOf('item'),
         });
         onDone(S.menu.created(made.name));
@@ -186,7 +189,7 @@ export function ItemForm({
     setProblem(null);
     try {
       const copy = await api.call('createMenuItem', {
-        body: duplicateBody(current),
+        body: duplicateBody(current, scope?.id ?? null),
         idempotencyKey: keyOf('copy'),
       });
       onDone(S.menu.duplicated(copy.name), copy);
@@ -386,6 +389,9 @@ export function ItemForm({
             onChanged(notice);
           }}
         />
+      )}
+      {current === null && scope !== null && (
+        <p className="hint">{S.menu.scopedHint(scope.name)}</p>
       )}
       {problem !== null && (
         <p className="notice notice-error" role="alert">

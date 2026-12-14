@@ -30,6 +30,15 @@ Status (2026-12-07): Tamal is a POS and an ERP in one app; milestones M0, M1, M2
 
 ## Decisions
 
+### 2026-12-14 · Menu editor: a manager limited to one location makes dishes for that location (TM-743, proposed)
+
+- Status: proposed
+- Recorded by: TM-743 (ERMO's agent); recommended default, not yet seen by either founder.
+- Why: a manager who may see only some locations got a 403 on every new dish or copy, because a dish with no location is sold at every location and needs a scope over all of them. The server already accepts a create with a `location_id` (the location's own dish). No contract change.
+- What it means: when the account is limited (`Me.all_locations` false) and sees exactly one location, a new dish and a copy carry that `location_id`, and the new-dish form says "Este platillo solo se venderá en <sucursal>." An account that sees every location is unchanged (no `location_id`). A manager limited to several, but not all, locations still gets the server's refusal (TODO #765 in `MenuEditor.tsx`). Kept as it is: choosing "Como el restaurante" sends a null only when the person picks it (an unchanged dish sends nothing); the item shows its effective rate, so the form cannot tell a dish already on the default, and the server treats the null as the same. Tax and station per location stays under TODO #158 (a larger feature). Costs and recipes are Arturo's and untouched.
+- Copy (proposed): "Este platillo solo se venderá en <sucursal>."
+- Links: #743, #742, #158, `apps/app/src/modules/admin/`.
+
 ### 2026-12-14 · Menu editor: a dish's tax rate and station
 
 - Status: proposed
