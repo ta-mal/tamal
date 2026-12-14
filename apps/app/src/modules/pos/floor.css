@@ -34,6 +34,39 @@
 
 /* ---- filters and the numbers of the moment ------------------------------------------------ */
 
+/* Orders with no table: the two ways in, always on top of the tables. */
+.pos-floor-new {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+.pos-new {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 48px;
+  padding: 0 20px;
+  border: 1px solid var(--primary);
+  border-radius: var(--radius);
+  background: var(--card);
+  color: var(--primary);
+  font: inherit;
+  font-weight: 700;
+  cursor: pointer;
+}
+.pos-new:hover {
+  background: var(--primary);
+  color: var(--primary-foreground);
+}
+.pos-new:focus-visible {
+  outline: 3px solid var(--ring, var(--primary));
+  outline-offset: 2px;
+}
+.pos-new svg {
+  width: 20px;
+  height: 20px;
+}
+
 .pos-floor-filters {
   display: flex;
   flex-wrap: wrap;

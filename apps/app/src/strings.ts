@@ -329,6 +329,9 @@ export const S = {
     unsent: (n: number) => (n === 1 ? '1 sin enviar' : `${n} sin enviar`),
     floor: {
       areas: 'Áreas',
+      newOrder: 'Pedido sin mesa',
+      newTakeout: 'Para llevar',
+      newQuickSale: 'Venta rápida',
       allAreas: 'Todas',
       tableWord: 'Mesa',
       seats: (n: number) => (n === 1 ? '1 lugar' : `${n} lugares`),

@@ -34,6 +34,27 @@ async function pending(db: Awaited<ReturnType<typeof tablet>>['db']) {
   return db.query(`SELECT order_id, rev FROM order_pending`);
 }
 
+describe('the first dish of an order with no table', () => {
+  it('opens a takeout order by default and a quick sale (counter) when asked', async () => {
+    const { db, commands } = await tablet();
+    const takeout = await commands.addDish(
+      { orderId: null, tableId: null },
+      { menuItemId: PASTOR.id },
+    );
+    expect(takeout).toMatchObject({ channel: 'takeout', table_id: null, folio: 'A-0001' });
+    const quick = await commands.addDish(
+      { orderId: null, tableId: null, channel: 'counter' },
+      { menuItemId: PASTOR.id },
+    );
+    expect(quick).toMatchObject({ channel: 'counter', table_id: null, folio: 'A-0002' });
+    expect(await readOrder(db, quick.id)).toEqual(quick);
+    const floor = await readFloor(db);
+    expect(floor.elsewhere.map((order) => order.id)).toEqual(
+      expect.arrayContaining([takeout.id, quick.id]),
+    );
+  });
+});
+
 describe('the first dish of a free table', () => {
   it('opens the order and saves the dish in one step, with its facts ready to push', async () => {
     const { db, commands } = await tablet();
