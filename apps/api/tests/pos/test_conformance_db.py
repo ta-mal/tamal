@@ -276,10 +276,10 @@ def catalog(w: Walk, who: dict[str, str]) -> UUID:
         "PATCH", "/v1/finance/payroll/{id}", 200, who, id=pay["id"],
         body={"amount": 5100000, "area": "kitchen", "version": pay["version"]},
     )  # fmt: skip
-    for granularity in ("total", "week"):  # TM-196: the real profit of the week the walk wrote
+    for granularity in ("total", "week"):  # TM-196: the real profit up to the walk's business today
         w.call(
             "GET", "/v1/finance/income-statement", 200, who,
-            params={"start": "2026-12-01", "end": "2026-12-13", "location_id": loc["id"],
+            params={"start": "2026-12-01", "end": SALES_TODAY.isoformat(), "location_id": loc["id"],
                     "granularity": granularity},
         )  # fmt: skip
     w.call("DELETE", "/v1/finance/payroll/{id}", 204, who, id=pay["id"])

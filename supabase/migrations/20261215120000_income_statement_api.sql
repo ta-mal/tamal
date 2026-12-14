@@ -3,15 +3,18 @@
 -- Everything is computed PER DAY, per location, in centavos, and a period adds up whole days, so the lines add up exactly to
 -- net_profit at every granularity (gross_profit - expenses - payroll - card_fees, no rounding between days and periods).
 --
--- WHICH SALES COUNT (decision of 2026-12-13): the same source as the rest of the product, app.v_daily_sales (net_sales, discounts) and
--- app.v_item_sales_daily (through app.item_cost_rows: units, net and the IVA of each dish). That source already applies the SR / POS
--- cut-over, the holds (a flagged order is not a fact until a person clears it) and the merges, and it counts CLOSED orders only (a
--- closed order is a `paid` ticket; an open one has no facts). Its net_sales is AFTER discounts and WITHOUT tips but WITH IVA (the
--- product takes the IVA out where it needs it, app.net_ex_iva, "sum, then round once"), so here the IVA is taken out the same way:
---   factor = sum(net / (1 + rate)) / sum(net) over the day's dishes (rate: the dish's menu price row of that day, 16 % without one: the rule of
---   app.item_cost_rows); a day with no dish rows takes 1 / 1.16.  net_sales = round(v_daily_sales.net_sales x factor), ONE rounding per
---   location and day. On a POS day the dish nets add up to net_sales (the POS spreads the order's discount over its lines), so the factor is
---   exact; on an SR day with a ticket-level discount that is not spread the factor still keeps the day's net_sales as the view has it.
+-- WHICH SALES COUNT (decision of 2026-12-13): the same source as the rest of the product, app.v_daily_sales (which days have sales, net_sales,
+-- discounts) and app.v_item_sales_daily (the dishes). That source already applies the SR / POS cut-over, the holds (a flagged order is not a
+-- fact until a person clears it) and the merges, and it counts CLOSED orders only (a closed order is a `paid` ticket; an open one has no
+-- facts). Its net_sales is AFTER discounts and WITHOUT tips but WITH IVA, so the IVA is taken out of each day with the most exact figure the
+-- data has, ONE rounding per location and day:
+--   - a ticket day: the sum of its paid tickets' total - tax (a POS ticket's own IVA, money rule 5; an import's tax when it carries one, else
+--     total / (1 + the tenant's default rate));
+--   - an aggregate day (SR "ventas por día"): net_sales - the file's own daily_sales_agg.tax, else net_sales / (1 + the tenant's default rate);
+--   - a day with dish rows and no row in v_daily_sales (a "products sold" upload with no daily sales; app.sales_totals counts these days too):
+--     the sum of the dishes' net / (1 + their rate): the latest menu price row of the day, and a price with no rate of its own is the TENANT's
+--     default (tenant.settings default_tax_rate, 0.16 when the setting is absent, as the POS push reads it), never a constant.
+--   discounts (memo) = the view's discounts x (net_sales without IVA / net_sales with it) of the same day, the tenant's rate on a day with none.
 -- app.income_statement_days(tenant, locations, start, end): one row per (location, day of the range), every day, with:
 --   net_sales     as above, without IVA, after discounts, without tips.
 --   discounts     (memo) round(v_daily_sales.discounts x the same factor): without IVA, like net_sales.
@@ -25,7 +28,7 @@
 --                 x app.card_fee_pct / 100 x app.card_fee_iva_factor), half up, ONE rounding per location and day.
 --   tips          (memo) the tips of those payments that were not reversed, any method.
 --   waste_value   (memo) the 'waste' movements at their value (by their own business day).
---   sales_no_recipe the part of net_sales whose dish had no recipe of record that day (app.recipe_of_record, once per dish and day).
+--   sales_no_recipe the part of net_sales whose dish had no recipe of record that day (app.recipe_of_record, once per dish and day), by the dishes' share.
 --   is_open       the day is not one of the location's closed weekdays.
 --   is_import     the day has sales and they are not the POS's (Soft Restaurant files): no recipe cost and no card payments exist for it, so
 --                 cost_of_goods and card_fees are 0 there and the statement says so (quality.missing_es).
@@ -39,8 +42,11 @@
 --   quality.missing_es, per location:
 --   - each run of consecutive OPEN days (a closed weekday does not break a run) with no payroll, up to the location's business today
 --     (app.menu_business_day: a future day is never missing): "Falta la nómina del 1 al 7 de diciembre" (app.payroll_dates_es);
---   - each run of open days of imported sales: "Sin costo de lo vendido ni comisiones del 1 al 15 de octubre (ventas importadas de Soft
---     Restaurant)";
+--   - each run of days of imported sales (SR; a closed weekday with imported sales is in it): "Sin costo de lo vendido ni comisiones del 1
+--     al 15 de octubre (ventas importadas de Soft Restaurant)";
+--   - the days of the period being re-counted (a move of the Tamal start date, app.sales_recounting_words over the POS days, up to the
+--     location's business today) stay in the figures, as in the other readers, with their sentence: "Estoy recalculando las ventas del 1 al 3
+--     de diciembre por el cambio de fecha de inicio de Tamal; estas cifras pueden cambiar.";
 --   with one location in the answer that is the whole sentence; with several each one names its location ("Falta la nómina de Polanco
 --   del 2 al 8 de marzo");
 --   - from 10 % of the sales without a recipe: "Margen poco confiable: N % de las ventas no tiene receta".
@@ -69,28 +75,71 @@ as $$
      and o.id = (case when t.external_id ~ '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$' then t.external_id::uuid end)
     where t.tenant_id = p_tenant and t.location_id = any (p_locs) and t.business_date between p_start and p_end
       and t.status = 'paid' and not t.voids_only and o.status = 'closed'
+  ), cfg as (
+    -- the tenant's default IVA rate: what a menu price with no rate of its own means (as the POS push reads it)
+    select coalesce((tn.settings ->> 'default_tax_rate')::numeric, 0.16) as def from public.tenant tn where tn.id = p_tenant
   ), items as (
-    select i.location_id, i.day, i.menu_item_id, i.net, i.net_ex_iva
-    from app.item_cost_rows(p_locs, p_start, p_end) i
+    -- the dishes of the product's view, each without its IVA at its own rate (the latest price row of the day; none or a null rate = the tenant's)
+    select v.location_id, v.business_date as day, v.menu_item_id, v.net, v.net / (1 + coalesce(pr.rate, cfg.def)) as ex
+    from app.v_item_sales_daily v
+    cross join cfg
+    left join lateral (
+      select p.tax_rate as rate from public.menu_item_price p
+      where p.tenant_id = p_tenant and p.menu_item_id = v.menu_item_id and p.location_id = v.location_id
+        and p.effective_from <= v.business_date and (p.effective_to is null or p.effective_to >= v.business_date)
+      order by p.effective_from desc, p.created_at desc limit 1
+    ) pr on true
+    where v.tenant_id = p_tenant and v.location_id = any (p_locs) and v.business_date between p_start and p_end
   ), rec as (
     -- one lookup per (dish, day), whatever the number of locations
     select u.menu_item_id, u.day, app.recipe_of_record(u.menu_item_id, null, u.day) is not null as has_recipe
     from (select distinct x.menu_item_id, x.day from items x) u
   ), dish_sums as (
-    select x.location_id, x.day, sum(x.net) as net, sum(x.net_ex_iva) as ex,
-           coalesce(sum(x.net_ex_iva) filter (where not r.has_recipe), 0) as ex_no_recipe
+    select x.location_id, x.day, sum(x.ex) as ex,
+           coalesce(sum(x.ex) filter (where not r.has_recipe), 0) as ex_no_recipe
     from items x join rec r on r.menu_item_id = x.menu_item_id and r.day = x.day
     group by x.location_id, x.day
-  ), sales as (
-    -- the product's day (v_daily_sales), its IVA taken out by the dishes' own: one rounding per location and day
-    select v.location_id, v.business_date as day,
-           round(v.net_sales * coalesce(s.ex / nullif(s.net, 0), 1 / 1.16))::bigint as net_sales,
-           round(coalesce(v.discounts, 0) * coalesce(s.ex / nullif(s.net, 0), 1 / 1.16))::bigint as discounts,
-           round(v.net_sales * coalesce(s.ex_no_recipe / nullif(s.net, 0), 0))::bigint as no_recipe,
-           not exists (select 1 from facts f where f.location_id = v.location_id and f.day = v.business_date) as is_import
+  ), tick_ex as (
+    -- paid tickets of the day without their IVA: the POS's own (rule 5); an import's when it carries one, else at the tenant's rate
+    select t.location_id, t.business_date as day,
+           sum(case when sr.kind = 'mermia_pos' or t.tax > 0 then t.total - t.tax else t.total / (1 + cfg.def) end) as ex
+    from public.sale_ticket t
+    join public.import_batch b on b.tenant_id = t.tenant_id and b.id = t.batch_id and b.status = 'applied'
+    join public.source sr on sr.tenant_id = t.tenant_id and sr.id = t.source_id
+    cross join cfg
+    where t.tenant_id = p_tenant and t.location_id = any (p_locs) and t.business_date between p_start and p_end
+      and t.status = 'paid' and not t.voids_only
+    group by t.location_id, t.business_date
+  ), agg_tax as (
+    -- the IVA of the daily aggregate v_daily_sales picked (the latest applied batch of the day), as the file says it
+    select distinct on (s.location_id, s.business_date) s.location_id, s.business_date as day, s.tax
+    from public.daily_sales_agg s
+    join public.import_batch b on b.tenant_id = s.tenant_id and b.id = s.batch_id and b.status = 'applied'
+    where s.tenant_id = p_tenant and s.location_id = any (p_locs) and s.business_date between p_start and p_end
+    order by s.location_id, s.business_date, b.applied_at desc, s.id desc
+  ), day_ex as (
+    -- every day with sales: the view's days, and the days with only dish rows (a "products sold" upload without the daily sales)
+    select v.location_id, v.business_date as day, v.net_sales as gross, coalesce(v.discounts, 0) as disc,
+           case v.grain when 'ticket' then te.ex else coalesce(v.net_sales - ag.tax, v.net_sales / (1 + cfg.def)) end as ex
     from app.v_daily_sales v
-    left join dish_sums s on s.location_id = v.location_id and s.day = v.business_date
+    cross join cfg
+    left join tick_ex te on te.location_id = v.location_id and te.day = v.business_date
+    left join agg_tax ag on ag.location_id = v.location_id and ag.day = v.business_date
     where v.tenant_id = p_tenant and v.location_id = any (p_locs) and v.business_date between p_start and p_end
+    union all
+    select s.location_id, s.day, 0, 0, s.ex from dish_sums s
+    where not exists (select 1 from app.v_daily_sales v
+                      where v.tenant_id = p_tenant and v.location_id = s.location_id and v.business_date = s.day)
+  ), sales as (
+    -- ONE rounding per location and day
+    select x.location_id, x.day,
+           round(x.ex)::bigint as net_sales,
+           round(x.disc * case when x.gross > 0 then x.ex / x.gross else 1 / (1 + cfg.def) end)::bigint as discounts,
+           round(x.ex * coalesce(s.ex_no_recipe / nullif(s.ex, 0), 0))::bigint as no_recipe,
+           not exists (select 1 from facts f where f.location_id = x.location_id and f.day = x.day) as is_import
+    from day_ex x
+    cross join cfg
+    left join dish_sums s on s.location_id = x.location_id and s.day = x.day
   ), stock as (
     select f.location_id, f.day,
            coalesce(-sum(m.value), 0)::bigint as cogs
@@ -240,7 +289,7 @@ begin
     from buckets b
     join r on r.day = b.day
     join loc_info li on li.id = r.location_id
-    where r.is_open
+    where r.is_open or r.is_import  -- a closed weekday with imported sales is in the run, one with none does not break it
   ), import_runs as (
     select o.kind, o.ps, o.pe,
            jsonb_agg('Sin costo de lo vendido ni comisiones '
@@ -258,7 +307,9 @@ begin
            case when s.net_sales > 0 then round(100.0 * s.no_recipe / s.net_sales, 4) else 0 end as no_recipe_pct,
            case when s.net_sales > 0
                 then round(100.0 * (s.net_sales - s.cogs - s.expenses - s.payroll - s.card_fees) / s.net_sales, 4) end as margin,
-           coalesce(cj.cats, '[]'::jsonb) as cats, coalesce(ru.sentences, '[]'::jsonb) || coalesce(ir.sentences, '[]'::jsonb) as sentences
+           coalesce(cj.cats, '[]'::jsonb) as cats, coalesce(ru.sentences, '[]'::jsonb) || coalesce(ir.sentences, '[]'::jsonb)
+             || coalesce((select to_jsonb('Estoy recalculando las ventas ' || x.w || ' por el cambio de fecha de inicio de Tamal; estas cifras pueden cambiar.')
+                          from (select app.sales_recounting_words(locs, s.ps, s.pe) as w) x where x.w is not null), '[]'::jsonb) as sentences
     from sums s
     left join cat_json cj on (cj.kind, cj.ps, cj.pe) = (s.kind, s.ps, s.pe)
     left join runs ru on (ru.kind, ru.ps, ru.pe) = (s.kind, s.ps, s.pe)

@@ -52,8 +52,10 @@ def d(day: int) -> str:
 class Sales:
     """Writes POS facts of one tenant straight into the tables."""
 
-    def __init__(self, w: World) -> None:
+    def __init__(self, w: World, rate: str = "0.16") -> None:
         self.w = w
+        self.rate = Decimal(rate)  # the IVA the POS lines carry
+        self.vat = float(1 + self.rate)
         self.items: dict[str, UUID] = {}
         self.orders: dict[UUID, tuple[UUID, int, list[dict[str, Any]], dict[str, UUID]]] = {}
         self.ing = self.one(
@@ -108,15 +110,15 @@ class Sales:
         ids = {}
         for n, ln in enumerate(lines):
             net = ln["gross"] - ln.get("disc", 0)
-            tax = net - round(net / 1.16)  # the IVA inside the net (money rule 5)
+            tax = net - round(net / self.vat)  # the IVA inside the net (money rule 5)
             lid = uuid4()
             ids[f"line{n}"] = lid
             w.admin.execute(
                 """insert into public.pos_order_line (id, tenant_id, location_id, order_id, check_id, menu_item_id, name, qty, price,
                        tax_rate, created_at_device, created_by, device_id, void_at, void_by, void_reason_code, void_was_prepared,
                        gross, discount_total, net, tax)
-                   values (%s, %s, %s, %s, %s, %s, 'Platillo', 1, %s, 0.16, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)""",
-                (lid, t, loc, order, check, self.items[ln["dish"]], ln["gross"], opened, staff, dev,
+                   values (%s, %s, %s, %s, %s, %s, 'Platillo', 1, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)""",
+                (lid, t, loc, order, check, self.items[ln["dish"]], ln["gross"], self.rate, opened, staff, dev,
                  opened if ln.get("void") else None, staff if ln.get("void") else None,
                  "error" if ln.get("void") else None, True if ln.get("void") else None,
                  ln["gross"], ln.get("disc", 0), 0 if ln.get("void") else net, 0 if ln.get("void") else tax),
@@ -141,7 +143,7 @@ class Sales:
         loc, day, lines, ids = self.orders[order]
         nets = [ln["gross"] - ln.get("disc", 0) for ln in lines]
         live = [n for n, ln in zip(nets, lines, strict=True) if not ln.get("void")]
-        taxes = [n - round(n / 1.16) for n in live]
+        taxes = [n - round(n / self.vat) for n in live]
         source, batch = w.admin.execute(
             "select source_id, batch_id from app.pos_sales_batch(%s, %s, %s)", (t, loc, d(day))
         ).fetchone()  # type: ignore[misc]
@@ -159,7 +161,7 @@ class Sales:
                        discount, tax, net, is_void)
                    values (%s, %s, %s, %s, %s, %s, 1, %s, %s, %s, %s, %s)""",
                 (t, loc, source, batch, ticket, self.items[ln["dish"]], ln["gross"], ln.get("disc", 0),
-                 0 if ln.get("void") else net - round(net / 1.16), net, bool(ln.get("void"))),
+                 0 if ln.get("void") else net - round(net / self.vat), net, bool(ln.get("void"))),
             )  # fmt: skip
         _ = ids
 
@@ -746,3 +748,108 @@ def test_a_day_of_imported_soft_restaurant_sales_shows_its_sales_and_says_it_has
         "Sin costo de lo vendido ni comisiones del 10 al 11 de marzo (ventas importadas de Soft Restaurant)"
         in total["quality"]["missing_es"]
     )
+
+
+def sr_day(
+    s: Sales, day: int, *, agg: tuple[int, int | None] | None = None, items: int | None = None
+) -> None:
+    """Imported Soft Restaurant sales of a day: the daily aggregate (net_sales with IVA, the file's tax or None) and/or a dish row of `items` with IVA."""
+    w, t, loc = s.w, s.w.mine.tenant, s.w.loc
+    src = w.admin.execute(
+        "select id from public.source where tenant_id = %s and kind = 'sr_report'", (t,)
+    ).fetchone()
+    if src is None:
+        src = w.admin.execute(
+            "insert into public.source (tenant_id, kind) values (%s, 'sr_report') returning id",
+            (t,),
+        ).fetchone()
+    assert src is not None
+    batch = w.admin.execute(
+        "insert into public.import_batch (tenant_id, source_id, location_id, parser, slice_key, status) values (%s, %s, %s, 'sr_report@v1', %s, 'applied') returning id",
+        (t, src[0], loc, f"sr:{day}"),
+    ).fetchone()
+    assert batch is not None
+    if agg is not None:
+        w.admin.execute(
+            "insert into public.daily_sales_agg (tenant_id, location_id, source_id, batch_id, business_date, net_sales, tax, tickets) values (%s, %s, %s, %s, %s, %s, %s, 3)",
+            (t, loc, src[0], batch[0], d(day), agg[0], agg[1]),
+        )
+    if items is not None:
+        w.admin.execute(
+            "insert into public.item_sales_agg (tenant_id, location_id, source_id, batch_id, period_from, period_to, menu_item_id, units, gross, net) values (%s, %s, %s, %s, %s, %s, %s, 2, %s, %s)",
+            (t, loc, src[0], batch[0], d(day), d(day), s.items["X"], items, items),
+        )
+
+
+def test_a_day_with_only_dish_rows_counts_its_sales_and_says_it_is_imported(w: World) -> None:
+    # a "products sold" upload with no "sales by day": 108000 with IVA -> 108000 / 1.16 = 93103.45 -> 93103
+    s = Sales(w)
+    sr_day(s, 10, items=108_000)
+    day = get(w, location_id=str(w.loc), granularity="day").json()["periods"][9]["lines"]
+    assert (day["net_sales"], day["cost_of_goods"], day["card_fees"]) == (93103, 0, 0)
+    total = get(w, location_id=str(w.loc)).json()["total"]
+    assert (
+        "Sin costo de lo vendido ni comisiones del 10 de marzo (ventas importadas de Soft Restaurant)"
+        in total["quality"]["missing_es"]
+    )
+
+
+def test_an_sr_aggregate_day_uses_the_iva_of_its_own_file(w: World) -> None:
+    s = Sales(w)
+    sr_day(
+        s, 10, agg=(11_600, 1_700), items=11_600
+    )  # the file says 1700 of IVA (a mix of rates): 9900, not 10000
+    sr_day(
+        s, 11, agg=(11_600, None), items=11_600
+    )  # the file says none: the tenant's 16 % -> 10000
+    days = get(w, location_id=str(w.loc), granularity="day").json()["periods"]
+    assert (days[9]["lines"]["net_sales"], days[10]["lines"]["net_sales"]) == (9900, 10000)
+
+
+def test_a_border_tenant_takes_the_iva_out_at_its_own_rate(w: World) -> None:
+    w.admin.execute(
+        'update public.tenant set settings = settings || \'{"default_tax_rate": "0.08"}\' where id = %s',
+        (w.mine.tenant,),
+    )
+    s = Sales(w, rate="0.08")
+    # a closed POS order of 10800 with 8 % IVA inside: 10000 (it was 9310 at 16 %)
+    s.order(w.loc, 5, [{"dish": "Z", "gross": 10_800}], [{"method": "cash", "amount": 10_800}])
+    # a dish-only SR day of 10800 and an aggregate day with no tax of the file: the tenant's 8 %
+    sr_day(s, 6, items=10_800)
+    sr_day(s, 7, agg=(10_800, None))
+    days = get(w, location_id=str(w.loc), granularity="day").json()["periods"]
+    assert [days[n]["lines"]["net_sales"] for n in (4, 5, 6)] == [10000, 10000, 10000]
+    total = get(w, location_id=str(w.loc)).json()["total"]
+    assert (
+        total["quality"]["sales_without_recipe_pct"] == "33.3333"
+    )  # Z has no recipe: 10000 of the 30000
+
+
+def test_the_days_being_recounted_stay_in_the_figures_and_the_statement_says_so(w: World) -> None:
+    s = Sales(w)
+    s.order(w.loc, 5, [{"dish": "X", "gross": 11_600}], [{"method": "cash", "amount": 11_600}])
+    s.order(w.loc, 7, [{"dish": "X", "gross": 11_600}], [{"method": "cash", "amount": 11_600}])
+    w.admin.execute(
+        "insert into public.pos_sales_cutover_pending (tenant_id, location_id, from_date, to_date) values (%s, %s, %s, %s)",
+        (w.mine.tenant, w.loc, d(5), d(7)),
+    )
+    total = get(w, location_id=str(w.loc)).json()["total"]
+    assert total["lines"]["net_sales"] == 20000  # the days count
+    assert (
+        "Estoy recalculando las ventas del 5 al 7 de marzo por el cambio de fecha de inicio de Tamal; estas cifras pueden cambiar."
+        in total["quality"]["missing_es"]
+    )
+
+
+def test_a_statement_past_the_time_cap_is_a_503_to_try_again(
+    w: World, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from mermia_api.v1 import finance
+
+    monkeypatch.setattr(finance, "STATEMENT_TIMEOUT", "1ms")
+    r = get(w, location_id=str(w.loc))
+    assert (r.status_code, r.json()["error"]["code"], r.headers["Retry-After"]) == (
+        503,
+        "unavailable",
+        str(finance.RETRY_AFTER),
+    ), r.text
