@@ -37,6 +37,7 @@ export interface LocalMenu {
 }
 
 /** The menu on the device, read again every time the sync changed the local data. */
+// TODO: #697 show it only when the data on the device is the paired location's.
 export function useLocalMenu(): LocalMenu {
   const { changes } = useSyncState();
   const [menu, setMenu] = useState<LocalMenu>({ sections: null, persistent: true });

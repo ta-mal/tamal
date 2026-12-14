@@ -8,6 +8,8 @@ import type { LocalDb } from '../src/db/types';
  */
 
 test('a failing statement in a batch leaves nothing of that batch behind', async ({ page }) => {
+  // A build never serves the harness page; only the dev server this config starts does.
+  test.skip(process.env.TAMAL_E2E_HARNESS !== '1' && process.env.TAMAL_E2E_BASE_URL !== undefined);
   await page.goto('/e2e/harness/local-db.html');
   const result = await page.evaluate(async () => {
     const db = await (window as unknown as { tamalTestDb: Promise<LocalDb> }).tamalTestDb;

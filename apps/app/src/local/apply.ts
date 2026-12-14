@@ -111,20 +111,34 @@ function deletions(table: string, ids: readonly string[] | undefined): SqlStatem
 }
 
 /**
- * A pull brings every order the server merged, open or not. The device keeps what a snapshot
- * would bring (`open_orders` and `shift_orders`): the open ones, and the closed or cancelled
- * ones with a payment into a shift that is still open, for its count (#675). The rest go, in
- * the page's own transaction and after its shifts, so a shift closing takes its orders along.
- * `json_each` is SQLite's own JSON (built in since 3.38), on every driver.
+ * A pull brings every order the server merged, open or not. The device keeps at least what a
+ * snapshot would bring (`open_orders` and `shift_orders`, pos-core `orders_of_open_shifts`),
+ * for the open shifts' counts (#675). An order that is closed or cancelled goes unless a
+ * payment of it is
+ * - into a shift the device holds as open, or
+ * - taken after its shift's close while a shift of the same register is open: its drawer may
+ *   be that one (`drawer_of`). A superset of the server's rule, which also weighs dates.
+ * It runs on the page that ends the pull (`has_more` false), when every shift up to the cursor
+ * is in (a shift changed after its orders comes on a later page), in that page's transaction
+ * and after its shifts. `json_each` and `julianday` are SQLite's own, on every driver.
  */
 // TODO: #143 never prune an order with changes in the outbox the server has not confirmed.
+// TODO: #697 prune closed shifts and their cash movements that nothing kept needs.
 const PRUNE_ORDERS: SqlStatement = {
   sql: `DELETE FROM pos_order
         WHERE status IN ('closed', 'cancelled')
           AND NOT EXISTS (
             SELECT 1 FROM json_each(pos_order.doc, '$.payments') AS payment
-            JOIN pos_shift ON pos_shift.id = json_extract(payment.value, '$.shift_id')
-            WHERE pos_shift.status = 'open')`,
+            JOIN pos_shift AS named
+              ON named.id = json_extract(payment.value, '$.shift_id')
+            WHERE named.status = 'open'
+               OR (julianday(json_extract(payment.value, '$.created_at'))
+                     > julianday(json_extract(named.doc, '$.close.at'))
+                   AND EXISTS (
+                     SELECT 1 FROM pos_shift AS drawer
+                     WHERE drawer.status = 'open'
+                       AND json_extract(drawer.doc, '$.device_id')
+                         = json_extract(named.doc, '$.device_id'))))`,
 };
 
 const emptyAll = (): SqlStatement[] =>
@@ -180,7 +194,7 @@ export async function applyPull(db: LocalDb, page: PullResponse): Promise<void> 
     ...deletions('staff', c.staff?.deleted_ids),
     ...(c.location ? [state('location', json(c.location))] : []),
     ...(c.settings ? [state('settings', json(c.settings))] : []),
-    PRUNE_ORDERS,
+    ...(page.has_more ? [] : [PRUNE_ORDERS]),
     state('cursor', page.cursor),
   ]);
 }

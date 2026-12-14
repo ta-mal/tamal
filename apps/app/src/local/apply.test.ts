@@ -14,6 +14,7 @@ import {
   PASTOR,
   pullOf,
   snapshotOf,
+  T0,
   TACOS,
 } from './fixtures.testing';
 import { readMenu } from './queries';
@@ -127,28 +128,57 @@ describe('a page of a pull', () => {
   it('prunes closed and cancelled orders paid into no open shift, as the snapshot would', async () => {
     const db = await fresh();
     await applySnapshot(db, snapshotOf());
-    const paidInto = (n: number, status: Order['status'], shiftId: string): Order =>
-      ({ ...order(n, status), payments: [{ id: id(n + 1000), shift_id: shiftId }] }) as Order;
-    const shift = (n: number, status: Shift['status']) => ({ id: id(n), status }) as Shift;
+    const REGISTER = id(700);
+    const CLOSED_AT = '2026-12-13T20:00:00Z';
+    const paidInto = (n: number, status: Order['status'], shiftId: string, at = T0): Order =>
+      ({
+        ...order(n, status),
+        payments: [{ id: id(n + 1000), shift_id: shiftId, created_at: at }],
+      }) as Order;
+    const shift = (n: number, status: Shift['status'], device = REGISTER) =>
+      ({
+        id: id(n),
+        status,
+        device_id: device,
+        close: status === 'closed' ? { at: CLOSED_AT } : null,
+      }) as unknown as Shift;
     await applyPull(
       db,
       pullOf('11', {
-        shifts: [shift(600, 'open'), shift(601, 'closed')],
+        shifts: [shift(600, 'open'), shift(601, 'closed', id(701)), shift(602, 'closed')],
         orders: [
           order(510), // open: kept
           paidInto(511, 'closed', id(600)), // paid into the open shift: kept for its count
           paidInto(512, 'closed', id(601)), // paid into a closed shift: pruned
           paidInto(513, 'closed', id(699)), // into a shift the device never saw: pruned
           order(514, 'cancelled'), // cancelled, never paid: pruned
+          // Taken after its shift's close: the drawer may be the register's open shift
+          // (pos-core `drawer_of`), so the snapshot may send it: kept.
+          paidInto(515, 'closed', id(602), '2026-12-13T20:00:00.500+00:00'),
+          paidInto(516, 'closed', id(602), '2026-12-13T19:59:59Z'), // by the close: pruned
+          paidInto(517, 'closed', id(601), '2026-12-13T21:00:00Z'), // no open shift there: pruned
         ],
       }),
     );
     const kept = async () =>
       (await db.query(`SELECT id FROM pos_order ORDER BY id`)).map((r) => r.id);
-    expect(await kept()).toEqual([order(500).id, order(510).id, order(511).id]);
+    expect(await kept()).toEqual([500, 510, 511, 515].map((n) => order(n).id));
     // The open shift closes in a later page: its orders go in the same transaction.
     await applyPull(db, pullOf('12', { shifts: [shift(600, 'closed')] }));
     expect(await kept()).toEqual([order(500).id, order(510).id]);
+  });
+
+  it('prunes only once the pull is caught up: a shift may come a page after its orders', async () => {
+    const db = await fresh();
+    await applySnapshot(db, snapshotOf());
+    const paid = {
+      ...order(520, 'closed'),
+      payments: [{ id: id(1520), shift_id: id(610), created_at: T0 }],
+    } as Order;
+    await applyPull(db, pullOf('11', { orders: [paid] }, true));
+    const open = { id: id(610), status: 'open', device_id: id(700), close: null };
+    await applyPull(db, pullOf('12', { shifts: [open as unknown as Shift] }));
+    expect(await db.query(`SELECT id FROM pos_order WHERE id = ?`, [paid.id])).toHaveLength(1);
   });
 
   it('is refused whole on a device with no snapshot', async () => {
