@@ -148,7 +148,7 @@ export async function prepare(db: LocalDb): Promise<void> {
  * in: a migration that did not finish left nothing behind. A database from a newer version of
  * the app (an older build installed over it) is refused, not guessed at.
  */
-export async function migrate(db: LocalDb): Promise<void> {
+export async function migrate(db: LocalDb, upTo: number = SCHEMA_VERSION): Promise<void> {
   const known = await db.query(
     `SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'schema_migration'`,
   );
@@ -166,7 +166,8 @@ export async function migrate(db: LocalDb): Promise<void> {
   }
   for (const [index, statements] of MIGRATIONS.entries()) {
     const version = index + 1;
-    if (version <= current) continue;
+    // `upTo` stops early only in tests of a migration over data written before it.
+    if (version <= current || version > upTo) continue;
     const batch: SqlStatement[] = statements.map((sql) => ({ sql }));
     // Inserted, not upserted: a second copy of the app migrating at the same moment fails here,
     // and its whole migration is undone.

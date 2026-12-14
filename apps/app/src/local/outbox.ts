@@ -220,13 +220,15 @@ const MISPLACED: ReadonlySet<string> = new Set(['wrong_device', 'wrong_location'
 const MAX_REFUSAL_CHARS = 500;
 
 /**
- * An order the server refused may wait for a long time: it stops holding `refetch_from` (the
- * earliest page to go back to, `apply.ts`), so other orders never go back that far for it. Its
- * own copy then needs a snapshot, if a later push of it writes nothing newer (#720).
+ * An order the server refused, refused for this device, or left unanswered may wait for a long
+ * time: it stops holding `refetch_from` (the earliest page to go back to, `apply.ts`), so other
+ * orders never go back that far for it. Its own copy then needs a snapshot, if a later push of
+ * it writes nothing newer (#720). `rev`: only that revision (a refusal of an older one is moot).
  */
-const unpin = (orderId: string): SqlStatement => ({
-  sql: `UPDATE order_pending SET skipped = 'snapshot' WHERE order_id = ? AND skipped = 'pull'`,
-  params: [orderId],
+const unpin = (orderId: string, rev?: number): SqlStatement => ({
+  sql: `UPDATE order_pending SET skipped = 'snapshot'
+        WHERE order_id = ? AND skipped = 'pull' AND (? IS NULL OR rev = ?)`,
+  params: [orderId, rev ?? null, rev ?? null],
 });
 
 /**
@@ -276,7 +278,7 @@ export async function settle(
           sql: `UPDATE order_pending SET refused = ? WHERE order_id = ? AND rev = ?`,
           params: [words.slice(0, MAX_REFUSAL_CHARS), result.id, rev],
         },
-        unpin(result.id),
+        unpin(result.id, rev),
       );
     } else if (CONFIRMING.has(result.outcome)) {
       report.confirmed += 1;
@@ -312,16 +314,18 @@ export async function settle(
       answered.delete(result.id);
     }
   }
+  report.unanswered = batch.sent.length - answered.size;
+  for (const each of batch.sent) {
+    if (answered.has(each.id)) continue;
+    report.stuck.push(each.id);
+    statements.push(unpin(each.id));
+  }
   // The earliest skipped page is kept while an order a pull skipped still waits: every other
   // one was skipped on that page or later, so going back there brings each of them.
   statements.push({
     sql: `DELETE FROM local_state WHERE key = 'refetch_from'
             AND NOT EXISTS (SELECT 1 FROM order_pending WHERE skipped = 'pull')`,
   });
-  report.unanswered = batch.sent.length - answered.size;
-  for (const each of batch.sent) {
-    if (!answered.has(each.id)) report.stuck.push(each.id);
-  }
   await db.batch(statements);
   return report;
 }

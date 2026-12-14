@@ -114,12 +114,16 @@ function pulledOrder(o: Order): SqlStatement[] {
       sql: `INSERT OR IGNORE INTO local_state (key, value)
             SELECT 'refetch_from', value FROM local_state
             WHERE key = 'cursor' AND EXISTS (
-              SELECT 1 FROM order_pending WHERE order_id = ? AND skipped IS NOT 'snapshot')`,
+              SELECT 1 FROM order_pending
+              WHERE order_id = ? AND skipped IS NOT 'snapshot' AND refused IS NULL)`,
       params: [o.id],
     },
     {
+      // A refused order may wait for a long time: it never holds `refetch_from` (`outbox.ts`
+      // `unpin`), so a snapshot brings its copy instead, if ever needed.
       sql: `UPDATE order_pending
-            SET skipped = COALESCE(skipped, 'pull'),
+            SET skipped = COALESCE(
+                  skipped, CASE WHEN refused IS NULL THEN 'pull' ELSE 'snapshot' END),
                 skipped_in_flight = skipped_in_flight OR ${IN_FLIGHT}
             WHERE order_id = ?`,
       params: [o.id],

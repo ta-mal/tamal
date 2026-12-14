@@ -167,6 +167,29 @@ describe('a copy the pull passed over comes back once the push is confirmed (#72
       expect(await readCursor(db)).toBe('11');
     }
   });
+
+  it('nor does one refused before the skip, or one the server leaves unanswered', async () => {
+    for (const answer of ['refused', 'unanswered'] as const) {
+      const db = await fresh();
+      await write(db, mine);
+      if (answer === 'refused') {
+        await push(db, (doc) => result(doc, 'rejected', { code: 'invalid' }));
+        await applyPull(db, pullOf('11', { orders: [theirs] }));
+      } else {
+        await applyPull(db, pullOf('11', { orders: [theirs] }));
+        const lost = await nextBatch(db, LOCATION_ID, NOW);
+        if (lost === null) throw new Error('no batch');
+        await settle(db, lost, []);
+      }
+      const other = order(2);
+      await write(db, other);
+      await applyPull(db, pullOf('12', { orders: [{ ...other, note: 'del servidor' }] }));
+      const batch = await nextBatch(db, LOCATION_ID, NOW);
+      if (batch === null) throw new Error('no batch');
+      await settle(db, batch, [result(other, 'unchanged')]);
+      expect(await readCursor(db)).toBe('11');
+    }
+  });
 });
 
 describe('a copy a snapshot passed over comes back with a new snapshot (#720)', () => {
