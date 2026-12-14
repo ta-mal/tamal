@@ -503,8 +503,10 @@ export function StaffAdmin({ admin }: { admin: AdminContextValue }) {
         setOpen({ what: 'pin', id: person.id });
       } else if (person.has_pin && !saved.has_pin) {
         // The PIN went too, but the person left this list: say where the new one is set.
-        say(T.savedMovedNoPin(saved.display_name));
+        say(T.savedMovedNoPin(saved.display_name, saved.location_ids.length));
         close();
+        // The row left this list with its buttons: focus goes to the screen, as on the stale path.
+        root.current?.focus();
       } else {
         say(T.saved(saved.display_name));
         close(`edit-${person.id}`);

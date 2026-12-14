@@ -1,5 +1,6 @@
 import { ApiError, type Role, ROLES, type Staff } from '@tamal/api-client';
 import { describe, expect, it } from 'vitest';
+import { S } from '../../strings';
 import { checkPin, clearsPin, isPinTaken, peopleAt, rolesYouMayGive } from './staff';
 
 const person = (
@@ -17,6 +18,20 @@ const person = (
   has_pin: true,
   version: 1,
   editable: true,
+});
+
+describe('the note after a person with a PIN moves out of this place (TM-737)', () => {
+  const say = S.admin.staff.savedMovedNoPin;
+  it('says "su otra sucursal" when there is one other place', () => {
+    expect(say('Beto', 1)).toBe(
+      'Se guardaron los cambios de Beto, que ya no está en esta sucursal. Su PIN se borró: ponle uno nuevo desde su otra sucursal.',
+    );
+  });
+  it('says "una de sus otras sucursales" when there are two or more', () => {
+    expect(say('Beto', 2)).toBe(
+      'Se guardaron los cambios de Beto, que ya no está en esta sucursal. Su PIN se borró: ponle uno nuevo desde una de sus otras sucursales.',
+    );
+  });
 });
 
 describe('who may give which role (the API rule of 20261212235000_staff_writes.sql)', () => {

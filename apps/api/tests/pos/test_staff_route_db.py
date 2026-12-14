@@ -518,6 +518,47 @@ def test_leftover_lookups_with_no_pin_are_cleared_when_a_person_comes_back(t: Te
     assert t.lookups(ana["id"]) == {CENTRO: None}
 
 
+def _leave_a_lookup(t: Team, person: str, like: str) -> None:
+    """Copies `like`'s PIN lookup onto `person` (no PIN): a lookup with nothing behind it."""
+    t.m.qr.admin.execute(
+        "update public.staff_location set pin_lookup = (select pin_lookup from"
+        " public.staff_location where staff_id = %s and location_id = %s)"
+        " where staff_id = %s and location_id = %s",
+        (UUID(like), CENTRO, UUID(person), CENTRO),
+    )
+
+
+def test_clearing_only_leftover_lookups_is_not_audited_as_a_cleared_pin(t: Team) -> None:
+    """TM-737: no PIN went (has_pin false before and after), so the audit says no `pin_cleared`."""
+    ana = t.person()
+    ben = t.person(name="Ben", pin_code=t.new_pin())
+    assert t.call("DELETE", f"{STAFF}/{ana['id']}").status_code == 204
+    _leave_a_lookup(t, ana["id"], ben["id"])
+    back = t.call("PATCH", f"{STAFF}/{ana['id']}", json={"is_active": True})
+    assert back.status_code == 200
+    assert t.lookups(ana["id"]) == {CENTRO: None}
+    after = t.m.qr.one(
+        "select after from public.audit_log where entity_id = %s and action = 'staff.updated'"
+        " order by ts desc, id desc limit 1",
+        (UUID(ana["id"]),),
+    )
+    assert "pin_cleared" not in after and after["is_active"] is True
+
+
+def test_renaming_an_active_person_clears_lookups_left_without_a_pin(t: Team) -> None:
+    """TM-737: a leftover lookup blocks a colleague's PIN; any change to the person drops it."""
+    ana = t.person()
+    t.m.qr.admin.execute(
+        "update public.staff_location set pin_lookup = decode(md5(random()::text)"
+        " || md5(random()::text), 'hex') where staff_id = %s",
+        (UUID(ana["id"]),),
+    )
+    assert t.lookups(ana["id"])[CENTRO] is not None and t.row(ana["id"])[4] is None
+    done = t.call("PATCH", f"{STAFF}/{ana['id']}", json={"display_name": t.name("Ana Luz")})
+    assert done.status_code == 200
+    assert t.lookups(ana["id"]) == {CENTRO: None}
+
+
 def test_a_person_with_a_pin_and_no_place_comes_back_with_the_pin_cleared(t: Team) -> None:
     """TM-717: no place left means no lookups to write; the re-activation must not fail on it."""
     ana = t.person(pin_code=t.new_pin())

@@ -515,3 +515,12 @@ Status (2026-12-13): the tablet's web app pairs with the manager's QR and opens 
 - What it means: `closeSteps` reports the kitchen result as soon as that step ends; the screen shows it at once; the receipt line keeps its own state. No new text.
 - DECISION: no new Spanish text.
 - Links: issue #727, PR #730.
+
+### 2026-12-14 · Staff screen: the move note counts other places; leftover PIN lookups go on any change (#737, proposed)
+
+- Status: proposed
+- Recorded by: the TM-737 PR, author campolloram (ERMO's agent). The agent's recommended default; not decided by ERMO or Arturo.
+- Why: the note after moving a person out of this place said "su otra sucursal" even with two or more other places; PIN lookups left on a person with no PIN could stay for good on an active person and block a colleague's PIN.
+- What it means: the note says "su otra sucursal" for one other place and "una de sus otras sucursales" for two or more. `app.update_staff` clears lookups left without a PIN on any change to the person (a rename too). The audit says `pin_cleared` only when a PIN really went.
+- DECISION: new Mexican Spanish text: "Se guardaron los cambios de Beto, que ya no está en esta sucursal. Su PIN se borró: ponle uno nuevo desde una de sus otras sucursales." (the one-place text is unchanged).
+- Links: issue #737, PR #736, #717.
