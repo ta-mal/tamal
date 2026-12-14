@@ -30,6 +30,14 @@ Status (2026-12-07): Tamal is a POS and an ERP in one app; milestones M0, M1, M2
 
 ## Decisions
 
+### 2026-12-14 · Menu editor: texts after a refused copy and for who can make a category (TM-772, proposed)
+
+- Status: proposed
+- Recorded by: TM-772 (ERMO's agent); recommended default, not yet seen by either founder. Refines the TM-765 copy below.
+- Why: after a refused "Duplicar" the picker appeared, a manager picked a location and pressed "Guardar cambios", and got "No cambiaste nada." and no copy; and admins, not only owners, can make a category.
+- Copy (proposed): after a refused copy, "Tu cuenta no puede crear platillos para todas las sucursales. Elige en cuál va la copia y presiona “Duplicar” otra vez."; "Guardar cambios" with nothing changed then says "Para hacer la copia, elige la sucursal y presiona “Duplicar” otra vez."; the category refusal ends "Pídele a un dueño o administrador que la cree."
+- Links: #772, `apps/app/src/modules/admin/ItemForm.tsx`.
+
 ### 2026-12-14 · Menu editor: a manager limited to several locations picks the dish's location (TM-765, proposed)
 
 - Status: proposed
