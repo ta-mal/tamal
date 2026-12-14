@@ -8,7 +8,7 @@ from dataclasses import replace
 from decimal import Decimal as D
 
 from pos_documents import CTX, ITEMS, STAFF, T0, line, order
-from test_flags_price import EXTRA_CHEESE, NO_TORTILLA, PRICES, mod, with_mods
+from test_flags_price import EXTRA_CHEESE, EXTRAS, NO_TORTILLA, PRICES, mod, with_mods
 
 from tamal_contracts import pos as p
 from tamal_contracts.pos import SyncFlag
@@ -51,9 +51,28 @@ def test_the_tax_rate_is_the_one_of_the_orders_business_date() -> None:
     assert flags(order([eight], business_date=yesterday)) == []
 
 
-def test_an_open_price_item_is_not_checked_for_either() -> None:
+def test_an_open_price_line_is_still_checked_for_its_tax_rate() -> None:
+    """#746: open price turns off the price check only; a tablet cannot send IVA 0 on the fish."""
+    assert flags(order([line(1, 38000, item=1)])) == []
     fish = line(1, 38000, item=1).model_copy(update={"tax_rate": D("0")})
-    assert flags(order([fish])) == []
+    assert flags(order([fish])) == [SyncFlag.price_changed]
+
+
+def test_an_open_price_line_is_still_checked_for_its_options() -> None:
+    """#746: the fish may be at any price, but its options are the catalog's."""
+    offers = replace(CHECKED, item_groups={**CHECKED.item_groups, ITEMS[1]: frozenset({EXTRAS})})
+    ctx = replace(KNOWS, menu_prices=offers)
+
+    def fish(*mods: p.LineModifier) -> p.OrderLine:
+        return line(1, 38000, item=1).model_copy(update={"modifiers": list(mods)})
+
+    assert merge_order(None, order([fish(mod(EXTRA_CHEESE, 1500))]), ctx).result.flags == []
+    held = merge_order(None, order([fish(mod(EXTRA_CHEESE, -10000))]), ctx)
+    assert held.result.flags == [SyncFlag.price_changed]
+    held = merge_order(None, order([fish(mod(NO_TORTILLA, -500))]), ctx)  # archived
+    assert held.result.flags == [SyncFlag.price_changed]
+    # an option of a group the fish does not offer
+    assert flags(order([fish(mod(EXTRA_CHEESE, 1500))])) == [SyncFlag.price_changed]
 
 
 def test_a_stored_line_is_not_checked_again_once_the_option_is_archived() -> None:
