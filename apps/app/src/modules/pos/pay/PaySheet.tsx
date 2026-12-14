@@ -1,4 +1,5 @@
-import type { Order, Payment } from '@tamal/api-client';
+import { hasPermission, type Order, type Payment } from '@tamal/api-client';
+import { usePosContext } from '../PosContext';
 import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import { localDb } from '../../../local/store';
 import { readTipPresets } from '../../../local/queries';
@@ -73,11 +74,25 @@ export function ClosedNotice({ orderId, hasTable }: { orderId: string; hasTable:
       }
     })();
   };
+  // A person without `pos.pay` may have closed the order (the last unsent dish taken off after a
+  // part payment): the receipt is the cashier's, so nothing prints and no retry is offered (#727).
+  const pos = usePosContext();
+  const mayPrint = pos !== null && hasPermission(pos.permissions, 'pos.pay');
   useEffect(() => {
-    if (commands === null || started.current) return;
+    if (commands === null || started.current || !mayPrint) return;
     started.current = true;
     print(commands);
-  }, [commands]);
+  }, [commands, mayPrint]);
+  if (!mayPrint) {
+    return (
+      <div className="pos-closed" data-testid="closed-notice">
+        <p className="pos-closed-line">
+          <Icon name="check" />
+          {hasTable ? T.closed : T.closedTakeout}
+        </p>
+      </div>
+    );
+  }
   return (
     <div className="pos-closed" data-testid="closed-notice">
       <p className="pos-closed-line">
