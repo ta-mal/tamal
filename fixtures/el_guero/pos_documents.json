@@ -111,6 +111,7 @@
      "name": "Tacos al pastor (orden de 3)",
      "short_name": "PASTOR",
      "qty": "4",
+     "sold_by_weight": null,
      "price": 6500,
      "tax_rate": "0.16",
      "modifiers": [
@@ -151,6 +152,7 @@
      "name": "Tacos de bistec (orden de 3)",
      "short_name": "BISTEC",
      "qty": "2",
+     "sold_by_weight": null,
      "price": 7500,
      "tax_rate": "0.16",
      "modifiers": [
@@ -191,6 +193,7 @@
      "name": "Agua de horchata",
      "short_name": "HORCHATA",
      "qty": "3",
+     "sold_by_weight": null,
      "price": 3500,
      "tax_rate": "0.16",
      "modifiers": [
@@ -231,6 +234,7 @@
      "name": "Cerveza Corona",
      "short_name": "CORONA",
      "qty": "1",
+     "sold_by_weight": null,
      "price": 4500,
      "tax_rate": "0.16",
      "modifiers": [],
@@ -271,6 +275,7 @@
      "name": "Flan napolitano",
      "short_name": "FLAN",
      "qty": "1",
+     "sold_by_weight": null,
      "price": 4500,
      "tax_rate": "0.16",
      "modifiers": [],
@@ -410,6 +415,7 @@
      "name": "Gringa de pastor",
      "short_name": "GRINGA",
      "qty": "4",
+     "sold_by_weight": null,
      "price": 8500,
      "tax_rate": "0.16",
      "modifiers": [],
@@ -442,6 +448,7 @@
      "name": "Tacos de bistec (orden de 3)",
      "short_name": "BISTEC",
      "qty": "4",
+     "sold_by_weight": null,
      "price": 7500,
      "tax_rate": "0.16",
      "modifiers": [
@@ -482,6 +489,7 @@
      "name": "Cerveza Corona",
      "short_name": "CORONA",
      "qty": "4",
+     "sold_by_weight": null,
      "price": 4500,
      "tax_rate": "0.16",
      "modifiers": [],
@@ -514,6 +522,7 @@
      "name": "Tacos al pastor (orden de 3)",
      "short_name": "PASTOR",
      "qty": "4.478616",
+     "sold_by_weight": null,
      "price": 6500,
      "tax_rate": "0.16",
      "modifiers": [
