@@ -1,11 +1,13 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { PinSession, PosStaff } from '@tamal/api-client';
 import { makeApi } from './api';
+import { connectionStatus } from './connectivity/connectivity';
+import { useConnectivity } from './connectivity/store';
 import { codeFromLocation } from './device/pairingLink';
 import { IndexedDbKeyValue } from './device/store';
 import { forgetLocal, localSync, useSyncState } from './local/store';
 import { syncApiOf } from './local/sync';
-import { type StaffRefresh, startStaffRefresh, unpairedBy } from './device/sync';
+import { checkPaired, type StaffRefresh, startStaffRefresh, unpairedBy } from './device/sync';
 import { type Paired, type Secrets, Tablet, type UnpairedReason } from './device/tablet';
 import { StaffTokens } from './pin/pinSession';
 import { useIdleLock } from './pin/useIdleLock';
@@ -48,7 +50,11 @@ export function DeviceApp({ onManager }: { onManager: () => void }) {
   const [staff, setStaff] = useState<PosStaff[] | null>(null);
   const [online, setOnline] = useState(true);
   // The staff refresh may wait up to 5 minutes after a start (#774): the sync tells at once.
-  const unreachable = useSyncState().problem === 'unreachable';
+  // So does the sync, but only once the local database is open: the start-up check below and
+  // the connectivity store tell before that (#822).
+  const syncUnreachable = useSyncState().problem === 'unreachable';
+  const connection = connectionStatus(useConnectivity());
+  const unreachable = syncUnreachable || connection !== 'online';
   const [person, setPerson] = useState<{ who: PosStaff; tokens: StaffTokens } | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
 
@@ -144,6 +150,21 @@ export function DeviceApp({ onManager }: { onManager: () => void }) {
     return () => {
       stopped = true;
       stop();
+    };
+  }, [api, paired, unpair]);
+
+  // At the start: ask the server once with the device token, without waiting for the local
+  // database to open (the sync does that first, and cold it can take seconds): an un-paired
+  // tablet says so, and a missing network shows through the connectivity store (#822).
+  useEffect(() => {
+    if (paired === null) return;
+    let stopped = false;
+    void checkPaired(api, tablet, paired).then((result) => {
+      if (stopped) return;
+      if (result !== 'ok' && result !== 'later') unpair(result);
+    });
+    return () => {
+      stopped = true;
     };
   }, [api, paired, unpair]);
 

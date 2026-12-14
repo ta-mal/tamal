@@ -29,6 +29,31 @@ export async function refreshStaff(
 }
 
 /**
+ * The cheapest call the device token can make: one change after the start of the log. Made
+ * once at the start of the app, before the local database is open (that can take seconds on a
+ * cold start), so "no internet" and "un-paired" show at once (#822). The answer is never used,
+ * only whether the server was reached and whether it still accepts the token. An un-pairing
+ * forgets the pairing, as in `refreshStaff`. The token is only ever sent, never kept or shown.
+ */
+export async function checkPaired(
+  api: ApiClient,
+  tablet: Tablet,
+  paired: Paired,
+): Promise<StaffRefresh> {
+  try {
+    await api.call('pullPosChanges', {
+      query: { location_id: paired.location.id, cursor: '0', limit: 1 },
+    });
+    return 'ok';
+  } catch (error) {
+    const reason = unpairedBy(error);
+    if (reason === null) return 'later';
+    await tablet.forget(reason);
+    return reason;
+  }
+}
+
+/**
  * Keeps the staff list fresh while the app is open: one refresh now and one every `everyMs`.
  * `onResult` hears each answer until the returned function stops it.
  */
