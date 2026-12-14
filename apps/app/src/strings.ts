@@ -825,6 +825,10 @@ export const S = {
     placeNeededCopy:
       'Tu cuenta no puede crear platillos para todas las sucursales. Elige en cuál va la copia y presiona “Duplicar” otra vez.',
     pressDuplicate: 'Para hacer la copia, elige la sucursal y presiona “Duplicar” otra vez.',
+    // DECISION (proposed, 2026-12-14, TM-799): once the location is picked, "Guardar cambios" with
+    // nothing changed says only to press "Duplicar": "Ya elegiste la sucursal. Presiona “Duplicar”
+    // para hacer la copia."
+    pressDuplicatePicked: 'Ya elegiste la sucursal. Presiona “Duplicar” para hacer la copia.',
     placeLabel: 'Sucursal del platillo',
     placePick: 'Elige una sucursal',
     categoryLimited:

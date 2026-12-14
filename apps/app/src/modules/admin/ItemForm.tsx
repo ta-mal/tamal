@@ -141,10 +141,13 @@ export function ItemForm({
   // The picker shows the refusal as an error until a location is picked.
   const [placeMissing, setPlaceMissing] = useState(false);
   const picker = useRef<HTMLSelectElement>(null);
+  // Counts the refusals: each one returns focus to the picker, also a repeat with it already shown.
+  const [asked, setAsked] = useState(0);
   useEffect(() => {
     if (choose !== null) picker.current?.focus();
-  }, [choose]);
+  }, [choose, asked]);
   const placeNeeded = (kind: 'item' | 'copy') => {
+    setAsked((n) => n + 1);
     setPlaceMissing(true);
     setProblem(kind === 'copy' ? S.menu.placeNeededCopy : S.menu.placeNeeded);
   };
@@ -255,7 +258,8 @@ export function ItemForm({
       }
       const body = updateBody(current, ready, place);
       if (body === null) {
-        setProblem(choose === 'copy' ? S.menu.pressDuplicate : S.menu.nothingChanged);
+        const copyHint = chosen === '' ? S.menu.pressDuplicate : S.menu.pressDuplicatePicked;
+        setProblem(choose === 'copy' ? copyHint : S.menu.nothingChanged);
         return;
       }
       const saved = await api.call('updateMenuItem', { path: { id: current.id }, body });
