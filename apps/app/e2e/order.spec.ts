@@ -183,6 +183,22 @@ test.describe('the order screen (#165)', () => {
     await expect(table(page, label)).toContainText('4 pers.');
   });
 
+  test('Enter opens the order, and the first dish already offers a seat for each guest (#819)', async ({
+    page,
+  }) => {
+    const label = await giveOwnTable(page);
+    const { taco } = await makeDishes(page);
+    await keepSalesOnTablet(page);
+    await pairByLink(page);
+    await enter(page, 'Ana', '3333');
+    await table(page, label).click();
+    await page.getByLabel('Personas (opcional)').fill('6');
+    await page.getByLabel('Personas (opcional)').press('Enter');
+    await expect(page.getByRole('heading', { name: `Mesa ${label}` })).toBeVisible();
+    await (await dish(page, taco)).click();
+    await expect(page.getByRole('dialog').getByRole('button', { name: 'Asiento 6' })).toBeVisible();
+  });
+
   test('a table opened with no guests said is occupied without them (#164)', async ({ page }) => {
     const { water, label } = await startOrder(page);
     await (await dish(page, water)).click();

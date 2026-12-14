@@ -153,6 +153,15 @@ function FreeTableSheet({
   const [typed, setTyped] = useState('');
   const fieldId = useId();
   const read = parseGuests(typed);
+  const open = () => {
+    if (!read.ok) return;
+    onOrder({
+      orderId: null,
+      tableId: floorTable.table.id,
+      tableLabel: floorTable.table.label,
+      guests: read.guests,
+    });
+  };
   return (
     <Sheet
       title={title}
@@ -162,15 +171,7 @@ function FreeTableSheet({
           type="button"
           className="btn btn-primary btn-pos btn-block"
           disabled={!read.ok}
-          onClick={() => {
-            if (!read.ok) return;
-            onOrder({
-              orderId: null,
-              tableId: floorTable.table.id,
-              tableLabel: floorTable.table.label,
-              guests: read.guests,
-            });
-          }}
+          onClick={open}
         >
           {S.pos.floor.openOrder}
         </button>
@@ -191,6 +192,12 @@ function FreeTableSheet({
           aria-describedby={read.ok ? undefined : `${fieldId}-e`}
           onChange={(e) => {
             setTyped(e.target.value);
+          }}
+          onKeyDown={(e) => {
+            // Enter on the tablet keyboard opens the order, as the button does.
+            if (e.key !== 'Enter') return;
+            e.preventDefault();
+            open();
           }}
         />
         {!read.ok && (
