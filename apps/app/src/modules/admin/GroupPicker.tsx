@@ -38,6 +38,7 @@ export function GroupPicker({ groups, selected, onChange }: Props) {
                   <input
                     type="checkbox"
                     checked={at >= 0}
+                    aria-describedby={at >= 0 ? `${id}-${row.id}-order` : undefined}
                     onChange={(e) => {
                       onChange(
                         e.target.checked
@@ -56,6 +57,11 @@ export function GroupPicker({ groups, selected, onChange }: Props) {
                     </span>
                   )}
                 </label>
+                {at >= 0 && (
+                  <span id={`${id}-${row.id}-order`} hidden>
+                    {S.menu.groupOrder(at + 1)}
+                  </span>
+                )}
               </li>
             );
           })}
