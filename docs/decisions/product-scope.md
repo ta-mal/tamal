@@ -30,6 +30,15 @@ Status (2026-12-07): Tamal is a POS and an ERP in one app; milestones M0, M1, M2
 
 ## Decisions
 
+### 2026-12-14 · Menu editor: a manager limited to several locations picks the dish's location (TM-765, proposed)
+
+- Status: proposed
+- Recorded by: TM-765 (ERMO's agent); recommended default, not yet seen by either founder.
+- Why: `POST /v1/menu/items` takes one optional `location_id`, not a list, so there is no single request that makes a dish for "my three locations". Looping one request per location would make several dishes with one name (and half of them after a failure). A manager limited to several locations is still refused a dish for every location (TM-743). No contract change.
+- What it means: after that refusal (403, account limited, several locations in sight) the form shows a required "Sucursal del platillo" list and sends nothing until one is picked; the dish is then made for that location, with its own idempotency key. A copy ("Duplicar") works the same. With one location in sight the form still retries for it by itself (TM-743). A new category is every location's and the contract has no location on it, so a limited account's refusal (403) says who can make it instead of "No tienes permiso". One dish for each of several locations means doing it once per location.
+- Copy (proposed): "Tu cuenta no puede crear platillos para todas las sucursales. Elige en cuál se venderá." (the list: "Sucursal del platillo", "Elige una sucursal") and "Una categoría nueva es de todo el restaurante y tu cuenta solo ve algunas sucursales. Pídele a un dueño que la cree."
+- Links: #765, #743, `apps/app/src/modules/admin/ItemForm.tsx`.
+
 ### 2026-12-14 · Menu editor: a manager limited to one location makes dishes for that location (TM-743, proposed)
 
 - Status: proposed

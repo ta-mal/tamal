@@ -36,12 +36,10 @@ export function MenuEditor({ api, onExpired }: { api: ApiClient; onExpired: () =
   const [mode, setMode] = useState<Mode>({ k: 'none' });
   const [notice, setNotice] = useState<string | null>(null);
   const [attempt, setAttempt] = useState(0);
-  // An account limited to some locations may be refused a dish for every location (403): with
-  // one location in sight, the form then makes the dish that location's own.
-  // TODO: #765 a manager limited to several (not all) locations still gets the server's refusal.
+  // An account limited to some locations may be refused a dish for every location (403): the
+  // form then makes the dish for its one location, or asks which of several (TM-743, TM-765).
   const admin = useAdmin();
-  const scope =
-    admin !== null && !admin.allLocations && locations.length === 1 ? (locations[0] ?? null) : null;
+  const limited = admin !== null && !admin.allLocations;
 
   useEffect(() => {
     const wait = setTimeout(() => {
@@ -217,7 +215,7 @@ export function MenuEditor({ api, onExpired }: { api: ApiClient; onExpired: () =
             categories={categories}
             groups={groups}
             locations={locations}
-            scope={scope}
+            limited={limited}
             stations={stations}
             onDone={done}
             onCancel={() => {

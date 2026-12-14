@@ -28,12 +28,13 @@ async function fillNew(page: Page, name: string, price: string): Promise<void> {
 }
 
 /** The server's answer to a limited manager who asks for a dish at every location. */
-async function refuseUnscoped(page: Page): Promise<Record<string, unknown>[]> {
+async function refuseUnscoped(page: Page, keys: (string | undefined)[] = []) {
   const bodies: Record<string, unknown>[] = [];
   await page.route('**/v1/menu/items', async (route) => {
     if (route.request().method() !== 'POST') return route.fallback();
     const body = route.request().postDataJSON() as Record<string, unknown>;
     bodies.push(body);
+    keys.push(route.request().headers()['idempotency-key']);
     if ('location_id' in body) return route.fallback();
     return route.fulfill({
       status: 403,
@@ -48,7 +49,8 @@ async function refuseUnscoped(page: Page): Promise<Record<string, unknown>[]> {
 
 test.describe('a manager limited to one of several locations (TM-743)', () => {
   test('a new dish refused for every location is made for their own', async ({ page }) => {
-    const bodies = await refuseUnscoped(page);
+    const keys: (string | undefined)[] = [];
+    const bodies = await refuseUnscoped(page, keys);
     await openMenu(page);
     await page.getByRole('button', { name: /Nuevo platillo/ }).click();
     const name = unique('Gordita');
@@ -61,6 +63,11 @@ test.describe('a manager limited to one of several locations (TM-743)', () => {
     expect(Object.keys(bodies[0] ?? {})).not.toContain('location_id');
     expect(typeof bodies[1]?.location_id).toBe('string');
     expect(bodies[1]).toMatchObject({ name, price: 4000 });
+    // The mock ignores keys, so say it here: the two creates are two different requests.
+    expect(keys).toHaveLength(2);
+    expect(keys[0]).toBeTruthy();
+    expect(keys[1]).toBeTruthy();
+    expect(keys[0]).not.toBe(keys[1]);
   });
 
   test('a copy refused for every location is made for their own', async ({ page }) => {
@@ -113,5 +120,90 @@ test.describe('a manager limited to one of several locations (TM-743)', () => {
     await page.getByRole('button', { name: 'Crear platillo' }).click();
     expect(Object.keys((await created).postDataJSON() as object)).not.toContain('location_id');
     await expect(page.locator('p[role="status"]')).toContainText('quedó en el menú.');
+  });
+});
+
+/** The account is limited to two locations: `GET /v1/me` and the list of locations say so. */
+async function limitedToTwo(page: Page): Promise<{ id: string; name: string }[]> {
+  const places = [
+    { id: '00000000-0000-4000-8000-0000000000e1', name: 'Centro' },
+    { id: '00000000-0000-4000-8000-0000000000e2', name: 'Polanco' },
+  ];
+  await page.route(
+    (url) => url.pathname === '/v1/me',
+    async (route) => {
+      const answer = await route.fetch();
+      const me = (await answer.json()) as Record<string, unknown>;
+      me.all_locations = false;
+      me.locations = places;
+      await route.fulfill({ response: answer, json: me });
+    },
+  );
+  await page.route(
+    (url) => url.pathname === '/v1/locations',
+    async (route) => {
+      try {
+        const answer = await route.fetch();
+        const list = (await answer.json()) as { items: Record<string, unknown>[] };
+        const first = list.items[0] ?? {};
+        list.items = places.map((p) => ({ ...first, ...p }));
+        await route.fulfill({ response: answer, json: list });
+      } catch {
+        // The app dropped this request (a reload started); nothing to answer.
+      }
+    },
+  );
+  return places;
+}
+
+test.describe('a manager limited to several locations (TM-765)', () => {
+  test('a refused dish asks which location, and is made for the one picked', async ({ page }) => {
+    const places = await limitedToTwo(page);
+    const keys: (string | undefined)[] = [];
+    const bodies = await refuseUnscoped(page, keys);
+    await openMenu(page);
+    await page.getByRole('button', { name: /Nuevo platillo/ }).click();
+    const name = unique('Tlayuda');
+    await fillNew(page, name, '90');
+    await page.getByRole('button', { name: 'Crear platillo' }).click();
+    await expect(page.getByLabel('Sucursal del platillo')).toBeVisible();
+    await expect(page.getByRole('alert')).toContainText('Elige en cuál se venderá.');
+    expect(bodies).toHaveLength(1);
+    // Asking again with no location picked sends nothing more.
+    await page.getByRole('button', { name: 'Crear platillo' }).click();
+    await expect(page.getByRole('alert')).toContainText('Elige en cuál se venderá.');
+    expect(bodies).toHaveLength(1);
+    await page.getByLabel('Sucursal del platillo').selectOption({ label: 'Polanco' });
+    await page.getByRole('button', { name: 'Crear platillo' }).click();
+    await expect(page.locator('p[role="status"]')).toContainText(
+      `“${name}” quedó en el menú, solo en Polanco.`,
+    );
+    expect(bodies).toHaveLength(2);
+    expect(bodies[1]).toMatchObject({ name, location_id: places[1]?.id });
+    expect(keys[0]).not.toBe(keys[1]);
+  });
+
+  test('a new category refused to a limited manager says who can make it', async ({ page }) => {
+    await limitedToTwo(page);
+    await page.route('**/v1/menu/categories', async (route) => {
+      if (route.request().method() !== 'POST') return route.fallback();
+      return route.fulfill({
+        status: 403,
+        contentType: 'application/json',
+        body: JSON.stringify({
+          error: { code: 'forbidden', message: 'x', message_es: 'No tienes permiso.' },
+        }),
+      });
+    });
+    await openMenu(page);
+    await page.getByRole('button', { name: /Nuevo platillo/ }).click();
+    await page.getByLabel('Nombre', { exact: true }).fill(unique('Cecina'));
+    await page
+      .getByLabel('Categoría', { exact: true })
+      .selectOption({ label: '＋ Nueva categoría' });
+    await page.getByLabel('Nombre de la categoría nueva').fill(unique('Antojos'));
+    await page.getByLabel('Precio con IVA').fill('50');
+    await page.getByRole('button', { name: 'Crear platillo' }).click();
+    await expect(page.getByRole('alert')).toContainText('Pídele a un dueño que la cree.');
   });
 });

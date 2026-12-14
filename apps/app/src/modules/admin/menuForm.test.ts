@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { centavos, decimal, type MenuItem } from '@tamal/api-client';
 import {
   afterAvailability,
+  afterDishRefusal,
   availabilityBody,
   createBody,
   duplicateBody,
@@ -120,6 +121,24 @@ describe('a create for one location (TM-743)', () => {
   it('a copy carries the location when one is given, and none otherwise', () => {
     expect(duplicateBody(ITEM, PLACE)).toMatchObject({ location_id: PLACE });
     expect(duplicateBody(ITEM)).not.toHaveProperty('location_id');
+  });
+});
+
+describe('what to do when a dish for every location is refused (TM-765)', () => {
+  const A = { id: '55555555-5555-4555-8555-555555555555', name: 'Centro' };
+  const B = { id: '66666666-6666-4666-8666-666666666666', name: 'Polanco' };
+  it('an account that sees every location has nothing to retry', () => {
+    expect(afterDishRefusal(true, [A, B])).toEqual({ k: 'none' });
+    expect(afterDishRefusal(true, [A])).toEqual({ k: 'none' });
+  });
+  it('a limited account that sees one location retries for it', () => {
+    expect(afterDishRefusal(false, [A])).toEqual({ k: 'retry', place: A });
+  });
+  it('a limited account that sees several asks which one, with no retry', () => {
+    expect(afterDishRefusal(false, [A, B])).toEqual({ k: 'choose' });
+  });
+  it('a limited account that sees none has nothing to retry', () => {
+    expect(afterDishRefusal(false, [])).toEqual({ k: 'none' });
   });
 });
 
