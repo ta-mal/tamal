@@ -476,6 +476,110 @@ describe('the push (contract 5.3, rules 9 and 10)', () => {
     expect(pushes()).toBe(2);
   });
 
+  it('a stalled cycle still counts the misplaced order that sits in its own pause (#724)', async () => {
+    const { db, server, engine } = await setup();
+    await sell(db, order(1), T + 1);
+    await sell(db, order(2), T + 2);
+    const normal = server.api.push.bind(server.api);
+    server.api.push = (locationId, orders, key) =>
+      normal(locationId, orders, key).then((answer) => ({
+        ...answer,
+        results: answer.results
+          .filter((each) => each.id !== order(4).id)
+          .map((each) =>
+            each.id === order(1).id
+              ? { ...each, outcome: 'rejected' as const, code: 'wrong_location' as const }
+              : each,
+          ),
+      }));
+    // Order 1 is refused for the location while order 2 goes through: it waits in its pause.
+    await within(engine.syncNow());
+    expect(engine.getState().outbox).toMatchObject({ waiting: 1, misplaced: 1 });
+    // Order 4 is never answered and nothing else confirms: the cycle stalls. Order 1 is not
+    // sent again (its pause runs) but is still misplaced, so the warning stays.
+    await sell(db, order(4), T + 4);
+    await within(engine.syncNow());
+    expect(engine.getState().outbox).toMatchObject({ waiting: 2, problem: 'failed', misplaced: 1 });
+  });
+
+  it('an order whose pause ended but that a cycle never reached keeps its tries (#724)', async () => {
+    const { db, server, engine, advance } = await setup();
+    const unanswered = new Set([order(500).id, order(1).id]);
+    const sent: string[] = [];
+    let failNext = false;
+    const normal = server.api.push.bind(server.api);
+    server.api.push = (locationId, orders, key) => {
+      sent.push(...orders.map((each) => each.id));
+      if (failNext) {
+        failNext = false;
+        return Promise.reject(apiError('internal', 500));
+      }
+      return normal(locationId, orders, key).then((answer) => ({
+        ...answer,
+        results: answer.results.filter((each) => !unanswered.has(each.id)),
+      }));
+    };
+    // Cycle 1: order 500 is never answered while 501 goes through: 500 waits 2 s.
+    await sell(db, order(500), T + 10_000);
+    await sell(db, order(501), T + 10_001);
+    await within(engine.syncNow());
+    // 101 older orders now wait; the oldest (1) is never answered.
+    for (let n = 1; n <= 101; n += 1) await sell(db, order(n), T + n);
+    // Cycle 2, after 500's pause: the first push of 100 gets order 1 stuck, the second (with 500
+    // in it) fails with a 500 before 500 is settled.
+    advance(3_000);
+    sent.length = 0;
+    const seen = server.api.push.bind(server.api);
+    let calls = 0;
+    server.api.push = (locationId, orders, key) => {
+      calls += 1;
+      failNext = calls === 2;
+      return seen(locationId, orders, key);
+    };
+    await within(engine.syncNow());
+    // Cycle 3: order 500 is sent again and stays stuck, a second time in a row.
+    advance(2_500);
+    sent.length = 0;
+    await within(engine.syncNow());
+    expect(sent).toContain(order(500).id);
+    // Its second pause is 4 s: 2.5 s later it must not be sent again.
+    advance(2_500);
+    sent.length = 0;
+    await within(engine.syncNow());
+    expect(sent).not.toContain(order(500).id);
+  });
+
+  it('an order that was settled and is edited later starts again at the first pause (#724)', async () => {
+    const { db, server, engine, advance } = await setup();
+    let silent = true;
+    const sent: string[] = [];
+    const normal = server.api.push.bind(server.api);
+    server.api.push = (locationId, orders, key) => {
+      sent.push(...orders.map((each) => each.id));
+      return normal(locationId, orders, key).then((answer) => ({
+        ...answer,
+        results: answer.results.filter((each) => !(silent && each.id === order(1).id)),
+      }));
+    };
+    await sell(db, order(1), T + 1);
+    await sell(db, order(2), T + 2);
+    await within(engine.syncNow());
+    // Answered after its pause: confirmed, so it leaves the queue.
+    silent = false;
+    advance(3_000);
+    await within(engine.syncNow());
+    expect(server.stored.has(order(1).id)).toBe(true);
+    // Edited later, unanswered once while another order goes through: the first pause (2 s).
+    silent = true;
+    await sell(db, order(1), T + 10_000);
+    await sell(db, order(3), T + 10_001);
+    await within(engine.syncNow());
+    advance(2_500);
+    sent.length = 0;
+    await within(engine.syncNow());
+    expect(sent).toContain(order(1).id);
+  });
+
   it('an order the server never answers waits its own pause while others go through', async () => {
     const { db, server, engine, advance } = await setup();
     await sell(db, order(1), T + 1);
