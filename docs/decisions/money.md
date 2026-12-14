@@ -125,4 +125,4 @@ Status (2026-12-08): integer centavos; prices include IVA; one totals engine; PO
 - Why: #718 flags a close with no count, but the list only showed `sync_conflict`, so nobody saw it.
 - What it means (proposed, recommended default): the shift is a `shift` row with `held_because` `totals_mismatch` (a shift with both flags shows `sync_conflict`). The same `clear` settles it: the person picks the float and count that stand; one clearance removes both flags; the same roles and the same "not the person who closed it" rule apply. Contract v0.35.0. The mock keeps its one example shift (it answers the same shape). The tablet app has no screen for this list yet.
 - DECISION (copy, proposed): `why_es` "El corte de esta caja no se contó billete por billete o sus montos no cuadran. Revisa el corte y confirma el monto correcto."
-- Links: issue #732, PR #731.
+- Links: issue #732, PR #738 (follows PR #731).

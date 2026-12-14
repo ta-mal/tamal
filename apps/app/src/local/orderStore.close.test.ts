@@ -1,4 +1,4 @@
-import { centavos, type Shift, type Station } from '@tamal/api-client';
+import { centavos, type Permission, type Shift, type Station } from '@tamal/api-client';
 import { describe, expect, it } from 'vitest';
 import { openTestDb } from '../db/drivers/node.testing';
 import { migrate } from '../db/schema';
@@ -9,7 +9,12 @@ import { closedOnDevice } from './orderDocs';
 import { createOrderCommands } from './orderStore';
 import { readOrder } from './queries';
 
-const WHO = { staffId: ANA.id, deviceId: id(900), folioPrefix: 'A' };
+const WHO = {
+  staffId: ANA.id,
+  deviceId: id(900),
+  folioPrefix: 'A',
+  permissions: ['pos.sell', 'pos.pay'] as Permission[],
+};
 const TABLE_ID = id(401);
 
 const COCINA: Station = {
@@ -281,5 +286,86 @@ describe('printing the receipt', () => {
     });
     await b.commands.printReceipt(b.order.id);
     expect(withCard.jobs[0]?.ticket.openDrawer).toBeUndefined();
+  });
+});
+
+/** The same database, seen from another person or another tablet. */
+function commandsFor(
+  db: Awaited<ReturnType<typeof tablet>>['db'],
+  who: typeof WHO,
+  driver: PrintDriver,
+) {
+  let clock = Date.parse('2026-12-13T19:00:00Z');
+  return createOrderCommands(
+    () => Promise.resolve(db),
+    who,
+    () => (clock += 1000),
+    () => driver,
+  );
+}
+
+describe('who may take a payment and print the receipt (pos.pay, #727)', () => {
+  const WAITER = { ...WHO, permissions: ['pos.sell'] as Permission[] };
+
+  it('refuses a payment from a person without pos.pay and saves nothing', async () => {
+    const { db, order } = await tablet(printer().driver);
+    const waiter = commandsFor(db, WAITER, printer().driver);
+    const before = await db.query(`SELECT rev FROM order_pending`);
+    await expect(waiter.pay(order.id, cash(order, 5000))).rejects.toMatchObject({
+      code: 'pay_permission_missing',
+    });
+    expect((await readOrder(db, order.id))?.payments ?? []).toHaveLength(0);
+    expect(await db.query(`SELECT rev FROM order_pending`)).toEqual(before);
+  });
+
+  it('refuses the receipt, first copy or reprint, and prints nothing', async () => {
+    const paid = printer();
+    const { db, commands, order } = await tablet(paid.driver);
+    await commands.pay(order.id, cash(order, 5000));
+    const quiet = printer();
+    const waiter = commandsFor(db, WAITER, quiet.driver);
+    await expect(waiter.printReceipt(order.id)).rejects.toMatchObject({
+      code: 'pay_permission_missing',
+    });
+    await commands.printReceipt(order.id);
+    await expect(waiter.printReceipt(order.id)).rejects.toMatchObject({
+      code: 'pay_permission_missing',
+    });
+    expect(quiet.jobs).toHaveLength(0);
+  });
+});
+
+describe('the cash drawer (#727)', () => {
+  it('opens only on the tablet that took the cash', async () => {
+    const taker = printer();
+    const { db, commands, order } = await tablet(taker.driver);
+    await commands.pay(order.id, cash(order, 5000));
+    // Another tablet of the same check prints the first receipt: its drawer holds no cash.
+    const other = printer();
+    const elsewhere = commandsFor(db, { ...WHO, deviceId: id(901) }, other.driver);
+    expect(await elsewhere.printReceipt(order.id)).toEqual({ ok: true });
+    expect(other.jobs[0]?.ticket.openDrawer).toBeUndefined();
+  });
+
+  it('is not pulsed again by a retry after a printer that answered too late', async () => {
+    const { jobs, driver, state } = printer({ ok: false, reason: 'timeout' });
+    const { commands, order } = await tablet(driver);
+    await commands.pay(order.id, cash(order, 5000));
+    await commands.printReceipt(order.id);
+    expect(jobs[0]?.ticket.openDrawer).toBe(true);
+    state.answer = { ok: true };
+    await commands.printReceipt(order.id);
+    expect(jobs[1]?.id).toBe(jobs[0]?.id);
+    expect(jobs[1]?.ticket.openDrawer).toBeUndefined();
+  });
+
+  it('is still pulsed by a retry after a printer that said it did not print', async () => {
+    const { jobs, driver, state } = printer({ ok: false, reason: 'paper_out' });
+    const { commands, order } = await tablet(driver);
+    await commands.pay(order.id, cash(order, 5000));
+    await commands.printReceipt(order.id);
+    state.answer = { ok: true };
+    await commands.printReceipt(order.id);
+    expect(jobs[1]?.ticket.openDrawer).toBe(true);
   });
 });

@@ -1010,7 +1010,9 @@ Everything else is stored and flagged:
 | `sync_conflict` | describes | Devices disagreed: the merge kept everything (an order, or a shift's openings and closes in `received`), and a person has to make it fit. |
 | `price_changed` | happened | Since v0.16 (#310): a line arrived charged at another price than the menu's that day (since v0.18 also another tax rate, or an archived option; since v0.22 also off the menu's price of the day the server received it; since v0.22.4 the tax rate is the one in effect on the day received, or on the order's day when not lower; since v0.25.1 a table merge's copy of a line is checked against that line instead). It holds the sale (section 5.9). |
 
-A flag that **happened** stays on the document (nothing in v0 clears it). A flag that
+A flag that **happened** stays on the document (nothing in v0 clears it; one exception: a
+shift's `totals_mismatch` is cleared with the shift's clearance, section 5.9, and a replay of the
+same close does not raise it again, since v0.35). A flag that
 **describes** the document is worked out again on every push: it goes away when the document
 is right again, and it never depends on who arrived first. One exception: `sync_conflict` on a
 shift stays until a person clears it (section 5.9): a device that sends the kept value again

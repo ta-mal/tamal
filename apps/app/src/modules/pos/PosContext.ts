@@ -1,3 +1,4 @@
+import type { Permission } from '@tamal/api-client';
 import { createContext, useContext } from 'react';
 import type { Authority } from '../../pin/authority';
 
@@ -13,6 +14,8 @@ export interface PosContextValue {
   deviceId: string;
   /** The tablet's folio prefix (`A` gives folios like `A-0001`). */
   folioPrefix: string;
+  /** What the person's role holds (`GET /v1/me` once it answered): `pos.pay` gates paying (#727). */
+  permissions: readonly Permission[];
   /** Who may allow a void with their PIN, and how that PIN is checked (#168). */
   authority: Authority;
 }

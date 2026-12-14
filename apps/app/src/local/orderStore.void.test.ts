@@ -1,4 +1,4 @@
-import type { Station } from '@tamal/api-client';
+import type { Permission, Station } from '@tamal/api-client';
 import { describe, expect, it } from 'vitest';
 import { openTestDb } from '../db/drivers/node.testing';
 import { migrate } from '../db/schema';
@@ -10,7 +10,12 @@ import { ANA, id, LOCATION_ID, PASTOR, snapshotOf } from './fixtures.testing';
 import { createOrderCommands, PosError } from './orderStore';
 import { readOrder } from './queries';
 
-const WHO = { staffId: ANA.id, deviceId: id(900), folioPrefix: 'A' };
+const WHO = {
+  staffId: ANA.id,
+  deviceId: id(900),
+  folioPrefix: 'A',
+  permissions: ['pos.sell', 'pos.pay'] as Permission[],
+};
 const MANAGER = id(301);
 const COCINA: Station = {
   id: id(700),

@@ -113,14 +113,27 @@ export function HomeScreen({
   );
   const { current, go, moved } = useDestination(destinations);
   // What every order the POS writes records: this person, on this tablet.
+  // The server's word once it answered; until then what the snapshot gave this person. Keyed by
+  // its content: the check repeats every minute and a same list must not rebuild the context
+  // (a void sheet would lose the PIN being typed).
+  const permissionKey = (held ?? person.permissions).join(',');
+  const permissions = useMemo<readonly Permission[]>(
+    () => (permissionKey === '' ? [] : (permissionKey.split(',') as Permission[])),
+    [permissionKey],
+  );
+  const authority = useMemo(
+    () => createAuthority(tablet, staff, verifierKeyB64),
+    [tablet, staff, verifierKeyB64],
+  );
   const pos = useMemo(
     () => ({
       staffId: person.id,
       deviceId: paired.deviceId,
       folioPrefix: paired.folioPrefix,
-      authority: createAuthority(tablet, staff, verifierKeyB64),
+      permissions,
+      authority,
     }),
-    [person.id, paired.deviceId, paired.folioPrefix, tablet, staff, verifierKeyB64],
+    [person.id, paired.deviceId, paired.folioPrefix, permissions, authority],
   );
 
   return (

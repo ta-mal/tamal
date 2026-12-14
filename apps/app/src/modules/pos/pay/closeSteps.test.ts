@@ -1,0 +1,50 @@
+import { describe, expect, it, vi } from 'vitest';
+import { closeSteps, type Says } from './closeSteps';
+
+const says: Says = {
+  kitchenFailed: (why) => `cocina: ${why}`,
+  printFailure: (reason) => reason,
+  error: () => 'error',
+};
+
+function commands(failed: { reason: string }[] = []) {
+  return {
+    sendOrder: vi.fn(() => Promise.resolve({ failed })),
+    printReceipt: vi.fn(() => Promise.resolve({ ok: true as const })),
+  };
+}
+
+// The stubs carry only what `closeSteps` reads.
+const run = (c: ReturnType<typeof commands>) => c as unknown as Parameters<typeof closeSteps>[0];
+
+describe('the steps after an order closed (#727)', () => {
+  it('a person without pos.pay: the kitchen is sent, the receipt is never printed', async () => {
+    const c = commands();
+    const result = await closeSteps(run(c), 'o1', false, { kitchen: false, receipt: false }, says);
+    expect(c.sendOrder).toHaveBeenCalledTimes(1);
+    expect(c.printReceipt).not.toHaveBeenCalled();
+    expect(result).toEqual({ kitchen: null, receipt: 'none' });
+  });
+
+  it('a person without pos.pay whose kitchen send fails: only the kitchen is flagged', async () => {
+    const c = commands([{ reason: 'offline' }]);
+    const result = await closeSteps(run(c), 'o1', false, { kitchen: false, receipt: false }, says);
+    expect(c.printReceipt).not.toHaveBeenCalled();
+    expect(result).toEqual({ kitchen: 'cocina: offline', receipt: 'none' });
+  });
+
+  it('a cashier: the kitchen is sent, then the receipt prints', async () => {
+    const c = commands();
+    const result = await closeSteps(run(c), 'o1', true, { kitchen: false, receipt: false }, says);
+    expect(c.sendOrder).toHaveBeenCalledTimes(1);
+    expect(c.printReceipt).toHaveBeenCalledTimes(1);
+    expect(result).toEqual({ kitchen: null, receipt: 'ok' });
+  });
+
+  it('a retry redoes only what did not go', async () => {
+    const c = commands();
+    await closeSteps(run(c), 'o1', true, { kitchen: true, receipt: true }, says);
+    expect(c.sendOrder).not.toHaveBeenCalled();
+    expect(c.printReceipt).not.toHaveBeenCalled();
+  });
+});
