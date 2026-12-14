@@ -13,6 +13,7 @@ Status (2026-12-07): Tamal is a POS and an ERP in one app; milestones M0, M1, M2
 - 2026-12-14: archived categories, focus when a form closes and two screen-reader fixes in the menu editor (#820, on main once its PR merges).
 - 2026-12-14: a dish archived while its form is open closes that form (#806, on main once its PR merges). A late modifier-group answer likewise touches only its own form (#813, on main once its PR merges).
 - 2026-12-14: a dish's price per location (the form's "Precio para") is on main once TM-820's PR merges (#820).
+- 2026-12-14: the inventory "Existencias" screen (stock by storage area, "Bajo mínimo" filter, movements per ingredient) is on main once TM-185's first PR merges; tablet access and movements for the kitchen (#851) remain on #185.
 - Next: M2 pilot readiness. Customer CFDI invoicing in M2 starts with a decision ticket (TM-216).
 - Waiting on: price analysis (TM-223, open).
 - 2026-12-07: the name and domain ticket TM-130 is closed (#130, 2026-12-07); the IMPI trademark filing is tracked outside GitHub by Arturo. `PRODUCT.md` "Undecided" still lists the domain and trademark as open; that text is stale.
@@ -102,6 +103,21 @@ Status (2026-12-07): Tamal is a POS and an ERP in one app; milestones M0, M1, M2
 - What it means: the dish form has an "IVA" choice: "Como el restaurante" (the tenant default; saving it sends a null, which puts the rate back to the default), "IVA 16 %", "IVA 8 %", "Sin IVA (0 %)", and a dish's own rate when it has another one (so saving never changes it). Rates travel as decimal strings ("0.16"), never numbers; the price already includes IVA and nothing is computed on the screen. A dish with an unchanged rate sends nothing. The "Estación" choice lists the active stations ("Ninguna: no se imprime" clears it). Tax and station are per location on the server, so both fields show only when the person sees exactly one location, and what they save is written for that location (`location_id` on an edit; a new dish never carries one, so it is sold at every location, now and later). With several locations the form leaves both alone (TODO #158, tax and station per location). Costs and recipes are Arturo's ERP and stay out. The mock now clears a null tax rate to the default, as the real API does.
 - Copy (all proposed): "IVA", "Como el restaurante", "IVA 16 %", "IVA 8 %", "Sin IVA (0 %)", "El precio de arriba ya lleva el IVA incluido.", "Estación", "Ninguna: no se imprime", "Estación archivada", "Dónde se imprime el ticket de este platillo."
 - Links: #158, `apps/app/src/modules/admin/`.
+
+### 2026-12-14 · Stock screen: by storage area, "Bajo mínimo" includes negative, movements for those who see costs (#185, proposed)
+
+- Status: proposed
+- Recorded by: ERMO's build lane for #185 (recommended defaults; nobody has answered yet)
+- Why: #185 asks for stock by storage area with on hand, minimum and value, a "bajo mínimo" filter, a mark on negative stock and the movements behind a number. The API gives `status` as `below_min` or `negative` (two values), and movements need `costing.read` while stock needs only `inventory.read`.
+- What it means:
+  - The screen is the manager's side only (it needs the signed-in account); a PIN tablet still shows the placeholder (the tablet has no account to call `/v1/inventory/*`).
+  - Quantities are shown exactly from the API's decimal strings: grams from 1,000 become "kg", millilitres "l", at most 2 decimals ("Hay 11.75 kg").
+  - Filter "Bajo mínimo (n)" keeps `below_min` and `negative`, since a negative row also needs reordering. "Todo (n)" shows every row.
+  - Negative stock gets the chip "En negativo" and the text "Salió más de lo que se registró. Casi siempre es una compra que no se capturó, una receta con más cantidad de la real o un conteo pendiente."
+  - Tapping an ingredient opens its movements, newest first (kinds in Spanish: "Saldo inicial", "Compra", "Venta", "Merma", "Ajuste por conteo"...), with "Todos suman <on hand>."
+  - Without `costing.read` the movements are not shown and the row says "Los movimientos los ve quien tiene acceso a los costos. Pídele al dueño que los revise contigo." Proposed API change in #851.
+  - Rows with no storage area (or an archived one) show under "Sin almacén asignado".
+- Links: #185, #851
 
 ### 2026-12-14 · Takeout and quick sale start from the floor (#164, proposed)
 

@@ -1,0 +1,125 @@
+/* ---- the stock screen (inventory, #185) ---------------------------------------------------- */
+
+.stock-top {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 12px 24px;
+}
+.stock-total {
+  display: flex;
+  flex-direction: column;
+}
+.stock-total strong {
+  font-size: 28px;
+  letter-spacing: -0.02em;
+  font-variant-numeric: tabular-nums;
+}
+.stock-top .btn[aria-pressed='true'] {
+  background: var(--primary);
+  border-color: var(--primary);
+  color: var(--primary-foreground, #fff);
+}
+.stock-row {
+  border-top: 1px solid var(--border);
+  padding: 4px 0;
+}
+.stock-row:first-child {
+  border-top: 0;
+}
+.stock-main {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 16px;
+  width: 100%;
+  min-height: 56px;
+  padding: 8px 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.stock-main:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: 2px;
+}
+.stock-main .tablet-what {
+  display: flex;
+  flex-direction: column;
+}
+.stock-qty {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+.stock-on-hand {
+  font-size: 17px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+.chip-bad {
+  background: var(--destructive-soft);
+  color: var(--destructive);
+}
+.stock-negative .stock-on-hand {
+  color: var(--destructive);
+}
+.stock-hint {
+  margin: 0 0 8px;
+  padding: 10px 12px;
+  border: 1px solid var(--destructive-line);
+  border-radius: var(--radius-md);
+  background: var(--destructive-soft);
+  color: var(--destructive);
+  font-size: 14px;
+}
+.stock-moves {
+  margin: 4px 0 12px;
+  padding: 12px 14px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  background: var(--background, #fff);
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.stock-moves-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+.stock-moves-title {
+  font-size: 16px;
+  font-weight: 700;
+  overflow-wrap: anywhere;
+}
+.stock-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 15px;
+}
+.stock-table th,
+.stock-table td {
+  padding: 8px 6px;
+  border-top: 1px solid var(--border);
+  text-align: left;
+  vertical-align: top;
+}
+.stock-table thead th {
+  border-top: 0;
+  color: var(--muted-foreground);
+  font-size: 13px;
+  font-weight: 600;
+}
+.stock-table .num {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}

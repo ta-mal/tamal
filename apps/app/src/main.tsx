@@ -3,6 +3,7 @@ import '@fontsource-variable/geist-mono';
 import './styles/app.css';
 import './styles/screens.css';
 import './styles/frame.css';
+import './styles/stock.css';
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { App } from './App';
