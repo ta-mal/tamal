@@ -167,6 +167,14 @@ class LinePriceApproval(Model):
     at: AwareDatetime
     authorized_by: UUID
     authorization_proof: Proof
+    server_verified: bool = Field(
+        default=False,
+        description="Since v0.42.0 (#796, proposed): the server checked this approval's proof "
+        "(and that its person may discount) when it first received the line. The server's, like "
+        "`flags`: a device never sets it, and what a push brings is ignored. Set once with the "
+        "line; it lets another device's later push check the line again without checking a "
+        "proof made with the first device's key.",
+    )
 
 
 class LineAmounts(Model):

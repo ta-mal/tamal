@@ -1,6 +1,8 @@
 # 03 - Tamal API contract (v0.34)
 
-Date: 2026-12-02. Status: **proposed, v0.40.0** (`API_VERSION` 0.40.0; v0.40.0, 2026-12-14, #629, proposed:
+Date: 2026-12-02. Status: **proposed, v0.42.0** (`API_VERSION` 0.42.0; v0.42.0, 2026-12-14, #796, proposed:
+`LinePriceApproval.server_verified`, the server's per-line mark that it proved the approval, `bool`
+default false; v0.40.0, 2026-12-14, #629, proposed:
 `DishCost.category_id` (and so `DishCostDetail`) may be null, `UUID | None = None`: `GET /v1/costing/dishes`
 lists a dish with no category (the importer can make them) with its cost like any other; a client that
 read `category_id` as always set must handle null; the `category_id` filter still returns only that
@@ -1706,9 +1708,12 @@ A line's price under the floor (`price_approval`, #750) is the exception, since 
 proposed): its message is `tamal/pin-authorization/v2`, the manager's staff id, the device id,
 `line_price`, the line's id, `at` and the line's `price` in centavos. The proof is for that price
 and no other. The server checks it when it first receives the line; when a later push of another
-device checks the line again (the push that clears `unknown_menu_item`), an approval already
-received and not flagged `identity_unverified` stands, since the proof would not check with the
-other device's key.
+device checks the line again (the push that clears `unknown_menu_item`), an approval the server
+proved when it received the line stands, since the proof would not check with the other device's
+key. Since v0.42.0 (#796, proposed) that is told per line, not per order: `price_approval.server_verified`
+is the server's (a device never sets it; what a push brings is ignored and a stored line keeps its
+own), true when the proof checked and its person may discount when the line first arrived. Another
+line's `identity_unverified` no longer makes a good approval held.
 
 A proof made for one line does not allow another, and one made at one instant does not
 allow a later change. Ids in a message are lower case with hyphens; a proof is standard
