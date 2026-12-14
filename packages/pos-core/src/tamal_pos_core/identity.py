@@ -47,6 +47,8 @@ class Act:
     subject: str = ""
     """What `subject_id` is, for the authorization: `tamal_contracts.pin.authorization_message`."""
     subject_id: UUID | None = None
+    price: int | None = None
+    """A `line_price` authorization signs the line's price too."""
 
 
 def _discount(discount: Discount | None, subject: str, subject_id: UUID) -> Iterator[Act]:
@@ -90,6 +92,7 @@ def new_acts_of_order(stored: Order | None, pushed: Order) -> list[Act]:
                         approval.authorization_proof,
                         "line_price",
                         line.id,
+                        line.price,
                     )
                 )
         # A void that would replace a held one is asked for in `held_voids` (#620).
@@ -203,9 +206,16 @@ def all_proven(
         key = proof_keys.get(act.authorized_by)
         if key is None or act.subject_id is None:
             return False
-        message = pin.authorization_message(
-            act.authorized_by, device_id, act.subject, act.subject_id, act.at
-        )
+        if act.subject == "line_price":
+            if act.price is None:
+                return False
+            message = pin.price_authorization_message(
+                act.authorized_by, device_id, act.subject_id, act.at, act.price
+            )
+        else:
+            message = pin.authorization_message(
+                act.authorized_by, device_id, act.subject, act.subject_id, act.at
+            )
         if not pin.verify(key, message, act.proof):
             return False
     return True

@@ -50,12 +50,19 @@ def approved(
     proof_for: UUID | None = None,
     proof_who: UUID | None = None,
     proof_t: float = 0,
+    proof_price: int | None = None,
     qty: str = "1",
 ) -> p.OrderLine:
     """The fish rung at `price`, allowed by `who` with a proof made for `proof_for` (the line
     itself when None), by `proof_who` (`who` when None), at second `proof_t`."""
     base = line(1, price, qty, item=1)
-    proof = authorization(proof_who or who, "line_price", proof_for or base.id, t=proof_t)
+    proof = authorization(
+        proof_who or who,
+        "line_price",
+        proof_for or base.id,
+        t=proof_t,
+        price=proof_price if proof_price is not None else price,
+    )
     approval = p.LinePriceApproval(at=at(0), authorized_by=who, authorization_proof=proof)
     return base.model_copy(update={"price_approval": approval})
 
@@ -72,7 +79,10 @@ def test_an_unapproved_price_under_the_floor_is_still_held() -> None:
 
 def test_a_price_under_the_floor_with_a_managers_proof_goes_through_unflagged() -> None:
     assert flags(order([approved()])) == []
-    assert flags(order([approved(100)])) == []  # under the 1 peso floor too
+    assert flags(order([approved(100)])) == []  # down to the 1 peso floor
+    # #791 (proposed): not under it; an approval lifts the dish's own floor only
+    assert flags(order([approved(99)])) == [SyncFlag.price_changed]
+    assert flags(order([approved(1)])) == [SyncFlag.price_changed]
 
 
 def test_the_approval_is_kept_on_the_stored_line() -> None:
@@ -115,6 +125,11 @@ def test_the_approval_covers_the_price_only() -> None:
     """A part of a plate, a line that charges nothing, a wrong tax rate: still held."""
     assert flags(order([approved(qty="0.5")])) == [SyncFlag.price_changed]
     assert flags(order([approved(0)])) == [SyncFlag.price_changed]
+    # #791 (proposed): nor a line that charges under 1 peso in all (50 grams of a 100 peso kilo)
+    weighed = replace(
+        CHECKED, menu_prices=replace(PRICES, min_price={FISH: 15000}, by_weight=frozenset({FISH}))
+    )
+    assert flags(order([approved(10000, qty="0.005")]), weighed) == [SyncFlag.price_changed]
     wrong_rate = approved().model_copy(update={"tax_rate": D("0.08")})
     rated = replace(PRICES, min_price={FISH: 15000}, tax_rate_on=lambda *_: D("0.16"))
     taxed = replace(CHECKED, menu_prices=rated)
@@ -133,3 +148,36 @@ def test_an_approval_does_not_excuse_another_lines_price() -> None:
 def test_when_the_server_checks_no_proofs_the_approval_is_taken_as_given() -> None:
     unchecked = replace(CHECKED, proof_keys=CTX.proof_keys, pin_sessions=[])
     assert flags(order([approved(proof_for=UUID(int=999))]), unchecked) == []
+
+
+def test_a_proof_for_another_price_does_not_count() -> None:
+    """#791 (proposed): the proof signs the price, so 100 pesos allowed is not 1 peso rung."""
+    assert flags(order([approved(100, proof_price=10000)])) == [
+        SyncFlag.identity_unverified,
+        SyncFlag.price_changed,
+    ]
+
+
+DEVICE1 = UUID(int=21)
+
+
+def test_an_approved_line_is_not_held_when_another_device_clears_unknown_menu_item() -> None:
+    """#791 (proposed): the line was rung on device 0; the push that clears `unknown_menu_item`
+    comes from device 1 and checks the line again. The server proved the approval when it first
+    received it; its proof is device 0's and would fail against device 1."""
+    first = merge_order(None, order([approved()]), replace(CHECKED, menu_item_ids=[]))
+    assert first.document is not None
+    assert SyncFlag.unknown_menu_item in first.result.flags
+    assert SyncFlag.identity_unverified not in first.result.flags
+    second = merge_order(first.document, order([approved()]), replace(CHECKED, device_id=DEVICE1))
+    assert second.result.outcome is not PushOutcome.rejected
+    assert second.result.flags == []
+
+
+def test_an_approval_that_did_not_check_stays_held_when_another_device_checks_again() -> None:
+    bad = approved(proof_for=UUID(int=999))
+    first = merge_order(None, order([bad]), replace(CHECKED, menu_item_ids=[]))
+    assert first.document is not None
+    assert SyncFlag.identity_unverified in first.result.flags
+    second = merge_order(first.document, order([bad]), replace(CHECKED, device_id=DEVICE1))
+    assert SyncFlag.price_changed in second.result.flags

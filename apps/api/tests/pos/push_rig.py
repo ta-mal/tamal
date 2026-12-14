@@ -290,13 +290,22 @@ class Rig:
         manager: UUID,
         line: UUID,
         when: dt.datetime,
+        price: int,
         *,
         proof_for: UUID | None = None,
+        proof_price: int | None = None,
     ) -> p.LinePriceApproval:
-        """What `device` writes when `manager` types their PIN at `when` to allow `line`'s price
-        (#750); the proof is made for `proof_for` instead when a test wants a wrong one."""
+        """What `device` writes when `manager` types their PIN at `when` to allow `line`'s `price`
+        (#750, #791); the proof is made for `proof_for` or `proof_price` instead when a test wants
+        a wrong one."""
         key = pin.proof_key(verifier_key(self.salts[device]), self.pin_keys[manager])
-        message = pin.authorization_message(manager, device, "line_price", proof_for or line, when)
+        message = pin.price_authorization_message(
+            manager,
+            device,
+            proof_for or line,
+            when,
+            price if proof_price is None else proof_price,
+        )
         return p.LinePriceApproval(
             at=when, authorized_by=manager, authorization_proof=pin.prove(key, message)
         )

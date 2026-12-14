@@ -403,12 +403,15 @@ export function weightQty(item: MenuItem, weightKg: string | undefined): Decimal
   return `${text.slice(0, -3)}.${text.slice(-3)}` as DecimalString;
 }
 
+/** The least an open price may be, in centavos (1 peso; the server's `OPEN_PRICE_FLOOR`). */
+export const OPEN_PRICE_FLOOR = 100;
+
 /**
  * The open price a waiter typed, in whole centavos above zero and not under the dish's own floor
  * (`min_price`, #750, proposed), unless a manager's approval comes with it. The server holds a
  * lower one without a proven approval too and never refuses the sale.
- * TODO: #788 under the 1 peso floor that only the server holds, a dish with no floor of its own
- * can still be rung lower; the tablet asks for no PIN there.
+ * #788 (proposed): under 1 peso (`OPEN_PRICE_FLOOR`, the server's plain floor) no dish takes a
+ * price, with or without a PIN: a manager's PIN allows only a price under a floor the dish has.
  */
 function openPriceOf(input: LineInput): Centavos {
   const { item, unitPrice } = input;
@@ -416,8 +419,19 @@ function openPriceOf(input: LineInput): Centavos {
   if (!Number.isSafeInteger(unitPrice) || unitPrice < 1) {
     throw new PosError('price_invalid', 'a price is whole centavos above zero');
   }
-  if (item.min_price != null && unitPrice < item.min_price && input.priceApproval === undefined) {
-    throw new PosError('price_too_low', `"${item.name}" is sold from ${item.min_price} centavos`);
+  const own = item.min_price ?? null;
+  // A PIN lifts the dish's own floor down to 1 peso; with none of its own there is nothing to
+  // lift, and under 1 peso nothing is allowed.
+  const allowed =
+    input.priceApproval !== undefined &&
+    own !== null &&
+    unitPrice >= OPEN_PRICE_FLOOR &&
+    unitPrice < own;
+  if (!allowed && unitPrice < Math.max(own ?? 0, OPEN_PRICE_FLOOR)) {
+    throw new PosError(
+      'price_too_low',
+      `"${item.name}" is sold from ${Math.max(own ?? 0, OPEN_PRICE_FLOOR)} centavos`,
+    );
   }
   return unitPrice as Centavos;
 }
@@ -442,6 +456,7 @@ function lineOf(input: LineInput, order: Order, actor: Actor, alreadyOrdered: bo
     approval !== undefined &&
     item.open_price === true &&
     item.min_price != null &&
+    price >= OPEN_PRICE_FLOOR &&
     price < item.min_price;
   return {
     id: approval?.lineId ?? uuidv7(actor.now),

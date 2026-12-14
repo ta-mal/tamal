@@ -337,10 +337,21 @@ def pin_session(
 
 
 def authorization(
-    who: UUID, subject: str, subject_id: UUID, *, t: float = 0, device_id: UUID = DEVICE0
+    who: UUID,
+    subject: str,
+    subject_id: UUID,
+    *,
+    t: float = 0,
+    device_id: UUID = DEVICE0,
+    price: int | None = None,
 ) -> str:
-    """The proof that `who` typed their PIN to allow this one thing at second `t`."""
-    message = pin.authorization_message(who, device_id, subject, subject_id, at(t))
+    """The proof that `who` typed their PIN to allow this one thing at second `t`; a
+    `line_price` proof also signs the `price` (#791)."""
+    if subject == "line_price":
+        assert price is not None
+        message = pin.price_authorization_message(who, device_id, subject_id, at(t), price)
+    else:
+        message = pin.authorization_message(who, device_id, subject, subject_id, at(t))
     return pin.prove(PROOF_KEYS[who], message)
 
 

@@ -53,13 +53,17 @@ waiter cannot ring the fish at 1 centavo. Since #750 (proposed) a dish may have 
 its own (`MenuPrices.min_price`)."""
 
 
-def price_approved(line: OrderLine, ctx: PushContext) -> bool:
+def price_approved(line: OrderLine, ctx: PushContext, *, proven: bool = False) -> bool:
     """#750 (proposed): a manager allowed this line's open price under the floor. The line carries
     `price_approval`, whose person may discount (`pos.discount`, when the staff is known) and
     whose proof is the one only that person's PIN, typed on the pushing device for this very line
-    at that instant, could make (`UNCHECKED`: taken as given, like every proof then). An approval
-    that does not check lifts nothing: the line is held as without one, and the proof is also
-    `identity_unverified`'s (`identity.new_acts_of_order`)."""
+    and its price at that instant, could make (`UNCHECKED`: taken as given, like every proof
+    then). An approval that does not check lifts nothing: the line is held as without one, and
+    the proof is also `identity_unverified`'s (`identity.new_acts_of_order`).
+
+    `proven` (#791, proposed): the server already checked this very approval when it first
+    received the line (`rung_off_menu`), so another device's push that checks the line again does
+    not check the proof again: it is made with the first device's key and would fail."""
     approval = line.price_approval
     if approval is None:
         return False
@@ -67,13 +71,14 @@ def price_approved(line: OrderLine, ctx: PushContext) -> bool:
         approval.authorized_by, ()
     ):
         return False
-    if ctx.proof_keys is UNCHECKED:
+    if proven or ctx.proof_keys is UNCHECKED:
         return True
     key = ctx.proof_keys.get(approval.authorized_by)
     if key is None:
         return False
-    message = pin.authorization_message(
-        approval.authorized_by, ctx.device_id, "line_price", line.id, approval.at
+    # #791 (proposed): the proof signs the price the line was rung at.
+    message = pin.price_authorization_message(
+        approval.authorized_by, ctx.device_id, line.id, approval.at, line.price
     )
     return pin.verify(key, message, approval.authorization_proof)
 
@@ -144,16 +149,14 @@ def _off_menu(
         # under the floor, the tax rate and the options are checked like any other line's. The
         # floor is on the price and on what the line charges (a tiny quantity or a money-off
         # option must not get round it).
-        # #750 (proposed): a manager's proven approval lifts the floors, the 1 peso one and the
-        # dish's own, but not a line that charges nothing (a free plate is a courtesy's job) and
-        # not a part of a plate.
+        # #750 (proposed): a manager's proven approval lifts the dish's own floor, but not a line
+        # that charges nothing (a free plate is a courtesy's job) and not a part of a plate.
+        # #791 (proposed): the 1 peso floor is the plain floor, on the price and on what the
+        # line charges, approved or not; an approval lifts the dish's own floor down to it.
         charged = round_half_up(
             line.qty * (line.price + sum(m.price_delta * m.qty for m in line.modifiers))
         )
-        if approved:
-            if line.price < 1 or charged < 1:
-                return True
-        elif line.price < OPEN_PRICE_FLOOR or charged < OPEN_PRICE_FLOOR:
+        if line.price < OPEN_PRICE_FLOOR or charged < OPEN_PRICE_FLOOR:
             return True
         # #750 (proposed): the dish's own floor, when an owner set one, on the net unit price
         # (a money-off option must not get under it); and a part of a plate of a dish not sold
@@ -217,7 +220,10 @@ def rung_off_menu(stored: Order | None, merged: Order, ctx: PushContext) -> bool
     prices = ctx.menu_prices
     if prices is None:
         return False
-    seen = {line.id for line in stored.lines} if stored is not None else set()
+    seen = {line.id: line for line in stored.lines} if stored is not None else {}
+    # #791 (proposed): an approval the server received and did not flag `identity_unverified`
+    # was proven then; a line is fixed once created, so the same approval still stands.
+    trusting = stored is not None and SyncFlag.identity_unverified not in stored.flags
     known = ctx.menu_item_ids
     unchecked = (
         stored is not None
@@ -229,8 +235,16 @@ def rung_off_menu(stored: Order | None, merged: Order, ctx: PushContext) -> bool
     for line in merged.lines:
         if known is not None and line.menu_item_id not in known:
             continue
-        if (line.id not in seen or unchecked) and _off_menu(
-            line, days, prices, price_approved(line, ctx)
+        had = seen.get(line.id)
+        proven = (
+            trusting
+            and had is not None
+            and had.price_approval is not None
+            and had.price_approval == line.price_approval
+            and had.price == line.price
+        )
+        if (had is None or unchecked) and _off_menu(
+            line, days, prices, price_approved(line, ctx, proven=proven)
         ):
             return True
     return False
