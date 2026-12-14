@@ -68,7 +68,11 @@ def test_a_push_is_stored_whole_with_its_audit_and_who_did_it(rig: Rig) -> None:
     unproven = rig.order(tablet, cook, [rig.line(tablet, check2 := uuid4(), cook)], check=check2)
     answer = rig.push(tablet, orders=[unproven], sent=at(10))
     assert outcomes(answer) == ["applied"]
-    assert answer.results[0].flags == [p.SyncFlag.identity_unverified]
+    # a cook may not sell either (#838): both flags, in the contract's order
+    assert answer.results[0].flags == [
+        p.SyncFlag.permission_missing,
+        p.SyncFlag.identity_unverified,
+    ]
 
 
 def test_the_same_push_twice_changes_nothing(rig: Rig) -> None:

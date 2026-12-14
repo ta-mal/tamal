@@ -7,6 +7,7 @@ Owner: Guillermo (POS and `/v1/pos/*`). The rules are in `docs/tamal/03-api-cont
 Status (2026-12-08): `GET /v1/pos/snapshot`, `GET /v1/pos/sync/pull` and `POST /v1/pos/sync/push` are wired on the real API (#307); a tablet reads the server's shift report and the back office reads orders, shifts and shift reports (TM-176), and since contract v0.9 a sale counts in one shift report, the one of its closing payment (TM-358, proposed), decided since v0.10 when the order first ends, with a closed shift keeping what its cashier counted and listing later changes (TM-377 to TM-380, proposed); a push has a time cap and runs one at a time per tablet (#329); each tablet has its own rate limits on the three routes, and a push checks its token and derives its proof keys before any lock (#330); closed orders reach the sales facts, with gaps, a reconcile, a re-project, holds a manager clears and a cut-over date per location (TM-291); contract v0.6 defines the back office's routes for held sales and the start date (TM-312 contract PR) and the #312 routes PR serves them for real with ERMO's `ownerdate` and `warn` answers of 2026-12-08, switchable in `mermia_api.pos.sales_rules` (under `ownerdate` only owners and admins clear holds until #157 links manager accounts to staff rows); `ingredient_effects`, the reset-clock, the late-fact and the settings pick-list and owner (#305) questions are open; the IVA 16 % settings default was decided on 2026-12-07.
 
 - 2026-12-14: in the TM-838 PR (no contract change, proposed): the tablet's store refuses selling commands to a person without `pos.sell`; entry "The tablet store refuses selling without pos.sell (#838, proposed)" below.
+- 2026-12-14: in the TM-838 server PR (no contract change, proposed): the server flags `permission_missing` on an order whose lines, sends or split changes come from a person without `pos.sell`; entry "The server flags selling without pos.sell (#838 item 5, proposed)" below.
 - 2026-12-14: in the TM-172 PR (no contract change, proposed): the tablet splits a bill in equal parts or by dish, each check printed and paid on its own, fixed once a payment exists; entry "Splitting the bill: in equal parts and by dish, fixed once a payment exists (#172, proposed)" below.
 - 2026-12-14: in the TM-718 corte PR (contract v0.43.0, migration `20261216150000_pos_shift_close_float.sql`, proposed): a close records the float its expected cash was summed from; entry "A close says the float it was summed from (#718, proposed)" below.
 - 2026-12-14: in the TM-803 reversal PR (no contract change, proposed): the tablet reverses a payment with a reason and a manager's PIN; entry "Reversing a payment from the tablet (#803 item 1, proposed)" below.
@@ -1382,3 +1383,14 @@ Status (2026-12-08): `GET /v1/pos/snapshot`, `GET /v1/pos/sync/pull` and `POST /
   2. Spanish text (proposed): `Tu puesto no puede tomar pedidos. Pide a un mesero, cajero o gerente que lo haga.`
 - What it means: a kitchen or support login that somehow reaches the order screen cannot add a taco or send a ticket; it reads the message above and nothing is saved. Waiters and cashiers are unchanged.
 - Links: issue #838, `apps/app/src/local/orderStore.ts` (`requireSell`), `orderStore.sell.test.ts`.
+
+### 2026-12-14 · The server flags selling without pos.sell (#838 item 5, proposed)
+
+- Status: proposed, the recommended default. Neither ERMO nor Arturo has answered it; ERMO's lane brief of 2026-12-14 asked for it.
+- Recorded by: the TM-838 server PR, author campolloram (Guillermo's agent). Arturo has not reviewed it.
+- Why: the tablet now refuses selling without `pos.sell`, but a modified or old tablet could still push such an order, and the server flagged void, discount, reopen and payment permissions only.
+- DECISION (proposed):
+  1. The existing flag `permission_missing` is reused (no new flag, no contract bump, no migration). It is raised when a line's `created_by`, or the `by` of a `sent` or `split_changed` event, is a known person whose role lacks `pos.sell`. Selling has no authorizer.
+  2. The order is stored as pushed; the flag is worked out again on every push, like the payment rule. A person the server does not know gets only `unknown_staff`.
+- What it means: a kitchen login on an old tablet rings a taco and sends it; the sale is stored and shows in held sales for a manager, who clears it. Waiters, cashiers and managers are unchanged.
+- Links: issue #838, `packages/pos-core/src/tamal_pos_core/flags.py` (`_order_has_permissions`), `tests/test_flags_sell_permission.py`, contract section 5.
