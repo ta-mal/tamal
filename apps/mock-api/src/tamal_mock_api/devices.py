@@ -53,6 +53,12 @@ PIN_FRESH = dt.timedelta(minutes=5)
 """A new PIN session must have started this close to the server's clock to get a token."""
 
 
+def _typed_code() -> str:
+    """`K7QM-4XD2`: 8 symbols (40 bits) the person types, drawn with `secrets`."""
+    pick = [secrets.choice(i.PAIRING_TYPED_ALPHABET) for _ in range(8)]
+    return "".join(pick[:4]) + "-" + "".join(pick[4:])
+
+
 def _demo_token(word: str) -> str:
     return i.PAIRING_CODE_PREFIX + word.ljust(43, "_")
 
@@ -172,9 +178,10 @@ class DeviceState:
     # Pairing codes ------------------------------------------------------------------------
 
     def new_code(self, body: i.PairingCodeCreate, scope: str | None = None) -> i.PairingCode:
+        typed = body.way is i.PairingWay.typed
         code = ALWAYS_PAIRS
         while code in self.codes or code in _FIXED:
-            code = i.PAIRING_CODE_PREFIX + secrets.token_urlsafe(32)
+            code = _typed_code() if typed else i.PAIRING_CODE_PREFIX + secrets.token_urlsafe(32)
         now = _now()
         for earlier in self.codes.values():  # #624: "Nuevo QR" ends the unused QR before it
             if (
@@ -191,8 +198,9 @@ class DeviceState:
         )
         return i.PairingCode(
             id=code_id,
+            way=body.way,
             code=code,
-            qr_text=i.PAIRING_QR_PREFIX + code,
+            qr_text=None if typed else i.PAIRING_QR_PREFIX + code,
             location_id=body.location_id,
             expires_at=expires,
         )

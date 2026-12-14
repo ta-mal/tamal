@@ -53,6 +53,8 @@ export function PairTablet({
 }: Props) {
   const [locationId, setLocationId] = useState(locations[0]?.id ?? '');
   const [name, setName] = useState('');
+  /** A register with no camera: the phone shows a code to type, not a QR (#319). */
+  const [typed, setTyped] = useState(false);
   const [nameError, setNameError] = useState<string | null>(null);
   const [code, setCode] = useState<PairingCode | null>(null);
   const [problem, setProblem] = useState<{ text: string; settings: boolean } | null>(null);
@@ -92,7 +94,7 @@ export function PairTablet({
     if (code === null && spent > 0) nameInput.current?.focus();
   }, [code, spent]);
 
-  async function create() {
+  async function create(way: 'qr' | 'typed' = typed ? 'typed' : 'qr') {
     if (name.trim() === '') {
       setNameError(S.manager.nameMissing);
       return;
@@ -108,7 +110,7 @@ export function PairTablet({
     try {
       setCode(
         await api.call('createPairingCode', {
-          body: { location_id: locationId, device_name: name.trim() },
+          body: { location_id: locationId, device_name: name.trim(), way },
         }),
       );
     } catch (error) {
@@ -134,18 +136,27 @@ export function PairTablet({
 
   if (code !== null) {
     const expired = left === 0;
+    const isTyped = code.way === 'typed';
     return (
       <section className="card stack pair-qr" aria-labelledby="qr-title">
         <h1 id="qr-title" className="title" tabIndex={-1} ref={qrTitle}>
           {S.manager.pairTitle}
         </h1>
-        {!expired && <p>{S.manager.scanThis(name.trim())}</p>}
-        <div className="qr-frame" data-expired={expired}>
-          <Qr text={code.qr_text} label={S.manager.scanThis(name.trim())} />
-        </div>
+        {!expired && (
+          <p>{isTyped ? S.manager.typeThis(name.trim()) : S.manager.scanThis(name.trim())}</p>
+        )}
+        {isTyped || code.qr_text === null || code.qr_text === undefined ? (
+          <p className="typed-code mono" data-expired={expired} data-testid="typed-code">
+            {code.code}
+          </p>
+        ) : (
+          <div className="qr-frame" data-expired={expired}>
+            <Qr text={code.qr_text} label={S.manager.scanThis(name.trim())} />
+          </div>
+        )}
         {expired ? (
           <p className="notice" role="status">
-            {S.manager.expired}
+            {isTyped ? S.manager.typedExpired : S.manager.expired}
           </p>
         ) : (
           <p className="countdown" role="timer" aria-live="off">
@@ -157,10 +168,10 @@ export function PairTablet({
             type="button"
             className={expired ? 'btn btn-primary btn-pos' : 'btn btn-outline btn-pos'}
             disabled={busy}
-            onClick={() => void create()}
+            onClick={() => void create(code.way === 'typed' ? 'typed' : 'qr')}
           >
             {busy && <Spinner />}
-            {S.manager.newCode}
+            {isTyped ? S.manager.newTyped : S.manager.newCode}
           </button>
           <button
             type="button"
@@ -249,6 +260,23 @@ export function PairTablet({
           {nameError ?? S.manager.nameHint}
         </span>
       </div>
+      <div className="field">
+        <label className="check" htmlFor="no-camera">
+          <input
+            id="no-camera"
+            type="checkbox"
+            checked={typed}
+            aria-describedby="no-camera-hint"
+            onChange={(e) => {
+              setTyped(e.target.checked);
+            }}
+          />
+          {S.manager.noCamera}
+        </label>
+        <span id="no-camera-hint" className="hint">
+          {S.manager.noCameraHint}
+        </span>
+      </div>
       {problem !== null && (
         <p className="notice notice-error" role="alert">
           {problem.text}
@@ -256,7 +284,7 @@ export function PairTablet({
       )}
       <button type="submit" className="btn btn-primary btn-pos" disabled={busy}>
         {busy && <Spinner />}
-        {S.manager.create}
+        {typed ? S.manager.createTyped : S.manager.create}
       </button>
     </form>
   );
