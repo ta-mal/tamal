@@ -64,6 +64,7 @@ export function OrderScreen({ target, headingLevel, onLeave }: OrderScreenProps)
   );
 
   // A weight comes back from the server as "2", not "2.000": the dish says it is kilos.
+  // TODO: #749 a deactivated dish, or the menu not loaded yet, is missing from this set.
   const weightItems = useMemo(
     () =>
       new Set(
