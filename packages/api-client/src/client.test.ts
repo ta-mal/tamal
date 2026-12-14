@@ -75,6 +75,22 @@ describe('the request', () => {
     ]);
   });
 
+  it('fills a path parameter of more than one word from the key its type names (TM-853)', async () => {
+    const { api, sent } = setup([]);
+    await api.call('getDishCost', { path: { menuItemId: 'dish 1' }, query: { location_id: 'l1' } });
+    await api.call('getCutover', { path: { locationId: 'loc1' } });
+    await api.call('acknowledgeSalesReview', {
+      path: { orderId: 'o1' },
+      body: { decision: 'accepted' } as never,
+    });
+
+    expect(sent.map((request) => request.url)).toEqual([
+      'https://api.test/v1/costing/dishes/dish%201?location_id=l1',
+      'https://api.test/v1/sales/cutovers/loc1',
+      'https://api.test/v1/sales/review/o1/acknowledge',
+    ]);
+  });
+
   it('reads the base URL on every call, so a setting can change it', async () => {
     let base = 'http://one.test';
     const { api, sent } = setup([], { baseUrl: () => base });

@@ -36,12 +36,7 @@ export function DishDetail({
   const fetchOne = useCallback(
     (): Promise<DishCostDetail> =>
       api.call('getDishCost', {
-        // The client's TYPE names this key `menuItemId` but its url builder reads the route's
-        // `{menu_item_id}`: both are sent until the generator agrees with itself.
-        // TODO: #853 api-client path keys of more than one word differ between types and runtime.
-        path: { menuItemId: dish.menu_item_id, menu_item_id: dish.menu_item_id } as {
-          menuItemId: string;
-        },
+        path: { menuItemId: dish.menu_item_id },
         query: { location_id: locationId },
       }),
     [api, dish.menu_item_id, locationId],
