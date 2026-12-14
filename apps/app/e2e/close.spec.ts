@@ -1,5 +1,5 @@
 import { expect, type Page, test } from '@playwright/test';
-import { enter, keepSalesOnTablet, pairByLink, typePin } from './helpers';
+import { enter, giveOwnTable, keepSalesOnTablet, pairByLink, typePin } from './helpers';
 
 /**
  * Closing a check and printing (#174), against the mock API: the bill before paying, the close
@@ -46,7 +46,8 @@ async function sit(
   name: string,
   price: number,
   second?: { name: string; price: number },
-): Promise<void> {
+): Promise<string> {
+  const own = await giveOwnTable(page);
   const categories = await page.request.get('/v1/menu/categories', { headers: OWNER });
   const [first] = ((await categories.json()) as { items: { id: string }[] }).items;
   if (first === undefined) throw new Error('The demo menu has no categories.');
@@ -62,7 +63,7 @@ async function sit(
   await keepSalesOnTablet(page);
   await pairByLink(page);
   await enter(page, 'Beto', '2222');
-  await table(page, '5').click();
+  await table(page, own).click();
   await page.getByRole('button', { name: 'Abrir pedido' }).click();
   const menu = page.getByRole('region', { name: 'Menú', exact: true });
   for (const dish of dishes) {
@@ -73,13 +74,14 @@ async function sit(
   await expect(page.getByTestId('order-total')).toHaveText(
     `$${(total / 100).toLocaleString('en-US', { minimumFractionDigits: 2 })}`,
   );
+  return own;
 }
 
 test.describe('close and print the receipt (#174)', () => {
   test('Cuenta prints the bill and leaves the check open; paying closes it and prints the receipt', async ({
     page,
   }) => {
-    await sit(page, unique('Arrachera'), 25000);
+    const own = await sit(page, unique('Arrachera'), 25000);
     await page.getByRole('button', { name: 'Cuenta', exact: true }).click();
     await expect(page.getByRole('status').filter({ hasText: 'Cuenta impresa.' })).toBeVisible();
     expect((await printed(page)).filter((p) => p.startsWith('bill|'))).toHaveLength(1);
@@ -96,7 +98,7 @@ test.describe('close and print the receipt (#174)', () => {
     // A counter pays first: the dish nobody sent still goes to its station on close.
     expect((await printed(page)).filter((p) => p.startsWith('station|'))).toHaveLength(1);
     await page.getByRole('button', { name: 'Listo' }).click();
-    await expect(table(page, '5')).toContainText('Libre');
+    await expect(table(page, own)).toContainText('Libre');
   });
 
   test('a part payment does not close the check', async ({ page }) => {
@@ -114,7 +116,7 @@ test.describe('close and print the receipt (#174)', () => {
   test('a printer that fails says so, keeps the check closed, and a retry prints it', async ({
     page,
   }) => {
-    await sit(page, unique('Suadero'), 18000);
+    const own = await sit(page, unique('Suadero'), 18000);
     await unplug(page, 'paper_out');
     await page.getByRole('button', { name: 'Cuenta', exact: true }).click();
     await expect(page.getByRole('alert').filter({ hasText: 'No salió la cuenta' })).toContainText(
@@ -134,14 +136,14 @@ test.describe('close and print the receipt (#174)', () => {
     await notice.getByRole('button', { name: 'Intentar otra vez' }).click();
     await expect(notice).toContainText('Recibo impreso.');
     await page.getByRole('button', { name: 'Listo' }).click();
-    await expect(table(page, '5')).toContainText('Libre');
+    await expect(table(page, own)).toContainText('Libre');
   });
 
   test('voiding the last unpaid dish after a part payment closes the check and prints the receipt', async ({
     page,
   }) => {
     const second = unique('Tripa');
-    await sit(page, unique('Gaonera'), 10000, { name: second, price: 20000 });
+    const own = await sit(page, unique('Gaonera'), 10000, { name: second, price: 20000 });
     await page.getByRole('button', { name: /^Enviar/ }).click();
     await expect(page.getByText('Todo enviado')).toBeVisible();
     await page.getByRole('button', { name: /^Cobrar/ }).click();
@@ -164,7 +166,7 @@ test.describe('close and print the receipt (#174)', () => {
     await expect(notice).toContainText('Recibo impreso.');
     expect((await printed(page)).filter((p) => p.startsWith('receipt|'))).toHaveLength(1);
     await page.getByRole('button', { name: 'Listo' }).click();
-    await expect(table(page, '5')).toContainText('Libre');
+    await expect(table(page, own)).toContainText('Libre');
   });
 
   test('a person without pos.pay who closes the order still sends the kitchen and prints no receipt (#727)', async ({
@@ -173,7 +175,7 @@ test.describe('close and print the receipt (#174)', () => {
     const first = unique('Sope');
     const second = unique('Pozole');
     const third = unique('Flautas');
-    await sit(page, first, 10000, { name: second, price: 20000 });
+    const own = await sit(page, first, 10000, { name: second, price: 20000 });
     await page.getByRole('button', { name: /^Enviar/ }).click();
     await expect(page.getByText('Todo enviado')).toBeVisible();
     // A third dish nobody has sent yet.
@@ -201,7 +203,7 @@ test.describe('close and print the receipt (#174)', () => {
     // A waiter, who has no pos.pay, has the sent $200.00 dish voided: that closes the order.
     await page.getByRole('button', { name: 'Bloquear' }).click();
     await enter(page, 'Ana', '3333');
-    await table(page, '5').click();
+    await table(page, own).click();
     await page.getByRole('button', { name: 'Seguir pedido' }).click();
     await page.getByRole('button', { name: `Anular ${second}` }).click();
     const sheet = page.getByRole('dialog', { name: /^Anular / });
@@ -220,11 +222,11 @@ test.describe('close and print the receipt (#174)', () => {
     await expect(notice).not.toContainText(/recibo/i);
     await expect(notice.getByRole('button', { name: 'Intentar otra vez' })).toHaveCount(0);
     await page.getByRole('button', { name: 'Listo' }).click();
-    await expect(table(page, '5')).toContainText('Libre');
+    await expect(table(page, own)).toContainText('Libre');
   });
 
   test('with no printer connected the close still stands', async ({ page }) => {
-    await sit(page, unique('Pastor'), 9000);
+    const own = await sit(page, unique('Pastor'), 9000);
     await page.evaluate(() => {
       delete (window as unknown as { tamalPrinter?: unknown }).tamalPrinter;
     });
@@ -239,6 +241,6 @@ test.describe('close and print the receipt (#174)', () => {
         .filter({ hasText: 'No salió el recibo' }),
     ).toContainText('esta tablet no tiene una impresora conectada.');
     await page.getByRole('button', { name: 'Listo' }).click();
-    await expect(table(page, '5')).toContainText('Libre');
+    await expect(table(page, own)).toContainText('Libre');
   });
 });

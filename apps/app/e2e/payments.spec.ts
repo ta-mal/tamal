@@ -1,13 +1,13 @@
 import AxeBuilder from '@axe-core/playwright';
 import { expect, type Page, test } from '@playwright/test';
-import { enter, keepSalesOnTablet, pairByLink } from './helpers';
+import { enter, giveOwnTable, keepSalesOnTablet, pairByLink } from './helpers';
 
 /**
  * Paying an order (#173), against the mock API: cash with its change, a bill paid in parts and
  * with two methods, a tip, what is refused, and the payment reaching the server. The mock is
  * shared and never reset, so every dish has a name no other run uses, each test pairs a tablet
  * with its own database, and what a test sells stays on its tablet (`keepSalesOnTablet`) but in
- * the push test, which sells on a Salón table no other spec uses, one per browser.
+ * the push test; every test sells on a table of its own (`giveOwnTable`, #775).
  */
 
 const OWNER = { Authorization: 'Bearer mock-owner' };
@@ -31,14 +31,17 @@ const table = (page: Page, label: string) =>
 const menu = (page: Page) => page.getByRole('region', { name: 'Menú', exact: true });
 const sheet = (page: Page) => page.getByRole('dialog', { name: 'Cobrar' });
 
-/** A tablet on the order screen of Salón table `label`, with each dish tapped once. */
+/**
+ * A tablet on the order screen of a Salón table of its own (`giveOwnTable`, #775), with each dish
+ * tapped once. Gives the table's label.
+ */
 async function orderOf(
   page: Page,
-  label: string,
   dishes: { name: string; price: number }[],
   push = false,
   person: { name: string; pin: string } = { name: 'Beto', pin: '2222' },
-): Promise<void> {
+): Promise<string> {
+  const label = await giveOwnTable(page);
   for (const dish of dishes) await makeDish(page, dish.name, dish.price);
   if (!push) await keepSalesOnTablet(page);
   await pairByLink(page);
@@ -55,13 +58,14 @@ async function orderOf(
   await expect(page.getByTestId('order-total')).toHaveText(
     `$${(total / 100).toLocaleString('en-US', { minimumFractionDigits: 2 })}`,
   );
+  return label;
 }
 
 test.describe('payments (#173)', () => {
   test('a waiter has no Cobrar button: only a role with pos.pay takes payments (#727)', async ({
     page,
   }) => {
-    await orderOf(page, '5', [{ name: unique('Costilla'), price: 21000 }], false, {
+    await orderOf(page, [{ name: unique('Costilla'), price: 21000 }], false, {
       name: 'Ana',
       pin: '3333',
     });
@@ -73,7 +77,7 @@ test.describe('payments (#173)', () => {
   test('cash: $500.00 on a $430.00 check shows $70.00 of change and the check is paid', async ({
     page,
   }) => {
-    await orderOf(page, '5', [{ name: unique('Parrillada'), price: 43000 }]);
+    const own = await orderOf(page, [{ name: unique('Parrillada'), price: 43000 }]);
     await page.getByRole('button', { name: /^Cobrar/ }).click();
     const pay = sheet(page);
     await expect(pay).toContainText('Por cobrar $430.00');
@@ -88,13 +92,13 @@ test.describe('payments (#173)', () => {
     // The last payment closes the check (#174): "Listo" goes back to the tables, table free.
     await expect(page.getByTestId('closed-notice')).toContainText('Cuenta cerrada');
     await page.getByRole('button', { name: 'Listo' }).click();
-    await expect(table(page, '5')).toContainText('Libre');
+    await expect(table(page, own)).toContainText('Libre');
   });
 
   test('a $580.00 check: $300.00 cash, then $280.00 card with a $58.00 tip, closes at zero', async ({
     page,
   }) => {
-    await orderOf(page, '5', [
+    const own = await orderOf(page, [
       { name: unique('Molcajete'), price: 43000 },
       { name: unique('Costilla'), price: 15000 },
     ]);
@@ -117,11 +121,11 @@ test.describe('payments (#173)', () => {
     await pay.getByRole('button', { name: 'Cobrar $338.00' }).click();
     await expect(page.getByTestId('pay-left')).toHaveText('La cuenta está pagada.');
     await page.getByRole('button', { name: 'Listo' }).click();
-    await expect(table(page, '5')).toContainText('Libre');
+    await expect(table(page, own)).toContainText('Libre');
   });
 
   test('a typed tip is kept apart from the sale', async ({ page }) => {
-    await orderOf(page, '5', [{ name: unique('Cabrito'), price: 20000 }]);
+    const own = await orderOf(page, [{ name: unique('Cabrito'), price: 20000 }]);
     await page.getByRole('button', { name: /^Cobrar/ }).click();
     const pay = sheet(page);
     await pay.getByRole('button', { name: 'Otra', exact: true }).click();
@@ -131,11 +135,11 @@ test.describe('payments (#173)', () => {
     await pay.getByRole('button', { name: 'Cobrar $225.50' }).click();
     await expect(page.getByTestId('change-due')).toHaveText('Da de cambio $74.50');
     await page.getByRole('button', { name: 'Listo' }).click();
-    await expect(table(page, '5')).toContainText('Libre');
+    await expect(table(page, own)).toContainText('Libre');
   });
 
   test('says what to fix when the cash is short or the amount is too much', async ({ page }) => {
-    await orderOf(page, '5', [{ name: unique('Barbacoa'), price: 43000 }]);
+    await orderOf(page, [{ name: unique('Barbacoa'), price: 43000 }]);
     await page.getByRole('button', { name: /^Cobrar/ }).click();
     const pay = sheet(page);
 
@@ -160,7 +164,7 @@ test.describe('payments (#173)', () => {
   });
 
   test('the payment sheet passes the accessibility check', async ({ page }) => {
-    await orderOf(page, '5', [{ name: unique('Pozole'), price: 9000 }]);
+    await orderOf(page, [{ name: unique('Pozole'), price: 9000 }]);
     await page.getByRole('button', { name: /^Cobrar/ }).click();
     await expect(sheet(page)).toBeVisible();
     // Not while the sheet is still fading in: the colours are blended then.
@@ -169,13 +173,9 @@ test.describe('payments (#173)', () => {
     expect(results.violations).toEqual([]);
   });
 
-  test('the payment reaches the server with its order, once', async ({ page }, info) => {
-    // The demo has six Salón tables and the other specs hold 1, 2, 4, 5 (here) and 6, so only
-    // one browser can sell on a table of its own: the push is the same code in both.
-    test.skip(info.project.name === 'firefox', 'one table is free: Chromium takes it');
-    const salon = '3';
+  test('the payment reaches the server with its order, once', async ({ page }) => {
     const name = unique('Tampiqueña');
-    await orderOf(page, salon, [{ name, price: 43000 }], true);
+    await orderOf(page, [{ name, price: 43000 }], true);
     await page.getByRole('button', { name: /^Cobrar/ }).click();
     const pay = sheet(page);
     await pay.getByLabel('Recibido').fill('500');
