@@ -579,14 +579,19 @@ def merge_shift(stored: Shift | None, pushed: Shift, ctx: PushContext) -> Merged
         # A close with no denominations is stored as sent and flagged for a person (#718): a
         # close already happened on the tablet, so refusing it would leave the shift open here
         # for ever. A counted empty drawer is a row with count 0.
-        if not pushed.close.counted:
+        # Raised once, when the server first sees the close: a person clears the flag (#732), and
+        # a tablet that sends the same close again must not raise it anew.
+        # (Seen as the server stores it: with its own `difference`.)
+        sent_close = pushed.close
+        difference = sent_close.counted_cash - sent_close.expected_cash
+        wrong = sent_close.difference != difference
+        if wrong:
+            sent_close = sent_close.model_copy(update={"difference": difference})
+            pushed = pushed.model_copy(update={"close": sent_close})
+        if (wrong or not sent_close.counted) and (
+            stored is None or not seen_close(stored, sent_close)
+        ):
             flags.add(SyncFlag.totals_mismatch)
-        difference = pushed.close.counted_cash - pushed.close.expected_cash
-        if pushed.close.difference != difference:
-            flags.add(SyncFlag.totals_mismatch)
-            pushed = pushed.model_copy(
-                update={"close": pushed.close.model_copy(update={"difference": difference})}
-            )
     if stored is None:
         merged = pushed.model_copy(
             update={"received": received_now(pushed, ctx, opening=True, close=True)}

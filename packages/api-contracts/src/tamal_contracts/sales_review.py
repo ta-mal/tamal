@@ -71,6 +71,7 @@ class HoldCause(StrEnum):
     identity_unverified = "identity_unverified"
     price_changed = "price_changed"  # since v0.16 (#310): a line off the menu price that day
     merged_into = "merged_into"  # merged into another order while it still had lines or payments
+    totals_mismatch = "totals_mismatch"  # a shift only (v0.35, #732): closed with no count rows
 
 
 class ReviewAction(StrEnum):
@@ -104,6 +105,9 @@ WHY_ES: dict[ReviewReason | HoldCause, str] = {
     "pagos. Si la apruebas y está cobrada, sus productos pasan a la cuenta final de la unión, "
     "si es de esta sucursal y cuenta completa en tus reportes; si no, se quedan aquí. El pago "
     "se queda aquí. Mientras no la revises, puede contarse dos veces.",
+    # Proposed wording (#732, 2026-12-14): ERMO decided no rule yet, not this text.
+    HoldCause.totals_mismatch: "El corte de esta caja no se contó billete por billete o sus "
+    "montos no cuadran. Revisa el corte y confirma el monto correcto.",
     ReviewReason.merged_away: "Esta cuenta se juntó con otra. Solo guarda sus cancelaciones "
     "y, si lo tiene, su pago, y no suma ventas. Márcala como vista.",
     ReviewReason.payments_differ: "Los pagos no suman lo mismo que el total de la cuenta. "
@@ -136,6 +140,9 @@ WHY_SHIFT_ES = (
     "elige el correcto."
 )
 """`why_es` of a `shift` row (since v0.8)."""
+
+WHY_SHIFT_RECOUNT_ES = WHY_ES[HoldCause.totals_mismatch]
+"""`why_es` of a `shift` row held only by `totals_mismatch` (since v0.35, #732)."""
 
 
 class SalesReviewItem(Model):
@@ -229,7 +236,9 @@ class ShiftReviewItem(Model):
     business_date: dt.date
     status: ShiftStatus
     reason: Literal[ReviewReason.held] = ReviewReason.held
-    held_because: Literal[HoldCause.sync_conflict] = HoldCause.sync_conflict
+    held_because: Literal[HoldCause.sync_conflict, HoldCause.totals_mismatch] = (
+        HoldCause.sync_conflict
+    )
     opening_float: NonNegativeCents = Field(
         description="The float that stands today: the last resolution's, else the kept one."
     )

@@ -1,6 +1,9 @@
 # 03 - Tamal API contract (v0.34)
 
-Date: 2026-12-02. Status: **proposed, v0.34.1** (`API_VERSION` 0.34.1; v0.34.1, 2026-12-14, #718,
+Date: 2026-12-02. Status: **proposed, v0.35.0** (`API_VERSION` 0.35.0; v0.35.0, 2026-12-14, #732,
+proposed: a cash shift flagged `totals_mismatch` is a `ShiftReviewItem` too
+(`held_because` `totals_mismatch`), cleared with the same `clear`, which removes both flags,
+section 5.9; v0.34.1, 2026-12-14, #718,
 text only, proposed: a shift close with no `counted` rows is stored as sent and raises
 `totals_mismatch`, never refused, section 5.2; v0.34.0, 2026-12-13, TM-694,
 proposed: `Staff.editable` (required) says whether the caller may change that person, from the
@@ -1007,7 +1010,9 @@ Everything else is stored and flagged:
 | `sync_conflict` | describes | Devices disagreed: the merge kept everything (an order, or a shift's openings and closes in `received`), and a person has to make it fit. |
 | `price_changed` | happened | Since v0.16 (#310): a line arrived charged at another price than the menu's that day (since v0.18 also another tax rate, or an archived option; since v0.22 also off the menu's price of the day the server received it; since v0.22.4 the tax rate is the one in effect on the day received, or on the order's day when not lower; since v0.25.1 a table merge's copy of a line is checked against that line instead). It holds the sale (section 5.9). |
 
-A flag that **happened** stays on the document (nothing in v0 clears it). A flag that
+A flag that **happened** stays on the document (nothing in v0 clears it; one exception: a
+shift's `totals_mismatch` is cleared with the shift's clearance, section 5.9, and a replay of the
+same close does not raise it again, since v0.35). A flag that
 **describes** the document is worked out again on every push: it goes away when the document
 is right again, and it never depends on who arrived first. One exception: `sync_conflict` on a
 shift stays until a person clears it (section 5.9): a device that sends the kept value again
@@ -1020,7 +1025,8 @@ does not make the other one go away. Exactly when each one is raised:
   `amount`, `tip` or `method`. The server keeps its own. (c) On a shift: its close has no
   `counted` rows (since v0.34.1, #718; a counted empty drawer is a row with count 0). The close
   is stored as sent: it already happened on the tablet, so refusing it would leave the shift
-  open here for ever; the flag stays on the shift (listing it for a person is #732).
+  open here for ever; the flag stays on the shift until a person clears it (listed since v0.35,
+  #732, section 5.9).
 - `sync_conflict`, when the merged order has any of: a check that was paid more than it owes
   (two devices charged it, or a line was voided or discounted after it was paid); status
   closed with something still due; status cancelled with a live payment; a check with
@@ -1975,7 +1981,9 @@ after a lost answer gets the first answer instead of `409 not_held`. Both write 
 refusals too.
 
 **Held cash shifts** (since v0.8, #293). A shift held by `sync_conflict` (section 5.1 rule 6)
-is listed with the orders, by business date, as a `ShiftReviewItem`: `kind` `shift` (an
+or, since v0.35 (#732, proposed), flagged `totals_mismatch` (a close with no `counted` rows or a `difference` that did not add up;
+`held_because` `totals_mismatch`, a plain-Spanish "recount needed" `why_es`; a shift with both
+flags shows `sync_conflict`) is listed with the orders, by business date, as a `ShiftReviewItem`: `kind` `shift` (an
 order's row has `kind` `order`), `shift_id`, `status`, `reason` `held`, `held_because`
 `sync_conflict`, the `opening_float` and `counted_cash` that stand today, `received` (each
 tablet's first and latest opening and close, with the device and the time, and since v0.8.1
