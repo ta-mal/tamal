@@ -46,6 +46,9 @@ STICKY = frozenset(
         # A line was rung off the menu price when it arrived (#310, `prices`). Kept, so a later
         # change of the menu (a price, the open-price mark) never clears a hold nobody reviewed.
         SyncFlag.price_changed,
+        # A device made a QR fact (#903, `qr.made_by_a_device`): the server cannot tell later
+        # whose it was, so the mark is the record. The hold (`permission_missing`) rides on it.
+        SyncFlag.device_qr_fact,
         # A payment's reference held a card number or a CLABE, masked when it arrived (#862).
         SyncFlag.reference_redacted,
     }
