@@ -135,9 +135,9 @@ export function ManagerApp({ onBack }: { onBack: () => void }) {
   }, [keeper, clear]);
   /** The outcome of the 401 a screen just saw (see `judge`); the fetch wrapper started it. */
   const rejected = useCallback((): Promise<Outcome> => {
-    const run = rejection.current ?? judge(keeper, null, setAccount);
-    rejection.current = null;
-    return run;
+    // Not emptied after reading: several screens may see a 401 together, and every 401 passes
+    // through the wrapper before its screen asks, so the latest is never older than the one asked about.
+    return rejection.current ?? judge(keeper, null, setAccount);
   }, [keeper]);
   const accountRef = useRef(account);
   accountRef.current = account;

@@ -238,7 +238,13 @@ export class SessionKeeper {
         }
       }
     }
-    if (list.length === 0) this.deps.store?.removeItem(CANCEL_KEY);
+    if (list.length === 0) {
+      try {
+        this.deps.store?.removeItem(CANCEL_KEY);
+      } catch {
+        // Storage refused: nothing more to do.
+      }
+    }
     return list;
   }
 
