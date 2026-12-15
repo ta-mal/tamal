@@ -5,7 +5,7 @@ import { localDb } from '../../../local/store';
 import { readTipPresets } from '../../../local/queries';
 import { type OrderCommands, useOrderCommands } from '../../../local/orderStore';
 import { isBigTipOn } from '../../../local/paymentDocs';
-import { activeQrCheckout } from '../../../local/qrPay';
+import { activeQrCheckout, activeQrCheckouts } from '../../../local/qrPay';
 import type { PinKeys } from '../../../pin/pinCrypto';
 import { BigTipSheet } from './BigTipSheet';
 import { formatCentavos, S } from '../../../strings';
@@ -157,7 +157,12 @@ export function PaySheet({ order, onClose }: PaySheetProps) {
             <p className="pos-paid-note">{T.exactDone}</p>
           ) : null}
           <p className="pos-paid-note" data-testid="pay-left">
-            {left > 0 ? T.remaining(formatCentavos(left)) : T.allPaid}
+            {left > 0
+              ? T.remaining(formatCentavos(left))
+              : // A guest's checkout still holds: the table stays open, and the cashier is told (#908).
+                activeQrCheckouts(done.order, Date.now()).length > 0
+                ? T.allPaidQrOpen
+                : T.allPaid}
           </p>
           {done.order.status === 'closed' && (
             <ClosedNotice orderId={done.order.id} hasTable={done.order.table_id != null} />

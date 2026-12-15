@@ -27,6 +27,13 @@ const COOK_STAFF = {
   role: 'waiter',
   permissions: ['pos.sell'],
 } satisfies PosStaff;
+const GONE = id(303);
+const GONE_STAFF = {
+  ...MANAGER_STAFF,
+  id: GONE,
+  display_name: 'Rosa',
+  is_active: false,
+} satisfies PosStaff;
 const COCINA: Station = {
   id: id(700),
   name: 'Cocina',
@@ -53,7 +60,7 @@ async function tablet(permissions: Permission[] = ['pos.sell', 'pos.pay']) {
     db,
     snapshotOf({
       menu_items: [PASTOR, GRINGA, AGUA],
-      staff: [ANA, MANAGER_STAFF, COOK_STAFF],
+      staff: [ANA, MANAGER_STAFF, COOK_STAFF, GONE_STAFF],
       stations: [COCINA],
     }),
   );
@@ -245,7 +252,8 @@ describe('discounts and courtesies (#169)', () => {
   it('refuses an authorizer who does not hold pos.discount, and forgets the key (#920)', async () => {
     const { commands, order } = await tablet();
     const gringa = lineOf(order, GRINGA.id);
-    for (const staffId of [COOK, id(999)]) {
+    // #931: one who may not, one the tablet never heard of, one who may but has left.
+    for (const staffId of [COOK, id(999), GONE]) {
       const keys = proofKey();
       const err = await commands
         .discountLine(order.id, gringa, {

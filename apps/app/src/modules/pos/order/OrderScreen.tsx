@@ -25,6 +25,7 @@ import { ReopenSheet } from './ReopenSheet';
 import { useNow } from '../floor/FloorScreen';
 import { QrNotes } from './QrNotes';
 import { RefundQrSheet } from './RefundQrSheet';
+import { useQrRefunds } from './useQrRefunds';
 import { ReversePaymentSheet } from './ReversePaymentSheet';
 import { SplitSheet } from './SplitSheet';
 import { VoidSheet } from './VoidSheet';
@@ -87,7 +88,7 @@ export function OrderScreen({ target, headingLevel, onLeave }: OrderScreenProps)
   const [reversing, setReversing] = useState<Payment | null>(null);
   // #880: the QR payment a manager is refunding, and the ones whose refund was already asked.
   const [refunding, setRefunding] = useState<Payment | null>(null);
-  const [refundAsked, setRefundAsked] = useState<ReadonlySet<string>>(new Set());
+  const refunds = useQrRefunds(order);
   const now = useNow();
   const [closeFailed, setCloseFailed] = useState<string | null>(null);
   const commands = useOrderCommands();
@@ -307,7 +308,7 @@ export function OrderScreen({ target, headingLevel, onLeave }: OrderScreenProps)
         <PaymentsStrip
           order={order}
           names={voidInfo.names}
-          refundAsked={refundAsked}
+          refundStates={refunds.states}
           onRefund={
             pos !== null && hasPermission(pos.permissions, 'pos.pay')
               ? (payment) => {
@@ -432,7 +433,7 @@ export function OrderScreen({ target, headingLevel, onLeave }: OrderScreenProps)
             setRefunding(null);
           }}
           onAsked={() => {
-            setRefundAsked((before) => new Set(before).add(refunding.id));
+            refunds.asked(refunding.id);
             setRefunding(null);
           }}
         />

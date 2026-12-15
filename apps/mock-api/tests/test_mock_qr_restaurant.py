@@ -179,6 +179,24 @@ def test_a_paired_tablet_proves_the_refund_with_its_own_subject() -> None:
     assert asked("qr_refund").status_code == 202
 
 
+def test_a_provider_that_refuses_leaves_the_payment_standing_and_a_new_ask_starts_again() -> None:
+    """#908: a developer's way to see `failed` (a hidden note; the real provider decides)."""
+    order, payment = _paid_by_qr()
+    path = f"/v1/pos/qr-payments/{payment.id}/refund"
+    answer = _refund(payment.id, note="mock-provider-refuses")
+    assert answer.status_code == 202, answer.text
+    assert QrRefund.model_validate(answer.json()).state.value == "requested"
+    assert client.get(path).json()["state"] == "failed"
+    (standing,) = stored(order.id).payments
+    assert standing.reversal is None
+    # After a `failed` one, a new ask starts a new refund, and the mock's provider confirms.
+    again = _refund(payment.id)
+    assert again.json()["state"] == "refunded"
+    assert again.json()["id"] != answer.json()["id"]
+    (reversed_,) = stored(order.id).payments
+    assert reversed_.reversal is not None
+
+
 def test_a_qr_payment_reversed_some_other_way_is_not_refunded() -> None:
     order, payment = _paid_by_qr()
     reversal = p.PaymentReversal(at=payment.created_at, by=demo.MARISOL, reason_code="error")

@@ -1,6 +1,8 @@
 # 03 - Tamal API contract (v0.34)
 
-Date: 2026-12-02. Status: **proposed, v0.51.0** (`API_VERSION` 0.51.0; v0.51.0, 2026-12-15, #920, proposed: a
+Date: 2026-12-02. Status: **proposed, v0.51.1** (`API_VERSION` 0.51.1; v0.51.1, 2026-12-15, #931, proposed: a removal's
+`discount_removed` event must carry the removal's own clock, and a lone surrogate in a note signs as U+FFFD;
+v0.51.0, 2026-12-15, #920, proposed: a
 manager's proof of a discount also signs its `reason_code` and `note` (message v3; the v2 proof no longer checks),
 and a discount that disappears with no `discount_removed` event is flagged `identity_unverified` (section 5.7); no
 field changes; v0.50.1, 2026-12-15, #888, proposed: the
@@ -1869,8 +1871,10 @@ two subjects no longer check. A discount whose proof does not check is stored an
 `identity_unverified`; the sale is never refused.
 
 A discount or courtesy that is gone from the merged order, while the server held it, with no
-`discount_removed` event of that line (of the order, for the order's) dated after the discount, is stored
-and flagged `identity_unverified` (v0.51.0, #920, proposed), where PIN proofs are checked. A device that
+`discount_removed` event of that line (of the order, for the order's) whose `at` equals the removal's own
+clock (`changed_at.discount`, since v0.51.1, #931; the tablet already writes it so), is stored
+and flagged `identity_unverified` (v0.51.0, #920, proposed), where PIN proofs are checked. A lone surrogate in
+a note signs as U+FFFD (v0.51.1, #931), as a tablet's UTF-8 encoder writes it. A device that
 never saw the discount does not remove it: the later clock wins in the merge, so no discount is gone.
 
 A proof made for one line does not allow another, and one made at one instant does not

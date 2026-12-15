@@ -1,6 +1,9 @@
 import type { Order } from '@tamal/api-client';
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it } from 'vitest';
 import { activeQrCheckout, isOverpaid, newQrPayments, qrPayments } from './qrPay';
+import { noteServerTime, resetServerClock } from './serverClock';
+
+afterEach(resetServerClock);
 
 const CHECK = '00000000-0000-4000-8000-0000000000c1';
 const OTHER_CHECK = '00000000-0000-4000-8000-0000000000c2';
@@ -65,6 +68,19 @@ describe('a guest is paying a check by QR', () => {
       capturing: false,
     });
     expect(activeQrCheckout(order, CHECK, T0 + 10 * 60_000)).toBeNull();
+  });
+
+  it('is judged on the server clock: a tablet running fast does not end the hold early (#908)', () => {
+    const order = orderOf([started(1, 0, 10)]);
+    // The tablet reads 12:00 + 11 min when the server says 12:00 + 5 min.
+    const tablet = T0 + 11 * 60_000;
+    expect(activeQrCheckout(order, CHECK, tablet)).toBeNull();
+    noteServerTime(at(5), tablet);
+    expect(activeQrCheckout(order, CHECK, tablet)).not.toBeNull();
+    // Later on the same tablet clock, the hold does pass.
+    expect(activeQrCheckout(order, CHECK, tablet + 6 * 60_000)).toBeNull();
+    resetServerClock();
+    expect(activeQrCheckout(order, CHECK, tablet)).toBeNull();
   });
 
   it('ends with the ended event of the same checkout', () => {

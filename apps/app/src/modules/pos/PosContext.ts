@@ -1,6 +1,6 @@
 import type { Permission } from '@tamal/api-client';
 import { createContext, useContext } from 'react';
-import type { RefundCall } from '../../local/qrRefund';
+import type { ReadRefundCall, RefundCall } from '../../local/qrRefund';
 import type { Authority } from '../../pin/authority';
 
 /**
@@ -21,6 +21,8 @@ export interface PosContextValue {
   authority: Authority;
   /** #880: asks the server to refund a QR payment (online only); the tablet saves nothing. */
   refundQr: RefundCall;
+  /** #908: reads how a QR refund stands (a `failed` one is shown, and may be asked again). */
+  readRefundQr: ReadRefundCall;
 }
 
 export const PosContext = createContext<PosContextValue | null>(null);
