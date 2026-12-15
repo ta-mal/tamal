@@ -897,7 +897,7 @@ def test_an_authorization_is_proven_for_the_one_thing_it_allowed() -> None:
     assert voided(L1, None) == [SyncFlag.identity_unverified]  # a name with nothing behind it
     assert voided(uid(2, 2), good) == [SyncFlag.identity_unverified]  # another line
     assert voided(L1, authorization(MANAGER, "void", L1, t=8)) == [SyncFlag.identity_unverified]
-    assert voided(L1, authorization(MANAGER, "line_discount", L1, t=9)) == [
+    assert voided(L1, authorization(MANAGER, "line_discount", L1, t=9, allowed=discount())) == [
         SyncFlag.identity_unverified
     ]
     assert voided(L1, authorization(CASHIER, "void", L1, t=9)) == [SyncFlag.identity_unverified]
@@ -912,7 +912,7 @@ def test_every_kind_of_authorization_has_its_own_subject() -> None:
     held = store(held, push_with([], base), CHECKED)
 
     def allowed(subject: str, subject_id: UUID) -> dict[str, Any]:
-        proof = authorization(MANAGER, subject, subject_id, t=9)
+        proof = authorization(MANAGER, subject, subject_id, t=9, allowed=off)
         return {"authorized_by": MANAGER, "authorization_proof": proof}
 
     off = discount(t=9, by=WAITER)

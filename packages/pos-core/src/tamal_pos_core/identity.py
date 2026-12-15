@@ -51,6 +51,9 @@ class Act:
     price: int | None = None
     """A `line_price` authorization signs the line's price too, and a `tip` one (#858) the
     payment's tip, also here."""
+    discount: Discount | None = None
+    """A `line_discount` or `order_discount` authorization signs the discount's kind and value
+    (#847), read from here."""
 
 
 def _discount(discount: Discount | None, subject: str, subject_id: UUID) -> Iterator[Act]:
@@ -62,6 +65,7 @@ def _discount(discount: Discount | None, subject: str, subject_id: UUID) -> Iter
             discount.authorization_proof,
             subject,
             subject_id,
+            discount=discount,
         )
 
 
@@ -226,7 +230,20 @@ def all_proven(
         key = proof_keys.get(act.authorized_by)
         if key is None or act.subject_id is None:
             return False
-        if act.subject in ("line_price", "tip"):
+        if act.subject in pin.DISCOUNT_SUBJECTS:
+            if act.discount is None:
+                return False
+            message = pin.discount_authorization_message(
+                act.authorized_by,
+                device_id,
+                act.subject,
+                act.subject_id,
+                act.at,
+                act.discount.kind.value,
+                percent=act.discount.percent,
+                amount=act.discount.amount,
+            )
+        elif act.subject in ("line_price", "tip"):
             if act.price is None:
                 return False
             sign = (

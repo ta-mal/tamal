@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { openTestDb } from '../db/drivers/node.testing';
 import { migrate } from '../db/schema';
 import { toBase64, utf8 } from '../lib/bytes';
-import { authorizationMessage, type PinKeys } from '../pin/pinCrypto';
+import { discountAuthorizationMessage, type PinKeys } from '../pin/pinCrypto';
 import type { PrintDriver } from '../print/queue';
 import { applySnapshot } from './apply';
 import { AGUA, ANA, GRINGA, id, LOCATION_ID, PASTOR, snapshotOf } from './fixtures.testing';
@@ -110,14 +110,31 @@ describe('discounts and courtesies (#169)', () => {
       by: ANA.id,
       authorized_by: MANAGER,
     });
-    const message = authorizationMessage(
+    // #847: the proof signs the kind and value, so a proof for 500 centavos is no other's
+    const message = discountAuthorizationMessage(
       MANAGER,
       who.deviceId,
       'line_discount',
       gringa,
       Date.parse(discount?.at ?? ''),
+      { kind: 'amount', amount: 500 },
     );
     expect(discount?.authorization_proof).toBe(await hmac(secret, message));
+    for (const other of [
+      { kind: 'amount', amount: 5000 },
+      { kind: 'courtesy' },
+      { kind: 'percent', percent: '5' },
+    ] as const) {
+      const wrong = discountAuthorizationMessage(
+        MANAGER,
+        who.deviceId,
+        'line_discount',
+        gringa,
+        Date.parse(discount?.at ?? ''),
+        other,
+      );
+      expect(discount?.authorization_proof).not.toBe(await hmac(secret, wrong));
+    }
     expect(keys.proofKey.every((b) => b === 0)).toBe(true);
   });
 
@@ -165,12 +182,13 @@ describe('discounts and courtesies (#169)', () => {
       reasonCode: 'promo',
       authorizer: { staffId: MANAGER, keys },
     });
-    const message = authorizationMessage(
+    const message = discountAuthorizationMessage(
       MANAGER,
       who.deviceId,
       'order_discount',
       order.id,
       Date.parse(after.discount?.at ?? ''),
+      { kind: 'percent', percent: '10' },
     );
     expect(after.discount?.authorization_proof).toBe(await hmac(secret, message));
     expect(after.changed_at?.discount).toBeTruthy();
@@ -289,12 +307,13 @@ describe('discounts and courtesies (#169)', () => {
     const line = after.lines?.find((l) => l.id === gringa);
     expect(Date.parse(line?.changed_at?.discount ?? '')).toBe(Date.parse(future) + 1);
     expect(line?.discount?.at).toBe(line?.changed_at?.discount);
-    const message = authorizationMessage(
+    const message = discountAuthorizationMessage(
       MANAGER,
       who.deviceId,
       'line_discount',
       gringa,
       Date.parse(line?.discount?.at ?? ''),
+      { kind: 'percent', percent: '20' },
     );
     expect(line?.discount?.authorization_proof).toBe(await hmac(secret, message));
   });

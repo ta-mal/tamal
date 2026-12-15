@@ -7,6 +7,10 @@ import {
   assertCheckable,
   authorizationMessage,
   checkPin,
+  discountAuthorizationMessage,
+  discountValue,
+  proveDiscountAuthorization,
+  type DiscountSigned,
   priceAuthorizationMessage,
   proveAuthorization,
   provePriceAuthorization,
@@ -49,6 +53,17 @@ interface Case {
     message: string;
     proof: string;
   };
+  discount_authorizations: {
+    staff_id: string;
+    device_id: string;
+    subject: 'line_discount' | 'order_discount';
+    subject_id: string;
+    kind: 'percent' | 'amount' | 'courtesy';
+    value: string;
+    at: string;
+    message: string;
+    proof: string;
+  }[];
   tip_authorization: {
     staff_id: string;
     device_id: string;
@@ -124,11 +139,57 @@ describe('the PIN sums agree with the contract vectors (03 section 5.7)', () => 
       expect(keys.proofKey.every((byte) => byte === 0)).toBe(true);
     });
 
+    for (const [n, a] of c.discount_authorizations.entries()) {
+      it(`makes the discount authorization proof (#847, message v2) ${n} for ${c.pin}`, async () => {
+        const keys = await checkPin(digits(c.pin), c.verifier, fromBase64(c.verifier_key_b64));
+        if (keys === null) throw new Error('The right PIN was refused.');
+        const atMs = Date.parse(a.at);
+        // the percent as typed, with the zeros a person may type, signs the same value
+        const signed: DiscountSigned =
+          a.kind === 'percent'
+            ? { kind: 'percent', percent: a.value }
+            : a.kind === 'amount'
+              ? { kind: 'amount', amount: Number(a.value) }
+              : { kind: 'courtesy' };
+        expect(
+          discountAuthorizationMessage(
+            a.staff_id,
+            a.device_id,
+            a.subject,
+            a.subject_id,
+            atMs,
+            signed,
+          ),
+        ).toBe(a.message);
+        expect(
+          await proveDiscountAuthorization(
+            keys,
+            a.staff_id,
+            a.device_id,
+            a.subject,
+            a.subject_id,
+            atMs,
+            signed,
+          ),
+        ).toBe(a.proof);
+        expect(keys.proofKey.every((byte) => byte === 0)).toBe(true);
+      });
+    }
+
     it(`refuses a wrong PIN for ${c.pin}`, async () => {
       const wrong = c.pin.replace(/^./, (d) => String((Number(d) + 1) % 10));
       expect(await checkPin(digits(wrong), c.verifier, fromBase64(c.verifier_key_b64))).toBeNull();
     });
   }
+
+  it('signs a percent in its shortest form, like the server (#847)', () => {
+    expect(discountValue({ kind: 'percent', percent: '5.0000' })).toBe('5');
+    expect(discountValue({ kind: 'percent', percent: '012.50' })).toBe('12.5');
+    expect(discountValue({ kind: 'percent', percent: '0.5' })).toBe('0.5');
+    expect(discountValue({ kind: 'percent', percent: '100' })).toBe('100');
+    expect(discountValue({ kind: 'amount', amount: 1500 })).toBe('1500');
+    expect(discountValue({ kind: 'courtesy' })).toBe('-');
+  });
 
   const first = vectors.cases.at(0);
   if (first === undefined) throw new Error('No PIN vectors.');

@@ -344,10 +344,24 @@ def authorization(
     t: float = 0,
     device_id: UUID = DEVICE0,
     price: int | None = None,
+    allowed: p.Discount | None = None,
 ) -> str:
     """The proof that `who` typed their PIN to allow this one thing at second `t`; a
-    `line_price` proof also signs the `price` (#791), a `tip` proof the tip (`price`, #858)."""
-    if subject == "tip":
+    `line_price` proof also signs the `price` (#791), a `tip` proof the tip (`price`, #858), a
+    discount proof the kind and value of `allowed` (#847)."""
+    if subject in ("line_discount", "order_discount"):
+        assert allowed is not None
+        message = pin.discount_authorization_message(
+            who,
+            device_id,
+            subject,
+            subject_id,
+            at(t),
+            allowed.kind.value,
+            percent=allowed.percent,
+            amount=allowed.amount,
+        )
+    elif subject == "tip":
         assert price is not None
         message = pin.tip_authorization_message(who, device_id, subject_id, at(t), price)
     elif subject == "line_price":

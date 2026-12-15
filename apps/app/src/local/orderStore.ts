@@ -45,6 +45,8 @@ import {
 import {
   type PinKeys,
   proveAuthorization,
+  proveDiscountAuthorization,
+  type DiscountSigned,
   provePriceAuthorization,
   proveTipAuthorization,
 } from '../pin/pinCrypto';
@@ -585,14 +587,21 @@ export function createOrderCommands(
         if (given === undefined || given === null) {
           throw new PosError('invalid', 'the discount to prove was not made');
         }
-        // TODO: #847 sign the discount's kind and value too (a v2 message), like a price's proof.
-        const proof = await proveAuthorization(
+        // #847: the proof signs the kind and value too, so it allows this discount and no other.
+        const signed: DiscountSigned =
+          given.kind === 'percent'
+            ? { kind: 'percent', percent: String(given.percent) }
+            : given.kind === 'amount'
+              ? { kind: 'amount', amount: Number(given.amount) }
+              : { kind: 'courtesy' };
+        const proof = await proveDiscountAuthorization(
           authorizer.keys,
           authorizer.staffId,
           actor.deviceId,
           thing,
           subject,
           Date.parse(given.at),
+          signed,
         );
         return apply(order, { ...asked, authorizationProof: proof }, actor);
       });

@@ -1,0 +1,129 @@
+"""#847 (proposed): a manager's proof of a discount signs its kind and value.
+
+A waiter gives a 5 % discount with a manager's PIN. A device that turns it into 50 %, into an
+amount or into a courtesy keeps the proof, and it no longer checks: the sale is stored and flagged
+`identity_unverified`, never refused. Order and line discounts both.
+"""
+
+from dataclasses import replace
+from decimal import Decimal as D
+from uuid import UUID
+
+import pytest
+from pos_documents import (
+    CASHIER,
+    CTX,
+    DEVICE0,
+    ITEMS,
+    MANAGER,
+    PROOF_KEYS,
+    STAFF,
+    WAITER,
+    authorization,
+    discount,
+    line,
+    order,
+    pin_session,
+)
+
+from tamal_contracts import pos as p
+from tamal_contracts.pos import SyncFlag
+from tamal_contracts.sync import PushOutcome
+from tamal_pos_core import merge_order
+
+CHECKED = replace(
+    CTX,
+    device_id=DEVICE0,
+    proof_keys=PROOF_KEYS,
+    staff=STAFF,
+    menu_item_ids=ITEMS,
+    pin_sessions=[pin_session(1, WAITER, t=0), pin_session(2, CASHIER, t=0)],
+)
+LINE_ID = line(1).id
+ORDER_ID = order([line(1)]).id
+
+
+def given(percent: str = "5", *, kind: str = "percent", amount: int | None = None) -> p.Discount:
+    """What the waiter gave, with the manager's name and no proof yet."""
+    base = discount(percent, authorized_by=MANAGER, by=WAITER)
+    if kind == "amount":
+        return base.model_copy(
+            update={"kind": p.DiscountKind.amount, "percent": None, "amount": amount}
+        )
+    if kind == "courtesy":
+        return base.model_copy(update={"kind": p.DiscountKind.courtesy, "percent": None})
+    return base
+
+
+def proven(
+    thing: p.Discount, subject: str, subject_id: UUID, *, allowed: p.Discount | None = None
+) -> p.Discount:
+    """`thing` with the proof of the manager's PIN for `allowed` (`thing` itself when None)."""
+    proof = authorization(MANAGER, subject, subject_id, allowed=allowed or thing)
+    return thing.model_copy(update={"authorization_proof": proof})
+
+
+MANAGER_IN = replace(CHECKED, pin_sessions=[*CHECKED.pin_sessions, pin_session(3, MANAGER, t=0)])
+
+
+def flags(subject: str, thing: p.Discount, ctx: object = CHECKED) -> list[SyncFlag]:
+    if subject == "line_discount":
+        document = order([line(1).model_copy(update={"discount": thing})])
+    else:
+        document = order([line(1)], discount=thing)
+    merged = merge_order(None, document, ctx)  # type: ignore[arg-type]
+    assert merged.result.outcome is not PushOutcome.rejected
+    return merged.result.flags
+
+
+SUBJECTS = [("line_discount", LINE_ID), ("order_discount", ORDER_ID)]
+
+
+@pytest.mark.parametrize(("subject", "target"), SUBJECTS)
+def test_a_proof_for_the_discount_given_goes_through_clean(subject: str, target: UUID) -> None:
+    for thing in (given("5"), given(kind="amount", amount=1500), given(kind="courtesy")):
+        if subject == "order_discount" and thing.kind is p.DiscountKind.courtesy:
+            continue  # a courtesy is for one dish
+        assert flags(subject, proven(thing, subject, target)) == []
+
+
+@pytest.mark.parametrize(("subject", "target"), SUBJECTS)
+def test_a_proof_for_5_percent_does_not_allow_50_percent(subject: str, target: UUID) -> None:
+    bigger = proven(given("50"), subject, target, allowed=given("5"))
+    assert flags(subject, bigger) == [SyncFlag.identity_unverified]
+
+
+@pytest.mark.parametrize(("subject", "target"), SUBJECTS)
+def test_a_proof_for_a_percent_does_not_allow_an_amount(subject: str, target: UUID) -> None:
+    other = proven(given(kind="amount", amount=500), subject, target, allowed=given("5"))
+    assert flags(subject, other) == [SyncFlag.identity_unverified]
+
+
+def test_a_proof_for_a_percent_does_not_allow_a_courtesy() -> None:
+    free = proven(given(kind="courtesy"), "line_discount", LINE_ID, allowed=given("5"))
+    assert flags("line_discount", free) == [SyncFlag.identity_unverified]
+
+
+def test_a_proof_for_an_amount_does_not_allow_a_bigger_amount() -> None:
+    bigger = proven(
+        given(kind="amount", amount=9000),
+        "line_discount",
+        LINE_ID,
+        allowed=given(kind="amount", amount=900),
+    )
+    assert flags("line_discount", bigger) == [SyncFlag.identity_unverified]
+
+
+def test_the_same_percent_spelled_another_way_is_the_same_value() -> None:
+    thing = given("5").model_copy(update={"percent": D("5.0000")})
+    assert flags("line_discount", proven(thing, "line_discount", LINE_ID, allowed=given("5"))) == []
+
+
+def test_a_discount_proof_made_for_a_line_is_not_one_for_the_order() -> None:
+    thing = proven(given("5"), "line_discount", LINE_ID)
+    assert flags("order_discount", thing) == [SyncFlag.identity_unverified]
+
+
+def test_a_person_who_may_discount_needs_no_proof_and_signs_nothing() -> None:
+    mine = discount("50", by=MANAGER)
+    assert flags("line_discount", mine, MANAGER_IN) == []

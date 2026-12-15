@@ -28,6 +28,7 @@ import base64
 import datetime as dt
 import hashlib
 import hmac
+from decimal import Decimal
 from uuid import UUID
 
 from tamal_contracts.identity import PinVerifier
@@ -121,6 +122,10 @@ def authorization_message(
         raise ValueError("a line_price proof signs the price: use price_authorization_message")
     if subject == "tip":
         raise ValueError("a tip proof signs the tip: use tip_authorization_message")
+    if subject in DISCOUNT_SUBJECTS:
+        raise ValueError(
+            "a discount proof signs its kind and value: use discount_authorization_message"
+        )
     parts = (
         "tamal/pin-authorization/v1",
         staff_id,
@@ -165,6 +170,50 @@ def tip_authorization_message(
         payment_id,
         instant_ms(at),
         tip,
+    )
+    return "\n".join(str(part) for part in parts).encode("ascii")
+
+
+DISCOUNT_SUBJECTS = ("line_discount", "order_discount")
+
+
+def discount_value(kind: str, percent: Decimal | None, amount: int | None) -> str:
+    """#847 (proposed, v0.49.0): the value a discount proof signs. A percent in its shortest
+    form (`5.0000` and `5` are one value), an amount in whole centavos, a courtesy `-`."""
+    if kind == "percent" and percent is not None and amount is None:
+        return format(percent.normalize(), "f")
+    if kind == "amount" and amount is not None and percent is None:
+        return str(amount)
+    if kind == "courtesy" and percent is None and amount is None:
+        return "-"
+    raise ValueError(f"a {kind} discount has its own value and no other: {percent} {amount}")
+
+
+def discount_authorization_message(
+    staff_id: UUID,
+    device_id: UUID,
+    subject: str,
+    subject_id: UUID,
+    at: dt.datetime,
+    kind: str,
+    *,
+    percent: Decimal | None = None,
+    amount: int | None = None,
+) -> bytes:
+    """#847 (proposed, v0.49.0): what the proof of a manager's allowing a discount signs: this
+    person allowed this kind and value on this line (`line_discount`) or order
+    (`order_discount`), on the device that gave it, at the discount's `at`."""
+    if subject not in DISCOUNT_SUBJECTS:
+        raise ValueError("the subject of a discount proof is line_discount or order_discount")
+    parts = (
+        "tamal/pin-authorization/v2",
+        staff_id,
+        device_id,
+        subject,
+        subject_id,
+        instant_ms(at),
+        kind,
+        discount_value(kind, percent, amount),
     )
     return "\n".join(str(part) for part in parts).encode("ascii")
 
