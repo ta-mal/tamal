@@ -29,6 +29,7 @@ from uuid import UUID
 
 from tamal_contracts.money import compute_order, discount_amount, line_gross, tax_included
 from tamal_contracts.pos import FiscalStatus, Order, OrderLine, OrderStatus
+from tamal_pos_core.references import redact_note, redact_reference
 
 _FISCAL_RANK = {  # it only moves forward, in this order (as tamal_pos_core.merge ranks it)
     FiscalStatus.none: 0,
@@ -161,7 +162,12 @@ def project(order: Order) -> TicketFacts | None:
     )
     payments = tuple(
         PaymentFact(
-            id=x.id, method=x.method.value, amount=x.amount, tip=x.tip, provider_ref=x.reference
+            id=x.id,
+            method=x.method.value,
+            amount=x.amount,
+            tip=x.tip,
+            # #912: a reference stored before the masking (#862) never reaches `payment` raw.
+            provider_ref=None if x.reference is None else redact_reference(x.method, x.reference),
         )
         for x in sorted(computed.payments, key=lambda x: x.id)
         if x.reversal is None
@@ -180,7 +186,8 @@ def project(order: Order) -> TicketFacts | None:
         opened_at=order.opened_at,
         closed_at=closed_at,
         channel=order.channel.value,
-        table_label=order.table_label,
+        # #912: an order stored before the masking never reaches the ticket fact raw.
+        table_label=None if order.table_label is None else redact_note(order.table_label),
         guests=order.guests,
         staff_id=order.assigned_to,
         subtotal=total - tax,

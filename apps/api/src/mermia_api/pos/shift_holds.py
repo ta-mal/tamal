@@ -17,6 +17,7 @@ from uuid import UUID
 
 from mermia_api.pos.sales_reproject import Conn, backend
 from tamal_contracts.sales_review import ShiftDecision
+from tamal_pos_core.references import redact_note
 
 
 @dataclass(frozen=True, slots=True)
@@ -48,7 +49,9 @@ def clear_conflict_in(
             user_id,
             decision.opening_float,
             decision.counted_cash,
-            decision.reason,
+            # #912: what a person types is kept without a card number or CLABE, in the shift
+            # and in the audit row both (the database copies this one).
+            None if decision.reason is None else redact_note(decision.reason),
         ),
     ).fetchone()
     assert row is not None and isinstance(row[0], dict)

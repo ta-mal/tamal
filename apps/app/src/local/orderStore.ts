@@ -72,6 +72,7 @@ import {
   readVoidInfo,
   type VoidInfo,
 } from './queries';
+import { redactOrderTexts } from './redactText';
 import { localDb, useSyncState } from './store';
 import { localWrites, notifyWrite } from './writes';
 
@@ -382,7 +383,13 @@ function saveOrder(order: Order, nowMs: number): SqlStatement[] {
   return [
     {
       sql: `INSERT OR REPLACE INTO pos_order (id, status, table_id, doc) VALUES (?, ?, ?, ?)`,
-      params: [order.id, order.status, order.table_id ?? null, JSON.stringify(order)],
+      // #912: no card number or CLABE in the tablet's own copy (the server masks them too).
+      params: [
+        order.id,
+        order.status,
+        order.table_id ?? null,
+        JSON.stringify(redactOrderTexts(order)),
+      ],
     },
     {
       sql: `INSERT INTO order_pending (order_id, rev, queued_at) VALUES (?, 1, ?)
