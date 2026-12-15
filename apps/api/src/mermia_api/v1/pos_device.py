@@ -415,7 +415,7 @@ def refuse_stranger(request: Request, token: str) -> None:
     if refusal is None:
         return
     if refusal.first:
-        try:  # the keyed address, as `pairing.code_unknown` logs it: never the address itself
+        try:  # the keyed /64 this limit counts, never the address itself
             address = server_secrets().pairing_address(pos_strangers.address_key(host))
         except RuntimeError:
             address = "?"
