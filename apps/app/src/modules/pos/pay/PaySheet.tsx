@@ -1,4 +1,5 @@
-import { hasPermission, type Order, type Payment } from '@tamal/api-client';
+import { type Centavos, hasPermission, type Order, type Payment } from '@tamal/api-client';
+import { cappedSum } from '@tamal/money';
 import { usePosContext } from '../PosContext';
 import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import { localDb } from '../../../local/store';
@@ -13,7 +14,7 @@ import { Sheet } from '../floor/FloorSheet';
 import { messageOf, printFailureText } from '../useOrderActions';
 import { Icon } from '../../../ui/Icon';
 import { closeSteps, type ReceiptState, type Says } from './closeSteps';
-import { type Form, readDraft, tipOf } from './draft';
+import { type Form, readDraft, tipOf, totalDue } from './draft';
 import { parsePesos, pesosText } from './pesos';
 import '../orderSheet.css';
 import '../pay.css';
@@ -121,12 +122,12 @@ export function PaySheet({ order, onClose }: PaySheetProps) {
   const current = done?.order ?? order;
 
   if (done !== null) {
-    const left = payableChecks(done.order).reduce((sum, check) => sum + check.totals.due, 0);
+    const left = totalDue(payableChecks(done.order).map((check) => check.totals.due));
     const { payment } = done;
     return (
       <Sheet
         title={T.doneTitle}
-        subtitle={formatCentavos(payment.amount + (payment.tip ?? 0))}
+        subtitle={formatCentavos(cappedSum([payment.amount, payment.tip ?? 0] as Centavos[]))}
         onClose={onClose}
         footer={
           <>

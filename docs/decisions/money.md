@@ -193,6 +193,16 @@ Status (2026-12-08): integer centavos; prices include IVA; one totals engine; PO
 - DECISION (copy, proposed): notice "El efectivo de este turno suma más de lo que el sistema puede contar, así que no se puede cerrar. Pide a un gerente que revise los cobros en efectivo del turno: puede haber un monto mal escrito."
 - Links: issue #994, PR #992.
 
+### 2026-12-15 · The pay sheet never throws near the money cap: #999
+
+- Status: proposed
+- Recorded by: ERMO's agent in the PR of #999; no review by a founder. Nothing here was answered by a founder: these are the recommended defaults.
+- Owner: the POS (the payment sheet).
+- Why: the sheet added what the checks owe with a plain `+`, and a tip typed on a check whose tips are already near the cap made the sheet throw.
+- What it means (proposed, recommended default): what the checks owe is added with `cappedSum` (a due of 0 or less is left out), so it stops at the cap and never loses precision. A tip typed so the tips of the check would pass the money cap is refused inline, the same way as a tip over the check's total; the waiter typed it, so refusing the typing is fine (no sale that already happened is refused). No new text: it uses the existing message.
+- DECISION (copy, proposed): "La propina no puede ser más que el total de la cuenta."
+- Links: issue #999, follow-up of #993 and #970.
+
 ### 2026-12-15 · Caja's too-big notice names the float, the payments and the movements; the close sheet shows it too: #1000
 
 - Status: proposed
