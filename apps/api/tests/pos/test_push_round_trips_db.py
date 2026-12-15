@@ -28,9 +28,10 @@ pytestmark = [pytest.mark.db, pytest.mark.usefixtures("sales_day")]
 
 Conn = psycopg.Connection[Any]
 DAY = dt.date(2027, 3, 1)
-MOST = 20
-"""Round trips a push of orders may take, whatever its size (16 today: the settings, who the
-device is, the locks, the reads, the write, the folio check and the commit)."""
+MOST = 24
+"""Round trips a push of orders may take, whatever its size (22 today: the settings, who the
+device is, the locks, the reads, the write, the folio check and the commit, and the 6 of the
+short transaction that empties the outbox report first, #904)."""
 
 
 @contextmanager

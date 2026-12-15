@@ -314,8 +314,8 @@ SEEN_EVERY = "1 minute"
 def _mark_seen(conn: Conn, device_id: UUID) -> None:
     """The device just used its token: `last_seen_at = now()` when the stored one is older than
     `SEEN_EVERY` (a busy tablet costs one write a minute, not one per request). A row another
-    transaction holds (a push keeps it `for share`; a rename or un-pairing `for no key update`)
-    is skipped, never waited for: the next call marks it, and a read never waits on a push."""
+    transaction holds (a push, a rename or an un-pairing keeps it `for no key update`) is
+    skipped, never waited for: the next call marks it, and a read never waits on a push."""
     conn.execute(
         f"""with due as (
               select id from public.pos_device
@@ -342,7 +342,9 @@ def note_outbox(
     the row, never skips: a skipped write would leave an old "empty" standing while the device
     sends a payment, the very case the freshness gate exists for. A wait that runs out is
     logged and never fails the pull."""
-    # TODO: #904 a push in flight holds the row: the gate must treat that device as not fresh
+    # #904: a write that gives up here is safe: the push holding the row emptied
+    # `outbox_reported_at` when it began (`app.pos_push_begin`), and the gate
+    # (`app.pos_device_outbox_is_fresh`) calls a device whose row is held not fresh.
     waiting = oldest_at if count else None
     try:
         with conn.transaction():
