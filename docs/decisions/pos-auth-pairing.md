@@ -545,3 +545,17 @@ Status (2026-12-13): the tablet's web app pairs with the manager's QR and opens 
 - What it means: the web app keeps only the refresh token and the last-used time in the browser's storage (never the access token or the password); an account unused for 12 hours is asked for its password again without calling the server; Salir removes it. The native shells keep it in the Keychain/Keystore (#137). A session the server turns down returns to the sign-in with a note; the tablet's unsent work belongs to the paired device and is never touched. An account with several locations is asked which one to work on after sign-in (kept across restarts, changeable with "Cambiar sucursal"). The mock's demo accounts are never kept and never asked.
 - DECISION: new Mexican Spanish text: "Tu sesión terminó. Entra de nuevo; lo que tu caja no ha enviado sigue guardado." / "¿En qué sucursal trabajas?" / "Puedes cambiarla después con “Cambiar sucursal”." / "Cambiar sucursal" / "Entrar con mi contraseña" / "Abriendo tu sesión…" / "No pudimos abrir tu sesión porque no hay internet. Revisa la conexión."
 - Links: issue #140.
+
+### 2026-12-14 · Manager session edge cases: one renewal before ending, and a sign-out that waits for internet (#857, proposed)
+
+- Status: proposed
+- Recorded by: the TM-857 PR, author campolloram (ERMO's agent). The agent's recommended default; not decided by ERMO or Arturo.
+- Why: reviewers of #140 found cases where a session could outlive a sign-out, end though it was still valid, or be overwritten by another tab.
+- What it means:
+  - A call the server turns down (401) first tries one renewal of the session; only a renewal the server refuses ends it. With no internet the session is kept and the screen says there is no connection. A token made in the last 10 seconds that is still refused ends the session at once.
+  - "Entrar con mi contraseña" on the offline screen, and a Salir that could not finish at the server (the access token had run out and needed a renewal, or no internet), keep the old refresh token under `tamal.manager.cancel` until the server has cancelled that session. Every opening, every sign-in and the browser coming back online finish it; a token the server already refused is dropped, and one kept longer than the 12-hour idle limit gets one last try and is then removed from the device either way (a live token must not wait for the next person; the hosted project's own session timeout is a separate setting). Up to twenty such sessions are kept.
+  - After a 401 renewal, a second 401 within 5 minutes ends the session (the server means it); a 401 for a call made with an older token than the one held changes nothing. A failed load with no internet shows the "no connection" text with "Intentar de nuevo".
+  - A slow restore or renewal that finishes after a sign-out, or after another person signed in in another tab, saves nothing. A later sign-out or location pick of a tab that already lost its session leaves the other person's session alone.
+  - The web build keeps the refresh token in localStorage; the native shells (#137) must use the Keychain/Keystore. The location pick is only a screen default: the API enforces which locations an account may use.
+- DECISION: no new Spanish text.
+- Links: issue #857, PR #855.

@@ -19,6 +19,8 @@ interface Grants {
 async function fakeAuth(page: Page, opts: { refuse?: boolean } = {}): Promise<Grants> {
   const grants: Grants = { refreshed: [] };
   let n = 0;
+  // The cancel of a session at the server: answered, so nothing waits for a real project.
+  await page.route('**/auth/v1/logout*', (route) => route.fulfill({ status: 204 }));
   await page.route('**/auth/v1/token*', async (route) => {
     const request = route.request();
     const kind = new URL(request.url()).searchParams.get('grant_type');
@@ -84,10 +86,14 @@ test.describe('the manager signs in with their account', () => {
     });
     await signIn(page);
     await expect(page.getByLabel('Nombre de la tablet')).toBeVisible();
+    const cancelled = page.waitForResponse('**/auth/v1/logout*');
     await page.getByRole('button', { name: 'Salir' }).click();
     // The session is cancelled at the server too, for this device only.
     await expect.poll(() => logouts).toHaveLength(1);
     expect(logouts[0]).toContain('scope=local');
+    await cancelled;
+    // The page has taken the answer in (a reload before that would count as "not cancelled").
+    await page.evaluate(() => new Promise((r) => setTimeout(r, 50)));
     await page.reload();
     await expect(page.getByRole('heading', { name: 'Entra con tu cuenta' })).toBeVisible();
     expect(grants.refreshed).toEqual([]);
@@ -144,5 +150,34 @@ test.describe('the manager signs in with their account', () => {
     await fakeAuth(page);
     await page.getByRole('button', { name: 'Intentar de nuevo' }).click();
     await expect(page.getByLabel('Nombre de la tablet')).toBeVisible();
+  });
+
+  test('entering with the password while offline still cancels the old session later', async ({
+    page,
+  }) => {
+    await fakeAuth(page);
+    await signIn(page);
+    await expect(page.getByLabel('Nombre de la tablet')).toBeVisible();
+
+    await page.unroute('**/auth/v1/token*');
+    await page.route('**/auth/v1/token*', (route) => route.abort('internetdisconnected'));
+    await page.reload();
+    await page.getByRole('button', { name: 'Entrar con mi contraseña' }).click();
+    await expect(page.getByRole('heading', { name: 'Entra con tu cuenta' })).toBeVisible();
+    const left = await page.evaluate(() => Object.keys(window.localStorage));
+    expect(left).not.toContain('tamal.manager.session');
+    expect(left).toContain('tamal.manager.cancel');
+
+    // Back online: the next sign-in cancels the old session first, then forgets it.
+    await page.unroute('**/auth/v1/token*');
+    const grants = await fakeAuth(page);
+    await page.getByLabel('Correo').fill('marisol@example.test');
+    await page.getByLabel('Contraseña').fill('not-a-real-password');
+    await page.getByRole('button', { name: 'Entrar', exact: true }).click();
+    await expect(page.getByLabel('Nombre de la tablet')).toBeVisible();
+    await expect.poll(() => grants.refreshed.length).toBe(1);
+    await expect
+      .poll(() => page.evaluate(() => Object.keys(window.localStorage)))
+      .not.toContain('tamal.manager.cancel');
   });
 });
