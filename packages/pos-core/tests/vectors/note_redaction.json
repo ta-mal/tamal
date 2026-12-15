@@ -1,0 +1,20 @@
+{
+  "why": "#912: what `tamal_pos_core.references.redact_note` makes of a free text. The tablet (apps/app/src/local/redactText.ts) must give the same answer; both test suites read this file.",
+  "cases": [
+    ["pagó con tarjeta 4242 4242 4242 4242, mesa 4", "pagó con tarjeta **** **** **** 4242, mesa 4"],
+    ["tarjeta 4242424242424242", "tarjeta ************4242"],
+    ["depositar a 012180001183592711 gracias", "depositar a **************2711 gracias"],
+    ["depositar a 012180001183592719 gracias", "depositar a 012180001183592719 gracias"],
+    ["mesa 12 4242 4242 4242 4242", "mesa 12 **** **** **** 4242"],
+    ["4242424242424242 100000003", "**************** *****0003"],
+    ["2 cervezas sin hielo", "2 cervezas sin hielo"],
+    ["tel 3312345678", "tel 3312345678"],
+    ["folio 4242424242424241", "folio 4242424242424241"],
+    ["cliente 12345678901234567890", "cliente 12345678901234567890"],
+    ["clave MBAN01002312140012", "clave MBAN01002312140012"],
+    ["４２４２ ４２４２ ４２４２ ４２４２ gracias", "**** **** **** ４２４２ gracias"],
+    ["tarjeta 3782-822463-10005 y 4111111111111111", "tarjeta ****-******-*0005 y ************1111"],
+    ["7 7 4242 4242 4242 4242 7 7 4242424242424242 5", "7 7 **** **** **** 4242 7 7 ************4242 5"],
+    ["mesa 4", "mesa 4"]
+  ]
+}
