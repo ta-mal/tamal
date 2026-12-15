@@ -175,7 +175,18 @@ Status (2026-12-08): `GET /v1/pos/snapshot`, `GET /v1/pos/sync/pull` and `POST /
 
 - Since contract v0.8.1 a recount by another person than the one who made the standing recount (the closer after a manager, a manager after the closer, or one manager after another) holds the shift for a person to pick, instead of replacing the standing count. This follows ERMO's hold-clean rule of 2026-12-07, applied by his agent; ERMO has not looked at shift recounts himself. Options: (a) keep it: any second person's recount waits for a person; (b) let a person with `pos.reopen` (a manager) replace a cashier's standing recount with no hold, and hold only the reverse; (c) let any qualifying recount replace the standing one (v0.8 before this change). Decides: ERMO. Discussed: issue #363, entry "A recount by another person holds the shift; the standing recount is kept apart" below.
 
+- 2026-12-14: in the TM-879 PR (no contract change, migration `20261217090000_pos_device_outbox.sql`, proposed): facts the server makes (a QR payment, its events, a refund's reversal) merge through `merge_server_facts`; a device's own `qr` fact is flagged; the real pull keeps each device's outbox; entry "The server's own QR facts merge like pushed ones; a device's are flagged (#879, proposed)" below.
+
 ## Decisions
+
+### 2026-12-14 · The server's own QR facts merge like pushed ones; a device's are flagged (#879, proposed)
+
+- Status: proposed, the recommended default. Neither founder has answered; ERMO's standing instruction is to take the recommended option.
+- Recorded by: ERMO's agent in the TM-879 PR (branch `TM-879-qr-pos-rules`); not yet reviewed by Arturo.
+- Why: contract section 5.10 says only the server writes a `qr` payment, a `qr_checkout_*` event or a reversal of a `qr` payment, and that the server never refuses a sale that already happened. A device's push that brings one must therefore be kept and held, and the same facts coming back as pulled must raise nothing.
+- DECISION (proposed): (1) `tamal_pos_core.merge_server_facts` merges the stored order with the server's facts (proof checks off, system actor among the staff, no "new fact" flag); `qr_shift_for` picks the latest shift open at the capture decision, else the latest opened. (2) In a device push, a `qr` payment, `qr_checkout_*` event or reversal of a `qr` payment new to the server is flagged `permission_missing`; the flag stays while the order holds QR facts, so a later push cannot wash it out. (3) A reversal the system actor writes (`capture_failed`, `provider_refund`) holds the order `permission_missing` (that actor lacks `pos.void`): a person looks. (4) A reversal with reason `qr_refund` is proved with subject `qr_refund`, every other with `reversal`. (5) Cash and QR on one check, or a tablet pushing old totals after a QR payment, merge by id: both payments stay, a check paid twice is `sync_conflict`. (6) The pull stores each device's `outbox_count`, `outbox_oldest_at` and the time of the pull on `pos_device` (written when the answer changed or every 20 s, waiting up to 1 s for a push, so a device with a push in flight must count as not fresh: #904); a pull that sends no count stores a null one (never fresh).
+- What it means: a guest pays 250.00 by QR while the cashier takes 250.00 cash: the order keeps both payments, shows `sync_conflict`, and the manager decides the refund. A waiter's tablet that was offline pushes the order with no QR payment: the server keeps the QR payment and the order is not flagged.
+- Links: issue #879, contract section 5.10, `docs/tamal/09-pay-at-table.md`, `packages/pos-core/src/tamal_pos_core/server_facts.py`.
 
 ### 2026-12-14 · The printers of a tablet live on the tablet and the screen is a POS place (#167, proposed)
 

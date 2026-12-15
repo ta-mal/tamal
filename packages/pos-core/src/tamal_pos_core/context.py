@@ -133,6 +133,11 @@ class PushContext:
 
     pin_session_max: dt.timedelta = DEFAULT_PIN_SESSION_MAX
 
+    server_made: bool = False
+    """#879: the facts being merged are the server's own (`server_facts.merge_server_facts` sets
+    it), not a device's push: a `qr` payment, a `qr_checkout_*` event or a reversal of a `qr`
+    payment that is new is then no device's doing and raises no `permission_missing`."""
+
     def __post_init__(self) -> None:
         # The types already say so; this catches a caller that passes None past them.
         if not isinstance(self.device_id, UUID):

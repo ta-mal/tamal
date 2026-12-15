@@ -41,6 +41,7 @@ from .pos_device import (
     PosConnection,
     PosDevice,
     PosSecrets,
+    note_outbox,
     secret_version_missing,
 )
 from .pos_limits import PullDevice, SnapshotDevice
@@ -188,7 +189,6 @@ def pull_pos_changes(
         int,
         Query(ge=1, le=sync_read.MAX_PULL_LIMIT, description="The most changes one page carries."),
     ] = 200,
-    # TODO: #879 keep the latest per device for the freshness gate (taken and unused until then)
     outbox_count: OutboxCount = None,
     outbox_oldest_at: OutboxOldestAt = None,
 ) -> PullResponse:
@@ -198,6 +198,9 @@ def pull_pos_changes(
     now with the answer's `cursor`. `reset_required`: push the outbox, then take a snapshot."""
     _own_location(device, location_id)
     reader = _reader(conn, device, secrets)
+    # #879: the latest outbox per device, for the guest checkout's freshness gate. Kept even
+    # when the pull itself waits on the day's lock (`503`): the device is alive and said so.
+    note_outbox(conn, device.id, outbox_count, outbox_oldest_at)
 
     def build(scope: PullScope) -> PullResponse:
         return PullResponse(
