@@ -50,5 +50,7 @@ def in_calendar[T: BaseModel](doc: T) -> tuple[T, bool]:
             json.dumps(_clamp(data), default=to_jsonable_python)
         )
     except ValueError:
+        # TODO: #1016 refuse it `invalid` (item 4); the PIN proof and the order of far-off facts
+        # are items 1 and 2 there.
         return doc, True  # a rule the edge breaks: stored as sent, flagged
     return clamped, True

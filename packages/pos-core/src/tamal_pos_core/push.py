@@ -100,7 +100,7 @@ def check_push(request: PushRequest) -> CheckedPush:
 
 
 def _inside_the_calendar[T: Model](
-    documents: list[T | PushResult], skewed: set[UUID]
+    entity: PushEntity, documents: list[T | PushResult], skewed: set[tuple[PushEntity, UUID]]
 ) -> list[T | PushResult]:
     held: list[T | PushResult] = []
     for item in documents:
@@ -109,16 +109,18 @@ def _inside_the_calendar[T: Model](
             continue
         clamped, far = in_calendar(item)
         if far:
-            skewed.add(clamped.id)  # type: ignore[attr-defined]
+            skewed.add((entity, clamped.id))  # type: ignore[attr-defined]
         held.append(clamped)
     return held
 
 
-def _skewed[T: Model](merged: Merged[T], skewed: set[UUID]) -> Merged[T]:
+def _skewed[T: Model](
+    entity: PushEntity, merged: Merged[T], skewed: set[tuple[PushEntity, UUID]]
+) -> Merged[T]:
     """#1009: a document with an instant at or past the calendar's edge is stored (at the edge)
     and flagged `clock_skew`, whatever the merge made of the rest."""
     doc = merged.document
-    if doc is None or doc.id not in skewed:  # type: ignore[attr-defined]
+    if doc is None or (entity, doc.id) not in skewed:  # type: ignore[attr-defined]
         return merged
     flags = getattr(doc, "flags", [])
     had = SyncFlag.clock_skew in flags
@@ -174,12 +176,15 @@ def merge_push(request: PushRequest, stored: StoredDocuments, ctx: PushContext) 
         return PushMerge(results=rejected, orders=[], shifts=[], cash_movements=[])
 
     checked = check_push(request)
-    skewed: set[UUID] = set()  # #1009: documents with an instant at or past the calendar's edge
+    # #1009: documents with an instant at or past the calendar's edge
+    skewed: set[tuple[PushEntity, UUID]] = set()
     checked = CheckedPush(
-        pin_sessions=_inside_the_calendar(checked.pin_sessions, skewed),
-        shifts=_inside_the_calendar(checked.shifts, skewed),
-        orders=_inside_the_calendar(checked.orders, skewed),
-        cash_movements=_inside_the_calendar(checked.cash_movements, skewed),
+        pin_sessions=_inside_the_calendar(PushEntity.pin_session, checked.pin_sessions, skewed),
+        shifts=_inside_the_calendar(PushEntity.shift, checked.shifts, skewed),
+        orders=_inside_the_calendar(PushEntity.order, checked.orders, skewed),
+        cash_movements=_inside_the_calendar(
+            PushEntity.cash_movement, checked.cash_movements, skewed
+        ),
     )
     closed_before = {shift.id: shift for shift in stored.shifts.values() if shift.close is not None}
     ctx = replace(
@@ -194,7 +199,11 @@ def merge_push(request: PushRequest, stored: StoredDocuments, ctx: PushContext) 
         if isinstance(session, PushResult):
             results.append(session)
             continue
-        merged_session = _skewed(merge_pin_session(sessions.get(session.id), session, ctx), skewed)
+        merged_session = _skewed(
+            PushEntity.pin_session,
+            merge_pin_session(sessions.get(session.id), session, ctx),
+            skewed,
+        )
         results.append(merged_session.result)
         if merged_session.changed and merged_session.document is not None:
             sessions[session.id] = changed_sessions[session.id] = merged_session.document
@@ -210,7 +219,9 @@ def merge_push(request: PushRequest, stored: StoredDocuments, ctx: PushContext) 
         if isinstance(shift, PushResult):
             results.append(shift)
             continue
-        merged_shift = _skewed(merge_shift(shifts.get(shift.id), shift, ctx), skewed)
+        merged_shift = _skewed(
+            PushEntity.shift, merge_shift(shifts.get(shift.id), shift, ctx), skewed
+        )
         results.append(merged_shift.result)
         if merged_shift.changed and merged_shift.document is not None:
             shifts[shift.id] = changed_shifts[shift.id] = merged_shift.document
@@ -224,6 +235,7 @@ def merge_push(request: PushRequest, stored: StoredDocuments, ctx: PushContext) 
         # #481: the orders this push merges into this one, as held before this push
         merged_in = sources_of(order.id, stored.orders.values(), merging)
         merged_order = _skewed(
+            PushEntity.order,
             merge_order(orders.get(order.id), order, ctx, merged_in=merged_in, sight=in_sight),
             skewed,
         )
@@ -237,6 +249,7 @@ def merge_push(request: PushRequest, stored: StoredDocuments, ctx: PushContext) 
             results.append(movement)
             continue
         merged_cash = _skewed(
+            PushEntity.cash_movement,
             merge_cash_movement(
                 cash.get(movement.id), movement, ctx, shifts.get(movement.shift_id)
             ),
