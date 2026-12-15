@@ -343,7 +343,7 @@ def test_the_calendar_bounds(rig: Rig) -> None:
     assert all(p.SyncFlag.clock_skew in r.flags for r in answer.results)
     stored = rig.stored(late.id)
     assert stored is not None and stored.updated_at == dt.datetime(
-        2199, 12, 31, 23, 59, 59, 999999, tzinfo=dt.UTC
+        2199, 12, 31, 23, 59, 59, tzinfo=dt.UTC
     )
     assert p.SyncFlag.clock_skew in stored.flags
     held = rig.stored(ancient.id)

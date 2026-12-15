@@ -238,18 +238,30 @@ def session_is_proven(session: PinSession, proof_keys: Mapping[UUID, bytes]) -> 
 
 
 def proven_sessions(
-    sessions: Iterable[PinSession], proof_keys: Mapping[UUID, bytes] | None
+    sessions: Iterable[PinSession],
+    proof_keys: Mapping[UUID, bytes] | None,
+    signed: Mapping[UUID, PinSession] | None = None,
 ) -> list[PinSession]:
     """The sessions that may stand behind work: not flagged, and, when the server checks PIN
     proofs (`proof_keys` not None), whose proof checks with the pushing device's keys of now.
     A session the server stored under an earlier pairing of the device was proven with a
     verifier key that is gone, so it stands behind nothing that arrives after the device was
-    paired again (contract 5.8), however close its hours."""
+    paired again (contract 5.8), however close its hours.
+
+    `signed` (#1016): sessions this push brings whose far-off `started_at` was held at the
+    calendar's edge before storing, as the device sent them: the proof signs that time."""
+    signed = signed or {}
+
+    def as_signed(s: PinSession) -> PinSession:
+        sent = signed.get(s.id)
+        same = sent is not None and (sent.staff_id, sent.device_id) == (s.staff_id, s.device_id)
+        return sent if sent is not None and same else s
+
     return [
         s
         for s in sessions
         if SyncFlag.identity_unverified not in s.flags
-        and (proof_keys is None or session_is_proven(s, proof_keys))
+        and (proof_keys is None or session_is_proven(as_signed(s), proof_keys))
     ]
 
 
