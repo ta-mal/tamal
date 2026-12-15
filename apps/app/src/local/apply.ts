@@ -14,6 +14,7 @@ import type {
 } from '@tamal/api-client';
 import { DATA_TABLES } from '../db/schema';
 import type { LocalDb, SqlStatement } from '../db/types';
+import { redactCashMovement, redactOrderTexts, redactShiftTexts } from './redactText';
 import { passedOverByPull, passedOverBySnapshot, WAITING_ORDERS, WAITING_SHIFTS } from './refetch';
 
 /**
@@ -89,7 +90,7 @@ function order(o: Order): SqlStatement {
   return {
     sql: `INSERT OR REPLACE INTO pos_order (id, status, table_id, doc)
           SELECT ?, ?, ?, ? WHERE NOT EXISTS (SELECT 1 FROM order_pending WHERE order_id = ?)`,
-    params: [o.id, o.status, o.table_id ?? null, json(o), o.id],
+    params: [o.id, o.status, o.table_id ?? null, json(redactOrderTexts(o)), o.id], // #912
   };
 }
 
@@ -109,7 +110,7 @@ function shift(s: Shift): SqlStatement {
   return {
     sql: `INSERT OR REPLACE INTO pos_shift (id, status, doc)
           SELECT ?, ?, ? WHERE NOT EXISTS (SELECT 1 FROM shift_pending WHERE shift_id = ?)`,
-    params: [s.id, s.status, json(s), s.id],
+    params: [s.id, s.status, json(redactShiftTexts(s)), s.id], // #912
   };
 }
 
@@ -123,7 +124,7 @@ function cashMovement(c: CashMovement): SqlStatement {
   return {
     sql: `INSERT OR REPLACE INTO pos_cash_movement (id, shift_id, doc)
           SELECT ?, ?, ? WHERE NOT EXISTS (SELECT 1 FROM cash_pending WHERE movement_id = ?)`,
-    params: [c.id, c.shift_id, json(c), c.id],
+    params: [c.id, c.shift_id, json(redactCashMovement(c)), c.id], // #912
   };
 }
 

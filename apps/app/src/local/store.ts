@@ -3,6 +3,7 @@ import { connectivity } from '../connectivity/store';
 import { openLocalDb } from '../db/open';
 import type { LocalDb } from '../db/types';
 import { forgetPrinting } from '../print/service';
+import { maskStoredTexts } from './maskStored';
 import { cachedOpener } from './opener';
 import { type Floor, readFloor, readMenu, type MenuSection } from './queries';
 import { createSyncEngine, type SyncState } from './sync';
@@ -15,7 +16,20 @@ import { localWrites } from './writes';
  * when it is un-paired.
  */
 
-export const localDb: () => Promise<LocalDb> = cachedOpener(openLocalDb);
+/**
+ * Opens the database and masks the card numbers a copy stored by an older build still holds
+ * (#912, once). A masking that fails leaves the database open and is tried at the next open.
+ */
+export async function openMasked(
+  onCrash: () => void,
+  open: (onCrash: () => void) => Promise<LocalDb> = openLocalDb,
+): Promise<LocalDb> {
+  const db = await open(onCrash);
+  await maskStoredTexts(db).catch(() => undefined);
+  return db;
+}
+
+export const localDb: () => Promise<LocalDb> = cachedOpener(openMasked);
 
 export const localSync = createSyncEngine({ db: localDb, connectivity });
 

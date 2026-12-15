@@ -25,18 +25,23 @@ of a cash movement) meets rule 2 only, like a transfer: a note is never refused,
 in one is not necessarily a card. Numbers broken up by letters are not looked for (#867, proposed).
 """
 
+import re
 import unicodedata
 from dataclasses import dataclass
 
-from pydantic import BaseModel
+from pydantic import BaseModel, JsonValue
 
 from tamal_contracts.pos import (
     CashMovement,
+    Check,
     Order,
     OrderEvent,
     OrderLine,
     Payment,
     PaymentMethod,
+    Shift,
+    ShiftClose,
+    ShiftReceived,
 )
 
 MASK = "*"
@@ -178,6 +183,58 @@ def _note_of[T: BaseModel](item: T) -> tuple[T, bool]:
     return (item, False) if clean == note else (item.model_copy(update={"note": clean}), True)
 
 
+_CANONICAL_ID = re.compile(r"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}", re.I)
+_MOMENT = re.compile(
+    r"[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}(:[0-9]{2}(\.[0-9]{1,9})?)?(Z|[+-][0-9]{2}:[0-9]{2})?",
+    re.I,
+)
+
+
+def _kept_as_is(text: str) -> bool:
+    """A canonical id or an ISO moment: a mask would break it (a clock value the tablet reads
+    back, an id the server joins on, under whatever key an event kind uses)."""
+    return bool(_MOMENT.fullmatch(text) or _CANONICAL_ID.fullmatch(text))
+
+
+def _number_text(value: int | float) -> str:
+    """A number as the tablet writes it: a whole one without ".0" or an exponent."""
+    return str(int(value)) if isinstance(value, int) or value.is_integer() else repr(value)
+
+
+def _json_texts(value: JsonValue) -> tuple[JsonValue, bool]:
+    """A JSON value with every string in it, every key and every number (written as text when
+    it holds a card) redacted as a note, and whether anything changed. Only canonical ids and
+    ISO moments are kept as they are."""
+    if isinstance(value, str):
+        clean = value if _kept_as_is(value) else redact_note(value)
+        return clean, clean != value
+    if isinstance(value, (int, float)) and not isinstance(value, bool):
+        text = _number_text(value)  # a number is text to whoever typed it
+        clean = redact_note(text)
+        return (clean, True) if clean != text else (value, False)
+    if isinstance(value, list):
+        items = [_json_texts(x) for x in value]
+        return [x for x, _ in items], any(hit for _, hit in items)
+    if isinstance(value, dict):
+        out: dict[str, JsonValue] = {}
+        hit = False
+        for k, v in value.items():
+            new_key = redact_note(k)
+            new_value, hit_value = _json_texts(v)
+            out[new_key] = new_value
+            hit = hit or hit_value or new_key != k
+        return out, hit
+    return value, False
+
+
+def _label_of[T: BaseModel](item: T, field: str) -> tuple[T, bool]:
+    text = getattr(item, field, None)
+    if text is None:
+        return item, False
+    clean = redact_note(text)
+    return (item, False) if clean == text else (item.model_copy(update={field: clean}), True)
+
+
 def redact_cash_movement(movement: CashMovement) -> tuple[CashMovement, bool]:
     """The movement with its note redacted, and whether it changed."""
     return _note_of(movement)
@@ -228,6 +285,9 @@ def redact_order_texts(order: Order) -> tuple[Order, bool]:
             void, hit_void = _note_of(line.void)
             if hit_void:
                 updates["void"] = void
+        options = [_label_of(m, "name") for m in line.modifiers]  # #912: option names
+        if any(hit_option for _, hit_option in options):
+            updates["modifiers"] = [m for m, _ in options]
         lines.append(line.model_copy(update=updates) if updates else line)
         lines_hit = lines_hit or bool(updates)
     if lines_hit:
@@ -247,10 +307,64 @@ def redact_order_texts(order: Order) -> tuple[Order, bool]:
     events_hit = False
     for event in out.events:
         noted_event, hit_event = _note_of(event)
+        data, hit_data = _json_texts(dict(noted_event.data))
+        if hit_data and isinstance(data, dict):  # #912: `data` is free JSON: its texts too
+            noted_event = noted_event.model_copy(update={"data": data})
         events.append(noted_event)
-        events_hit = events_hit or hit_event
+        events_hit = events_hit or hit_event or hit_data
     if events_hit:
         changes["events"] = events
+    # #912: the labels a person types (table, check, option) are free text as well.
+    labelled, hit_table = _label_of(out, "table_label")
+    if hit_table:
+        changes["table_label"] = labelled.table_label
+    checks: list[Check] = []
+    checks_hit = False
+    for one_check in out.checks:
+        one_check, hit_check = _label_of(one_check, "label")
+        checks.append(one_check)
+        checks_hit = checks_hit or hit_check
+    if checks_hit:
+        changes["checks"] = checks
     if not changes:
         return out, hit
     return out.model_copy(update=changes), True
+
+
+def _close_texts(close: ShiftClose | None) -> tuple[ShiftClose | None, bool]:
+    if close is None:
+        return None, False
+    noted, hit_note = _label_of(close, "note")
+    reasoned, hit_reason = _label_of(noted, "recount_reason")
+    return reasoned, hit_note or hit_reason
+
+
+def _received_texts(value: ShiftReceived | None) -> tuple[ShiftReceived | None, bool]:
+    if value is None:
+        return None, False
+    close, hit = _close_texts(value.close)
+    return (value.model_copy(update={"close": close}) if hit else value), hit
+
+
+# TODO: #912 mask the shift, label and event-data rows the database already holds (a migration).
+def redact_shift_texts(shift: Shift) -> tuple[Shift, bool]:
+    """The shift with its free texts redacted (#912), and whether anything changed: the close's
+    note and recount reason, the same in every value of `received` and in `recount`, and the
+    reason of the resolution."""
+    changes: dict[str, object] = {}
+    close, hit_close = _close_texts(shift.close)
+    if hit_close:
+        changes["close"] = close
+    received = [_received_texts(x) for x in shift.received]
+    if any(hit for _, hit in received):
+        changes["received"] = [x for x, _ in received]
+    recount, hit_recount = _received_texts(shift.recount)
+    if hit_recount:
+        changes["recount"] = recount
+    if shift.resolution is not None:
+        resolution, hit_resolution = _label_of(shift.resolution, "reason")
+        if hit_resolution:
+            changes["resolution"] = resolution
+    if not changes:
+        return shift, False
+    return shift.model_copy(update=changes), True

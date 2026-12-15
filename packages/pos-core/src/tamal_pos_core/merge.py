@@ -81,7 +81,11 @@ from tamal_pos_core.merge_copies import MergedIn, copied_lines
 from tamal_pos_core.merge_voids import MergeSight, moved_lines, moved_not_wasted
 from tamal_pos_core.prices import days_checked, rung_off_menu, with_verified_approvals
 from tamal_pos_core.qr import kept_from_a_device, made_by_a_device
-from tamal_pos_core.references import redact_cash_movement, redact_order_texts
+from tamal_pos_core.references import (
+    redact_cash_movement,
+    redact_order_texts,
+    redact_shift_texts,
+)
 from tamal_pos_core.replaced import with_superseded
 from tamal_pos_core.shift_values import (
     floats_the_shift_had,
@@ -595,7 +599,17 @@ def merge_shift(stored: Shift | None, pushed: Shift, ctx: PushContext) -> Merged
     # `received`, `recount` and `resolution` are the server's, like flags: what a device sends
     # is ignored.
     pushed = pushed.model_copy(update={"received": [], "recount": None, "resolution": None})
+    # #912: no card number or CLABE is kept in a shift's texts, sent or held. `held` stays as
+    # stored: `_finish` compares the merge with it, so a shift that held a number is written
+    # again, masked; masking both sides first keeps the same close from looking like a new one.
+    held = stored
+    pushed, redacted = redact_shift_texts(pushed)
+    if stored is not None:
+        stored, held_one = redact_shift_texts(stored)
+        redacted = redacted or held_one
     flags: set[SyncFlag] = set()
+    if redacted:
+        flags.add(SyncFlag.reference_redacted)
     opened_at = pushed.opened_at if stored is None else stored.opened_at
     reset_close = pushed.close is not None and _before(pushed.close.at, opened_at, ctx)
     if reset_close:
@@ -647,7 +661,7 @@ def merge_shift(stored: Shift | None, pushed: Shift, ctx: PushContext) -> Merged
     else:
         merged = _merge_stored_shift(stored, pushed, ctx, flags, reset_close=reset_close)
     flags |= state_flags_of_shift(merged, ctx)
-    return _finish(PushEntity.shift, stored, merged, flags, ctx, pushed.updated_at)
+    return _finish(PushEntity.shift, held, merged, flags, ctx, pushed.updated_at)
 
 
 def _merge_stored_shift(

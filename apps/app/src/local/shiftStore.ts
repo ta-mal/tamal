@@ -20,6 +20,7 @@ import {
   recordMovement,
 } from './shiftDocs';
 import { expectedCashOf, ordersTaken, shiftsById } from './shiftRules';
+import { redactCashMovement, redactShiftTexts } from './redactText';
 import { localDb, useSyncState } from './store';
 import { localWrites, notifyWrite } from './writes';
 
@@ -129,7 +130,7 @@ function saveShift(shift: Shift, nowMs: number): SqlStatement[] {
   return [
     {
       sql: `INSERT OR REPLACE INTO pos_shift (id, status, doc) VALUES (?, ?, ?)`,
-      params: [shift.id, shift.status, JSON.stringify(shift)],
+      params: [shift.id, shift.status, JSON.stringify(redactShiftTexts(shift))], // #912
     },
     {
       sql: `INSERT INTO shift_pending (shift_id, rev, queued_at) VALUES (?, 1, ?)
@@ -143,7 +144,7 @@ function saveMovement(movement: CashMovement, nowMs: number): SqlStatement[] {
   return [
     {
       sql: `INSERT INTO pos_cash_movement (id, shift_id, doc) VALUES (?, ?, ?)`,
-      params: [movement.id, movement.shift_id, JSON.stringify(movement)],
+      params: [movement.id, movement.shift_id, JSON.stringify(redactCashMovement(movement))], // #912
     },
     {
       sql: `INSERT INTO cash_pending (movement_id, queued_at) VALUES (?, ?)`,
