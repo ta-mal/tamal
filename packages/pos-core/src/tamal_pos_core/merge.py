@@ -80,7 +80,7 @@ from tamal_pos_core.identity import (
 from tamal_pos_core.merge_copies import MergedIn, copied_lines
 from tamal_pos_core.merge_voids import MergeSight, moved_lines, moved_not_wasted
 from tamal_pos_core.prices import days_checked, rung_off_menu, with_verified_approvals
-from tamal_pos_core.qr import kept_from_a_device, made_by_a_device
+from tamal_pos_core.qr import made_by_a_device
 from tamal_pos_core.references import (
     redact_cash_movement,
     redact_order_texts,
@@ -572,8 +572,12 @@ def merge_order(
             flags.add(SyncFlag.identity_unverified)
     flags |= state_flags_of_order(merged, ctx)
     # #879: only the server makes a `qr` payment, its events or its reversal (section 5.10).
-    if (not ctx.server_made and made_by_a_device(stored, merged)) or kept_from_a_device(
-        stored, merged
+    # The mark `device_qr_fact` is sticky (carried from `stored` by `_finish`) and the hold rides
+    # on it, so it ends with its own cause and no other (#903).
+    if not ctx.server_made and made_by_a_device(stored, merged):
+        flags.add(SyncFlag.device_qr_fact)
+    if SyncFlag.device_qr_fact in flags or (
+        stored is not None and SyncFlag.device_qr_fact in stored.flags
     ):
         flags.add(SyncFlag.permission_missing)
     if redacted:
