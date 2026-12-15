@@ -319,3 +319,12 @@ Status (2026-12-07): Tamal is a POS and an ERP in one app; milestones M0, M1, M2
 - What it means: from a tablet up, the order screen fills the window: the menu and the ticket scroll on their own and the ticket's foot (Enviar, Cuenta, Cobrar) stays in one place whatever the number of lines. To give the ticket room, the "Hola, nombre" line and the place line are hidden on the order screen (the heading stays for screen readers; "Con internet" and "Al día" stay). The panel is a little tighter while an order is open; the ticket's foot puts the sums (notes, discount, total, paid) above the buttons, the sums scroll if the room is short, and on a wide ticket Cuenta and Cobrar sit side by side under Enviar. Below 400 px of room the panel scrolls instead. On a phone the ticket is a fixed-height block under the menu; the phone's own order layout (`06-celular.html`) is not built here.
 - Copy (proposed): no new text.
 - Links: #953, #898, `apps/app/src/modules/pos/order.css`, `order/Ticket.tsx`.
+
+### 2026-12-15 · Order screen: the strips above the menu share rows on a tablet (#960, proposed)
+
+- Status: proposed (recommended default)
+- Decided by: proposed by the lane; not yet confirmed by a founder
+- Why: on a 1024x768 tablet, a reopened check (reopened band, payments strip, Dividir) pushed the ticket down: "Cobrar" was held still by #956 but its bottom was below the window until the waiter scrolled. The design (`docs/tamal/pos-design/02-pedido.html`) puts Dividir in the header bar; moving it there is a larger change, so this takes the smaller one.
+- What it means: from a tablet up, the band, the QR notes, the payments strip and Dividir sit in one wrapping row (`pos-order-strips`) with tighter padding and 44 px buttons; the payments scroll inside their strip past about 2 lines. The ticket's floor is 440 px. Enviar, Cuenta and Cobrar are fully in view on 1024x768 with a reopened check. Dividir moving to the header bar stays open.
+- Copy (proposed): no new text.
+- Links: #960, #953, `apps/app/src/modules/pos/order.css`, `order/OrderScreen.tsx`.
