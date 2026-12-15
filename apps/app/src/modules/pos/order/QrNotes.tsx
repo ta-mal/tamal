@@ -37,8 +37,7 @@ export function QrNotes({ order, now }: Props) {
     <>
       {/* One live region, mounted empty and kept: a screen reader reads what is added to it,
           not a region that appears with its text already inside (#908). */}
-      {/* TODO: #935 this empty region adds a blank grid row on every order screen. */}
-      <div role="status" data-testid="qr-live">
+      <div role="status" className="pos-qr-live" data-testid="qr-live">
         {checkouts.length > 0 && (
           <div className="pos-reopened pos-qr-note" data-testid="qr-paying">
             <span>

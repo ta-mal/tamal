@@ -325,6 +325,10 @@
   border-color: var(--destructive);
   color: var(--destructive);
 }
+/* The live region of the notes is always there, empty; it takes no row of the grid (#908). */
+.pos-qr-live {
+  display: contents;
+}
 .pos-qr-hint {
   display: block;
   font-weight: 400;
