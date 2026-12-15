@@ -180,7 +180,8 @@ def project(order: Order) -> TicketFacts | None:
     else:
         status = "cancelled"
         closed_at = order.cancelled_at
-        # #979: stops at the cap like the paid totals (#975), so the ticket is stored, never held
+        # #979: stops at the cap like the paid totals (#975); the database bound still holds such
+        # a ticket as `out_of_bounds`
         total = min(sum(x.net for x in lines), MAX_CENTS)
         tax = min(sum(x.tax for x in lines), MAX_CENTS)
     fiscal = max((c.fiscal_status for c in order.checks), key=_FISCAL_RANK.__getitem__)
