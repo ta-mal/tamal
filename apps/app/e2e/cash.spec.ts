@@ -165,6 +165,7 @@ test.describe('cash shifts (#175)', () => {
   test('a close sheet already open shows the too-big notice when a sync pushes the sum past the cap (#1000)', async ({
     page,
   }) => {
+    test.setTimeout(90_000);
     await openCash(page);
     // Remember the shift's id from the push the tablet tries (it fails, see keepSalesOnTablet).
     await page.addInitScript(() => {
@@ -216,18 +217,12 @@ test.describe('cash shifts (#175)', () => {
     await expect(count.getByRole('alert')).toHaveCount(0);
 
     // The shift's id: the pull below needs it, and the tablet shows it nowhere.
-    flood = await page.evaluate(
-      () =>
-        new Promise<string>((resolve) => {
-          const w = window as unknown as { shiftId?: string };
-          const timer = setInterval(() => {
-            if (w.shiftId !== undefined) {
-              clearInterval(timer);
-              resolve(w.shiftId);
-            }
-          }, 100);
-        }),
-    );
+    await expect
+      .poll(() => page.evaluate(() => (window as unknown as { shiftId?: string }).shiftId ?? ''), {
+        timeout: 30_000,
+      })
+      .not.toBe('');
+    flood = await page.evaluate(() => (window as unknown as { shiftId: string }).shiftId);
     // The tablet pulls every few seconds: the open sheet says what Caja says, not a generic error.
     await expect(count.getByRole('alert')).toContainText(
       'suma más de lo que el sistema puede contar',

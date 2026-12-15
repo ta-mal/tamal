@@ -196,17 +196,17 @@ Status (2026-12-08): integer centavos; prices include IVA; one totals engine; PO
 ### 2026-12-15 · Caja's too-big notice names the float, the payments and the movements; the close sheet shows it too: #1000
 
 - Status: proposed
-- Recorded by: ERMO's agent in the PR of #1000; no review by a founder. Nothing here was answered by a founder: this is the recommended default. Reviewed by a skeptic agent only.
+- Recorded by: PR #1003, author campolloram, merged by its author; no founder review (a skeptic agent reviewed it). Nothing here was answered by a founder: this is the recommended default.
 - Owner: the POS (Caja, the tablet's shift screen).
 - Why: the notice of #994 blamed only the cash payments, but the drawer sum also passes the cap through the opening float or a cash movement; and a close sheet already open when a sync pushed the sum past the cap showed a generic error instead of the notice.
 - What it means (proposed, recommended default): the notice names the three parts of the sum. The close sheet, if open when the sum passes the cap, shows the same notice and its "Cerrar y ver el corte" button is off. Nothing else changes: the close still refuses, nothing is saved, no new permission and no server rule.
 - DECISION (copy, proposed): notice, replacing the one of #994: "El efectivo de este turno suma más de lo que el sistema puede contar, así que no se puede cerrar. Pide a un gerente que revise el fondo, los cobros en efectivo y los movimientos de caja: puede haber un monto mal escrito."
-- Links: issue #1000, follow-up of #994 and PR #997.
+- Links: issue #1000, PR #1003, follow-up of #994 and PR #997.
 
 ### 2026-12-15 · Correction: who recorded the #994 entry (it follows the form of the README)
 
 - Status: proposed
-- Recorded by: PR #1000 (this one), correcting the "Recorded by" line of the #994 entry above, which was not in the README's form. From `gh pr view 997 --json author,mergedBy,reviews`: PR #997, author campolloram, merged by campolloram; no review on the PR (the skeptic review was by an agent, not a founder). Nothing in that entry was answered by a founder. The entry's link "PR #992" should read PR #997 (#992 is the earlier cap decision it builds on).
+- Recorded by: PR #1003 (author campolloram, merged by its author; no founder review, a skeptic agent reviewed it), correcting the "Recorded by" line of the #994 entry above, which was not in the README's form. From `gh pr view 997 --json author,mergedBy,reviews`: PR #997, author campolloram, merged by campolloram; no review on the PR (the skeptic review was by an agent, not a founder). Nothing in that entry was answered by a founder. The entry's link "PR #992" should read PR #997 (#992 is the earlier cap decision it builds on).
 - Why: the old line said "ERMO's agent in the PR of #994", which names no PR number, author, merger or review state.
 - What it means: read the #994 entry as recorded by PR #997 as above; its text is unchanged (the log is append-only), only this entry corrects it. The notice's wording of #994 is replaced by the one in the entry above.
-- Links: issue #1000, PR #997.
+- Links: issue #1000, PR #997, PR #1003.
