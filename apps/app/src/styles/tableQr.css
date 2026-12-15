@@ -27,6 +27,11 @@
 .qr-status {
   margin: 0;
 }
+/* Keeps the place of what the QR status will bring (the line, the print button, a table's
+   QR button), so its arrival moves nothing under a tap. */
+.qr-reserved {
+  visibility: hidden;
+}
 
 /* The sheet of stickers: a full-screen page in the app, and the only thing that prints. */
 .qr-sheet {
