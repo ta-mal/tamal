@@ -20,7 +20,7 @@ import type {
  * (`packages/pos-core/tests/vectors/note_redaction.json`).
  *
  * Not touched on purpose: the note of a discount. A manager's proof of a discount signs the
- * words they saw (`pin.session_message`), so a masked note would no longer match it; the server
+ * words they saw (`pin.discount_authorization_message`), so a masked note would no longer match it; the server
  * masks it when it arrives (#867).
  *
  * Nothing here logs or throws: the raw text never leaves the call.
@@ -145,21 +145,73 @@ const MOMENT =
 
 type Json = string | number | boolean | null | Json[] | { [key: string]: Json };
 
-/**
- * A canonical id or an ISO moment: a mask would break it (a clock the tablet reads back, an id
- * the server joins on, under whatever key an event kind uses).
- */
-const keptAsIs = (text: string): boolean => MOMENT.test(text) || CANONICAL_ID.test(text);
+/** An ISO moment whose date and clock exist (#939; the server's `_real_moment`). */
+function realMoment(text: string): boolean {
+  const m = MOMENT.exec(text);
+  if (m === null) return false;
+  const year = Number(text.slice(0, 4));
+  const month = Number(text.slice(5, 7));
+  const day = Number(text.slice(8, 10));
+  const hour = Number(text.slice(11, 13));
+  const minute = Number(text.slice(14, 16));
+  const second = text.charAt(16) === ':' ? Number(text.slice(17, 19)) : 0;
+  const leap = year % 4 === 0 && (year % 100 !== 0 || year % 400 === 0);
+  const days = [31, leap ? 29 : 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
+  if (month < 1 || month > 12 || day < 1 || day > (days[month - 1] ?? 0)) return false;
+  if (hour > 23 || minute > 59 || second > 59) return false;
+  const zone = m[3];
+  return (
+    zone === undefined ||
+    zone.toUpperCase() === 'Z' ||
+    (Number(zone.slice(1, 3)) <= 23 && Number(zone.slice(4, 6)) <= 59)
+  );
+}
 
 /**
- * An order event's `data` as the server masks it (`_json_texts`): strings, keys and whole
- * numbers; the same shared vectors check both.
+ * A canonical id or an ISO moment that is a real date: a mask would break it (a clock the tablet
+ * reads back, an id the server joins on, under whatever key an event kind uses). A value that
+ * only looks like a moment is text.
+ */
+const keptAsIs = (text: string): boolean => realMoment(text) || CANONICAL_ID.test(text);
+
+/** A number above 2^53 no longer holds the digits typed: masked by its length (the server's
+ * rule 3 for a card reference: all digits but the last four once there are more than 12). */
+function maskedByLength(text: string): string {
+  const digits = Array.from(text).flatMap((c, i) => (c >= '0' && c <= '9' ? [i] : []));
+  if (digits.length <= 12) return text;
+  const hidden = new Set(digits.slice(0, digits.length - KEEP));
+  return Array.from(text)
+    .map((c, i) => (hidden.has(i) ? MASK : c))
+    .join('');
+}
+
+/**
+ * An order event's `data` as the server masks it (`_json_texts`): strings, keys and every
+ * number (a number above 2^53 by its length); the same shared vectors check both.
  */
 function jsonTexts(value: Json): Json {
   if (typeof value === 'string') return keptAsIs(value) ? value : redactNote(value);
   if (typeof value === 'number') {
     const text = String(value);
-    const clean = Number.isFinite(value) ? redactNote(text) : text;
+    // by length too when written with an exponent (4.2424e-7): one word with an `e`
+    // and a small one in fixed form (0.0000424...): its leading zeros join the digits in one
+    // word of more than 19, which no rule of a note reads
+    const beyond =
+      Math.abs(value) > Number.MAX_SAFE_INTEGER + 1 ||
+      text.includes('e') ||
+      (value !== 0 && Math.abs(value) < 0.01);
+    // a fraction of 13 or more significant digits too: a double drops a trailing zero and rounds
+    // the rest, so the stored digits (plus a guess) could give a card back whole
+    const longFraction =
+      !Number.isInteger(value) && text.replace(/[^0-9]/g, '').replace(/^0+/, '').length >= 13;
+    const noted = redactNote(text);
+    const clean = !Number.isFinite(value)
+      ? text
+      : beyond
+        ? maskedByLength(text)
+        : longFraction
+          ? maskedByLength(noted)
+          : noted;
     return clean === text ? value : clean;
   }
   if (Array.isArray(value)) {
