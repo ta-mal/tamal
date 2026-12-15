@@ -207,22 +207,45 @@ function batchOf(key: string, taken: readonly Waiting[], total: number): PushBat
  * one action, so its orders go in one push), in queue order. Skipped ones are included: a unit
  * with an order skipped for the cycle is skipped whole.
  */
-async function unitOf(db: LocalDb, locationId: string, first: Waiting): Promise<Waiting[]> {
+function unitOf(pool: ReadonlyMap<string, Waiting>, first: Waiting): Waiting[] {
   const members = new Map<string, Waiting>([[first.id, first]]);
   const open = [first];
   for (let next = open.pop(); next !== undefined; next = open.pop()) {
-    const rows = await db.query(
-      `${WAITING} AND (p.order_id = ? OR json_extract(o.doc, '$.merged_into_order_id') = ?)`,
-      [locationId, next.into ?? '', next.id],
-    );
-    for (const row of rows) {
-      const each = waitingOf(row);
-      if (members.has(each.id)) continue;
+    const linked = [
+      ...(next.into === null ? [] : [pool.get(next.into)]),
+      ...[...pool.values()].filter((other) => other.into === next.id),
+    ];
+    for (const each of linked) {
+      if (each === undefined || members.has(each.id)) continue;
       members.set(each.id, each);
       open.push(each);
     }
   }
   return [...members.values()].sort((a, b) => a.queued - b.queued || (a.id < b.id ? -1 : 1));
+}
+
+/**
+ * Every waiting order that was joined into another, and the orders they were joined into: what
+ * `unitOf` walks, read once per batch instead of once per order it visits.
+ */
+async function joinedPool(db: LocalDb, locationId: string): Promise<Map<string, Waiting>> {
+  const pool = new Map<string, Waiting>();
+  const joined = await db.query(
+    `${WAITING} AND json_extract(o.doc, '$.merged_into_order_id') IS NOT NULL`,
+    [locationId],
+  );
+  for (const row of joined) pool.set(String(row.id), waitingOf(row));
+  const targets = [...new Set([...pool.values()].map((each) => each.into ?? ''))].filter(
+    (target) => target !== '' && !pool.has(target),
+  );
+  if (targets.length > 0) {
+    const rows = await db.query(
+      `${WAITING} AND p.order_id IN (${targets.map(() => '?').join(', ')})`,
+      [locationId, ...targets],
+    );
+    for (const row of rows) pool.set(String(row.id), waitingOf(row));
+  }
+  return pool;
 }
 
 /**
@@ -241,6 +264,7 @@ export async function nextBatch(
   const held = await heldAgain(db, locationId, maxOrders, skip);
   if (held !== null) return batchOf(held.key, held.taken, total);
   const left = notSkipped(skip);
+  const pool = await joinedPool(db, locationId);
   const taken: Waiting[] = [];
   const seen = new Set<string>();
   let bytes = 0;
@@ -256,7 +280,7 @@ export async function nextBatch(
     for (const row of rows) {
       const first = waitingOf(row);
       if (seen.has(first.id)) continue;
-      const unit = await unitOf(db, locationId, first);
+      const unit = unitOf(pool, first);
       for (const each of unit) seen.add(each.id);
       if (unit.some((each) => skip.has(each.id))) continue;
       const size = unit.reduce((sum, each) => sum + encoder.encode(each.doc).length, 0);

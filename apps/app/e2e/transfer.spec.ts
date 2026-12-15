@@ -127,6 +127,37 @@ test.describe('move, join and hand over (#170)', () => {
     await expect(tile(page, second)).toContainText('Libre');
   });
 
+  test('a dish with a discount joins with it: the manager types the PIN again for the copy (#850)', async ({
+    page,
+  }) => {
+    const { labels, dish } = await tablet(page);
+    const [first, second] = labels as [string, string, string];
+    await sell(page, first, dish);
+    await page.getByRole('button', { name: 'Volver a las mesas' }).first().click();
+    // The order on the screen is the one that joins into the one picked: it has the discount.
+    await sell(page, second, dish);
+    await ticket(page)
+      .getByRole('button', { name: `Descuento en ${dish}` })
+      .click();
+    const discount = page.getByRole('dialog', { name: /^Descuento / });
+    await discount.getByRole('button', { name: '10 %' }).click();
+    await discount.getByRole('radio', { name: 'Promoción' }).click();
+    await discount.getByRole('radio', { name: 'Marisol' }).click();
+    await typePin(page, '1111');
+    await expect(page.getByTestId('order-total')).toHaveText('$36.00');
+    await openSheet(page);
+    await sheet(page).getByRole('button', { name: 'Unir cuentas' }).click();
+    await sheet(page)
+      .getByRole('button', { name: new RegExp(`Mesa ${first}`) })
+      .click();
+    await expect(sheet(page)).toContainText('descuento');
+    await sheet(page).getByRole('button', { name: 'Marisol' }).click();
+    await typePin(page, '1111');
+    await expect(sheet(page)).toHaveCount(0);
+    await expect(page.getByTestId('order-total')).toHaveText('$76.00');
+    await expect(ticket(page).getByTestId('line-discount')).toContainText('Autorizó Marisol');
+  });
+
   test('joining a sent dish asks a manager PIN; a wrong one joins nothing', async ({ page }) => {
     const { labels, dish } = await tablet(page);
     const [first, second] = labels as [string, string, string];

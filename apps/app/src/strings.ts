@@ -746,13 +746,15 @@ export const S = {
       mergeHint: 'Los platillos pasan a la cuenta que elijas y esta cuenta se cierra sin cobrar.',
       noOthers: 'No hay otras cuentas abiertas.',
       mergeConfirm: (name: string) => `Unir con ${name}`,
-      mergePaid: 'Esta cuenta ya tiene pagos: no se puede unir con otra.',
+      mergePaid:
+        'Esta cuenta tiene pagos, aunque estén cancelados, y no se puede unir. Pide ayuda a un gerente.',
       mergeSplit: 'Una cuenta dividida por platillo debe volver a una sola cuenta antes de unirse.',
-      mergeDiscounted: 'Quita los descuentos de esta cuenta antes de unirla con otra.',
+      mergeDiscounted:
+        'Esta cuenta tiene un descuento sobre toda la cuenta. Quítalo antes de unirla; los descuentos de platillos sí pasan.',
       mergeManager:
-        'Hay platillos que ya se enviaron a cocina: un gerente debe autorizarlo con su PIN.',
+        'Hay platillos enviados a cocina o con descuento: un gerente debe autorizarlo con su PIN.',
       mergeNoManagers:
-        'Nadie con permiso para anular tiene PIN en esta sucursal. Pide al dueño que lo configure.',
+        'Nadie con permiso para anular y dar descuentos tiene PIN en esta sucursal. Pide al dueño que lo configure.',
       who: 'Gerente que autoriza',
       choose: 'Elige la cuenta y quién autoriza para escribir el PIN.',
       typePin: (name: string) => `${name}, escribe tu PIN para unir.`,
@@ -930,11 +932,15 @@ export const S = {
       not_dine_in: 'Esta cuenta no tiene mesa que cambiar.',
       waiter_not_allowed: 'Esa persona no puede tomar cuentas.',
       merge_same: 'Elige otra cuenta: una cuenta no se une consigo misma.',
-      merge_paid: 'Esta cuenta ya tiene pagos: no se puede unir con otra.',
+      merge_paid:
+        'Esta cuenta tiene pagos, aunque estén cancelados, y no se puede unir. Pide ayuda a un gerente.',
       merge_split:
         'Una cuenta dividida por platillo debe volver a una sola cuenta antes de unirse.',
       merge_location: 'Esas cuentas son de sucursales distintas.',
-      merge_discounted: 'Quita los descuentos de esta cuenta antes de unirla con otra.',
+      merge_discounted:
+        'Esta cuenta tiene un descuento sobre toda la cuenta. Quítalo antes de unirla; los descuentos de platillos sí pasan.',
+      merge_note_long:
+        'Las notas de las dos cuentas juntas son muy largas. Acorta una antes de unirlas.',
       shift_already_open: 'Esta tablet ya tiene un turno abierto.',
       permission_missing: 'No tienes permiso para hacer esto. Pide a un gerente que lo haga.',
       invalid_amount: 'Revisa el monto: debe ser en pesos y centavos, y mayor que cero.',
