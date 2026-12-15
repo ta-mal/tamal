@@ -184,8 +184,12 @@ def test_a_push_that_cannot_empty_the_report_is_not_run(
     assert _pull(api, token, rig.here, cursor) == 200
     with psycopg.connect(db_url) as holder, psycopg.connect(db_url) as mine:
         holder.execute("select 1 from public.pos_device where id = %s for update", (device,))
+        started = time.monotonic()
         with pytest.raises(psycopg.errors.LockNotAvailable):
             rig.push(device, conn=mine)
+        # The early write gives up after a second; without it `begin` gives up only at the push's
+        # own limit (10 s) with the same error, so the error alone proves nothing (#911).
+        assert time.monotonic() - started < 3
         holder.rollback()
     assert _reported_at_is_null(db_url, device) is False  # nothing was written
     assert _fresh(db_url, device)
