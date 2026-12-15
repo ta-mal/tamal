@@ -325,8 +325,9 @@ test.describe('the menu editor', () => {
     );
     await page.getByRole('button', { name: 'Guardar cambios' }).click();
     await patched;
-    // No search while the save is held: the list is not reloaded until its answer, so it cannot
-    // move under this click.
+    // No search while the save is held: it would filter the list to this dish, and its form is
+    // not what is open. Nothing reloads the list before the save's answer, so it cannot move
+    // under this click.
     await row(page, second).click();
     await page.getByLabel('Precio con IVA').fill('44');
     release();

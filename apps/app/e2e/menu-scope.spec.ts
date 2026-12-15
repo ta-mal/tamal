@@ -1,4 +1,5 @@
 import { expect, type Page, test } from './scoped';
+import { openDish } from './menu-helpers';
 import { navigation, signInDemo } from './shell-helpers';
 
 /** TM-743: a dish is first made for every location; a manager limited to one of several
@@ -77,7 +78,7 @@ test.describe('a manager limited to one of several locations (TM-743)', () => {
     await fillNew(page, name, '60');
     await page.getByRole('button', { name: 'Crear platillo' }).click();
     await expect(page.locator('p[role="status"]')).toContainText('quedó en el menú.');
-    await page.getByRole('button', { name: new RegExp(name) }).click();
+    await openDish(page, name);
     const bodies = await refuseUnscoped(page);
     await page.getByRole('button', { name: 'Duplicar' }).click();
     await expect(page.locator('p[role="status"]')).toContainText(`“${name} (copia)”, solo en `);

@@ -39,8 +39,9 @@ async function create(page: Page, name: string, price: string): Promise<void> {
 }
 
 /** For rows clicked while a request is held (`held.sent` to `held.release()`): the search of
- * `openDish` waits for a list reload that the held request keeps back, and with the reload held
- * the list cannot move under the click. Outside a hold, open a dish with `openDish`. */
+ * `openDish` does not narrow the list then, and no list reload lands between the held request
+ * and its release, so the list cannot move under the click. Outside a hold, open a dish with
+ * `openDish`. */
 const row = (page: Page, name: string) => page.getByRole('button', { name: new RegExp(name) });
 
 /** Holds the answer to every request of this method and path until `release()`. */
