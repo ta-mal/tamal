@@ -12,8 +12,8 @@ This file builds on what exists and does not replace it:
   **+ Extras** and **Nota** sit under it. This file keeps that choice and goes further on taps.
 - `docs/tamal/05-app-shell.md` is the frame (rail, phone bar, the four layouts).
 - `docs/tamal/03-api-contract.md` section 5 is the law for what a device may write. Every flow
-  here fits it; where a flow would need a contract change it says so and it is an open
-  question (section 11), not part of the design.
+  here fits it; where a flow would need a contract change it says so, it is decided in
+  section 11, and the contract change is a separate ticket.
 
 ## Contents
 
