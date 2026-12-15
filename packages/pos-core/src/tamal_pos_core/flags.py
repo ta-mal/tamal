@@ -141,6 +141,8 @@ def _order_has_permissions(order: Order, staff: Staff) -> bool:
     # A person the server does not know is `unknown_staff`'s business, not raised twice.
     sellers = [line.created_by for line in order.lines]
     sellers += [event.by for event in order.events if event.kind in SELLING_EVENTS]
+    # The person an order is assigned to (a hand-over, TM-850) sells too.
+    sellers.append(order.assigned_to)
     needs += [(Permission.pos_sell, who, None) for who in sellers if who in staff]
     if order.discount is not None:
         needs.append((Permission.pos_discount, order.discount.by, order.discount.authorized_by))
@@ -239,6 +241,13 @@ def state_flags_of_order(order: Order, ctx: PushContext) -> set[SyncFlag]:
     """Flags that depend only on the document as stored and on the catalog."""
     flags: set[SyncFlag] = set()
     if needs_a_person(order):
+        flags.add(SyncFlag.sync_conflict)
+    # A table of another location (a moved order, TM-850): kept as sent, a person looks.
+    if (
+        ctx.table_ids is not None
+        and order.table_id is not None
+        and order.table_id not in ctx.table_ids
+    ):
         flags.add(SyncFlag.sync_conflict)
     if ctx.menu_item_ids is not None and any(
         line.menu_item_id not in ctx.menu_item_ids for line in order.lines

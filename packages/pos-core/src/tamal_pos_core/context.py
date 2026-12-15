@@ -110,6 +110,10 @@ class PushContext:
     """Every known staff member and what they may do. None: `unknown_staff` and
     `permission_missing` are never raised."""
 
+    table_ids: Collection[UUID] | None = None
+    """TM-850: every table of the location, archived ones too. An order on a table not here is
+    stored and held `sync_conflict`. None: tables are not checked."""
+
     business_date_of: Callable[[dt.datetime], dt.date] | None = None
     """The location's business date for an instant (see `business_date`). None: the device's
     business date is kept as sent."""

@@ -1153,7 +1153,10 @@ next flagged change, as for any `sync_conflict` of an order (no carry-over). A t
   shift has no authorizer) and `pos.cash_movement` (a cash movement's `created_by` or its
   `authorized_by`, either one). It also covers `pos.sell` (#838, proposed): who added a line
   (`created_by`) and who did a `sent` or `split_changed` event (`by`); selling has no authorizer,
-  and a person the server does not know gets only `unknown_staff` for it. Otherwise a person the
+  and a person the server does not know gets only `unknown_staff` for it. Since TM-850
+  (proposed) the person an order is assigned to (`assigned_to`, a hand-over) needs `pos.sell` too.
+  `sync_conflict` is also raised when the order's `table_id` is not a table of the device's
+  location (archived ones count); the order is stored as sent. Otherwise a person the
   server does not know gets both `unknown_staff` and `permission_missing`, as with a void.
   **Cancelling an order nothing came of needs no permission**: when no line of the order was
   ever sent to a station and it has no payment at all (live or reversed), its `cancelled`

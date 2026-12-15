@@ -4,6 +4,7 @@ import type { Paired, Tablet } from '../device/tablet';
 import { createAuthority } from '../pin/authority';
 import { destinationsFor, posOnly } from '../modules/access';
 import { PosContext, type PosContextValue } from '../modules/pos/PosContext';
+import { sessionApi, TabletErpContext, type TabletErpValue } from '../shell/tabletErp';
 import { PinAgain, type StaffTokens } from '../pin/pinSession';
 import { connectionStatus } from '../connectivity/connectivity';
 import { useConnectivity } from '../connectivity/store';
@@ -31,6 +32,7 @@ interface Props {
 }
 
 const CHECK_EVERY_MS = 60_000;
+const NONE: readonly Permission[] = [];
 
 /** The text for a person with no place to show; the title always comes with its body. */
 function EmptyNote({ state }: { state: EmptyState }) {
@@ -137,6 +139,19 @@ export function HomeScreen({
     [person.id, paired.deviceId, paired.folioPrefix, permissions, authority, api],
   );
 
+  const answered = held !== null;
+  // The business screens that open on a tablet read through the PIN session's client and hold
+  // what the server said for this session (nothing until it answers).
+  const erp = useMemo<TabletErpValue>(
+    () => ({
+      api: sessionApi(api, tokens, onLock),
+      location: paired.location,
+      // Only the server's word opens a business screen, never the tablet's own list.
+      permissions: answered ? permissions : NONE,
+    }),
+    [api, tokens, onLock, paired.location, answered, permissions],
+  );
+
   return (
     <Shell
       context={{ strong: paired.location.name, rest: paired.name }}
@@ -168,7 +183,9 @@ export function HomeScreen({
         />
       ) : (
         <PosContext.Provider value={pos}>
-          <ModuleView destination={current} headingLevel={2} focus={moved} />
+          <TabletErpContext.Provider value={erp}>
+            <ModuleView destination={current} headingLevel={2} focus={moved} />
+          </TabletErpContext.Provider>
         </PosContext.Provider>
       )}
     </Shell>
