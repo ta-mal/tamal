@@ -342,6 +342,7 @@ def note_outbox(
     the row, never skips: a skipped write would leave an old "empty" standing while the device
     sends a payment, the very case the freshness gate exists for. A wait that runs out is
     logged and never fails the pull."""
+    # TODO: #904 a push in flight holds the row: the gate must treat that device as not fresh
     waiting = oldest_at if count else None
     try:
         with conn.transaction():

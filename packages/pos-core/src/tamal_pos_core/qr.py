@@ -5,9 +5,9 @@ One that arrives in a device's push, new to the server, is kept and flagged
 `permission_missing`. The same facts sent back as pulled are not new, so they raise nothing.
 """
 
+import datetime as dt
+
 from tamal_contracts.pos import Order, OrderEventKind, PaymentMethod, SyncFlag
-from tamal_pos_core.context import PushContext
-from tamal_pos_core.flags import state_flags_of_order
 
 QR_REFUND_REASON = "qr_refund"
 """`PaymentReversal.reason_code` of a manager's refund of a QR payment (section 9)."""
@@ -27,7 +27,11 @@ def qr_facts(order: Order | None) -> set[tuple[object, ...]]:
             if payment.reversal is not None:
                 # By content: a device's reversal dated before the server's refund wins the
                 # merge (the earliest stands) and must read as a new fact, not as the old one.
-                facts.add(("reversal", payment.id, payment.reversal.model_dump_json()))
+                # (the instant in UTC: the same one written with another offset is the same fact)
+                same = payment.reversal.model_copy(
+                    update={"at": payment.reversal.at.astimezone(dt.UTC)}
+                )
+                facts.add(("reversal", payment.id, same.model_dump_json()))
     facts |= {("event", event.id) for event in order.events if event.kind in QR_EVENTS}
     return facts
 
@@ -37,16 +41,16 @@ def made_by_a_device(stored: Order | None, merged: Order) -> bool:
     return bool(qr_facts(merged) - qr_facts(stored))
 
 
-def kept_from_a_device(stored: Order | None, merged: Order, ctx: PushContext) -> bool:
-    """A device's QR fact was flagged `permission_missing` when it arrived, and the order still
-    holds QR facts: the flag stays, since a later push finds the fact already stored and can no
-    longer tell whose it was. Only a flag that nothing in the stored document explains is kept:
-    one that a missing permission or a reopening with no event still explains clears with it,
-    so the flags do not depend on which device arrived first. A person's clearance lifts the
-    kept one (section 5.9)."""
+def kept_from_a_device(stored: Order | None, merged: Order) -> bool:
+    """A flag raised on an order that holds QR facts stays: a later push finds a device's QR
+    fact already stored and can no longer tell whose it was, and a device must not be able to
+    wash its fact out by removing whatever else raised the flag (an unauthorized discount, a
+    reopening with no event). The price is a hold that outlives an unrelated cause on an order
+    with a QR payment; a person's clearance lifts it (section 5.9).
+    # TODO: #903 an unforgeable mark of a device-made QR fact, so the hold can end with its cause
+    """
     return (
         stored is not None
         and SyncFlag.permission_missing in stored.flags
-        and SyncFlag.permission_missing not in state_flags_of_order(stored, ctx)
         and bool(qr_facts(merged))
     )

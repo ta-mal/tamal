@@ -2263,7 +2263,7 @@ payment provider. They merge into the order by the rules of section 5.1, exactly
   reversal, whose payment's reversal) the server does not hold yet, arriving in a device's push, is kept (a
   push is never refused for it) and flagged `permission_missing`, since no person holds the right to make
   it; the same facts sent back as pulled raise nothing (proposed; built in #879: `merge_order` flags it, and
-the server's own facts go through `tamal_pos_core.merge_server_facts`; the flag stays while the order holds `qr` facts and nothing else explains it).
+the server's own facts go through `tamal_pos_core.merge_server_facts`; the flag stays while the order holds `qr` facts).
 
 ## 6. Alert data
 
@@ -2464,7 +2464,7 @@ replaces the plan's cap at the check's whole total (proposed).
 
 **The pull** takes `outbox_count` (0 or more) and `outbox_oldest_at` (an instant with its offset) on every
 call; the server keeps the latest per device for the freshness gate (`pos_device.outbox_count`,
-`outbox_oldest_at`, `outbox_reported_at`, since #879). A device whose latest pull did not send `outbox_count` is not fresh, so
+`outbox_oldest_at`, `outbox_reported_at`, since #879). A device with a push in flight is not fresh either (its pull's report can be skipped while the push holds its row; #904). A device whose latest pull did not send `outbox_count` is not fresh, so
 an older app closes the gate. (The mock is kinder: only a device that said it has something waiting closes
 it.)
 

@@ -1,6 +1,7 @@
 """#879: a QR payment the server records and what devices push converge in any order, and the
 two races of the plan: cash taken while the guest pays, and a tablet that pushes old totals."""
 
+import datetime as dt
 import os
 from collections.abc import Callable
 from itertools import permutations
@@ -124,12 +125,23 @@ def test_a_device_reversal_of_the_qr_payment_and_the_servers_refund_end_the_same
         assert (SyncFlag.permission_missing in end.flags) == held
 
 
-def test_a_flag_another_cause_explains_does_not_outlive_it_whichever_arrives_first() -> None:
-    reopened_without_event = edit(BASE, 20, reopen_count=1)
-    covering = edit(reopened_without_event, 21, events=[event(80, "reopened", t=21, by=MANAGER)])
-    qr = _server(payments=[qr_payment(50, DUE)])
-    for steps in (
-        (_device(reopened_without_event), _device(covering), qr),
-        (qr, _device(reopened_without_event), _device(covering)),
-    ):
-        assert SyncFlag.permission_missing not in _end(steps).flags
+def test_a_device_cannot_wash_the_flag_of_its_qr_payment_by_removing_the_other_cause() -> None:
+    pushed = edit(order([line(1)], payments=[qr_payment(50, DUE)]), 3, reopen_count=1)
+    held = _end((_device(pushed),))
+    assert SyncFlag.permission_missing in held.flags
+    covering = edit(held, 10, events=[*held.events, event(80, "reopened", t=9, by=MANAGER)])
+    assert SyncFlag.permission_missing in _end((_device(pushed), _device(covering))).flags
+
+
+def test_the_same_refund_written_with_another_offset_is_the_same_fact() -> None:
+    paid = qr_payment(50, DUE)
+    refund = p.PaymentReversal(
+        at=reversal(7).at, by=MANAGER, authorized_by=MANAGER, reason_code="qr_refund"
+    )
+    done = _end((_server(payments=[paid]), _server(reversals={paid.id: refund})))
+    other_clock = refund.at.astimezone(dt.timezone(dt.timedelta(hours=-7)))
+    back = done.payments[0].model_copy(
+        update={"reversal": refund.model_copy(update={"at": other_clock})}
+    )
+    again = merge_order(done, done.model_copy(update={"payments": [back]}), KNOWS)
+    assert SyncFlag.permission_missing not in again.result.flags

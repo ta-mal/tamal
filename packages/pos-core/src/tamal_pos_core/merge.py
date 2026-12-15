@@ -563,7 +563,7 @@ def merge_order(
     flags |= state_flags_of_order(merged, ctx)
     # #879: only the server makes a `qr` payment, its events or its reversal (section 5.10).
     if (not ctx.server_made and made_by_a_device(stored, merged)) or kept_from_a_device(
-        stored, merged, ctx
+        stored, merged
     ):
         flags.add(SyncFlag.permission_missing)
     if redacted:
