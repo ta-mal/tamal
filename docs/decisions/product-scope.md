@@ -290,3 +290,23 @@ Status (2026-12-07): Tamal is a POS and an ERP in one app; milestones M0, M1, M2
 - What it means: "Inventario > Existencias" opens on a tablet for a PIN session that holds `inventory.read` (owner, admin, manager, kitchen, support), by the server's answer to `GET /v1/me`, never the tablet's own list. It reads `/v1/inventory/stock` and the storage areas with the PIN session's token, for the tablet's own place only. A PIN session never holds `costing.read`, so it shows no values and no shelf total (the API sends them null), and a tapped row shows the existing note about movements (#851 may change that). Other sections and cost screens stay "en construcción" on a tablet. When the PIN session ends the tablet locks with "Escribe tu PIN de nuevo." (existing copy). Movements by date stay open on #185.
 - Copy (proposed): no new text; the screen's existing Spanish is used as is, including "Los movimientos los ve quien tiene acceso a los costos. Pídele al dueño que los revise contigo."
 - Links: #185, #851, `apps/app/src/shell/tabletErp.ts`, `apps/app/src/modules/erp/index.tsx`.
+
+### 2026-12-15 · POS design approved with 12 answers
+
+- Status: decided
+- Decided by: ERMO (he owns the POS design and approves it alone), 2026-12-15
+- Why: `docs/tamal/08-pos-design.md` (#866) had 12 open questions, each with a recommendation; he approved the design with all 12 recommended answers.
+- What it means:
+  1. "Enviar" returns to Mesas.
+  2. Waiters may collect at the table: a location setting, off by default.
+  3. Card reference optional for card, still required for transfer.
+  4. A default option in required choices: yes, after the MVP.
+  5. Courses: not in the MVP.
+  6. Guests: optional chips.
+  7. Seats: off by default.
+  8. Icon side menu on POS devices (76 px, names in small text under the icons): yes.
+  9. Undo instead of confirm: yes.
+  10. The PIN identifies the manager only once every manager PIN has the same length and no two match; until then the name picker stays.
+  11. "Lo más pedido" tab: yes.
+  12. "Mi turno": yes, read-only.
+- Links: #866, `docs/tamal/08-pos-design.md` section 11.
