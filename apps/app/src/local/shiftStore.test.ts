@@ -1,4 +1,5 @@
 import { centavos, type PosStaff } from '@tamal/api-client';
+import { MoneyError } from '@tamal/money';
 import { describe, expect, it } from 'vitest';
 import { openTestDb } from '../db/drivers/node.testing';
 import { migrate } from '../db/schema';
@@ -138,6 +139,19 @@ describe('the cash desk on the tablet', () => {
     expect(await pending(db, 'shift_pending')).toBe(1);
     const [row] = await db.query(`SELECT rev FROM shift_pending`);
     expect(Number(row?.rev)).toBe(2); // opened, then closed: the push carries the close
+  });
+
+  it('a drawer sum past the money cap still reads: no expected number, the movements stay, and the close refuses (#994)', async () => {
+    const { db, shifts } = await desk();
+    await shifts.open(Number.MAX_SAFE_INTEGER);
+    await shifts.record({ kind: 'cash_in', amount: 1, reasonCode: 'change_fund' });
+    const state = await readCashDesk(db, DEVICE); // used to throw a MoneyError: Caja stayed blank
+    expect(state?.expected).toBeNull();
+    expect(state?.movements).toHaveLength(1);
+    await expect(
+      shifts.close({ counted: [{ denomination: centavos(50000), count: 1 }], note: null }),
+    ).rejects.toBeInstanceOf(MoneyError);
+    expect((await readCashDesk(db, DEVICE))?.shift.status).toBe('open'); // nothing was saved
   });
 
   it('a pull that still has the shift open does not undo a close the server has not confirmed', async () => {

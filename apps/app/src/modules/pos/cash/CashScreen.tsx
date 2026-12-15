@@ -103,6 +103,7 @@ export function CashScreen() {
         <button
           type="button"
           className="btn btn-primary btn-pos"
+          disabled={desk.expected === null}
           onClick={() => {
             setPanel({ kind: 'close' });
           }}
@@ -110,6 +111,11 @@ export function CashScreen() {
           {T.close}
         </button>
       </header>
+      {desk.expected === null && (
+        <p className="alert alert-error" role="alert" data-testid="cash-too-big">
+          {T.tooBig}
+        </p>
+      )}
       <div className="cash-actions">
         <button
           type="button"
