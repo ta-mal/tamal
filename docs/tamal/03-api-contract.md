@@ -1,6 +1,6 @@
 # 03 - Tamal API contract (v0.34)
 
-Date: 2026-12-02. Status: **proposed, v0.52.1** (`API_VERSION` 0.52.1; v0.52.1, 2026-12-15, #848, proposed: an order stored open whose latest `closed` event
+Date: 2026-12-02. Status: **proposed, v0.53.0** (`API_VERSION` 0.53.0; v0.53.0, 2026-12-15, #950, proposed: `ShiftReport.qr_in_review`, `qr_in_review_omitted` and `qr_in_review_amount`, the `qr` payments of an order marked `device_qr_fact`, listed apart and in no money (section 5.5); additive, no migration; v0.52.1, 2026-12-15, #848, proposed: an order stored open whose latest `closed` event
 (or `closed_at`) is later than its latest `reopened` event is stored and flagged `sync_conflict`; no field changes; v0.52.0, 2026-12-15, #903, proposed: the flag `device_qr_fact`
 (`SyncFlag`), a mark the server sets when a device makes a `qr` fact and keeps with the order, so the
 `permission_missing` hold of that fact ends with it and an unrelated hold on an order with the server's own QR
@@ -1687,6 +1687,18 @@ something up or works something out.
 | Suggested tips on a bill | Money rule 16, with `PosSettings.tip_presets_pct` |
 | The place and the people on a shift report | `ShiftReport.location_name` and `ShiftReport.staff_names` (staff id to name, for who opened and closed the shift and who recorded and authorized each cash movement; since v0.50.0 also who gave and who allowed each listed courtesy) |
 
+**QR payments in review on the corte** (since v0.53.0, #950, proposed). A `qr` payment a device made
+sits on an order marked `device_qr_fact` (section 5.10) and is not money the provider holds. The corte
+leaves every `qr` payment of such an order out of `by_method`, `tips`, `expected_cash`,
+`paid_not_in_sales` and `sales_paid_elsewhere`, and lists it apart in `ShiftReport.qr_in_review`
+(`order_id`, `folio`, `payment_id`, `amount`, `tip`, `created_by`, `created_at`; `created_by` is named in
+`staff_names`): by `created_at` to the millisecond, then the payment's id; at most 50 (the biggest `amount`
+kept, the earlier of equal ones), with `qr_in_review_omitted` for the rest and `qr_in_review_amount` for the
+`amount` of every one. The order's sale still counts (a sale that happened is never refused), and its other
+payments (cash, card) are what they say. The mark is on the order, so a server-made `qr` payment of a
+marked order is in review too until a person looks at it. A tablet works it out by the same rules
+(`vectors/shift_report.json`, case `qr_in_review`) and the paper prints the list under the methods.
+
 **Courtesies on the corte** (since v0.50.0, #847, proposed). `ShiftReport.courtesy_items` lists each
 courtesy that `courtesies` counts (a live line of a closed ticket of the shift's sales whose discount is a
 courtesy), with the dish, its `amount`, the `reason_code`, who gave it (`by`) and who allowed it
@@ -2333,7 +2345,8 @@ payment provider. They merge into the order by the rules of section 5.1, exactly
   `reference` the provider's payment id; `created_at` the server's time of the capture decision; `shift_id`
   the location's latest open shift then, or with none open its latest opened shift (a payment after its
   close, section 5.5 rule 3). It is not cash: it never counts in expected cash, and the shift report lists it
-  and its tips by method.
+  and its tips by method (except one of an order marked `device_qr_fact`, which it lists apart, in review:
+  section 5.5).
 - **A refund.** A manager's refund in Tamal (section 9) checks the manager's proof (subject `qr_refund`)
   when it is asked for, then writes the reversal with the manager's `by`, `authorized_by` and proof, `at` the
   instant the PIN was typed, and reason `qr_refund`, once the provider confirms. That stored proof checks

@@ -112,6 +112,10 @@ export const paper = {
     methodTips: 'Propinas',
     paidNotInSales: 'Cobros de ventas de otros cortes',
     salesPaidElsewhere: 'Ventas cobradas en otro turno',
+    // Wording proposed (#950), not yet approved.
+    qrInReview: 'COBROS QR EN REVISIÓN',
+    qrInReviewNote: 'No se cuentan como cobrados.',
+    qrInReviewTotal: 'Total en revisión',
     afterClose: 'DESPUÉS DEL CIERRE',
     afterCloseKind: {
       closed: 'Cerrada',

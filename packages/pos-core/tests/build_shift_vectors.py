@@ -36,6 +36,7 @@ from pos_documents import (
     uid,
     void,
 )
+from shift_vectors_qr import qr_in_review
 from test_shift_report import NAMES, _courtesy, _day, _sent
 
 from tamal_contracts import pos as p
@@ -569,7 +570,7 @@ def _edges() -> list[Case]:
 
 CASES: list[Callable[[], list[Case]]] = [
     _day_case, _reversals, _drawers, _split_and_no_payment, _standing_values, _float_clearances,
-    _long_list, _courtesy_flood, _edges,
+    _long_list, _courtesy_flood, _edges, qr_in_review,
 ]  # fmt: skip
 
 NAMES_OF_ALL = {**NAMES, WAITER: "Pedro", CASHIER: "Ana", MANAGER: "Luis"}

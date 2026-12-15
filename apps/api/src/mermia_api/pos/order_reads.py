@@ -33,9 +33,11 @@ from tamal_contracts.pos import (
     Order,
     OrderStatus,
     OrderSummary,
+    PaymentMethod,
     Shift,
     ShiftReport,
     ShiftStatus,
+    SyncFlag,
 )
 from tamal_pos_core.moved_sales import Receipts, StoredEnd
 from tamal_pos_core.shift_report import shift_report
@@ -343,6 +345,15 @@ def read_shift_report(
                 people.add(line.discount.by)
                 if line.discount.authorized_by is not None:
                     people.add(line.discount.authorized_by)
+    # who entered each `qr` payment in review (#950)
+    # TODO: #954 a database test of the names once the database knows `qr` (#871)
+    people |= {
+        pay.created_by
+        for o in orders
+        if SyncFlag.device_qr_fact in o.flags
+        for pay in o.payments
+        if pay.method is PaymentMethod.qr
+    }
     if shift.close is not None:
         people.add(shift.close.by)
     receipts = Receipts(

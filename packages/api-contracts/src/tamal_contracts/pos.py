@@ -847,6 +847,20 @@ class AfterClose(Model):
     )
 
 
+class QrInReview(Model):
+    """A `qr` payment of an order marked `device_qr_fact` (since v0.53.0, #950, proposed): a
+    device made it, and only the server may. The corte lists it apart ("en revisión") with who
+    entered it, and counts it in no money (`by_method`, `tips`, the expected cash)."""
+
+    order_id: UUID
+    folio: str
+    payment_id: UUID
+    amount: NonNegativeCents
+    tip: NonNegativeCents
+    created_by: UUID = Field(description="Who entered it (named in `staff_names`).")
+    created_at: AwareDatetime
+
+
 class CourtesyItem(Model):
     """One courtesy of a shift's sales (since v0.50.0, #847, proposed): a dish made free, with
     who gave it and why, so the corte names each one and not only their sum. `amount` is what
@@ -1001,6 +1015,26 @@ class ShiftReport(Model):
         "`net_sales`. Not in `by_method` nor the expected cash. Since v0.10 also this "
         "shift's own live payments taken after its close that the register's next shift "
         "holds (`after_close`, `drawer_shift_id`).",
+    )
+    qr_in_review: list[QrInReview] = Field(
+        default=[],
+        max_length=SHIFT_REPORT_LIST_MAX,
+        description="Since v0.53.0 (#950, proposed): the `qr` payments of the shift's money "
+        "that belong to an order marked `device_qr_fact` (a device made them; section 5.10), "
+        "by `created_at` then id. They are in no money above (`by_method`, `tips`, "
+        "`expected_cash`, `paid_not_in_sales`, `sales_paid_elsewhere`); the sale of their "
+        "order still counts. At most 50, the biggest `amount` first, listed in order; "
+        "`qr_in_review_omitted` counts the rest.",
+    )
+    qr_in_review_omitted: Omitted = Field(
+        default=0,
+        description="Since v0.53.0 (#950): how many such payments beyond the 50 listed are "
+        "left out of `qr_in_review`. `qr_in_review_amount` still counts them.",
+    )
+    qr_in_review_amount: NonNegativeCents = Field(
+        default=0,
+        description="Since v0.53.0 (#950): the `amount` (without tips) of every payment in "
+        "review, listed or not.",
     )
     stray_payments: list[StrayPayment] = Field(
         default=[],
