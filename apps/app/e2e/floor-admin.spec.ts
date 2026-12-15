@@ -524,7 +524,9 @@ test.describe('the floor does not move under a tap (#973)', () => {
     await page.route(`**/v1/locations/${second}/pay-tokens*`, async (route) => {
       await route.fulfill({ json: { items: [], next_cursor: null } });
     });
+    // The second place answers later than the manager comes back (its answer must be ignored).
     await page.route(`**/v1/locations/${second}/qr-pay`, async (route) => {
+      await new Promise((done) => setTimeout(done, 4000));
       await route.fulfill({ json: { location_id: second, qr_pay_enabled: true } });
     });
     const picker = page.getByLabel('Sucursal', { exact: true });
