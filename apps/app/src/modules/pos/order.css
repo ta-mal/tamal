@@ -71,6 +71,9 @@
   outline-offset: 2px;
 }
 
+.pos-order-strips {
+  display: contents;
+}
 .pos-order-body {
   display: grid;
   grid-template-columns: minmax(0, 1fr) minmax(300px, 360px);
@@ -120,10 +123,63 @@
   .panel > .pos-order > .pos-order-body {
     flex: 1 1 0;
     /* Never so short that the foot leaves the lines no room: the panel scrolls then, and the
-       ticket is still the same size for every number of lines.
-       TODO: #960 a reopened check on a 1024x768 tablet scrolls here: slim the strips above. */
-    min-height: 400px;
+       ticket is still the same size for every number of lines. */
+    min-height: 440px;
     align-items: stretch;
+  }
+  /* The strips above the body (reopened band, payments, Dividir) share rows and take as little
+     height as they can, so on a 1024x768 tablet with a reopened check the whole ticket, Cobrar
+     included, is in view (#960). */
+  .panel > .pos-order {
+    gap: 6px;
+  }
+  .panel > .pos-order > .pos-order-head {
+    padding-bottom: 8px;
+  }
+  .pos-order-strips {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: stretch;
+    gap: 6px 8px;
+  }
+  .pos-order-strips .pos-reopened,
+  .pos-order-strips .pos-payments {
+    flex: 1 1 auto;
+    margin: 0;
+  }
+  .pos-order-strips .pos-reopened {
+    padding-top: 4px;
+    padding-bottom: 4px;
+  }
+  /* Buttons in the strips keep the design's 48 px target, not the 56 px of the ticket's own. */
+  .pos-order-strips .btn-pos {
+    min-height: 48px;
+  }
+  .pos-order-strips .pos-payments:not(.pos-checks) {
+    display: flex;
+    align-items: center;
+    gap: 4px 12px;
+    padding: 4px 14px;
+  }
+  .pos-order-strips .pos-payments:not(.pos-checks) li {
+    padding: 0;
+  }
+  .pos-order-strips .pos-payments:not(.pos-checks) ul {
+    flex: 1;
+    min-width: 0;
+    margin: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    /* Many payments scroll inside the strip, never push the ticket down: a row and a bit, so
+       the next one peeks out and shows there is more. */
+    max-height: 64px;
+    overflow-y: auto;
+  }
+  .pos-order-strips .pos-checks:not(:has(ul)) {
+    flex: 0 0 auto;
+    padding: 0;
+    border: 0;
   }
   /* Room for the ticket: a tighter panel while an order is open. */
   .panel:has(> .pos-order) {
@@ -295,7 +351,7 @@
 .pos-ticket-scroll {
   flex: 1 1 0;
   /* The lines always keep some room: what is under the lines gives way first. */
-  min-height: 96px;
+  min-height: 80px;
   overflow-y: auto;
   overscroll-behavior: contain;
 }

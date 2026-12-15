@@ -1,5 +1,5 @@
 import { expect, type Locator, type Page, test } from '@playwright/test';
-import { enter, giveOwnTable, keepSalesOnTablet, pairByLink } from './helpers';
+import { enter, giveOwnTable, keepSalesOnTablet, pairByLink, typePin } from './helpers';
 
 /**
  * The ticket's action buttons stay where the waiter's finger is (#953). A dish lands a moment
@@ -14,6 +14,7 @@ const unique = (base: string) => `${base} ${Math.random().toString(36).slice(2, 
 const screens = [
   { name: 'tablet landscape', viewport: { width: 1180, height: 820 } },
   { name: 'tablet portrait', viewport: { width: 820, height: 1180 } },
+  { name: 'short tablet', viewport: { width: 1024, height: 768 } },
   { name: 'phone', viewport: { width: 390, height: 844 } },
 ];
 
@@ -65,6 +66,106 @@ async function middle(button: Locator): Promise<{ x: number; y: number }> {
   if (box === null) throw new Error('The button is not on the screen.');
   return { x: box.x + box.width / 2, y: box.y + box.height / 2 };
 }
+
+/**
+ * A takeout paid and reopened by a manager (#727), then one more dish: the order has the
+ * reopened band and the payments strip above its body. Gives the names of 4 more dishes.
+ */
+async function reopened(page: Page): Promise<string[]> {
+  const categories = await page.request.get('/v1/menu/categories', { headers: OWNER });
+  const [first] = ((await categories.json()) as { items: { id: string }[] }).items;
+  if (first === undefined) throw new Error('The demo menu has no categories.');
+  const names = Array.from({ length: 5 }, (_, n) => unique(`Birria${n}`));
+  for (const name of names) {
+    const made = await page.request.post('/v1/menu/items', {
+      headers: OWNER,
+      data: { name, category_id: first.id, price: 3500 },
+    });
+    expect(made.ok()).toBe(true);
+  }
+  await page.addInitScript(() => {
+    (window as unknown as { tamalPrinter: unknown }).tamalPrinter = {
+      print: () => Promise.resolve({ ok: true }),
+    };
+  });
+  await keepSalesOnTablet(page);
+  await pairByLink(page);
+  await enter(page, 'Beto', '2222');
+  await page.locator('.pos-new', { hasText: 'Para llevar' }).click();
+  await tap(page, names[0] ?? '');
+  await pay(page).click();
+  const dialog = page.getByRole('dialog', { name: 'Cobrar' });
+  await dialog.getByLabel('Recibido').fill('300');
+  await dialog.getByRole('button', { name: 'Cobrar $35.00' }).click();
+  await expect(page.getByTestId('closed-notice')).toContainText('Recibo impreso.');
+  await page.getByRole('button', { name: 'Listo' }).click();
+  await page.getByTestId('closed-checks').locator('.pos-card').first().click();
+  await page.getByRole('button', { name: 'Reabrir cuenta' }).click();
+  const sheet = page.getByRole('dialog', { name: /^Reabrir la cuenta / });
+  await sheet.getByRole('radio', { name: 'El cliente pidió algo más' }).click();
+  await sheet.getByRole('radio', { name: 'Marisol' }).click();
+  await typePin(page, '1111');
+  await expect(page.locator('.pos-reopened')).toBeVisible();
+  await expect(page.locator('.pos-payments:not(.pos-checks)')).toBeVisible();
+  return names.slice(1);
+}
+
+test.describe('Cobrar is whole on screen with a reopened check (#960)', () => {
+  for (const screen of screens.filter((s) => s.name !== 'phone')) {
+    test(`${screen.name}: Cobrar, Cuenta and Enviar are in view and stay put`, async ({ page }) => {
+      await page.setViewportSize(screen.viewport);
+      const names = await reopened(page);
+      await tap(page, names[0] ?? '');
+      await expect(page.getByTestId('order-total')).toHaveText('$70.00');
+      const send = ticket(page).getByRole('button', { name: /^Enviar/ });
+      for (const button of [pay(page), bill(page), send]) {
+        await expect(button).toBeInViewport({ ratio: 1 });
+      }
+      // Nothing scrolls to show them: neither the page nor the panel has more to scroll to.
+      const scrolled = await page.evaluate(() => {
+        const panel = document.querySelector('.panel');
+        return {
+          page: window.scrollY,
+          panel: (panel?.scrollHeight ?? 0) - (panel?.clientHeight ?? 0),
+        };
+      });
+      expect(scrolled.page).toBe(0);
+      expect(scrolled.panel).toBeLessThanOrEqual(1);
+      const before = await pay(page).boundingBox();
+      for (const [index, name] of names.slice(1).entries()) {
+        await tap(page, name);
+        await expect(page.getByTestId('order-total')).toHaveText(
+          `$${(35 * (index + 3)).toFixed(2)}`,
+        );
+        expect(await pay(page).boundingBox()).toEqual(before);
+      }
+      await expect(pay(page)).toBeInViewport({ ratio: 1 });
+    });
+  }
+
+  test('a check paid several ways keeps Cobrar in view: the payments scroll in their strip', async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 1024, height: 768 });
+    const names = await reopened(page);
+    // Two more payments, as a copy of the real row (a check paid cash, card and transfer).
+    await page.evaluate(() => {
+      const row = document.querySelector('.pos-payments:not(.pos-checks) li');
+      for (let n = 0; n < 2; n += 1) row?.parentElement?.append(row.cloneNode(true));
+    });
+    await expect(page.locator('.pos-payments:not(.pos-checks) li')).toHaveCount(3);
+    await tap(page, names[0] ?? '');
+    await expect(page.getByTestId('order-total')).toHaveText('$70.00');
+    for (const button of [pay(page), bill(page)]) {
+      await expect(button).toBeInViewport({ ratio: 1 });
+    }
+    const scrolled = await page.evaluate(() => {
+      const panel = document.querySelector('.panel');
+      return (panel?.scrollHeight ?? 0) - (panel?.clientHeight ?? 0);
+    });
+    expect(scrolled).toBeLessThanOrEqual(1);
+  });
+});
 
 for (const screen of screens) {
   test.describe(`the ticket's buttons stay put, ${screen.name} (#953)`, () => {
