@@ -184,7 +184,9 @@ async function pushOrders(
     } catch (error) {
       if (!isApiError(error)) throw error;
       const tooLarge = error.status === 413 || error.code === 'payload_too_large';
-      if (tooLarge && batch.orders.length > 1) {
+      // Orders joined in one action are never halved apart (client rule 17): too large for one
+      // push, they are stuck together like one order too large alone.
+      if (tooLarge && batch.orders.length > 1 && !batch.indivisible) {
         limit = Math.max(1, Math.floor(batch.orders.length / 2));
         continue;
       }
