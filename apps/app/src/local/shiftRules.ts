@@ -26,16 +26,29 @@ const NEXT_DRAWER_REACH = 7 * NEXT_DRAWER_DAYS;
 
 /**
  * An instant in milliseconds with the microseconds the server keeps (`...40.000400-06:00` is 0.4
- * ms past the second): `Date.parse` drops them, and the server compares them (#966). NaN when
- * the text is no time.
+ * ms past the second): `Date.parse` drops them, and the server compares them (#966). Only
+ * the three digits after the millisecond count: the server cuts a time at the microsecond. NaN
+ * when the text is no time. (A double keeps the microsecond up to about the year 2248; a push
+ * refuses instants from the year 2200 on, `push_prepare.LATEST_INSTANT`, #989.)
  */
 export const instantMs = (iso: string): number => {
   const read = Date.parse(iso);
   if (Number.isNaN(read)) return read;
-  const finer = /^[^.]*\.\d{3}(\d{1,6})/.exec(iso)?.[1];
+  const finer = /^[^.]*\.\d{3}(\d{1,3})/.exec(iso)?.[1];
   return finer === undefined ? read : read + Number(`0.${finer}`);
 };
-const ms = instantMs;
+
+/**
+ * `instantMs` for a rule: a time that cannot be read is "late" (`unreadable`, by default after
+ * every time), never NaN, so a row is in the money and in the lists by one reading (#989).
+ */
+export const readMs = (iso: string, unreadable = Infinity): number => {
+  const read = instantMs(iso);
+  return Number.isNaN(read) ? unreadable : read;
+};
+const ms = readMs;
+/** A close that cannot be read is no time any change is before: every change is after it. */
+const closeMs = (iso: string): number => readMs(iso, -Infinity);
 const dayOf = (date: string): number => Date.parse(`${date}T00:00:00Z`);
 
 type Key = readonly (number | string | boolean)[];
@@ -147,7 +160,7 @@ export function drawerOf(
 ): string {
   const named = known.get(payment.shift_id);
   const when = ms(payment.created_at);
-  if (named?.close == null || when <= ms(named.close.at)) {
+  if (named?.close == null || when <= closeMs(named.close.at)) {
     return payment.shift_id;
   }
   const reach = [...known.values()].filter(
@@ -157,7 +170,7 @@ export function drawerOf(
       inDrawerReach(named.business_date, s.business_date, closedWeekdays),
   );
   const then = reach.filter(
-    (s) => ms(s.opened_at) <= when && (s.close == null || when <= ms(s.close.at)),
+    (s) => ms(s.opened_at) <= when && (s.close == null || when <= closeMs(s.close.at)),
   );
   if (then.length > 0) {
     const latest = Math.max(...then.map((s) => ms(s.opened_at)));
@@ -189,8 +202,8 @@ export function isCounted(
   const close = shift.close;
   return (
     close != null &&
-    ms(payment.created_at) <= ms(close.at) &&
-    ms(close.at) < ms(payment.reversal.at)
+    ms(payment.created_at) <= closeMs(close.at) &&
+    closeMs(close.at) < ms(payment.reversal.at)
   );
 }
 
@@ -323,7 +336,7 @@ export function saleShiftId(order: Order, shifts: readonly Shift[]): string | nu
     (s) =>
       Math.abs(dayOf(s.business_date) - dayOf(order.business_date)) <= NO_PAYMENT_MS &&
       ms(s.opened_at) <= ended.at &&
-      (s.close == null || ended.at <= ms(s.close.at)),
+      (s.close == null || ended.at <= closeMs(s.close.at)),
   );
   const pick = minBy(openThen, (s) => [
     s.device_id !== ended.deviceId,
