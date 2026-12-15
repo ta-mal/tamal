@@ -131,8 +131,34 @@ for (const screen of screens) {
         (card?.x ?? 0) + (card?.width ?? 0),
       );
       // Neither label may spill out of its button (Cuenta has the narrow column).
+      // scrollWidth can't show it in Chromium, so measure the content (icon and label) against the
+      // button's content box, in both browsers.
       for (const button of [pay(page), bill(page)]) {
-        expect(await button.evaluate((node) => node.scrollWidth <= node.clientWidth)).toBe(true);
+        const fit = await button.evaluate((node) => {
+          const style = getComputedStyle(node);
+          const box = node.getBoundingClientRect();
+          // The union of every child's box (icon, label text, amount), hidden ones skipped.
+          const boxes = Array.from(node.childNodes).flatMap((child) => {
+            const range = document.createRange();
+            range.selectNode(child);
+            const rect = range.getBoundingClientRect();
+            return rect.width > 0 ? [rect] : [];
+          });
+          const content = {
+            left: Math.min(...boxes.map((rect) => rect.left)),
+            right: Math.max(...boxes.map((rect) => rect.right)),
+          };
+          const left = box.left + parseFloat(style.borderLeftWidth) + parseFloat(style.paddingLeft);
+          const right =
+            box.right - parseFloat(style.borderRightWidth) - parseFloat(style.paddingRight);
+          // A flex item that shrinks to fit hides the overflow (Firefox squeezes the icon): a shown
+          // icon must keep its 20 px.
+          const icon = node.querySelector('.icon')?.getBoundingClientRect().width ?? 0;
+          return { left: content.left - left, right: right - content.right, icon };
+        });
+        if (fit.icon > 0) expect(fit.icon).toBeGreaterThanOrEqual(19.5);
+        expect(fit.left).toBeGreaterThanOrEqual(-0.5);
+        expect(fit.right).toBeGreaterThanOrEqual(-0.5);
       }
     });
 

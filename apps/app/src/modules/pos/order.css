@@ -620,12 +620,13 @@
     grid-template-columns: minmax(0, 1fr) minmax(0, 2fr);
     column-gap: 10px;
   }
-  /* "Cobrar $12,345.50" must fit its half: no icon, a little less padding. */
+  /* "Cobrar $12,345.50" and "Cuenta" must fit their halves: no icon, a little less padding. */
   .pos-ticket-actions > .pos-pay-button,
   .pos-ticket-actions > .pos-bill-button {
     padding-inline: 12px;
   }
-  .pos-ticket-actions > .pos-pay-button .icon {
+  .pos-ticket-actions > .pos-pay-button .icon,
+  .pos-ticket-actions > .pos-bill-button .icon {
     display: none;
   }
   .pos-ticket-actions > .pos-send,
