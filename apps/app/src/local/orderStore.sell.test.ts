@@ -83,6 +83,29 @@ describe('who may sell (pos.sell)', () => {
     expect(await db.query(`SELECT id FROM pos_order`)).toEqual(orders);
   });
 
+  it('wipes a manager proof key even when the sale is refused for a missing pos.sell (#838 item 6)', async () => {
+    const { order, make } = await tablet();
+    const person = make(NO_SELL);
+    const lineId = order.lines?.[0]?.id ?? '';
+    const approval = () => ({
+      staffId: id(300),
+      keys: { proofKey: new Uint8Array(32).fill(7) },
+    });
+    const added = approval();
+    await expect(
+      person.addDish(
+        { orderId: order.id, tableId: null },
+        { menuItemId: PASTOR.id, priceApproval: added },
+      ),
+    ).rejects.toMatchObject(missing);
+    expect(added.keys.proofKey.every((b) => b === 0)).toBe(true);
+    const replaced = approval();
+    await expect(
+      person.replaceDish(order.id, lineId, { menuItemId: PASTOR.id, priceApproval: replaced }),
+    ).rejects.toMatchObject(missing);
+    expect(replaced.keys.proofKey.every((b) => b === 0)).toBe(true);
+  });
+
   it('still lets a person with pos.sell and no pos.pay sell', async () => {
     const { order, make } = await tablet();
     const waiter = make({ ...WHO, permissions: ['pos.sell'] as Permission[] });
