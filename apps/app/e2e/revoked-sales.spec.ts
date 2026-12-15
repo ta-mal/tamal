@@ -11,7 +11,6 @@ import { navigation } from './shell-helpers';
  */
 
 const OWNER = { Authorization: 'Bearer mock-owner' };
-const MOCK = process.env.TAMAL_MOCK_URL ?? 'http://127.0.0.1:8600';
 const WAIT = { timeout: 25_000 };
 const GONE = 'Un gerente desvinculó esta tablet';
 const unique = (base: string) => `${base} ${Math.random().toString(36).slice(2, 7)}`;
@@ -190,7 +189,7 @@ test.describe('a revoked tablet keeps its unsent sales (#924)', () => {
       data: { check_id: checkId, tip: 0 },
     });
     const checkout = ((await started.json()) as { checkout: { id: string } }).checkout.id;
-    expect((await page.request.post(`${MOCK}/mock/qr-checkouts/${checkout}/captured`)).ok()).toBe(
+    expect((await page.request.post(`/mock/qr-checkouts/${checkout}/captured`)).ok()).toBe(
       true,
     );
     const payments = page.getByRole('region', { name: 'Cobros de la cuenta' });

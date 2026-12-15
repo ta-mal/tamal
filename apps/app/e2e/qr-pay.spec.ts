@@ -9,7 +9,6 @@ import { enter, giveOwnTable, pairByLink, typePin } from './helpers';
  */
 
 const OWNER = { Authorization: 'Bearer mock-owner' };
-const MOCK = process.env.TAMAL_MOCK_URL ?? 'http://127.0.0.1:8600';
 const WAIT = { timeout: 25_000 };
 const unique = (base: string) => `${base} ${Math.random().toString(36).slice(2, 7)}`;
 const table = (page: Page, label: string) =>
@@ -77,7 +76,7 @@ async function startCheckout(page: Page, guest: Guest, tip: number): Promise<str
 }
 
 async function provider(page: Page, checkoutId: string, outcome: string): Promise<void> {
-  const settled = await page.request.post(`${MOCK}/mock/qr-checkouts/${checkoutId}/${outcome}`);
+  const settled = await page.request.post(`/mock/qr-checkouts/${checkoutId}/${outcome}`);
   expect(settled.ok()).toBe(true);
 }
 
