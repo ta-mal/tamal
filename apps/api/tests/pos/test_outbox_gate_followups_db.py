@@ -1,5 +1,5 @@
-"""#911: the freshness gate's follow-ups (contract section 9). None may make the gate say "fresh"
-where it said "not fresh" before; each is a hole where a report written for the wrong pairing, or
+"""#911: the freshness gate's follow-ups (contract section 9). The gate itself is untouched; each
+is a hole where a report written for the wrong pairing, or
 a clearing that never happened, left a device looking idle while it was not.
 """
 
@@ -12,9 +12,9 @@ import psycopg
 import pytest
 from fastapi.testclient import TestClient
 from push_rig import Rig
-from wire_rig import Wire
 from route_rig import Clock, auth, client, give_token
 from test_outbox_push_in_flight_db import _cursor, _fresh, _pull, _reported_at_is_null
+from wire_rig import Wire
 
 from mermia_api.pos import push_store
 from mermia_api.v1 import pos_device
@@ -161,7 +161,9 @@ def test_emptying_the_report_before_a_push_is_one_call(rig: Rig, db_url: str) ->
     update, commit); the function does the middle in one."""
     device = rig.device()
     with psycopg.connect(db_url) as c:
-        c.execute("update public.pos_device set outbox_reported_at = now() where id = %s", (device,))
+        c.execute(
+            "update public.pos_device set outbox_reported_at = now() where id = %s", (device,)
+        )
     with Wire(db_url) as wire, psycopg.connect(wire.url) as conn:
         conn.commit()
         before = wire.round_trips

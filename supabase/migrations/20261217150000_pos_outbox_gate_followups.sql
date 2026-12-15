@@ -1,6 +1,7 @@
--- TM-911: follow-ups of the freshness gate (20261217120000_pos_device_outbox_gate.sql, #904). None
--- makes the gate answer "fresh" where it answered "not fresh" before; `app.pos_device_outbox_is_fresh`
--- is not touched.
+-- TM-911: follow-ups of the freshness gate (20261217120000_pos_device_outbox_gate.sql, #904).
+-- `app.pos_device_outbox_is_fresh` is not touched. No stored state that read "not fresh" reads
+-- "fresh" now, except that the first pull after a pairing again (item 2 of #911, in the API) now
+-- stores its own real report at once instead of up to 20 s later.
 --
 -- 1. Corrections to the comments of that migration (it is merged: its text stays). A second push of
 --    a device is refused at once (TM-327, `PushInFlight`), never made to wait; it is the un-pairing
@@ -16,7 +17,7 @@
 --    un-pairing, a rename or the gate holds it: the push is then refused (503), never run with the
 --    old report standing.
 comment on column public.pos_device.outbox_reported_at is
-  'When the server took the latest pull of this device (the clock of outbox_count); null when no pull was taken since the device last pushed or was paired.';
+  'When the server took the latest pull of this device (the clock of outbox_count); null when no pull was taken since the device last pushed. A value at or before paired_at belongs to an earlier pairing: pairing again does not clear it, and the gate does not accept it.';
 
 create or replace function app.pos_push_begin(p_device_id uuid, p_token_hash text)
 returns table (tenant_id uuid, location_id uuid, timezone text, business_day_cutoff time,
