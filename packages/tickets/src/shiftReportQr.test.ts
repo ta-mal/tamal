@@ -29,6 +29,7 @@ const IN_REVIEW = {
       tip: centavos(500),
       created_by: WAITER,
       created_at: '2026-12-01T14:00:00-06:00',
+      device_id: '00000000-0000-0000-0000-00000000dddd',
     },
   ],
   qr_in_review_omitted: 2,
@@ -45,6 +46,12 @@ describe('shiftReportTicket QR payments in review (#950)', () => {
     expect(text).toMatch(/Y 2 más sin listar/);
     expect(text).toMatch(/Total en revisión +\$90\.00/);
     expect(text).toMatch(/No se cuentan como cobrados/);
+  });
+
+  it('prints the tips of every payment in review, listed or not (#954)', () => {
+    const text = printed({ ...IN_REVIEW, qr_in_review_tips: centavos(1200) });
+    expect(text).toMatch(/Propinas en revisión +\$12\.00/);
+    expect(printed(IN_REVIEW)).not.toMatch(/Propinas en revisión/);
   });
 
   it('names a person the report cannot name with a question mark, never leaves it out', () => {

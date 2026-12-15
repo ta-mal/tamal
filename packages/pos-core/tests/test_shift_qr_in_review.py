@@ -111,6 +111,48 @@ def test_a_forged_payment_naming_a_shift_the_server_does_not_know_is_not_paid_el
     assert report.by_method == []
 
 
+def test_a_row_names_the_device_that_wrote_it_so_a_forged_name_shows() -> None:
+    """#954 item 3: `created_by` is what the device wrote; `device_id` says which tablet."""
+    forged = _qr_order(1, 5000, flags=MARK)
+    report = _report(shift(1), [forged], [], names=NAMES)
+    assert [r.device_id for r in report.qr_in_review] == [forged.payments[0].device_id]
+
+
+def test_the_tips_of_every_payment_in_review_are_counted_listed_or_not() -> None:
+    """#954 item 4: the rows past the cap still reach `qr_in_review_tips`."""
+    orders = [
+        _qr_order(n, 1000 + n * 10, flags=MARK, tip=n) for n in range(1, SHIFT_REPORT_LIST_MAX + 2)
+    ]
+    report = _report(shift(1), orders, [], names=NAMES)
+    assert report.qr_in_review_omitted == 1
+    assert report.qr_in_review_tips == sum(range(1, SHIFT_REPORT_LIST_MAX + 2))
+    assert report.tips == 0
+
+
+def test_a_payment_in_review_naming_an_earlier_closed_shift_is_not_paid_into_closed() -> None:
+    """#954 item 5: taken in this drawer after the earlier shift's close, it is no money, so it
+    is no `paid_into_closed` row either (a cash payment of the same kind is one)."""
+    from pos_documents import shift_close
+
+    earlier = shift(1, close=shift_close(30, counted=150000))
+    mine = shift(2, opened_at=at(31))
+    forged = _qr_order(1, 5000, flags=MARK)
+    late = forged.payments[0].model_copy(update={"shift_id": earlier.id, "created_at": at(35)})
+    marked = forged.model_copy(update={"payments": [late]})
+    cash = _pay(2, 3000, device=0, method="cash").model_copy(
+        update={"shift_id": earlier.id, "created_at": at(36)}
+    )
+    plain = _closed(
+        order([_sent(line(2, 3000, device=2))], payments=[cash], id=uid(9, 400), folio="C-0400")
+    )
+    report = _report(mine, [marked, plain], [], names=NAMES, shifts=[earlier])
+    assert [c.order_id for c in report.paid_into_closed] == [plain.id]
+    assert [r.payment_id for r in report.qr_in_review] == [late.id]
+    assert report.by_method == [
+        p.MethodTotal(method=p.PaymentMethod.cash, count=1, amount=3000, tips=0)
+    ]
+
+
 def test_a_forged_payment_taken_after_the_close_is_never_a_paid_row() -> None:
     from pos_documents import shift_close
 

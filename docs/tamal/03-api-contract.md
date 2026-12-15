@@ -1,6 +1,6 @@
 # 03 - Tamal API contract (v0.34)
 
-Date: 2026-12-02. Status: **proposed, v0.53.0** (`API_VERSION` 0.53.0; v0.53.0, 2026-12-15, #950, proposed: `ShiftReport.qr_in_review`, `qr_in_review_omitted` and `qr_in_review_amount`, the `qr` payments of an order marked `device_qr_fact`, listed apart and in no money (section 5.5); additive, no migration; v0.52.1, 2026-12-15, #848, proposed: an order stored open whose latest `closed` event
+Date: 2026-12-02. Status: **proposed, v0.54.0** (`API_VERSION` 0.54.0; v0.54.0, 2026-12-15, #954, proposed: `QrInReview.device_id` and `ShiftReport.qr_in_review_tips`, additive, no migration; v0.53.0, 2026-12-15, #950, proposed: `ShiftReport.qr_in_review`, `qr_in_review_omitted` and `qr_in_review_amount`, the `qr` payments of an order marked `device_qr_fact`, listed apart and in no money (section 5.5); additive, no migration; v0.52.1, 2026-12-15, #848, proposed: an order stored open whose latest `closed` event
 (or `closed_at`) is later than its latest `reopened` event is stored and flagged `sync_conflict`; no field changes; v0.52.0, 2026-12-15, #903, proposed: the flag `device_qr_fact`
 (`SyncFlag`), a mark the server sets when a device makes a `qr` fact and keeps with the order, so the
 `permission_missing` hold of that fact ends with it and an unrelated hold on an order with the server's own QR
@@ -1699,7 +1699,9 @@ payments (cash, card) are what they say. A payment in review is looked for among
 orders, so one that names a shift the location does not have is in no money either (it also shows in
 `stray_payments`); it is never a `paid` or `refunded` row of `after_close` nor a row of
 `paid_into_closed`. The mark is on the order and the server never clears it, so a server-made `qr`
-payment of a marked order stays in review too (follow-up #954). `created_by` is what the device wrote.
+payment of a marked order stays in review too (follow-up #954). `created_by` is what the device wrote; since v0.54.0 (#954) `device_id` says which device wrote it, and
+`qr_in_review_tips` totals the tips of every payment in review, listed or not (the paper prints
+"Propinas en revisión" when it is above zero).
 A tablet works it out by the same rules
 (`vectors/shift_report.json`, case `qr_in_review`) and the paper prints the list under the methods.
 
