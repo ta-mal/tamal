@@ -1156,13 +1156,15 @@ export function useClosedChecks(): Order[] {
 
 export function useLocalOrder(orderId: string | null): { order: Order | null; loaded: boolean } {
   const changes = useChanges();
-  const [state, setState] = useState<{ order: Order | null; loaded: boolean }>({
+  // `id` is the order the state was read for: an order that was just made (the id changes from
+  // null) is not loaded until its own read lands, never "loaded and missing" (#895).
+  const [state, setState] = useState<{ order: Order | null; id: string | null }>({
     order: null,
-    loaded: orderId === null,
+    id: null,
   });
   useEffect(() => {
     if (orderId === null) {
-      setState({ order: null, loaded: true });
+      setState({ order: null, id: null });
       return undefined;
     }
     let stopped = false;
@@ -1170,15 +1172,17 @@ export function useLocalOrder(orderId: string | null): { order: Order | null; lo
       .then((db) => readOrder(db, orderId))
       .then(
         (order) => {
-          if (!stopped) setState({ order, loaded: true });
+          if (!stopped) setState({ order, id: orderId });
         },
         () => {
-          if (!stopped) setState({ order: null, loaded: true });
+          if (!stopped) setState({ order: null, id: orderId });
         },
       );
     return () => {
       stopped = true;
     };
   }, [orderId, changes]);
-  return state;
+  return orderId === state.id
+    ? { order: state.order, loaded: true }
+    : { order: null, loaded: false };
 }

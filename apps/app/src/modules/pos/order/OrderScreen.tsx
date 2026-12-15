@@ -18,7 +18,7 @@ import { S } from '../../../strings';
 import { ClosedNotice, PaySheet } from '../pay/PaySheet';
 import { usePosContext } from '../PosContext';
 import { PaymentsStrip, paymentLabel } from './PaymentsStrip';
-import { ChecksStrip } from './ChecksStrip';
+import { ChecksStrip, ChecksStripSpace } from './ChecksStrip';
 import { DiscountSheet } from './DiscountSheet';
 import { orderBase } from './discount';
 import { ReopenSheet } from './ReopenSheet';
@@ -190,7 +190,10 @@ export function OrderScreen({ target, headingLevel, onLeave }: OrderScreenProps)
     />
   );
 
-  const waiting = catalog === null || (orderId !== null && !loaded);
+  // An order this screen just made (the table had none) is read back while the menu stays on
+  // the screen: building it again would drop a tap made in between and the search (#895).
+  const madeHere = target.orderId === null;
+  const waiting = catalog === null || (orderId !== null && !loaded && !madeHere);
   if (waiting) {
     return (
       <div className="pos-order">
@@ -202,7 +205,7 @@ export function OrderScreen({ target, headingLevel, onLeave }: OrderScreenProps)
     );
   }
   const unavailable =
-    orderId !== null && order === null
+    orderId !== null && loaded && order === null
       ? { title: S.pos.orderScreen.missingTitle, body: S.pos.orderScreen.missingBody }
       : order !== null && order.status !== 'open'
         ? { title: S.pos.orderScreen.closedTitle, body: S.pos.orderScreen.closedBody }
@@ -305,6 +308,7 @@ export function OrderScreen({ target, headingLevel, onLeave }: OrderScreenProps)
           }
         />
       )}
+      {(order === null || order.status === 'open') && rows.length === 0 && <ChecksStripSpace />}
       {order !== null && order.status === 'open' && rows.length > 0 && (
         <ChecksStrip
           order={order}

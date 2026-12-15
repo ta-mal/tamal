@@ -344,6 +344,9 @@
 .pos-checks ul {
   flex: 1 1 320px;
 }
+.pos-checks-space {
+  visibility: hidden;
+}
 .pos-checks li[data-paid='true'] {
   color: var(--muted-foreground);
 }
