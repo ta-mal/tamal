@@ -25,9 +25,11 @@ of a cash movement) meets rule 2 only, like a transfer: a note is never refused,
 in one is not necessarily a card. Numbers broken up by letters are not looked for (#867, proposed).
 """
 
+import math
 import re
 import unicodedata
 from dataclasses import dataclass
+from decimal import Decimal
 
 from pydantic import BaseModel, JsonValue
 
@@ -190,15 +192,68 @@ _MOMENT = re.compile(
 )
 
 
+def _real_moment(text: str) -> bool:
+    """An ISO moment whose date and clock exist (as the tablet checks it): month 1-12, a day of
+    that month, hour 0-23, minute and second 0-59, an offset of at most 23:59."""
+    m = _MOMENT.fullmatch(text)
+    if m is None:
+        return False
+    year, month, day = int(text[0:4]), int(text[5:7]), int(text[8:10])
+    hour, minute = int(text[11:13]), int(text[14:16])
+    second = int(text[17:19]) if text[16:17] == ":" else 0
+    leap = year % 4 == 0 and (year % 100 != 0 or year % 400 == 0)
+    days = (31, 29 if leap else 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31)
+    if not (1 <= month <= 12 and 1 <= day <= days[month - 1]):
+        return False
+    if hour > 23 or minute > 59 or second > 59:
+        return False
+    zone = m.group(3)
+    return zone is None or zone.upper() == "Z" or (int(zone[1:3]) <= 23 and int(zone[4:6]) <= 59)
+
+
 def _kept_as_is(text: str) -> bool:
-    """A canonical id or an ISO moment: a mask would break it (a clock value the tablet reads
-    back, an id the server joins on, under whatever key an event kind uses)."""
-    return bool(_MOMENT.fullmatch(text) or _CANONICAL_ID.fullmatch(text))
+    """A canonical id or an ISO moment that is a real date: a mask would break it (a clock value
+    the tablet reads back, an id the server joins on, under whatever key an event kind uses). A
+    value that only looks like a moment is text (#939)."""
+    return _real_moment(text) or bool(_CANONICAL_ID.fullmatch(text))
+
+
+_SAFE_INT = 2**53  # a whole number above it is no longer exact in JavaScript
+
+
+def _beyond_exact(value: int | float) -> bool:
+    return abs(value) > _SAFE_INT
 
 
 def _number_text(value: int | float) -> str:
-    """A number as the tablet writes it: a whole one without ".0" or an exponent."""
-    return str(int(value)) if isinstance(value, int) or value.is_integer() else repr(value)
+    """A number as the tablet writes it (JavaScript's `String`): a whole one without ".0", one
+    from 1e-6 up to 1e21 in fixed form, else with an exponent ("1e-7", "1e+21"); one above 2^53
+    as the double the tablet reads (#939)."""
+    if isinstance(value, int) and abs(value) <= _SAFE_INT:
+        return str(value)
+    try:
+        number = float(value)
+    except OverflowError:
+        return str(value)
+    if not math.isfinite(number):
+        return repr(number)
+    if number == 0:
+        return "0"
+    _, digit_tuple, exponent = Decimal(repr(abs(number))).normalize().as_tuple()
+    assert isinstance(exponent, int)
+    digits = "".join(map(str, digit_tuple))
+    point = len(digits) + exponent  # where the decimal point falls in `digits`
+    if len(digits) <= point <= 21:
+        body = digits + "0" * (point - len(digits))
+    elif 0 < point <= 21:
+        body = digits[:point] + "." + digits[point:]
+    elif -6 < point <= 0:
+        body = "0." + "0" * -point + digits
+    else:
+        e = point - 1
+        mantissa = digits[0] + ("." + digits[1:] if len(digits) > 1 else "")
+        body = f"{mantissa}e{'+' if e >= 0 else '-'}{abs(e)}"
+    return ("-" if number < 0 else "") + body
 
 
 def _json_texts(value: JsonValue) -> tuple[JsonValue, bool]:
@@ -210,7 +265,9 @@ def _json_texts(value: JsonValue) -> tuple[JsonValue, bool]:
         return clean, clean != value
     if isinstance(value, (int, float)) and not isinstance(value, bool):
         text = _number_text(value)  # a number is text to whoever typed it
-        clean = redact_note(text)
+        # above 2^53 the double no longer holds the digits typed: masked by length, as a card's
+        by_length = _beyond_exact(value)
+        clean = redact_reference(PaymentMethod.card, text) if by_length else redact_note(text)
         return (clean, True) if clean != text else (value, False)
     if isinstance(value, list):
         items = [_json_texts(x) for x in value]
@@ -346,7 +403,6 @@ def _received_texts(value: ShiftReceived | None) -> tuple[ShiftReceived | None, 
     return (value.model_copy(update={"close": close}) if hit else value), hit
 
 
-# TODO: #912 mask the shift, label and event-data rows the database already holds (a migration).
 def redact_shift_texts(shift: Shift) -> tuple[Shift, bool]:
     """The shift with its free texts redacted (#912), and whether anything changed: the close's
     note and recount reason, the same in every value of `received` and in `recount`, and the
