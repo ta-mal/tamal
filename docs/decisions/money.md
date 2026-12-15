@@ -7,6 +7,7 @@ Owner: both founders. Rules: `docs/tamal/03-api-contract.md` section 4, `tamal_c
 Status (2026-12-08): integer centavos; prices include IVA; one totals engine; POS sales facts take its amounts, within provisional plausibility bounds that wait on ERMO (TM-291, on main with #332).
 
 - 2026-12-14: #718 (in progress, branch `TM-718-corte-parity`): the tablet's corte equals the server's report on shared cases (entry below, proposed); the lists are #832.
+- 2026-12-15: #832 (in progress, branch `TM-832-corte-lists`, no contract change, no migration): the tablet's corte lists strays, changes after the close and payments into a closed shift; `moved_sales` stays the server's; the outbox counts unsent shifts and cash (entry below, proposed).
 - 2026-12-14: #732 (in progress, branch `TM-732-totals-mismatch-list`, contract v0.35.0): a shift flagged `totals_mismatch` is listed in the manager's review list as "recount needed" and cleared with the same `clear` (entry below, proposed).
 - 2026-12-14: #858 (in progress, branch `TM-858-big-tip-pin`, contract v0.46.0, migration): a tip over 30 % of the check needs `pos.discount` or a manager's PIN; the server stores a big tip with no valid proof and flags it (entry below, proposed).
 - 2026-12-14: TM-173 transfer slice (in progress, branch `TM-173-payments-gaps`, no contract change): the tablet takes transfer and other payments with a typed reference; a payment with no open shift stays refused (entry below, proposed). Left for #173: a manager PIN for a big tip (#858).
