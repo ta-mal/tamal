@@ -1,6 +1,7 @@
 """PINs on a shared device: the sums of `tamal_contracts.pin`, and what they do and do not
 protect (docs/tamal/03-api-contract.md section 5.7)."""
 
+import base64
 import datetime as dt
 import hashlib
 import hmac
@@ -42,7 +43,7 @@ def test_every_pin_vector_is_what_the_sums_give(case: dict[str, Any]) -> None:
         assert pin.b64(made) == case[what]["proof"]
     for d in case["discount_authorizations"]:
         parts = [
-            "tamal/pin-authorization/v2",
+            "tamal/pin-authorization/v3",
             d["staff_id"],
             d["device_id"],
             d["subject"],
@@ -50,7 +51,15 @@ def test_every_pin_vector_is_what_the_sums_give(case: dict[str, Any]) -> None:
             str(pin.instant_ms(dt.datetime.fromisoformat(d["at"]))),
             d["kind"],
             d["value"],
+            d["reason_code"],
+            "-" if d["note"] is None else base64.b64encode(d["note"].encode()).decode(),
         ]
+        if d["kind"] == "percent":
+            # a client signs the shortest form of the percent as typed (#920)
+            assert d["percent"] != d["value"] or d["percent"] == "100"
+            assert pin.discount_value("percent", Decimal(d["percent"]), None) == d["value"]
+        else:
+            assert d["percent"] is None
         assert d["message"] == "\n".join(parts)
         made = hmac.new(proofs, d["message"].encode("ascii"), hashlib.sha256).digest()
         assert pin.b64(made) == d["proof"]
@@ -189,12 +198,20 @@ def test_a_tip_has_no_tip_free_message() -> None:
 
 
 def test_a_discount_authorization_signs_the_kind_and_the_value() -> None:
-    """#847 (proposed): the manager's PIN allowed this discount on this line, not any other."""
+    """#847 (proposed): the manager's PIN allowed this discount on this line, not any other.
+    #920 (proposed, v3): and for this reason and this note."""
     five = pin.discount_authorization_message(
-        STAFF, DEVICE, "line_discount", LINE, T0, "percent", percent=Decimal("5")
+        STAFF,
+        DEVICE,
+        "line_discount",
+        LINE,
+        T0,
+        "percent",
+        percent=Decimal("5"),
+        reason_code="promo",
     )
     assert five.decode("ascii").split("\n") == [
-        "tamal/pin-authorization/v2",
+        "tamal/pin-authorization/v3",
         str(STAFF),
         str(DEVICE),
         "line_discount",
@@ -202,9 +219,12 @@ def test_a_discount_authorization_signs_the_kind_and_the_value() -> None:
         str(pin.instant_ms(T0)),
         "percent",
         "5",
+        "promo",
+        "-",
     ]
 
     def message(subject: str, kind: str, **value: Any) -> bytes:
+        value.setdefault("reason_code", "promo")
         return pin.discount_authorization_message(STAFF, DEVICE, subject, LINE, T0, kind, **value)
 
     assert five != message("line_discount", "percent", percent=Decimal("50"))
@@ -213,10 +233,55 @@ def test_a_discount_authorization_signs_the_kind_and_the_value() -> None:
     assert five != message("order_discount", "percent", percent=Decimal("5"))
     # the same percent spelled another way is the same value, signed the same way
     assert five == message("line_discount", "percent", percent=Decimal("5.0000"))
-    assert message("line_discount", "amount", amount=1500).decode("ascii").endswith("amount\n1500")
-    assert message("line_discount", "courtesy").decode("ascii").endswith("courtesy\n-")
+    amount = message("line_discount", "amount", amount=1500).decode("ascii")
+    assert amount.endswith("amount\n1500\npromo\n-")
+    assert message("line_discount", "courtesy").decode("ascii").endswith("courtesy\n-\npromo\n-")
     proofs = pin.proof_key(KEY, pin.pin_key("4821", SALT, 100_000))
     assert not pin.verify(proofs, message("line_discount", "courtesy"), pin.prove(proofs, five))
+
+
+def test_a_discount_authorization_signs_the_reason_and_the_note() -> None:
+    """#920 (proposed): a courtesy's reason or note cannot be edited and still check."""
+
+    def message(reason: str = "promo", note: str | None = None) -> bytes:
+        return pin.discount_authorization_message(
+            STAFF, DEVICE, "line_discount", LINE, T0, "courtesy", reason_code=reason, note=note
+        )
+
+    plain = message()
+    assert plain != message(reason="staff_meal")
+    assert plain != message(note="x")
+    assert message(note="a") != message(note="b")
+    # a note is base64 of its UTF-8, so a line feed or an accent cannot move into another part
+    note = "Para el cumpleaños\nde Ana"
+    last = message(note=note).decode("ascii").split("\n")
+    assert len(last) == 10
+    assert last[-1] == "UGFyYSBlbCBjdW1wbGVhw7FvcwpkZSBBbmE="
+    assert message(note="-") != plain  # a note that reads "-" is not no note
+    for bad in ("", "Promo", "a b", "a\nb", "x" * 61):
+        with pytest.raises(ValueError, match="reason"):
+            message(reason=bad)
+
+
+def test_a_discount_proof_of_the_v2_message_no_longer_checks() -> None:
+    """#920: the v2 message (kind and value only) is the old one; it stops checking."""
+    proofs = pin.proof_key(KEY, pin.pin_key("4821", SALT, 100_000))
+    now = pin.discount_authorization_message(
+        STAFF, DEVICE, "line_discount", LINE, T0, "courtesy", reason_code="promo"
+    )
+    old = "\n".join(
+        [
+            "tamal/pin-authorization/v2",
+            str(STAFF),
+            str(DEVICE),
+            "line_discount",
+            str(LINE),
+            str(pin.instant_ms(T0)),
+            "courtesy",
+            "-",
+        ]
+    ).encode("ascii")
+    assert not pin.verify(proofs, now, pin.prove(proofs, old))
 
 
 @pytest.mark.parametrize("subject", ["line_discount", "order_discount"])
@@ -237,7 +302,9 @@ def test_a_discount_message_needs_the_value_its_kind_has() -> None:
     for kind, value in wrong:
         with pytest.raises(ValueError):
             pin.discount_authorization_message(
-                STAFF, DEVICE, "line_discount", LINE, T0, kind, **value
+                STAFF, DEVICE, "line_discount", LINE, T0, kind, reason_code="promo", **value
             )
     with pytest.raises(ValueError, match="subject"):
-        pin.discount_authorization_message(STAFF, DEVICE, "void", LINE, T0, "courtesy")
+        pin.discount_authorization_message(
+            STAFF, DEVICE, "void", LINE, T0, "courtesy", reason_code="promo"
+        )

@@ -59,7 +59,10 @@ interface Case {
     subject: 'line_discount' | 'order_discount';
     subject_id: string;
     kind: 'percent' | 'amount' | 'courtesy';
+    percent: string | null;
     value: string;
+    reason_code: string;
+    note: string | null;
     at: string;
     message: string;
     proof: string;
@@ -140,17 +143,19 @@ describe('the PIN sums agree with the contract vectors (03 section 5.7)', () => 
     });
 
     for (const [n, a] of c.discount_authorizations.entries()) {
-      it(`makes the discount authorization proof (#847, message v2) ${n} for ${c.pin}`, async () => {
+      it(`makes the discount authorization proof (#847, #920, message v3) ${n} for ${c.pin}`, async () => {
         const keys = await checkPin(digits(c.pin), c.verifier, fromBase64(c.verifier_key_b64));
         if (keys === null) throw new Error('The right PIN was refused.');
         const atMs = Date.parse(a.at);
-        // the percent as typed, with the zeros a person may type, signs the same value
+        const text = { reasonCode: a.reason_code, note: a.note };
+        // the percent as typed, with the zeros a person may type (`5.0000`, `012.50`), signs
+        // its shortest form
         const signed: DiscountSigned =
           a.kind === 'percent'
-            ? { kind: 'percent', percent: a.value }
+            ? { kind: 'percent', percent: a.percent ?? a.value, ...text }
             : a.kind === 'amount'
-              ? { kind: 'amount', amount: Number(a.value) }
-              : { kind: 'courtesy' };
+              ? { kind: 'amount', amount: Number(a.value), ...text }
+              : { kind: 'courtesy', ...text };
         expect(
           discountAuthorizationMessage(
             a.staff_id,

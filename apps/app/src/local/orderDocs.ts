@@ -993,7 +993,10 @@ export interface DiscountInput {
 
 /** The discount as the contract stores it, or the rule it breaks. */
 function discountOf(input: DiscountInput, actor: Actor, at: string): Discount {
-  if (input.reasonCode === '') throw new PosError('reason_needed', 'a discount needs a reason');
+  // #920: a reason is a contract `Code` (the menu's pick-list gives one; nothing else may pass).
+  if (!/^[a-z0-9_]{1,60}$/.test(input.reasonCode)) {
+    throw new PosError('reason_needed', 'a discount needs a reason: 1 to 60 of a-z, 0-9 and _');
+  }
   const base = {
     reason_code: input.reasonCode,
     note: textOrNull(input.note),
@@ -1098,8 +1101,10 @@ export function removeLineDiscount(order: Order, lineId: string, actor: Actor): 
   );
 }
 
-// TODO: #920 the server does not flag a discount that disappears with no `discount_removed` event.
-/** The trail of a removal (#847): who took what off and when, in the removal's own clock. */
+/**
+ * The trail of a removal (#847): who took what off and when, in the removal's own clock. The
+ * server flags a removal that has none (#920).
+ */
 function removedEvent(
   removed: Discount,
   lineId: string | null,
