@@ -15,6 +15,7 @@ Status (2026-12-08): `GET /v1/pos/snapshot`, `GET /v1/pos/sync/pull` and `POST /
 - 2026-12-14: in the TM-841 PR (contract v0.43.2, text only, no migration, proposed): a close with a float the shift never had is flagged `totals_mismatch`, a missing float is no conflict, a held shift's corte prints "EN REVISIÓN"; entry "The close's float: flag a foreign one, ignore a missing one, mark a held corte (#841, proposed)" below.
 - 2026-12-14: in the TM-838 PR (no contract change, proposed): the tablet's store refuses selling commands to a person without `pos.sell`; entry "The tablet store refuses selling without pos.sell (#838, proposed)" below.
 - 2026-12-14: in the TM-838 server PR (no contract change, proposed): the server flags `permission_missing` on an order whose lines, sends or split changes come from a person without `pos.sell`; entry "The server flags selling without pos.sell (#838 item 5, proposed)" below.
+- 2026-12-15: in the TM-924 PR (no contract change, no pos-core change, proposed): the tablet shows a refused QR refund and lets a manager ask again, says "Cobrando por QR…" while a capture is unconfirmed, and reads a QR hold on the server's clock; entry "Pay at the table by QR on the tablet: the leftovers (#908, proposed)" below.
 - 2026-12-14: in the TM-880 PR (no contract change, no pos-core change, proposed): the tablet shows a guest's QR checkout and payment, warns before charging a check being paid by QR, closes a table paid by QR in one tap once the capture is confirmed, and lets a manager refund a QR payment online; entry "The tablet and pay at the table by QR (#880, proposed)" below.
 - 2026-12-14: in the TM-172 PR (no contract change, proposed): the tablet splits a bill in equal parts or by dish, each check printed and paid on its own, fixed once a payment exists; entry "Splitting the bill: in equal parts and by dish, fixed once a payment exists (#172, proposed)" below.
 - 2026-12-14: in the TM-718 corte PR (contract v0.43.0, migration `20261216150000_pos_shift_close_float.sql`, proposed): a close records the float its expected cash was summed from; entry "A close says the float it was summed from (#718, proposed)" below.
@@ -1582,3 +1583,13 @@ Status (2026-12-08): `GET /v1/pos/snapshot`, `GET /v1/pos/sync/pull` and `POST /
   6. Also: the outbox reads the joined orders once per batch instead of one query per order walked.
 - Spanish for a waiter's PIN screen: "Hay platillos enviados a cocina o con descuento: un gerente debe autorizarlo con su PIN."
 - Links: issue #850, `apps/app/src/local/transferDocs.ts`, `apps/app/src/local/orderStore.ts`, `packages/pos-core/tests/test_discount_proof_join_copy.py`.
+
+### 2026-12-15 · Pay at the table by QR on the tablet: the leftovers (#908, proposed)
+
+- Status: proposed, the recommended default. Neither founder has answered.
+- Recorded by: the TM-924 PR, author campolloram (Guillermo's agent). Arturo has not reviewed it.
+- Why: the review of #880 left small gaps in what the waiter sees.
+- What it means: a refund the provider refused (`failed`) is shown next to the payment, which stands, and a manager may ask again; the tablet reads the refund's state when the order opens and every 5 seconds while one is `requested`, and saves nothing. The floor says "Cobrando por QR…" for a check whose payment is in and not yet confirmed, and "Pagando por QR…" while a guest is still on the payment page. The pay sheet says the table stays open when the check is paid but a guest's checkout still holds. The notes of the order and the toast are live regions mounted empty. The floor's "por cobrar" ignores an order paid twice. A QR hold is read on the server's clock (the `server_time` of the last pull), so a tablet running fast does not close a table under a guest.
+- DECISION: new Mexican Spanish text: "El proveedor no aceptó el reembolso. El cobro sigue vigente." / "Cobrando por QR…" (floor pill, as the order already says) / "La cuenta está pagada, pero un cliente sigue pagando por QR. La mesa sigue abierta."
+- Not built (server side, left open on #908): each refund proof accepted once by the real server; "Cobrado dos veces" in a manager's held list; a check paid twice cannot be closed until a manager refunds it (operational).
+- Links: issues #908, #924, `apps/app/src/modules/pos/order/useQrRefunds.ts`, `apps/app/src/local/serverClock.ts`.

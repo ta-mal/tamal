@@ -12,6 +12,7 @@ import { applyPull, applySnapshot, clearLocal, readCursor, readHeld } from './ap
 import { cashPushOnItsWay } from './cashOutbox';
 import { type OutboxCounts, pushOnItsWay, readOutbox } from './outbox';
 import { type PushApi, pushOutbox, StalledPushError } from './push';
+import { noteServerTime, resetServerClock } from './serverClock';
 
 /**
  * Keeps the local database in step with the server (contract section 5, #142, #143): every
@@ -36,8 +37,14 @@ export function syncApiOf(api: ApiClient, deviceId: string): SyncApi {
   return {
     snapshot: (locationId) =>
       api.call('getPosSnapshot', { query: { location_id: locationId }, timeoutMs: 30_000 }),
-    pull: (locationId, cursor, limit) =>
-      api.call('pullPosChanges', { query: { location_id: locationId, cursor, limit } }),
+    pull: async (locationId, cursor, limit) => {
+      const page = await api.call('pullPosChanges', {
+        query: { location_id: locationId, cursor, limit },
+      });
+      // The server's clock, for a QR hold it wrote (#908).
+      noteServerTime(page.server_time);
+      return page;
+    },
     push: (locationId, orders, key) =>
       api.call('pushPosChanges', {
         body: {
@@ -540,6 +547,7 @@ export function createSyncEngine(options: SyncOptions): SyncEngine {
 
     async forget() {
       current = null;
+      resetServerClock();
       generation += 1;
       const mine = generation;
       stuckOrders = new Map();

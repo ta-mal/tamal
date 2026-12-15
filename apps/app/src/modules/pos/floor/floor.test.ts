@@ -175,6 +175,53 @@ describe('the floor', () => {
     expect(summarize(floorOf([]))).toEqual({ tables: 3, occupied: 0, orders: 0, due: 0, bills: 0 });
   });
 
+  it('does not let an order paid twice take away what the others owe (#908)', () => {
+    const twice = openOrderOf(4, { table: DOS, lines: [WATER], paid: 5000 });
+    expect(twice.totals.due).toBeLessThan(0);
+    expect(summarize(floorOf([mine, twice])).due).toBe(3000);
+  });
+
+  it('calls a check that is being captured "capturing", apart from one a guest is still paying (#908)', () => {
+    const base = openOrderOf(5, { table: UNO, lines: [WATER], paid: 3000 });
+    const check = { id: id(960), seq: 1, status: 'open', totals: base.totals };
+    const started = {
+      id: id(961),
+      kind: 'qr_checkout_started',
+      at: new Date(T0_MS).toISOString(),
+      data: {
+        checkout_id: id(962),
+        check_id: check.id,
+        amount: 3000,
+        tip: 0,
+        hold_until: new Date(T0_MS + 10 * MINUTE).toISOString(),
+      },
+    };
+    const paying = {
+      ...base,
+      checks: [{ ...check, totals: { ...base.totals, paid: 0, due: 3000 } }],
+      events: [started],
+    } as unknown as Order;
+    const capturing = {
+      ...base,
+      checks: [check],
+      events: [started],
+      payments: [
+        {
+          id: id(963),
+          check_id: check.id,
+          method: 'qr',
+          amount: 3000,
+          created_at: new Date(T0_MS + MINUTE).toISOString(),
+        },
+      ],
+    } as unknown as Order;
+    expect(stageOf(paying, T0_MS + 2 * MINUTE)).toBe<Stage>('qr');
+    expect(stageOf(capturing, T0_MS + 2 * MINUTE)).toBe<Stage>('qrCapturing');
+    expect(S.pos.stage.qr).toBe('Pagando por QR…');
+    expect(S.pos.stage.qrCapturing).toBe('Cobrando por QR…');
+    expect(tableStage([capturing], T0_MS + 2 * MINUTE)).toBe('qrCapturing');
+  });
+
   it('lists every open order, the ones waiting to pay first, then the oldest', () => {
     expect(openOrdersOf(floor)).toHaveLength(3);
     expect(byAttention(openOrdersOf(floor)).map((order) => order.folio)).toEqual([

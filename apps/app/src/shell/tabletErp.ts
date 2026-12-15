@@ -50,9 +50,14 @@ export function sessionApi(
   api: ApiClient,
   tokens: { forget: () => void },
   onLock: (message: string) => void,
+  onDeviceError: (error: unknown) => boolean,
 ): ApiClient {
   const over = (error: unknown): never => {
-    if (error instanceof PinAgain) onLock(error.messageEs);
+    // A revoked tablet is not locked: it goes back to pairing (`onDeviceError` unpairs; the
+    // sales it has not sent stay in its outbox). Only the contract's own `device_revoked` counts.
+    if (isApiError(error) && error.code === 'device_revoked') {
+      if (!onDeviceError(error)) onLock(error.messageEs);
+    } else if (error instanceof PinAgain) onLock(error.messageEs);
     // Any 401: the sign-in behind this call is gone, and the screen would wait on it for ever.
     else if (isApiError(error) && error.status === 401) onLock(error.messageEs);
     throw error;
@@ -73,7 +78,26 @@ export function sessionApi(
   return {
     call: (name, ...args) => guard(() => api.call(name, ...args)),
     listAll: (name, ...args) => guard(() => api.listAll(name, ...args)),
-    // TODO: #924 wrap `pages` with the retry and lock when a PIN screen pages; a 401 `device_revoked` should unpair, not lock.
-    pages: (name, ...args) => api.pages(name, ...args),
+    // One page at a time, each with the same retry and lock, so a token that runs out between
+    // pages is renewed and the next page is asked from the cursor the last one gave.
+    pages: async function* pages(name, ...args) {
+      const first = args[0] as { query?: Record<string, unknown> } | undefined;
+      let cursor = first?.query?.cursor;
+      for (;;) {
+        const ask = { ...first, query: { ...first?.query, cursor } };
+        const page = await guard(async () => {
+          const one = await (api.pages as (name: unknown, ...rest: unknown[]) => AsyncGenerator)(
+            name,
+            ask,
+          ).next();
+          return one.value as { next_cursor?: string | null } | undefined;
+        });
+        if (page === undefined) return;
+        yield page as never;
+        const next = page.next_cursor ?? null;
+        if (next === null || next === cursor) return;
+        cursor = next;
+      }
+    },
   };
 }

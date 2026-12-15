@@ -346,6 +346,8 @@ export const S = {
       paying: 'Pago parcial',
       // DECISION (proposed, 2026-12-14, #880): a guest is paying by QR; paid, only the close left.
       qr: 'Pagando por QR…',
+      // DECISION (proposed, 2026-12-15, #908): the payment is in, the provider has not confirmed.
+      qrCapturing: 'Cobrando por QR…',
       settled: 'Pagada · por cerrar',
     },
     // DECISION (proposed, 2026-12-14, #880): pay at the table by QR on the waiter's tablet.
@@ -367,6 +369,9 @@ export const S = {
       closeTable: 'Cerrar mesa',
       refund: 'Reembolsar',
       refundAsked: 'Reembolso pedido. Se verá aquí en unos segundos.',
+      // DECISION (proposed, 2026-12-15, #908): the provider refused; the payment stands and a
+      // manager may ask again with the "Reembolsar" button next to it.
+      refundRefused: 'El proveedor no aceptó el reembolso. El cobro sigue vigente.',
       refundTitle: (folio: string, what: string) => `Reembolsar ${what} en ${folio}`,
       refundSubtitle:
         'Se devuelve todo el cobro, con la propina. Un gerente debe autorizarlo con su PIN y la tablet necesita internet.',
@@ -677,6 +682,10 @@ export const S = {
       remaining: (amount: string) => `Falta cobrar ${amount}`,
       payRest: 'Cobrar el resto',
       allPaid: 'La cuenta está pagada.',
+      // DECISION (proposed, 2026-12-15, #908): paid in full, but a guest's QR checkout of
+      // another check still holds, so the table stays open.
+      allPaidQrOpen:
+        'La cuenta está pagada, pero un cliente sigue pagando por QR. La mesa sigue abierta.',
       finish: 'Listo',
       // DECISION (proposed, 2026-12-13, #174): what the cashier reads when the last payment
       // closes the check. A printer that fails never undoes the close.

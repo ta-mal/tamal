@@ -1,4 +1,5 @@
 import type { Order, OrderEvent, Payment } from '@tamal/api-client';
+import { onServerClock } from './serverClock';
 
 /**
  * Pay at the table by QR (#880), as the tablet reads it off the order. Only the server writes the
@@ -62,7 +63,13 @@ export function qrPayments(order: Order): Payment[] {
  * The QR checkout of a check that is in progress: started, never ended, and either its hold has
  * not passed or its payment is already in the order (capturing). Null when none.
  */
-export function activeQrCheckout(order: Order, checkId: string, nowMs: number): QrCheckout | null {
+export function activeQrCheckout(
+  order: Order,
+  checkId: string,
+  tabletNowMs: number,
+): QrCheckout | null {
+  // The hold is the server's time: read it on the server's clock (#908).
+  const nowMs = onServerClock(tabletNowMs);
   const events = order.events ?? [];
   const ended = new Set(events.map(endedId).filter((id): id is string => id !== null));
   const live = qrPayments(order).filter((p) => p.check_id === checkId);

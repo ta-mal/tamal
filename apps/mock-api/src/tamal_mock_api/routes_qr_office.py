@@ -52,6 +52,7 @@ device = APIRouter(
 webhooks = APIRouter(prefix="/v1/webhooks", tags=["Pay at the table"])
 
 _REFUNDS: dict[UUID, QrRefund] = {}  # payment -> its latest refund
+MOCK_REFUSAL_NOTE = "mock-provider-refuses"  # a refund with this note ends `failed` (not contract)
 _SIGNATURE_HEADER = {
     PaymentProvider.stripe: "stripe-signature",
     PaymentProvider.mercado_pago: "x-signature",
@@ -233,6 +234,20 @@ def refund_qr_payment(
             "already reversed",
             "Este pago ya fue cancelado o reembolsado.",
         )
+    if body.note == MOCK_REFUSAL_NOTE:
+        # A developer's way to see a refused refund (#908; the real provider decides): the ask is
+        # taken as `requested`, the provider then refuses, and the payment stands.
+        refusal = QrRefund(
+            id=uuid4(),
+            payment_id=payment.id,
+            order_id=order.id,
+            amount=payment.amount,
+            tip=payment.tip,
+            state=QrRefundState.failed,
+            requested_at=_now(),
+        )
+        _REFUNDS[payment_id] = refusal
+        return refusal.model_copy(update={"state": QrRefundState.requested})
     reversal = p.PaymentReversal(
         at=body.at,
         by=body.authorized_by,

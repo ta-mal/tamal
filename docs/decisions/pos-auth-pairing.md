@@ -559,3 +559,12 @@ Status (2026-12-13): the tablet's web app pairs with the manager's QR and opens 
   - The web build keeps the refresh token in localStorage; the native shells (#137) must use the Keychain/Keystore. The location pick is only a screen default: the API enforces which locations an account may use.
 - DECISION: no new Spanish text.
 - Links: issue #857, PR #855.
+
+### 2026-12-15 · A revoked tablet goes back to pairing from any screen, not only at its next check (#924, proposed)
+
+- Status: proposed, the recommended default. Neither founder has answered.
+- Recorded by: the TM-924 PR, author campolloram (Guillermo's agent). Arturo has not reviewed it.
+- Why: a stock screen call that came back `401 device_revoked` locked the tablet ("¿Quién eres?") and left it usable until the home screen's own check, up to 60 seconds later.
+- What it means: a back-office call or a QR refund call that the server answers with `device_revoked` unpairs the tablet at once, the same way the pull does: it returns to the welcome screen ("Un gerente desvinculó esta tablet"). Sales not yet sent stay in the tablet's outbox (unpairing empties only what the server already has); they are never deleted. Paged lists of a PIN screen get the same renewal and lock as other calls.
+- DECISION: no new Spanish text.
+- Links: issue #924, `apps/app/src/shell/tabletErp.ts`.

@@ -1,4 +1,4 @@
-import type { QrRefund, QrRefundRequest } from '@tamal/api-client';
+import { isApiError, type QrRefund, type QrRefundRequest } from '@tamal/api-client';
 import { type PinKeys, proveAuthorization } from '../pin/pinCrypto';
 
 /** The one call a refund makes: the app's client, with the tablet's device token. */
@@ -6,6 +6,28 @@ export type RefundCall = (
   name: 'refundQrPayment',
   args: { path: { paymentId: string }; body: QrRefundRequest; idempotencyKey: string },
 ) => Promise<QrRefund>;
+
+/** The one read of a refund's state (`GET /v1/pos/qr-payments/{id}/refund`). */
+export type ReadRefundCall = (
+  name: 'getQrRefund',
+  args: { path: { paymentId: string } },
+) => Promise<QrRefund>;
+
+/**
+ * The payment's latest refund as the server has it (`requested`, `refunded` or `failed`), or
+ * null when it was never asked (404). Any other error goes to the caller (offline: unknown).
+ */
+export async function readQrRefund(
+  call: ReadRefundCall,
+  paymentId: string,
+): Promise<QrRefund | null> {
+  try {
+    return await call('getQrRefund', { path: { paymentId } });
+  } catch (error) {
+    if (isApiError(error) && error.status === 404) return null;
+    throw error;
+  }
+}
 
 export interface RefundInput {
   paymentId: string;

@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { type ApiClient, isApiError, type Permission, type PosStaff } from '@tamal/api-client';
 import type { Paired, Tablet } from '../device/tablet';
 import { createAuthority } from '../pin/authority';
@@ -108,6 +108,13 @@ export function HomeScreen({
     };
   }, [api, tokens, onLock, onDeviceError]);
 
+  const unpairIfRevoked = useCallback(
+    (error: unknown): never => {
+      if (isApiError(error) && error.code === 'device_revoked') onDeviceError(error);
+      throw error;
+    },
+    [onDeviceError],
+  );
   const conn = useConnectivity();
   const destinations = useMemo(
     () => destinationsFor(held ?? posOnly(person.permissions)),
@@ -134,9 +141,11 @@ export function HomeScreen({
       folioPrefix: paired.folioPrefix,
       permissions,
       authority,
-      refundQr: (name, args) => api.call(name, args),
+      // These two use the device token alone: a revoked tablet goes back to pairing (#924).
+      refundQr: (name, args) => api.call(name, args).catch(unpairIfRevoked),
+      readRefundQr: (name, args) => api.call(name, args).catch(unpairIfRevoked),
     }),
-    [person.id, paired.deviceId, paired.folioPrefix, permissions, authority, api],
+    [person.id, paired.deviceId, paired.folioPrefix, permissions, authority, api, unpairIfRevoked],
   );
 
   const answered = held !== null;
@@ -144,12 +153,12 @@ export function HomeScreen({
   // what the server said for this session (nothing until it answers).
   const erp = useMemo<TabletErpValue>(
     () => ({
-      api: sessionApi(api, tokens, onLock),
+      api: sessionApi(api, tokens, onLock, onDeviceError),
       location: paired.location,
       // Only the server's word opens a business screen, never the tablet's own list.
       permissions: answered ? permissions : NONE,
     }),
-    [api, tokens, onLock, paired.location, answered, permissions],
+    [api, tokens, onLock, onDeviceError, paired.location, answered, permissions],
   );
 
   return (
