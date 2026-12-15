@@ -213,6 +213,16 @@ def test_a_tip_that_was_not_fine_stays_flagged_when_the_check_shrinks() -> None:
     assert SyncFlag.permission_missing in merged.result.flags
 
 
+def test_a_check_paid_only_in_part_has_no_floor_yet() -> None:
+    """Pinned, #888 stays open: 500 paid with a 300 tip (30 %) on a 1,000 check, then 400 is
+    voided, so the tip is 50 % of the 600 left. Only a total on the payment could tell."""
+    gone = line(2, 400).model_copy(update={"void": void(1)})
+    document = order(
+        [line(1, 600), gone], payments=[tipped(300).model_copy(update={"amount": 500})]
+    )
+    assert big_tip_checks(document, STAFF) == {document.checks[0].id}
+
+
 def test_the_check_tip_the_tablet_shows_leaves_out_a_reversed_payment() -> None:
     """`check.totals.tip` (what the tablet reads) is the sum of the live tips the server judges."""
     first = payment(1, 500, tip=200, t=0).model_copy(update={"reversal": reversal(5)})

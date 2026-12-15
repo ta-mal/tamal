@@ -91,11 +91,13 @@ def big_tip_checks(order: Order, staff: Staff) -> set[UUID]:
     total. Tips someone allowed do not count, so a big tip cannot be split into small ones.
     This reads sets, not an order of payments: no clock, list order or arrival order changes
     it (it is the most favourable order of the payments, the allowed ones last).
-    The total is the highest the check provably had: its total now, or what its live payments
-    applied to it if that is more (a void or a new split after the payment shrinks the check,
-    but a tip fine when it was taken stays fine; the overpayment is `sync_conflict`'s)."""
-    # TODO: #888 a per-line verified mark for tip approvals (`identity_unverified` is order-wide)
-    # and a per-location limit (the 30 % is a contract constant) are still open.
+    The total is the higher of the check's total now and what its live payments applied to it.
+    For a check paid in full that is the total when it was paid (a void or a new split after
+    the payment shrinks the check, but a tip fine when taken stays fine; the overpayment is
+    `sync_conflict`'s). A check paid only in part has no such floor."""
+    # TODO: #888 still open: the total of a check paid only in part that then shrinks (needs the
+    # total on the payment), a per-line verified mark for tip approvals (`identity_unverified`
+    # is order-wide) and a per-location limit (the 30 % is a contract constant).
     totals = {check.id: check.totals.total for check in order.checks}
     unallowed: dict[UUID, int] = {}
     paid: dict[UUID, int] = {}

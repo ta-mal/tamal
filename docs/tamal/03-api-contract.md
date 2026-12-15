@@ -1,7 +1,7 @@
 # 03 - Tamal API contract (v0.34)
 
 Date: 2026-12-02. Status: **proposed, v0.50.1** (`API_VERSION` 0.50.1; v0.50.1, 2026-12-15, #888, proposed: the
-big-tip rule (section 5.7) no longer depends on payment clocks and is judged on the check's total when it was paid;
+big-tip rule (section 5.7) no longer depends on payment clocks, and for a check paid in full it is judged on the total it had when paid;
 no field changes; v0.50.0, 2026-12-14, #847, proposed: the
 event kind `discount_removed` (who took a discount or courtesy off, and when) and `ShiftReport.courtesy_items`
 and `courtesy_items_omitted` (each courtesy with the person and the reason; section 5.5); additive, with a
@@ -1829,9 +1829,12 @@ proposed) the server reads this as sets, never as an order of payments, so no ta
 order or arrival order changes it: a payment's tip is allowed when its taker or its approver holds
 `pos.discount`, and the check is held (`permission_missing`) when the tips nobody allowed are over
 30 % of the check's total. (That is the most favourable order of the payments: the allowed ones
-last.) The total is the highest the check provably had: its total now, or the amount its live
-payments applied to it when that is more, so a void or a new split after the payment does not
-turn a tip that was fine when taken into a flag. The tablet still asks for the PIN when the
+last.) The total is the higher of the check's total now and the amount its live payments applied
+to it, so for a check paid in full a void or a new split after the payment does not turn a tip
+that was fine when taken into a flag. Not covered (#888 stays open): a check paid only in part
+whose total then shrinks is judged on the smaller total, and a manager's or `pos.discount`
+holder's tip is never counted against the 30 % (a manager's 29 % tip beside a cashier's 29 %
+raises nothing). The tablet still asks for the PIN when the
 check's tips pass 30 % as it takes each payment. The message is `tamal/pin-authorization/v2`, the manager's staff id, the device
 id, `tip`, the payment's id, the payment's `created_at` and its `tip` in centavos
 (`tip_authorization_message`). The server never refuses the payment: a big tip whose taker and
