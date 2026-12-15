@@ -118,7 +118,14 @@ export function sessionMessage(
 }
 
 /** What a manager's PIN can allow (contract 5.7: the word of the kind of thing). */
-export type AuthorizedThing = 'void' | 'event' | 'reversal' | 'line_discount' | 'order_discount';
+export type AuthorizedThing =
+  | 'void'
+  | 'event'
+  | 'reversal'
+  | 'line_discount'
+  | 'order_discount'
+  // A manager's refund of a QR payment, online (#880): its own subject, never a reversal's.
+  | 'qr_refund';
 
 /**
  * What a manager's PIN allows for a line's price under the floor (#791, proposed, contract

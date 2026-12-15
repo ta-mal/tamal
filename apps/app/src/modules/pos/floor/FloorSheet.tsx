@@ -85,7 +85,7 @@ interface OrderDetailProps {
 
 /** An order as the card of its table: who, how long, what was asked for and what is owed. */
 function OrderDetail({ order, now, who, weightItems }: OrderDetailProps) {
-  const stage = stageOf(order);
+  const stage = stageOf(order, now);
   // A dish changed before it was sent is one line on the card: the one that replaced the other.
   const lines = (order.lines ?? []).filter(counts);
   const person = who(order.assigned_to);

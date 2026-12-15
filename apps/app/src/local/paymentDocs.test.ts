@@ -524,4 +524,13 @@ describe('reversing a payment (#803)', () => {
     const once = reversePayment(paid, pid, ask, ana(20));
     expect(refusal(() => reversePayment(once, pid, ask, ana(30)))).toBe('already_reversed');
   });
+
+  it('never reverses a QR payment on the tablet: the money is the provider’s, a refund returns it (#880)', () => {
+    const paid = paidPart();
+    const [payment] = paid.payments ?? [];
+    const qr = { ...paid, payments: [{ ...payment, method: 'qr' as const }] } as typeof paid;
+    expect(refusal(() => reversePayment(qr, payment?.id ?? '', ask, ana(20)))).toBe(
+      'qr_refund_only',
+    );
+  });
 });
