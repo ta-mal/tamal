@@ -225,6 +225,16 @@ export function QrButtonSlot() {
   );
 }
 
+/**
+ * May the keyboard be sent back to `target`? Only when it is on the page itself (a button that
+ * was disabled or removed drops it there), never when the person moved it somewhere else.
+ */
+function focusIsLost(target: HTMLElement | null): boolean {
+  if (target === null) return false;
+  const now = document.activeElement;
+  return now === null || now === document.body || now === target;
+}
+
 /** One table's code: the QR, a new one, or turning it off. */
 export function TableQrPanel({
   table,
@@ -245,10 +255,22 @@ export function TableQrPanel({
   const what = F.tableWhat(table.label);
   const name = F.tableName(table.label);
   const off = disabled || qr.busy || qr.stale;
-  const done = (back: 'rotate' | 'revoke') => {
+  // Where the keyboard goes back to once a question or a write is over. A refused write asks
+  // the status again, and the buttons are off until it answers (a disabled button cannot take
+  // focus, and the page would get it), so the focus waits for them to come back.
+  const [back, setBack] = useState<'rotate' | 'revoke' | null>(null);
+  const done = (to: 'rotate' | 'revoke') => {
     setAsking(null);
-    setTimeout(() => (back === 'rotate' ? rotateButton : revokeButton).current?.focus());
+    setBack(to);
   };
+  useEffect(() => {
+    if (back === null || asking !== null || off) return;
+    // The revoke button is gone when the code is (nothing to revoke any more).
+    const target =
+      back === 'revoke' ? (revokeButton.current ?? rotateButton.current) : rotateButton.current;
+    if (focusIsLost(target)) target?.focus();
+    setBack(null);
+  }, [back, asking, off]);
   async function yes(kind: 'rotate' | 'revoke') {
     const ok = kind === 'rotate' ? await qr.make(table, true) : await qr.revoke(table);
     if (kind === 'revoke' && ok) onClose();
@@ -407,12 +429,22 @@ export function PrintCodes({
     if (was.current && !open) trigger.current?.focus();
     was.current = open;
   }, [open]);
+  // The keyboard goes back to the button once the question or a refused write is over; while
+  // the status is asked again the button is off and cannot take it (the page would).
+  const [back, setBack] = useState(false);
+  const off = disabled || qr.busy || qr.stale;
+  useEffect(() => {
+    if (!back || asking || open || off) return;
+    if (focusIsLost(trigger.current)) trigger.current?.focus();
+    setBack(false);
+  }, [back, asking, open, off]);
   const held = new Set(qr.codes.keys());
   const plan = sheetPlan(tables, held, qr.live);
   async function go() {
     setAsking(false);
     const missing = tables.filter((t) => plan.make.includes(t.id));
     if (missing.length === 0 || (await qr.makeMissing(missing))) setOpen(true);
+    else setBack(true);
   }
   if (tables.length === 0) return null;
   // Not answered yet: the button's place is kept, invisible and out of reach.
@@ -440,7 +472,7 @@ export function PrintCodes({
           onYes={() => void go()}
           onCancel={() => {
             setAsking(false);
-            setTimeout(() => trigger.current?.focus());
+            setBack(true);
           }}
         />
       ) : (
@@ -448,7 +480,7 @@ export function PrintCodes({
           type="button"
           ref={trigger}
           className="btn btn-outline"
-          disabled={disabled || qr.busy || qr.stale}
+          disabled={off}
           onClick={() => {
             if (plan.replaces > 0) setAsking(true);
             else void go();

@@ -631,15 +631,19 @@ test.describe('the floor shows at once and does not move (#987)', () => {
       await page.getByRole('button', { name: 'Sí, generar uno nuevo' }).click();
     }
     // Being asked again (slow): the buttons are there and cannot be tapped.
+    const failure = page.getByRole('alert').getByText('No se pudo ver el pago por QR.');
     await expect(page.getByText('Esto cambió mientras lo mirabas.')).toBeVisible();
-    await expect(print).toBeVisible();
-    await expect(print).toBeDisabled();
-    await expect(opener.last()).toBeDisabled();
+    // The status call is held for 1.5 s: here it has not failed yet, so "off" is not "off
+    // because it failed". Short waits only, so a late disabling cannot pass for this one.
+    await expect(print).toBeVisible({ timeout: 300 });
+    await expect(print).toBeDisabled({ timeout: 300 });
+    await expect(opener.last()).toBeDisabled({ timeout: 300 });
     await expect(
       page.getByRole('button', { name: /^(Generar código|Generar uno nuevo)$/ }),
-    ).toBeDisabled();
+    ).toBeDisabled({ timeout: 300 });
+    await expect(failure).toHaveCount(0);
     // The answer failed: still off, next to the retry.
-    await expect(page.getByRole('alert').getByText('No se pudo ver el pago por QR.')).toBeVisible();
+    await expect(failure).toBeVisible();
     await expect(print).toBeDisabled();
     await expect(opener.last()).toBeDisabled();
     // The retry answers: on again.
@@ -647,6 +651,10 @@ test.describe('the floor shows at once and does not move (#987)', () => {
     await page.getByRole('button', { name: 'Intentar de nuevo' }).click();
     await expect(print).toBeEnabled();
     await expect(opener.last()).toBeEnabled();
+    // The button the refused write was made from is back under the keyboard, not the page.
+    await expect(
+      page.getByRole('button', { name: /^(Generar código|Generar uno nuevo)$/ }),
+    ).toBeFocused();
     await page.unrouteAll({ behavior: 'ignoreErrors' });
   });
 
