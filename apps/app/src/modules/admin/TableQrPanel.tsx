@@ -229,7 +229,7 @@ export function QrButtonSlot() {
  * May the keyboard be sent back to `target`? Only when it is on the page itself (a button that
  * was disabled or removed drops it there), never when the person moved it somewhere else.
  */
-function focusIsLost(target: HTMLElement | null): boolean {
+export function focusIsLost(target: HTMLElement | null): boolean {
   if (target === null) return false;
   const now = document.activeElement;
   return now === null || now === document.body || now === target;

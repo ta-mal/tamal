@@ -658,6 +658,59 @@ test.describe('the floor shows at once and does not move (#987)', () => {
     await page.unrouteAll({ behavior: 'ignoreErrors' });
   });
 
+  test('closing a table QR panel while the status is asked again gives its button the keyboard back', async ({
+    page,
+  }) => {
+    let phase: 'first' | 'slow' | 'ok' = 'first';
+    await page.route('**/v1/locations/*/qr-pay', async (route) => {
+      if (phase !== 'slow') return route.fallback();
+      phase = 'ok';
+      await new Promise((done) => setTimeout(done, 1500));
+      return route.fallback();
+    });
+    await page.route('**/v1/locations/*/tables/*/pay-token', (route) =>
+      route.request().method() !== 'POST'
+        ? route.fallback()
+        : route.fulfill({
+            status: 409,
+            json: {
+              error: {
+                code: 'conflict',
+                message: 'changed',
+                message_es: 'Esto cambió mientras lo mirabas.',
+                details: [],
+              },
+            },
+          }),
+    );
+    await signInDemo(page, 'gerente');
+    await navigation(page).getByRole('button', { name: 'Menú' }).click();
+    await page.getByRole('button', { name: 'Salón y mesas', exact: true }).click();
+    await expect(page.getByRole('status').filter({ hasText: 'El pago por QR' })).toBeVisible();
+    const opener = page.getByRole('button', { name: /^Código QR de mesa/ }).first();
+    await expect(opener).toBeEnabled();
+    await opener.click();
+    phase = 'slow';
+    await page.getByRole('button', { name: /^(Generar código|Generar uno nuevo)$/ }).click();
+    if (await page.getByRole('button', { name: 'Sí, generar uno nuevo' }).isVisible()) {
+      await page.getByRole('button', { name: 'Sí, generar uno nuevo' }).click();
+    }
+    await expect(page.getByText('Esto cambió mientras lo mirabas.')).toBeVisible();
+    // The status is being asked again; the open table's own button still closes its panel, and
+    // the other tables' buttons are off.
+    await expect(page.getByRole('button', { name: 'Imprimir códigos' })).toBeDisabled({
+      timeout: 300,
+    });
+    await opener.focus();
+    await opener.press('Enter');
+    await expect(opener).toHaveAttribute('aria-expanded', 'false');
+    // Off while the status is asked again, then the keyboard is back on it, not on the page.
+    await expect(opener).toBeDisabled({ timeout: 300 });
+    await expect(opener).toBeEnabled();
+    await expect(opener).toBeFocused();
+    await page.unrouteAll({ behavior: 'ignoreErrors' });
+  });
+
   test('a slow QR status does not hold the list back, and its arrival moves nothing', async ({
     page,
   }) => {
