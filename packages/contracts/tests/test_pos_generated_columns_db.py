@@ -39,7 +39,7 @@ def amounts(totals: dict[str, Any]) -> tuple[int, ...]:
     return tuple(totals[name] for name in STORED)
 
 
-def same_as_the_vector(got: Any, want: dict[str, Any]) -> bool:
+def same_as_the_vector(got: tuple[int, int], want: dict[str, Any]) -> bool:
     """#975: the column is the exact bigint sum, the contract's `gross` stops at the cap ("at
     least that much"), so a `gross` at the cap matches any column value from there up."""
     gross, due = got
