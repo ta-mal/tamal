@@ -443,3 +443,26 @@ test.describe('stations (#159)', () => {
     await expect(page.getByRole('listitem').filter({ hasText: 'Barra' })).toHaveCount(0);
   });
 });
+
+test.describe('the floor does not move under a tap (#973)', () => {
+  test('the list shows once the QR status is known, so nothing above it appears later', async ({
+    page,
+  }) => {
+    // The QR status and the print button above the list come from calls of their own. Slow
+    // them down: a list that showed first would be pushed down when they arrived, and a tap
+    // that landed meanwhile (Playwright's click, a finger) was lost.
+    await page.route('**/v1/locations/*/qr-pay', async (route) => {
+      await new Promise((done) => setTimeout(done, 1500));
+      return route.fallback();
+    });
+    await signInDemo(page, 'gerente');
+    await navigation(page).getByRole('button', { name: 'Menú' }).click();
+    await page.getByRole('button', { name: 'Salón y mesas', exact: true }).click();
+    const edit = page.getByRole('button', { name: 'Editar Salón' });
+    await expect(edit).toBeVisible({ timeout: 10_000 });
+    const before = await edit.boundingBox();
+    await expect(page.getByRole('status').filter({ hasText: 'El pago por QR' })).toBeVisible();
+    const after = await edit.boundingBox();
+    expect(after?.y).toBe(before?.y);
+  });
+});

@@ -267,6 +267,16 @@ export function FloorAdmin({ admin }: { admin: AdminContextValue }) {
   /** The table whose QR is open (its id). */
   const [qrOpen, setQrOpen] = useState<string | null>(null);
   const qr = useTableQr({ api, place, onExpired, report: setNote });
+  /**
+   * The location whose QR status has been answered (or failed). The list waits for it: the status
+   * and the print button sit above the list, and arriving later they pushed the list down under
+   * a tap that was on its way (a lost tap). It is a latch, so a later reload of the QR status
+   * never hides a form that is open.
+   */
+  const [qrAnswered, setQrAnswered] = useState<string | null>(null);
+  useEffect(() => {
+    if (qr.pay !== null || qr.failed !== null) setQrAnswered(place);
+  }, [qr.pay, qr.failed, place]);
   /** A create's number stays with its key, so a retry sends the same body (else: 409). */
   const pinned = useRef(new Map<string, number>());
   const numberFor = (key: string, next: () => number) => {
@@ -458,7 +468,7 @@ export function FloorAdmin({ admin }: { admin: AdminContextValue }) {
           </button>
         </div>
       )}
-      {data === null ? (
+      {data === null || qrAnswered !== place ? (
         failed === null && (
           <p className="progress">
             <Spinner />
