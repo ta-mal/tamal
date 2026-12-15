@@ -6,7 +6,8 @@ import { navigation } from './shell-helpers';
  * Loads the app once, in each browser the run uses, before the first test starts (#951).
  *
  * A dev server compiles a module the first time a browser asks for it, and a fresh browser needs
- * a while for its first page. Without this, the first tests of a run (four at once, on a small CI
+ * a while for its first page (the dev server's part is shared by every browser; a browser's own
+ * start-up is only warmed on the machine, as each test worker starts its own). Without this, the first tests of a run (four at once, on a small CI
  * machine) paid for all of that inside their 5 s of waiting, and some of them lost: the pairing
  * heading did not show in time (Firefox, 3 of 347 tests). Here the wait is long (a slow first
  * load is not a failure), and the tests then meet a server that has already built what they use.
@@ -34,7 +35,9 @@ async function loadEachScreenOnce(page: Page): Promise<void> {
 
 export async function warmUp(config: FullConfig): Promise<void> {
   const browsers = new Map<string, FullConfig['projects'][number]>();
-  for (const project of config.projects) {
+  // `filteredProjects`: what `--project` left. CI installs one browser per job, so launching
+  // the other one would fail the whole run.
+  for (const project of config.filteredProjects) {
     const name = project.use.defaultBrowserType ?? 'chromium';
     if (!browsers.has(name)) browsers.set(name, project);
   }
