@@ -27,4 +27,20 @@ export async function openDish(page: Page, name: string): Promise<void> {
     await expect(page.getByRole('button', { name: 'Guardar' })).toBeVisible({ timeout: 4000 });
   }).toPass({ timeout: 30_000 });
   await search.fill('');
+  // Clearing the search starts a reload (250 ms debounce, five requests) that puts the whole menu
+  // back. Left in flight it lands in the middle of the test's next click or focus check, on a
+  // loaded runner, and that click or focus is lost (#909: menu-late and menu-location-price,
+  // Firefox CI). Wait for the whole menu to be back and painted, so nothing is in flight when
+  // the test goes on.
+  await expect.poll(() => buttons.count(), { timeout: 15_000 }).toBeGreaterThan(1);
+  await page.evaluate(
+    () =>
+      new Promise<void>((done) => {
+        requestAnimationFrame(() => {
+          requestAnimationFrame(() => {
+            done();
+          });
+        });
+      }),
+  );
 }
