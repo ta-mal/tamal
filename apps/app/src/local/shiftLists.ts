@@ -22,6 +22,7 @@ import { drawerOf, firstEndOf, isCounted, type Shifts } from './shiftRules';
 /** At most this many rows in each list of a corte (`SHIFT_REPORT_LIST_MAX`). */
 export const LIST_MAX = 50;
 
+// TODO: #966 whole milliseconds here, microseconds on the server; an unreadable time (NaN) drops a row
 const ms = (iso: string): number => Date.parse(iso);
 const byText = (a: string, b: string): number => (a < b ? -1 : a > b ? 1 : 0);
 

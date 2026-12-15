@@ -437,7 +437,10 @@ export async function forgetBatch(db: LocalDb): Promise<void> {
   await db.batch([{ sql: `DELETE FROM push_batch` }]);
 }
 
-/** What waits, for the screen; `locationId` null (not paired) counts everything as elsewhere. */
+/**
+ * What waits, for the screen; `locationId` null (not paired) counts everything as elsewhere.
+ * TODO: #966 a pending row whose shift is missing has no location and counts as waiting.
+ */
 export async function readOutbox(db: LocalDb, locationId: string | null): Promise<OutboxCounts> {
   const [row] = await db.query(
     `SELECT
