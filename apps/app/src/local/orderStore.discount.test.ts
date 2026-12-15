@@ -240,6 +240,38 @@ describe('discounts and courtesies (#169)', () => {
     expect(clean.totals.discount).toBe(0);
   });
 
+  it('taking a discount off leaves a trail: who, when, what it was (#847)', async () => {
+    const { commands, order, who } = await tablet(['pos.sell', 'pos.discount']);
+    const gringa = lineOf(order, GRINGA.id);
+    await commands.discountLine(order.id, gringa, { kind: 'courtesy', reasonCode: 'promo' });
+    const off = await commands.removeLineDiscount(order.id, gringa);
+    const [first] = (off.events ?? []).filter((e) => e.kind === 'discount_removed');
+    expect(first).toMatchObject({
+      by: who.staffId,
+      device_id: who.deviceId,
+      data: { line_id: gringa, kind: 'courtesy', reason_code: 'promo' },
+    });
+    // the event's instant is the removal's own clock: later than the discount it removed
+    const clock = off.lines?.find((l) => l.id === gringa)?.changed_at?.discount;
+    expect(first?.at).toBe(clock);
+
+    await commands.discountOrder(order.id, {
+      kind: 'percent',
+      percent: '5',
+      reasonCode: 'promo',
+    });
+    const clean = await commands.removeOrderDiscount(order.id);
+    const removed = (clean.events ?? []).filter((e) => e.kind === 'discount_removed');
+    expect(removed).toHaveLength(2);
+    expect(removed[1]).toMatchObject({
+      by: who.staffId,
+      data: { line_id: null, kind: 'percent', percent: '5', reason_code: 'promo' },
+    });
+    // taking off what is not there records nothing
+    const again = await commands.removeOrderDiscount(order.id);
+    expect((again.events ?? []).filter((e) => e.kind === 'discount_removed')).toHaveLength(2);
+  });
+
   it('a dish with a discount is not changed from under it: take the discount off first', async () => {
     const { commands, order } = await tablet(['pos.sell', 'pos.discount']);
     const gringa = lineOf(order, GRINGA.id);
