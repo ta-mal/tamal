@@ -228,6 +228,26 @@ test.describe('the order screen (#165)', () => {
     await expect(total(page)).toHaveText('$70.00');
   });
 
+  test('the menu stays put when the first dish creates the order (#895)', async ({ page }) => {
+    // The first tap makes the order and the screen reads it back, and "Dividir cuenta" appears
+    // with the first dish. The menu used to be built again and pushed down at that moment, so a
+    // second tap right after the first landed on a button that had moved or was gone.
+    const { water } = await startOrder(page);
+    const button = await dish(page, water);
+    const before = await button.boundingBox();
+    await button.evaluate((node) => {
+      node.setAttribute('data-same-node', 'yes');
+    });
+    await button.click();
+    await expect(ticket(page).getByRole('list').getByRole('listitem')).toHaveCount(1);
+    await expect(page.getByRole('button', { name: 'Dividir cuenta' })).toBeVisible();
+    await expect(button).toHaveAttribute('data-same-node', 'yes');
+    expect((await button.boundingBox())?.y).toBe(before?.y);
+    await expect(menu(page).getByRole('searchbox', { name: 'Buscar en el menú' })).toHaveValue(
+      water,
+    );
+  });
+
   test('what the tablet sold reaches the server, once (#143)', async ({ page }) => {
     // This order stays on the server, on a table no other test or run has (#775).
     const { water } = await startOrder(page, true);

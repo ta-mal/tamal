@@ -13,6 +13,21 @@ interface Props {
 }
 
 /**
+ * The room the strip takes, kept while the order has no dish (#895). The strip appears with the
+ * first dish; if the room came only then, the menu would drop under the finger of a second tap
+ * made right after the first. Empty to the eye and to a screen reader.
+ */
+export function ChecksStripSpace() {
+  return (
+    <div className="pos-payments pos-checks pos-checks-space" aria-hidden="true" inert>
+      <button type="button" tabIndex={-1} className="btn btn-outline btn-pos pos-split-open">
+        {T.button}
+      </button>
+    </div>
+  );
+}
+
+/**
  * The checks of a split table (#172), each with what it adds up to, whether it is paid and its
  * own "Imprimir"; with "Dividir cuenta" before the split. The amounts are the checks' own totals.
  */
