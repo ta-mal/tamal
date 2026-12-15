@@ -200,7 +200,18 @@ function jsonTexts(value: Json): Json {
       Math.abs(value) > Number.MAX_SAFE_INTEGER + 1 ||
       text.includes('e') ||
       (value !== 0 && Math.abs(value) < 0.01);
-    const clean = !Number.isFinite(value) ? text : beyond ? maskedByLength(text) : redactNote(text);
+    // a fraction of 13 or more significant digits too: a double drops a trailing zero and rounds
+    // the rest, so the stored digits (plus a guess) could give a card back whole
+    const longFraction =
+      !Number.isInteger(value) && text.replace(/[^0-9]/g, '').replace(/^0+/, '').length >= 13;
+    const noted = redactNote(text);
+    const clean = !Number.isFinite(value)
+      ? text
+      : beyond
+        ? maskedByLength(text)
+        : longFraction
+          ? maskedByLength(noted)
+          : noted;
     return clean === text ? value : clean;
   }
   if (Array.isArray(value)) {

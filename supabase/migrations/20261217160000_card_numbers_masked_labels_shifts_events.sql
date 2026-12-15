@@ -62,13 +62,39 @@ begin
 end
 $$;
 
+-- A number's text masked by its length: all digits but the last four, once it has more than 12
+-- significant ones (leading zeros not counted); nothing changes otherwise.
+create function app.redact_card_long(p_text text) returns text
+language plpgsql immutable set search_path = ''
+as $$
+declare
+  all_digits constant text := regexp_replace(p_text, '[^0-9]', '', 'g');
+  significant constant int := char_length(ltrim(all_digits, '0'));
+  seen int := 0;
+  result text := '';
+begin
+  if significant <= 12 then
+    return p_text;
+  end if;
+  for i in 1 .. char_length(p_text) loop
+    if substr(p_text, i, 1) ~ '^[0-9]$' then
+      seen := seen + 1;
+      result := result || case when seen <= char_length(all_digits) - 4 then '*' else substr(p_text, i, 1) end;
+    else
+      result := result || substr(p_text, i, 1);
+    end if;
+  end loop;
+  return result;
+end
+$$;
+
 -- An order event's `data`: `_json_texts` of references.py. Every string, key and number is masked as
 -- a note; kept as they are: a canonical id and an ISO moment that is a real date. A masked number
 -- becomes a string; a number above 2^53 or below 0.01 (which code and tablet write with an
--- exponent, or with leading zeros, or round) is masked by its length: all digits but the last four once it has more than
--- 12 significant ones; the digits kept are the number's own, not the rounded ones a tablet writes.
--- (Postgres keeps a number as digits, so it cannot tell 1e21 from 1000000000000000000000: it masks
--- it, where the code keeps `1e+21`. That only masks more.)
+-- exponent, or with leading zeros, or round) and a fraction of 13 or more significant digits are
+-- masked by their length (app.redact_card_long); the digits kept are the number's own, not the
+-- rounded ones a tablet writes. (Postgres keeps a number as digits, so it cannot tell 1e21 from
+-- 1000000000000000000000: it masks it, where the code keeps `1e+21`. That only masks more.)
 create function app.redact_card_data(p_data jsonb) returns jsonb
 language plpgsql immutable set search_path = ''
 as $$
@@ -78,10 +104,7 @@ declare
   v jsonb;
   txt text;
   clean text;
-  digits int;
-  significant int;
-  seen int := 0;
-  tiny boolean;
+  num numeric;
 begin
   case jsonb_typeof(p_data)
     when 'string' then
@@ -97,25 +120,20 @@ begin
       if txt ~ '^-?[0-9]+\.0+$' then
         txt := regexp_replace(txt, '\.0+$', '');  -- a whole number is written without ".0"
       end if;
-      tiny := (p_data #>> '{}')::numeric <> 0 and abs((p_data #>> '{}')::numeric) < 0.01;
-      if tiny or abs((p_data #>> '{}')::numeric) > 9007199254740992 then
+      num := (p_data #>> '{}')::numeric;
+      if (num <> 0 and abs(num) < 0.01) or abs(num) > 9007199254740992 then
         -- code and tablet mask a number below 0.01 by its length: with an exponent (4.2424e-7)
         -- it is one word with an `e`, in fixed form (0.0000424...) its leading zeros push its
         -- digits past a word of 19, and no rule of a note sees either; here it is the digits
         -- stored, leading zeros not counted
-        digits := char_length(regexp_replace(txt, '[^0-9]', '', 'g'));
-        significant := char_length(ltrim(regexp_replace(txt, '[^0-9]', '', 'g'), '0'));
-        clean := '';
-        for i in 1 .. char_length(txt) loop
-          if substr(txt, i, 1) ~ '^[0-9]$' then
-            seen := seen + 1;
-            clean := clean || case when significant > 12 and seen <= digits - 4 then '*' else substr(txt, i, 1) end;
-          else
-            clean := clean || substr(txt, i, 1);
-          end if;
-        end loop;
+        clean := app.redact_card_long(txt);
       else
         clean := app.redact_card_text('note', txt);
+        if txt ~ '\.' then
+          -- a fraction of 13 or more significant digits too: a double drops a trailing zero and
+          -- rounds the rest, so the stored digits (plus a guess) could give a card back whole
+          clean := app.redact_card_long(clean);
+        end if;
       end if;
       return case when clean = txt then p_data else to_jsonb(clean) end;
     when 'array' then

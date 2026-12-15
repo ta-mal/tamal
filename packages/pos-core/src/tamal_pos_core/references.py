@@ -275,7 +275,15 @@ def _json_texts(value: JsonValue) -> tuple[JsonValue, bool]:
         # and for a small one in fixed form (0.0000424...): its leading zeros join the digits
         # in one word of more than 19, which no rule of a note reads
         by_length = _beyond_exact(value) or "e" in text or 0 < abs(value) < _TINY
-        clean = redact_reference(PaymentMethod.card, text) if by_length else redact_note(text)
+        if by_length:
+            clean = redact_reference(PaymentMethod.card, text)
+        else:
+            clean = redact_note(text)
+            # a fraction of 13 or more significant digits: a double drops a trailing zero and
+            # rounds the rest, so the stored digits (plus a guess) could give a card back whole
+            whole = isinstance(value, int) or value.is_integer()
+            if not whole and len("".join(c for c in text if c.isdigit()).lstrip("0")) >= 13:
+                clean = redact_reference(PaymentMethod.card, clean)
         return (clean, True) if clean != text else (value, False)
     if isinstance(value, list):
         items = [_json_texts(x) for x in value]
