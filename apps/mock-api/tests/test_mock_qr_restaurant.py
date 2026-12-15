@@ -11,10 +11,12 @@ from tamal_contracts import pin
 from tamal_contracts import pos as p
 from tamal_contracts.identity import PairResponse
 from tamal_contracts.money import compute_order
+from tamal_contracts.permissions import ROLE_PERMISSIONS, Permission, Role
 from tamal_contracts.qr_pay import (
     GuestCheckoutStarted,
     PaymentAccount,
     PaymentAccountOnboarding,
+    QrPayStatus,
     QrRefund,
     TablePayToken,
 )
@@ -67,6 +69,34 @@ def test_the_payment_account_is_read_connected_and_switched() -> None:
     assert onboarding.onboarding_url.startswith("https://")
     assert client.post(path, json={"return_url": "https://evil.example"}).status_code == 422
     assert client.patch(path, json={"qr_pay_enabled": True}).json()["qr_pay_enabled"] is True
+
+
+def test_whether_qr_pay_is_on_is_read_with_catalog_read_and_changed_with_settings_manage() -> None:
+    """#900: a manager (catalog.read, no settings.manage) reads the flag from `/qr-pay`; the
+    account, and every write, stay with settings.manage."""
+    path = f"/v1/locations/{LOC}/qr-pay"
+    read = _op("get_qr_pay_status")
+    assert read["x-permission"] == "catalog.read"
+    assert _op("get_payment_account")["x-permission"] == "settings.manage"
+    assert _op("update_payment_account")["x-permission"] == "settings.manage"
+    assert {m for m in SPEC["paths"]["/v1/locations/{id}/qr-pay"]} == {"get"}
+    before = QrPayStatus.model_validate(client.get(path).json())
+    assert str(before.location_id) == LOC
+    assert set(client.get(path).json()) == {"location_id", "qr_pay_enabled"}  # never the account
+    account = f"/v1/locations/{LOC}/payment-account"
+    try:
+        client.patch(account, json={"qr_pay_enabled": not before.qr_pay_enabled})
+        assert client.get(path).json()["qr_pay_enabled"] is (not before.qr_pay_enabled)
+    finally:
+        client.patch(account, json={"qr_pay_enabled": before.qr_pay_enabled})
+    assert client.get(f"/v1/locations/{uuid4()}/qr-pay").status_code == 404
+    assert client.post(path).status_code == 405
+    assert client.patch(path, json={"qr_pay_enabled": True}).status_code == 405
+
+
+def test_a_manager_holds_catalog_read_but_not_settings_manage() -> None:
+    assert Permission.catalog_read in ROLE_PERMISSIONS[Role.manager]
+    assert Permission.settings_manage not in ROLE_PERMISSIONS[Role.manager]
 
 
 def _paid_by_qr() -> tuple[p.Order, p.Payment]:

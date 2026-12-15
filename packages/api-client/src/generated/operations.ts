@@ -1,5 +1,5 @@
 /**
- * Generated from packages/api-contracts/openapi/tamal.v1.json (contract 0.47.0).
+ * Generated from packages/api-contracts/openapi/tamal.v1.json (contract 0.48.0).
  * Do not edit: run `pnpm generate:api`.
  */
 import type {
@@ -168,6 +168,7 @@ import type {
   PushPosChangesHeaders,
   PushRequest,
   PushResponse,
+  QrPayStatus,
   QrRefund,
   QrRefundRequest,
   Recipe,
@@ -1854,6 +1855,32 @@ export const operations = {
     route: 'GET /v1/purchases/:id',
     tag: 'purchasing',
     tags: ['Purchasing'],
+    pathParams: [
+      {
+        name: 'id',
+        key: 'id',
+      },
+    ],
+    queryParams: [],
+    serialization: {
+      explode: [],
+      arrayFormat: [],
+      deepObject: [],
+      explodeOnly: true,
+    },
+    body: null,
+    mock: null,
+    deprecated: false,
+  },
+  getQrPayStatus: {
+    operationId: 'get_qr_pay_status',
+    operationName: 'getQrPayStatus',
+    method: 'GET',
+    path: '/v1/locations/{id}/qr-pay',
+    url: '/v1/locations/{id}/qr-pay',
+    route: 'GET /v1/locations/:id/qr-pay',
+    tag: 'pay-at-the-table',
+    tags: ['Pay at the table'],
     pathParams: [
       {
         name: 'id',
@@ -4360,6 +4387,14 @@ export type OperationTypes = {
     body: never;
     headers: never;
     response: Purchase;
+    error: ErrorResponse;
+  };
+  getQrPayStatus: {
+    pathParams: { id: string };
+    query: never;
+    body: never;
+    headers: never;
+    response: QrPayStatus;
     error: ErrorResponse;
   };
   getQrRefund: {

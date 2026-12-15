@@ -243,39 +243,48 @@ test.describe('table QR codes (#873)', () => {
     expect(posts).toBe(0);
   });
 
-  test('says QR pay is on, and hides every code when it is off', async ({ page }) => {
-    await openFloor(page);
-    await expect(page.getByText('El pago por QR está encendido en esta sucursal.')).toBeVisible();
-
+  test('says QR pay is on, and asks the manager-readable route, never the account', async ({
+    page,
+  }) => {
     const asked: string[] = [];
     page.on('request', (r) => {
-      if (r.url().includes('/pay-tokens')) asked.push(r.url());
+      if (r.url().includes('/payment-account')) asked.push(r.url());
     });
-    await page.route('**/v1/locations/*/payment-account', (route) =>
+    await openFloor(page);
+    await expect(page.getByText('El pago por QR está encendido en esta sucursal.')).toBeVisible();
+    expect(asked).toEqual([]);
+  });
+
+  test('QR pay off: a note, and the tools stay so the first codes can be made (#901)', async ({
+    page,
+  }, info) => {
+    const label = mine(info.project.name, ['T2', 'T3']);
+    await page.route('**/v1/locations/*/qr-pay', (route) =>
       route.fulfill({
-        json: {
-          location_id: '00000000-0000-4000-8000-000000000001',
-          provider: 'stripe',
-          status: 'ready',
-          qr_pay_enabled: false,
-          blockers: [],
-        },
+        json: { location_id: '00000000-0000-4000-8000-000000000001', qr_pay_enabled: false },
       }),
     );
     await openFloor(page);
     await expect(
       page.getByText(
-        'El pago por QR está apagado en esta sucursal, por eso aquí no se muestran códigos.',
+        'El pago por QR está apagado en esta sucursal. Puedes imprimir los códigos ahora; funcionarán cuando lo enciendas.',
       ),
     ).toBeVisible();
-    await expect(page.getByRole('button', { name: /^Código QR/ })).toHaveCount(0);
-    await expect(page.getByRole('button', { name: 'Imprimir códigos' })).toHaveCount(0);
-    expect(asked).toEqual([]);
+    await expect(page.getByRole('button', { name: 'Imprimir códigos' })).toBeVisible();
+    await page.getByRole('button', { name: `Código QR de mesa ${label}`, exact: true }).click();
+    const made = page.waitForResponse(isCreate);
+    await page.getByRole('button', { name: /^(Generar código|Generar uno nuevo)$/ }).click();
+    if (await page.getByRole('button', { name: 'Sí, generar uno nuevo' }).isVisible()) {
+      await page.getByRole('button', { name: 'Sí, generar uno nuevo' }).click();
+    }
+    expect((await made).status()).toBe(201);
+    await expect(page.getByRole('img', { name: `Código QR de mesa ${label}` })).toBeVisible();
   });
 
-  test('a manager who may not read the setting still gets the tools, with a warning', async ({
+  test('a manager who may not read the payment account still sees the real state (#900)', async ({
     page,
   }) => {
+    // The account route needs settings.manage, which a manager lacks: it answers 403 here.
     await page.route('**/v1/locations/*/payment-account', (route) =>
       route.fulfill({
         status: 403,
@@ -290,11 +299,8 @@ test.describe('table QR codes (#873)', () => {
       }),
     );
     await openFloor(page);
-    await expect(
-      page.getByText('No se puede ver si el pago por QR está encendido en esta sucursal.', {
-        exact: false,
-      }),
-    ).toBeVisible();
+    await expect(page.getByText('El pago por QR está encendido en esta sucursal.')).toBeVisible();
+    await expect(page.getByText('No se puede ver si')).toHaveCount(0);
     await expect(page.getByRole('button', { name: 'Imprimir códigos' })).toBeVisible();
     await expect(
       page.getByRole('button', { name: 'Código QR de mesa 1', exact: true }),

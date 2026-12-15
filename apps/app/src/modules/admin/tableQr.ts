@@ -1,12 +1,11 @@
 import type { Area, Table, TablePayToken } from '@tamal/api-client';
 import { orderedAreas, orderedTables } from './floor';
 
-/** Is pay-at-table on for the location? `unknown`: the account may not read the setting. */
-export type PayState = 'on' | 'off' | 'unknown';
+/** Is pay-at-table on for the location? Read with `catalog.read`, so a manager sees it too. */
+export type PayState = 'on' | 'off';
 
-export function payStateOf(answer: { enabled: boolean } | { forbidden: true }): PayState {
-  if ('forbidden' in answer) return 'unknown';
-  return answer.enabled ? 'on' : 'off';
+export function payStateOf(enabled: boolean): PayState {
+  return enabled ? 'on' : 'off';
 }
 
 /** The address a guest could type, written under a QR. Never the secret after the `#`. */

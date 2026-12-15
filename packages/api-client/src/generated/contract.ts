@@ -1,12 +1,12 @@
 /**
- * Generated from packages/api-contracts/openapi/tamal.v1.json (contract 0.47.0).
+ * Generated from packages/api-contracts/openapi/tamal.v1.json (contract 0.48.0).
  * Do not edit: run `pnpm generate:api`.
  */
 import type { OperationName } from './operations';
 import type { Permission, Role } from './schemas';
 
 /** The version of the contract these files were generated from. */
-export const API_VERSION = '0.47.0';
+export const API_VERSION = '0.48.0';
 
 /** The two bearer tokens of the API: a person's session, and a paired POS device. */
 export type AuthScheme = 'userAuth' | 'deviceAuth';
@@ -91,6 +91,7 @@ export const OPERATION_ACCESS = {
   getPosShiftReport: { auth: 'deviceAuth', permission: null, idempotencyKey: false },
   getPosSnapshot: { auth: 'deviceAuth', permission: null, idempotencyKey: false },
   getPurchase: { auth: 'userAuth', permission: 'purchasing.read', idempotencyKey: false },
+  getQrPayStatus: { auth: 'userAuth', permission: 'catalog.read', idempotencyKey: false },
   getQrRefund: { auth: 'deviceAuth', permission: null, idempotencyKey: false },
   getRecipe: { auth: 'userAuth', permission: 'costing.read', idempotencyKey: false },
   getRecurringExpense: { auth: 'userAuth', permission: 'finance.read', idempotencyKey: false },

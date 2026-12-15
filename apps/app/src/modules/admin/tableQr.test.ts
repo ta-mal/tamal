@@ -64,11 +64,8 @@ describe('domainOf', () => {
 
 describe('payStateOf', () => {
   it('is on or off as the server says', () => {
-    expect(payStateOf({ enabled: true })).toBe('on');
-    expect(payStateOf({ enabled: false })).toBe('off');
-  });
-  it('is unknown when the account may not read the setting', () => {
-    expect(payStateOf({ forbidden: true })).toBe('unknown');
+    expect(payStateOf(true)).toBe('on');
+    expect(payStateOf(false)).toBe('off');
   });
 });
 

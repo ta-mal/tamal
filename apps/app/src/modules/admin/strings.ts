@@ -58,12 +58,11 @@ export const ADMIN_ES = {
       isMesa(label) ? `¿Archivar “${label}”?` : `¿Archivar la mesa “${label}”?`,
     archiveTableBody:
       'Deja de aparecer en las tablets. Las ventas que ya se hicieron en ella se conservan. Si tiene una cuenta abierta, ciérrala primero.',
-    // DECISION (proposed, 2026-12-14, #873): the table QR codes (pay at the table).
+    // DECISION (proposed, 2026-12-14, #873, #901): the table QR codes (pay at the table). Off note:
+    // "El pago por QR está apagado en esta sucursal. Puedes imprimir los códigos ahora; funcionarán cuando lo enciendas."
     qr: {
       on: 'El pago por QR está encendido en esta sucursal.',
-      off: 'El pago por QR está apagado en esta sucursal, por eso aquí no se muestran códigos.',
-      unknown:
-        'No se puede ver si el pago por QR está encendido en esta sucursal. Los códigos solo funcionan cuando está encendido.',
+      off: 'El pago por QR está apagado en esta sucursal. Puedes imprimir los códigos ahora; funcionarán cuando lo enciendas.',
       loadError: 'No se pudo cargar el estado de los códigos QR.',
       button: 'Código QR',
       buttonFor: (what: string) => `Código QR de ${what}`,
