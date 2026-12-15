@@ -29,13 +29,13 @@ describe('who reopened a check, who allowed it and why (#174)', () => {
 
   it('names the waiter, the manager, the reason label and the note of the latest reopening', () => {
     const order = orderOf(
-      reopened({ id: 'old', by: 'm2', authorized_by: 'm2', reason_code: 'other' }),
       reopened({
         id: 'new',
         at: '2026-12-15T21:30:00.000Z',
         reason_code: 'fix_order',
         note: 'Faltó la salsa',
       }),
+      reopened({ id: 'old', by: 'm2', authorized_by: 'm2', reason_code: 'other' }),
     );
     const trail = latestReopenTrail(order, names);
     expect(trail).toMatchObject({

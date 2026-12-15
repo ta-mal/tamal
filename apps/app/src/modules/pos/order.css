@@ -471,6 +471,18 @@
   display: block;
   font-weight: 400;
 }
+/* The words of the band and, after them, who reopened it and why: one line that ends in an
+   ellipsis (the full text is the tooltip), so the band never grows taller (#960, #174). */
+.pos-reopen-text {
+  flex: 1 1 0;
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.pos-reopen-trail {
+  font-weight: 400;
+}
 .pos-reopened [role='alert'] {
   flex-basis: 100%;
   color: var(--destructive);
