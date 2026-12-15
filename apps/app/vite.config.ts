@@ -60,6 +60,10 @@ export default defineConfig(({ command }) => ({
     },
     proxy: {
       '/v1': { target: apiTarget, changeOrigin: true },
+      // The mock's test-only routes (`/mock/...`, e.g. the QR provider's outcome): the browser
+      // tests reach them on the app's own origin, so they always talk to the mock this run's
+      // app points at, never to a fixed port. The real API has no such routes (404).
+      '/mock': { target: apiTarget, changeOrigin: true },
       ...(signIn === 'password'
         ? {
             '/auth/v1': {
