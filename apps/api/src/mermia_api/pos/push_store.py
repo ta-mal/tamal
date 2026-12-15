@@ -227,6 +227,7 @@ def load_documents(
         "elsewhere": {},
     }
     for kind, doc_id, document in rows:
+        # TODO: #923 skip a kind this API does not know, as `load_known` does
         found[kind][doc_id] = document  # the SQL function answers only these kinds
     broken: set[UUID] = set()
 
