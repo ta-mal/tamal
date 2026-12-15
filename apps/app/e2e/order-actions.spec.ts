@@ -74,6 +74,8 @@ for (const screen of screens) {
       const names = await seat(page);
       const before = { pay: await pay(page).boundingBox(), bill: await bill(page).boundingBox() };
       expect(before.pay).not.toBeNull();
+      // A tablet shows the whole button without scrolling: it is the waiter's first tap.
+      if (screen.name !== 'phone') await expect(pay(page)).toBeInViewport({ ratio: 1 });
       for (const [index, name] of names.entries()) {
         await tap(page, name);
         await expect(page.getByTestId('order-total')).toHaveText(
@@ -82,6 +84,36 @@ for (const screen of screens) {
         expect(await pay(page).boundingBox()).toEqual(before.pay);
         expect(await bill(page).boundingBox()).toEqual(before.bill);
       }
+      if (screen.name !== 'phone') await expect(pay(page)).toBeInViewport({ ratio: 1 });
+    });
+
+    test('sending the dishes does not move Cobrar either', async ({ page }) => {
+      // Enviar turns into "Todo enviado" and a note appears over the sums. A printer that
+      // answers, as the native shell's does.
+      await page.addInitScript(() => {
+        (window as unknown as { tamalPrinter: unknown }).tamalPrinter = {
+          print: () => Promise.resolve({ ok: true }),
+        };
+      });
+      const names = await seat(page);
+      await tap(page, names[0] ?? '');
+      await expect(page.getByTestId('order-total')).toHaveText('$70.00');
+      // Where Cobrar is inside the ticket: clicking Enviar may scroll a phone's page.
+      const inTicket = async () => {
+        const [button, card] = [await pay(page).boundingBox(), await ticket(page).boundingBox()];
+        // Whole pixels: a scrolled page differs by a hair of rounding, never by a line.
+        return {
+          x: Math.round((button?.x ?? 0) - (card?.x ?? 0)),
+          y: Math.round((button?.y ?? 0) - (card?.y ?? 0)),
+        };
+      };
+      const before = await inTicket();
+      await ticket(page)
+        .getByRole('button', { name: /^Enviar/ })
+        .click();
+      await expect(page.getByText('Todo enviado')).toBeVisible();
+      expect(await inTicket()).toEqual(before);
+      if (screen.name !== 'phone') await expect(pay(page)).toBeInViewport({ ratio: 1 });
     });
 
     test('a dish tap and then Cobrar at once opens the payment, every time', async ({ page }) => {

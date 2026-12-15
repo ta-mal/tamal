@@ -359,121 +359,127 @@ export function Ticket({
       </div>
 
       <footer className="pos-ticket-foot">
-        {sendNote !== null && (
-          <p
-            className={`pos-send-note is-${sendNote.tone}`}
-            role={sendNote.tone === 'bad' ? 'alert' : 'status'}
-          >
-            {sendNote.text}
-          </p>
-        )}
-        {rows.length > 0 &&
-          (unsent > 0 ? (
-            <button
-              type="button"
-              className="btn btn-primary btn-pos btn-block pos-send"
-              disabled={sending}
-              onClick={onSend}
+        <div className="pos-ticket-sums">
+          {sendNote !== null && (
+            <p
+              className={`pos-send-note is-${sendNote.tone}`}
+              role={sendNote.tone === 'bad' ? 'alert' : 'status'}
             >
-              <Icon name="send" />
-              {sending ? S.pos.ticket.sending : S.pos.ticket.send(unsent)}
-            </button>
-          ) : (
-            <p className="pos-all-sent">
-              <Icon name="check" />
-              {S.pos.ticket.allSent}
+              {sendNote.text}
             </p>
-          ))}
-        {rows.length > 0 && order !== null && order.status === 'open' && (
-          <div className="pos-order-discount">
-            {orderDiscount === null ? (
-              <button
-                type="button"
-                className="pos-disc-btn"
-                onClick={() => {
-                  onDiscount(null);
-                }}
-              >
-                {S.pos.discount.orderButton}
-              </button>
-            ) : (
-              <>
-                <span data-testid="order-discount-note">
-                  {S.pos.discount.orderTitle}:{' '}
-                  {discountWords(orderDiscount, names, discountReasons)}
-                </span>
+          )}
+          {rows.length > 0 && order !== null && order.status === 'open' && (
+            <div className="pos-order-discount">
+              {orderDiscount === null ? (
                 <button
                   type="button"
-                  className="pos-disc-btn is-remove"
-                  aria-label={S.pos.discount.orderRemove}
+                  className="pos-disc-btn"
                   onClick={() => {
-                    onRemoveDiscount(null);
+                    onDiscount(null);
                   }}
                 >
-                  {S.pos.discount.remove}
+                  {S.pos.discount.orderButton}
                 </button>
-              </>
-            )}
-          </div>
-        )}
-        {order !== null && order.totals.discount > 0 && (
-          <dl className="pos-paid-lines pos-discount-lines">
-            <div>
-              <dt>{S.pos.discount.subtotal}</dt>
-              <dd data-testid="order-gross">{formatCentavos(order.totals.gross)}</dd>
+              ) : (
+                <>
+                  <span data-testid="order-discount-note">
+                    {S.pos.discount.orderTitle}:{' '}
+                    {discountWords(orderDiscount, names, discountReasons)}
+                  </span>
+                  <button
+                    type="button"
+                    className="pos-disc-btn is-remove"
+                    aria-label={S.pos.discount.orderRemove}
+                    onClick={() => {
+                      onRemoveDiscount(null);
+                    }}
+                  >
+                    {S.pos.discount.remove}
+                  </button>
+                </>
+              )}
             </div>
-            <div>
-              <dt>{S.pos.discount.row}</dt>
-              <dd data-testid="order-discount">−{formatCentavos(order.totals.discount)}</dd>
-            </div>
-          </dl>
-        )}
-        <p className="pos-ticket-total">
-          <span>{S.pos.order.total}</span>
-          <b data-testid="order-total">{formatCentavos(order?.totals.total ?? 0)}</b>
-        </p>
-        <small>{S.pos.ticket.taxIncluded}</small>
-        {order !== null && order.totals.paid > 0 && (
-          <dl className="pos-paid-lines">
-            <div>
-              <dt>{S.pos.pay.paid}</dt>
-              <dd data-testid="order-paid">{formatCentavos(order.totals.paid)}</dd>
-            </div>
-            {order.totals.tip > 0 && (
+          )}
+          {order !== null && order.totals.discount > 0 && (
+            <dl className="pos-paid-lines pos-discount-lines">
               <div>
-                <dt>{S.pos.pay.tipLabel}</dt>
-                <dd data-testid="order-tip">{formatCentavos(order.totals.tip)}</dd>
+                <dt>{S.pos.discount.subtotal}</dt>
+                <dd data-testid="order-gross">{formatCentavos(order.totals.gross)}</dd>
               </div>
-            )}
-            <div>
-              <dt>{S.pos.pay.dueLabel}</dt>
-              <dd data-testid="order-due">{formatCentavos(order.totals.due)}</dd>
-            </div>
-          </dl>
-        )}
-        {onBill !== undefined && order !== null && order.totals.due > 0 && rows.length > 0 && (
-          <button
-            type="button"
-            className="btn btn-outline btn-pos btn-block pos-bill-button"
-            disabled={sending}
-            onClick={onBill}
-          >
-            <Icon name="receipt" />
-            {S.pos.ticket.bill}
-          </button>
-        )}
-        {onPay !== undefined && order !== null && order.totals.due > 0 && rows.length > 0 && (
-          <button
-            type="button"
-            // Sending is the next step while dishes wait; paying is, once all went.
-            className={`btn ${unsent > 0 ? 'btn-outline' : 'btn-primary'} btn-pos pos-pay-button`}
-            onClick={onPay}
-          >
-            <Icon name="cash" />
-            {S.pos.pay.button}
-            <span>{formatCentavos(order.totals.due)}</span>
-          </button>
-        )}
+              <div>
+                <dt>{S.pos.discount.row}</dt>
+                <dd data-testid="order-discount">−{formatCentavos(order.totals.discount)}</dd>
+              </div>
+            </dl>
+          )}
+          <p className="pos-ticket-total">
+            <span>{S.pos.order.total}</span>
+            <b data-testid="order-total">{formatCentavos(order?.totals.total ?? 0)}</b>
+          </p>
+          <small>{S.pos.ticket.taxIncluded}</small>
+          {order !== null && order.totals.paid > 0 && (
+            <dl className="pos-paid-lines">
+              <div>
+                <dt>{S.pos.pay.paid}</dt>
+                <dd data-testid="order-paid">{formatCentavos(order.totals.paid)}</dd>
+              </div>
+              {order.totals.tip > 0 && (
+                <div>
+                  <dt>{S.pos.pay.tipLabel}</dt>
+                  <dd data-testid="order-tip">{formatCentavos(order.totals.tip)}</dd>
+                </div>
+              )}
+              <div>
+                <dt>{S.pos.pay.dueLabel}</dt>
+                <dd data-testid="order-due">{formatCentavos(order.totals.due)}</dd>
+              </div>
+            </dl>
+          )}
+        </div>
+        {/* The buttons sit under the sums and nothing above them can move them: the foot is
+            anchored to the bottom of the ticket, and Cobrar is its last row (#953). */}
+        <div className="pos-ticket-actions">
+          {rows.length > 0 &&
+            (unsent > 0 ? (
+              <button
+                type="button"
+                className="btn btn-primary btn-pos btn-block pos-send"
+                disabled={sending}
+                onClick={onSend}
+              >
+                <Icon name="send" />
+                {sending ? S.pos.ticket.sending : S.pos.ticket.send(unsent)}
+              </button>
+            ) : (
+              <p className="pos-all-sent">
+                <Icon name="check" />
+                {S.pos.ticket.allSent}
+              </p>
+            ))}
+          {onBill !== undefined && order !== null && order.totals.due > 0 && rows.length > 0 && (
+            <button
+              type="button"
+              className="btn btn-outline btn-pos btn-block pos-bill-button"
+              disabled={sending}
+              onClick={onBill}
+            >
+              <Icon name="receipt" />
+              {S.pos.ticket.bill}
+            </button>
+          )}
+          {onPay !== undefined && order !== null && order.totals.due > 0 && rows.length > 0 && (
+            <button
+              type="button"
+              // Sending is the next step while dishes wait; paying is, once all went.
+              className={`btn ${unsent > 0 ? 'btn-outline' : 'btn-primary'} btn-pos pos-pay-button`}
+              onClick={onPay}
+            >
+              <Icon name="cash" />
+              {S.pos.pay.button}
+              <span>{formatCentavos(order.totals.due)}</span>
+            </button>
+          )}
+        </div>
       </footer>
     </section>
   );
