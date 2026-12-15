@@ -142,6 +142,29 @@ test.describe('Cobrar is whole on screen with a reopened check (#960)', () => {
       await expect(pay(page)).toBeInViewport({ ratio: 1 });
     });
   }
+
+  test('a check paid several ways keeps Cobrar in view: the payments scroll in their strip', async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 1024, height: 768 });
+    const names = await reopened(page);
+    // Two more payments, as a copy of the real row (a check paid cash, card and transfer).
+    await page.evaluate(() => {
+      const row = document.querySelector('.pos-payments:not(.pos-checks) li');
+      for (let n = 0; n < 2; n += 1) row?.parentElement?.append(row.cloneNode(true));
+    });
+    await expect(page.locator('.pos-payments:not(.pos-checks) li')).toHaveCount(3);
+    await tap(page, names[0] ?? '');
+    await expect(page.getByTestId('order-total')).toHaveText('$70.00');
+    for (const button of [pay(page), bill(page)]) {
+      await expect(button).toBeInViewport({ ratio: 1 });
+    }
+    const scrolled = await page.evaluate(() => {
+      const panel = document.querySelector('.panel');
+      return (panel?.scrollHeight ?? 0) - (panel?.clientHeight ?? 0);
+    });
+    expect(scrolled).toBeLessThanOrEqual(1);
+  });
 });
 
 for (const screen of screens) {

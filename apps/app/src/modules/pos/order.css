@@ -168,8 +168,12 @@
     flex: 1;
     min-width: 0;
     margin: 0;
-    /* Many payments scroll inside the strip, never push the ticket down. */
-    max-height: 96px;
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    /* Many payments scroll inside the strip, never push the ticket down: a row and a bit, so
+       the next one peeks out and shows there is more. */
+    max-height: 64px;
     overflow-y: auto;
   }
   .pos-order-strips .pos-checks:not(:has(ul)) {

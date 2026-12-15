@@ -325,6 +325,6 @@ Status (2026-12-07): Tamal is a POS and an ERP in one app; milestones M0, M1, M2
 - Status: proposed (recommended default)
 - Decided by: proposed by the lane; not yet confirmed by a founder
 - Why: on a 1024x768 tablet, a reopened check (reopened band, payments strip, Dividir) pushed the ticket down: "Cobrar" was held still by #956 but its bottom was below the window until the waiter scrolled. The design (`docs/tamal/pos-design/02-pedido.html`) puts Dividir in the header bar; moving it there is a larger change, so this takes the smaller one.
-- What it means: from a tablet up, the band, the QR notes, the payments strip and Dividir sit in one wrapping row (`pos-order-strips`) with tighter padding and 48 px buttons (the design's minimum target); the payments scroll inside their strip past about 2 lines. The ticket's floor is 440 px. Enviar, Cuenta and Cobrar are fully in view on 1024x768 with a reopened check. Dividir moving to the header bar stays open.
+- What it means: from a tablet up, the band, the QR notes, the payments strip and Dividir sit in one wrapping row (`pos-order-strips`) with tighter padding and 48 px buttons (the design's minimum target); the payments scroll inside their strip past one row (a second payment peeks out). The ticket's floor is 440 px. Enviar, Cuenta and Cobrar are fully in view on 1024x768 with a reopened check. Dividir moving to the header bar stays open.
 - Copy (proposed): no new text.
 - Links: #960, #953, `apps/app/src/modules/pos/order.css`, `order/OrderScreen.tsx`.
