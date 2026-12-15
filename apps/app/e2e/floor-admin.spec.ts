@@ -465,4 +465,23 @@ test.describe('the floor does not move under a tap (#973)', () => {
     const after = await edit.boundingBox();
     expect(after?.y).toBe(before?.y);
   });
+
+  test('switching location waits for that location’s QR status too', async ({ page }) => {
+    await signInDemo(page, 'gerente');
+    await navigation(page).getByRole('button', { name: 'Menú' }).click();
+    await page.getByRole('button', { name: 'Salón y mesas', exact: true }).click();
+    await expect(page.getByRole('button', { name: 'Editar Salón' })).toBeVisible();
+    // Only the second location's status is slow.
+    await page.route('**/v1/locations/*/qr-pay', async (route) => {
+      await new Promise((done) => setTimeout(done, 1500));
+      return route.fallback();
+    });
+    await page.getByLabel('Sucursal', { exact: true }).selectOption({ label: 'Polanco' });
+    const empty = page.getByText('Todavía no hay áreas.');
+    await expect(empty).toBeVisible({ timeout: 10_000 });
+    const before = await empty.boundingBox();
+    await expect(page.getByRole('status').filter({ hasText: 'El pago por QR' })).toBeVisible();
+    const after = await empty.boundingBox();
+    expect(after?.y).toBe(before?.y);
+  });
 });
