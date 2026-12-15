@@ -52,6 +52,7 @@ device = APIRouter(
 webhooks = APIRouter(prefix="/v1/webhooks", tags=["Pay at the table"])
 
 _REFUNDS: dict[UUID, QrRefund] = {}  # payment -> its latest refund
+_USED_PROOFS: set[tuple[UUID, str]] = set()  # (payment, proof) of each refund taken
 MOCK_REFUSAL_NOTE = "mock-provider-refuses"  # a refund with this note ends `failed` (not contract)
 _SIGNATURE_HEADER = {
     PaymentProvider.stripe: "stripe-signature",
@@ -234,7 +235,13 @@ def refund_qr_payment(
             "already reversed",
             "Este pago ya fue cancelado o reembolsado.",
         )
-    # TODO: #935 the real server takes each refund proof once; the mock takes it again.
+    # Each proof counts once: the one of a refund the provider refused starts no second ask.
+    proof_key = (payment_id, body.authorization_proof)
+    if proof_key in _USED_PROOFS:
+        raise ApiError(
+            422, ErrorCode.validation_error, "proof already used", "Vuelve a escribir el PIN."
+        )
+    _USED_PROOFS.add(proof_key)
     if body.note == MOCK_REFUSAL_NOTE:
         # A developer's way to see a refused refund (#908; the real provider decides): the ask is
         # taken as `requested`, the provider then refuses, and the payment stands.

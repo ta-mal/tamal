@@ -6,12 +6,15 @@
  * better than its own clock).
  */
 let offsetMs = 0;
+const MAX_OFFSET_MS = 3 * 3_600_000;
 
 /** Remembers the server's time from an answer that just arrived. */
 export function noteServerTime(serverTime: string, tabletNowMs: number = Date.now()): void {
   const server = Date.parse(serverTime);
-  // TODO: #935 ignore an offset of more than a few hours (a wrong `server_time`).
-  if (!Number.isNaN(server)) offsetMs = server - tabletNowMs;
+  if (Number.isNaN(server)) return;
+  // A `server_time` hours away is a wrong answer, not a clock that drifted: keep the last offset.
+  if (Math.abs(server - tabletNowMs) > MAX_OFFSET_MS) return;
+  offsetMs = server - tabletNowMs;
 }
 
 /** The tablet's reading of the clock, put on the server's clock. */

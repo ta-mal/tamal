@@ -3,6 +3,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { qrPayments } from '../../../local/qrPay';
 import { readQrRefund } from '../../../local/qrRefund';
 import { usePosContext } from '../PosContext';
+import { mergeRead, waitingOn } from './qrRefundStates';
 
 const POLL_MS = 5_000;
 
@@ -30,28 +31,31 @@ export function useQrRefunds(order: Order | null): QrRefunds {
       : qrPayments(order)
           .map((p) => p.id)
           .join(',');
-  const known = useRef(states);
-  known.current = states;
-  const waiting = [...states.values()].includes('requested');
+  // Which ask came last for each payment, and how many asks there have been: a read that
+  // started before an ask is older than it and must not replace it (#935).
+  const askedAt = useRef(new Map<string, number>());
+  const asks = useRef(0);
+  const waiting = waitingOn(states, ids === '' ? [] : ids.split(','));
 
   useEffect(() => {
     if (read === null || ids === '') return;
-    // TODO: #935 merge a read into the state (a read in flight can wipe a refund just asked).
     const run = { stopped: false };
+    const startedAt = asks.current;
+    const list = ids.split(',');
     void (async () => {
-      const found = new Map<string, QrRefundState>();
-      for (const id of ids.split(',')) {
+      const results = new Map<string, QrRefundState | null>();
+      for (const id of list) {
         try {
           const refund = await readQrRefund(read, id);
           // `refunded` reads as asked: the reversal arrives in the next pull.
-          if (refund !== null) found.set(id, refund.state);
+          results.set(id, refund === null ? null : refund.state);
         } catch {
-          // Unknown for now (offline): keep what was known.
-          const kept = known.current.get(id);
-          if (kept !== undefined) found.set(id, kept);
+          // Unknown for now (offline): no entry, so what was known stays.
         }
       }
-      if (!run.stopped) setStates(found);
+      if (run.stopped) return;
+      const asked = new Set(list.filter((id) => (askedAt.current.get(id) ?? 0) > startedAt));
+      setStates((before) => mergeRead(before, results, list, asked));
     })();
     return () => {
       run.stopped = true;
@@ -69,6 +73,8 @@ export function useQrRefunds(order: Order | null): QrRefunds {
   }, [waiting]);
 
   const asked = useCallback((paymentId: string) => {
+    asks.current += 1;
+    askedAt.current.set(paymentId, asks.current);
     setStates((before) => new Map(before).set(paymentId, 'requested'));
   }, []);
   return useMemo(() => ({ states, asked }), [states, asked]);
