@@ -443,6 +443,7 @@ export function OrderScreen({ target, headingLevel, onLeave }: OrderScreenProps)
           floor={floor}
           authority={pos.authority}
           canVoid={hasPermission(pos.permissions, 'pos.void')}
+          canDiscount={hasPermission(pos.permissions, 'pos.discount')}
           onClose={() => {
             setTransferring(false);
           }}

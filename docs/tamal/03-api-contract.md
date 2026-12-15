@@ -1340,7 +1340,15 @@ For the outbox (#143) and the local database (#142). Each line is a rule the mer
     an unsent copy would leave the dish out of stock counts), in one local transaction, and
     push both orders in one push (the copies are checked against the lines they came from only
     then, section 5.2 `price_changed`). The server stores a merge's void as not prepared anyway
-    (section 5.1, rule 2b).
+    (section 5.1, rule 2b). What goes with the copies (#850, proposed, text only): a line's
+    discount or courtesy goes with its copy as a new discount of the join: the same kind, value
+    and reason, `by` the person joining, `at` the merge's instant (also the copy's
+    `changed_at.discount`), and, when that person may not discount, `authorized_by` a manager
+    with a proof made for the copy's id, since a proof is bound to the line's id (section 5.7;
+    an old proof on a copy is `identity_unverified`). The voided source line keeps its own
+    discount. A discount on the whole order does not go: the tablet makes it come off first
+    (`discount_removed`). The two orders' notes join in the target's `note` (target's first,
+    then the source's, ` / ` between; its `changed_at.note` moves).
 
 ### 5.4 After a push
 
