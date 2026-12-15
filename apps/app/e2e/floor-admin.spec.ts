@@ -467,14 +467,39 @@ test.describe('the floor does not move under a tap (#973)', () => {
   });
 
   test('switching location waits for that location’s QR status too', async ({ page }) => {
+    // The manager has two places: the real first one, and a second with no areas.
+    await page.route(
+      (url) => url.pathname === '/v1/me',
+      async (route) => {
+        const answer = await route.fetch();
+        const me = (await answer.json()) as Record<string, unknown>;
+        const places = await page.request.get(
+          new URL('/v1/locations', route.request().url()).href,
+          {
+            headers: route.request().headers(),
+          },
+        );
+        const first = ((await places.json()) as { items: { id: string }[] }).items[0]?.id ?? '';
+        me.all_locations = false;
+        me.locations = [
+          { id: first, name: 'Centro' },
+          { id: '00000000-0000-4000-8000-0000000000d5', name: 'Polanco' },
+        ];
+        await route.fulfill({ response: answer, json: me });
+      },
+    );
     await signInDemo(page, 'gerente');
     await navigation(page).getByRole('button', { name: 'Menú' }).click();
     await page.getByRole('button', { name: 'Salón y mesas', exact: true }).click();
     await expect(page.getByRole('button', { name: 'Editar Salón' })).toBeVisible();
     // Only the second location's status is slow.
-    await page.route('**/v1/locations/*/qr-pay', async (route) => {
+    const second = '00000000-0000-4000-8000-0000000000d5';
+    await page.route(`**/v1/locations/${second}/qr-pay`, async (route) => {
       await new Promise((done) => setTimeout(done, 1500));
-      return route.fallback();
+      await route.fulfill({ json: { location_id: second, qr_pay_enabled: true } });
+    });
+    await page.route(`**/v1/locations/${second}/pay-tokens*`, async (route) => {
+      await route.fulfill({ json: { items: [], next_cursor: null } });
     });
     await page.getByLabel('Sucursal', { exact: true }).selectOption({ label: 'Polanco' });
     const empty = page.getByText('Todavía no hay áreas.');
