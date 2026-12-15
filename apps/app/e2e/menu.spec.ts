@@ -323,7 +323,9 @@ test.describe('the menu editor', () => {
     );
     await page.getByRole('button', { name: 'Guardar cambios' }).click();
     await patched;
-    await openDish(page, second);
+    // No search while the save is held: the list is not reloaded until its answer, so it cannot
+    // move under this click.
+    await row(page, second).click();
     await page.getByLabel('Precio con IVA').fill('44');
     release();
     await expect(page.locator('p[role="status"]')).toContainText(`“${first}” se guardó.`);
@@ -359,7 +361,9 @@ test.describe('the menu editor', () => {
     await page.getByLabel('Precio con IVA').fill('45');
     await page.getByRole('button', { name: 'Crear platillo' }).click();
     await expect(row(page, name)).toContainText('$45.00', quick);
-    await openDish(page, name);
+    // No search here: it reloads the list, and this test holds every reload on purpose, so the
+    // list cannot move under this click either.
+    await row(page, name).click();
     await page.getByRole('button', { name: 'Duplicar' }).click();
     await expect(row(page, `${name} \\(copia\\)`)).toContainText('$45.00', quick);
     await page.getByRole('button', { name: 'Archivar' }).click();

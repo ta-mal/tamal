@@ -34,6 +34,10 @@ async function makeDish(page: Page, name: string): Promise<string> {
   return label;
 }
 
+function dishRow(page: Page) {
+  return page.getByRole('list', { name: 'Platillos del menú' }).getByRole('button');
+}
+
 test('a dish in an archived category shows it, not "Elige una categoría"', async ({ page }) => {
   await openMenu(page);
   const name = unique('Flauta');

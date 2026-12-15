@@ -16,7 +16,14 @@ export async function openDish(page: Page, name: string): Promise<void> {
   const buttons = page.getByRole('list', { name: 'Platillos del menú' }).getByRole('button');
   const rows = name.includes('(copia)') ? buttons : buttons.filter({ hasNotText: '(copia)' });
   await expect(rows).toHaveCount(1);
-  await rows.click();
-  await expect(page.getByRole('button', { name: 'Guardar' })).toBeVisible();
+  // The list may still show the last search (or the cleared one) for a moment: the one row left
+  // must be ours.
+  await expect(rows).toContainText(name);
+  // The list also reloads after a save, and a reload that replaces the row between press and
+  // release drops the click even when it is the only row: click again until the form is open.
+  await expect(async () => {
+    await rows.click();
+    await expect(page.getByRole('button', { name: 'Guardar' })).toBeVisible({ timeout: 4000 });
+  }).toPass({ timeout: 20_000 });
   await search.fill('');
 }

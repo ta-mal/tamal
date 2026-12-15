@@ -38,6 +38,9 @@ async function create(page: Page, name: string, price: string): Promise<void> {
   await expect(page.locator('p[role="status"]')).toContainText(`“${name}” quedó en el menú.`);
 }
 
+/** For rows clicked while a request is held (`held.sent` to `held.release()`): the search of
+ * `openDish` waits for a list reload that the held request keeps back, and with the reload held
+ * the list cannot move under the click. Outside a hold, open a dish with `openDish`. */
 const row = (page: Page, name: string) => page.getByRole('button', { name: new RegExp(name) });
 
 /** Holds the answer to every request of this method and path until `release()`. */
@@ -77,7 +80,7 @@ test.describe('a late answer of the menu form (TM-786)', () => {
     await page.getByRole('button', { name: 'Crear platillo' }).click();
     await held.sent;
     // Meanwhile: another dish, then a new form again, with text typed in it.
-    await openDish(page, other);
+    await row(page, other).click();
     await page.getByRole('button', { name: /Nuevo platillo/ }).click();
     await page.getByLabel('Nombre', { exact: true }).fill('Borrador');
     held.release();
@@ -96,8 +99,8 @@ test.describe('a late answer of the menu form (TM-786)', () => {
     const held = await hold(page, 'PATCH', isItem);
     await page.getByRole('button', { name: 'Guardar cambios' }).click();
     await held.sent;
-    await openDish(page, b);
-    await openDish(page, a);
+    await row(page, b).click();
+    await row(page, a).click();
     await page.getByLabel('Precio con IVA').fill('77');
     held.release();
     await expect(page.locator('p[role="status"]')).toContainText(`“${a}” se guardó.`);
@@ -115,7 +118,7 @@ test.describe('a late answer of the menu form (TM-786)', () => {
     const held = await hold(page, 'POST', isItems);
     await page.getByRole('button', { name: 'Duplicar' }).click();
     await held.sent;
-    await openDish(page, b);
+    await row(page, b).click();
     await page.getByLabel('Precio con IVA').fill('96');
     held.release();
     await expect(row(page, `${a} \\(copia\\)`)).toBeVisible();
@@ -133,8 +136,8 @@ test.describe('a late answer of the menu form (TM-786)', () => {
     const held = await hold(page, 'POST', isItems);
     await page.getByRole('button', { name: 'Duplicar' }).click();
     await held.sent;
-    await openDish(page, b);
-    await openDish(page, a);
+    await row(page, b).click();
+    await row(page, a).click();
     await page.getByLabel('Precio con IVA').fill('58');
     held.release();
     await expect(row(page, `${a} \\(copia\\)`)).toBeVisible();
@@ -155,8 +158,8 @@ test.describe('a late answer of the menu form (TM-786)', () => {
     const held = await hold(page, 'DELETE', isItem);
     await page.getByRole('button', { name: 'Sí, archivar' }).click();
     await held.sent;
-    await openDish(page, b);
-    await openDish(page, a);
+    await row(page, b).click();
+    await row(page, a).click();
     await page.getByLabel('Precio con IVA').fill('88');
     held.release();
     // The dish is archived: its reopened form must not stay editable.
@@ -177,7 +180,7 @@ test.describe('a late answer of the menu form (TM-786)', () => {
     const held = await hold(page, 'DELETE', isItem);
     await page.getByRole('button', { name: 'Sí, archivar' }).click();
     await held.sent;
-    await openDish(page, b);
+    await row(page, b).click();
     await page.getByLabel('Precio con IVA').fill('41');
     held.release();
     await expect(page.locator('p[role="status"]')).toContainText(`“${a}” se archivó.`);
