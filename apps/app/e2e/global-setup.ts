@@ -1,14 +1,16 @@
 import { mkdirSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
+import type { FullConfig } from '@playwright/test';
 import { encode } from 'uqr';
 import { DEMO_QR } from './helpers';
+import { warmUp } from './warm-up';
 import { FAKE_CAMERA } from '../playwright.config';
 
 /**
  * Chromium's fake camera plays a Y4M file: here, the mock's always-pairing QR on a white page,
  * so the scanner test reads a real QR through getUserMedia.
  */
-export default function globalSetup(): void {
+export default async function globalSetup(config: FullConfig): Promise<void> {
   const qr = encode(DEMO_QR, { ecc: 'M' });
   const W = 480;
   const H = 480;
@@ -30,4 +32,6 @@ export default function globalSetup(): void {
   const header = Buffer.from(`YUV4MPEG2 W${W} H${H} F10:1 Ip A1:1 C420jpeg\n`);
   mkdirSync(path.dirname(FAKE_CAMERA), { recursive: true });
   writeFileSync(FAKE_CAMERA, Buffer.concat([header, ...Array.from({ length: 10 }, () => frame)]));
+  // The servers are up before this runs; the first tests then meet an app that has loaded once.
+  await warmUp(config);
 }
