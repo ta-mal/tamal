@@ -174,6 +174,10 @@ export function recountShift(shift: Shift, input: RecountInput, actor: Actor): S
   if ((shift.flags ?? []).includes('sync_conflict')) {
     throw new PosError('shift_held', 'a held shift is cleared by a manager before a recount');
   }
+  if (shift.resolution?.counted_cash != null) {
+    // A person fixed the count: the next value a device sends holds the shift again.
+    throw new PosError('shift_resolved', 'a manager already fixed the count of this shift');
+  }
   if (input.counted.length === 0) {
     throw new PosError('count_required', 'nothing counted: count the drawer before saving');
   }

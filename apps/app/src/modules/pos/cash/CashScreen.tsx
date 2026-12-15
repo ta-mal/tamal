@@ -72,7 +72,11 @@ export function CashScreen() {
     };
   }, [deviceId, changes, desk, finished]);
   const recountable = (shift: Shift | null) =>
-    shift !== null && pos !== null && mayRecount(shift, pos.staffId, pos.permissions);
+    shift !== null &&
+    pos !== null &&
+    shift.resolution?.counted_cash == null &&
+    !(shift.flags ?? []).includes('sync_conflict') &&
+    mayRecount(shift, pos.staffId, pos.permissions);
   useEffect(() => {
     // Read again when a sync changed the local data, and after a failed read (the database busy
     // with the sync's own write): a list read once and left empty would leave the reason field

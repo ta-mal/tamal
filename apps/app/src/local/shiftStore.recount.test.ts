@@ -178,6 +178,32 @@ describe('counting a closed shift again (#175)', () => {
     await as(MAYA).recount(closed.id, { counted: COUNT, reason: 'Otra vez' });
   });
 
+  it('refuses a shift whose count a manager already fixed: the server would hold it again', async () => {
+    const { db, as, closed } = await closedWith();
+    const resolved = {
+      ...closed,
+      resolution: { counted_cash: 90000, opening_float: 100000 },
+    } as Shift;
+    await db.query(`UPDATE pos_shift SET doc = ? WHERE id = ?`, [
+      JSON.stringify(resolved),
+      closed.id,
+    ]);
+    await expect(
+      as(BETO).recount(closed.id, { counted: COUNT, reason: 'Otra vez' }),
+    ).rejects.toMatchObject({ code: 'shift_resolved' });
+  });
+
+  it('says so when the server refused the close, instead of asking to wait', async () => {
+    const { db, as, closed } = await closedWith();
+    await db.query(
+      `INSERT INTO shift_pending (shift_id, rev, queued_at, refused) VALUES (?, 1, 0, 'x')`,
+      [closed.id],
+    );
+    await expect(
+      as(BETO).recount(closed.id, { counted: COUNT, reason: 'Otra vez' }),
+    ).rejects.toMatchObject({ code: 'shift_refused' });
+  });
+
   it('a manager is refused after the closer recounted: that is a second person on money already seen', async () => {
     const { db, as, closed } = await closedWith();
     await as(BETO).recount(closed.id, { counted: COUNT, reason: 'Yo' });

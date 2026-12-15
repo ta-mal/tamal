@@ -268,11 +268,14 @@ export function createShiftCommands(
         const counted = recountShift(shift, input, actorAt(now));
         // The server must hold the close this one follows first: a recount that reached it alone
         // would be its first close and hide the count before it (contract 5.1 rule 6).
-        const [waiting] = await db.query(`SELECT 1 AS n FROM shift_pending WHERE shift_id = ?`, [
+        const [waiting] = await db.query(`SELECT refused FROM shift_pending WHERE shift_id = ?`, [
           shiftId,
         ]);
         if (waiting !== undefined) {
-          throw new PosError('shift_unsent', 'the shift has not reached the server yet');
+          // A refused row is never sent again: waiting would not help.
+          throw waiting.refused == null
+            ? new PosError('shift_unsent', 'the shift has not reached the server yet')
+            : new PosError('shift_refused', 'the server refused this shift');
         }
         await db.batch(saveShift(counted, now));
         notifyWrite();

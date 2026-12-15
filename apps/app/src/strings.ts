@@ -987,6 +987,10 @@ export const S = {
       // DECISION (proposed, 2026-12-15, #175): a recount waits until the server has the close it follows.
       shift_unsent:
         'Este turno todavía no llega al servidor. Espera a que la tablet se conecte y vuelve a intentarlo.',
+      shift_refused:
+        'El servidor no aceptó el cierre de este turno. Pide a un gerente que lo revise.',
+      shift_resolved:
+        'Un gerente ya fijó el conteo de este turno. Pídele que lo revise si hay que cambiarlo.',
       recount_by_other:
         'Otra persona ya volvió a contar este cajón. Un gerente debe revisar el turno antes de contarlo otra vez.',
       shift_held:
