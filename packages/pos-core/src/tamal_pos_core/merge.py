@@ -536,7 +536,7 @@ def merge_order(
         flags.add(SyncFlag.shift_closed)
     # A void or reversal is dropped only when the server already holds one, so it is no new
     # act either way: `as_sent` and `pushed` give the same acts here (#493).
-    if _unproven(new_acts_of_order(stored, typed), ctx):
+    if _unproven(new_acts_of_order(stored, as_sent, typed=typed), ctx):
         flags.add(SyncFlag.identity_unverified)
     # #920: a discount that is gone with no `discount_removed` event of its own names nobody.
     # Like every act check, asked only where the server checks PIN proofs.

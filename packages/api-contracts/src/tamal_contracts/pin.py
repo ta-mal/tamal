@@ -177,6 +177,8 @@ def tip_authorization_message(
 
 DISCOUNT_SUBJECTS = ("line_discount", "order_discount")
 _REASON = re.compile(r"[a-z0-9_]{1,60}")  # the contract's `Code`
+# A `str` holds a surrogate only when it is lone; a tablet's UTF-8 encoder writes U+FFFD for it.
+_LONE_SURROGATE = re.compile("[\ud800-\udfff]")
 
 
 def discount_value(kind: str, percent: Decimal | None, amount: int | None) -> str:
@@ -224,7 +226,7 @@ def discount_authorization_message(
         kind,
         discount_value(kind, percent, amount),
         reason_code,
-        "-" if note is None else b64(note.encode("utf-8", errors="replace")),
+        "-" if note is None else b64(_LONE_SURROGATE.sub("�", note).encode("utf-8")),
     )
     return "\n".join(str(part) for part in parts).encode("ascii")
 
