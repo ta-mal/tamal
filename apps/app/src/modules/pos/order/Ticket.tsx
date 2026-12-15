@@ -284,77 +284,79 @@ export function Ticket({
         </p>
       )}
 
-      {rows.length === 0 ? (
-        <div className="pos-empty">
-          <b>{S.pos.ticket.emptyTitle}</b>
-          <span>{S.pos.ticket.emptyBody}</span>
-        </div>
-      ) : (
-        <ul className="pos-tlines">
-          {rows.map((row) =>
-            isSent(row.line) ? (
-              <li key={row.key} className="pos-tline is-sent" data-line-key={row.key}>
-                <LineBody line={row.line} weight={row.weight} discountNote={noteOf(row.line)} />
-                <span className="pos-sent-mark">
-                  <Icon name="check" />
-                  {S.pos.ticket.sentAt(clockOf(row.line.sent_at))}
-                </span>
-                <DiscountButton
-                  line={row.line}
+      <div className="pos-ticket-scroll">
+        {rows.length === 0 ? (
+          <div className="pos-empty">
+            <b>{S.pos.ticket.emptyTitle}</b>
+            <span>{S.pos.ticket.emptyBody}</span>
+          </div>
+        ) : (
+          <ul className="pos-tlines">
+            {rows.map((row) =>
+              isSent(row.line) ? (
+                <li key={row.key} className="pos-tline is-sent" data-line-key={row.key}>
+                  <LineBody line={row.line} weight={row.weight} discountNote={noteOf(row.line)} />
+                  <span className="pos-sent-mark">
+                    <Icon name="check" />
+                    {S.pos.ticket.sentAt(clockOf(row.line.sent_at))}
+                  </span>
+                  <DiscountButton
+                    line={row.line}
+                    onDiscount={onDiscount}
+                    onRemoveDiscount={onRemoveDiscount}
+                  />
+                  <button
+                    type="button"
+                    className="pos-void-btn"
+                    aria-label={S.pos.ticket.void(row.line.name)}
+                    onClick={() => {
+                      onVoid(row.line);
+                    }}
+                  >
+                    {S.pos.ticket.voidButton}
+                  </button>
+                </li>
+              ) : (
+                <UnsentRow
+                  key={row.key}
+                  row={row}
+                  discountNote={noteOf(row.line)}
                   onDiscount={onDiscount}
                   onRemoveDiscount={onRemoveDiscount}
+                  {...handlers}
                 />
-                <button
-                  type="button"
-                  className="pos-void-btn"
-                  aria-label={S.pos.ticket.void(row.line.name)}
-                  onClick={() => {
-                    onVoid(row.line);
-                  }}
-                >
-                  {S.pos.ticket.voidButton}
-                </button>
-              </li>
-            ) : (
-              <UnsentRow
-                key={row.key}
-                row={row}
-                discountNote={noteOf(row.line)}
-                onDiscount={onDiscount}
-                onRemoveDiscount={onRemoveDiscount}
-                {...handlers}
-              />
-            ),
-          )}
-        </ul>
-      )}
-
-      {voided.length > 0 && (
-        <>
-          <h3 className="pos-voided-title">{S.pos.ticket.voided}</h3>
-          <ul className="pos-tlines" aria-label={S.pos.ticket.voided}>
-            {voided.map((line) => (
-              <li key={line.id} className="pos-tline is-voided" data-void-line={line.id}>
-                <LineBody line={line} weight={isWeightLine(line, weightItems)} />
-                <span className="pos-sent-mark">{S.pos.ticket.voidedMark}</span>
-                <small className="pos-void-trail">
-                  {S.pos.ticket.voidedBy(
-                    names[line.void?.by ?? ''] ?? '',
-                    names[line.void?.authorized_by ?? ''] ?? '',
-                    clockOf(line.void?.at),
-                  )}
-                </small>
-                <small className="pos-void-trail">
-                  {S.pos.ticket.voidedWhy(
-                    reasons[line.void?.reason_code ?? ''] ?? line.void?.reason_code ?? '',
-                    line.void?.was_prepared === true,
-                  )}
-                </small>
-              </li>
-            ))}
+              ),
+            )}
           </ul>
-        </>
-      )}
+        )}
+
+        {voided.length > 0 && (
+          <>
+            <h3 className="pos-voided-title">{S.pos.ticket.voided}</h3>
+            <ul className="pos-tlines" aria-label={S.pos.ticket.voided}>
+              {voided.map((line) => (
+                <li key={line.id} className="pos-tline is-voided" data-void-line={line.id}>
+                  <LineBody line={line} weight={isWeightLine(line, weightItems)} />
+                  <span className="pos-sent-mark">{S.pos.ticket.voidedMark}</span>
+                  <small className="pos-void-trail">
+                    {S.pos.ticket.voidedBy(
+                      names[line.void?.by ?? ''] ?? '',
+                      names[line.void?.authorized_by ?? ''] ?? '',
+                      clockOf(line.void?.at),
+                    )}
+                  </small>
+                  <small className="pos-void-trail">
+                    {S.pos.ticket.voidedWhy(
+                      reasons[line.void?.reason_code ?? ''] ?? line.void?.reason_code ?? '',
+                      line.void?.was_prepared === true,
+                    )}
+                  </small>
+                </li>
+              ))}
+            </ul>
+          </>
+        )}
+      </div>
 
       <footer className="pos-ticket-foot">
         {sendNote !== null && (

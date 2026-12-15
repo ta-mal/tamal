@@ -310,3 +310,12 @@ Status (2026-12-07): Tamal is a POS and an ERP in one app; milestones M0, M1, M2
   11. "Lo más pedido" tab: yes.
   12. "Mi turno": yes, read-only.
 - Links: #866, `docs/tamal/08-pos-design.md` section 11.
+
+### 2026-12-15 · Order screen: the ticket's buttons never move; the greeting shrinks on a tablet (#953, proposed)
+
+- Status: proposed (recommended default)
+- Decided by: proposed by the lane; not yet confirmed by a founder
+- Why: a dish tap and then "Cobrar" missed: the ticket grew as the dish landed and "Cobrar" slid down (184 px measured in Firefox), so nothing opened. The design (`docs/tamal/pos-design/02-pedido.html`) keeps the foot at the bottom of a ticket whose lines scroll.
+- What it means: from a tablet up, the order screen fills the window: the menu and the ticket scroll on their own and the ticket's foot (Enviar, Cuenta, Cobrar) stays in one place whatever the number of lines. To give the ticket room, the "Hola, nombre" line and the place line are hidden on the order screen (the heading stays for screen readers; "Con internet" and "Al día" stay). Below 520 px of room the panel scrolls instead. On a phone the ticket is a fixed-height block under the menu; the phone's own order layout (`06-celular.html`) is not built here.
+- Copy (proposed): no new text.
+- Links: #953, #898, `apps/app/src/modules/pos/order.css`, `order/Ticket.tsx`.
