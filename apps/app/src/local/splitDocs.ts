@@ -40,31 +40,57 @@ export function currentPlacement(order: Order): Record<string, number> {
 }
 
 /**
+ * What the split sheet holds as the person's choices when it opens: none. Every dish is placed
+ * by `placeDishes` from where the order holds it, so a dish another tablet moves or changes
+ * later follows that move instead of an old snapshot taken at opening (#964).
+ */
+export function openingChoices(): Record<string, number> {
+  return {};
+}
+
+/**
  * The check number for every counting dish in the split sheet: what the person chose for it, else
- * what they chose for the dish it replaces, else where the order holds it now (a dish that came
- * or changed on another tablet after the sheet opened), else check 1.
+ * what they chose for the dish it replaces, else what they chose for any dish of the same family
+ * (two tablets changed one dish into two), else where the order holds it now (a dish that came
+ * or changed on another tablet after the sheet opened), else check 1. With `checks` given, a
+ * dish that would sit past the last check goes to check 1.
  */
 export function placeDishes(
   order: Order,
   picked: Readonly<Record<string, number>>,
+  checks?: number,
 ): Record<string, number> {
   const stored = order.split_mode === 'by_item' ? currentPlacement(order) : {};
   const lines = order.lines ?? [];
   const byId = new Map(lines.map((line) => [line.id, line]));
-  // The nearest choice along the chain of dishes this one replaced (A -> B -> C), however many
-  // tablets changed it since the sheet opened. `seen` stops a chain that loops back on itself.
-  const chosen = (line: OrderLine): number | undefined => {
+  // The dishes this one replaced, nearest first (A -> B -> C), however many tablets changed it
+  // since the sheet opened. `seen` stops a chain that loops back on itself.
+  const chain = (line: OrderLine): OrderLine[] => {
     const seen = new Set<string>();
+    const found: OrderLine[] = [];
     for (let at: OrderLine | undefined = line; at !== undefined && !seen.has(at.id);) {
       seen.add(at.id);
+      found.push(at);
+      at = at.replaces_line_id == null ? undefined : byId.get(at.replaces_line_id);
+    }
+    return found;
+  };
+  const rootOf = new Map(lines.map((line) => [line.id, chain(line).at(-1)?.id ?? line.id]));
+  const chosen = (line: OrderLine): number | undefined => {
+    for (const at of chain(line)) {
       const seq = picked[at.id];
       if (seq !== undefined) return seq;
-      at = at.replaces_line_id == null ? undefined : byId.get(at.replaces_line_id);
+    }
+    const family = rootOf.get(line.id);
+    for (const other of lines) {
+      const seq = picked[other.id];
+      if (seq !== undefined && rootOf.get(other.id) === family) return seq;
     }
     return undefined;
   };
+  const fit = (seq: number) => (checks !== undefined && seq > checks ? 1 : seq);
   return Object.fromEntries(
-    lines.filter(counts).map((line) => [line.id, chosen(line) ?? stored[line.id] ?? 1]),
+    lines.filter(counts).map((line) => [line.id, fit(chosen(line) ?? stored[line.id] ?? 1)]),
   );
 }
 

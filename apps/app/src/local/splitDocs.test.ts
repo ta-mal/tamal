@@ -4,6 +4,7 @@ import { type Actor, addLine, closeIfPaid, openOrder, PosError, replaceLine } fr
 import { addPayment } from './paymentDocs';
 import {
   currentPlacement,
+  openingChoices,
   placeDishes,
   splitByItem,
   splitEqual,
@@ -292,6 +293,83 @@ describe('split by item', () => {
     expect(placeDishes(c, { [gringa?.id ?? '']: 1, [lineB?.id ?? '']: 2 })[lineC?.id ?? '']).toBe(
       2,
     );
+  });
+
+  it('the sheet opens with no choices, so a dish moved and changed elsewhere follows the move (#964 item 1)', () => {
+    const order = addLine(ninety(), { item: AGUA }, ana(3));
+    const [taco, gringa, agua] = order.lines ?? [];
+    const split = splitByItem(
+      order,
+      2,
+      new Map([
+        [taco?.id ?? '', 1],
+        [gringa?.id ?? '', 2],
+        [agua?.id ?? '', 2],
+      ]),
+      ana(10),
+    );
+    const opened = openingChoices();
+    // Another tablet moves the gringa to check 1 and then changes it.
+    const moved = splitByItem(
+      split,
+      2,
+      new Map([
+        [taco?.id ?? '', 1],
+        [gringa?.id ?? '', 1],
+        [agua?.id ?? '', 2],
+      ]),
+      ana(20),
+    );
+    const changed = replaceLine(moved, gringa?.id ?? '', { item: GRINGA, qty: 2 }, ana(30));
+    const next = changed.lines?.find((l) => l.replaces_line_id === gringa?.id);
+    expect(placeDishes(changed, opened)[next?.id ?? '']).toBe(1);
+    // Nothing is chosen at opening: every dish stays where the order holds it.
+    expect(opened).toEqual({});
+  });
+
+  it('two tablets change one dish into two: both follow the choice made on either (#964 item 2)', () => {
+    const order = ninety();
+    const [taco, gringa] = order.lines ?? [];
+    const split = splitByItem(
+      order,
+      2,
+      new Map([
+        [taco?.id ?? '', 1],
+        [gringa?.id ?? '', 2],
+      ]),
+      ana(10),
+    );
+    const changed = replaceLine(split, gringa?.id ?? '', { item: GRINGA, qty: 2 }, ana(20));
+    const b = changed.lines?.find((l) => l.replaces_line_id === gringa?.id);
+    if (b === undefined) throw new Error('no replacement');
+    // The second tablet changed the same dish into B' at the same time.
+    const b2 = { ...b, id: id(990) };
+    const both = { ...changed, lines: [...(changed.lines ?? []), b2] };
+    const placed = placeDishes(both, { [b.id]: 1 });
+    expect(placed[b.id]).toBe(1);
+    expect(placed[b2.id]).toBe(1);
+    // With no choice anywhere, both stay where the order holds them.
+    expect(placeDishes(both, {})[b2.id]).toBe(2);
+  });
+
+  it('a dish held on a check that no longer exists goes to check 1 (#964 item 3)', () => {
+    const order = addLine(ninety(), { item: AGUA }, ana(3));
+    const [taco, gringa, agua] = order.lines ?? [];
+    const split = splitByItem(
+      order,
+      3,
+      new Map([
+        [taco?.id ?? '', 1],
+        [agua?.id ?? '', 2],
+        [gringa?.id ?? '', 3],
+      ]),
+      ana(10),
+    );
+    expect(placeDishes(split, {})[gringa?.id ?? '']).toBe(3);
+    expect(placeDishes(split, {}, 2)[gringa?.id ?? '']).toBe(1);
+    // A choice past the last check goes to check 1 too, and comes back when checks are added.
+    expect(placeDishes(split, { [taco?.id ?? '']: 3 }, 2)[taco?.id ?? '']).toBe(1);
+    expect(placeDishes(split, { [taco?.id ?? '']: 3 }, 3)[taco?.id ?? '']).toBe(3);
   });
 
   it('closes when the checks with something on them are paid, an emptied one included', () => {
