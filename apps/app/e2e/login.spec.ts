@@ -19,6 +19,8 @@ interface Grants {
 async function fakeAuth(page: Page, opts: { refuse?: boolean } = {}): Promise<Grants> {
   const grants: Grants = { refreshed: [] };
   let n = 0;
+  // The cancel of a session at the server: answered, so nothing waits for a real project.
+  await page.route('**/auth/v1/logout*', (route) => route.fulfill({ status: 204 }));
   await page.route('**/auth/v1/token*', async (route) => {
     const request = route.request();
     const kind = new URL(request.url()).searchParams.get('grant_type');

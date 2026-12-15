@@ -75,10 +75,21 @@ export function ManagerApp({ onBack }: { onBack: () => void }) {
       setUnseen(true);
     }
   }, []);
+  /** The access token the latest call went out with: a 401 for an older one says nothing new. */
+  const usedRef = useRef<string | null>(null);
   const api = useMemo(
-    () => makeApi({ user: () => (account === null ? null : keeper.token()) }),
+    () =>
+      makeApi({
+        user: async () => {
+          if (account === null) return null;
+          usedRef.current = await keeper.token();
+          return usedRef.current;
+        },
+      }),
     [account, keeper],
   );
+  /** Goes up to load the account's data again (after a failed load). */
+  const [reload, setReload] = useState(0);
 
   const me = account !== null && state.k === 'ready' ? state.me : null;
   const destinations = useMemo(() => (me === null ? [] : destinationsFor(me.permissions)), [me]);
@@ -107,18 +118,32 @@ export function ManagerApp({ onBack }: { onBack: () => void }) {
    * same as signing out but says why; with no internet the session is kept (#857).
    */
   const rejected = useCallback(async (): Promise<'renewed' | 'ended' | 'unreachable'> => {
-    const out = await keeper.rejected();
+    const out = await keeper.rejected(usedRef.current);
     if (typeof out === 'string') return out;
     setAccount(out);
     return 'renewed';
   }, [keeper]);
   const expire = useCallback(() => {
-    void rejected();
+    void rejected().then((out) => {
+      // With no internet the session is kept; the screen says so and offers to try again.
+      if (out === 'unreachable') setState({ k: 'error', message: S.pairing.offline });
+    });
   }, [rejected]);
   endedRef.current = () => {
     setNotice(S.manager.sessionEnded);
     clear();
   };
+
+  // Back online: finish the cancel of a session signed out while there was no internet.
+  useEffect(() => {
+    const online = () => {
+      void keeper.settleCancel();
+    };
+    window.addEventListener('online', online);
+    return () => {
+      window.removeEventListener('online', online);
+    };
+  }, [keeper]);
 
   useEffect(() => {
     let current = true;
@@ -228,7 +253,7 @@ export function ManagerApp({ onBack }: { onBack: () => void }) {
     return () => {
       run.stopped = true;
     };
-  }, [account, api, rejected, keeper]);
+  }, [account, api, rejected, keeper, reload]);
 
   const bar = (
     <>
@@ -303,9 +328,20 @@ export function ManagerApp({ onBack }: { onBack: () => void }) {
             }}
           />
         ) : state.k === 'error' ? (
-          <p className="notice notice-error narrow" role="alert">
-            {state.message}
-          </p>
+          <div className="stack narrow">
+            <p className="notice notice-error" role="alert">
+              {state.message}
+            </p>
+            <button
+              type="button"
+              className="btn btn-primary btn-pos"
+              onClick={() => {
+                setReload((n) => n + 1);
+              }}
+            >
+              {S.manager.retry}
+            </button>
+          </div>
         ) : (
           <Spinner />
         )}

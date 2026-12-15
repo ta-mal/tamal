@@ -30,6 +30,9 @@ export const PLACE_KEY = 'tamal.manager.place';
 export const CANCEL_KEY = 'tamal.manager.cancel';
 /** A 401 on a token made less than this long ago is not retried: the server means it. */
 const FRESH_TOKEN_MS = 10_000;
+/** After a renewal a 401 forced, a new 401 this soon means the server really refuses the account. */
+const AFTER_REJECT_MS = 300_000;
+const MAX_CANCELS = 5;
 /** Not used for this long: the next use asks for the password again. */
 export const IDLE_LIMIT_MS = 12 * 3600_000;
 /** An access token is renewed when it has less than this left. */
@@ -62,6 +65,12 @@ interface Deps {
   newId?: () => string;
 }
 
+/** A signed-out session whose cancel at the server is still to do. */
+interface Cancel {
+  refreshToken: string;
+  at: number;
+}
+
 interface Stored {
   /** One per sign-in: tabs that share storage tell "my session, renewed" from "another person's". */
   sid: string;
@@ -76,6 +85,10 @@ export class SessionKeeper {
   private cancelling: Promise<void> | null = null;
   /** When the access token held was made (a sign-in, a restore or a renewal). */
   private issuedAt = 0;
+  /** The held token came from a renewal that a 401 forced. */
+  private issuedByReject = false;
+  /** The sign-in id of the session the offline screen is about. */
+  private offlineSid: string | null = null;
   /** The last time a person used the app (a tap or a key), not a token renewal. */
   private lastUsed = 0;
   private saved = 0;
@@ -102,6 +115,7 @@ export class SessionKeeper {
     this.takenOver = false;
     this.lastUsed = this.deps.now();
     this.issuedAt = this.lastUsed;
+    this.issuedByReject = false;
     this.deps.store?.removeItem(PLACE_KEY); // another person may be signing in
     this.save(account.refreshToken);
     void this.settleCancel(); // online now: finish an earlier sign-out's cancel
@@ -118,6 +132,7 @@ export class SessionKeeper {
   }
 
   private async restoreOnce(): Promise<Restored> {
+    void this.settleCancel(); // every opening finishes an earlier sign-out's cancel
     const stored = this.parse();
     if (stored === null || this.deps.now() - stored.lastUsed > IDLE_LIMIT_MS) {
       this.forget();
@@ -131,13 +146,16 @@ export class SessionKeeper {
         if (this.savedSid() === stored.sid) this.forget(); // not another person's sign-in
         return { k: 'ended' };
       }
+      this.offlineSid = stored.sid;
       return { k: 'offline' };
     }
     // The trade took time: a sign-out in another tab, or another person's sign-in, may have
-    // happened meanwhile. What is saved now is theirs to keep, so this restore saves nothing.
+    // happened meanwhile. What is saved now is theirs to keep, so this restore saves nothing,
+    // and the session it just made is cancelled instead of left alive.
     const now = this.savedSid();
     if (now !== stored.sid) {
       if (now === null) this.forget();
+      void this.cancelUnused(account);
       return { k: 'none' };
     }
     this.account = account;
@@ -145,15 +163,30 @@ export class SessionKeeper {
     this.takenOver = false;
     this.lastUsed = this.deps.now(); // opening the app is use
     this.issuedAt = this.lastUsed;
+    this.issuedByReject = false;
     this.save(account.refreshToken);
-    void this.settleCancel();
     return { k: 'account', account };
   }
 
-  /** The offline screen's "Entrar con mi contraseña": the session goes, its cancel waits for internet. */
+  /** A session made and then not wanted: cancelled at the server, or kept for a later cancel. */
+  private async cancelUnused(account: Account): Promise<void> {
+    if (account.refreshToken === undefined) return;
+    try {
+      await this.deps.revoke?.(account.token);
+    } catch {
+      this.addCancel(account.refreshToken);
+    }
+  }
+
+  /**
+   * The offline screen's "Entrar con mi contraseña": the session goes, its cancel waits for
+   * internet. Only the session that screen was about: if another person signed in meanwhile in
+   * another tab, theirs stays.
+   */
   leaveOffline(): void {
     const stored = this.parse();
-    if (stored !== null) this.markCancel(stored.refreshToken);
+    if (stored?.sid !== this.offlineSid) return;
+    this.addCancel(stored.refreshToken);
     this.forget();
   }
 
@@ -166,36 +199,77 @@ export class SessionKeeper {
   }
 
   private async settleCancelOnce(): Promise<void> {
-    const refreshToken = this.cancelToken();
-    if (refreshToken === null) return;
-    try {
-      const next = await this.deps.refresh(refreshToken);
-      if (next.refreshToken !== undefined) this.markCancel(next.refreshToken);
-      await this.deps.revoke?.(next.token);
-    } catch (error) {
-      if (error instanceof SessionOver) this.deps.store?.removeItem(CANCEL_KEY);
-      return; // no internet yet: the next opening tries again
+    for (const item of this.pendingCancels()) {
+      let tracked = item.refreshToken;
+      try {
+        const next = await this.deps.refresh(tracked);
+        if (next.refreshToken !== undefined) {
+          this.swapCancel(tracked, next.refreshToken);
+          tracked = next.refreshToken;
+        }
+        await this.deps.revoke?.(next.token);
+        this.dropCancel(tracked);
+      } catch (error) {
+        if (!(error instanceof SessionOver)) return; // no internet yet: the next opening tries again
+        this.dropCancel(tracked);
+      }
     }
-    this.deps.store?.removeItem(CANCEL_KEY);
   }
 
-  private markCancel(refreshToken: string): void {
+  /**
+   * The sessions waiting for their cancel, newest last. An entry older than the idle limit is
+   * dropped unused: a token kept that long on a shared device is a worse risk than a session
+   * the server lets lapse by itself.
+   */
+  private pendingCancels(): Cancel[] {
+    const raw = this.deps.store?.getItem(CANCEL_KEY) ?? null;
+    if (raw === null) return [];
+    let value: unknown;
     try {
-      this.deps.store?.setItem(CANCEL_KEY, JSON.stringify({ refreshToken }));
+      value = JSON.parse(raw);
+    } catch {
+      return [];
+    }
+    if (!Array.isArray(value)) return [];
+    const now = this.deps.now();
+    const list: Cancel[] = [];
+    for (const v of value as { refreshToken?: unknown; at?: unknown }[]) {
+      if (
+        typeof v.refreshToken === 'string' &&
+        typeof v.at === 'number' &&
+        now - v.at <= IDLE_LIMIT_MS
+      ) {
+        list.push({ refreshToken: v.refreshToken, at: v.at });
+      }
+    }
+    return list;
+  }
+
+  private writeCancels(list: Cancel[]): void {
+    const store = this.deps.store;
+    if (store === null) return;
+    try {
+      if (list.length === 0) store.removeItem(CANCEL_KEY);
+      else store.setItem(CANCEL_KEY, JSON.stringify(list.slice(-MAX_CANCELS)));
     } catch {
       // Storage refused: the cancel is best effort.
     }
   }
 
-  private cancelToken(): string | null {
-    const raw = this.deps.store?.getItem(CANCEL_KEY) ?? null;
-    if (raw === null) return null;
-    try {
-      const v = JSON.parse(raw) as { refreshToken?: unknown } | null;
-      return typeof v?.refreshToken === 'string' ? v.refreshToken : null;
-    } catch {
-      return null;
-    }
+  private addCancel(refreshToken: string): void {
+    const list = this.pendingCancels();
+    if (list.some((c) => c.refreshToken === refreshToken)) return;
+    this.writeCancels([...list, { refreshToken, at: this.deps.now() }]);
+  }
+
+  private swapCancel(from: string, to: string): void {
+    this.writeCancels(
+      this.pendingCancels().map((c) => (c.refreshToken === from ? { ...c, refreshToken: to } : c)),
+    );
+  }
+
+  private dropCancel(refreshToken: string): void {
+    this.writeCancels(this.pendingCancels().filter((c) => c.refreshToken !== refreshToken));
   }
 
   /** Whose session is saved: its sign-in id, or null when none is. */
@@ -234,14 +308,19 @@ export class SessionKeeper {
    * of date (a renewal that failed earlier for lack of internet leaves it so). Ends the session only
    * when the server refuses the renewal; with no internet it keeps the session: `unreachable`.
    */
-  async rejected(): Promise<Account | 'ended' | 'unreachable'> {
+  async rejected(used: string | null = null): Promise<Account | 'ended' | 'unreachable'> {
     const current = this.account;
     if (current === null) return 'ended';
+    if (current.refreshToken === undefined) {
+      this.end('expired');
+      return 'ended';
+    }
+    // The call went out with an older token than the one held: a renewal came since, so this
+    // 401 says nothing about the new token.
+    if (used !== null && used !== current.token) return current;
     const joining = this.renewing !== null; // a renewal already under way is the one retry
-    if (
-      !joining &&
-      (current.refreshToken === undefined || this.deps.now() - this.issuedAt < FRESH_TOKEN_MS)
-    ) {
+    const window = this.issuedByReject ? AFTER_REJECT_MS : FRESH_TOKEN_MS;
+    if (!joining && this.deps.now() - this.issuedAt < window) {
       this.end('expired'); // a token just made and still refused: the server means it
       return 'ended';
     }
@@ -256,7 +335,7 @@ export class SessionKeeper {
       if (this.account === null) return 'ended';
       // Another caller of the same renewal may have installed it already.
       if (this.account.token !== held.token) return this.account;
-      return this.install(next) ? next : 'ended';
+      return this.install(next, true) ? next : 'ended';
     } catch (error) {
       if (error instanceof SessionOver) {
         this.end('expired');
@@ -268,20 +347,25 @@ export class SessionKeeper {
 
   /** One renewal at a time, shared by every caller. */
   private renew(refreshToken: string): Promise<Account> {
-    this.renewing ??= this.deps.refresh(refreshToken).finally(() => {
-      this.renewing = null;
-    });
+    if (this.renewing === null) {
+      const trade: Promise<Account> = this.deps.refresh(refreshToken).finally(() => {
+        // Not a newer renewal, started after a sign-out and a new sign-in.
+        if (this.renewing === trade) this.renewing = null;
+      });
+      this.renewing = trade;
+    }
     return this.renewing;
   }
 
   /** A renewed session replaces the held one, unless another sign-in took the storage over. */
-  private install(next: Account): boolean {
+  private install(next: Account, byReject = false): boolean {
     if (!this.adoptStored()) {
       this.end('expired');
       return false;
     }
     this.account = next;
     this.issuedAt = this.deps.now();
+    this.issuedByReject = byReject;
     this.save(next.refreshToken);
     return true;
   }
@@ -338,22 +422,26 @@ export class SessionKeeper {
 
   /** Best effort: with no internet the session still ends on this device. */
   private async revokeNow(had: Account, refreshToken: string): Promise<void> {
+    let tracked = refreshToken;
     try {
-      if (had.expiresAt - this.deps.now() > REFRESH_AHEAD_MS) {
-        await this.deps.revoke?.(had.token);
-        return;
+      let token = had.token;
+      if (had.expiresAt - this.deps.now() <= REFRESH_AHEAD_MS) {
+        // An access token left unused for an hour is out of date: the server would turn it down.
+        // The renewal replaces the refresh token, so it is kept in storage first and after, and
+        // a tab that closes in between leaves the next opening to finish the cancel.
+        this.addCancel(tracked);
+        const next = await this.deps.refresh(tracked);
+        if (next.refreshToken !== undefined) {
+          this.swapCancel(tracked, next.refreshToken);
+          tracked = next.refreshToken;
+        }
+        token = next.token;
       }
-      // An access token left unused for an hour is out of date: the server would turn it down.
-      // The renewal replaces the refresh token, so it is kept in storage first and after, and
-      // a tab that closes in between leaves the next opening to finish the cancel.
-      this.markCancel(refreshToken);
-      const next = await this.deps.refresh(refreshToken);
-      if (next.refreshToken !== undefined) this.markCancel(next.refreshToken);
-      await this.deps.revoke?.(next.token);
-      this.deps.store?.removeItem(CANCEL_KEY);
+      await this.deps.revoke?.(token);
+      this.dropCancel(tracked);
     } catch (error) {
-      if (error instanceof SessionOver) this.deps.store?.removeItem(CANCEL_KEY);
-      // Otherwise no internet: the cancel waits for the next opening.
+      if (error instanceof SessionOver) this.dropCancel(tracked);
+      else this.addCancel(tracked); // no internet: the cancel waits for the next opening
     }
   }
 
