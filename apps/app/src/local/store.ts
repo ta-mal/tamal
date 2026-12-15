@@ -1,4 +1,6 @@
 import { useEffect, useState, useSyncExternalStore } from 'react';
+import type { PinSession } from '@tamal/api-client';
+import { saveSession } from './sessionOutbox';
 import { connectivity } from '../connectivity/store';
 import { openLocalDb } from '../db/open';
 import type { LocalDb } from '../db/types';
@@ -32,6 +34,19 @@ export async function openMasked(
 export const localDb: () => Promise<LocalDb> = cachedOpener(openMasked);
 
 export const localSync = createSyncEngine({ db: localDb, connectivity });
+
+/**
+ * Writes a PIN session down so the next push carries it (#168). A write that fails is not
+ * thrown: the person still works, and the server holds their changes `identity_unverified`
+ * until a session reaches it, so nothing is lost.
+ */
+export async function rememberSession(session: PinSession): Promise<void> {
+  try {
+    await saveSession(await localDb(), session, Date.now());
+  } catch {
+    // see above
+  }
+}
 
 /**
  * Empties the local database because the tablet left its location (or never had one). A

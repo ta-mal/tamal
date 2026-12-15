@@ -120,6 +120,13 @@ const MIGRATIONS: readonly (readonly string[])[] = [
        SELECT 1 FROM cash_batch, json_each(cash_batch.sent, '$.shifts') AS sent
        WHERE json_extract(sent.value, '$.id') = shift_pending.shift_id)`,
   ],
+  // 7. #168: the PIN sessions this device wrote and the server has not confirmed. A session never
+  // changes, so it only waits, is confirmed (the row goes) or is refused (`refused` says why).
+  [
+    `CREATE TABLE pin_session_pending (
+       id TEXT PRIMARY KEY, doc TEXT NOT NULL, queued_at INTEGER NOT NULL, refused TEXT
+     ) STRICT, WITHOUT ROWID`,
+  ],
 ];
 
 /** The newest schema: what a device has after `migrate`. */
@@ -143,6 +150,7 @@ export const DATA_TABLES = [
   'shift_pending',
   'cash_pending',
   'cash_batch',
+  'pin_session_pending',
 ] as const;
 
 /** Every driver's database before first use: settings of the connection, then the schema. */

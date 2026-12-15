@@ -57,6 +57,17 @@ export function syncApiOf(api: ApiClient, deviceId: string): SyncApi {
         idempotencyKey: key,
         timeoutMs: 30_000,
       }),
+    pushSessions: (locationId, sessions, key) =>
+      api.call('pushPosChanges', {
+        body: {
+          device_id: deviceId,
+          location_id: locationId,
+          pin_sessions: sessions,
+          sent_at: new Date().toISOString(),
+        },
+        idempotencyKey: key,
+        timeoutMs: 30_000,
+      }),
     pushCash: (locationId, docs, key) =>
       api.call('pushPosChanges', {
         body: {

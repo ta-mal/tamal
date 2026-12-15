@@ -1,0 +1,149 @@
+import { ApiError, type PinSession, type PushResponse, type PushResult } from '@tamal/api-client';
+import { describe, expect, it } from 'vitest';
+import { openTestDb } from '../db/drivers/node.testing';
+import { migrate } from '../db/schema';
+import type { LocalDb } from '../db/types';
+import { clearLocal } from './apply';
+import { id, LOCATION_ID, order } from './fixtures.testing';
+import { type PushApi, pushOutbox } from './push';
+import {
+  MAX_SESSIONS_IN_A_PUSH,
+  nextSessionBatch,
+  saveSession,
+  sessionsWaiting,
+  settleSessions,
+} from './sessionOutbox';
+
+const NOW = Date.parse('2026-12-15T18:00:00Z');
+
+function session(n: number): PinSession {
+  return {
+    id: id(n),
+    staff_id: id(900 + n),
+    device_id: id(800),
+    started_at: new Date(NOW - n * 1000).toISOString(),
+    proof: `proof-${String(n)}`,
+  };
+}
+
+async function fresh(): Promise<LocalDb> {
+  const db = openTestDb();
+  await migrate(db);
+  return db;
+}
+
+const answer = (id_: string, outcome: PushResult['outcome'], code?: PushResult['code']) =>
+  ({ entity: 'pin_session', id: id_, outcome, code, message: code ?? null }) as PushResult;
+
+describe('PIN sessions waiting to reach the server (#168)', () => {
+  it('keeps a session written when a PIN was accepted, once, and hands it out oldest first', async () => {
+    const db = await fresh();
+    await saveSession(db, session(2), NOW + 2);
+    await saveSession(db, session(1), NOW + 1);
+    await saveSession(db, session(1), NOW + 5); // a repeat changes nothing
+    expect(await sessionsWaiting(db)).toBe(2);
+    const batch = await nextSessionBatch(db);
+    expect(batch?.sessions.map((s) => s.id)).toEqual([id(1), id(2)]);
+    expect(batch?.sessions[0]).toEqual(session(1));
+    expect(batch?.more).toBe(false);
+  });
+
+  it('sends no more than the contract allows in one push and says there is more', async () => {
+    const db = await fresh();
+    for (let n = 1; n <= MAX_SESSIONS_IN_A_PUSH + 1; n += 1)
+      await saveSession(db, session(n), NOW + n);
+    const batch = await nextSessionBatch(db);
+    expect(batch?.sessions).toHaveLength(MAX_SESSIONS_IN_A_PUSH);
+    expect(batch?.more).toBe(true);
+  });
+
+  it('forgets a confirmed session, marks a refused one and keeps a misplaced one', async () => {
+    const db = await fresh();
+    for (const n of [1, 2, 3, 4]) await saveSession(db, session(n), NOW + n);
+    const batch = await nextSessionBatch(db);
+    if (batch === null) throw new Error('nothing to send');
+    const report = await settleSessions(db, batch, [
+      answer(id(1), 'applied'),
+      answer(id(2), 'rejected', 'invalid'),
+      answer(id(3), 'rejected', 'wrong_device'),
+      // id(4) is not answered
+    ]);
+    expect(report).toEqual({ confirmed: 1, refused: 1, misplaced: 1, unanswered: 1 });
+    const rows = await db.query(`SELECT id, refused FROM pin_session_pending ORDER BY id`);
+    expect(rows.map((r) => r.id)).toEqual([id(2), id(3), id(4)]);
+    expect(String(rows[0]?.refused)).toContain('invalid');
+    // A refused one is not offered again; a misplaced one and an unanswered one are.
+    expect((await nextSessionBatch(db))?.sessions.map((s) => s.id)).toEqual([id(3), id(4)]);
+  });
+});
+
+describe('a push cycle carries the PIN sessions first', () => {
+  it('sends the sessions before the cash and the orders, then forgets them', async () => {
+    const db = await fresh();
+    await saveSession(db, session(1), NOW);
+    const calls: string[] = [];
+    const api: PushApi = {
+      pushSessions: (_location, sessions) => {
+        calls.push(`sessions:${String(sessions.length)}`);
+        return Promise.resolve<PushResponse>({
+          results: sessions.map((s) => answer(s.id, 'applied')),
+          server_time: '2026-12-15T18:00:00Z',
+        });
+      },
+      pushCash: () => Promise.reject(new Error('no cash here')),
+      push: () => Promise.reject(new Error('no orders here')),
+    };
+    await pushOutbox(db, api, LOCATION_ID, () => NOW);
+    expect(calls).toEqual(['sessions:1']);
+    expect(await sessionsWaiting(db)).toBe(0);
+  });
+
+  it('does not let a failed sessions push hold the sales back, and keeps the session', async () => {
+    const db = await fresh();
+    await saveSession(db, session(1), NOW);
+    const doc = order(1);
+    await db.batch([
+      {
+        sql: `INSERT INTO pos_order (id, status, table_id, doc) VALUES (?, ?, NULL, ?)`,
+        params: [doc.id, doc.status, JSON.stringify(doc)],
+      },
+      {
+        sql: `INSERT INTO order_pending (order_id, rev, queued_at) VALUES (?, 1, ?)`,
+        params: [doc.id, NOW],
+      },
+    ]);
+    let sent = 0;
+    const api: PushApi = {
+      pushSessions: () =>
+        Promise.reject(
+          new ApiError({
+            operation: 'pushPosChanges',
+            code: 'internal',
+            status: 500,
+            message: 'x',
+            messageEs: 'x',
+          }),
+        ),
+      pushCash: () => Promise.reject(new Error('no cash here')),
+      push: (_location, orders) => {
+        sent += orders.length;
+        return Promise.resolve<PushResponse>({
+          results: orders.map((o) => ({ entity: 'order', id: o.id, outcome: 'applied' })),
+          server_time: '2026-12-15T18:00:00Z',
+        });
+      },
+    };
+    await expect(pushOutbox(db, api, LOCATION_ID, () => NOW)).rejects.toMatchObject({
+      status: 500,
+    });
+    expect(sent).toBe(1);
+    expect(await sessionsWaiting(db)).toBe(1);
+  });
+
+  it('keeps a waiting session when a snapshot empties the location', async () => {
+    const db = await fresh();
+    await saveSession(db, session(1), NOW);
+    await clearLocal(db);
+    expect(await sessionsWaiting(db)).toBe(1);
+  });
+});

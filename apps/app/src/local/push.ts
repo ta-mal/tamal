@@ -2,12 +2,14 @@ import {
   type CashMovement,
   isApiError,
   type Order,
+  type PinSession,
   type PushResponse,
   type Shift,
 } from '@tamal/api-client';
 import type { LocalDb } from '../db/types';
 import { forgetCashBatch, nextCashBatch, settleCash } from './cashOutbox';
 import { forgetBatch, MAX_ORDERS_IN_A_PUSH, nextBatch, settle, unpinOrders } from './outbox';
+import { nextSessionBatch, settleSessions } from './sessionOutbox';
 
 /**
  * One push cycle: sends what waits in the outbox, batch after batch (contract 5.3, rule 9). The
@@ -22,6 +24,8 @@ import { forgetBatch, MAX_ORDERS_IN_A_PUSH, nextBatch, settle, unpinOrders } fro
 /** The call the push makes, so tests can answer it without HTTP. */
 export interface PushApi {
   push: (locationId: string, orders: Order[], key: string) => Promise<PushResponse>;
+  /** The PIN sessions (#168), in a push of their own, before the cash and the orders. */
+  pushSessions?: (locationId: string, sessions: PinSession[], key: string) => Promise<PushResponse>;
   /** The cash shifts and movements (#175), in a push of their own, before the orders. */
   pushCash: (
     locationId: string,
@@ -69,7 +73,30 @@ export class StalledPushError extends Error {
 }
 
 /**
- * The cash documents first (the server takes shifts before orders, and a payment names its
+ * The PIN sessions, before everything else of the cycle: the server checks each change against
+ * the session it was made in, and a change with no session known is held `identity_unverified`.
+ * Batch after batch; one that fails throws, and the next cycle sends the same sessions again.
+ */
+async function pushSessionDocs(
+  db: LocalDb,
+  api: PushApi,
+  locationId: string,
+  stopped: () => boolean,
+): Promise<void> {
+  const send = api.pushSessions; // the app's own api always has it; a test double may not
+  if (send === undefined) return;
+  let progress = true;
+  for (let round = 0; round < MOST_BATCHES && progress && !stopped(); round += 1) {
+    const batch = await nextSessionBatch(db);
+    if (batch === null) return;
+    const answer = await send(locationId, batch.sessions, batch.key);
+    const report = await settleSessions(db, batch, answer.results);
+    progress = report.confirmed + report.refused > 0 && batch.more;
+  }
+}
+
+/**
+ * The cash documents next (the server takes shifts before orders, and a payment names its
  * shift), batch after batch. A failure of the whole push throws, as for orders, with the batch
  * kept for the next try under the same key; a `409` takes a new key once. What the server
  * refused for this device or location stays waiting; what it rejected as invalid is marked.
@@ -135,15 +162,22 @@ export async function pushOutbox(
   stopped: () => boolean = () => false,
   options: PushOptions = {},
 ): Promise<PushCycle> {
-  // The cash goes first. A refusal of the server that is the cash push's alone (a 500, a second
-  // 409) must not hold the sales back: the orders go, then the cycle fails with the cash error.
-  // No network at all fails at once: nothing would get through.
+  // The PIN sessions go first (they say who made the rest), then the cash. A refusal of the
+  // server that is one of those pushes' alone (a 500, a second 409) must not hold the sales back:
+  // the orders go, then the cycle fails with that error. No network at all fails at once:
+  // nothing would get through.
   let cashFailure: unknown = null;
+  try {
+    await pushSessionDocs(db, api, locationId, stopped);
+  } catch (error) {
+    if (!isApiError(error) || error.code === 'unavailable') throw error;
+    cashFailure = error;
+  }
   try {
     await pushCashDocs(db, api, locationId, now, stopped);
   } catch (error) {
     if (!isApiError(error) || error.code === 'unavailable') throw error;
-    cashFailure = error;
+    cashFailure ??= error;
   }
   let cycle: PushCycle;
   try {
