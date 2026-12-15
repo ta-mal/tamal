@@ -87,7 +87,9 @@ def new_acts_of_order(
     `pushed`, against the masked `stored`; a discount's proof is checked against the words as
     sent, so a discount with a masked note is no new act on every push."""
     sent = typed or pushed
-    sent_lines = {line.id: line for line in sent.lines}
+    # Masking keeps the lines in order and count; paired by place, not id, since a modified
+    # device may repeat an id and the merge keeps the first.
+    sent_lines = sent.lines if len(sent.lines) == len(pushed.lines) else pushed.lines
     acts: list[Act] = []
     if stored is None:
         acts.append(Act(pushed.opened_by, pushed.opened_at))
@@ -95,7 +97,7 @@ def new_acts_of_order(
         acts += _discount(pushed.discount, "order_discount", pushed.id, sent.discount)
 
     had_lines = {line.id: line for line in stored.lines} if stored is not None else {}
-    for line in pushed.lines:
+    for line, written in zip(pushed.lines, sent_lines, strict=True):
         had = had_lines.get(line.id)
         if had is None:
             acts.append(Act(line.created_by, line.created_at))
@@ -117,10 +119,7 @@ def new_acts_of_order(
         if line.void is not None and (had is None or had.void is None):
             acts.append(void_act(line.id, line.void))
         if line.discount is not None and (had is None or had.discount != line.discount):
-            written = sent_lines.get(line.id)
-            acts += _discount(
-                line.discount, "line_discount", line.id, written.discount if written else None
-            )
+            acts += _discount(line.discount, "line_discount", line.id, written.discount)
 
     had_payments = {p.id: p for p in stored.payments} if stored is not None else {}
     for payment in pushed.payments:

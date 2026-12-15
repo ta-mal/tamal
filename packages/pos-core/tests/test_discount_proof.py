@@ -30,6 +30,7 @@ from tamal_contracts import pos as p
 from tamal_contracts.pos import SyncFlag
 from tamal_contracts.sync import PushOutcome
 from tamal_pos_core import merge_order
+from tamal_pos_core.identity import all_proven, new_acts_of_order
 
 CHECKED = replace(
     CTX,
@@ -196,6 +197,27 @@ def test_a_masked_note_is_no_new_act_on_the_next_push(subject: str, target: UUID
     later = replace(CHECKED, proof_keys=new_key)
     again = merge_order(first.document, document, later)
     assert SyncFlag.identity_unverified not in again.result.flags
+
+
+def test_a_repeated_line_id_cannot_borrow_another_copys_discount_for_its_proof() -> None:
+    """#931 (security review): the proof of a 5 % discount on one copy of a line does not
+    stand for a courtesy on another copy with the same id: each copy is checked as it is."""
+    five = proven(given("5"), "line_discount", LINE_ID)
+    free = given(kind="courtesy").model_copy(
+        update={"authorization_proof": five.authorization_proof}
+    )
+    first, second = line(1), line(1)
+    doc = order(
+        [first.model_copy(update={"discount": free}), second.model_copy(update={"discount": five})]
+    )
+    acts = new_acts_of_order(None, doc, typed=doc)
+    assert not all_proven(
+        acts,
+        device_id=DEVICE0,
+        sessions=CHECKED.pin_sessions,
+        proof_keys=PROOF_KEYS,
+        session_max=CHECKED.pin_session_max,
+    )
 
 
 def test_a_note_the_server_masks_still_checks_against_what_the_manager_signed() -> None:
