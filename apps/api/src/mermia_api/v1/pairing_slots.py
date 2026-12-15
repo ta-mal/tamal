@@ -31,7 +31,8 @@ paired tablets would then get `503`.
   any `WINDOW_S` seconds; past it, `429` with `Retry-After` (when its oldest leaves the window)
   before the share. Two addresses then hold the share for 40 requests a minute; holding it all
   the time takes about 6 / (the seconds one request holds its connection, a new connection
-  each) networks: some 20 to 60 at 0.1 to 0.3 s. A request turned away (by this, or by the full
+  each) networks: some 20 to 60 at 0.1 to 0.3 s (an IPv6 /48 may start 40 a minute since #958,
+  see below: 10 to 30 /48s). A request turned away (by this, or by the full
   share) or that got no connection (the POS cap full, the database down) is not counted.
   Someone sharing a carrier's /48 or IPv4 address can spend its budget (a known risk, in the
   decision log). `PER_MINUTE` is ten tablets' lookup and pair a minute behind
@@ -40,11 +41,14 @@ paired tablets would then get `503`.
 - **Per /64 inside a ceiling per /48** (#958, the shape of #949). An IPv6 caller has its own
   `PER_MINUTE` (its /64, `pos_strangers.address_key`) and the /48 a ceiling of
   `PER_MINUTE_SITE` over all its /64s; a request is turned away when either is spent, and
-  counts toward both. A neighbour in the restaurant's /48 then needs `PER_MINUTE_SITE` requests
-  a minute through at least ten /64s, not 20 from one, to hold the /48 back. Still one request
-  at a time per /48, so rotating through /64s never takes more than one pairing connection:
-  the ceiling only raises what a /48 may start. A flood from many networks still needs the
-  share: this raises how many it takes.
+  counts toward both. A neighbour in the restaurant's /48 then needs `PER_MINUTE_SITE` (40)
+  requests a minute through at least two /64s, not 20 from one, to hold the /48 back. Still
+  one request at a time per /48, so rotating through /64s never takes more than one pairing
+  connection. The ceiling is twice a caller's, not more, because it also sets how long a
+  /48 may keep its one connection busy: 40 requests at 0.1 to 0.3 s is 7 to 20 % of the time,
+  so filling the share takes about 10 to 30 /48s (20 to 60 with 20 a minute). A neighbour using
+  all 40 can keep the /48's one-at-a-time turn busy often enough that the restaurant's
+  requests get `429` and retry until the window moves (a known risk, in the decision log).
 - **The re-count after a first pairing is inside the share** (#599, `recount_after_pairing`).
   It takes one of the pairing connections once the pairing has answered, or none when all are
   in use: then the hourly job re-counts within the hour.
@@ -77,7 +81,7 @@ PER_ADDRESS = 1
 PER_MINUTE = 20
 """Pairing requests one caller (an IPv4 address, an IPv6 /64) may start in any `WINDOW_S`
 seconds (#603, #958)."""
-PER_MINUTE_SITE = 200
+PER_MINUTE_SITE = 40
 """Pairing requests all the /64s of one IPv6 /48 together may start in any `WINDOW_S` seconds
 (#958)."""
 WINDOW_S = 60
@@ -132,8 +136,9 @@ _over_logged = -math.inf
 _running: dict[str, int] = {}
 """Network -> its pairing requests running now: at most one entry per running request."""
 _started: dict[str, deque[float]] = {}
-"""Network -> when its requests that got a connection started, those in the last `WINDOW_S`
-seconds (at most `PER_MINUTE` each): a network is forgotten at the first sweep (at the next
+"""Key (an IPv4 address, an IPv6 /64 or its /48) -> when its requests that got a connection
+started, those in the last `WINDOW_S` seconds (at most `PER_MINUTE`, a /48 `PER_MINUTE_SITE`):
+a key is forgotten at the first sweep (at the next
 counted request, at most once a window) after its last one leaves the window, and each one held
 a pairing connection, so the share bounds how many there are."""
 _next_sweep = -math.inf

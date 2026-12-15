@@ -2,8 +2,8 @@
 
 - **One request at a time per network.** An IPv6 caller counts per /48 for the one-at-a-time
   rule, so two /64s of one /48 sending back to back hold one pairing connection, not both.
-- **A budget per network.** Each network (an IPv4 address, an IPv6 /48) may start `PER_MINUTE`
-  pairing requests that took a connection in any `WINDOW_S` seconds; past it, `429` with
+- **A budget per caller, a ceiling per /48** (#958). Each caller (an IPv4 address, an IPv6 /64)
+  may start `PER_MINUTE`, and an IPv6 /48 `PER_MINUTE_SITE` over its /64s, pairing requests that took a connection in any `WINDOW_S` seconds; past it, `429` with
   `Retry-After` before the share. So two IPv4 addresses sending back to back hold the share only
   for their budget's few transactions a minute, and a flood needs many more addresses.
 
