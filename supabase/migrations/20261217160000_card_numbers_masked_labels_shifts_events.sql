@@ -64,8 +64,8 @@ $$;
 
 -- An order event's `data`: `_json_texts` of references.py. Every string, key and number is masked as
 -- a note; kept as they are: a canonical id and an ISO moment that is a real date. A masked number
--- becomes a string; a number above 2^53 or below 1e-6 (which code and tablet write with an
--- exponent, or round) is masked by its length: all digits but the last four once it has more than
+-- becomes a string; a number above 2^53 or below 0.01 (which code and tablet write with an
+-- exponent, or with leading zeros, or round) is masked by its length: all digits but the last four once it has more than
 -- 12 significant ones; the digits kept are the number's own, not the rounded ones a tablet writes.
 -- (Postgres keeps a number as digits, so it cannot tell 1e21 from 1000000000000000000000: it masks
 -- it, where the code keeps `1e+21`. That only masks more.)
@@ -97,10 +97,12 @@ begin
       if txt ~ '^-?[0-9]+\.0+$' then
         txt := regexp_replace(txt, '\.0+$', '');  -- a whole number is written without ".0"
       end if;
-      tiny := (p_data #>> '{}')::numeric <> 0 and abs((p_data #>> '{}')::numeric) < 0.000001;
+      tiny := (p_data #>> '{}')::numeric <> 0 and abs((p_data #>> '{}')::numeric) < 0.01;
       if tiny or abs((p_data #>> '{}')::numeric) > 9007199254740992 then
-        -- code and tablet write a tiny one with an exponent (4.2424e-7), one word with an `e`
-        -- that no rule of a note sees; here it is the digits stored, leading zeros not counted
+        -- code and tablet mask a number below 0.01 by its length: with an exponent (4.2424e-7)
+        -- it is one word with an `e`, in fixed form (0.0000424...) its leading zeros push its
+        -- digits past a word of 19, and no rule of a note sees either; here it is the digits
+        -- stored, leading zeros not counted
         digits := char_length(regexp_replace(txt, '[^0-9]', '', 'g'));
         significant := char_length(ltrim(regexp_replace(txt, '[^0-9]', '', 'g'), '0'));
         clean := '';

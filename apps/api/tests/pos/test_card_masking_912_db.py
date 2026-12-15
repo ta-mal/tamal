@@ -277,7 +277,7 @@ def _beyond_2_53(value: Any) -> bool:
     if isinstance(value, bool):
         return False
     if isinstance(value, (int, float)):
-        return abs(value) > 2**53 or 0 < abs(value) < 1e-6  # written with an exponent by code
+        return abs(value) > 2**53 or 0 < abs(value) < 0.01  # masked by the digits each side has
     if isinstance(value, list):
         return any(_beyond_2_53(x) for x in value)
     if isinstance(value, dict):
@@ -310,6 +310,9 @@ def test_a_tiny_number_that_holds_a_card_is_masked_by_its_digits_in_sql(review: 
     sql = "select app.redact_card_data(%s::jsonb)"
     out = _owner(rig, sql, '{"n": 0.0000004242424242424242}')
     assert out == {"n": "*." + "*" * 18 + "4242"}
+    out = _owner(rig, sql, '{"n": 0.00004242424242424242, "m": 0.000004242424242424242}')
+    assert out == {"n": "*." + "*" * 16 + "4242", "m": "*." + "*" * 17 + "4242"}
+    assert _owner(rig, sql, '{"n": -0.00004242424242424242}')["n"].startswith("-*.")
     assert _owner(rig, sql, '{"n": 0.00000015, "m": 0.0000000000042}') == {
         "n": 0.00000015,
         "m": 0.0000000000042,

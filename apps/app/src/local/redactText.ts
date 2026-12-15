@@ -20,7 +20,7 @@ import type {
  * (`packages/pos-core/tests/vectors/note_redaction.json`).
  *
  * Not touched on purpose: the note of a discount. A manager's proof of a discount signs the
- * words they saw (`pin.session_message`), so a masked note would no longer match it; the server
+ * words they saw (`pin.discount_authorization_message`), so a masked note would no longer match it; the server
  * masks it when it arrives (#867).
  *
  * Nothing here logs or throws: the raw text never leaves the call.
@@ -194,7 +194,12 @@ function jsonTexts(value: Json): Json {
   if (typeof value === 'number') {
     const text = String(value);
     // by length too when written with an exponent (4.2424e-7): one word with an `e`
-    const beyond = Math.abs(value) > Number.MAX_SAFE_INTEGER + 1 || text.includes('e');
+    // and a small one in fixed form (0.0000424...): its leading zeros join the digits in one
+    // word of more than 19, which no rule of a note reads
+    const beyond =
+      Math.abs(value) > Number.MAX_SAFE_INTEGER + 1 ||
+      text.includes('e') ||
+      (value !== 0 && Math.abs(value) < 0.01);
     const clean = !Number.isFinite(value) ? text : beyond ? maskedByLength(text) : redactNote(text);
     return clean === text ? value : clean;
   }

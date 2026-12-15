@@ -219,6 +219,7 @@ def _kept_as_is(text: str) -> bool:
 
 
 _SAFE_INT = 2**53  # a whole number above it is no longer exact in JavaScript
+_TINY = 0.01  # below it a number's leading zeros can push its digits past a word of 19
 
 
 def _beyond_exact(value: int | float) -> bool:
@@ -268,7 +269,9 @@ def _json_texts(value: JsonValue) -> tuple[JsonValue, bool]:
         # above 2^53 the double no longer holds the digits typed: masked by length, as a card's
         # (the same for one written with an exponent, 4.2424e-7: one word with an `e`, so no rule
         # of a note sees its digits)
-        by_length = _beyond_exact(value) or "e" in text
+        # and for a small one in fixed form (0.0000424...): its leading zeros join the digits
+        # in one word of more than 19, which no rule of a note reads
+        by_length = _beyond_exact(value) or "e" in text or 0 < abs(value) < _TINY
         clean = redact_reference(PaymentMethod.card, text) if by_length else redact_note(text)
         return (clean, True) if clean != text else (value, False)
     if isinstance(value, list):
