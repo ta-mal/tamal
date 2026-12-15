@@ -190,6 +190,12 @@ class Stored:
         )
         _raw(
             rig,
+            "update public.payment set provider_ref = %s where external_id = %s",
+            CARD,
+            str(self.pay),
+        )
+        _raw(
+            rig,
             "update public.expense set description = %s where cash_movement_id = %s",
             RAW_NOTE,
             self.movement.id,
@@ -234,6 +240,8 @@ def test_the_migration_function_masks_every_stored_copy_and_says_so_once(review:
     assert (
         counts["pos_order"] >= 1 and counts["pos_cash_movement"] >= 1 and counts["audit_log"] >= 1
     )
+    sold = _owner(rig, "select provider_ref from public.payment where external_id = %s", str(s.pay))
+    assert sold == "**** **** **** 4242"  # the sales copy of the reference
     description = _owner(
         rig, "select description from public.expense where cash_movement_id = %s", s.movement.id
     )

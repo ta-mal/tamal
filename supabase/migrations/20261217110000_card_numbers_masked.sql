@@ -365,6 +365,15 @@ begin
   set flags = app.in_flag_order(o.flags || array['reference_redacted'])
   where o.id = any (touched_orders) and not ('reference_redacted' = any (o.flags));
 
+  -- the sales copy of a payment's reference (what the projection of a closed order writes)
+  with u as (
+    update public.payment y
+    set provider_ref = app.redact_card_text(y.method::text, y.provider_ref)
+    where app.redact_card_text(y.method::text, y.provider_ref) is distinct from y.provider_ref
+    returning y.tenant_id
+  )
+  insert into pg_temp.tm_card_masked select tenant_id, 'payment' from u;
+
   -- a cash-out becomes an expense whose description is the movement's note
   with u as (
     update public.expense x
@@ -407,13 +416,15 @@ grant execute on function app.is_mask_of(text, text) to service_role;
 -- may lift them, supabase/tests/50_exposure.test.sql) and put back before the migration ends. Called
 -- with them in place, the function stops at the first append-only table.
 -- One statement, so one transaction whatever the runner does: the lift, the masking and the restore
--- stand or fall together. One lock on every table it changes, taken first and with a limit, so a
--- push in flight (lines, then payment, then audit) cannot deadlock with it.
+-- stand or fall together. One lock on every table it changes, taken first and with a limit: a push
+-- in flight that holds some of them makes one side wait or give up (a deadlock is detected and one
+-- side aborted, either can retry); run it when the POS is quiet.
 do $mask$
 begin
   set local lock_timeout = '30s';
   lock table public.pos_order, public.pos_order_line, public.pos_payment, public.pos_order_event,
-    public.pos_cash_movement, public.expense, public.audit_log in access exclusive mode;
+    public.pos_cash_movement, public.expense, public.payment, public.audit_log
+    in access exclusive mode;
   alter table public.audit_log disable trigger audit_log_no_row_mutation;
   alter table public.pos_order_event disable trigger no_row_mutation;
   alter table public.pos_cash_movement disable trigger no_row_mutation;
