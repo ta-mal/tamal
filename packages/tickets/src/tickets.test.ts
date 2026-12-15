@@ -386,10 +386,12 @@ describe('shiftReportTicket courtesies (#169, #847)', () => {
   });
 
   it('prints a report with no list (an older server) as before', () => {
-    const { courtesy_items: _items, courtesy_items_omitted: _left, ...older } = SAMPLE_SHIFT_REPORT;
+    const older = { ...SAMPLE_SHIFT_REPORT };
+    delete older.courtesy_items;
+    delete older.courtesy_items_omitted;
     const printed = lines(
       shiftReportTicket({
-        report: older as typeof SAMPLE_SHIFT_REPORT,
+        report: older,
         printedAt: '2026-12-01T23:30:00Z',
         context: SAMPLE_CONTEXT,
       }),
