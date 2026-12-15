@@ -234,6 +234,7 @@ def refund_qr_payment(
             "already reversed",
             "Este pago ya fue cancelado o reembolsado.",
         )
+    # TODO: #935 the real server takes each refund proof once; the mock takes it again.
     if body.note == MOCK_REFUSAL_NOTE:
         # A developer's way to see a refused refund (#908; the real provider decides): the ask is
         # taken as `requested`, the provider then refuses, and the payment stands.

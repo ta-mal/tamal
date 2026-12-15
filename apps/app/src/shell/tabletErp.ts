@@ -95,6 +95,7 @@ export function sessionApi(
         if (page === undefined) return;
         yield page as never;
         const next = page.next_cursor ?? null;
+        // TODO: #935 the same cursor again should throw like the client's own `pages`.
         if (next === null || next === cursor) return;
         cursor = next;
       }

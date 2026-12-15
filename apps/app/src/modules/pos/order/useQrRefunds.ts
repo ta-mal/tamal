@@ -36,6 +36,7 @@ export function useQrRefunds(order: Order | null): QrRefunds {
 
   useEffect(() => {
     if (read === null || ids === '') return;
+    // TODO: #935 merge a read into the state (a read in flight can wipe a refund just asked).
     const run = { stopped: false };
     void (async () => {
       const found = new Map<string, QrRefundState>();
