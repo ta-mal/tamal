@@ -1775,3 +1775,10 @@ Status (2026-12-08): `GET /v1/pos/snapshot`, `GET /v1/pos/sync/pull` and `POST /
 - DECISION (proposed): next to the sync chip, a quiet chip counts what this location has made and the server has not confirmed (orders plus shifts and cash movements; refused ones and those of another location are not counted): "1 sin subir", "3 sin subir". When the oldest of them is more than 24 hours old by the device's clock, a second, red chip says "Más de un día sin subir · avisa al gerente". It is checked every minute and clears itself once the server confirms. A clock set back never makes it appear.
 - DECISION (proposed): no contract change and no migration.
 - Links: issue #143, `apps/app/src/shell/outboxNotice.ts`, `apps/app/e2e/outbox-count.spec.ts`.
+
+### 2026-12-15 · A reopened check says who reopened it, who allowed it and why (#174, proposed)
+
+- Status: proposed, recommended default (#174 "a reopened order shows who, when and why, in the app").
+- DECISION (proposed): the band of a reopened check shows one line from the latest `reopened` event: "Reabierta por Ana a las 14:05 · Autorizó Luis · Motivo: El cliente pidió algo más · <nota>". A name this tablet does not know is left out, never invented.
+- DECISION (proposed): no contract change and no migration (the event already carries all of it).
+- Links: issue #174, `apps/app/src/modules/pos/order/reopenTrail.ts`, `apps/app/e2e/reopen.spec.ts`.

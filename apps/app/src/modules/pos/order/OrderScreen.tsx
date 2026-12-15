@@ -36,6 +36,7 @@ import { MenuPane } from './MenuPane';
 import { isAvailable } from './menu';
 import { rulesOf } from './modifiers';
 import { OrderHeader } from './OrderHeader';
+import { latestReopenTrail, reopenTrailLine } from './reopenTrail';
 import { Ticket } from './Ticket';
 import { TransferSheet } from './TransferSheet';
 import '../floor.css';
@@ -109,6 +110,10 @@ export function OrderScreen({ target, headingLevel, onLeave }: OrderScreenProps)
       now: Date.now(),
     });
   const voidInfo = useVoidInfo();
+  const reopenTrail = useMemo(
+    () => (order === null ? null : latestReopenTrail(order, voidInfo.names)),
+    [order, voidInfo.names],
+  );
   const reasonLabels = useMemo(
     () => Object.fromEntries(voidInfo.reasons.map((r) => [r.code, r.label])),
     [voidInfo.reasons],
@@ -286,7 +291,14 @@ export function OrderScreen({ target, headingLevel, onLeave }: OrderScreenProps)
       <div className="pos-order-strips">
         {order !== null && (order.reopen_count ?? 0) > 0 && (
           <div className="pos-reopened" role="status">
-            <span>{closable ? S.pos.reopen.paidNote : S.pos.reopen.reopenedNote}</span>
+            <span>
+              {closable ? S.pos.reopen.paidNote : S.pos.reopen.reopenedNote}
+              {reopenTrail !== null && (
+                <span className="pos-qr-hint" data-testid="reopen-trail">
+                  {reopenTrailLine(reopenTrail)}
+                </span>
+              )}
+            </span>
             {closable && (
               <button
                 type="button"

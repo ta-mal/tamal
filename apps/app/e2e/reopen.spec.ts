@@ -74,6 +74,11 @@ test.describe('reopen a closed check (#727)', () => {
     await expect(sheet(page)).toHaveCount(0);
     const band = page.locator('.pos-reopened');
     await expect(band).toContainText('La cuenta reabierta ya está pagada');
+    // The band says who reopened it, who allowed it and why (#174).
+    const trail = band.getByTestId('reopen-trail');
+    await expect(trail).toContainText('Reabierta por Beto');
+    await expect(trail).toContainText('Autorizó Marisol');
+    await expect(trail).toContainText('Motivo: El cliente pidió algo más');
     await expect(page.getByTestId('order-total')).toHaveText('$210.00');
     // No longer in the closed list while it is open.
     await band.getByRole('button', { name: 'Cerrar de nuevo' }).click();
