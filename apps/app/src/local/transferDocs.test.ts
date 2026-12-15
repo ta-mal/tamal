@@ -195,6 +195,25 @@ describe('merging two orders (#170)', () => {
     ).toThrow(/manager/);
   });
 
+  it('refuses copy ids that repeat or are already on an order of the join (#929)', () => {
+    const a = table(1, '1', [PASTOR, GRINGA]);
+    const b = table(2, '2');
+    const [one, two] = (a.lines ?? []).map((l) => l.id) as [string, string];
+    const fresh = mergeCopyIds(a, T + 60_000);
+    const join = (copyIds: Record<string, string>) => () =>
+      mergeOrders(a, b, by(300, 60_000), { copyIds });
+    expect(join(fresh)).not.toThrow();
+    const clash = { code: 'merge_copy_ids' };
+    expect(join({ ...fresh, [one]: 'same', [two]: 'same' })).toThrow(
+      expect.objectContaining(clash),
+    );
+    expect(join({ ...fresh, [one]: b.lines?.[0]?.id ?? '' })).toThrow(
+      expect.objectContaining(clash),
+    );
+    expect(join({ ...fresh, [one]: two })).toThrow(expect.objectContaining(clash));
+    expect(join({ ...fresh, [one]: '' })).toThrow(expect.objectContaining(clash));
+  });
+
   it('joins the notes of the two orders, and refuses notes that would not fit', () => {
     const a = { ...table(1, '1'), note: 'sin cebolla' };
     const b = table(2, '2');
