@@ -69,9 +69,11 @@ const VERSION_SHOWN = 24;
  * never proves who it is. The version is cut so a long one cannot push the row apart.
  */
 export function deviceKind(d: Pick<Device, 'platform' | 'app_version'>): string {
-  const v = d.app_version.trim();
-  const shown = v.length > VERSION_SHOWN ? `${v.slice(0, VERSION_SHOWN - 1)}…` : v;
-  return `${PLATFORM_NAME[d.platform]} · app ${shown}`;
+  // Only what a version number is made of: the server accepts any non-blank text, and invisible,
+  // right-to-left or stacked-accent characters could hide or overdraw the lines around it.
+  const v = d.app_version.replace(/[^0-9A-Za-z.+_-]/g, '');
+  const cut = v.length > VERSION_SHOWN ? `${v.slice(0, VERSION_SHOWN - 1)}…` : v;
+  return `Dice ser ${PLATFORM_NAME[d.platform]} · app ${cut === '' ? '?' : cut}`;
 }
 
 const sameName = (a: string, b: string) =>

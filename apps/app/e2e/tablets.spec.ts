@@ -55,7 +55,7 @@ test.describe("the manager's tablets (contract 5.8)", () => {
     await expect(row.getByText(/^Vinculada el \d{1,2} [a-z]{3} \d{4}, \d{2}:\d{2}$/)).toBeVisible();
     // What the device said it is (#947), so a device that is not the one meant stands out.
     await expect(
-      row.getByText(/^(Navegador|Android|iPad o iPhone|Mac|Windows) · app \S+/),
+      row.getByText(/^Dice ser (Navegador|Android|iPad o iPhone|Mac|Windows) · app \S+/),
     ).toBeVisible();
   });
 
