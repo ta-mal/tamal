@@ -1084,12 +1084,35 @@ export function removeLineDiscount(order: Order, lineId: string, actor: Actor): 
   const line = findLine(order, lineId);
   if (line.discount == null) return order;
   const at = later(line.changed_at?.discount, instantOf(actor.now));
-  return saved(order, at, {
-    lines: (order.lines ?? []).map((each) =>
-      each.id === lineId
-        ? { ...each, discount: null, changed_at: { ...each.changed_at, discount: at } }
-        : each,
-    ),
+  return saved(
+    order,
+    at,
+    {
+      lines: (order.lines ?? []).map((each) =>
+        each.id === lineId
+          ? { ...each, discount: null, changed_at: { ...each.changed_at, discount: at } }
+          : each,
+      ),
+    },
+    [removedEvent(line.discount, lineId, actor, at)],
+  );
+}
+
+// TODO: #920 the server does not flag a discount that disappears with no `discount_removed` event.
+/** The trail of a removal (#847): who took what off and when, in the removal's own clock. */
+function removedEvent(
+  removed: Discount,
+  lineId: string | null,
+  actor: Actor,
+  at: string,
+): OrderEvent {
+  // `data` holds no null: what a discount does not have is left out (`line_id`: the order's).
+  return eventOf('discount_removed', actor, at, {
+    ...(lineId === null ? {} : { line_id: lineId }),
+    kind: removed.kind,
+    ...(removed.percent == null ? {} : { percent: removed.percent }),
+    ...(removed.amount == null ? {} : { amount: removed.amount }),
+    reason_code: removed.reason_code,
   });
 }
 
@@ -1098,8 +1121,7 @@ export function removeOrderDiscount(order: Order, actor: Actor): Order {
   requireOpen(order);
   if (order.discount == null) return order;
   const at = later(order.changed_at?.discount, instantOf(actor.now));
-  return saved(order, at, {
-    discount: null,
-    changed_at: { ...order.changed_at, discount: at },
-  });
+  return saved(order, at, { discount: null, changed_at: { ...order.changed_at, discount: at } }, [
+    removedEvent(order.discount, null, actor, at),
+  ]);
 }

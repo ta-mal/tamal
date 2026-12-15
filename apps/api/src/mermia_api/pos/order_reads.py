@@ -29,6 +29,7 @@ from pydantic import BaseModel, ValidationError
 from mermia_api.pos.drawer_sql import REACH, in_reach, may_take
 from tamal_contracts.pos import (
     CashMovement,
+    DiscountKind,
     Order,
     OrderStatus,
     OrderSummary,
@@ -335,6 +336,13 @@ def read_shift_report(
     people = {shift.opened_by, *(m.created_by for m in movements)}
     people |= {m.authorized_by for m in movements if m.authorized_by is not None}
     people |= {z.opened_by for z in others}  # the other side of a moved sale (#383)
+    # who gave and who allowed each courtesy the corte lists (#847)
+    for o in orders:
+        for line in o.lines:
+            if line.discount is not None and line.discount.kind is DiscountKind.courtesy:
+                people.add(line.discount.by)
+                if line.discount.authorized_by is not None:
+                    people.add(line.discount.authorized_by)
     if shift.close is not None:
         people.add(shift.close.by)
     receipts = Receipts(

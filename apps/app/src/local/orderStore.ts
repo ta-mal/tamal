@@ -587,6 +587,8 @@ export function createOrderCommands(
         if (given === undefined || given === null) {
           throw new PosError('invalid', 'the discount to prove was not made');
         }
+        // TODO: #920 check the authorizer holds `pos.discount` and the reason matches the `Code`
+        // pattern here; the proof does not sign `reason_code` or `note`.
         // #847: the proof signs the kind and value too, so it allows this discount and no other.
         const signed: DiscountSigned =
           given.kind === 'percent'

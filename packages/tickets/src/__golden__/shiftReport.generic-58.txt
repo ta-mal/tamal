@@ -12,6 +12,10 @@ Venta neta (con IVA)  $12,845.00
 IVA incluido           $1,771.72
 Descuentos               $236.00
 Cortesías                 $45.00
+   A-0003 Tacos al pastor $45.00
+      Motivo: Cumpleaños
+      Dio Beto
+      Autorizó Ana
 Cancelaciones (1)         $70.00
 Propinas                 $983.00
 Cuentas cerradas              31

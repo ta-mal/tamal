@@ -48,7 +48,7 @@ secrets are kept is in 3.6.
 New enums: `app.station_kind (kitchen, bar, other)`, `app.order_status (open, closed,
 cancelled)`, `app.split_mode (none, by_item, equal)`, `app.check_status (open, paid)`,
 `app.order_event_kind` (the fifteen values of `OrderEventKind`, `print_failed`,
-`print_rerouted` and `reprinted` included), `app.shift_status (open,
+`print_rerouted` and `reprinted` included; since v0.50.0 also `discount_removed`, #847), `app.shift_status (open,
 closed)`, `app.cash_movement_kind (cash_in, cash_out, withdrawal, correction)`,
 `app.device_platform (ios, android, macos, windows, web)`.
 

@@ -45,6 +45,28 @@ function movementBlocks(
   return blocks;
 }
 
+/** Each courtesy under the sum (#169, #847): the dish, the reason in words, who gave it. */
+function courtesyBlocks(report: ShiftReport, context: TicketContext): TicketBlock[] {
+  const blocks: TicketBlock[] = [];
+  for (const item of report.courtesy_items ?? []) {
+    blocks.push(row(`   ${item.folio} ${item.name}`, formatCentavos(item.amount)));
+    blocks.push(
+      text(`      ${paper.shift.courtesyReason(reasonLabel(context, item.reason_code))}`),
+    );
+    // A courtesy always names its people on paper: one the report cannot name prints `?`, as
+    // the cashier does, never a missing line (an audit gap nobody would see).
+    const unknown = '?';
+    blocks.push(text(`      ${paper.shift.courtesyBy(report.staff_names[item.by] ?? unknown)}`));
+    if (item.authorized_by != null) {
+      const who = report.staff_names[item.authorized_by] ?? unknown;
+      blocks.push(text(`      ${paper.shift.authorizedBy(who)}`));
+    }
+  }
+  const left = report.courtesy_items_omitted ?? 0;
+  if (left > 0) blocks.push(text(`   ${paper.shift.omitted(left)}`));
+  return blocks;
+}
+
 function paidIntoClosedBlocks(report: ShiftReport, context: TicketContext): TicketBlock[] {
   const listed = report.paid_into_closed ?? [];
   const omitted = report.paid_into_closed_omitted ?? 0;
@@ -193,8 +215,8 @@ export function shiftReportTicket(input: ShiftReportInput): Ticket {
     row(paper.shift.netSales, formatCentavos(report.net_sales), { bold: true }),
     row(paper.shift.tax, formatCentavos(report.tax)),
     row(paper.shift.discounts, formatCentavos(report.discounts)),
-    // TODO: #169 list each courtesy with who gave it and why (needs a ShiftReport contract field).
     row(paper.shift.courtesies, formatCentavos(report.courtesies)),
+    ...courtesyBlocks(report, context),
     row(paper.shift.voids(report.voids_count), formatCentavos(report.voids_amount)),
     row(paper.shift.tips, formatCentavos(report.tips)),
     row(paper.shift.ordersClosed, String(report.orders_closed)),

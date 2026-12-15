@@ -1,6 +1,7 @@
 import type {
   CashMovement,
   Centavos,
+  CourtesyItem,
   Location,
   Order,
   PaymentMethod,
@@ -100,6 +101,11 @@ export function localShiftReport(input: LocalReportInput): ShiftReport {
   const people = new Set<string>([shift.opened_by, ...movements.map((m) => m.created_by)]);
   for (const m of movements) if (m.authorized_by != null) people.add(m.authorized_by);
   if (shift.close != null) people.add(shift.close.by);
+  const courtesies = courtesyItems(closed);
+  for (const c of courtesies.kept) {
+    people.add(c.by);
+    if (c.authorized_by != null) people.add(c.authorized_by);
+  }
   const staff_names: Record<string, string> = {};
   for (const id of people) {
     const name = input.names[id];
@@ -117,15 +123,9 @@ export function localShiftReport(input: LocalReportInput): ShiftReport {
     tax: sumCentavos(closed.map((o) => o.totals.tax)),
     tips: sumCentavos(payments.map((p) => p.tip ?? ZERO)),
     discounts: sumCentavos(closed.map((o) => o.totals.discount)),
-    courtesies: sumCentavos(
-      closed.flatMap((o) =>
-        (o.lines ?? [])
-          .filter(
-            (l) => l.void == null && l.superseded_by == null && l.discount?.kind === 'courtesy',
-          )
-          .map((l) => l.amounts.discount),
-      ),
-    ),
+    courtesies: sumCentavos(courtesies.all.map((c) => c.amount)),
+    courtesy_items: courtesies.kept,
+    courtesy_items_omitted: courtesies.all.length - courtesies.kept.length,
     voids_count: voids.count,
     voids_amount: voids.amount,
     by_method: byMethod,
@@ -149,10 +149,65 @@ export function localShiftReport(input: LocalReportInput): ShiftReport {
   };
 }
 
+/** At most this many rows in each list of a corte (`SHIFT_REPORT_LIST_MAX`). */
+const LIST_MAX = 50;
+
+/**
+ * Each courtesy of the shift's closed tickets (#847), by instant to the millisecond then the
+ * line's id; the list keeps the `LIST_MAX` biggest (the earlier of equal ones), still in that
+ * order, like the server's `_courtesies` and `_kept`.
+ */
+export function courtesyItems(closed: readonly Order[]): {
+  all: CourtesyItem[];
+  kept: CourtesyItem[];
+} {
+  const all: CourtesyItem[] = [];
+  for (const o of closed) {
+    for (const l of o.lines ?? []) {
+      const d = l.discount;
+      if (l.void != null || l.superseded_by != null || d?.kind !== 'courtesy') continue;
+      all.push({
+        order_id: o.id,
+        folio: o.folio,
+        line_id: l.id,
+        name: l.name,
+        qty: l.qty,
+        amount: l.amounts.discount,
+        reason_code: d.reason_code,
+        note: d.note ?? null,
+        by: d.by,
+        authorized_by: d.authorized_by ?? null,
+        at: d.at,
+      });
+    }
+  }
+  all.sort((a, b) => Date.parse(a.at) - Date.parse(b.at) || (a.line_id < b.line_id ? -1 : 1));
+  if (all.length <= LIST_MAX) return { all, kept: all };
+  const ranked = all
+    .map((c, i) => ({ i, amount: c.amount }))
+    .sort((a, b) => b.amount - a.amount || a.i - b.i);
+  const keep = new Set(ranked.slice(0, LIST_MAX).map((r) => r.i));
+  return { all, kept: all.filter((_, i) => keep.has(i)) };
+}
+
 /** The corte as the lines of a 58 mm ticket, for reading on the screen (the paper is the same). */
 export function shiftReportLines(report: ShiftReport, context: TicketContext, nowIso: string) {
   const ticket = shiftReportTicket({ report, printedAt: nowIso, context });
   return ticketToText(composeTicket(ticket, previewProfile(58)));
+}
+
+/**
+ * Every reason code the corte prints, with its words (cash movements and, since #847, the
+ * reasons of a courtesy): a code the settings no longer list prints as it is.
+ */
+export function corteReasonWords(settings: {
+  cash_movement_reasons?: { code: string; label_es: string }[];
+  discount_reasons?: { code: string; label_es: string }[];
+}): Record<string, string> {
+  const words: Record<string, string> = {};
+  for (const r of settings.discount_reasons ?? []) words[r.code] = r.label_es;
+  for (const r of settings.cash_movement_reasons ?? []) words[r.code] = r.label_es;
+  return words;
 }
 
 /** The reasons for a cash movement: code and words, in the settings' order. */
@@ -175,7 +230,9 @@ export async function readShiftReport(
   const movements = (
     await db.query(`SELECT doc FROM pos_cash_movement WHERE shift_id = ?`, [shiftId])
   ).map((row) => JSON.parse(String(row.doc)) as CashMovement);
-  const reasons = Object.fromEntries((await readCashReasons(db)).map((r) => [r.code, r.label]));
+  const reasons = corteReasonWords(
+    (await readState<Parameters<typeof corteReasonWords>[0]>(db, 'settings')) ?? {},
+  );
   const location = await readState<Location>(db, 'location');
   const report = localShiftReport({
     shift,

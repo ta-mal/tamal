@@ -386,6 +386,36 @@ def _long_list() -> list[Case]:
     ]  # fmt: skip
 
 
+def _courtesy_flood() -> list[Case]:
+    """#847: 53 courtesies, with equal amounts and equal instants: the list keeps the 50 biggest
+    (the earliest of equal ones), by time, and says how many it left out; the sum counts all."""
+    the_shift = shift(1)
+    docs = []
+    for n in range(1, 54):
+        free = _courtesy(n % 7).model_copy(
+            update={"by": WAITER, "authorized_by": MANAGER if n % 2 else None}
+        )
+        docs.append(
+            _ended(
+                order(
+                    [line(1, 1000 + (n % 5) * 10, device=n).model_copy(update={"discount": free})],
+                    payments=[payment(1, 1, method="transfer", t=10, shift_id=S1)],
+                    id=uid(9, n),
+                    folio=f"A-{n:04d}",
+                ),
+                p.OrderStatus.closed,
+                20,
+            )
+        )
+    return [
+        (
+            "courtesy_flood",
+            "53 courtesies with ties on amount and instant: 50 are listed, 3 counted as omitted.",
+            S1, [the_shift], docs, [], [],
+        )
+    ]  # fmt: skip
+
+
 def _edges() -> list[Case]:
     """The rules a plain day never reaches: open days, equal clocks, devices, dates."""
     day = T0.date()
@@ -539,7 +569,7 @@ def _edges() -> list[Case]:
 
 CASES: list[Callable[[], list[Case]]] = [
     _day_case, _reversals, _drawers, _split_and_no_payment, _standing_values, _float_clearances,
-    _long_list, _edges,
+    _long_list, _courtesy_flood, _edges,
 ]  # fmt: skip
 
 NAMES_OF_ALL = {**NAMES, WAITER: "Pedro", CASHIER: "Ana", MANAGER: "Luis"}

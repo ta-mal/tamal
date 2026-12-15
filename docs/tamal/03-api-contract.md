@@ -1,6 +1,9 @@
 # 03 - Tamal API contract (v0.34)
 
-Date: 2026-12-02. Status: **proposed, v0.49.0** (`API_VERSION` 0.49.0; v0.49.0, 2026-12-14, #847, proposed: a
+Date: 2026-12-02. Status: **proposed, v0.50.0** (`API_VERSION` 0.50.0; v0.50.0, 2026-12-14, #847, proposed: the
+event kind `discount_removed` (who took a discount or courtesy off, and when) and `ShiftReport.courtesy_items`
+and `courtesy_items_omitted` (each courtesy with the person and the reason; section 5.5); additive, with a
+migration for the event kind; v0.49.0, 2026-12-14, #847, proposed: a
 manager's proof of a discount signs its kind and value (section 5.7); no field changes; v0.48.0, 2026-12-14, #900, proposed: `GET
 /v1/locations/{id}/qr-pay` answers `QrPayStatus` (`location_id`, `qr_pay_enabled`) to `catalog.read`, so a manager can
 read whether pay at the table is on without `settings.manage`; additive, read-only, no account details; v0.47.0, 2026-12-14, #870, proposed: pay at
@@ -1653,7 +1656,22 @@ something up or works something out.
 | The amount before discounts | `Totals.gross`, of the order or of the check |
 | The dish on a kitchen ticket | `OrderLine.short_name`, copied from `MenuItem.short_name` (up to 24 characters) when the line was sold; `name` when there is none |
 | Suggested tips on a bill | Money rule 16, with `PosSettings.tip_presets_pct` |
-| The place and the people on a shift report | `ShiftReport.location_name` and `ShiftReport.staff_names` (staff id to name, for who opened and closed the shift and who recorded and authorized each cash movement) |
+| The place and the people on a shift report | `ShiftReport.location_name` and `ShiftReport.staff_names` (staff id to name, for who opened and closed the shift and who recorded and authorized each cash movement; since v0.50.0 also who gave and who allowed each listed courtesy) |
+
+**Courtesies on the corte** (since v0.50.0, #847, proposed). `ShiftReport.courtesy_items` lists each
+courtesy that `courtesies` counts (a live line of a closed ticket of the shift's sales whose discount is a
+courtesy), with the dish, its `amount`, the `reason_code`, who gave it (`by`) and who allowed it
+(`authorized_by`), both named in `staff_names`: by `at` to the millisecond, then the line's id; at most 50
+(the biggest `amount` kept, the earlier of equal ones), and `courtesy_items_omitted` counts the rest.
+`courtesies` still sums every one. A tablet works it out by the same rules
+(`vectors/shift_report.json`, case `courtesy_flood`); the paper prints a person the report cannot name as `?`.
+
+**A discount taken off** (since v0.50.0, #847, proposed) leaves a trail too: a device that removes a
+line's or the order's discount or courtesy adds an `OrderEvent` of kind `discount_removed`, with `by`
+(who took it off), `at` (the removal's own clock, the one `changed_at.discount` takes) and `data`:
+`line_id` (the line's; left out for the order's), `kind`, `percent` or `amount` (the one the discount
+had) and `reason_code` of what was taken off. It needs no permission (taking a discount off only
+raises the price) and is added like any event.
 
 **What happened to a ticket** is part of the order's trail. Three kinds of `OrderEvent` join
 `sent`, `precheck_printed` and `receipt_printed`. They are added like any event (union by id),
