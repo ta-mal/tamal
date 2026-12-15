@@ -155,19 +155,23 @@ def _edges_after_close() -> tuple[str, str, Any, Any, Any, Any, Any]:
         payment(52, 300, t=230, shift_id=S1),
     ]
     two_pay = _closed(order([line(1, 1000, device=5)], payments=pays, id=uid(9, 5)), 50)
-    # under a millisecond after the close is not after it; two times inside one millisecond
-    # tie, and the order id then decides, not the microseconds
+    # a change under a millisecond after the close is after it (a refund of counted cash too),
+    # and two times inside one millisecond are ordered by the microseconds, not the order id
     tiny = [
         _cancelled(6, 100.0004),
         _cancelled(7, 100.0015),
         _cancelled(9, 300.0001),
         _cancelled(8, 300.0004),
     ]
+    refund = payment(10, 1500, method="cash", t=10, shift_id=S1)
+    refund = refund.model_copy(update={"reversal": reversal(100.0004)})
+    refunded = _closed(order([line(1, 1500, device=10)], payments=[refund], id=uid(9, 10)), 50)
     return (
-        "after_close_voids_ties_and_milliseconds",
-        "A kitchen void, rows with equal times, and times a few microseconds apart: the server "
-        "and the tablet read every time to the millisecond.",
-        S1, [closed], [voided, *tied, both, two_pay, *tiny], [], [],
+        "after_close_voids_ties_and_microseconds",
+        "A kitchen void, rows with equal times, and times a few microseconds apart (a refund "
+        "0.4 ms after the close included): the server and the tablet read every time to the "
+        "microsecond.",
+        S1, [closed], [voided, *tied, both, two_pay, *tiny, refunded], [], [],
     )  # fmt: skip
 
 

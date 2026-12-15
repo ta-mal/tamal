@@ -7,7 +7,7 @@ import type {
   Shift,
   StrayPayment,
 } from '@tamal/api-client';
-import { drawerOf, firstEndOf, isCounted, type Shifts } from './shiftRules';
+import { drawerOf, firstEndOf, instantMs, isCounted, type Shifts } from './shiftRules';
 
 /**
  * The three long lists of a corte a tablet can work out (#832), as the server has them
@@ -23,11 +23,12 @@ import { drawerOf, firstEndOf, isCounted, type Shifts } from './shiftRules';
 export const LIST_MAX = 50;
 
 /**
- * An instant in whole milliseconds, as the server reads it (`instant_ms`, #966). A time that
- * cannot be read is "late" (`unreadable`), so its row is listed, never dropped without a word.
+ * An instant as the server compares it, microseconds included, so a change under a millisecond
+ * after a close is listed here as there (#966). A time that cannot be read is "late"
+ * (`unreadable`), so its row is listed, never dropped without a word.
  */
 const ms = (iso: string, unreadable = Infinity): number => {
-  const read = Date.parse(iso);
+  const read = instantMs(iso);
   return Number.isNaN(read) ? unreadable : read;
 };
 const byText = (a: string, b: string): number => (a < b ? -1 : a > b ? 1 : 0);

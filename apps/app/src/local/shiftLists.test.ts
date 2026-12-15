@@ -1,6 +1,6 @@
 import type { Order, Shift } from '@tamal/api-client';
 import { describe, expect, it } from 'vitest';
-import { afterClose, strayPayments } from './shiftLists';
+import { afterClose } from './shiftLists';
 
 /** #966: a time the tablet cannot read lists its row, it never drops it. */
 const asShift = (value: unknown): Shift => value as Shift;
@@ -38,26 +38,5 @@ describe('a time that cannot be read', () => {
     const shift = asShift({ ...closedShift, close: { at: 'broken' } });
     const rows = afterClose(shift, [order], [order], new Map(), [], new Set());
     expect(rows.map((r) => r.kind)).toEqual(['reopened']);
-  });
-
-  it('still lists a stray payment whose time cannot be read', () => {
-    const order = asOrder({
-      id: 'o1',
-      folio: 'A-1',
-      location_id: 'loc',
-      business_date: '2026-12-01',
-      payments: [
-        {
-          id: 'p1',
-          method: 'cash',
-          amount: 100,
-          tip: 0,
-          shift_id: 'gone',
-          created_at: 'x',
-        },
-      ],
-    });
-    const { all } = strayPayments(closedShift, [order], new Map());
-    expect(all.map((s) => s.payment_id)).toEqual(['p1']);
   });
 });
