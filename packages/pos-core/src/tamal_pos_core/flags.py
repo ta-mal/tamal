@@ -94,6 +94,8 @@ def big_tip_checks(order: Order, staff: Staff) -> set[UUID]:
     The total is the highest the check provably had: its total now, or what its live payments
     applied to it if that is more (a void or a new split after the payment shrinks the check,
     but a tip fine when it was taken stays fine; the overpayment is `sync_conflict`'s)."""
+    # TODO: #888 a per-line verified mark for tip approvals (`identity_unverified` is order-wide)
+    # and a per-location limit (the 30 % is a contract constant) are still open.
     totals = {check.id: check.totals.total for check in order.checks}
     unallowed: dict[UUID, int] = {}
     paid: dict[UUID, int] = {}
