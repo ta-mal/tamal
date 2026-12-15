@@ -18,18 +18,20 @@ from pos_documents import (
     STAFF,
     WAITER,
     authorization,
+    check,
     line,
     order,
     payment,
     pin_session,
     reversal,
+    void,
 )
 
 from tamal_contracts import pos as p
 from tamal_contracts.pos import SyncFlag
 from tamal_contracts.sync import PushOutcome
 from tamal_pos_core import merge_order
-from tamal_pos_core.flags import big_tips, order_staff
+from tamal_pos_core.flags import big_tip_checks, order_staff
 from tamal_pos_core.identity import new_acts_of_order
 
 CHECKED = replace(
@@ -125,16 +127,19 @@ def test_a_cashier_who_may_discount_needs_no_approval() -> None:
 def test_a_reversed_payment_is_left_out_of_the_sum() -> None:
     first = payment(1, 500, tip=200, t=0).model_copy(update={"reversal": reversal(5)})
     second = payment(2, 500, tip=200, t=1)
-    assert big_tips(order([line(1, 1000)], payments=[first, second])) == []
+    document = order([line(1, 1000)], payments=[first, second])
+    assert big_tip_checks(document, STAFF) == set()
     live = payment(1, 500, tip=200, t=0)
-    assert big_tips(order([line(1, 1000)], payments=[live, second])) == [second]
+    document = order([line(1, 1000)], payments=[live, second])
+    assert big_tip_checks(document, STAFF) == {live.check_id}
 
 
-def test_the_payment_that_crosses_30_percent_is_the_later_one() -> None:
-    early = payment(1, 500, tip=200, t=0)
-    late = payment(2, 500, tip=200, t=1)
-    # given in either order, the one taken later is the big one
-    assert big_tips(order([line(1, 1000)], payments=[late, early])) == [late]
+def test_the_checks_of_an_order_are_judged_each_on_its_own() -> None:
+    one = payment(1, 500, tip=200, check_n=1)
+    two = payment(2, 500, tip=100, check_n=2)
+    both = order([line(1, 500), line(2, 500, check_n=2)], checks=[check(1), check(2)])
+    document = both.model_copy(update={"payments": [one, two]})
+    assert big_tip_checks(document, STAFF) == {one.check_id}
 
 
 def test_the_approval_is_a_person_the_order_names() -> None:
@@ -142,3 +147,76 @@ def test_the_approval_is_a_person_the_order_names() -> None:
     assert MANAGER in order_staff(document)
     acts = new_acts_of_order(None, document)
     assert any(act.subject == "tip" and act.authorized_by == MANAGER for act in acts)
+
+
+# TM-888: the result does not depend on the clocks, on the order of the list or on who arrived
+# first, and the check's total is the one it had when it was paid.
+
+
+def pair(n: int, tip: int, *, t: float, approved: bool, amount: int = 500) -> p.Payment:
+    """Half of a 1,000 centavo check: the cashier's own or one a manager allowed."""
+    base = tipped(tip, n=n, t=t, proof_t=t, approved_by=MANAGER if approved else None)
+    return base.model_copy(update={"amount": amount})
+
+
+def test_tablets_with_clocks_apart_do_not_flag_the_wrong_payment() -> None:
+    """The manager allowed the 20 % tip of one half; the cashier's own 20 % is the other. The
+    sum is 40 % whichever half is stamped first, and the allowed one covers it."""
+    for allowed_t, own_t in ((0, 5), (5, 0), (3, 3)):
+        allowed = pair(1, 200, t=allowed_t, approved=True)
+        own = pair(2, 200, t=own_t, approved=False)
+        assert flags(allowed, own) == [], (allowed_t, own_t)
+        assert flags(own, allowed) == [], (allowed_t, own_t)
+
+
+def test_tips_nobody_allowed_are_flagged_whatever_the_clocks() -> None:
+    """Three 15 % tips with no approval, and a manager's 10 % one: the 45 % nobody allowed
+    is over 30 % however the four are stamped or listed."""
+    for stamps in ((0, 1, 2, 3), (3, 2, 1, 0), (1, 1, 1, 1), (2, 0, 3, 1)):
+        parts = [
+            pair(1, 150, t=stamps[0], approved=False, amount=300),
+            pair(2, 150, t=stamps[1], approved=False, amount=300),
+            pair(3, 150, t=stamps[2], approved=False, amount=200),
+            pair(4, 100, t=stamps[3], approved=True, amount=200),
+        ]
+        for listed in (parts, parts[::-1], parts[1:] + parts[:1]):
+            assert flags(*listed) == [SyncFlag.permission_missing], stamps
+
+
+def test_the_arrival_order_of_two_devices_does_not_matter() -> None:
+    allowed = pair(1, 200, t=1, approved=True)
+    own = pair(2, 200, t=9, approved=False)
+    ends = []
+    for first, second in ((allowed, own), (own, allowed)):
+        stored = merge_order(None, order([line(1, 1000)], payments=[first]), CHECKED).document
+        merged = merge_order(stored, order([line(1, 1000)], payments=[second]), CHECKED)
+        ends.append(merged.result.flags)
+    assert ends == [[], []]
+
+
+def test_a_tip_that_was_fine_when_paid_is_fine_after_the_check_shrinks() -> None:
+    """Paid 1,000 with a 300 tip (30 %), then a line of 400 was voided: the check is 600 now,
+    and the tip is 50 % of that. It was 30 % of the check when it was taken."""
+    gone = line(2, 400).model_copy(update={"void": void(1)})
+    document = order([line(1, 600), gone], payments=[tipped(300)])
+    merged = merge_order(None, document, CHECKED)
+    assert SyncFlag.permission_missing not in merged.result.flags
+    # paid more than the check holds now: a person looks, as before
+    assert SyncFlag.sync_conflict in merged.result.flags
+
+
+def test_a_tip_that_was_not_fine_stays_flagged_when_the_check_shrinks() -> None:
+    """The floor is what was paid on the check, so a 50 % tip stays big: 500 of 1,000."""
+    gone = line(2, 400).model_copy(update={"void": void(1)})
+    document = order([line(1, 600), gone], payments=[tipped(500)])
+    merged = merge_order(None, document, CHECKED)
+    assert SyncFlag.permission_missing in merged.result.flags
+
+
+def test_the_check_tip_the_tablet_shows_leaves_out_a_reversed_payment() -> None:
+    """`check.totals.tip` (what the tablet reads) is the sum of the live tips the server judges."""
+    first = payment(1, 500, tip=200, t=0).model_copy(update={"reversal": reversal(5)})
+    second = payment(2, 500, tip=200, t=1)
+    document = order([line(1, 1000)], payments=[first, second])
+    assert document.checks[0].totals.tip == 200
+    assert big_tip_checks(document, STAFF) == set()
