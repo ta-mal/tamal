@@ -74,6 +74,7 @@ from tamal_pos_core.identity import (
     all_proven,
     new_acts_of_order,
     new_acts_of_shift,
+    removed_without_a_trail,
     session_is_proven,
 )
 from tamal_pos_core.merge_copies import MergedIn, copied_lines
@@ -492,6 +493,7 @@ def merge_order(
     # `held` stays as stored: `_finish` compares the merge with it, so a document that held a
     # number is written again, masked.
     held = stored
+    typed = pushed  # a manager's proof of a discount signs the words they saw (#920)
     pushed, redacted = redact_order_texts(pushed)
     if stored is not None:
         stored, held_one = redact_order_texts(stored)
@@ -530,7 +532,11 @@ def merge_order(
         flags.add(SyncFlag.shift_closed)
     # A void or reversal is dropped only when the server already holds one, so it is no new
     # act either way: `as_sent` and `pushed` give the same acts here (#493).
-    if _unproven(new_acts_of_order(stored, as_sent), ctx):
+    if _unproven(new_acts_of_order(stored, typed), ctx):
+        flags.add(SyncFlag.identity_unverified)
+    # #920: a discount that is gone with no `discount_removed` event of its own names nobody.
+    # Like every act check, asked only where the server checks PIN proofs.
+    if ctx.proof_keys is not UNCHECKED and removed_without_a_trail(stored, merged):
         flags.add(SyncFlag.identity_unverified)
     # A void the server holds changes only with a proven void of this push (#620). Not asked
     # when the server checks no PIN proofs, like every act.

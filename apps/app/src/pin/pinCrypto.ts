@@ -211,12 +211,15 @@ export async function proveTipAuthorization(
   }
 }
 
-/** What a discount is, for a proof: kind and value (the contract's `Discount`, #847). */
-export type DiscountSigned =
+/** A discount's kind and value (the contract's `Discount`, #847). */
+export type DiscountValue =
   { kind: 'percent'; percent: string } | { kind: 'amount'; amount: number } | { kind: 'courtesy' };
 
+/** What a discount proof signs (#847, #920): kind, value, reason and note. */
+export type DiscountSigned = DiscountValue & { reasonCode: string; note: string | null };
+
 /** The value a discount proof signs: a percent in its shortest form, centavos, or `-`. */
-export function discountValue(discount: DiscountSigned): string {
+export function discountValue(discount: DiscountValue): string {
   if (discount.kind === 'courtesy') return '-';
   if (discount.kind === 'amount') return String(discount.amount);
   const [whole = '', fraction = ''] = discount.percent.split('.');
@@ -226,8 +229,10 @@ export function discountValue(discount: DiscountSigned): string {
 }
 
 /**
- * What a manager's PIN allows for a discount (#847, proposed, contract v0.49.0): the line's (or
- * order's) id, the discount's kind and value, the device that gave it and the discount's `at`.
+ * What a manager's PIN allows for a discount (#847, #920, proposed, contract v0.51.0, message
+ * v3): the line's (or order's) id, the discount's kind and value, its reason and note, the
+ * device that gave it and the discount's `at`. The note is the base64 of its UTF-8 (`-` for
+ * none), so nothing in it can pass for the line feed that ends a part.
  */
 export function discountAuthorizationMessage(
   staffId: string,
@@ -237,8 +242,11 @@ export function discountAuthorizationMessage(
   atMs: number,
   discount: DiscountSigned,
 ): string {
+  if (!/^[a-z0-9_]{1,60}$/.test(discount.reasonCode)) {
+    throw new Error('a discount reason is 1 to 60 of a-z, 0-9 and _');
+  }
   return [
-    'tamal/pin-authorization/v2',
+    'tamal/pin-authorization/v3',
     staffId.toLowerCase(),
     deviceId.toLowerCase(),
     thing,
@@ -246,6 +254,8 @@ export function discountAuthorizationMessage(
     String(Math.floor(atMs)),
     discount.kind,
     discountValue(discount),
+    discount.reasonCode,
+    discount.note === null ? '-' : toBase64(utf8(discount.note)),
   ].join('\n');
 }
 

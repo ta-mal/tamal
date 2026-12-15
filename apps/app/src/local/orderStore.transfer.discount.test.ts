@@ -106,7 +106,12 @@ describe('joining an order with a discounted dish (#850)', () => {
       'line_discount',
       copy?.id ?? '',
       Date.parse(discount?.at ?? ''),
-      { kind: 'percent', percent: '10' },
+      {
+        kind: 'percent',
+        percent: '10',
+        reasonCode: 'regular_customer',
+        note: discount?.note ?? null,
+      },
     );
     expect(discount?.authorization_proof).toBe(await hmac(secret, message));
     // The price follows the dish: 10 % off the gringa, none off the taco.
