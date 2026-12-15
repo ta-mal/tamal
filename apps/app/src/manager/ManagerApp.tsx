@@ -101,10 +101,20 @@ export function ManagerApp({ onBack }: { onBack: () => void }) {
     keeper.end('signed-out');
     clear();
   }, [keeper, clear]);
-  /** The server turned the session down (a 401): same as signing out, but it says why. */
-  const expire = useCallback(() => {
-    keeper.end('expired');
+  /**
+   * The server turned a call down (a 401). The token may only have been out of date, so one
+   * renewal comes first: renewed, the screen loads again with the new session; refused, it is the
+   * same as signing out but says why; with no internet the session is kept (#857).
+   */
+  const rejected = useCallback(async (): Promise<'renewed' | 'ended' | 'unreachable'> => {
+    const out = await keeper.rejected();
+    if (typeof out === 'string') return out;
+    setAccount(out);
+    return 'renewed';
   }, [keeper]);
+  const expire = useCallback(() => {
+    void rejected();
+  }, [rejected]);
   endedRef.current = () => {
     setNotice(S.manager.sessionEnded);
     clear();
@@ -175,6 +185,7 @@ export function ManagerApp({ onBack }: { onBack: () => void }) {
   useEffect(() => {
     if (account === null) return;
     const run = { stopped: false };
+    const stopped = () => run.stopped; // read again after an await
     setState({ k: 'loading' });
     void (async () => {
       try {
@@ -202,7 +213,10 @@ export function ManagerApp({ onBack }: { onBack: () => void }) {
         if (run.stopped) return;
         if (isApiError(error) && error.status === 401) {
           // A sign-in that ended leaves nothing for the next account: no place, no QR, no list.
-          expire();
+          const out = await rejected();
+          if (out === 'unreachable' && !stopped()) {
+            setState({ k: 'error', message: S.pairing.offline });
+          }
         } else {
           setState({
             k: 'error',
@@ -214,7 +228,7 @@ export function ManagerApp({ onBack }: { onBack: () => void }) {
     return () => {
       run.stopped = true;
     };
-  }, [account, api, expire, keeper]);
+  }, [account, api, rejected, keeper]);
 
   const bar = (
     <>
@@ -263,7 +277,8 @@ export function ManagerApp({ onBack }: { onBack: () => void }) {
               type="button"
               className="btn btn-outline btn-pos"
               onClick={() => {
-                keeper.end('signed-out');
+                // No internet: the cancel at the server waits for the next time there is.
+                keeper.leaveOffline();
                 setBoot('ready');
               }}
             >
