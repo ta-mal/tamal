@@ -1744,3 +1744,10 @@ Status (2026-12-08): `GET /v1/pos/snapshot`, `GET /v1/pos/sync/pull` and `POST /
 - Also: shared vectors `sums_past_the_cap` and `cash_out_past_the_cap` (corte) and `lines_past_the_cap_taxed` and `lines_past_the_cap_equal_split` (order totals); `@tamal/money` gains `cappedSum`.
 - Not changed: ranking of the long corte lists near the cap with plain numbers (#991); the floor screen's sums (#993); the blank Caja past the cap (#994).
 - Links: issues #970, #981.
+
+### 2026-12-15 · The tablet's floor screen stops its sums at the cap, with no new hint (#993, proposed)
+
+- Status: proposed, recommended default (follows #970, #981).
+- DECISION (proposed): no contract change. The floor screen's table total (`totalOf`) and the top summary's "due" (`summarize`) sum with `cappedSum`, so open orders that each fit the cap but together pass it show the number at the cap instead of throwing. No visible "capped" hint and no new Spanish text.
+- Not changed: closing a shift still refuses past the cap, and its plain-Spanish message stays in #994.
+- Links: issue #993.

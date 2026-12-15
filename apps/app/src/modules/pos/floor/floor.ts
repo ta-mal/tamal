@@ -1,5 +1,5 @@
 import { type Centavos, centavos, type Order } from '@tamal/api-client';
-import { sumCentavos } from '@tamal/money';
+import { cappedSum } from '@tamal/money';
 import type { Floor, FloorArea } from '../../../local/queries';
 import { type Stage, stageOf } from '../orders';
 
@@ -38,7 +38,8 @@ export function tableStage(orders: readonly Order[], nowMs?: number): TableStage
 
 /** What the orders add up to. One order: its own total, untouched. */
 export function totalOf(orders: readonly Order[]): Centavos {
-  return sumCentavos(orders.map((order) => order.totals.total));
+  // #993: orders that each fit the cap may together pass it; stop at the cap like the server.
+  return cappedSum(orders.map((order) => order.totals.total));
 }
 
 /** The order that has been open the longest: its clock is the table's. */
@@ -89,9 +90,7 @@ export function summarize(floor: Floor): FloorSummary {
     occupied: tables.filter((table) => table.orders.length > 0).length,
     orders: orders.length,
     // An order paid twice owes nothing; it must not take away what the others owe (#908).
-    due: sumCentavos(
-      orders.map((order) => (order.totals.due > 0 ? order.totals.due : centavos(0))),
-    ),
+    due: cappedSum(orders.map((order) => (order.totals.due > 0 ? order.totals.due : centavos(0)))),
     bills: orders.filter((order) => stageOf(order) === 'bill').length,
   };
 }
