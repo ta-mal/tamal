@@ -7,7 +7,7 @@ import type {
   Shift,
   ShiftClose,
 } from '@tamal/api-client';
-import { sumCentavos } from '@tamal/money';
+import { cappedSum } from '@tamal/money';
 
 /**
  * The rules that decide what a shift's corte counts, as the server has them
@@ -86,7 +86,7 @@ export function standingClose(shift: Shift): ShiftClose | null {
 export function countedAgainst(shift: Shift): Centavos | null {
   const close = standingClose(shift);
   if (close === null) return null;
-  return sumCentavos([
+  return cappedSum([
     close.expected_cash,
     standingFloat(shift),
     -Number(close.opening_float ?? floatBeforeV043(shift)) as Centavos,
@@ -225,7 +225,7 @@ export function expectedCashOf(
   const cash = countedPayments(shift, taken, known, closedWeekdays).filter(
     (p) => p.method === 'cash',
   );
-  return sumCentavos([
+  return cappedSum([
     standingFloat(shift),
     ...cash.flatMap((p) => [p.amount, p.tip ?? ZERO]),
     ...movements.filter((m) => m.shift_id === shift.id).map(movementEffect),
@@ -333,5 +333,5 @@ export function kitchenVoids(orders: readonly Order[]): { count: number; amount:
   const voided = orders.flatMap((o) =>
     (o.lines ?? []).filter((l) => l.void != null && l.sent_at != null),
   );
-  return { count: voided.length, amount: sumCentavos(voided.map((l) => l.amounts.gross)) };
+  return { count: voided.length, amount: cappedSum(voided.map((l) => l.amounts.gross)) };
 }

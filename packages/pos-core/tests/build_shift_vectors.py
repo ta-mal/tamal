@@ -36,6 +36,7 @@ from pos_documents import (
     uid,
     void,
 )
+from shift_vectors_cap import sums_past_the_cap
 from shift_vectors_lists import lists_flood
 from shift_vectors_qr import qr_in_review
 from test_shift_report import NAMES, _courtesy, _day, _sent
@@ -571,7 +572,7 @@ def _edges() -> list[Case]:
 
 CASES: list[Callable[[], list[Case]]] = [
     _day_case, _reversals, _drawers, _split_and_no_payment, _standing_values, _float_clearances,
-    _long_list, _courtesy_flood, _edges, qr_in_review, lists_flood,
+    _long_list, _courtesy_flood, _edges, qr_in_review, lists_flood, sums_past_the_cap,
 ]  # fmt: skip
 
 NAMES_OF_ALL = {**NAMES, WAITER: "Pedro", CASHIER: "Ana", MANAGER: "Luis"}

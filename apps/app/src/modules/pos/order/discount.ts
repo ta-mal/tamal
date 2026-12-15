@@ -1,5 +1,5 @@
 import type { Centavos, Discount, Order, OrderLine } from '@tamal/api-client';
-import { discountAmount } from '@tamal/money';
+import { cappedSum, discountAmount } from '@tamal/money';
 import type { DiscountCommandInput } from '../../../local/orderStore';
 import { parsePesos } from '../pay/pesos';
 import { counts } from './lines';
@@ -62,11 +62,20 @@ export function previewOff(base: number, value: DiscountValue): number {
 /**
  * What an order discount comes off: the dishes that count, each after its own discount. Not
  * `totals.total`, which is already net of the order's own discount.
+ *
+ * #981: lines that each fit but together pass the money cap (stored and flagged, never refused)
+ * give a base that stops at the cap, like the server's sums: it reads "at least this much", so
+ * the sheet still opens instead of throwing.
  */
 export function orderBase(order: Order): number {
-  return (order.lines ?? []).filter(counts).reduce((sum, line: OrderLine) => {
-    return sum + line.amounts.gross - discountAmount(line.amounts.gross, line.discount);
-  }, 0);
+  return cappedSum(
+    (order.lines ?? [])
+      .filter(counts)
+      .map(
+        (line: OrderLine) =>
+          (line.amounts.gross - discountAmount(line.amounts.gross, line.discount)) as Centavos,
+      ),
+  );
 }
 
 /** How a discount reads in one tag: "10 %", "$50.00 menos", "Cortesía". */

@@ -6,7 +6,7 @@
  * a `MoneyError` instead of an amount the contract cannot carry.
  */
 import type { Centavos, DenominationCount } from '@tamal/api-client';
-import { carried, integer, MONEY_LIMITS, MoneyError, sum } from './exact';
+import { carried, integer, MAX_CENTAVOS, MONEY_LIMITS, MoneyError, sum } from './exact';
 
 const MAX_COUNT = BigInt(MONEY_LIMITS.maxCount);
 
@@ -15,6 +15,21 @@ export function sumCentavos(amounts: Iterable<Centavos>): Centavos {
   const exact: bigint[] = [];
   for (const amount of amounts) exact.push(integer(amount, 'amount'));
   return carried(sum(exact), 'the sum') as Centavos;
+}
+
+/**
+ * #970: the sum of some amounts that stops at the contract's limit, above and below, like the
+ * server's corte (`MAX_CENTS`): a value at the limit reads "at least this much". For a report
+ * that must still show something when payments each inside the limit sum past it; never throws
+ * for a sum, only for an amount that is not whole or outside the limit.
+ */
+export function cappedSum(amounts: Iterable<Centavos>): Centavos {
+  const exact: bigint[] = [];
+  for (const amount of amounts) exact.push(integer(amount, 'amount'));
+  const total = sum(exact);
+  const stopped =
+    total > MAX_CENTAVOS ? MAX_CENTAVOS : total < -MAX_CENTAVOS ? -MAX_CENTAVOS : total;
+  return Number(stopped) as Centavos;
 }
 
 /** What a cash payment is made of: what was applied to the check, the tip, what was handed over. */

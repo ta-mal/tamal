@@ -1724,3 +1724,12 @@ Status (2026-12-08): `GET /v1/pos/snapshot`, `GET /v1/pos/sync/pull` and `POST /
 - Also: `packages/money/src/money.ts` caps the same way (it no longer throws on such sums), with the shared vectors `lines_past_the_cap`, `lines_past_the_cap_by_item` and `lines_past_the_cap_discounted`.
 - Not changed: the tablet's corte screen (#970) and the ERP code.
 - Links: issue #975, `packages/pos-core/tests/test_merge_money_cap.py`.
+
+### 2026-12-15 · The tablet's corte and discount sheet stop at the cap, with no new hint (#970, #981, proposed)
+
+- Status: proposed, recommended default (follows #972, #975).
+- DECISION (proposed): contract v0.54.5, no field changes. The tablet's corte (`localShiftReport`, `expectedCashOf`, `kitchenVoids`) sums with `cappedSum` and stops every sum, and the difference, at the cap like the server's, so it prints instead of throwing; the order discount sheet's base stops at the cap too. A value at the cap already reads "at least this much" in the sums the corte prints.
+- DECISION (proposed): no new text and no visible "capped" hint on the corte or the sheet; the number at the cap is shown as it is, and a person looks at the payments. No Spanish text is added.
+- Also: shared vectors `sums_past_the_cap` and `cash_out_past_the_cap` (corte) and `lines_past_the_cap_taxed` and `lines_past_the_cap_equal_split` (order totals); `@tamal/money` gains `cappedSum`.
+- Not changed: ranking of the long corte lists near the cap with plain numbers (#991).
+- Links: issues #970, #981.

@@ -322,6 +322,25 @@ CASES: list[tuple[str, str, p.Order, dict[str, Any]]] = [
         ),
         {"total": 2**53 - 11, "discount": 2**53 - 11, "gross": 2**53 - 1},
     ),
+    (
+        "lines_past_the_cap_taxed",
+        "#981: two lines past the cap at the top tax rate (9.9999). `total` and `tax` both stop "
+        "at the cap, so `subtotal` (total less tax) reads 0.",
+        order([line(1, 2**53 - 11, rate="9.9999"), line(2, 2**53 - 11, rate="9.9999")]),
+        {"total": 2**53 - 1, "tax": 2**53 - 1, "subtotal": 0, "due": 2**53 - 1},
+    ),
+    (
+        "lines_past_the_cap_equal_split",
+        "#981: two lines past the cap split equally in two. The order's total stops at the cap "
+        "(2^53 - 1, odd), and the parts share that capped total: the first takes the extra "
+        "centavo.",
+        order(
+            [line(1, 2**53 - 11, rate="0"), line(2, 2**53 - 11, rate="0")],
+            checks=[check(1, (1, 2)), check(2, (2, 2))],
+            split="equal",
+        ),
+        {"total": 2**53 - 1, "check_totals": [2**52, 2**52 - 1]},
+    ),
 ]
 
 

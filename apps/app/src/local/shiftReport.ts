@@ -10,7 +10,7 @@ import type {
   Shift,
   ShiftReport,
 } from '@tamal/api-client';
-import { cashDifference, sumCentavos } from '@tamal/money';
+import { cappedSum } from '@tamal/money';
 import { composeTicket, previewProfile, ticketToText } from '@tamal/escpos';
 import { type TicketContext, shiftReportTicket } from '@tamal/tickets';
 import type { LocalDb } from '../db/types';
@@ -63,7 +63,8 @@ const METHOD_ORDER: PaymentMethod[] = ['cash', 'card', 'transfer', 'voucher', 'o
 const UNKNOWN_CASHIER = '?';
 const ZERO = 0 as Centavos;
 
-// TODO: #970: the sums below throw past the money cap; the server's corte stops at the cap.
+// #970: every sum stops at the money cap like the server's (a value at the cap reads "at least
+// this much"); the corte never throws on payments that each fit and together do not.
 export function localShiftReport(input: LocalReportInput): ShiftReport {
   const { shift } = input;
   const weekdays = input.closedWeekdays ?? [];
@@ -83,7 +84,7 @@ export function localShiftReport(input: LocalReportInput): ShiftReport {
   const reviewIds = qrInReviewIds(ours);
   const payments = countedAll.filter((p) => !reviewIds.has(p.id));
   const inReview = qrInReview(taken, countedAll, reviewIds);
-  const inReviewKept = keepBiggest(inReview, (r) => r.amount + r.tip);
+  const inReviewKept = keepBiggest(inReview, (r) => BigInt(r.amount) + BigInt(r.tip));
   const inMoney = new Set(payments.map((p) => p.id));
   const movements = input.movements
     .filter((m) => m.shift_id === shift.id)
@@ -96,8 +97,8 @@ export function localShiftReport(input: LocalReportInput): ShiftReport {
       {
         method,
         count: own.length,
-        amount: sumCentavos(own.map((p) => p.amount)),
-        tips: sumCentavos(own.map((p) => p.tip ?? ZERO)),
+        amount: cappedSum(own.map((p) => p.amount)),
+        tips: cappedSum(own.map((p) => p.tip ?? ZERO)),
       },
     ];
   });
@@ -134,11 +135,11 @@ export function localShiftReport(input: LocalReportInput): ShiftReport {
     orders_closed: closed.length,
     orders_cancelled: tickets.filter((o) => o.status === 'cancelled').length,
     orders_reopened: tickets.filter((o) => (o.reopen_count ?? 0) > 0).length,
-    net_sales: sumCentavos(closed.map((o) => o.totals.total)),
-    tax: sumCentavos(closed.map((o) => o.totals.tax)),
-    tips: sumCentavos(payments.map((p) => p.tip ?? ZERO)),
-    discounts: sumCentavos(closed.map((o) => o.totals.discount)),
-    courtesies: sumCentavos(courtesies.all.map((c) => c.amount)),
+    net_sales: cappedSum(closed.map((o) => o.totals.total)),
+    tax: cappedSum(closed.map((o) => o.totals.tax)),
+    tips: cappedSum(payments.map((p) => p.tip ?? ZERO)),
+    discounts: cappedSum(closed.map((o) => o.totals.discount)),
+    courtesies: cappedSum(courtesies.all.map((c) => c.amount)),
     courtesy_items: courtesies.kept,
     courtesy_items_omitted: courtesies.all.length - courtesies.kept.length,
     voids_count: voids.count,
@@ -148,8 +149,8 @@ export function localShiftReport(input: LocalReportInput): ShiftReport {
     opening_float: standingFloat(shift),
     expected_cash: expected,
     counted_cash: count,
-    difference: count === null ? null : cashDifference(count, expected),
-    paid_not_in_sales: sumCentavos(
+    difference: count === null ? null : cappedSum([count, -Number(expected) as Centavos]),
+    paid_not_in_sales: cappedSum(
       taken
         .filter((o) => !inSales.has(o.id))
         .flatMap((o) =>
@@ -158,7 +159,7 @@ export function localShiftReport(input: LocalReportInput): ShiftReport {
             .map((p) => p.amount),
         ),
     ),
-    sales_paid_elsewhere: sumCentavos(
+    sales_paid_elsewhere: cappedSum(
       closed.flatMap((o) =>
         (o.payments ?? [])
           .filter((p) => p.reversal == null && !inMoney.has(p.id) && !reviewIds.has(p.id))
@@ -167,8 +168,8 @@ export function localShiftReport(input: LocalReportInput): ShiftReport {
     ),
     qr_in_review: inReviewKept,
     qr_in_review_omitted: inReview.length - inReviewKept.length,
-    qr_in_review_amount: sumCentavos(inReview.map((r) => r.amount)),
-    qr_in_review_tips: sumCentavos(inReview.map((r) => r.tip)),
+    qr_in_review_amount: cappedSum(inReview.map((r) => r.amount)),
+    qr_in_review_tips: cappedSum(inReview.map((r) => r.tip)),
     stray_payments: strays.kept,
     stray_payments_omitted: omittedOf(strays.all),
     after_close: afterKept,
@@ -222,11 +223,12 @@ function qrInReview(
 }
 
 /** At most `LIST_MAX` rows: the biggest (the earlier of equal ones), still in their own order. */
-function keepBiggest<T>(rows: readonly T[], size: (row: T) => number): T[] {
+function keepBiggest<T>(rows: readonly T[], size: (row: T) => bigint): T[] {
   if (rows.length <= LIST_MAX) return [...rows];
+  // exact (bigint): amount + tip of two rows can pass 2^53, where plain numbers tie wrongly
   const ranked = rows
     .map((r, i) => ({ i, size: size(r) }))
-    .sort((a, b) => b.size - a.size || a.i - b.i);
+    .sort((a, b) => (a.size === b.size ? a.i - b.i : a.size > b.size ? -1 : 1));
   const keep = new Set(ranked.slice(0, LIST_MAX).map((r) => r.i));
   return rows.filter((_, i) => keep.has(i));
 }
