@@ -139,22 +139,48 @@ export function redactNote(text: string): string {
   }
 }
 
-const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const CANONICAL_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const MOMENT = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2}(\.\d+)?)?(Z|[+-]\d{2}:\d{2})?$/i;
 
 type Json = string | number | boolean | null | Json[] | { [key: string]: Json };
 
-function jsonTexts(value: Json): Json {
-  if (typeof value === 'string') return UUID.test(value) ? value : redactNote(value);
+/**
+ * An id under an `*_id` / `*_ids` key, or an ISO moment: never a typed number, and a mask would
+ * break it (a clock the tablet reads back, an id the server joins on).
+ */
+function keptAsIs(key: string | null, text: string): boolean {
+  if (MOMENT.test(text)) return true;
+  return key !== null && /_ids?$/.test(key) && CANONICAL_ID.test(text);
+}
+
+/**
+ * An order event's `data` as the server masks it (`_json_texts`): strings, keys and whole
+ * numbers; the same shared vectors check both.
+ */
+function jsonTexts(value: Json, key: string | null = null): Json {
+  if (typeof value === 'string') return keptAsIs(key, value) ? value : redactNote(value);
+  if (typeof value === 'number') {
+    const text = String(value);
+    const clean = Number.isSafeInteger(value) ? redactNote(text) : text;
+    return clean === text ? value : clean;
+  }
   if (Array.isArray(value)) {
-    const items = value.map(jsonTexts);
+    const items = value.map((x) => jsonTexts(x, key));
     return items.some((x, i) => x !== value[i]) ? items : value;
   }
   if (value !== null && typeof value === 'object') {
-    const entries = Object.entries(value).map(([k, v]) => [k, jsonTexts(v)] as const);
-    return entries.some(([k, v]) => v !== value[k]) ? Object.fromEntries(entries) : value;
+    const entries = Object.entries(value).map(
+      ([k, v]) => [redactNote(k), jsonTexts(v, k), k] as const,
+    );
+    return entries.some(([k, v, old]) => k !== old || v !== value[old])
+      ? Object.fromEntries(entries.map(([k, v]) => [k, v]))
+      : value;
   }
   return value;
 }
+
+/** For the shared vectors test. */
+export const jsonTextsForTests = (value: unknown): unknown => jsonTexts(value as Json);
 
 /**
  * One text field of a document, redacted: the same object when it holds no number (so a caller
@@ -189,10 +215,13 @@ function orderLine(line: OrderLine): OrderLine {
   return out; // `discount.note` stays: a proof signs it
 }
 
-function payment(p: Payment): Payment {
+function payment(payed: Payment): Payment {
+  // A reference carries no signature: copies stored before #862 may still hold a raw number.
+  let p = field(payed, 'reference');
   if (p.reversal == null) return p;
   const reversal = field(p.reversal, 'note');
-  return reversal === p.reversal ? p : { ...p, reversal };
+  if (reversal !== p.reversal) p = { ...p, reversal };
+  return p;
 }
 
 function event(e: OrderEvent): OrderEvent {

@@ -25,9 +25,9 @@ of a cash movement) meets rule 2 only, like a transfer: a note is never refused,
 in one is not necessarily a card. Numbers broken up by letters are not looked for (#867, proposed).
 """
 
+import re
 import unicodedata
 from dataclasses import dataclass
-from uuid import UUID
 
 from pydantic import BaseModel, JsonValue
 
@@ -183,26 +183,40 @@ def _note_of[T: BaseModel](item: T) -> tuple[T, bool]:
     return (item, False) if clean == note else (item.model_copy(update={"note": clean}), True)
 
 
-def _is_id(text: str) -> bool:
-    try:
-        UUID(text)
-    except ValueError:
-        return False
-    return True
+_CANONICAL_ID = re.compile(r"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}", re.I)
+_MOMENT = re.compile(r"\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2}(\.\d+)?)?(Z|[+-]\d{2}:\d{2})?", re.I)
 
 
-def _json_texts(value: JsonValue) -> tuple[JsonValue, bool]:
-    """A JSON value with every string in it redacted as a note (ids and numbers are left alone:
-    only text can hold a typed card number), and whether anything changed."""
+def _kept_as_is(key: str | None, text: str) -> bool:
+    """An id under an `*_id` / `*_ids` key, or an ISO moment: never a typed number, and a mask
+    would break it (a clock value the tablet reads back, an id the server joins on)."""
+    if _MOMENT.fullmatch(text):
+        return True
+    return key is not None and key.endswith(("_id", "_ids")) and bool(_CANONICAL_ID.fullmatch(text))
+
+
+def _json_texts(value: JsonValue, key: str | None = None) -> tuple[JsonValue, bool]:
+    """A JSON value with every string in it (and every key, and every whole number of 13 digits
+    or more, which is then written as text) redacted as a note, and whether anything changed.
+    Only canonical ids under an id key and ISO moments are kept as they are."""
     if isinstance(value, str):
-        clean = value if _is_id(value) else redact_note(value)
+        clean = value if _kept_as_is(key, value) else redact_note(value)
         return clean, clean != value
+    if isinstance(value, int) and not isinstance(value, bool):
+        clean = redact_note(str(value))
+        return (clean, True) if clean != str(value) else (value, False)
     if isinstance(value, list):
-        items = [_json_texts(x) for x in value]
+        items = [_json_texts(x, key) for x in value]
         return [x for x, _ in items], any(hit for _, hit in items)
     if isinstance(value, dict):
-        pairs = {k: _json_texts(v) for k, v in value.items()}
-        return {k: v for k, (v, _) in pairs.items()}, any(hit for _, hit in pairs.values())
+        out: dict[str, JsonValue] = {}
+        hit = False
+        for k, v in value.items():
+            new_key = redact_note(k)
+            new_value, hit_value = _json_texts(v, k)
+            out[new_key] = new_value
+            hit = hit or hit_value or new_key != k
+        return out, hit
     return value, False
 
 

@@ -20,8 +20,11 @@ import { localWrites } from './writes';
  * Opens the database and masks the card numbers a copy stored by an older build still holds
  * (#912, once). A masking that fails leaves the database open and is tried at the next open.
  */
-async function openMasked(onCrash: () => void): Promise<LocalDb> {
-  const db = await openLocalDb(onCrash);
+export async function openMasked(
+  onCrash: () => void,
+  open: (onCrash: () => void) => Promise<LocalDb> = openLocalDb,
+): Promise<LocalDb> {
+  const db = await open(onCrash);
   await maskStoredTexts(db).catch(() => undefined);
   return db;
 }

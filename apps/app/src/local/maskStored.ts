@@ -30,12 +30,13 @@ export async function maskStoredTexts(db: LocalDb): Promise<void> {
     for (const row of await db.query(`SELECT id, doc FROM ${table}`)) {
       const text = String(row.doc);
       let doc: unknown;
+      let clean: unknown;
       try {
         doc = JSON.parse(text);
+        clean = mask(doc);
       } catch {
-        continue;
+        continue; // one document of an odd shape never stops the others
       }
-      const clean = mask(doc);
       if (clean === doc) continue;
       statements.push({
         sql: `UPDATE ${table} SET doc = ? WHERE id = ? AND doc = ?`,

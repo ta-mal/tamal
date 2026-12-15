@@ -16,11 +16,12 @@ CARD = "4242 4242 4242 4242"
 
 def test_a_raw_reference_in_a_stored_order_reaches_the_payment_copy_masked() -> None:
     paid = payment(1, 2800, method="card").model_copy(update={"reference": "4242424242424242"})
-    stored = order([line(1, 2800)], payments=[paid])
+    stored = order([line(1, 2800)], payments=[paid], table_label=f"Mesa {CARD}")
     closed = edit(stored, 60, status=p.OrderStatus.closed, closed_at=at(60))
     facts = project(closed)
     assert facts is not None
     assert facts.payments[0].provider_ref == "************4242"
+    assert facts.table_label == "Mesa **** **** **** 4242"
     assert "4242424242424242" not in str(facts.as_json())
 
 

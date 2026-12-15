@@ -23,7 +23,12 @@ from pos_documents import (
 from tamal_contracts import pos as p
 from tamal_contracts.pos import SyncFlag
 from tamal_pos_core import merge_shift
-from tamal_pos_core.references import redact_note, redact_order_texts, redact_shift_texts
+from tamal_pos_core.references import (
+    _json_texts,
+    redact_note,
+    redact_order_texts,
+    redact_shift_texts,
+)
 
 CARD = "4242 4242 4242 4242"
 SAID = f"tarjeta {CARD}"
@@ -34,6 +39,11 @@ VECTORS = Path(__file__).parent / "vectors" / "note_redaction.json"
 def test_the_shared_vectors_are_what_redact_note_gives() -> None:
     for text, expected in json.loads(VECTORS.read_text(encoding="utf-8"))["cases"]:
         assert redact_note(text) == expected, text
+
+
+def test_the_shared_data_vectors_are_what_the_event_data_rule_gives() -> None:
+    for data, expected in json.loads(VECTORS.read_text(encoding="utf-8"))["data_cases"]:
+        assert _json_texts(data)[0] == expected, data
 
 
 def _labelled() -> p.Order:
@@ -62,7 +72,7 @@ def test_table_check_and_modifier_labels_and_event_data_are_masked() -> None:
     data = out.events[0].data
     assert data["printer"] == HIDDEN
     assert data["nested"] == {"where": [HIDDEN, 7]}
-    assert data["amount"] == 4242424242424242  # a number is no text
+    assert data["amount"] == "************4242"  # a whole number that is a card is written as text
     assert data["line_id"] == str(UUID(int=4242424242424242))  # an id is no text
     assert "4242 4242 4242 4242" not in out.model_dump_json()
 
@@ -142,7 +152,12 @@ def test_a_raw_note_the_server_holds_is_masked_on_the_next_push_without_a_confli
     assert kept is not None
     raw_close = _closed().close
     assert raw_close is not None
-    raw = kept.model_copy(update={"close": raw_close, "received": [], "flags": []})
+    # what the old code kept: the raw close, also in the values the server received
+    received = [
+        x.model_copy(update={"close": raw_close}) if x.close is not None else x
+        for x in kept.received
+    ]
+    raw = kept.model_copy(update={"close": raw_close, "received": received, "flags": []})
     again = merge_shift(raw, _closed(HIDDEN), CTX)
     assert again.document is not None
     assert SyncFlag.sync_conflict not in again.result.flags

@@ -29,7 +29,7 @@ from uuid import UUID
 
 from tamal_contracts.money import compute_order, discount_amount, line_gross, tax_included
 from tamal_contracts.pos import FiscalStatus, Order, OrderLine, OrderStatus
-from tamal_pos_core.references import redact_reference
+from tamal_pos_core.references import redact_note, redact_reference
 
 _FISCAL_RANK = {  # it only moves forward, in this order (as tamal_pos_core.merge ranks it)
     FiscalStatus.none: 0,
@@ -186,7 +186,8 @@ def project(order: Order) -> TicketFacts | None:
         opened_at=order.opened_at,
         closed_at=closed_at,
         channel=order.channel.value,
-        table_label=order.table_label,
+        # #912: an order stored before the masking never reaches the ticket fact raw.
+        table_label=None if order.table_label is None else redact_note(order.table_label),
         guests=order.guests,
         staff_id=order.assigned_to,
         subtotal=total - tax,

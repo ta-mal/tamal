@@ -1,7 +1,13 @@
 import { readFileSync } from 'node:fs';
 import type { CashMovement, Order, Shift } from '@tamal/api-client';
 import { describe, expect, it } from 'vitest';
-import { redactCashMovement, redactNote, redactOrderTexts, redactShiftTexts } from './redactText';
+import {
+  jsonTextsForTests,
+  redactCashMovement,
+  redactNote,
+  redactOrderTexts,
+  redactShiftTexts,
+} from './redactText';
 
 /** #912: the tablet masks like the server (`tamal_pos_core.references.redact_note`). */
 const VECTORS = new URL(
@@ -26,6 +32,15 @@ describe('redactNote', () => {
   });
 });
 
+describe('the data of an event', () => {
+  const cases = (JSON.parse(readFileSync(VECTORS, 'utf-8')) as { data_cases: [unknown, unknown][] })
+    .data_cases;
+
+  it.each(cases)('%j', (data, expected) => {
+    expect(jsonTextsForTests(data)).toEqual(expected);
+  });
+});
+
 const asOrder = (o: object) => o as unknown as Order;
 const asShift = (o: object) => o as unknown as Shift;
 
@@ -47,7 +62,7 @@ describe('redactOrderTexts', () => {
           discount: { note: SAID },
         },
       ],
-      payments: [{ id: 'p1', reversal: { note: SAID } }],
+      payments: [{ id: 'p1', reference: '4242424242424242', reversal: { note: SAID } }],
       events: [
         {
           id: 'e1',
@@ -64,6 +79,7 @@ describe('redactOrderTexts', () => {
     expect(out.lines?.[0]?.modifiers?.[0]?.name).toBe(HIDDEN);
     expect(out.lines?.[0]?.void?.note).toBe(HIDDEN);
     expect(out.payments?.[0]?.reversal?.note).toBe(HIDDEN);
+    expect(out.payments?.[0]?.reference).toBe('************4242');
     expect(out.events?.[0]?.note).toBe(HIDDEN);
     expect(out.events?.[0]?.data).toEqual({
       printer: HIDDEN,

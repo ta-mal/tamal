@@ -8,6 +8,7 @@ import { ANA, id, LOCATION_ID, PASTOR, pullOf, snapshotOf, T0 } from './fixtures
 import { maskStoredTexts } from './maskStored';
 import { createOrderCommands } from './orderStore';
 import { createShiftCommands } from './shiftStore';
+import { openMasked } from './store';
 
 /** #912 item 7: the tablet keeps no card number in its own copies, new or already stored. */
 const SAID = 'tarjeta 4242 4242 4242 4242';
@@ -78,7 +79,7 @@ describe('a copy the server sends is stored masked', () => {
       events: [],
       checks: [],
     };
-    const shift = { id: id(801), status: 'open', close: null };
+    const shift = { id: id(801), status: 'closed', close: { note: SAID, at: T0 } };
     const movement = { id: id(802), shift_id: id(801), note: SAID };
     await applyPull(
       db,
@@ -88,7 +89,7 @@ describe('a copy the server sends is stored masked', () => {
         cash_movements: [movement],
       } as never),
     );
-    for (const table of ['pos_order', 'pos_cash_movement']) {
+    for (const table of ['pos_order', 'pos_shift', 'pos_cash_movement']) {
       expect(await docs(db, table)).toContain(HIDDEN);
       expect(await docs(db, table)).not.toContain('4242 4242 4242 4242');
     }
@@ -144,6 +145,32 @@ describe('copies stored before this change are masked once, unsent work kept', (
     expect(await db.query(`SELECT movement_id FROM cash_pending`)).toHaveLength(1);
     const row = (await db.query(`SELECT status, table_id FROM pos_order`))[0];
     expect(row).toEqual({ status: 'open', table_id: null });
+  });
+
+  it('skips a document of an odd shape and masks the others', async () => {
+    const { db } = await withRawCopies();
+    await db.batch([
+      {
+        sql: `INSERT INTO pos_order (id, status, table_id, doc) VALUES (?, 'open', NULL, ?)`,
+        params: [id(820), JSON.stringify({ id: id(820), note: 'x', events: [{ data: null }] })],
+      },
+      {
+        sql: `INSERT INTO pos_order (id, status, table_id, doc) VALUES (?, 'open', NULL, 'no json')`,
+        params: [id(821)],
+      },
+    ]);
+    await maskStoredTexts(db);
+    expect(await docs(db, 'pos_order')).toContain(HIDDEN);
+  });
+
+  it('is done by opening the database', async () => {
+    const { db } = await withRawCopies();
+    const opened = await openMasked(
+      () => undefined,
+      () => Promise.resolve(db),
+    );
+    expect(opened).toBe(db);
+    expect(await docs(db, 'pos_order')).not.toContain('4242 4242 4242 4242');
   });
 
   it('runs once: a second call does not read the documents again', async () => {
