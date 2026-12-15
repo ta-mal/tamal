@@ -127,3 +127,60 @@ def test_a_discount_proof_made_for_a_line_is_not_one_for_the_order() -> None:
 def test_a_person_who_may_discount_needs_no_proof_and_signs_nothing() -> None:
     mine = discount("50", by=MANAGER)
     assert flags("line_discount", mine, MANAGER_IN) == []
+
+
+# #920 (proposed): the proof also signs the reason and the note ---------------------------------
+
+
+def with_text(thing: p.Discount, **text: str | None) -> p.Discount:
+    return thing.model_copy(update=text)
+
+
+@pytest.mark.parametrize(("subject", "target"), SUBJECTS)
+def test_a_proof_for_one_reason_does_not_allow_another(subject: str, target: UUID) -> None:
+    asked = with_text(given("5"), reason_code="regular_customer")
+    edited = with_text(asked, reason_code="owner_friend")
+    assert flags(subject, proven(asked, subject, target)) == []
+    assert flags(subject, proven(edited, subject, target, allowed=asked)) == [
+        SyncFlag.identity_unverified
+    ]
+
+
+@pytest.mark.parametrize(("subject", "target"), SUBJECTS)
+def test_a_proof_for_one_note_does_not_allow_another_or_none(subject: str, target: UUID) -> None:
+    asked = with_text(given("5"), note="Cumpleaños de Ana")
+    assert flags(subject, proven(asked, subject, target)) == []
+    for other in ("Cumpleaños de Eva", None):
+        edited = with_text(asked, note=other)
+        assert flags(subject, proven(edited, subject, target, allowed=asked)) == [
+            SyncFlag.identity_unverified
+        ]
+    plain = given("5")
+    added = with_text(plain, note="x")
+    assert flags(subject, proven(added, subject, target, allowed=plain)) == [
+        SyncFlag.identity_unverified
+    ]
+
+
+def test_a_courtesy_reason_cannot_be_edited_after_the_proof() -> None:
+    asked = with_text(given(kind="courtesy"), reason_code="staff_meal")
+    edited = with_text(asked, reason_code="promo")
+    assert flags("line_discount", proven(edited, "line_discount", LINE_ID, allowed=asked)) == [
+        SyncFlag.identity_unverified
+    ]
+
+
+def test_a_note_with_a_line_feed_cannot_pass_for_another_reason() -> None:
+    asked = with_text(given("5"), reason_code="promo", note="a\npromo")
+    other = with_text(given("5"), reason_code="a", note="promo")
+    assert flags("line_discount", proven(other, "line_discount", LINE_ID, allowed=asked)) == [
+        SyncFlag.identity_unverified
+    ]
+
+
+def test_a_note_the_server_masks_still_checks_against_what_the_manager_signed() -> None:
+    """A card number in a note is masked when stored (#862), but the proof is for the words the
+    manager saw: the order is flagged `reference_redacted`, not `identity_unverified`."""
+    asked = with_text(given("5"), note="tarjeta 4111 1111 1111 1111")
+    found = flags("line_discount", proven(asked, "line_discount", LINE_ID))
+    assert SyncFlag.identity_unverified not in found

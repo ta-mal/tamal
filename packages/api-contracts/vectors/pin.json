@@ -58,10 +58,13 @@
      "subject": "line_discount",
      "subject_id": "00000000-0000-0000-0000-0000000007d1",
      "kind": "percent",
+     "percent": "5.0000",
      "value": "5",
+     "reason_code": "promo",
+     "note": null,
      "at": "2026-12-01T14:01:00.123000-06:00",
-     "message": "tamal/pin-authorization/v2\n00000000-0000-0000-0000-000000001b59\n00000000-0000-0000-0000-000000001f41\nline_discount\n00000000-0000-0000-0000-0000000007d1\n1796155260123\npercent\n5",
-     "proof": "lwBnopqSi2oCikaAPi06jHQMAHyk8+1LAiwoBqaz1Rg="
+     "message": "tamal/pin-authorization/v3\n00000000-0000-0000-0000-000000001b59\n00000000-0000-0000-0000-000000001f41\nline_discount\n00000000-0000-0000-0000-0000000007d1\n1796155260123\npercent\n5\npromo\n-",
+     "proof": "bru/iz+wPXOWUuo0fqyjcSFyHkB+6pg7PNC1XlWHyiE="
     },
     {
      "staff_id": "00000000-0000-0000-0000-000000001b59",
@@ -69,10 +72,13 @@
      "subject": "order_discount",
      "subject_id": "00000000-0000-0000-0000-0000000007d1",
      "kind": "amount",
+     "percent": null,
      "value": "1501",
+     "reason_code": "regular_customer",
+     "note": "Cumpleaños\nde Ana: 50 %",
      "at": "2026-12-01T14:01:00.123000-06:00",
-     "message": "tamal/pin-authorization/v2\n00000000-0000-0000-0000-000000001b59\n00000000-0000-0000-0000-000000001f41\norder_discount\n00000000-0000-0000-0000-0000000007d1\n1796155260123\namount\n1501",
-     "proof": "pm28eXaFluyu6WBdPbyo1dWSYhgexdhOwtrytjLMedg="
+     "message": "tamal/pin-authorization/v3\n00000000-0000-0000-0000-000000001b59\n00000000-0000-0000-0000-000000001f41\norder_discount\n00000000-0000-0000-0000-0000000007d1\n1796155260123\namount\n1501\nregular_customer\nQ3VtcGxlYcOxb3MKZGUgQW5hOiA1MCAl",
+     "proof": "749dY3MgxJc6ae1e6g8LUwB8h1etXJNQ//R/yQO06OQ="
     },
     {
      "staff_id": "00000000-0000-0000-0000-000000001b59",
@@ -80,10 +86,13 @@
      "subject": "line_discount",
      "subject_id": "00000000-0000-0000-0000-0000000007d1",
      "kind": "courtesy",
+     "percent": null,
      "value": "-",
+     "reason_code": "staff_meal",
+     "note": "Cortesía 🎂 de la casa",
      "at": "2026-12-01T14:01:00.123000-06:00",
-     "message": "tamal/pin-authorization/v2\n00000000-0000-0000-0000-000000001b59\n00000000-0000-0000-0000-000000001f41\nline_discount\n00000000-0000-0000-0000-0000000007d1\n1796155260123\ncourtesy\n-",
-     "proof": "CVD1o+qWVN1uAPSMLRSO6PVdglFtvlMUEXKedA6lXTE="
+     "message": "tamal/pin-authorization/v3\n00000000-0000-0000-0000-000000001b59\n00000000-0000-0000-0000-000000001f41\nline_discount\n00000000-0000-0000-0000-0000000007d1\n1796155260123\ncourtesy\n-\nstaff_meal\nQ29ydGVzw61hIPCfjoIgZGUgbGEgY2FzYQ==",
+     "proof": "D7MdBWeDhJhizcYo/BsBcDLMUZGLaUzubJxBHuTNzAM="
     }
    ]
   },
@@ -144,10 +153,13 @@
      "subject": "line_discount",
      "subject_id": "00000000-0000-0000-0000-0000000007d2",
      "kind": "percent",
+     "percent": "012.50",
      "value": "12.5",
+     "reason_code": "promo",
+     "note": "Cumpleaños\nde Ana: 50 %",
      "at": "2026-12-01T14:02:00.246000-06:00",
-     "message": "tamal/pin-authorization/v2\n00000000-0000-0000-0000-000000001b5a\n00000000-0000-0000-0000-000000001f42\nline_discount\n00000000-0000-0000-0000-0000000007d2\n1796155320246\npercent\n12.5",
-     "proof": "lJLQoKml5F7twbaOphC6osg9vE0BV8pout8jKjIVVos="
+     "message": "tamal/pin-authorization/v3\n00000000-0000-0000-0000-000000001b5a\n00000000-0000-0000-0000-000000001f42\nline_discount\n00000000-0000-0000-0000-0000000007d2\n1796155320246\npercent\n12.5\npromo\nQ3VtcGxlYcOxb3MKZGUgQW5hOiA1MCAl",
+     "proof": "y24zXRpXI/yKhtu7wY290I+AeEG1PPz26rtoklR5pPE="
     },
     {
      "staff_id": "00000000-0000-0000-0000-000000001b5a",
@@ -155,10 +167,13 @@
      "subject": "order_discount",
      "subject_id": "00000000-0000-0000-0000-0000000007d2",
      "kind": "amount",
+     "percent": null,
      "value": "1502",
+     "reason_code": "regular_customer",
+     "note": "Cortesía 🎂 de la casa",
      "at": "2026-12-01T14:02:00.246000-06:00",
-     "message": "tamal/pin-authorization/v2\n00000000-0000-0000-0000-000000001b5a\n00000000-0000-0000-0000-000000001f42\norder_discount\n00000000-0000-0000-0000-0000000007d2\n1796155320246\namount\n1502",
-     "proof": "iOBY19EzUwmSG3y0z8SRjLwrhWbUFlajM+q2MdPiuW8="
+     "message": "tamal/pin-authorization/v3\n00000000-0000-0000-0000-000000001b5a\n00000000-0000-0000-0000-000000001f42\norder_discount\n00000000-0000-0000-0000-0000000007d2\n1796155320246\namount\n1502\nregular_customer\nQ29ydGVzw61hIPCfjoIgZGUgbGEgY2FzYQ==",
+     "proof": "JuTC4aTY8Br1RnbKUhpK0RYiUL9zOvUa5mqNWQig4A4="
     },
     {
      "staff_id": "00000000-0000-0000-0000-000000001b5a",
@@ -166,10 +181,13 @@
      "subject": "line_discount",
      "subject_id": "00000000-0000-0000-0000-0000000007d2",
      "kind": "courtesy",
+     "percent": null,
      "value": "-",
+     "reason_code": "staff_meal",
+     "note": null,
      "at": "2026-12-01T14:02:00.246000-06:00",
-     "message": "tamal/pin-authorization/v2\n00000000-0000-0000-0000-000000001b5a\n00000000-0000-0000-0000-000000001f42\nline_discount\n00000000-0000-0000-0000-0000000007d2\n1796155320246\ncourtesy\n-",
-     "proof": "0gdSo2Q0olier1J8jSHDBET5nO/dAmQ29ZjKNzk6720="
+     "message": "tamal/pin-authorization/v3\n00000000-0000-0000-0000-000000001b5a\n00000000-0000-0000-0000-000000001f42\nline_discount\n00000000-0000-0000-0000-0000000007d2\n1796155320246\ncourtesy\n-\nstaff_meal\n-",
+     "proof": "c97X5iAGMPeV0B+mBTSRn3SjUNzWO4buwGV+nslj3Dg="
     }
    ]
   },
@@ -230,10 +248,13 @@
      "subject": "line_discount",
      "subject_id": "00000000-0000-0000-0000-0000000007d3",
      "kind": "percent",
+     "percent": "100",
      "value": "100",
+     "reason_code": "promo",
+     "note": "Cortesía 🎂 de la casa",
      "at": "2026-12-01T14:03:00.369000-06:00",
-     "message": "tamal/pin-authorization/v2\n00000000-0000-0000-0000-000000001b5b\n00000000-0000-0000-0000-000000001f43\nline_discount\n00000000-0000-0000-0000-0000000007d3\n1796155380369\npercent\n100",
-     "proof": "ACqzvesdeBRSQQwc0xYkVSiOsnbjgToOYFVer+tZI7U="
+     "message": "tamal/pin-authorization/v3\n00000000-0000-0000-0000-000000001b5b\n00000000-0000-0000-0000-000000001f43\nline_discount\n00000000-0000-0000-0000-0000000007d3\n1796155380369\npercent\n100\npromo\nQ29ydGVzw61hIPCfjoIgZGUgbGEgY2FzYQ==",
+     "proof": "aGtrOg4n371YHj4MHGjtr32QhQa9H6wv6JPjmOKVDj8="
     },
     {
      "staff_id": "00000000-0000-0000-0000-000000001b5b",
@@ -241,10 +262,13 @@
      "subject": "order_discount",
      "subject_id": "00000000-0000-0000-0000-0000000007d3",
      "kind": "amount",
+     "percent": null,
      "value": "1503",
+     "reason_code": "regular_customer",
+     "note": null,
      "at": "2026-12-01T14:03:00.369000-06:00",
-     "message": "tamal/pin-authorization/v2\n00000000-0000-0000-0000-000000001b5b\n00000000-0000-0000-0000-000000001f43\norder_discount\n00000000-0000-0000-0000-0000000007d3\n1796155380369\namount\n1503",
-     "proof": "/NnjAKeZPYZi7SkAKYQwwnokhOLgKJ86JVKFWMM0M0o="
+     "message": "tamal/pin-authorization/v3\n00000000-0000-0000-0000-000000001b5b\n00000000-0000-0000-0000-000000001f43\norder_discount\n00000000-0000-0000-0000-0000000007d3\n1796155380369\namount\n1503\nregular_customer\n-",
+     "proof": "9OV/R4uEM2FBjyT255LTIJarmSU6MroxHNCvrW6kA98="
     },
     {
      "staff_id": "00000000-0000-0000-0000-000000001b5b",
@@ -252,10 +276,13 @@
      "subject": "line_discount",
      "subject_id": "00000000-0000-0000-0000-0000000007d3",
      "kind": "courtesy",
+     "percent": null,
      "value": "-",
+     "reason_code": "staff_meal",
+     "note": "Cumpleaños\nde Ana: 50 %",
      "at": "2026-12-01T14:03:00.369000-06:00",
-     "message": "tamal/pin-authorization/v2\n00000000-0000-0000-0000-000000001b5b\n00000000-0000-0000-0000-000000001f43\nline_discount\n00000000-0000-0000-0000-0000000007d3\n1796155380369\ncourtesy\n-",
-     "proof": "yV1aFLbEK0jz5+1K7qkiZ3b/75f1so5xxWQls0wqqE4="
+     "message": "tamal/pin-authorization/v3\n00000000-0000-0000-0000-000000001b5b\n00000000-0000-0000-0000-000000001f43\nline_discount\n00000000-0000-0000-0000-0000000007d3\n1796155380369\ncourtesy\n-\nstaff_meal\nQ3VtcGxlYcOxb3MKZGUgQW5hOiA1MCAl",
+     "proof": "7DCBntY00bUOZnQ3RjIL2tuCNVCiXZoAjRGlT+3MzrY="
     }
    ]
   }

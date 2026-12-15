@@ -28,6 +28,7 @@ import base64
 import datetime as dt
 import hashlib
 import hmac
+import re
 from decimal import Decimal
 from uuid import UUID
 
@@ -175,6 +176,7 @@ def tip_authorization_message(
 
 
 DISCOUNT_SUBJECTS = ("line_discount", "order_discount")
+_REASON = re.compile(r"[a-z0-9_]{1,60}")  # the contract's `Code`
 
 
 def discount_value(kind: str, percent: Decimal | None, amount: int | None) -> str:
@@ -199,14 +201,21 @@ def discount_authorization_message(
     *,
     percent: Decimal | None = None,
     amount: int | None = None,
+    reason_code: str,
+    note: str | None = None,
 ) -> bytes:
-    """#847 (proposed, v0.49.0): what the proof of a manager's allowing a discount signs: this
-    person allowed this kind and value on this line (`line_discount`) or order
-    (`order_discount`), on the device that gave it, at the discount's `at`."""
+    """#847 (v0.49.0), #920 (proposed, v0.51.0): what the proof of a manager's allowing a
+    discount signs: this person allowed this kind and value, for this reason and this note, on
+    this line (`line_discount`) or order (`order_discount`), on the device that gave it, at the
+    discount's `at`. The message is v3: the v2 one (kind and value only) no longer checks.
+    The note is the base64 of its UTF-8 (`-` when there is none), so no character of it can
+    pass for the line feed that ends a part."""
     if subject not in DISCOUNT_SUBJECTS:
         raise ValueError("the subject of a discount proof is line_discount or order_discount")
+    if not _REASON.fullmatch(reason_code):
+        raise ValueError("a discount's reason_code is 1 to 60 of a-z, 0-9 and _")
     parts = (
-        "tamal/pin-authorization/v2",
+        "tamal/pin-authorization/v3",
         staff_id,
         device_id,
         subject,
@@ -214,6 +223,8 @@ def discount_authorization_message(
         instant_ms(at),
         kind,
         discount_value(kind, percent, amount),
+        reason_code,
+        "-" if note is None else b64(note.encode("utf-8", errors="replace")),
     )
     return "\n".join(str(part) for part in parts).encode("ascii")
 

@@ -30,6 +30,7 @@ from tamal_contracts.pos import (
     Discount,
     LineVoid,
     Order,
+    OrderEventKind,
     PinSession,
     Shift,
     SyncFlag,
@@ -159,6 +160,35 @@ def new_acts_of_order(stored: Order | None, pushed: Order) -> list[Act]:
     return acts
 
 
+def removed_without_a_trail(stored: Order | None, merged: Order) -> bool:
+    """#920 (proposed): a discount the server held is gone from the merged order and no
+    `discount_removed` event (of that line, or of the order when it is the order's) dated after
+    the discount tells who took it off. The tablet adds the event with every removal (#847), so
+    only a modified one, or an older version, leaves it out. Read from the merged document: an
+    event that arrived in an earlier push, or in this one, counts, whatever the order of arrival.
+    A device that never saw the discount does not remove it (the later clock wins in the merge,
+    so the discount stays and this is false)."""
+    if stored is None:
+        return False
+    now = {line.id: line for line in merged.lines}
+    gone: list[tuple[UUID | None, Discount]] = []
+    if stored.discount is not None and merged.discount is None:
+        gone.append((None, stored.discount))
+    for line in stored.lines:
+        kept = now.get(line.id)
+        if line.discount is not None and kept is not None and kept.discount is None:
+            gone.append((line.id, line.discount))
+    return any(
+        not any(
+            event.kind is OrderEventKind.discount_removed
+            and event.data.get("line_id") == (None if line_id is None else str(line_id))
+            and event.at > removed.at
+            for event in merged.events
+        )
+        for line_id, removed in gone
+    )
+
+
 def new_acts_of_shift(stored: Shift | None, pushed: Shift) -> list[Act]:
     acts = [] if stored is not None else [Act(pushed.opened_by, pushed.opened_at)]
     if pushed.close is not None and (stored is None or stored.close is None):
@@ -242,6 +272,8 @@ def all_proven(
                 act.discount.kind.value,
                 percent=act.discount.percent,
                 amount=act.discount.amount,
+                reason_code=act.discount.reason_code,
+                note=act.discount.note,
             )
         elif act.subject in ("line_price", "tip"):
             if act.price is None:

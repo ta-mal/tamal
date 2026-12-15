@@ -360,6 +360,8 @@ def authorization(
             allowed.kind.value,
             percent=allowed.percent,
             amount=allowed.amount,
+            reason_code=allowed.reason_code,
+            note=allowed.note,
         )
     elif subject == "tip":
         assert price is not None
