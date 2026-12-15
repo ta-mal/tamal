@@ -74,6 +74,34 @@ export interface MergeInput {
   authorizedBy?: string | null;
   /** That manager's proof for each such line (`void`, the line id, the instant of the merge). */
   proofs?: Readonly<Record<string, string>>;
+  /** The ids of the copies (`mergeCopyIds`), when a proof has to be made for each before the join. */
+  copyIds?: Readonly<Record<string, string>>;
+  /**
+   * Who allows the discounts that go with the copies, when the actor may not discount (a
+   * manager's PIN). A discount's proof is bound to its line's id, so each copy needs its own.
+   */
+  discountsBy?: string | null;
+  /** That manager's proof for each copy (the copy's id and the instant of the merge). */
+  discountProofs?: Readonly<Record<string, string>>;
+}
+
+/** The dishes of `source` that go over with a discount or courtesy (#850). */
+export function discountedToCopy(source: Order): OrderLine[] {
+  return standing(source).filter((line) => line.discount != null);
+}
+
+/** The ids the copies will have, by source line id, so a proof can be made for each (#850). */
+export function mergeCopyIds(source: Order, nowMs: number): Record<string, string> {
+  return Object.fromEntries(standing(source).map((line) => [line.id, uuidv7(nowMs)]));
+}
+
+const NOTE_MAX = 500;
+/** The note of the order a join ends in: both notes, the target's first. Null when it is unchanged. */
+function joinedNote(source: Order, target: Order): string | null {
+  const own = (target.note ?? '').trim();
+  const other = (source.note ?? '').trim();
+  if (other === '' || other === own) return null;
+  return own === '' ? other : `${own} / ${other}`;
 }
 
 /** Why two orders cannot be joined, or null. Nothing is written when there is a reason. */
@@ -88,10 +116,18 @@ export function mergeBlock(source: Order, target: Order): PosError | null {
   if ((source.payments ?? []).length > 0) {
     return new PosError('merge_paid', `order ${source.folio} has payments: it cannot be joined`);
   }
-  // A discount's proof is for the line or order it was made for: a copy or a dropped discount
-  // would carry one nobody proved, or lose one. Taking it off first needs no PIN (#169).
-  if (source.discount != null || standing(source).some((line) => line.discount != null)) {
-    return new PosError('merge_discounted', 'take the discounts off before joining this order');
+  // A discount on the whole order would spread to the dishes of the other order, which it was
+  // never given for: taking it off first (it leaves a `discount_removed` trail) needs no PIN.
+  // The discounts of single dishes go with their copies (`discountedToCopy`).
+  if (source.discount != null) {
+    return new PosError(
+      'merge_discounted',
+      'take the discount off the whole order before joining it',
+    );
+  }
+  const note = joinedNote(source, target);
+  if (note !== null && note.length > NOTE_MAX) {
+    return new PosError('merge_note_long', 'the notes of both orders together are too long');
   }
   if (source.split_mode === 'by_item' || target.split_mode === 'by_item') {
     return new PosError('merge_split', 'an order split by dish must go back to one check first');
@@ -121,6 +157,15 @@ export function mergeOrders(
   if (authorizedBy !== null && sent.some((line) => (proofs[line.id] ?? '') === '')) {
     throw new PosError('authorization_needed', 'a manager must allow joining dishes already sent');
   }
+  const discountsBy = input.discountsBy ?? null;
+  const copyIds = input.copyIds ?? {};
+  const discountProofs = input.discountProofs ?? {};
+  if (
+    discountsBy !== null &&
+    discountedToCopy(source).some((line) => (discountProofs[copyIds[line.id] ?? ''] ?? '') === '')
+  ) {
+    throw new PosError('authorization_needed', 'a manager must allow the discounts of the dishes');
+  }
   const at = instantOf(actor.now);
   const cancelledAt = instantOf(actor.now + 1);
   const sentIds = new Set(sent.map((line) => line.id));
@@ -133,21 +178,36 @@ export function mergeOrders(
     .sort((a, b) => a.seq - b.seq)[0];
   if (home === undefined) throw new PosError('not_found', 'the order has no check to join into');
 
-  const copies: OrderLine[] = standing(source).map((line) => ({
-    ...line,
-    id: uuidv7(actor.now),
-    check_id: home.id,
-    created_at: at,
-    created_by: actor.by,
-    device_id: actor.deviceId,
-    // The proof of an open price under the floor is for the line it was made for.
-    price_approval: null,
-    replaces_line_id: null,
-    superseded_by: null,
-    void: null,
-    // A source with a discount is refused (`mergeBlock`): no copy carries one.
-    changed_at: { check: null, discount: null },
-  }));
+  const copies: OrderLine[] = standing(source).map((line) => {
+    const id = copyIds[line.id] ?? uuidv7(actor.now);
+    return {
+      ...line,
+      id,
+      check_id: home.id,
+      created_at: at,
+      created_by: actor.by,
+      device_id: actor.deviceId,
+      // The proof of an open price under the floor is for the line it was made for.
+      price_approval: null,
+      replaces_line_id: null,
+      superseded_by: null,
+      void: null,
+      // A discount goes with its dish as a new fact of the join: the same kind and value and reason,
+      // given by the actor, allowed by the manager whose proof was made for this copy (a proof is
+      // bound to the line's id, so the old one would not check). An order-wide one is refused.
+      discount:
+        line.discount == null
+          ? null
+          : {
+              ...line.discount,
+              at,
+              by: actor.by,
+              authorized_by: discountsBy,
+              authorization_proof: discountsBy === null ? null : (discountProofs[id] ?? ''),
+            },
+      changed_at: { check: null, discount: line.discount == null ? null : at },
+    };
+  });
 
   const mergedSource = saved(
     source,
@@ -183,20 +243,23 @@ export function mergeOrders(
 
   const sumGuests = source.guests == null ? target.guests : (target.guests ?? 0) + source.guests;
   const guestsChange = sumGuests !== target.guests;
+  const note = joinedNote(source, target);
   const mergedTarget = saved(
     target,
     at,
     {
       lines: [...(target.lines ?? []), ...copies],
-      ...(guestsChange
+      ...(guestsChange || note !== null
         ? {
-            guests: sumGuests,
             changed_at: {
               ...target.changed_at,
-              guests: later(target.changed_at?.guests, actor.now),
+              ...(guestsChange ? { guests: later(target.changed_at?.guests, actor.now) } : {}),
+              ...(note === null ? {} : { note: later(target.changed_at?.note, actor.now) }),
             },
           }
         : {}),
+      ...(guestsChange ? { guests: sumGuests } : {}),
+      ...(note === null ? {} : { note }),
     },
     [eventOf('merged_in', actor, at, { from_order_id: source.id, line_count: copies.length })],
   );

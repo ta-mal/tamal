@@ -52,7 +52,15 @@ import {
 } from '../pin/pinCrypto';
 import { addPayment, isBigTipOn, type PaymentInput, reversePayment } from './paymentDocs';
 import { splitByItem, splitEqual, unsplit } from './splitDocs';
-import { changeWaiter, mergeBlock, mergeOrders, moveTable, sentToMove } from './transferDocs';
+import {
+  changeWaiter,
+  discountedToCopy,
+  mergeBlock,
+  mergeCopyIds,
+  mergeOrders,
+  moveTable,
+  sentToMove,
+} from './transferDocs';
 import {
   type Catalog,
   readCatalog,
@@ -889,27 +897,62 @@ export function createOrderCommands(
           if (block !== null) throw block;
           let input: Parameters<typeof mergeOrders>[3] = {};
           const sent = sentToMove(source);
-          // Voiding what the kitchen has needs `pos.void`: the person's own, or a manager's PIN.
-          if (sent.length > 0 && !hasPermission(who.permissions, 'pos.void')) {
-            if (authorizer === undefined) {
-              throw new PosError(
-                'authorization_needed',
-                'authorization needed: a manager must allow joining dishes already sent',
-              );
+          const discounted = discountedToCopy(source);
+          const needsVoid = sent.length > 0 && !hasPermission(who.permissions, 'pos.void');
+          const needsDiscount =
+            discounted.length > 0 && !hasPermission(who.permissions, 'pos.discount');
+          if ((needsVoid || needsDiscount) && authorizer === undefined) {
+            throw new PosError(
+              'authorization_needed',
+              'authorization needed: a manager must allow joining dishes already sent or discounted',
+            );
+          }
+          // Voiding what the kitchen has needs `pos.void`, and a discount that goes with a dish
+          // needs `pos.discount`: the person's own, or a manager's PIN. `proveAuthorization` wipes
+          // the key it is given: each proof gets its own copy.
+          if (authorizer !== undefined && (needsVoid || needsDiscount)) {
+            const key = () => ({ proofKey: authorizer.keys.proofKey.slice() });
+            if (needsVoid) {
+              const proofs: Record<string, string> = {};
+              for (const line of sent) {
+                proofs[line.id] = await proveAuthorization(
+                  key(),
+                  authorizer.staffId,
+                  actor.deviceId,
+                  'void',
+                  line.id,
+                  actor.now,
+                );
+              }
+              input = { authorizedBy: authorizer.staffId, proofs };
             }
-            const proofs: Record<string, string> = {};
-            for (const line of sent) {
-              // `proveAuthorization` wipes the key it is given: each line gets its own copy.
-              proofs[line.id] = await proveAuthorization(
-                { proofKey: authorizer.keys.proofKey.slice() },
-                authorizer.staffId,
-                actor.deviceId,
-                'void',
-                line.id,
-                actor.now,
-              );
+            if (needsDiscount) {
+              // A discount's proof is bound to its line's id: each copy needs its own.
+              const copyIds = mergeCopyIds(source, actor.now);
+              const discountProofs: Record<string, string> = {};
+              for (const line of discounted) {
+                const copyId = copyIds[line.id] ?? '';
+                const given = line.discount;
+                if (given == null) continue;
+                const text = { reasonCode: given.reason_code, note: given.note ?? null };
+                const signed: DiscountSigned =
+                  given.kind === 'percent'
+                    ? { kind: 'percent', percent: String(given.percent), ...text }
+                    : given.kind === 'amount'
+                      ? { kind: 'amount', amount: Number(given.amount), ...text }
+                      : { kind: 'courtesy', ...text };
+                discountProofs[copyId] = await proveDiscountAuthorization(
+                  key(),
+                  authorizer.staffId,
+                  actor.deviceId,
+                  'line_discount',
+                  copyId,
+                  actor.now,
+                  signed,
+                );
+              }
+              input = { ...input, copyIds, discountsBy: authorizer.staffId, discountProofs };
             }
-            input = { authorizedBy: authorizer.staffId, proofs };
           }
           const joined = mergeOrders(source, target, actor, input);
           // Both orders are queued at the same instant, and the outbox keeps orders joined by

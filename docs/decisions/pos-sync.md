@@ -1569,6 +1569,21 @@ Status (2026-12-08): `GET /v1/pos/snapshot`, `GET /v1/pos/sync/pull` and `POST /
 - What it means: Beto hands Mesa 8 to Chuy, a cook (role kitchen), by a modified app: the order is stored and a manager sees `permission_missing`. A tablet pushes an order moved to a table of the other location: stored, `sync_conflict`. Ana joins Mesa 3 into Mesa 5 while offline with 150 other orders waiting: both orders go in the same push.
 - Not built: items 2, 3 and 5 of #850 (reversed payments on a join, a join's discounts, undo).
 - Links: issue #850, `apps/app/src/local/outbox.ts` (`nextBatch`), `packages/pos-core/src/tamal_pos_core/flags.py`, `supabase/migrations/20261217130000_pos_push_context_tables.sql`, `packages/pos-core/tests/test_flags_transfer_checks.py`, `apps/app/src/local/outbox.pair.test.ts`.
+
+### 2026-12-15 · A join carries the discounts of its dishes and the notes; a reversed payment still blocks; no undo (#850, proposed)
+
+- Status: proposed, the recommended default. Neither founder has answered.
+- Recorded by: the TM-850 PR (second), author campolloram (Guillermo's agent). Arturo has not reviewed it.
+- DECISION (proposed):
+  1. A reversed payment still blocks a join (contract 5.2: cancelling such an order needs `pos.void`). Only the words change: "Esta cuenta tiene pagos, aunque estén cancelados, y no se puede unir. Pide ayuda a un gerente."
+  2. The discount or courtesy of a dish goes with its copy (same kind, value, reason; given by the person joining; `at` the merge). A person without `pos.discount` needs a manager's PIN (one who holds `pos.discount`, and `pos.void` too when sent dishes are voided), and the manager's proof is made for each copy's id. The old line keeps its discount, so none disappears and a courtesy is counted once on the corte.
+  3. A discount on the whole order of the source is not carried: a percent would spread to the dishes of the other order. The join is refused until it is taken off (that leaves `discount_removed`): "Esta cuenta tiene un descuento sobre toda la cuenta. Quítalo antes de unirla; los descuentos de platillos sí pasan."
+  4. The two orders' notes join in the target's note, target's first, " / " between; over 500 characters the join is refused: "Las notas de las dos cuentas juntas son muy largas. Acorta una antes de unirlas."
+  5. Undo of a join is not built. `merged_into_order_id` is set once and nobody can clear it (5.1), a cancelled order cannot come back without a reopen that the server's merged-away review and the "a merge's void is no waste" rule (2b) do not expect, and the other way (splitting dishes off the target into a new order with a new folio, kitchen voids needing `pos.void`) is a new feature with its own server rules. It stays open on #850 as its own ticket.
+  6. Also: the outbox reads the joined orders once per batch instead of one query per order walked.
+- Spanish for a waiter's PIN screen: "Hay platillos enviados a cocina o con descuento: un gerente debe autorizarlo con su PIN."
+- Links: issue #850, `apps/app/src/local/transferDocs.ts`, `apps/app/src/local/orderStore.ts`, `packages/pos-core/tests/test_discount_proof_join_copy.py`.
+
 ### 2026-12-15 · A discount proof signs reason and note; a removal with no trail is flagged (#920, proposed)
 
 - Status: proposed, the recommended default. Neither ERMO nor Arturo has answered it; ERMO's lane brief of 2026-12-15 asked for items 1 to 4 of #920.

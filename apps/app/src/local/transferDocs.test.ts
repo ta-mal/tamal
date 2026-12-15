@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { AGUA, GRINGA, id, LOCATION_ID, PASTOR } from './fixtures.testing';
 import { type Actor, addLine, openOrder, PosError, sendLines } from './orderDocs';
-import { changeWaiter, mergeOrders, moveTable } from './transferDocs';
+import { changeWaiter, mergeBlock, mergeCopyIds, mergeOrders, moveTable } from './transferDocs';
 
 const LOCATION = {
   id: LOCATION_ID,
@@ -138,28 +138,81 @@ describe('merging two orders (#170)', () => {
     expect(target.lines?.filter((l) => l.void == null && l.superseded_by == null)).toHaveLength(3);
   });
 
-  it('refuses a source with a discount, on a dish or on the order: no discount nobody proved is copied', () => {
+  const promo = {
+    kind: 'percent',
+    percent: '10',
+    reason_code: 'promo',
+    note: null,
+    at: '2026-12-13T18:00:00.000Z',
+    by: id(300),
+    authorized_by: id(310),
+    authorization_proof: 'old-proof',
+  } as never;
+
+  it('refuses a source with a discount on the whole order (it would spread to the other dishes)', () => {
     const plain = table(1, '1');
     const b = table(2, '2');
-    const discount = {
+    expect(() => mergeOrders({ ...plain, discount: promo }, b, by(300, 1))).toThrow(/discount/);
+    expect(mergeOrders(plain, { ...b, discount: promo }, by(300, 60_000)).target.discount).toEqual(
+      promo,
+    );
+  });
+
+  it('carries the discount of a dish to its copy, with the proof made for the copy', () => {
+    const plain = table(1, '1');
+    const b = table(2, '2');
+    const dished = {
+      ...plain,
+      lines: (plain.lines ?? []).map((l) => ({ ...l, discount: promo })),
+    };
+    const lineId = dished.lines[0]?.id ?? '';
+    const copyIds = mergeCopyIds(dished, T + 60_000);
+    expect(Object.keys(copyIds)).toEqual([lineId]);
+    const joined = mergeOrders(dished, b, by(300, 60_000), {
+      copyIds,
+      discountsBy: id(311),
+      discountProofs: { [copyIds[lineId] ?? '']: 'new-proof' },
+    });
+    const copy = joined.target.lines?.find((l) => l.id === copyIds[lineId]);
+    const at = joined.source.events?.find((e) => e.kind === 'merged_out')?.at;
+    expect(copy?.discount).toEqual({
       kind: 'percent',
       percent: '10',
       reason_code: 'promo',
       note: null,
-      at: '2026-12-13T18:00:00.000Z',
+      at,
       by: id(300),
-      authorized_by: null,
-      authorization_proof: null,
-    } as never;
-    const dished = {
-      ...plain,
-      lines: (plain.lines ?? []).map((l) => ({ ...l, discount })),
-    };
-    expect(() => mergeOrders(dished, b, by(300, 1))).toThrow(/discount/);
-    expect(() => mergeOrders({ ...plain, discount }, b, by(300, 1))).toThrow(/discount/);
-    expect(mergeOrders(plain, { ...b, discount }, by(300, 60_000)).target.discount).toEqual(
-      discount,
+      authorized_by: id(311),
+      authorization_proof: 'new-proof',
+    });
+    expect(copy?.changed_at?.discount).toBe(at);
+    expect(joined.target.totals.discount).toBeGreaterThan(0);
+    // the old line stays voided with its own discount: nothing disappears
+    expect(joined.source.lines?.[0]?.discount).toEqual(promo);
+    // a manager named but no proof for a copy: refused
+    expect(() =>
+      mergeOrders(dished, b, by(300, 60_000), { copyIds, discountsBy: id(311) }),
+    ).toThrow(/manager/);
+  });
+
+  it('joins the notes of the two orders, and refuses notes that would not fit', () => {
+    const a = { ...table(1, '1'), note: 'sin cebolla' };
+    const b = table(2, '2');
+    expect(mergeOrders(a, b, by(300, 60_000)).target.note).toBe('sin cebolla');
+    const both = mergeOrders(a, { ...b, note: 'alergia' }, by(300, 60_000)).target;
+    expect(both.note).toBe('alergia / sin cebolla');
+    expect(both.changed_at?.note).toBe('2026-12-13T18:01:00.000Z');
+    expect(mergeOrders(table(1, '1'), { ...b, note: 'alergia' }, by(300, 60_000)).target.note).toBe(
+      'alergia',
     );
+    expect(() =>
+      mergeOrders({ ...a, note: 'x'.repeat(300) }, { ...b, note: 'y'.repeat(300) }, by(300, 1)),
+    ).toThrow(/note/);
+  });
+
+  it('says plainly what to do when a payment was taken or reversed', () => {
+    const paid = { ...table(1, '1'), payments: [{ id: id(1) } as never] };
+    expect(mergeBlock(paid, table(2, '2'))?.code).toBe('merge_paid');
   });
 
   it('refuses itself, a paid source, a closed order and another location', () => {

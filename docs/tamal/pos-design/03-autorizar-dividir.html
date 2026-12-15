@@ -1,0 +1,953 @@
+<!doctype html>
+<html lang="es-MX">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=1360" />
+    <title>Tamal POS · 03 Autorizar y dividir</title>
+    <style>
+      /* Tamal POS mockups: DESIGN.md tokens (apps/app/src/styles/tokens.css). Same block in every file. */
+      :root {
+        --primary: #1f3fa8;
+        --primary-hover: #2a4cc0;
+        --background: #eef1f6;
+        --foreground: #111a33;
+        --card: #fff;
+        --secondary: #e4e9f2;
+        --muted: #f6f8fb;
+        --muted-foreground: #56627a;
+        --accent: #e8edff;
+        --border: #dce2ec;
+        --input: #cbd3e0;
+        --ring: #3558d6;
+        --sidebar-foreground: #d6dfff;
+        --sidebar-accent: rgba(255, 255, 255, 0.14);
+        --focus-on-dark: #ffe07a;
+        --loss: #b5340e;
+        --loss-soft: #fcebe4;
+        --destructive: #9f1f3a;
+        --destructive-soft: #fbe9ed;
+        --success: #17784a;
+        --success-soft: #e2f4ea;
+        --warning: #f2b705;
+        --warning-soft: #fff4cc;
+        --warning-line: #eed98a;
+        --warning-foreground: #5c4500;
+        --mod-ventas: #f2b705;
+        --mod-inventario: #5fd39a;
+        --mod-recetas: #9db4ff;
+        --shadow-sm: 0 1px 2px rgba(17, 26, 51, 0.06);
+        --shadow-card: 0 1px 2px rgba(17, 26, 51, 0.05), 0 4px 12px rgba(17, 26, 51, 0.06);
+        --shadow-lift: 0 2px 4px rgba(17, 26, 51, 0.08), 0 12px 24px rgba(17, 26, 51, 0.14);
+        --highlight: inset 0 1px 0 rgba(255, 255, 255, 0.22);
+        --glaze: inset 0 1px 0 rgba(255, 255, 255, 0.8);
+        --sans:
+          'Geist', 'Geist Variable', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto,
+          sans-serif;
+        --mono:
+          'Geist Mono', 'Geist Mono Variable', ui-monospace, 'SF Mono', Menlo, Consolas, monospace;
+      }
+      * {
+        box-sizing: border-box;
+        margin: 0;
+        padding: 0;
+      }
+      body {
+        font: 16px/1.5 var(--sans);
+        color: var(--foreground);
+        background: #dfe4ed;
+        padding: 32px 40px 64px;
+      }
+      button {
+        font: inherit;
+        color: inherit;
+        border: 0;
+        background: none;
+        cursor: pointer;
+        text-align: inherit;
+      }
+      svg {
+        width: 20px;
+        height: 20px;
+        flex: none;
+      }
+      .doc {
+        width: 1280px;
+        margin: 0 auto;
+      }
+      .doc-head {
+        display: flex;
+        justify-content: space-between;
+        align-items: flex-end;
+        gap: 24px;
+        margin-bottom: 8px;
+      }
+      .doc-head h1 {
+        font-size: 30px;
+        line-height: 1.1;
+        letter-spacing: -0.03em;
+      }
+      .doc-head p {
+        color: var(--muted-foreground);
+        max-width: 72ch;
+        margin-top: 6px;
+      }
+      .doc-nav {
+        display: flex;
+        gap: 16px;
+        align-items: center;
+      }
+      .doc-nav a {
+        color: var(--primary);
+        font-weight: 600;
+        text-decoration: none;
+        min-height: 48px;
+        display: inline-flex;
+        align-items: center;
+      }
+      .toggle {
+        display: flex;
+        gap: 8px;
+        align-items: center;
+        font-size: 14px;
+        font-weight: 500;
+        min-height: 48px;
+      }
+      .toggle input {
+        width: 20px;
+        height: 20px;
+      }
+      body:has(#hide-taps:checked) .tap {
+        display: none;
+      }
+      .cap {
+        margin: 44px 0 16px;
+        display: flex;
+        gap: 12px;
+        align-items: baseline;
+        flex-wrap: wrap;
+      }
+      .cap h2 {
+        font-size: 21px;
+        letter-spacing: -0.03em;
+      }
+      .cap p {
+        color: var(--muted-foreground);
+        font-size: 15px;
+        flex-basis: 100%;
+        max-width: 96ch;
+      }
+      .count {
+        font: 600 13px var(--mono);
+        background: var(--warning-soft);
+        color: var(--warning-foreground);
+        border: 1px solid var(--warning-line);
+        border-radius: 999px;
+        padding: 3px 10px;
+      }
+      .count.was {
+        background: var(--secondary);
+        color: var(--muted-foreground);
+        border-color: var(--border);
+      }
+      .tap {
+        position: absolute;
+        z-index: 40;
+        width: 30px;
+        height: 30px;
+        border-radius: 50%;
+        background: var(--warning);
+        color: var(--foreground);
+        font: 700 15px/30px var(--sans);
+        text-align: center;
+        box-shadow:
+          0 0 0 3px #fff,
+          0 4px 10px rgba(17, 26, 51, 0.35);
+        pointer-events: none;
+      }
+      .tablet {
+        width: 1280px;
+        height: 800px;
+        border-radius: 22px;
+        background: var(--primary);
+        display: grid;
+        grid-template-columns: 76px 1fr;
+        overflow: hidden;
+        position: relative;
+        box-shadow:
+          0 0 0 10px #1a2140,
+          0 30px 60px rgba(17, 26, 51, 0.3);
+      }
+      .rail {
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        gap: 6px;
+        padding: 14px 0 12px;
+        color: var(--sidebar-foreground);
+      }
+      .mark {
+        width: 44px;
+        height: 44px;
+        border-radius: 12px;
+        background: var(--warning);
+        display: grid;
+        place-items: center;
+        margin-bottom: 10px;
+        box-shadow: var(--highlight);
+      }
+      .mark i {
+        width: 16px;
+        height: 16px;
+        background: var(--primary);
+        transform: rotate(45deg);
+        border-radius: 3px;
+      }
+      .rail .item {
+        width: 64px;
+        min-height: 60px;
+        border-radius: 10px;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        gap: 4px;
+        font-size: 12px;
+        font-weight: 500;
+        line-height: 1.1;
+        text-align: center;
+      }
+      .rail .item.on {
+        background: var(--sidebar-accent);
+        color: #fff;
+        box-shadow: var(--highlight);
+      }
+      .rail .item svg {
+        width: 22px;
+        height: 22px;
+      }
+      .rail .spacer {
+        flex: 1;
+      }
+      .avatar {
+        width: 36px;
+        height: 36px;
+        border-radius: 50%;
+        background: rgba(255, 255, 255, 0.18);
+        display: grid;
+        place-items: center;
+        font-weight: 700;
+        font-size: 13px;
+        color: #fff;
+      }
+      .panel {
+        background: var(--background);
+        margin: 10px 10px 10px 0;
+        border-radius: 18px;
+        box-shadow: 0 2px 6px rgba(0, 0, 0, 0.16);
+        overflow: hidden;
+        position: relative;
+        display: flex;
+        flex-direction: column;
+        min-width: 0;
+      }
+      .bar {
+        display: flex;
+        align-items: center;
+        gap: 12px;
+        padding: 12px 16px;
+        min-height: 72px;
+      }
+      .bar h1 {
+        font-size: 24px;
+        letter-spacing: -0.03em;
+        line-height: 1.1;
+      }
+      .bar small {
+        font: 500 13px var(--mono);
+        color: var(--muted-foreground);
+      }
+      .grow {
+        flex: 1;
+      }
+      .btn {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        gap: 8px;
+        min-height: 48px;
+        padding: 0 16px;
+        border-radius: 10px;
+        font-weight: 600;
+        font-size: 15px;
+        white-space: nowrap;
+      }
+      .btn-o {
+        background: var(--card);
+        border: 1px solid var(--border);
+        box-shadow: var(--shadow-sm);
+      }
+      .btn-p {
+        background: var(--primary);
+        color: #fff;
+        box-shadow:
+          var(--highlight),
+          0 1px 2px rgba(17, 26, 51, 0.2);
+      }
+      .btn-d {
+        background: var(--destructive);
+        color: #fff;
+      }
+      .btn-pos {
+        min-height: 56px;
+        border-radius: 12px;
+        font-size: 17px;
+        padding: 0 22px;
+      }
+      .btn-i {
+        width: 48px;
+        padding: 0;
+      }
+      .sync {
+        display: inline-flex;
+        align-items: center;
+        gap: 8px;
+        min-height: 48px;
+        padding: 0 14px;
+        border-radius: 999px;
+        font-size: 14px;
+        font-weight: 600;
+        background: var(--card);
+        border: 1px solid var(--border);
+        white-space: nowrap;
+      }
+      .sync i {
+        width: 8px;
+        height: 8px;
+        border-radius: 50%;
+        background: var(--success);
+      }
+      .scrim {
+        position: absolute;
+        inset: 0;
+        background: rgba(17, 26, 51, 0.42);
+        z-index: 10;
+      }
+      .sheet {
+        position: absolute;
+        z-index: 20;
+        background: var(--card);
+        border-radius: 18px;
+        box-shadow: 0 24px 48px rgba(17, 26, 51, 0.3);
+        padding: 20px 24px;
+      }
+      .sheet h3 {
+        font-size: 21px;
+        letter-spacing: -0.03em;
+        line-height: 1.2;
+      }
+      .sheet .sub {
+        color: var(--muted-foreground);
+        font-size: 15px;
+        margin-top: 2px;
+      }
+      .label {
+        font-size: 14px;
+        font-weight: 600;
+        margin: 16px 0 8px;
+        display: block;
+      }
+      .chips {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 8px;
+      }
+      .ch {
+        min-height: 56px;
+        min-width: 56px;
+        padding: 0 18px;
+        border-radius: 12px;
+        background: var(--card);
+        border: 1px solid var(--input);
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        font-weight: 600;
+        font-size: 16px;
+        gap: 8px;
+        white-space: nowrap;
+      }
+      .ch.on {
+        background: var(--accent);
+        border-color: var(--primary);
+        color: var(--primary);
+        box-shadow: inset 0 0 0 1px var(--primary);
+      }
+      .ch small {
+        font: 600 14px var(--mono);
+        color: var(--muted-foreground);
+      }
+      .ch.num {
+        font: 600 20px var(--mono);
+        min-width: 64px;
+      }
+      .toast {
+        position: absolute;
+        z-index: 25;
+        left: 50%;
+        transform: translateX(-50%);
+        bottom: 20px;
+        background: var(--foreground);
+        color: #e6ebf7;
+        border-radius: 14px;
+        padding: 6px 18px;
+        display: flex;
+        align-items: center;
+        gap: 14px;
+        font-size: 15px;
+        box-shadow: 0 12px 24px rgba(17, 26, 51, 0.3);
+        white-space: nowrap;
+        min-height: 60px;
+      }
+      .ghost {
+        background: var(--secondary);
+        border-radius: 14px;
+      }
+      .skel {
+        flex: 1;
+        display: grid;
+        grid-template-columns: 1fr 360px;
+        border-top: 1px solid var(--border);
+      }
+      .skel .m {
+        background: var(--muted);
+        padding: 12px 16px;
+        display: grid;
+        grid-template-columns: repeat(4, 1fr);
+        grid-auto-rows: 162px;
+        gap: 12px;
+        align-content: start;
+      }
+      .skel .c {
+        background: var(--card);
+        border-left: 1px solid var(--border);
+        padding: 16px;
+        display: flex;
+        flex-direction: column;
+        gap: 12px;
+      }
+      .pad {
+        display: grid;
+        grid-template-columns: repeat(3, 80px);
+        gap: 10px;
+        justify-content: center;
+      }
+      .pad b {
+        height: 64px;
+        border-radius: 12px;
+        background: var(--muted);
+        border: 1px solid var(--border);
+        display: grid;
+        place-items: center;
+        font: 600 24px var(--mono);
+      }
+      .pad b.k {
+        font: 600 15px var(--sans);
+        color: var(--muted-foreground);
+      }
+      .dots {
+        display: flex;
+        gap: 16px;
+        justify-content: center;
+        margin: 14px 0 16px;
+      }
+      .dots i {
+        width: 16px;
+        height: 16px;
+        border-radius: 50%;
+        border: 2px solid var(--input);
+      }
+      .dots i.on {
+        background: var(--foreground);
+        border-color: var(--foreground);
+      }
+      .pin-msg {
+        font-size: 16px;
+        font-weight: 600;
+        text-align: center;
+        line-height: 1.35;
+      }
+      .pin-msg.bad {
+        color: var(--destructive);
+      }
+      .preview {
+        margin-top: 14px;
+        padding: 12px 14px;
+        border-radius: 12px;
+        background: var(--muted);
+        border: 1px solid var(--border);
+        font-size: 15px;
+        display: flex;
+        justify-content: space-between;
+      }
+      .preview b {
+        font: 600 16px var(--mono);
+      }
+      .way {
+        display: flex;
+        align-items: center;
+        gap: 16px;
+        padding: 16px;
+        border: 1px solid var(--border);
+        border-radius: 14px;
+        margin-top: 12px;
+      }
+      .way h4 {
+        font-size: 17px;
+        font-weight: 600;
+      }
+      .way p {
+        font-size: 14px;
+        color: var(--muted-foreground);
+      }
+      .details {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 24px;
+      }
+      .detail {
+        position: relative;
+        height: 560px;
+        border-radius: 18px;
+        background: var(--muted);
+        border: 1px solid var(--border);
+        overflow: hidden;
+        box-shadow: var(--shadow-card);
+      }
+      .detail > h4 {
+        position: absolute;
+        left: 20px;
+        top: 14px;
+        font-size: 15px;
+        font-weight: 600;
+      }
+      .detail > p {
+        position: absolute;
+        left: 20px;
+        right: 20px;
+        bottom: 14px;
+        font-size: 14px;
+        color: var(--muted-foreground);
+      }
+    </style>
+  </head>
+  <body>
+    <svg width="0" height="0" style="position: absolute" aria-hidden="true">
+      <defs>
+        <symbol
+          id="i-grid"
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="2"
+          stroke-linecap="round"
+          stroke-linejoin="round"
+        >
+          <rect x="3" y="3" width="7" height="7" rx="1" />
+          <rect x="14" y="3" width="7" height="7" rx="1" />
+          <rect x="14" y="14" width="7" height="7" rx="1" />
+          <rect x="3" y="14" width="7" height="7" rx="1" />
+        </symbol>
+        <symbol
+          id="i-clock"
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="2"
+          stroke-linecap="round"
+          stroke-linejoin="round"
+        >
+          <circle cx="12" cy="12" r="9" />
+          <path d="M12 7v5l3 2" />
+        </symbol>
+        <symbol
+          id="i-lock"
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="2"
+          stroke-linecap="round"
+          stroke-linejoin="round"
+        >
+          <rect x="4" y="11" width="16" height="10" rx="2" />
+          <path d="M8 11V7a4 4 0 0 1 8 0v4" />
+        </symbol>
+        <symbol id="i-more" viewBox="0 0 24 24" fill="currentColor">
+          <circle cx="5" cy="12" r="1.8" />
+          <circle cx="12" cy="12" r="1.8" />
+          <circle cx="19" cy="12" r="1.8" />
+        </symbol>
+        <symbol
+          id="i-back"
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="2"
+          stroke-linecap="round"
+          stroke-linejoin="round"
+        >
+          <path d="m15 18-6-6 6-6" />
+        </symbol>
+        <symbol
+          id="i-move"
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="2"
+          stroke-linecap="round"
+          stroke-linejoin="round"
+        >
+          <path d="M8 3 4 7l4 4" />
+          <path d="M4 7h16" />
+          <path d="m16 21 4-4-4-4" />
+          <path d="M20 17H4" />
+        </symbol>
+        <symbol
+          id="i-split"
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="2"
+          stroke-linecap="round"
+          stroke-linejoin="round"
+        >
+          <path d="M16 3h5v5" />
+          <path d="M8 3H3v5" />
+          <path d="M12 22v-8.3a4 4 0 0 0-1.2-2.9L3 3" />
+          <path d="m15 9 6-6" />
+        </symbol>
+        <symbol
+          id="i-x"
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="2"
+          stroke-linecap="round"
+          stroke-linejoin="round"
+        >
+          <path d="M18 6 6 18M6 6l12 12" />
+        </symbol>
+        <symbol
+          id="i-chev"
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="2"
+          stroke-linecap="round"
+          stroke-linejoin="round"
+        >
+          <path d="m9 18 6-6-6-6" />
+        </symbol>
+        <symbol
+          id="i-users"
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="2"
+          stroke-linecap="round"
+          stroke-linejoin="round"
+        >
+          <circle cx="9" cy="8" r="4" />
+          <path d="M2 21a7 7 0 0 1 14 0" />
+          <path d="M16 4a4 4 0 0 1 0 8M22 21a7 7 0 0 0-4-6.3" />
+        </symbol>
+      </defs>
+    </svg>
+    <main class="doc">
+      <header class="doc-head">
+        <div>
+          <h1>03 · Autorizar y dividir</h1>
+          <p>
+            Discounts, courtesies and voids keep their confirmation, because money leaves or food is
+            wasted: the manager's PIN is that confirmation. Everything else in these sheets is one
+            tap per choice. Design: <code>08-pos-design.md</code> §5.5, §5.6.
+          </p>
+        </div>
+        <nav class="doc-nav">
+          <a href="02-pedido.html">Anterior</a><a href="index.html">Todas</a
+          ><a href="04-cobrar.html">Siguiente</a
+          ><label class="toggle"><input type="checkbox" id="hide-taps" /> Ocultar toques</label>
+        </nav>
+      </header>
+
+      <section class="cap">
+        <h2>A · 10 % off the Gringa: the waiter asks, a manager types the PIN</h2>
+        <span class="count was">today: 4 taps + PIN (pick the manager first)</span>
+        <span class="count"
+          >proposed: 4 taps + PIN once open question 10's rule is met; 5 + PIN until then</span
+        >
+        <p>
+          Taps 1 and 2 were the Gringa's line and its "Descuento" (02-A). Tap 3 picks 10 %, tap 4
+          the reason. The PIN pad is already in the sheet and says what it authorizes. This frame
+          shows a location that meets open question 10's rule (every approver's PIN has the same
+          length, no two equal), so the PIN identifies the manager; until then a row of manager
+          names sits above the pad, last approver first (+1 tap, as today). The last digit applies
+          the discount and closes the sheet. A person who may discount skips the pad: the reason tap
+          applies it (4 taps, as today).
+        </p>
+      </section>
+      <div class="tablet">
+        <nav class="rail" aria-label="Navegación">
+          <div class="mark"><i></i></div>
+          <a class="item on"
+            ><svg><use href="#i-grid" /></svg>Mesas</a
+          >
+          <a class="item"
+            ><svg><use href="#i-clock" /></svg>Mi turno</a
+          >
+          <div class="spacer"></div>
+          <a class="item"><span class="avatar">SO</span>Sofía</a>
+          <a class="item"
+            ><svg><use href="#i-lock" /></svg>Bloquear</a
+          >
+        </nav>
+        <section class="panel">
+          <div class="bar">
+            <button class="btn btn-o">
+              <svg><use href="#i-back" /></svg>Mesas
+            </button>
+            <h1>Mesa 9</h1>
+            <small>A-0139 · 3 pers.</small><span class="grow"></span
+            ><span class="sync"><i></i>Al día</span>
+          </div>
+          <div class="skel">
+            <div class="m">
+              <i class="ghost"></i><i class="ghost"></i><i class="ghost"></i><i class="ghost"></i
+              ><i class="ghost"></i><i class="ghost"></i><i class="ghost"></i><i class="ghost"></i
+              ><i class="ghost"></i><i class="ghost"></i><i class="ghost"></i><i class="ghost"></i>
+            </div>
+            <div class="c">
+              <i class="ghost" style="height: 48px"></i><i class="ghost" style="height: 56px"></i
+              ><i class="ghost" style="height: 56px"></i><i class="ghost" style="height: 56px"></i>
+            </div>
+          </div>
+          <div class="scrim"></div>
+          <div
+            class="sheet"
+            style="
+              left: 50%;
+              top: 50%;
+              transform: translate(-50%, -50%);
+              width: 940px;
+              display: grid;
+              grid-template-columns: 1fr 320px;
+              gap: 32px;
+            "
+          >
+            <div>
+              <div style="display: flex; justify-content: space-between; align-items: flex-start">
+                <div>
+                  <h3>Descuento en Gringa</h3>
+                  <p class="sub">Queda con tu nombre y el motivo.</p>
+                </div>
+              </div>
+              <span class="label">Cuánto</span>
+              <div class="chips">
+                <button class="ch on" data-tap="3">10 %</button><button class="ch">15 %</button
+                ><button class="ch">20 %</button><button class="ch">Otro</button
+                ><button class="ch">Cortesía</button>
+              </div>
+              <span class="label">Motivo</span>
+              <div class="chips">
+                <button class="ch">Cliente frecuente</button
+                ><button class="ch on" data-tap="4">Tardó mucho</button
+                ><button class="ch">Error de cocina</button><button class="ch">Promoción</button>
+              </div>
+              <div class="preview">
+                <span>Descuento <b>$8.30</b></span
+                ><span>La Gringa queda en <b>$74.70</b></span>
+              </div>
+            </div>
+            <div style="border-left: 1px solid var(--border); padding-left: 28px">
+              <p class="pin-msg">Gerente: escribe tu PIN para autorizar 10 % en Gringa</p>
+              <div class="dots" data-tap="PIN">
+                <i class="on"></i><i class="on"></i><i></i><i></i>
+              </div>
+              <div class="pad">
+                <b>1</b><b>2</b><b>3</b><b>4</b><b>5</b><b>6</b><b>7</b><b>8</b><b>9</b
+                ><b class="k">Borrar</b><b>0</b><b class="k">Cancelar</b>
+              </div>
+            </div>
+          </div>
+        </section>
+      </div>
+
+      <section class="cap">
+        <h2>B · Split Mesa 12 in three equal parts</h2>
+        <span class="count was">today: 3 taps (Dividir cuenta, one more part, Dividir)</span>
+        <span class="count">proposed: 2 (Dividir, 3)</span>
+        <p>
+          The three ways in the order they are used. "Por asiento" shows only when the dishes have
+          seats (open question 7) and is one tap. A number chip splits at once; "Por platillo" keeps
+          today's flow, since it needs a tap per dish anyway. Leftover centavos go to the first
+          parts (T8). Until the first payment, "Dividir" can change it again.
+        </p>
+      </section>
+      <div class="tablet">
+        <nav class="rail" aria-label="Navegación">
+          <div class="mark"><i></i></div>
+          <a class="item on"
+            ><svg><use href="#i-grid" /></svg>Mesas</a
+          >
+          <a class="item"
+            ><svg><use href="#i-clock" /></svg>Mi turno</a
+          >
+          <div class="spacer"></div>
+          <a class="item"><span class="avatar">SO</span>Sofía</a>
+          <a class="item"
+            ><svg><use href="#i-lock" /></svg>Bloquear</a
+          >
+        </nav>
+        <section class="panel">
+          <div class="bar">
+            <button class="btn btn-o">
+              <svg><use href="#i-back" /></svg>Mesas
+            </button>
+            <h1>Mesa 12</h1>
+            <small>A-0131 · 6 pers.</small><span class="grow"></span
+            ><span class="sync"><i></i>Al día</span
+            ><button class="btn btn-o" data-tap="1">
+              <svg><use href="#i-split" /></svg>Dividir</button
+            ><button class="btn btn-o">
+              <svg><use href="#i-move" /></svg>Cambiar de mesa
+            </button>
+          </div>
+          <div class="skel">
+            <div class="m">
+              <i class="ghost"></i><i class="ghost"></i><i class="ghost"></i><i class="ghost"></i
+              ><i class="ghost"></i><i class="ghost"></i><i class="ghost"></i><i class="ghost"></i
+              ><i class="ghost"></i><i class="ghost"></i><i class="ghost"></i><i class="ghost"></i>
+            </div>
+            <div class="c">
+              <i class="ghost" style="height: 48px"></i><i class="ghost" style="height: 56px"></i
+              ><i class="ghost" style="height: 56px"></i>
+            </div>
+          </div>
+          <div class="scrim"></div>
+          <div
+            class="sheet"
+            style="left: 50%; top: 50%; transform: translate(-50%, -50%); width: 640px"
+          >
+            <div style="display: flex; justify-content: space-between; align-items: flex-start">
+              <div>
+                <h3>Dividir cuenta · $1,248.00</h3>
+                <p class="sub">Cada cuenta se imprime y se cobra por separado.</p>
+              </div>
+              <button class="btn btn-o btn-i" aria-label="Cerrar">
+                <svg><use href="#i-x" /></svg>
+              </button>
+            </div>
+            <button class="way" style="width: 100%">
+              <svg style="width: 28px; height: 28px; color: var(--primary)">
+                <use href="#i-users" /></svg
+              ><span style="flex: 1"
+                ><h4>Por asiento</h4>
+                <p>6 asientos: una cuenta por asiento, con sus platillos.</p></span
+              ><svg><use href="#i-chev" /></svg>
+            </button>
+            <div class="way" style="display: block">
+              <h4>En partes iguales</h4>
+              <div class="chips" style="margin-top: 10px">
+                <button class="ch num">2</button><button class="ch num on" data-tap="2">3</button
+                ><button class="ch num">4</button><button class="ch num">5</button
+                ><button class="ch num">6</button><button class="ch">Otro</button>
+              </div>
+              <p style="margin-top: 8px">
+                3 partes de
+                <b style="font-family: var(--mono); color: var(--foreground)">$416.00</b>
+              </p>
+            </div>
+            <button class="way" style="width: 100%">
+              <svg style="width: 28px; height: 28px; color: var(--primary)">
+                <use href="#i-split" /></svg
+              ><span style="flex: 1"
+                ><h4>Por platillo</h4>
+                <p>Toca cada platillo para pasarlo a su cuenta.</p></span
+              ><svg><use href="#i-chev" /></svg>
+            </button>
+          </div>
+          <div class="toast">Cuenta dividida en 3: $416.00 · $416.00 · $416.00</div>
+        </section>
+      </div>
+
+      <section class="cap">
+        <h2>C · Void a dish already sent, and a wrong PIN</h2>
+        <span class="count was">today: 4 taps + PIN</span>
+        <span class="count">proposed: 4 taps + PIN with open question 10; 5 + PIN until then</span>
+        <p>
+          The sent line, then "Anular" (taps 1 and 2), the reason (tap 3), whether it was prepared
+          (tap 4, which decides waste), then the PIN. A wrong PIN clears the dots and says so in
+          wine, never in loss red. After five wrong PINs the pad waits a minute: a PIN that finds
+          its manager is tried against every approver, so guesses are capped.
+        </p>
+      </section>
+      <div class="details">
+        <div class="detail" style="background: rgba(17, 26, 51, 0.42)">
+          <div
+            class="sheet"
+            style="left: 24px; right: 24px; top: 24px; bottom: 24px; padding: 20px 22px"
+          >
+            <h3>Anular Arrachera</h3>
+            <p class="sub">Ya se envió a cocina. Un gerente lo autoriza con su PIN.</p>
+            <span class="label">Motivo</span>
+            <div class="chips">
+              <button class="ch on" data-tap="3">El cliente se arrepintió</button
+              ><button class="ch">Error al capturar</button><button class="ch">Salió mal</button>
+            </div>
+            <span class="label">¿Ya se preparó?</span>
+            <div class="chips">
+              <button class="ch">Sí, ya se preparó (merma)</button
+              ><button class="ch on" data-tap="4">No se preparó</button>
+            </div>
+            <p class="pin-msg" style="margin-top: 18px">
+              Gerente: escribe tu PIN para anular Arrachera
+            </p>
+            <div class="dots" style="margin-bottom: 0">
+              <i class="on"></i><i class="on"></i><i class="on"></i><i></i>
+            </div>
+          </div>
+        </div>
+        <div class="detail">
+          <h4>Wrong PIN</h4>
+          <div class="sheet" style="left: 60px; right: 60px; top: 56px; padding: 22px">
+            <p class="pin-msg bad">PIN incorrecto. Intenta otra vez.</p>
+            <p class="sub" style="text-align: center">Te quedan 4 intentos.</p>
+            <div class="dots"><i></i><i></i><i></i><i></i></div>
+            <div class="pad">
+              <b>1</b><b>2</b><b>3</b><b>4</b><b>5</b><b>6</b><b>7</b><b>8</b><b>9</b
+              ><b class="k">Borrar</b><b>0</b><b class="k">Cancelar</b>
+            </div>
+          </div>
+        </div>
+      </div>
+    </main>
+    <script>
+      /* Places the numbered tap markers (design notes, not part of the app) on the elements that carry data-tap. */
+      for (const el of document.querySelectorAll('[data-tap]')) {
+        const box = el.closest('.tablet,.phone,.detail');
+        const b = box.getBoundingClientRect(),
+          r = el.getBoundingClientRect();
+        const m = document.createElement('span');
+        m.className = 'tap';
+        m.textContent = el.dataset.tap;
+        if (m.textContent.length > 2) {
+          m.style.width = 'auto';
+          m.style.padding = '0 10px';
+          m.style.borderRadius = '15px';
+        }
+        m.style.left = r.right - b.left - 22 + 'px';
+        m.style.top = r.top - b.top - 14 + 'px';
+        box.appendChild(m);
+      }
+    </script>
+  </body>
+</html>
