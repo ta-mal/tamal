@@ -87,6 +87,27 @@ class Known:
     """The device's own PIN sessions that started in the window asked for."""
 
 
+def forget_outbox_report(conn: Conn, device_id: UUID, token_hash: str) -> None:
+    """#904: the device is sending, so the outbox report it made before stands no longer (the
+    freshness gate, contract section 9). Its own short transaction, committed before the push's:
+    a push that rolls back (a lock or time limit, a conflicting key) must not bring the old
+    report back. Waits up to a second for the row; a push of the device already holding it
+    emptied the report when it began, and one that rolled back emptied it here. Never fails the
+    push: `app.pos_push_begin` empties it again inside the push. Needs no transaction open."""
+    try:
+        with conn.transaction():
+            conn.execute("set local role service_role")
+            conn.execute("set local lock_timeout = '1s'")
+            conn.execute(
+                """update public.pos_device set outbox_reported_at = null
+                   where id = %s and token_hash = %s and revoked_at is null
+                     and outbox_reported_at is not null""",
+                (device_id, token_hash),
+            )
+    except psycopg.Error:  # the push goes on: its own begin writes it
+        pass
+
+
 def begin(conn: Conn, device_id: UUID, token_hash: str) -> PushDevice:
     """The first statement of a push: who the device is, and the device's and the location's
     locks, held until the push commits. `token_hash` is the hash of the token the device was

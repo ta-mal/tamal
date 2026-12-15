@@ -21,7 +21,7 @@ from fastapi.testclient import TestClient
 from push_rig import Rig
 from route_rig import Clock, auth, client, give_token
 
-from mermia_api.pos import push_store
+from mermia_api.pos import push_apply, push_store
 
 pytestmark = pytest.mark.db
 
@@ -151,5 +151,28 @@ def test_a_push_and_a_pull_at_the_same_time_never_leave_the_device_fresh(
         holder.rollback()  # the location's lock goes: the push runs and commits
         sending.result(timeout=WAIT_S)
     assert not _fresh(db_url, device)  # the pull's report was lost, the old one is gone
+    assert _pull(api, token, rig.here, cursor) == 200
+    assert _fresh(db_url, device)
+
+
+def test_a_push_that_rolls_back_does_not_bring_the_old_report_back(
+    rig: Rig, api: TestClient, db_url: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The report was "empty"; the push gives up on the location's lock and writes nothing, yet
+    the device did send: the gate stays closed until a pull taken after it."""
+    monkeypatch.setattr(push_apply, "LOCK_TIMEOUT", "300ms")
+    device = rig.device()
+    token = give_token(rig, device)
+    cursor = _cursor(api, token, rig.here)
+    assert _pull(api, token, rig.here, cursor) == 200
+    assert _fresh(db_url, device)
+    with psycopg.connect(db_url) as holder, psycopg.connect(db_url) as mine:
+        holder.execute("select app.lock_sync(%s, %s)", (rig.tenant, rig.here))
+        with pytest.raises(psycopg.errors.LockNotAvailable):
+            rig.push(device, conn=mine)
+        assert not _fresh(db_url, device)
+        holder.rollback()
+    assert _reported_at_is_null(db_url, device)
+    assert not _fresh(db_url, device)
     assert _pull(api, token, rig.here, cursor) == 200
     assert _fresh(db_url, device)

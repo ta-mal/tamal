@@ -14,6 +14,8 @@
 --    reported no count or no time, reported something waiting, or reported longer ago than the
 --    window. It takes the row `for share`, so a push or a pull's report that starts meanwhile
 --    waits for the caller's transaction: the gate runs in a short one.
+-- TODO: #871 the checkout calls the gate in its own short transaction, never across a call to
+-- the payment provider (a held share lock makes the device's next push wait, then fail 55P03).
 create or replace function app.pos_push_begin(p_device_id uuid, p_token_hash text)
 returns table (tenant_id uuid, location_id uuid, timezone text, business_day_cutoff time,
                verifier_key_salt bytea, verifier_key_version smallint)
@@ -51,7 +53,7 @@ as $$
     select dv.revoked_at is null
        and dv.outbox_count = 0
        and dv.outbox_reported_at is not null
-       and dv.outbox_reported_at >= now() - p_max_age
+       and dv.outbox_reported_at >= clock_timestamp() - p_max_age
     from public.pos_device dv
     where dv.id = p_device_id
     for share skip locked
