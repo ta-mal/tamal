@@ -106,6 +106,51 @@ describe('a joined pair in the next push', () => {
     expect(ids(next?.orders)).toEqual([order(1).id]);
   });
 
+  it('ends the push before a join that reaches an order already taken from an earlier page (#929)', async () => {
+    const db = await fresh();
+    await write(db, order(1), NOW);
+    // Orders 2 and 5 are joined to 3 and 6, which are skipped this cycle: their units are left out
+    // whole, so the first page (of three) holds order 1 and two units that go nowhere.
+    const [two, three] = joined(2, 3);
+    const [five, six] = joined(5, 6);
+    for (const each of [two, three, five, six]) await write(db, each, NOW + 1);
+    await write(db, order(4), NOW + 2);
+    const [one, four] = joined(1, 4);
+    let pages = 0;
+    // Order 1 joins order 4 right before the second page is read.
+    const racing: LocalDb = Object.create(db, {
+      query: {
+        value: async (sql: string, params?: Parameters<LocalDb['query']>[1]) => {
+          if (sql.includes('ORDER BY p.queued_at')) {
+            pages += 1;
+            if (pages === 2) {
+              await db.batch([
+                {
+                  sql: `UPDATE pos_order SET status = ?, doc = ? WHERE id = ?`,
+                  params: [one.status, JSON.stringify(one), one.id],
+                },
+                {
+                  sql: `UPDATE pos_order SET doc = ? WHERE id = ?`,
+                  params: [JSON.stringify(four), four.id],
+                },
+                {
+                  sql: `UPDATE order_pending SET rev = rev + 1 WHERE order_id IN (?, ?)`,
+                  params: [one.id, four.id],
+                },
+              ]);
+            }
+          }
+          return db.query(sql, params);
+        },
+      },
+    }) as LocalDb;
+    const batch = await nextBatch(racing, LOCATION_ID, NOW, 3, new Set([three.id, six.id]));
+    expect(pages).toBe(2);
+    // Order 1 goes once, with the document it had; the join, saved since, waits for the next push.
+    expect(ids(batch?.orders)).toEqual([order(1).id]);
+    expect(batch?.orders[0]?.merged_into_order_id ?? null).toBeNull();
+  });
+
   it('goes whole as the first of the push, even when the limit is one (a halved push)', async () => {
     const db = await fresh();
     const [source, target] = joined(1, 2);

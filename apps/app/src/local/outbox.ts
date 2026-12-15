@@ -229,23 +229,16 @@ function unitOf(pool: ReadonlyMap<string, Waiting>, first: Waiting): Waiting[] {
  * `unitOf` walks, read once per batch instead of once per order it visits.
  */
 async function joinedPool(db: LocalDb, locationId: string): Promise<Map<string, Waiting>> {
-  const pool = new Map<string, Waiting>();
-  const joined = await db.query(
-    `${WAITING} AND json_extract(o.doc, '$.merged_into_order_id') IS NOT NULL`,
+  // One statement, so a join saved while it runs is seen whole or not at all (#929).
+  const rows = await db.query(
+    `${WAITING} AND (json_extract(o.doc, '$.merged_into_order_id') IS NOT NULL
+        OR p.order_id IN (SELECT json_extract(j.doc, '$.merged_into_order_id') FROM pos_order j
+                            JOIN order_pending q ON q.order_id = j.id
+                           WHERE q.refused IS NULL
+                             AND json_extract(j.doc, '$.merged_into_order_id') IS NOT NULL))`,
     [locationId],
   );
-  for (const row of joined) pool.set(String(row.id), waitingOf(row));
-  const targets = [...new Set([...pool.values()].map((each) => each.into ?? ''))].filter(
-    (target) => target !== '' && !pool.has(target),
-  );
-  if (targets.length > 0) {
-    const rows = await db.query(
-      `${WAITING} AND p.order_id IN (${targets.map(() => '?').join(', ')})`,
-      [locationId, ...targets],
-    );
-    for (const row of rows) pool.set(String(row.id), waitingOf(row));
-  }
-  return pool;
+  return new Map(rows.map((row) => [String(row.id), waitingOf(row)]));
 }
 
 /**

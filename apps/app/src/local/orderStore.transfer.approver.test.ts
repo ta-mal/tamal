@@ -89,7 +89,7 @@ describe('a join signs only for people who may allow it (#929)', () => {
     const { db, commands, a, b } = await tablet(sent);
     const keys = proofKey();
     await expect(commands.mergeOrders(a.id, b.id, { staffId, keys })).rejects.toMatchObject({
-      code: 'authorization_needed',
+      code: 'approver_not_allowed',
     });
     expect(keys.proofKey.every((x) => x === 0)).toBe(true);
     expect((await readOrder(db, a.id))?.merged_into_order_id ?? null).toBeNull();

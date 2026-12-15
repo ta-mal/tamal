@@ -203,6 +203,12 @@ function candidates(order: Order, floor: Floor): Order[] {
   );
 }
 
+/** What to say when nobody with a PIN holds what the join needs: only the missing permission (#929). */
+export function noApproverText(needsVoid: boolean, needsDiscount: boolean): string {
+  if (needsVoid && needsDiscount) return T.mergeNoManagers;
+  return needsDiscount ? T.mergeNoGivers : T.mergeNoVoiders;
+}
+
 function MergePanel({ order, floor, authority, canVoid, canDiscount, onMerge, onClose }: Props) {
   const [picked, setPicked] = useState<Order | null>(null);
   const { busy, error, run } = useSaving(onClose);
@@ -225,11 +231,7 @@ function MergePanel({ order, floor, authority, canVoid, canDiscount, onMerge, on
         : order.discount != null
           ? T.mergeDiscounted
           : needsManager && approvers.length === 0
-            ? needsVoid && needsDiscount
-              ? T.mergeNoManagers
-              : needsDiscount
-                ? T.mergeNoGivers
-                : T.mergeNoVoiders
+            ? noApproverText(needsVoid, needsDiscount)
             : null;
   // The discounts the manager signs for, each dish with its value (they go with the copies).
   const signed = needsDiscount ? discountedToCopy(order) : [];

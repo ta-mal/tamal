@@ -947,6 +947,10 @@ export const S = {
       merge_location: 'Esas cuentas son de sucursales distintas.',
       merge_discounted:
         'Esta cuenta tiene un descuento sobre toda la cuenta. Quítalo antes de unirla; los descuentos de platillos sí pasan.',
+      // DECISION (proposed, 2026-12-15, #929): the PIN's owner may not allow the join; a copy id
+      // that cannot happen with an honest tablet.
+      approver_not_allowed: 'Esa persona no puede autorizar esto. Elige a otro gerente.',
+      merge_copy_ids: 'No se pudo unir las cuentas. Inténtalo otra vez.',
       merge_note_long:
         'Las notas de las dos cuentas juntas son muy largas. Acorta una antes de unirlas.',
       shift_already_open: 'Esta tablet ya tiene un turno abierto.',

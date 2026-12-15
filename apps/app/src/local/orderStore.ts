@@ -912,7 +912,7 @@ export function createOrderCommands(
               (needsVoid && !hasPermission(approver.permissions, 'pos.void')) ||
               (needsDiscount && !hasPermission(approver.permissions, 'pos.discount'))
             ) {
-              throw new PosError('authorization_needed', 'that person may not allow this join');
+              throw new PosError('approver_not_allowed', 'that person may not allow this join');
             }
             const key = () => ({ proofKey: authorizer.keys.proofKey.slice() });
             if (needsVoid) {
