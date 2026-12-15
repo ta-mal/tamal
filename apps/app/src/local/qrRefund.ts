@@ -14,7 +14,7 @@ export interface RefundInput {
   /** The manager who typed their PIN; `keys` makes the one proof and is zeroed whatever happens. */
   authorizer: { staffId: string; keys: PinKeys };
   note: string | null;
-  /** One per sheet: a retry of the same ask gets the same refund, never a second one. */
+  /** One per ask. The server keeps one live refund per payment whatever the key. */
   idempotencyKey: string;
   now: number;
 }

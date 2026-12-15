@@ -21,12 +21,16 @@ export function parseGuests(text: string): { ok: true; guests: number | null } |
 }
 
 /** A table shows the furthest stage of its orders: one that is paying wins over one that is open. */
-const URGENCY: readonly Stage[] = ['open', 'bill', 'paying', 'qr', 'settled'];
+const URGENCY: readonly Stage[] = ['open', 'bill', 'paying', 'qr'];
 
 export function tableStage(orders: readonly Order[], nowMs?: number): TableStage {
+  const stages = orders.map((order) => stageOf(order, nowMs));
+  // "Pagada · por cerrar" (#880) says the whole table is paid: not while another order of it
+  // still owes, so it counts only when every order is settled.
+  if (stages.length > 0 && stages.every((s) => s === 'settled')) return 'settled';
   let stage: TableStage = 'free';
-  for (const order of orders) {
-    const next = stageOf(order, nowMs);
+  for (const next of stages) {
+    if (next === 'settled') continue;
     if (stage === 'free' || URGENCY.indexOf(next) > URGENCY.indexOf(stage)) stage = next;
   }
   return stage;

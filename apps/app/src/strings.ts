@@ -377,7 +377,6 @@ export const S = {
       refundPin: (name: string) => `${name}, escribe tu PIN para reembolsar el cobro.`,
       refundOffline: 'Sin internet no se puede reembolsar. Inténtalo cuando vuelva la conexión.',
       refundFailed: 'No se pudo pedir el reembolso. Inténtalo otra vez.',
-      refundNotQr: 'Solo un cobro por QR se reembolsa aquí.',
       // Why the server reversed a QR payment (contract 5.10, section 9).
       reasons: {
         qr_refund: 'Reembolso por QR',
@@ -972,6 +971,7 @@ export const S = {
       order_not_closed: 'Este pedido todavía no está cerrado.',
       payment_not_found: 'No encontramos ese cobro en el pedido.',
       already_reversed: 'Ese cobro ya se revirtió.',
+      qr_refund_only: 'Un cobro por QR no se revierte: un gerente lo reembolsa.',
       not_found: 'No encontramos ese platillo en el pedido.',
       not_saved:
         'Esta pestaña no guarda los pedidos. Cierra las otras pestañas de Tamal y recarga; si sigue igual, usa Chrome.',

@@ -28,8 +28,10 @@ export function QrNotes({ order, now }: Props) {
   const checkouts = activeQrCheckouts(order, now);
   const capturing = checkouts.some((c) => c.capturing);
   // A reopened check has its own note and button (#727).
+  // Paid twice: a manager refunds one payment first, so the table is not offered for closing.
   const closable =
     (order.reopen_count ?? 0) === 0 &&
+    !isOverpaid(order) &&
     canCloseAgain(order, { by: pos?.staffId ?? '', deviceId: pos?.deviceId ?? '', now });
   return (
     <>
