@@ -22,8 +22,14 @@ import { drawerOf, firstEndOf, isCounted, type Shifts } from './shiftRules';
 /** At most this many rows in each list of a corte (`SHIFT_REPORT_LIST_MAX`). */
 export const LIST_MAX = 50;
 
-// TODO: #966 whole milliseconds here, microseconds on the server; an unreadable time (NaN) drops a row
-const ms = (iso: string): number => Date.parse(iso);
+/**
+ * An instant in whole milliseconds, as the server reads it (`instant_ms`, #966). A time that
+ * cannot be read is "late" (`unreadable`), so its row is listed, never dropped without a word.
+ */
+const ms = (iso: string, unreadable = Infinity): number => {
+  const read = Date.parse(iso);
+  return Number.isNaN(read) ? unreadable : read;
+};
 const byText = (a: string, b: string): number => (a < b ? -1 : a > b ? 1 : 0);
 
 /** The turn each kind takes when the cap cuts a list (`_KIND_TURN`). */
@@ -203,7 +209,7 @@ export function afterClose(
   review: ReadonlySet<string>,
 ): AfterClose[] {
   if (shift.close == null) return [];
-  const closed = ms(shift.close.at);
+  const closed = ms(shift.close.at, -Infinity); // an unreadable close: every change is after it
   const found: AfterClose[] = [];
   for (const o of sold) {
     for (const e of o.events ?? []) {

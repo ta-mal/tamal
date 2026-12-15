@@ -139,7 +139,7 @@ def _paid_into_closed(
         and pay.shift_id != shift.id
         and counted(shift, pay, known.values(), closed_weekdays=closed)
     ]
-    return sorted(found, key=lambda c: (c.at, c.order_id, str(c.payment_id)))
+    return sorted(found, key=lambda c: (instant_ms(c.at), c.order_id, str(c.payment_id)))
 
 
 def _refund_listed_by(
@@ -157,7 +157,7 @@ def _refund_listed_by(
         pay.shift_id == shift.id
         and pay.reversal is not None
         and later is not None
-        and pay.reversal.at < later.opened_at
+        and instant_ms(pay.reversal.at) < instant_ms(later.opened_at)
     )
 
 
@@ -178,18 +178,23 @@ def _after_close(
     open."""
     if shift.close is None:
         return []
-    closed = shift.close.at
+    # #966: every instant of the lists is read to the millisecond, as the tablet reads it
+    closed = instant_ms(shift.close.at)
     kinds = {OrderEventKind.reopened: AfterCloseKind.reopened}
     kinds[OrderEventKind.cancelled] = AfterCloseKind.cancelled
     found = [
         AfterClose(kind=kinds[e.kind], at=e.at, order_id=o.id, folio=o.folio)
         for o in sold
         for e in o.events
-        if e.kind in kinds and e.at > closed
+        if e.kind in kinds and instant_ms(e.at) > closed
     ]
     for o in sold:
         ended = first_end_of(o)
-        if ended is not None and ended[2] is OrderEventKind.closed and ended[0] > closed:
+        if (
+            ended is not None
+            and ended[2] is OrderEventKind.closed
+            and instant_ms(ended[0]) > closed
+        ):
             found.append(
                 AfterClose(kind=AfterCloseKind.closed, at=ended[0], order_id=o.id, folio=o.folio)
             )
@@ -200,18 +205,18 @@ def _after_close(
         )
         for o in sold
         for line in o.lines
-        if line.void is not None and line.sent_at is not None and line.void.at > closed
+        if line.void is not None and line.sent_at is not None and instant_ms(line.void.at) > closed
     ]  # fmt: skip
     mine = {o.id for o in sold}
     for o in {o.id: o for o in [*sold, *taken]}.values():
         for pay in o.payments:
             if pay.id in review:  # #950: no money, so no "paid" or "refunded" row
                 continue
-            if pay.created_at > closed and (pay.shift_id == shift.id or o.id in mine):
+            if instant_ms(pay.created_at) > closed and (pay.shift_id == shift.id or o.id in mine):
                 found.append(_paid(o, pay, known, weekdays))
             if (
                 pay.reversal is not None
-                and pay.reversal.at > closed
+                and instant_ms(pay.reversal.at) > closed
                 and _refund_listed_by(shift, pay, known, weekdays)
             ):
                 found.append(
@@ -220,7 +225,10 @@ def _after_close(
                         folio=o.folio, payment_id=pay.id, amount=pay.amount,
                     )
                 )  # fmt: skip
-    return sorted(found, key=lambda c: (c.at, c.order_id, c.kind, str(c.payment_id or c.line_id)))
+    return sorted(
+        found,
+        key=lambda c: (instant_ms(c.at), c.order_id, c.kind, str(c.payment_id or c.line_id)),
+    )
 
 
 def shift_report(
@@ -442,7 +450,7 @@ def _counted_cash(
     for i, c in enumerate(rows):
         if c.kind in _ABOUT_AN_ORDER:
             key = (c.order_id, c.kind)
-            if key not in latest or rows[latest[key]].at <= c.at:
+            if key not in latest or instant_ms(rows[latest[key]].at) <= instant_ms(c.at):
                 latest[key] = i
     weights: list[int | None] = []
     for i, c in enumerate(rows):
