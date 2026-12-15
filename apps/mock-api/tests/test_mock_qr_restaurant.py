@@ -27,6 +27,7 @@ from tamal_mock_api.devices import ALWAYS_PAIRS, proof_keys
 SPEC: dict[str, Any] = app.openapi()
 GUEST_OPS = {"get_guest_bill", "start_guest_checkout", "get_guest_checkout"}
 PROOF = "A" * 43 + "="
+NEW_PROOF = "B" * 42 + "E="
 
 
 def _op(operation_id: str) -> dict[str, Any]:
@@ -190,11 +191,29 @@ def test_a_provider_that_refuses_leaves_the_payment_standing_and_a_new_ask_start
     (standing,) = stored(order.id).payments
     assert standing.reversal is None
     # After a `failed` one, a new ask starts a new refund, and the mock's provider confirms.
-    again = _refund(payment.id)
+    again = _refund(payment.id, authorization_proof=NEW_PROOF)
     assert again.json()["state"] == "refunded"
     assert again.json()["id"] != answer.json()["id"]
     (reversed_,) = stored(order.id).payments
     assert reversed_.reversal is not None
+
+
+def test_a_refund_proof_counts_once_even_after_a_refused_refund() -> None:
+    """#935: the PIN proof of a refund the provider refused starts nothing a second time."""
+    order, payment = _paid_by_qr()
+    path = f"/v1/pos/qr-payments/{payment.id}/refund"
+    refused = _refund(payment.id, note="mock-provider-refuses")
+    assert refused.status_code == 202, refused.text
+    assert client.get(path).json()["state"] == "failed"
+    # The same proof again (a retry of the same PIN entry, any key): no new refund.
+    replay = _refund(payment.id)
+    assert (replay.status_code, replay.json()["error"]["code"]) == (422, "validation_error")
+    assert client.get(path).json()["id"] == refused.json()["id"]
+    (standing,) = stored(order.id).payments
+    assert standing.reversal is None
+    # A manager who types the PIN again makes a new proof, and that one is taken.
+    fresh = _refund(payment.id, authorization_proof=NEW_PROOF)
+    assert fresh.json()["state"] == "refunded"
 
 
 def test_a_qr_payment_reversed_some_other_way_is_not_refunded() -> None:

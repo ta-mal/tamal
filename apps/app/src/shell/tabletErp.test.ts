@@ -156,6 +156,46 @@ describe('the PIN session behind a back-office call', () => {
     expect(onLock).toHaveBeenCalledWith('Escribe tu PIN de nuevo.');
   });
 
+  it('walks several pages, each asked from the cursor the last one gave (#935)', async () => {
+    const asked: unknown[] = [];
+    const inner = {
+      call: vi.fn(),
+      listAll: vi.fn(),
+      pages: vi.fn(async function* (_name: unknown, args: { query: { cursor?: string } }) {
+        await Promise.resolve();
+        asked.push(args.query.cursor);
+        const next = { undefined: 'a', a: 'b', b: null }[String(args.query.cursor)] ?? null;
+        yield { items: [String(args.query.cursor)], next_cursor: next };
+      }),
+    } as unknown as ApiClient;
+    const api = sessionApi(inner, { forget: vi.fn() }, vi.fn(), () => false);
+    const seen: unknown[] = [];
+    for await (const each of api.pages('listStock' as never)) seen.push(each);
+    expect(asked).toEqual([undefined, 'a', 'b']);
+    expect(seen).toHaveLength(3);
+  });
+
+  it('throws bad_response when a page gives the cursor it was asked from, like the client (#935)', async () => {
+    const inner = {
+      call: vi.fn(),
+      listAll: vi.fn(),
+      pages: vi.fn(async function* (_name: unknown, args: { query: { cursor?: string } }) {
+        await Promise.resolve();
+        yield { items: [1], next_cursor: args.query.cursor ?? 'a' };
+      }),
+    } as unknown as ApiClient;
+    const onLock = vi.fn();
+    const api = sessionApi(inner, { forget: vi.fn() }, onLock, () => false);
+    const seen: unknown[] = [];
+    const walk = async () => {
+      for await (const each of api.pages('listStock' as never)) seen.push(each);
+    };
+    await expect(walk()).rejects.toMatchObject({ code: 'bad_response' });
+    // The first page was given, the second said the same cursor again: the loop ends in an error.
+    expect(seen).toHaveLength(2);
+    expect(onLock).not.toHaveBeenCalled();
+  });
+
   it('leaves other errors alone: no lock, the screen says what failed', async () => {
     const onLock = vi.fn();
     const api = sessionApi(

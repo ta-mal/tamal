@@ -35,7 +35,13 @@ export {
   type ResponseOf,
   type TokenProvider,
 } from './client';
-export { ApiError, type ApiErrorCode, type ClientErrorCode, isApiError } from './errors';
+export {
+  ApiError,
+  type ApiErrorCode,
+  clientError,
+  type ClientErrorCode,
+  isApiError,
+} from './errors';
 export {
   canCall,
   hasPermission,
