@@ -1,4 +1,5 @@
 import { expect, type Page, test } from './scoped';
+import { openDish } from './menu-helpers';
 import { navigation, signInDemo, SIZES } from './shell-helpers';
 
 /**
@@ -37,6 +38,10 @@ async function create(page: Page, name: string, price: string): Promise<void> {
   await expect(page.locator('p[role="status"]')).toContainText(`“${name}” quedó en el menú.`);
 }
 
+/** For rows clicked while a request is held (`held.sent` to `held.release()`): the search of
+ * `openDish` does not narrow the list then, and no list reload lands between the held request
+ * and its release, so the list cannot move under the click. Outside a hold, open a dish with
+ * `openDish`. */
 const row = (page: Page, name: string) => page.getByRole('button', { name: new RegExp(name) });
 
 /** Holds the answer to every request of this method and path until `release()`. */
@@ -90,7 +95,7 @@ test.describe('a late answer of the menu form (TM-786)', () => {
     const b = unique('Quesadilla');
     await create(page, a, '40');
     await create(page, b, '45');
-    await row(page, a).click();
+    await openDish(page, a);
     await page.getByLabel('Precio con IVA').fill('41');
     const held = await hold(page, 'PATCH', isItem);
     await page.getByRole('button', { name: 'Guardar cambios' }).click();
@@ -110,7 +115,7 @@ test.describe('a late answer of the menu form (TM-786)', () => {
     const b = unique('Pozole');
     await create(page, a, '60');
     await create(page, b, '95');
-    await row(page, a).click();
+    await openDish(page, a);
     const held = await hold(page, 'POST', isItems);
     await page.getByRole('button', { name: 'Duplicar' }).click();
     await held.sent;
@@ -128,7 +133,7 @@ test.describe('a late answer of the menu form (TM-786)', () => {
     const b = unique('Elote');
     await create(page, a, '55');
     await create(page, b, '35');
-    await row(page, a).click();
+    await openDish(page, a);
     const held = await hold(page, 'POST', isItems);
     await page.getByRole('button', { name: 'Duplicar' }).click();
     await held.sent;
@@ -149,7 +154,7 @@ test.describe('a late answer of the menu form (TM-786)', () => {
     const b = unique('Birria');
     await create(page, a, '85');
     await create(page, b, '120');
-    await row(page, a).click();
+    await openDish(page, a);
     await page.getByRole('button', { name: 'Archivar' }).click();
     const held = await hold(page, 'DELETE', isItem);
     await page.getByRole('button', { name: 'Sí, archivar' }).click();
@@ -171,7 +176,7 @@ test.describe('a late answer of the menu form (TM-786)', () => {
     const b = unique('Tostada');
     await create(page, a, '50');
     await create(page, b, '40');
-    await row(page, a).click();
+    await openDish(page, a);
     await page.getByRole('button', { name: 'Archivar' }).click();
     const held = await hold(page, 'DELETE', isItem);
     await page.getByRole('button', { name: 'Sí, archivar' }).click();
@@ -240,7 +245,7 @@ test.describe('a copy refused to a manager limited to several locations (TM-772)
         }),
       });
     });
-    await row(page, name).click();
+    await openDish(page, name);
     await page.getByRole('button', { name: 'Duplicar' }).click();
     const picker = page.getByLabel('Sucursal del platillo');
     await expect(picker).toBeVisible();
@@ -283,7 +288,7 @@ test.describe('a copy refused to a manager limited to several locations (TM-772)
         }),
       });
     });
-    await row(page, name).click();
+    await openDish(page, name);
     await page.getByRole('button', { name: 'Duplicar' }).click();
     const picker = page.getByLabel('Sucursal del platillo');
     await expect(picker).toBeFocused();
@@ -311,7 +316,7 @@ test.describe('a copy refused to a manager limited to several locations (TM-772)
         }),
       });
     });
-    await row(page, name).click();
+    await openDish(page, name);
     await page.getByRole('button', { name: 'Duplicar' }).click();
     await page.getByLabel('Sucursal del platillo').selectOption({ label: 'Centro' });
     await page.getByRole('button', { name: 'Guardar cambios' }).click();
