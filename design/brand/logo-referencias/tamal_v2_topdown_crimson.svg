@@ -1,0 +1,79 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
+  <defs>
+    <!-- V2: Light High-Angle (Top-Down 3/4 showing upper husk opening & masa) + Terracotta/Crimson -->
+    <linearGradient id="bg-v2" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#FB923C"/>
+      <stop offset="50%" stop-color="#E11D48"/>
+      <stop offset="100%" stop-color="#881337"/>
+    </linearGradient>
+    <radialGradient id="glow-v2" cx="50%" cy="44%" r="46%">
+      <stop offset="0%" stop-color="#FDE68A" stop-opacity="0.28"/>
+      <stop offset="100%" stop-color="#FDE68A" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="body-v2" x1="15%" y1="0%" x2="85%" y2="100%">
+      <stop offset="0%" stop-color="#FFFDF7"/>
+      <stop offset="60%" stop-color="#FCECCB"/>
+      <stop offset="100%" stop-color="#EBC78C"/>
+    </linearGradient>
+    <filter id="drop-v2" x="-18%" y="-15%" width="136%" height="136%">
+      <feDropShadow dx="0" dy="16" stdDeviation="16" flood-color="#4C0519" flood-opacity="0.36"/>
+    </filter>
+    <clipPath id="clip-v2">
+      <!-- Tapered top-down perspective (wider top rim, slightly narrower bottom base) -->
+      <path d="M 158 112
+               Q 256 84 354 112
+               C 360 116, 362 126, 360 138
+               C 348 220, 342 308, 334 388
+               C 332 400, 324 406, 312 409
+               Q 256 424 200 409
+               C 188 406, 180 400, 178 388
+               C 170 308, 164 220, 152 138
+               C 150 126, 152 116, 158 112 Z"/>
+    </clipPath>
+  </defs>
+
+  <rect x="24" y="24" width="464" height="464" rx="108" fill="url(#bg-v2)"/>
+  <rect x="24" y="24" width="464" height="464" rx="108" fill="url(#glow-v2)"/>
+  <rect x="26" y="26" width="460" height="460" rx="106" fill="none" stroke="#FFFFFF" stroke-opacity="0.22" stroke-width="2.5"/>
+
+  <g filter="url(#drop-v2)" transform="rotate(-10 256 256)">
+    <g clip-path="url(#clip-v2)">
+      <rect x="140" y="80" width="232" height="350" fill="url(#body-v2)"/>
+
+      <!-- Overlapping husk fold on right tapering inward -->
+      <path d="M 314 106 C 306 208, 300 310, 294 416 L 368 416 L 368 106 Z" fill="#EAD0A0" opacity="0.56"/>
+      <path d="M 314 118 C 306 204, 301 284, 296 364" fill="none" stroke="#C79B5E" stroke-opacity="0.45" stroke-width="3"/>
+
+      <!-- Top-down elliptical husk opening showing warm masa nestled inside -->
+      <ellipse cx="256" cy="116" rx="88" ry="22" fill="#E4C185"/>
+      <ellipse cx="256" cy="118" rx="70" ry="15" fill="#FDE6A8"/>
+      <path d="M 164 116 Q 256 142 348 116" fill="none" stroke="#FFFDF8" stroke-width="5" stroke-linecap="round"/>
+
+      <!-- Tapered vertical husk grain lines -->
+      <g stroke="#D4AA6E" stroke-opacity="0.42" stroke-width="3.2" stroke-linecap="round" fill="none">
+        <path d="M 188 136 L 194 188"/>
+        <path d="M 224 140 L 227 172"/>
+        <path d="M 288 140 L 285 172"/>
+        <path d="M 210 344 L 214 398"/>
+        <path d="M 278 344 L 274 398"/>
+      </g>
+    </g>
+
+    <!-- Deeper curved waist band (matching high-angle downward gaze) -->
+    <path d="M 248 306 L 227 348 Q 225 353 230 355 L 236 357 Q 241 358 243 353 L 256 318 L 269 353 Q 271 358 276 357 L 282 355 Q 287 353 285 348 L 264 306 Z"
+          fill="#FFF8EC" stroke="#C99D62" stroke-width="2.5" stroke-linejoin="round"/>
+    <path d="M 167 278 Q 256 308 345 278 C 349 278 348 298 343 300 Q 256 330 169 300 C 164 298 163 278 167 278 Z"
+          fill="#FFFFFF" stroke="#C99D62" stroke-width="2.5"/>
+    <rect x="242" y="292" width="28" height="22" rx="10" fill="#FFFDF8" stroke="#C99D62" stroke-width="2.5"/>
+
+    <!-- Expressive eyes slightly lower & looking up warmly -->
+    <g fill="#4C0519">
+      <ellipse cx="231" cy="214" rx="13" ry="21"/>
+      <ellipse cx="281" cy="214" rx="13" ry="21"/>
+    </g>
+    <g fill="#FFFFFF">
+      <circle cx="226" cy="204" r="4.5"/>
+      <circle cx="276" cy="204" r="4.5"/>
+    </g>
+  </g>
+</svg>

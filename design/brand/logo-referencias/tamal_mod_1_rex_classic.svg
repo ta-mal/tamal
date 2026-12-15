@@ -1,0 +1,96 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
+  <defs>
+    <!-- Modern Silicon Valley 1: Superlogical Rex Gradient + Reference Tamal Silhouette -->
+    <linearGradient id="bg-m1" x1="0%" y1="0%" x2="88%" y2="100%">
+      <stop offset="0%" stop-color="#FF7A38"/>
+      <stop offset="50%" stop-color="#EE3B6B"/>
+      <stop offset="100%" stop-color="#581B6E"/>
+    </linearGradient>
+    <radialGradient id="glow-m1" cx="50%" cy="44%" r="45%">
+      <stop offset="0%" stop-color="#FFE0BA" stop-opacity="0.30"/>
+      <stop offset="100%" stop-color="#FFE0BA" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="body-m1" x1="15%" y1="0%" x2="85%" y2="100%">
+      <stop offset="0%" stop-color="#FFFDF8"/>
+      <stop offset="58%" stop-color="#FBEED6"/>
+      <stop offset="100%" stop-color="#ECCE9F"/>
+    </linearGradient>
+    <linearGradient id="fold-m1" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#F5E1BE"/>
+      <stop offset="100%" stop-color="#E2BC84"/>
+    </linearGradient>
+    <filter id="drop-m1" x="-18%" y="-15%" width="136%" height="136%">
+      <feDropShadow dx="0" dy="14" stdDeviation="16" flood-color="#2D0735" flood-opacity="0.34"/>
+    </filter>
+    <clipPath id="clip-m1">
+      <!-- Tall slightly curved rectangular tamal matching user reference -->
+      <path d="M 176 96
+               Q 256 84 336 96
+               C 346 98, 352 106, 351 118
+               C 344 198, 344 294, 349 384
+               C 350 398, 342 406, 330 409
+               Q 256 422 182 409
+               C 170 406, 162 398, 163 384
+               C 168 294, 168 198, 161 118
+               C 160 106, 166 98, 176 96 Z"/>
+    </clipPath>
+  </defs>
+
+  <!-- Squircle -->
+  <rect x="24" y="24" width="464" height="464" rx="108" fill="url(#bg-m1)"/>
+  <rect x="24" y="24" width="464" height="464" rx="108" fill="url(#glow-m1)"/>
+  <rect x="26" y="26" width="460" height="460" rx="106" fill="none" stroke="#FFFFFF" stroke-opacity="0.22" stroke-width="2.5"/>
+
+  <g filter="url(#drop-m1)">
+    <!-- Tamal Husk Body -->
+    <g clip-path="url(#clip-m1)">
+      <rect x="148" y="76" width="216" height="356" fill="url(#body-m1)"/>
+
+      <!-- Subtle outer vertical husk overlap flap on right/bottom (just like reference) -->
+      <path d="M 308 92 C 306 200, 308 308, 314 418 L 360 418 L 360 92 Z" fill="url(#fold-m1)" opacity="0.52"/>
+      <path d="M 308 100 C 306 184, 307 260, 311 350" fill="none" stroke="#D1A66F" stroke-opacity="0.45" stroke-width="3" stroke-linecap="round"/>
+
+      <!-- Minimalist vertical corn-husk grain creases (clean Silicon Valley restraint) -->
+      <g stroke="#D9B47E" stroke-opacity="0.42" stroke-width="3.2" stroke-linecap="round" fill="none">
+        <path d="M 190 104 C 189 156, 190 210, 191 264"/>
+        <path d="M 220 96 C 220 120, 220 140, 220 156"/>
+        <path d="M 256 92 C 256 118, 256 138, 256 152"/>
+        <path d="M 290 96 C 290 118, 290 138, 290 154"/>
+        <path d="M 204 340 C 204 366, 203 388, 202 404"/>
+        <path d="M 284 336 C 284 364, 285 388, 286 404"/>
+      </g>
+
+      <!-- Subtle top rim shading -->
+      <path d="M 161 98 Q 256 86 351 98 L 351 112 Q 256 98 161 112 Z" fill="#FFFFFF" opacity="0.65"/>
+    </g>
+
+    <!-- Crisp Horizontal Waist Tie + Iconic Central Knot & Two Downward String Tails -->
+    <!-- Soft shadow beneath band & strings -->
+    <g opacity="0.20" fill="#4A1728">
+      <rect x="160" y="284" width="192" height="20" rx="10"/>
+      <path d="M 248 298 L 228 340 L 239 345 L 256 306 L 273 345 L 284 340 L 264 298 Z"/>
+    </g>
+
+    <!-- Dangling tie tails (pointing down in inverted V, directly inspired by reference) -->
+    <path d="M 250 295 L 227 338 Q 225 343 230 345 L 236 347 Q 241 348 243 343 L 256 307 L 269 343 Q 271 348 276 347 L 282 345 Q 287 343 285 338 L 262 295 Z"
+          fill="#FFF8EC" stroke="#D5AF7A" stroke-width="2.5" stroke-linejoin="round"/>
+
+    <!-- Horizontal belt wrapping waist -->
+    <path d="M 161 278 Q 256 290 351 278 C 354 278 355 298 351 299 Q 256 311 161 299 C 157 298 158 278 161 278 Z"
+          fill="#FFFFFF" stroke="#D5AF7A" stroke-width="2.5"/>
+
+    <!-- Minimalist knot center -->
+    <rect x="242" y="280" width="28" height="22" rx="10" fill="#FFFDF8" stroke="#D5AF7A" stroke-width="2.5"/>
+
+    <!-- Expressive tall Rex-style eyes placed close together like reference -->
+    <g fill="#270E2E">
+      <ellipse cx="231" cy="204" rx="13" ry="23"/>
+      <ellipse cx="277" cy="204" rx="13" ry="23"/>
+    </g>
+    <!-- Crisp specular eye dots for lively Silicon Valley finish -->
+    <g fill="#FFFFFF">
+      <circle cx="226" cy="193" r="4.5"/>
+      <circle cx="272" cy="193" r="4.5"/>
+    </g>
+  </g>
+</svg>
