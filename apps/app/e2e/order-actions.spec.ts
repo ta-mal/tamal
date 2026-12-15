@@ -167,6 +167,44 @@ test.describe('Cobrar is whole on screen with a reopened check (#960)', () => {
   });
 });
 
+test.describe('Cobrar is whole on screen with a split check (#977)', () => {
+  test('1024x768, 4 checks: Enviar, Cuenta and Cobrar are in view and stay put; the list scrolls inside', async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 1024, height: 768 });
+    const names = await seat(page);
+    await page.getByRole('button', { name: 'Dividir cuenta' }).click();
+    const sheet = page.getByRole('dialog', { name: 'Dividir cuenta' });
+    for (let more = 0; more < 2; more += 1) {
+      await sheet.getByRole('button', { name: 'Una parte más' }).click();
+    }
+    await sheet.getByRole('button', { name: 'Dividir', exact: true }).click();
+    const checks = page.getByRole('region', { name: 'Cuentas' });
+    await expect(checks.getByRole('listitem')).toHaveCount(4);
+    const send = ticket(page).getByRole('button', { name: /^Enviar/ });
+    for (const button of [pay(page), bill(page), send]) {
+      await expect(button).toBeInViewport({ ratio: 1 });
+    }
+    const scrolled = await page.evaluate(() => {
+      const panel = document.querySelector('.panel');
+      return {
+        page: window.scrollY,
+        panel: (panel?.scrollHeight ?? 0) - (panel?.clientHeight ?? 0),
+      };
+    });
+    expect(scrolled.page).toBe(0);
+    expect(scrolled.panel).toBeLessThanOrEqual(1);
+    // The list itself holds the overflow: it has more rows than it shows.
+    const list = await checks.getByRole('list').evaluate((ul) => ul.scrollHeight - ul.clientHeight);
+    expect(list).toBeGreaterThan(0);
+    const before = await pay(page).boundingBox();
+    await tap(page, names[0] ?? '');
+    await expect(page.getByTestId('order-total')).toHaveText('$70.00');
+    expect(await pay(page).boundingBox()).toEqual(before);
+    await expect(pay(page)).toBeInViewport({ ratio: 1 });
+  });
+});
+
 for (const screen of screens) {
   test.describe(`the ticket's buttons stay put, ${screen.name} (#953)`, () => {
     test.use({ viewport: screen.viewport });

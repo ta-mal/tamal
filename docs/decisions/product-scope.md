@@ -328,3 +328,12 @@ Status (2026-12-07): Tamal is a POS and an ERP in one app; milestones M0, M1, M2
 - What it means: from a tablet up, the band, the QR notes, the payments strip and Dividir sit in one wrapping row (`pos-order-strips`) with tighter padding and 48 px buttons (the design's minimum target); the payments scroll inside their strip past one row (a second payment peeks out). The ticket's floor is 440 px. Enviar, Cuenta and Cobrar are fully in view on 1024x768 with a reopened check. Dividir moving to the header bar stays open.
 - Copy (proposed): no new text.
 - Links: #960, #953, `apps/app/src/modules/pos/order.css`, `order/OrderScreen.tsx`.
+
+### 2026-12-15 · Order screen: the list of split checks scrolls inside its strip on a tablet (#977, proposed)
+
+- Status: proposed (recommended default)
+- Decided by: proposed by the lane; not yet confirmed by a founder
+- Why: with 3 or more checks of a split table, the list grew and pushed "Cobrar" below the window on a 1024x768 tablet (also before #960).
+- What it means: from a tablet up, the checks list is capped at a row and a bit (64 px, like the payments list) and scrolls inside its strip; Enviar, Cuenta and Cobrar stay fully in view and don't move. The phone is unchanged.
+- Copy (proposed): no new text.
+- Links: #977, #960, `apps/app/src/modules/pos/order.css`.

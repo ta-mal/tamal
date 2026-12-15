@@ -176,6 +176,16 @@
     max-height: 64px;
     overflow-y: auto;
   }
+  /* The same for the checks of a split table (#977): 3 or more would push Cobrar out of the
+     window, so the list scrolls inside its strip, a row and a bit showing. */
+  .pos-order-strips .pos-checks ul {
+    margin: 0;
+    max-height: 64px;
+    overflow-y: auto;
+  }
+  .pos-order-strips .pos-checks li {
+    padding: 0;
+  }
   .pos-order-strips .pos-checks:not(:has(ul)) {
     flex: 0 0 auto;
     padding: 0;
