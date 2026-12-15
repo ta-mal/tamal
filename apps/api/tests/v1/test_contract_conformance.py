@@ -33,6 +33,7 @@ NOT_BUILT: set[Op] = {
     ("GET", "/v1/guest/checkouts/{id}"),
     ("GET", "/v1/locations/{id}/pay-tokens"),
     ("GET", "/v1/locations/{id}/payment-account"),
+    # TODO: #914 build the manager-readable QR-on flag on the real API.
     ("GET", "/v1/locations/{id}/qr-pay"),
     ("GET", "/v1/pos/qr-payments/{payment_id}/refund"),
     ("PATCH", "/v1/locations/{id}/payment-account"),

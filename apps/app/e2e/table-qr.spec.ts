@@ -267,7 +267,7 @@ test.describe('table QR codes (#873)', () => {
     await openFloor(page);
     await expect(
       page.getByText(
-        'El pago por QR está apagado en esta sucursal. Puedes imprimir los códigos ahora; funcionarán cuando lo enciendas.',
+        'El pago por QR está apagado en esta sucursal. Puedes imprimir los códigos ahora; funcionarán cuando se encienda.',
       ),
     ).toBeVisible();
     await expect(page.getByRole('button', { name: 'Imprimir códigos' })).toBeVisible();

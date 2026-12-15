@@ -265,18 +265,18 @@ Status (2026-12-07): Tamal is a POS and an ERP in one app; milestones M0, M1, M2
 
 ### 2026-12-14 · Table QR codes in "Salón y mesas": shown once, hidden when QR pay is off
 
-- Status: proposed (recommended default)
+- Status: proposed (recommended default); its rules for QR pay off and for an unreadable setting are superseded by "Table QR tools always shown; a manager reads the QR-on flag" below
 - Decided by: proposed by the lane; not yet confirmed by a founder
 - Why: the server shows a table's token once (contract v0.47.0: only its hash is kept), so a code can be shown or printed only right after it is made. The issue says to hide the tools while pay at the table is off. `GET payment-account` needs `settings.manage`, which managers lack.
 - What it means: each table row has "Código QR". Open, a table with no code offers "Generar código"; one made in this session shows its QR (with the table name and `tamal.app` under it, never the token as text); one made earlier says it cannot be shown again. "Generar uno nuevo" asks first and the old code dies at once; "Desactivar código" asks first. "Imprimir códigos" makes a code for every table whose code is not in hand, asking first when that kills a sticker already stuck on a table, then opens a sheet (one sticker per table, browser print). Codes live only in the screen's memory: never stored, logged or put in a URL. QR pay off: only a line saying so, no tools. The setting unreadable (403): tools shown with a warning. Open: #900, #901.
 - Copy (proposed): "Código QR", "Generar código", "Generar uno nuevo", "El código anterior dejará de funcionar. ¿Continuar?", "Sí, generar uno nuevo", "Desactivar código", "¿Desactivar el código de Mesa 4?", "El código pegado en la mesa dejará de funcionar y los clientes no podrán pagar con él.", "Imprimir códigos", "Códigos QR para imprimir", "Para imprimir hay que generar un código nuevo en N mesas que ya tenían uno. Los códigos anteriores de esas mesas dejarán de funcionar. ¿Continuar?", "Escanea el código con la cámara de tu celular para ver tu cuenta y pagar. No necesitas descargar nada.", "El pago por QR está encendido en esta sucursal.", "El pago por QR está apagado en esta sucursal, por eso aquí no se muestran códigos.", "Esta mesa tiene un código activo, pegado en la mesa. Por seguridad no se puede volver a mostrar: genera uno nuevo para verlo o imprimirlo."
 - Links: #873, #900, #901, `apps/app/src/modules/admin/TableQrPanel.tsx`, `docs/tamal/09-pay-at-table.md` section 12.
 
-### 2026-12-14 · Table QR tools always shown; a manager reads the QR-on flag (changes the entry above)
+### 2026-12-14 · Table QR tools always shown; a manager reads the QR-on flag
 
 - Status: proposed (recommended default)
-- Decided by: proposed by the lane; ERMO was told by the supervisor and did not object; not yet confirmed by a founder
+- Decided by: proposed by the lane; not yet confirmed by a founder (it replaces the QR-off and unreadable-setting rules of "Table QR codes in "Salón y mesas": shown once, hidden when QR pay is off")
 - Why: turning QR pay on needs a token on every table (`tables_without_token`, `09-pay-at-table.md` section 12), but the tools were hidden while it was off, so nobody could make the first codes (#901). A manager has `catalog.read` but not `settings.manage`, so `GET payment-account` answered 403 and the screen could not tell on from off (#900).
 - What it means: "Salón y mesas" always shows the QR tools. While QR pay is off a note says the codes will not work yet, so owners print the stickers first and then turn it on. The screen reads the flag from the new `GET /v1/locations/{id}/qr-pay` (`catalog.read`, contract v0.48.0: only `location_id` and `qr_pay_enabled`, never the account). Writes stay with `settings.manage`. The "unknown" state and its warning are gone.
-- Copy (proposed): "El pago por QR está apagado en esta sucursal. Puedes imprimir los códigos ahora; funcionarán cuando lo enciendas."
+- Copy (proposed): "El pago por QR está apagado en esta sucursal. Puedes imprimir los códigos ahora; funcionarán cuando se encienda." (a manager cannot turn it on, so the note does not say "tú")
 - Links: #900, #901, `apps/app/src/modules/admin/TableQrPanel.tsx`, `packages/api-contracts/src/tamal_contracts/qr_pay.py`.
