@@ -36,6 +36,8 @@ export function useTableQr({
 }) {
   const [state, setState] = useState<{ pay: PayState; live: ReadonlySet<string> } | null>(null);
   const [failed, setFailed] = useState<string | null>(null);
+  /** The location whose status has been answered or has failed; kept while it is asked again. */
+  const [answeredFor, setAnsweredFor] = useState<string | null>(null);
   const [attempt, setAttempt] = useState(0);
   const [codes, setCodes] = useState<ReadonlyMap<string, TablePayToken>>(new Map());
   const reload = useCallback(() => {
@@ -54,6 +56,7 @@ export function useTableQr({
   // A new location: its tables' codes are not these.
   useEffect(() => {
     setCodes(new Map());
+    setAnsweredFor(null);
   }, [place]);
 
   useEffect(() => {
@@ -67,9 +70,13 @@ export function useTableQr({
         const pay = payStateOf(status.qr_pay_enabled);
         // The tools stay while it is off: the first codes are made before it is turned on (#901).
         const rows = await api.listAll('listTablePayTokens', { path: { id: place } });
-        if (live.on) setState({ pay, live: new Set(rows.map((r) => r.table_id)) });
+        if (live.on) {
+          setState({ pay, live: new Set(rows.map((r) => r.table_id)) });
+          setAnsweredFor(place);
+        }
       } catch (error) {
         if (!live.on) return;
+        setAnsweredFor(place);
         if (isApiError(error) && error.status === 401) onExpired();
         else setFailed(isApiError(error) && !error.unreachable ? error.messageEs : Q.loadError);
       }
@@ -107,6 +114,7 @@ export function useTableQr({
     live: state?.live ?? new Set<string>(),
     codes,
     failed,
+    answeredFor,
     busy,
     reload,
     /** Makes a table's code (the first one, or a rotation: the earlier one dies at once). */

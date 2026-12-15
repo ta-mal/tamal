@@ -458,7 +458,10 @@ export function FloorAdmin({ admin }: { admin: AdminContextValue }) {
           </button>
         </div>
       )}
-      {data === null ? (
+      {/* The list waits for this location's QR status (answered or failed): the status and the
+          print button sit above it, and arriving later they pushed the list down under a tap
+          (a lost tap). A reload of the status keeps `answeredFor`, so an open form stays. */}
+      {data === null || qr.answeredFor !== place ? (
         failed === null && (
           <p className="progress">
             <Spinner />
