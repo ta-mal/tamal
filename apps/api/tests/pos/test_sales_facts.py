@@ -27,6 +27,7 @@ from pos_documents import (
 
 from mermia_api.pos.sales_facts import TicketFacts, project
 from tamal_contracts import pos as p
+from tamal_contracts.common import MAX_CENTS
 from tamal_contracts.money import tax_included
 
 
@@ -132,6 +133,19 @@ def test_a_cancelled_ticket_is_worth_what_was_cancelled() -> None:
     assert got.tax == sum(x.tax for x in got.lines)
     assert got.subtotal == got.total - got.tax
     assert got.discount == 0
+
+
+def test_a_cancelled_tickets_sums_stop_at_the_money_cap() -> None:
+    """#979: lines each inside the cap that together pass it (one per device) give a cancelled
+    ticket whose total and tax stop at the cap, like the paid ones (#975)."""
+    base = order([line(1, MAX_CENTS), line(2, MAX_CENTS, t=1), line(3, 1000, t=2)])
+    got = facts(edit(base, 30, status=p.OrderStatus.cancelled, cancelled_at=at(30)))
+
+    assert sum(x.net for x in got.lines) > MAX_CENTS  # the lines themselves are not touched
+    assert got.total == MAX_CENTS
+    assert got.tax == min(sum(x.tax for x in got.lines), MAX_CENTS)
+    assert got.subtotal == got.total - got.tax
+    assert got.tax <= MAX_CENTS
 
 
 def test_the_ticket_takes_the_furthest_fiscal_status_of_its_checks() -> None:

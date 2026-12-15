@@ -27,6 +27,7 @@ from decimal import Decimal
 from typing import Any, Literal
 from uuid import UUID
 
+from tamal_contracts.common import MAX_CENTS
 from tamal_contracts.money import compute_order, discount_amount, line_gross, tax_included
 from tamal_contracts.pos import FiscalStatus, Order, OrderLine, OrderStatus
 from tamal_pos_core.references import redact_note, redact_reference
@@ -179,7 +180,9 @@ def project(order: Order) -> TicketFacts | None:
     else:
         status = "cancelled"
         closed_at = order.cancelled_at
-        total, tax = sum(x.net for x in lines), sum(x.tax for x in lines)
+        # #979: stops at the cap like the paid totals (#975), so the ticket is stored, never held
+        total = min(sum(x.net for x in lines), MAX_CENTS)
+        tax = min(sum(x.tax for x in lines), MAX_CENTS)
     fiscal = max((c.fiscal_status for c in order.checks), key=_FISCAL_RANK.__getitem__)
     return TicketFacts(
         status=status,
