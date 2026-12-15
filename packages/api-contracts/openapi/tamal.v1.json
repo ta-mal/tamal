@@ -30221,7 +30221,7 @@
         ]
       },
       "post": {
-        "description": "Online only. The manager (`pos.void`) types their PIN on this device for this payment\n(`authorization_proof`, subject `qr_refund`, at `at`, within 5 minutes of now). The server\nasks the provider for the whole amount and tip back, and writes the payment's reversal\n(reason `qr_refund`) when the provider confirms: the tablet sees it in a later pull. One\nlive refund per payment: a later request, whatever its key, answers it and asks the\nprovider nothing. The mock's provider confirms at once (`refunded`). `404`: a payment of\nanother location, or none. `409`: `not_a_qr_payment`, `payment_already_reversed` (reversed\nsome other way).",
+        "description": "Online only. The manager (`pos.void`) types their PIN on this device for this payment\n(`authorization_proof`, subject `qr_refund`, at `at`, within 5 minutes of now). The server\nasks the provider for the whole amount and tip back, and writes the payment's reversal\n(reason `qr_refund`) when the provider confirms: the tablet sees it in a later pull. One\nlive refund per payment: a later request, whatever its key, still needs the manager's\nfresh proof, then answers it and asks the provider nothing. The mock's provider confirms\nat once (`refunded`). `404`: a payment of another location, or none. `409`:\n`not_a_qr_payment`, `payment_already_reversed` (reversed some other way).",
         "operationId": "refund_qr_payment",
         "parameters": [
           {

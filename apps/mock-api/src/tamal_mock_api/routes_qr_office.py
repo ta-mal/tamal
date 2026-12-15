@@ -137,6 +137,8 @@ def connect_payment_account(id: UUID, body: PaymentAccountConnect) -> PaymentAcc
     """Answers the provider's onboarding page. Where it returns to is the server's own address,
     never one the caller sends. With an account already connected (the mock's is) the link is
     for that same account: this route never replaces it."""
+    # TODO: #875 test on the real route that a connected account is never replaced (the mock's
+    # account is fixed, so only the real one can show it).
     _here(id)
     return PaymentAccountOnboarding(
         onboarding_url="https://connect.stripe.com/setup/s/mock_onboarding", account=_account()
@@ -183,27 +185,17 @@ def refund_qr_payment(
     (`authorization_proof`, subject `qr_refund`, at `at`, within 5 minutes of now). The server
     asks the provider for the whole amount and tip back, and writes the payment's reversal
     (reason `qr_refund`) when the provider confirms: the tablet sees it in a later pull. One
-    live refund per payment: a later request, whatever its key, answers it and asks the
-    provider nothing. The mock's provider confirms at once (`refunded`). `404`: a payment of
-    another location, or none. `409`: `not_a_qr_payment`, `payment_already_reversed` (reversed
-    some other way)."""
+    live refund per payment: a later request, whatever its key, still needs the manager's
+    fresh proof, then answers it and asks the provider nothing. The mock's provider confirms
+    at once (`refunded`). `404`: a payment of another location, or none. `409`:
+    `not_a_qr_payment`, `payment_already_reversed` (reversed some other way)."""
     order, payment = _qr_payment(payment_id)
-    live = _REFUNDS.get(payment_id)
-    if live is not None and live.state is not QrRefundState.failed:
-        return live
     if payment.method is not p.PaymentMethod.qr:
         raise ApiError(
             409,
             ErrorCode.not_a_qr_payment,
             "not a QR payment",
             "Solo un pago con QR se reembolsa aquí.",
-        )
-    if payment.reversal is not None:
-        raise ApiError(
-            409,
-            ErrorCode.payment_already_reversed,
-            "already reversed",
-            "Este pago ya fue cancelado o reembolsado.",
         )
     manager = next((s for s in demo.POS_STAFF if s.id == body.authorized_by), None)
     if manager is None or P.pos_void not in manager.permissions:
@@ -219,6 +211,16 @@ def refund_qr_payment(
         key = proof_keys(caller.verifier_key).get(body.authorized_by)
         if key is None or not pin.verify(key, message, body.authorization_proof):
             raise forbidden()
+    live = _REFUNDS.get(payment_id)
+    if live is not None and live.state is not QrRefundState.failed:
+        return live
+    if payment.reversal is not None:
+        raise ApiError(
+            409,
+            ErrorCode.payment_already_reversed,
+            "already reversed",
+            "Este pago ya fue cancelado o reembolsado.",
+        )
     reversal = p.PaymentReversal(
         at=body.at,
         by=body.authorized_by,

@@ -107,6 +107,8 @@ def test_a_manager_refunds_a_qr_payment_whole_once() -> None:
     # One live refund per payment: another request, under any key, is the same refund.
     assert _refund(payment.id).json() == answer.json()
     assert client.get(path).json() == answer.json()
+    # Asking again still takes a manager's fresh PIN: without one nothing is answered.
+    assert _refund(payment.id, authorized_by=str(demo.BETO)).status_code == 403
     (reversed_,) = stored(order.id).payments
     assert reversed_.reversal is not None and reversed_.reversal.reason_code == "qr_refund"
     assert reversed_.reversal.authorized_by == demo.MARISOL
