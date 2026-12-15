@@ -1,5 +1,5 @@
 import { ApiError, centavos, type PosSnapshot, type PullResponse } from '@tamal/api-client';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import type { ConnectivityState } from '../connectivity/connectivity';
 import { openTestDb } from '../db/drivers/node.testing';
 import { migrate } from '../db/schema';
@@ -15,6 +15,7 @@ import {
 } from './fixtures.testing';
 import { readMenu } from './queries';
 import { createSyncEngine, type SyncApi, type SyncState, syncStatus } from './sync';
+import { notifyWrite } from './writes';
 
 function apiError(code: ApiError['code'], status: number) {
   return new ApiError({
@@ -115,6 +116,24 @@ describe('the sync engine (contract section 5)', () => {
     expect(again.engine.getState().hasSnapshot).toBe(true);
     expect(syncStatus(again.engine.getState())).toBe('offline');
     expect((await readMenu(again.db))[0]?.items[0]?.name).toBe('Taco al pastor');
+  });
+
+  it('a sale written while offline is counted at once, with no cycle (#143)', async () => {
+    const { engine, db } = await setup({ network: 'offline' });
+    await engine.syncNow();
+    expect(engine.getState().outbox.waiting).toBe(0);
+    await db.batch([
+      {
+        sql: `INSERT INTO pos_order (id, status, doc) VALUES ('o-off', 'open', ?)`,
+        params: [JSON.stringify({ id: 'o-off', location_id: LOCATION_ID })],
+      },
+      { sql: `INSERT INTO order_pending (order_id, rev, queued_at) VALUES ('o-off', 1, 5)` },
+    ]);
+    notifyWrite();
+    await vi.waitFor(() => {
+      expect(engine.getState().outbox.waiting).toBe(1);
+    });
+    expect(engine.getState().outbox.oldestQueuedAt).toBe(5);
   });
 
   it('a price changed on the server arrives with the next pull', async () => {

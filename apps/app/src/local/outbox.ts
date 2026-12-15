@@ -451,9 +451,10 @@ export async function readOutbox(db: LocalDb, locationId: string | null): Promis
        COALESCE(SUM(p.refused IS NOT NULL), 0) AS refused,
        COALESCE(SUM(p.refused IS NULL AND json_extract(o.doc, '$.location_id') IS NOT NULL
          AND json_extract(o.doc, '$.location_id') IS NOT ?), 0) AS elsewhere,
-       MIN(p.queued_at) AS oldest
+       MIN(CASE WHEN p.refused IS NULL AND (json_extract(o.doc, '$.location_id') IS NULL
+         OR json_extract(o.doc, '$.location_id') IS ?) THEN p.queued_at END) AS oldest
      FROM order_pending p LEFT JOIN pos_order o ON o.id = p.order_id`,
-    [locationId, locationId],
+    [locationId, locationId, locationId],
   );
   // #832: the shifts this device opened or closed and the cash movements it wrote wait in the
   // same way (`shift_pending`, `cash_pending`); a movement's location is its shift's.
@@ -462,7 +463,7 @@ export async function readOutbox(db: LocalDb, locationId: string | null): Promis
        COALESCE(SUM(refused IS NULL AND (loc IS NULL OR loc IS ?)), 0) AS waiting,
        COALESCE(SUM(refused IS NOT NULL), 0) AS refused,
        COALESCE(SUM(refused IS NULL AND loc IS NOT NULL AND loc IS NOT ?), 0) AS elsewhere,
-       MIN(queued_at) AS oldest
+       MIN(CASE WHEN refused IS NULL AND (loc IS NULL OR loc IS ?) THEN queued_at END) AS oldest
      FROM (
        SELECT p.refused AS refused, json_extract(s.doc, '$.location_id') AS loc,
               p.queued_at AS queued_at
@@ -473,7 +474,7 @@ export async function readOutbox(db: LocalDb, locationId: string | null): Promis
          LEFT JOIN pos_cash_movement m ON m.id = p.movement_id
          LEFT JOIN pos_shift s ON s.id = m.shift_id
      )`,
-    [locationId, locationId],
+    [locationId, locationId, locationId],
   );
   const times = [row?.oldest, cash?.oldest]
     .filter((t) => t !== null && t !== undefined)
