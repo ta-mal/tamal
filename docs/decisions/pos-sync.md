@@ -1669,3 +1669,11 @@ Status (2026-12-08): `GET /v1/pos/snapshot`, `GET /v1/pos/sync/pull` and `POST /
 - What it means: a waiter's tablet pushes a QR payment it invented and also reopens an order with no manager event; the manager covers the reopening later and the order is still held for the QR payment. An order whose QR payment the server made, reopened with no event and then covered, is released with no clearance.
 - Not changed: a person's clearance still lifts the hold until the order's next flagged change (5.9); the mark itself is never cleared by the server, so an order with a device QR fact is held again on its next flagged change; the tablet only reads `flags` as a list of names and the order already carries `permission_missing`.
 - Links: issue #903, `packages/pos-core/src/tamal_pos_core/merge.py`, `packages/pos-core/tests/test_qr_hold_mark.py`.
+
+### 2026-12-15 · An open order whose close nobody reopened is held (#848, proposed)
+
+- Status: proposed, recommended default (built on #831, #837).
+- Context: a device could push an order `open` with a `closed` event and no later `reopened` event, to an order the server had never stored closed. It was stored with no flag, and `reversed_while_closed` only looks at reversals.
+- DECISION (proposed): contract v0.52.1: an order stored `open` whose latest `closed` event (or `closed_at`) is later than its latest `reopened` event by more than the clock-skew tolerance (5 minutes, so a valid reopening stamped a little before a fast tablet's close is not held) is stored, never refused, and flagged `sync_conflict` (a person looks). It is worked out from the merged document on every push, so a `reopened` event that arrives later, from any device, ends it. A `reopen_count` above the `reopened` events stays `permission_missing`'s case. No field changes, no migration.
+- What it means: a tablet pushes an open check with a "closed" event at 10:00 and nothing after it: the check is stored and shows in the held list; when a manager's reopening for it arrives, the hold goes by itself.
+- Links: issue #848, `packages/pos-core/src/tamal_pos_core/flags.py` (`open_after_closing`), `packages/pos-core/tests/test_flags_open_closed.py`.
