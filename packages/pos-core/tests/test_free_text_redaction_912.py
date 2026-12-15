@@ -79,6 +79,14 @@ def test_a_whole_number_above_2_to_the_53_is_masked_by_its_length() -> None:
     assert _json_texts({"n": 9007199254740991}) == ({"n": 9007199254740991}, False)
 
 
+def test_a_number_written_with_an_exponent_is_masked_by_its_length() -> None:
+    """Security review of #940: `4.242424242424242e-7` is one word with an `e`, so no rule of a
+    note sees its digits."""
+    out, hit = _json_texts({"n": 4.242424242424242e-7})
+    assert hit and out == {"n": "*.************242e-7"}
+    assert _json_texts({"n": 1.5e-7}) == ({"n": 1.5e-7}, False)
+
+
 def test_a_moment_is_kept_only_when_it_is_a_real_date() -> None:
     for text in (
         "2026-12-15T10:99:99.999999992",

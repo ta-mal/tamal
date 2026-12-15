@@ -193,7 +193,8 @@ function jsonTexts(value: Json): Json {
   if (typeof value === 'string') return keptAsIs(value) ? value : redactNote(value);
   if (typeof value === 'number') {
     const text = String(value);
-    const beyond = Math.abs(value) > Number.MAX_SAFE_INTEGER + 1;
+    // by length too when written with an exponent (4.2424e-7): one word with an `e`
+    const beyond = Math.abs(value) > Number.MAX_SAFE_INTEGER + 1 || text.includes('e');
     const clean = !Number.isFinite(value) ? text : beyond ? maskedByLength(text) : redactNote(text);
     return clean === text ? value : clean;
   }

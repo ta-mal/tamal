@@ -266,7 +266,9 @@ def _json_texts(value: JsonValue) -> tuple[JsonValue, bool]:
     if isinstance(value, (int, float)) and not isinstance(value, bool):
         text = _number_text(value)  # a number is text to whoever typed it
         # above 2^53 the double no longer holds the digits typed: masked by length, as a card's
-        by_length = _beyond_exact(value)
+        # (the same for one written with an exponent, 4.2424e-7: one word with an `e`, so no rule
+        # of a note sees its digits)
+        by_length = _beyond_exact(value) or "e" in text
         clean = redact_reference(PaymentMethod.card, text) if by_length else redact_note(text)
         return (clean, True) if clean != text else (value, False)
     if isinstance(value, list):

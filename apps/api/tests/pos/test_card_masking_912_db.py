@@ -29,7 +29,6 @@ GUARDS = (
     ("audit_log", "audit_log_no_row_mutation"),
     ("pos_order_event", "no_row_mutation"),
     ("pos_check", "guard_fixed_columns"),
-    ("pos_shift", "guard_fact_update"),
     ("pos_order_line", "guard_fact_update"),
 )
 AUDIT_DIGEST = """select md5(string_agg(a::text, ',' order by a.id)) from public.audit_log a
@@ -278,7 +277,7 @@ def _beyond_2_53(value: Any) -> bool:
     if isinstance(value, bool):
         return False
     if isinstance(value, (int, float)):
-        return abs(value) > 2**53
+        return abs(value) > 2**53 or 0 < abs(value) < 1e-6  # written with an exponent by code
     if isinstance(value, list):
         return any(_beyond_2_53(x) for x in value)
     if isinstance(value, dict):
@@ -304,6 +303,39 @@ def test_a_number_above_2_to_the_53_is_masked_by_its_length_in_sql(review: Revie
     assert out == {"n": "***************1111"}
     out = _owner(rig, "select app.redact_card_data(%s::jsonb)", '{"n": 9007199254740991}')
     assert out == {"n": 9007199254740991}
+
+
+def test_a_tiny_number_that_holds_a_card_is_masked_by_its_digits_in_sql(review: Review) -> None:
+    rig = review.rig
+    sql = "select app.redact_card_data(%s::jsonb)"
+    out = _owner(rig, sql, '{"n": 0.0000004242424242424242}')
+    assert out == {"n": "*." + "*" * 18 + "4242"}
+    assert _owner(rig, sql, '{"n": 0.00000015, "m": 0.0000000000042}') == {
+        "n": 0.00000015,
+        "m": 0.0000000000042,
+    }
+
+
+def test_an_order_whose_only_card_number_is_in_an_event_is_pulled_again(review: Review) -> None:
+    rig = review.rig
+    s = Stored(rig)
+    data = json.dumps({"printer": RAW})
+    _raw(
+        rig,
+        "insert into public.pos_order_event (id, tenant_id, location_id, order_id, kind,"
+        " at, by, device_id, data) select %s, tenant_id, location_id, id,"
+        " 'precheck_printed', now(), opened_by, device_id, %s::jsonb"
+        " from public.pos_order where id = %s",
+        uuid4(),
+        data,
+        s.order.id,
+    )
+    seq = s.col("pos_order", "change_seq", s.order.id)
+
+    assert _mask(rig)["pos_order_event"] >= 1
+
+    assert s.col("pos_order", "change_seq", s.order.id) > seq
+    assert "reference_redacted" in s.col("pos_order", "flags", s.order.id)
 
 
 def test_a_moment_is_kept_only_when_it_is_a_real_date(review: Review) -> None:

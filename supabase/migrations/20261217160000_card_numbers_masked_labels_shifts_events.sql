@@ -12,10 +12,12 @@
 --   - sale_ticket.table_label and payment.provider_ref (the sales copies);
 --   - the audit_log copies of an order or a shift (`before` and `after`).
 -- NOT touched, on purpose: the note of a discount. A manager's PIN proof signs the words they saw
--- (`pin.session_message`: reason and note), so a masked note no longer matches its proof. The
--- stored proof and the stored note therefore stay as they are (every `discount` object, in a row
--- or in an audit copy, is skipped); the push masks a discount note when it arrives, after the
--- proof was checked on the raw words, and #931 settles what a re-push of such an order does.
+-- (`pin.discount_authorization_message`: reason and note), so a masked note no longer matches its
+-- proof. The stored proof and the stored note therefore stay as this migration finds them (every
+-- `discount` object, in a row or in an audit copy, is skipped; 20261217110000 had already masked
+-- some discount notes in rows); the push masks a discount note when it arrives, after the proof
+-- was checked on the raw words, and again when it merges a stored one (merge.py), and #931
+-- settles what a re-push of such an order does.
 --
 -- Like 20261217110000: app.mask_stored_card_texts() is owner-only; audit_log, pos_order_event and
 -- the guarded columns are changed only by the one statement at the end, which lifts their triggers
@@ -62,9 +64,11 @@ $$;
 
 -- An order event's `data`: `_json_texts` of references.py. Every string, key and number is masked as
 -- a note; kept as they are: a canonical id and an ISO moment that is a real date. A masked number
--- becomes a string; a number above 2^53 is masked by its length (all digits but the last four once
--- there are more than 12; the digits kept are the number's own, not the rounded ones a tablet
--- writes).
+-- becomes a string; a number above 2^53 or below 1e-6 (which code and tablet write with an
+-- exponent, or round) is masked by its length: all digits but the last four once it has more than
+-- 12 significant ones; the digits kept are the number's own, not the rounded ones a tablet writes.
+-- (Postgres keeps a number as digits, so it cannot tell 1e21 from 1000000000000000000000: it masks
+-- it, where the code keeps `1e+21`. That only masks more.)
 create function app.redact_card_data(p_data jsonb) returns jsonb
 language plpgsql immutable set search_path = ''
 as $$
@@ -75,7 +79,9 @@ declare
   txt text;
   clean text;
   digits int;
+  significant int;
   seen int := 0;
+  tiny boolean;
 begin
   case jsonb_typeof(p_data)
     when 'string' then
@@ -91,13 +97,17 @@ begin
       if txt ~ '^-?[0-9]+\.0+$' then
         txt := regexp_replace(txt, '\.0+$', '');  -- a whole number is written without ".0"
       end if;
-      if abs((p_data #>> '{}')::numeric) > 9007199254740992 then
+      tiny := (p_data #>> '{}')::numeric <> 0 and abs((p_data #>> '{}')::numeric) < 0.000001;
+      if tiny or abs((p_data #>> '{}')::numeric) > 9007199254740992 then
+        -- code and tablet write a tiny one with an exponent (4.2424e-7), one word with an `e`
+        -- that no rule of a note sees; here it is the digits stored, leading zeros not counted
         digits := char_length(regexp_replace(txt, '[^0-9]', '', 'g'));
+        significant := char_length(ltrim(regexp_replace(txt, '[^0-9]', '', 'g'), '0'));
         clean := '';
         for i in 1 .. char_length(txt) loop
           if substr(txt, i, 1) ~ '^[0-9]$' then
             seen := seen + 1;
-            clean := clean || case when digits > 12 and seen <= digits - 4 then '*' else substr(txt, i, 1) end;
+            clean := clean || case when significant > 12 and seen <= digits - 4 then '*' else substr(txt, i, 1) end;
           else
             clean := clean || substr(txt, i, 1);
           end if;
@@ -355,13 +365,11 @@ begin
   alter table public.audit_log disable trigger audit_log_no_row_mutation;
   alter table public.pos_order_event disable trigger no_row_mutation;
   alter table public.pos_check disable trigger guard_fixed_columns;
-  alter table public.pos_shift disable trigger guard_fact_update;
   alter table public.pos_order_line disable trigger guard_fact_update;
   perform app.mask_stored_card_texts();
   alter table public.audit_log enable trigger audit_log_no_row_mutation;
   alter table public.pos_order_event enable trigger no_row_mutation;
   alter table public.pos_check enable trigger guard_fixed_columns;
-  alter table public.pos_shift enable trigger guard_fact_update;
   alter table public.pos_order_line enable trigger guard_fact_update;
 end
 $mask$;
