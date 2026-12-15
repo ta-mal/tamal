@@ -1,19 +1,9 @@
 import { useMemo } from 'react';
-import { encode } from 'uqr';
+import { qrPath } from './qrPath';
 
 /** A QR code as SVG squares, with the four-module quiet zone scanners need. */
 export function Qr({ text, label }: { text: string; label: string }) {
-  const { size, path } = useMemo(() => {
-    const qr = encode(text, { ecc: 'M' });
-    const quiet = 4;
-    let d = '';
-    qr.data.forEach((row, y) => {
-      row.forEach((dark, x) => {
-        if (dark) d += `M${x + quiet} ${y + quiet}h1v1h-1z`;
-      });
-    });
-    return { size: qr.size + quiet * 2, path: d };
-  }, [text]);
+  const { size, path } = useMemo(() => qrPath(text), [text]);
   return (
     <svg
       className="qr"

@@ -18,6 +18,7 @@ Status (2026-12-07): Tamal is a POS and an ERP in one app; milestones M0, M1, M2
 - Next: M2 pilot readiness. Customer CFDI invoicing in M2 starts with a decision ticket (TM-216).
 - Waiting on: price analysis (TM-223, open).
 - 2026-12-14: pay-at-table QR is in launch scope (M2), decided by ERMO after meeting Arturo; epic TM-868, plan `docs/tamal/09-pay-at-table.md` (on main once TM-868's plan PR merges). Its twelve questions have recommended defaults, proposed (entries below). Nothing built; no provider account exists. Waiting on the founder steps of TM-868 (Stripe sales' answer, platform account, lawyer's check of the 2026-12-02 CNBV/Banxico rules).
+- 2026-12-14: the QR codes of the tables ("Salón y mesas": show, print, generate a new one, turn off; #873) are on main once its PR merges. Open on it: #900, #901.
 - 2026-12-07: the name and domain ticket TM-130 is closed (#130, 2026-12-07); the IMPI trademark filing is tracked outside GitHub by Arturo. `PRODUCT.md` "Undecided" still lists the domain and trademark as open; that text is stale.
 
 ## Open questions
@@ -261,3 +262,12 @@ Status (2026-12-07): Tamal is a POS and an ERP in one app; milestones M0, M1, M2
 - What it means: the form lists an archived category only for the dish still in it, marked "(archivada)", and the row shows its name. When a dish form closes, focus goes to that dish's row, or to "Nuevo platillo" if it is gone. Removing an option row moves focus to the next row (the one before when it was last), or to "Agregar opción". A re-read after a version conflict no longer writes the re-read price to every location by itself.
 - Copy (proposed): "<categoría> (archivada)", "Se pregunta en el lugar 2" (read to a screen reader, not shown).
 - Links: #820, `apps/app/src/modules/admin/MenuEditor.tsx`, `ItemForm.tsx`, `ModifierGroupForm.tsx`, `GroupPicker.tsx`.
+
+### 2026-12-14 · Table QR codes in "Salón y mesas": shown once, hidden when QR pay is off
+
+- Status: proposed (recommended default)
+- Decided by: proposed by the lane; not yet confirmed by a founder
+- Why: the server shows a table's token once (contract v0.47.0: only its hash is kept), so a code can be shown or printed only right after it is made. The issue says to hide the tools while pay at the table is off. `GET payment-account` needs `settings.manage`, which managers lack.
+- What it means: each table row has "Código QR". Open, a table with no code offers "Generar código"; one made in this session shows its QR (with the table name and `tamal.app` under it, never the token as text); one made earlier says it cannot be shown again. "Generar uno nuevo" asks first and the old code dies at once; "Desactivar código" asks first. "Imprimir códigos" makes a code for every table whose code is not in hand, asking first when that kills a sticker already stuck on a table, then opens a sheet (one sticker per table, browser print). Codes live only in the screen's memory: never stored, logged or put in a URL. QR pay off: only a line saying so, no tools. The setting unreadable (403): tools shown with a warning. Open: #900, #901.
+- Copy (proposed): "Código QR", "Generar código", "Generar uno nuevo", "El código anterior dejará de funcionar. ¿Continuar?", "Sí, generar uno nuevo", "Desactivar código", "¿Desactivar el código de Mesa 4?", "El código pegado en la mesa dejará de funcionar y los clientes no podrán pagar con él.", "Imprimir códigos", "Códigos QR para imprimir", "Para imprimir hay que generar un código nuevo en N mesas que ya tenían uno. Los códigos anteriores de esas mesas dejarán de funcionar. ¿Continuar?", "Escanea el código con la cámara de tu celular para ver tu cuenta y pagar. No necesitas descargar nada.", "El pago por QR está encendido en esta sucursal.", "El pago por QR está apagado en esta sucursal, por eso aquí no se muestran códigos.", "Esta mesa tiene un código activo, pegado en la mesa. Por seguridad no se puede volver a mostrar: genera uno nuevo para verlo o imprimirlo."
+- Links: #873, #900, #901, `apps/app/src/modules/admin/TableQrPanel.tsx`, `docs/tamal/09-pay-at-table.md` section 12.
