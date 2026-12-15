@@ -1079,7 +1079,8 @@ another device than the token's (then every document in it is rejected), a cash 
 shift is another location's, or its
 amounts (or the number the merge would give one of its checks) are beyond what the contract
 can carry. The same answer is given when the stored document is outside the limits of
-section 4, which only a document stored before those limits can be.
+section 4, which only a document stored before those limits can be, or when the stored document
+is of a kind the server's API does not know yet (a database upgrade that landed first).
 
 Each document of a push is checked on its own. One that does not pass the models comes back
 `rejected` with code `invalid`, in its place among the results, and every other document of the

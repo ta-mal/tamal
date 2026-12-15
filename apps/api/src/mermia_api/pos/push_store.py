@@ -76,7 +76,8 @@ class Stored:
     """Ids that are documents of another location or another tenant: `wrong_location`."""
     broken: frozenset[UUID] = frozenset()
     """Ids whose stored document no longer passes the contract's models (stored before a limit
-    of section 4 existed): `out_of_range`, and the server keeps it as it is."""
+    of section 4 existed), or whose stored kind this API does not know yet (#923): `out_of_range`,
+    and the server keeps it as it is."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -226,10 +227,21 @@ def load_documents(
         "pin_session": {},
         "elsewhere": {},
     }
-    for kind, doc_id, document in rows:
-        # TODO: #923 skip a kind this API does not know, as `load_known` does
-        found[kind][doc_id] = document  # the SQL function answers only these kinds
     broken: set[UUID] = set()
+    unknown: set[str] = set()
+    for kind, doc_id, document in rows:
+        if kind not in found:
+            # A migration may add a kind before this API knows it (#923). Unlike a context row,
+            # this id is one the push names: the server holds a document for it that this API
+            # cannot read. Skipping it would write the id as new over that document, so it is
+            # held as `broken`: refused as out of range, the server keeps its document as it is
+            # and the device keeps what it sent to push again.
+            unknown.add(kind)
+            broken.add(doc_id)
+            continue
+        found[kind][doc_id] = document
+    if unknown:
+        log.warning("pos_push_documents: unknown row kinds %s held as broken", sorted(unknown))
 
     def each[T: BaseModel](model: type[T], documents: dict[UUID, str]) -> dict[UUID, T]:
         typed: dict[UUID, T] = {}
