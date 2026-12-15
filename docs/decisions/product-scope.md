@@ -265,7 +265,7 @@ Status (2026-12-07): Tamal is a POS and an ERP in one app; milestones M0, M1, M2
 
 ### 2026-12-14 · Table QR codes in "Salón y mesas": shown once, hidden when QR pay is off
 
-- Status: proposed (recommended default); its rules for QR pay off and for an unreadable setting are superseded by "Table QR tools always shown; a manager reads the QR-on flag" below
+- Status: superseded by [2026-12-14 · Table QR tools always shown; a manager reads the QR-on flag](#2026-12-14--table-qr-tools-always-shown-a-manager-reads-the-qr-on-flag) (the QR-off and unreadable-setting rules only)
 - Decided by: proposed by the lane; not yet confirmed by a founder
 - Why: the server shows a table's token once (contract v0.47.0: only its hash is kept), so a code can be shown or printed only right after it is made. The issue says to hide the tools while pay at the table is off. `GET payment-account` needs `settings.manage`, which managers lack.
 - What it means: each table row has "Código QR". Open, a table with no code offers "Generar código"; one made in this session shows its QR (with the table name and `tamal.app` under it, never the token as text); one made earlier says it cannot be shown again. "Generar uno nuevo" asks first and the old code dies at once; "Desactivar código" asks first. "Imprimir códigos" makes a code for every table whose code is not in hand, asking first when that kills a sticker already stuck on a table, then opens a sheet (one sticker per table, browser print). Codes live only in the screen's memory: never stored, logged or put in a URL. QR pay off: only a line saying so, no tools. The setting unreadable (403): tools shown with a warning. Open: #900, #901.
@@ -275,7 +275,7 @@ Status (2026-12-07): Tamal is a POS and an ERP in one app; milestones M0, M1, M2
 ### 2026-12-14 · Table QR tools always shown; a manager reads the QR-on flag
 
 - Status: proposed (recommended default)
-- Decided by: proposed by the lane; not yet confirmed by a founder (it replaces the QR-off and unreadable-setting rules of "Table QR codes in "Salón y mesas": shown once, hidden when QR pay is off")
+- Decided by: proposed by the lane; not yet confirmed by a founder (it replaces the QR-off and unreadable-setting rules of [2026-12-14 · Table QR codes in "Salón y mesas": shown once, hidden when QR pay is off](#2026-12-14--table-qr-codes-in-salón-y-mesas-shown-once-hidden-when-qr-pay-is-off))
 - Why: turning QR pay on needs a token on every table (`tables_without_token`, `09-pay-at-table.md` section 12), but the tools were hidden while it was off, so nobody could make the first codes (#901). A manager has `catalog.read` but not `settings.manage`, so `GET payment-account` answered 403 and the screen could not tell on from off (#900).
 - What it means: "Salón y mesas" always shows the QR tools. While QR pay is off a note says the codes will not work yet, so owners print the stickers first and then turn it on. The screen reads the flag from the new `GET /v1/locations/{id}/qr-pay` (`catalog.read`, contract v0.48.0: only `location_id` and `qr_pay_enabled`, never the account). Writes stay with `settings.manage`. The "unknown" state and its warning are gone.
 - Copy (proposed): "El pago por QR está apagado en esta sucursal. Puedes imprimir los códigos ahora; funcionarán cuando se encienda." (a manager cannot turn it on, so the note does not say "tú")
