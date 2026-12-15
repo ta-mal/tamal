@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { type Form, readDraft } from './draft';
+import { type Form, readDraft, totalDue } from './draft';
 
 const CHECK = { due: 43000, total: 43000 };
 const form = (more: Partial<Form> = {}): Form => ({
@@ -65,6 +65,17 @@ describe('what the cashier typed, read as a payment', () => {
       tipped: 42500,
     });
     expect(draft).toMatchObject({ ok: false, problem: 'tip_over' });
+  });
+
+  it('a tip that would take the check past the money cap is refused, never thrown (#999)', () => {
+    const MAX = Number.MAX_SAFE_INTEGER;
+    const near = { due: MAX, total: MAX, tipped: MAX - 5 };
+    expect(readDraft(form({ tip: 'other', tipText: '100' }), near)).toMatchObject({
+      ok: false,
+      problem: 'tip_over',
+    });
+    // Just inside the cap is still a payment.
+    expect(readDraft(form({ tip: 'other', tipText: '0.05' }), near)).toMatchObject({ ok: true });
   });
 
   it('the last small payment of a bill can carry the tip of the whole check', () => {
@@ -177,5 +188,19 @@ describe('what the cashier typed, read as a payment', () => {
       charged: 43000,
       change: null,
     });
+  });
+});
+
+describe('what the checks still owe, together (#999)', () => {
+  const MAX = Number.MAX_SAFE_INTEGER;
+
+  it('adds the dues, ignoring any that are 0 or less', () => {
+    expect(totalDue([])).toBe(0);
+    expect(totalDue([6500, 0, -200, 1000])).toBe(7500);
+  });
+
+  it('stops at the money cap instead of losing precision', () => {
+    expect(totalDue([MAX - 10, MAX - 10])).toBe(MAX);
+    expect(totalDue([MAX, MAX, -MAX])).toBe(MAX);
   });
 });
