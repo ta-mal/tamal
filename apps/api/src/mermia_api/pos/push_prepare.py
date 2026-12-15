@@ -3,8 +3,9 @@
 1. Each document is checked on its own (`tamal_pos_core.check_push`). One that does not pass the
    models stays in the push and the merge answers it `invalid`.
 2. A document with an instant outside every calendar the business can have (before 1970, from
-   2200 on: a broken clock or a hostile device) is answered `invalid` here and never merged: the
-   arithmetic of the merge (business dates, PIN session windows) is not defined that far out.
+   2200 on: a broken clock or a hostile device) is never refused (the sale happened): its instants
+   are held at the edge of the calendar here, so the arithmetic before the merge is defined, and
+   the merge (`tamal_pos_core.calendar`) stores it flagged `clock_skew` (#1009).
 3. What a device brings for the first time is its own: a new order, line, payment, event, shift
    or cash movement takes the pushing device as its `device_id`, whatever the body says. A
    device cannot pin its sales on another tablet, or dodge `shift_closed` by naming the shift's
@@ -32,14 +33,11 @@ from tamal_contracts.pos import (
     PinSession,
     Shift,
 )
-from tamal_contracts.sync import PushEntity, PushOutcome, PushRejection, PushRequest, PushResult
+from tamal_contracts.sync import PushEntity, PushRequest, PushResult
 from tamal_pos_core import check_push
+from tamal_pos_core.calendar import in_calendar
 
 log = logging.getLogger(__name__)
-
-EARLIEST_INSTANT = dt.datetime(1970, 1, 1, tzinfo=dt.UTC)
-LATEST_INSTANT = dt.datetime(2200, 1, 1, tzinfo=dt.UTC)
-"""Instants a document may carry: from the first, up to the second (excluded)."""
 
 ENTITIES = (PushEntity.pin_session, PushEntity.shift, PushEntity.order, PushEntity.cash_movement)
 """The order in which a push is merged and answered (contract 03 section 5.1, rule 9)."""
@@ -82,14 +80,6 @@ def instants(doc: BaseModel) -> Iterator[dt.datetime]:
     return (at for _, at in _instants(doc.model_dump()))
 
 
-def _out_of_calendar(doc: BaseModel) -> str | None:
-    """The field path of the first instant outside the calendar, or None."""
-    for path, at in _instants(doc.model_dump()):
-        if not EARLIEST_INSTANT <= at < LATEST_INSTANT:
-            return path
-    return None
-
-
 def sort_out(request: PushRequest) -> Sorted:
     checked = check_push(request)
     out = Sorted()
@@ -104,21 +94,7 @@ def sort_out(request: PushRequest) -> Sorted:
         for n, doc in enumerate(documents):
             if isinstance(doc, PushResult):
                 continue  # the merge answers it `invalid` itself
-            path = _out_of_calendar(doc)
-            if path is None:
-                kept[n] = doc
-                continue
-            message = (
-                f"{path}: an instant before {EARLIEST_INSTANT.year} or from "
-                f"{LATEST_INSTANT.year} on; check the device's clock"
-            )
-            out.refused[(entity, n)] = PushResult(
-                entity=entity,
-                id=doc.id,
-                outcome=PushOutcome.rejected,
-                code=PushRejection.invalid,
-                message=message,
-            )
+            kept[n] = in_calendar(doc)[0]
     return out
 
 

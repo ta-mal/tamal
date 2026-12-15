@@ -7,7 +7,7 @@ from uuid import UUID
 from pydantic import JsonValue
 
 from tamal_contracts.common import Model
-from tamal_contracts.pos import CashMovement, Order, PinSession, Shift
+from tamal_contracts.pos import CashMovement, Order, PinSession, Shift, SyncFlag
 from tamal_contracts.sync import (
     PushEntity,
     PushOutcome,
@@ -17,9 +17,12 @@ from tamal_contracts.sync import (
     check_document,
     document_id,
 )
+from tamal_pos_core.calendar import in_calendar
 from tamal_pos_core.context import UNCHECKED, PushContext
+from tamal_pos_core.flags import in_contract_order
 from tamal_pos_core.identity import proven_sessions
 from tamal_pos_core.merge import (
+    Merged,
     merge_cash_movement,
     merge_order,
     merge_pin_session,
@@ -96,6 +99,44 @@ def check_push(request: PushRequest) -> CheckedPush:
     )
 
 
+def _inside_the_calendar[T: Model](
+    entity: PushEntity, documents: list[T | PushResult], skewed: set[tuple[PushEntity, UUID]]
+) -> list[T | PushResult]:
+    held: list[T | PushResult] = []
+    for item in documents:
+        if isinstance(item, PushResult):
+            held.append(item)
+            continue
+        clamped, far = in_calendar(item)
+        if far:
+            skewed.add((entity, clamped.id))  # type: ignore[attr-defined]
+        held.append(clamped)
+    return held
+
+
+def _skewed[T: Model](
+    entity: PushEntity, merged: Merged[T], skewed: set[tuple[PushEntity, UUID]]
+) -> Merged[T]:
+    """#1009: a document with an instant at or past the calendar's edge is stored (at the edge)
+    and flagged `clock_skew`, whatever the merge made of the rest."""
+    doc = merged.document
+    if doc is None or (entity, doc.id) not in skewed:  # type: ignore[attr-defined]
+        return merged
+    flags = getattr(doc, "flags", [])
+    had = SyncFlag.clock_skew in flags
+    outcome = merged.result.outcome
+    if not had and outcome is PushOutcome.unchanged:
+        outcome = PushOutcome.merged
+    result = merged.result.model_copy(
+        update={
+            "outcome": outcome,
+            "flags": in_contract_order({*merged.result.flags, SyncFlag.clock_skew}),
+        }
+    )
+    doc = doc.model_copy(update={"flags": in_contract_order({*flags, SyncFlag.clock_skew})})
+    return replace(merged, document=doc, result=result)
+
+
 def _named(entity: PushEntity, raws: list[dict[str, JsonValue]]) -> list[tuple[PushEntity, UUID]]:
     # PushRequest lets through only documents with a readable id.
     return [(entity, doc_id) for raw in raws if (doc_id := document_id(raw)) is not None]
@@ -135,6 +176,16 @@ def merge_push(request: PushRequest, stored: StoredDocuments, ctx: PushContext) 
         return PushMerge(results=rejected, orders=[], shifts=[], cash_movements=[])
 
     checked = check_push(request)
+    # #1009: documents with an instant at or past the calendar's edge
+    skewed: set[tuple[PushEntity, UUID]] = set()
+    checked = CheckedPush(
+        pin_sessions=_inside_the_calendar(PushEntity.pin_session, checked.pin_sessions, skewed),
+        shifts=_inside_the_calendar(PushEntity.shift, checked.shifts, skewed),
+        orders=_inside_the_calendar(PushEntity.order, checked.orders, skewed),
+        cash_movements=_inside_the_calendar(
+            PushEntity.cash_movement, checked.cash_movements, skewed
+        ),
+    )
     closed_before = {shift.id: shift for shift in stored.shifts.values() if shift.close is not None}
     ctx = replace(
         ctx,
@@ -148,7 +199,11 @@ def merge_push(request: PushRequest, stored: StoredDocuments, ctx: PushContext) 
         if isinstance(session, PushResult):
             results.append(session)
             continue
-        merged_session = merge_pin_session(sessions.get(session.id), session, ctx)
+        merged_session = _skewed(
+            PushEntity.pin_session,
+            merge_pin_session(sessions.get(session.id), session, ctx),
+            skewed,
+        )
         results.append(merged_session.result)
         if merged_session.changed and merged_session.document is not None:
             sessions[session.id] = changed_sessions[session.id] = merged_session.document
@@ -164,7 +219,9 @@ def merge_push(request: PushRequest, stored: StoredDocuments, ctx: PushContext) 
         if isinstance(shift, PushResult):
             results.append(shift)
             continue
-        merged_shift = merge_shift(shifts.get(shift.id), shift, ctx)
+        merged_shift = _skewed(
+            PushEntity.shift, merge_shift(shifts.get(shift.id), shift, ctx), skewed
+        )
         results.append(merged_shift.result)
         if merged_shift.changed and merged_shift.document is not None:
             shifts[shift.id] = changed_shifts[shift.id] = merged_shift.document
@@ -177,8 +234,10 @@ def merge_push(request: PushRequest, stored: StoredDocuments, ctx: PushContext) 
             continue
         # #481: the orders this push merges into this one, as held before this push
         merged_in = sources_of(order.id, stored.orders.values(), merging)
-        merged_order = merge_order(
-            orders.get(order.id), order, ctx, merged_in=merged_in, sight=in_sight
+        merged_order = _skewed(
+            PushEntity.order,
+            merge_order(orders.get(order.id), order, ctx, merged_in=merged_in, sight=in_sight),
+            skewed,
         )
         results.append(merged_order.result)
         if merged_order.changed and merged_order.document is not None:
@@ -189,8 +248,12 @@ def merge_push(request: PushRequest, stored: StoredDocuments, ctx: PushContext) 
         if isinstance(movement, PushResult):
             results.append(movement)
             continue
-        merged_cash = merge_cash_movement(
-            cash.get(movement.id), movement, ctx, shifts.get(movement.shift_id)
+        merged_cash = _skewed(
+            PushEntity.cash_movement,
+            merge_cash_movement(
+                cash.get(movement.id), movement, ctx, shifts.get(movement.shift_id)
+            ),
+            skewed,
         )
         results.append(merged_cash.result)
         if merged_cash.changed and merged_cash.document is not None:

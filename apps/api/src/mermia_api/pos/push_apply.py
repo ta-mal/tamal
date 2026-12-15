@@ -11,8 +11,9 @@ push, as service_role, with a statement and a lock time limit:
    write of the same order. An unknown or un-paired device raises before anything is read.
 2. With an Idempotency-Key: the same key and the same documents (`sent_at` left out) replay the
    first answer and write nothing; other documents raise `IdempotencyConflict` (409).
-3. Each document is checked on its own (`push_prepare`): one that does not pass the models, or
-   carries an instant outside any calendar, comes back `rejected` / `invalid`. New facts take
+3. Each document is checked on its own (`push_prepare`): one that does not pass the models
+   comes back `rejected` / `invalid`; one with an instant outside any calendar is stored at the
+   calendar's edge and flagged `clock_skew` (#1009). New facts take
    the pushing device as theirs.
 4. Read what the push names, merge with `tamal_pos_core.merge_push` (it recomputes every amount
    with the money rules and flags `totals_mismatch` when the device's differ: the server's
