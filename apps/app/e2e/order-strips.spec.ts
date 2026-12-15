@@ -1,0 +1,209 @@
+import { expect, type Locator, type Page, test } from '@playwright/test';
+import { enter, giveOwnTable, keepSalesOnTablet, pairByLink, typePin } from './helpers';
+
+/**
+ * The two strips on the tablet order screen that scroll inside a 64 px box (#986): the payments
+ * of the check (#968) and the checks of a split table (#982). The box clips whatever sticks out
+ * of it, so each strip is held to what a keyboard user needs: the focus ring of a button shows
+ * whole, the rows have air between them, and a strip that scrolls but has no button in it is
+ * still a tab stop (a keyboard has no other way to scroll it).
+ */
+
+const OWNER = { Authorization: 'Bearer mock-owner' };
+/** A scrolled row can sit a fraction of a pixel off the grid; the clipped ring was 5 px out. */
+const ROUNDING = 0.5;
+const unique = (base: string) => `${base} ${Math.random().toString(36).slice(2, 7)}`;
+
+const table = (page: Page, label: string) =>
+  page.locator('.pos-table', { has: page.locator('.pos-table-label', { hasText: label }) });
+const menu = (page: Page) => page.getByRole('region', { name: 'Menú', exact: true });
+const checks = (page: Page) => page.getByRole('region', { name: 'Cuentas' });
+const payments = (page: Page) => page.getByRole('region', { name: 'Cobros de la cuenta' });
+
+/** A table of its own, one $35.00 dish on its order, a short tablet (the strips scroll there). */
+async function seat(page: Page): Promise<void> {
+  await page.setViewportSize({ width: 1024, height: 768 });
+  const label = await giveOwnTable(page);
+  const categories = await page.request.get('/v1/menu/categories', { headers: OWNER });
+  const [first] = ((await categories.json()) as { items: { id: string }[] }).items;
+  if (first === undefined) throw new Error('The demo menu has no categories.');
+  const name = unique('Agua');
+  const made = await page.request.post('/v1/menu/items', {
+    headers: OWNER,
+    data: { name, category_id: first.id, price: 3500 },
+  });
+  expect(made.ok()).toBe(true);
+  await keepSalesOnTablet(page);
+  await pairByLink(page);
+  await enter(page, 'Beto', '2222');
+  await table(page, label).click();
+  await page.getByRole('button', { name: 'Abrir pedido' }).click();
+  await menu(page).getByRole('searchbox', { name: 'Buscar en el menú' }).fill(name);
+  await menu(page)
+    .getByRole('button', { name: new RegExp(name) })
+    .click();
+  await expect(page.getByTestId('order-total')).toHaveText('$35.00');
+}
+
+/** Splits the order in `parts` equal parts. */
+async function split(page: Page, parts: number): Promise<void> {
+  await page.getByRole('button', { name: 'Dividir cuenta' }).click();
+  const sheet = page.getByRole('dialog', { name: 'Dividir cuenta' });
+  for (let more = 2; more < parts; more += 1) {
+    await sheet.getByRole('button', { name: 'Una parte más' }).click();
+  }
+  await sheet.getByRole('button', { name: 'Dividir', exact: true }).click();
+  await expect(checks(page).getByRole('listitem')).toHaveCount(parts);
+}
+
+/** Tabs from where the focus is until `target` has it; the ring of a key press, not of a tap. */
+async function tabTo(page: Page, target: Locator): Promise<void> {
+  const handle = await target.elementHandle();
+  // From the order's back button, above the strips, so the count never depends on where the last
+  // tap left the focus.
+  await page.getByRole('button', { name: 'Volver a las mesas' }).focus();
+  for (let step = 0; step < 120; step += 1) {
+    await page.keyboard.press('Tab');
+    if (await handle.evaluate((el) => el === document.activeElement)) return;
+  }
+  throw new Error('The keyboard never reached the control.');
+}
+
+/** How far the focus ring of the focused control sticks out of `box`, in px (0 or less: whole). */
+async function ringOutside(control: Locator, box: Locator): Promise<number> {
+  const [ring, inner] = await Promise.all([
+    control.evaluate((el) => {
+      const style = getComputedStyle(el);
+      if (style.outlineStyle === 'none') return null;
+      const reach = parseFloat(style.outlineWidth) + parseFloat(style.outlineOffset);
+      const r = el.getBoundingClientRect();
+      return {
+        top: r.top - reach,
+        bottom: r.bottom + reach,
+        left: r.left - reach,
+        right: r.right + reach,
+      };
+    }),
+    box.evaluate((el) => {
+      // What the box shows: its padding box, the part inside its borders.
+      const r = el.getBoundingClientRect();
+      return {
+        top: r.top + el.clientTop,
+        bottom: r.top + el.clientTop + el.clientHeight,
+        left: r.left + el.clientLeft,
+        right: r.left + el.clientLeft + el.clientWidth,
+      };
+    }),
+  ]);
+  if (ring === null) throw new Error('The control shows no focus ring.');
+  return Math.max(
+    inner.top - ring.top,
+    ring.bottom - inner.bottom,
+    inner.left - ring.left,
+    ring.right - inner.right,
+  );
+}
+
+/** Pays `amount` pesos of the open check, in cash. */
+async function payPart(page: Page, amount: number): Promise<void> {
+  await page.getByRole('button', { name: /^Cobrar/ }).click();
+  const pay = page.getByRole('dialog', { name: 'Cobrar' });
+  await pay.getByLabel('Monto a cobrar').fill(String(amount));
+  await pay.getByLabel('Recibido').fill(String(amount));
+  await pay.getByRole('button', { name: `Cobrar $${amount.toFixed(2)}` }).click();
+  await expect(page.getByTestId('pay-left')).toBeVisible();
+  await page.getByRole('button', { name: 'Listo' }).click();
+}
+
+test.describe('the strips that scroll on the order screen (#986)', () => {
+  test('checks: the focus ring of every Imprimir shows whole inside the scrolling list', async ({
+    page,
+  }) => {
+    await seat(page);
+    await split(page, 3);
+    const list = checks(page).getByRole('list');
+    expect(await list.evaluate((ul) => ul.scrollHeight - ul.clientHeight)).toBeGreaterThan(0);
+    const prints = checks(page).getByRole('button', { name: 'Imprimir' });
+    await expect(prints).toHaveCount(3);
+    for (let n = 0; n < 3; n += 1) {
+      await tabTo(page, prints.nth(n));
+      expect(await ringOutside(prints.nth(n), list)).toBeLessThanOrEqual(ROUNDING);
+    }
+  });
+
+  test('checks: the Imprimir rows have a gap between them', async ({ page }) => {
+    await seat(page);
+    await split(page, 3);
+    const rows = await checks(page)
+      .getByRole('listitem')
+      .evaluateAll((items) => items.map((li) => li.getBoundingClientRect()));
+    expect(rows).toHaveLength(3);
+    for (let n = 1; n < rows.length; n += 1) {
+      expect((rows[n]?.top ?? 0) - (rows[n - 1]?.bottom ?? 0)).toBeGreaterThanOrEqual(4);
+    }
+  });
+
+  test('payments: the focus ring of Revertir shows whole inside the strip', async ({ page }) => {
+    await seat(page);
+    await payPart(page, 10);
+    const list = payments(page).getByRole('list');
+    const reverse = payments(page).getByRole('button', { name: 'Revertir' });
+    await tabTo(page, reverse);
+    expect(await ringOutside(reverse, list)).toBeLessThanOrEqual(ROUNDING);
+  });
+
+  test('checks: with every check paid the strip scrolls and the keyboard reaches it', async ({
+    page,
+  }) => {
+    await seat(page);
+    await split(page, 4);
+    for (let part = 0; part < 4; part += 1) {
+      await page.getByRole('button', { name: /^Cobrar/ }).click();
+      const pay = page.getByRole('dialog', { name: 'Cobrar' });
+      await pay.getByLabel('Recibido').fill('100');
+      await pay.getByRole('button', { name: /^Cobrar \$/ }).click();
+      await expect(page.getByTestId('pay-left')).toBeVisible();
+      if (part < 3) await page.getByRole('button', { name: 'Listo' }).click();
+    }
+    // A paid table closes; a manager reopens it (#727) and every check is still paid.
+    await page.getByRole('button', { name: 'Cerrar' }).click();
+    await page.getByTestId('closed-checks').locator('.pos-card').first().click();
+    await page.getByRole('button', { name: 'Reabrir cuenta' }).click();
+    const reopen = page.getByRole('dialog', { name: /^Reabrir la cuenta / });
+    await reopen.getByRole('radio', { name: 'El cliente pidió algo más' }).click();
+    await reopen.getByRole('radio', { name: 'Marisol' }).click();
+    await typePin(page, '1111');
+    await expect(page.locator('.pos-reopened')).toBeVisible();
+    const list = page.locator('.pos-checks ul');
+    await expect(list.locator('button')).toHaveCount(0);
+    await expect(list.locator('li[data-paid="true"]')).toHaveCount(4);
+    expect(await list.evaluate((ul) => ul.scrollHeight - ul.clientHeight)).toBeGreaterThan(0);
+    await expect(list).toHaveAttribute('tabindex', '0');
+    await expect(list).toHaveAttribute('aria-label', 'Cuentas');
+    await tabTo(page, list);
+    await page.keyboard.press('End');
+    expect(await list.evaluate((ul) => ul.scrollTop)).toBeGreaterThan(0);
+  });
+
+  test('payments: with every payment reversed the strip scrolls and the keyboard reaches it', async ({
+    page,
+  }) => {
+    await seat(page);
+    for (let n = 0; n < 3; n += 1) await payPart(page, 10);
+    for (let n = 0; n < 3; n += 1) {
+      await payments(page).getByRole('button', { name: 'Revertir' }).first().click();
+      const reverse = page.getByRole('dialog', { name: /^Revertir el cobro de Efectivo/ });
+      await reverse.getByRole('radio', { name: 'Se cobró mal' }).click();
+      await reverse.getByRole('radio', { name: 'Marisol' }).click();
+      await typePin(page, '1111');
+      await expect(reverse).toHaveCount(0);
+    }
+    const list = payments(page).getByRole('list');
+    await expect(payments(page).getByRole('button')).toHaveCount(0);
+    expect(await list.evaluate((ul) => ul.scrollHeight - ul.clientHeight)).toBeGreaterThan(0);
+    await expect(list).toHaveAttribute('tabindex', '0');
+    await tabTo(page, list);
+    await page.keyboard.press('End');
+    expect(await list.evaluate((ul) => ul.scrollTop)).toBeGreaterThan(0);
+  });
+});

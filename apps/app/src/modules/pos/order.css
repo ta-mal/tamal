@@ -182,6 +182,20 @@
     margin: 0;
     max-height: 64px;
     overflow-y: auto;
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+  }
+  /* The box clips what sticks out of it, so the list keeps the room of a focus ring (3 px
+     outline + 2 px offset) on every side, and a focused button scrolls in with that room (#986). */
+  .pos-order-strips .pos-payments:not(.pos-checks) ul,
+  .pos-order-strips .pos-checks ul {
+    padding: 5px;
+    scroll-padding: 5px;
+  }
+  /* A list with no button that scrolls is a tab stop (useScrollStop): its ring sits inside. */
+  .pos-order-strips .pos-payments ul:focus-visible {
+    outline-offset: -3px;
   }
   .pos-order-strips .pos-checks li {
     padding: 0;
