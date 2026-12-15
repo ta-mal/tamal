@@ -1706,3 +1706,11 @@ Status (2026-12-08): `GET /v1/pos/snapshot`, `GET /v1/pos/sync/pull` and `POST /
 - Also: the shared `qr_in_review_flood` vector now has a left-off row with a tip (the totals must count it), and the `qr_in_review` vector's payment comes from a device that is neither the shift's nor the order's (a tablet that took `device_id` from them would fail).
 - Not changed: the tablet's own corte (`apps/app/src/local/shiftReport.ts`) still throws on such sums; filed as a follow-up.
 - Links: issue #962, `packages/pos-core/src/tamal_pos_core/money_cap.py`, `packages/pos-core/tests/test_shift_report_money_cap.py`.
+
+### 2026-12-15 · A merge past the cap is stored and flagged; capped sums are logged (#972, proposed)
+
+- Status: proposed, recommended default (follows #962).
+- DECISION (proposed): contract v0.54.3, no field changes. Payments that are each inside `MAX_CENTS` but together pass it (two tablets pushing the same order) made `merge_order` refuse the order as `out_of_range`, so the sale never reached the corte. The server never refuses a sale that already happened (section 5): `compute_order` now stops an order's and a check's `paid` and `tip` at `MAX_CENTS`, and the merge stores the order and flags it `totals_mismatch` (the existing flag: the stored amounts are not the sum of what the devices sent). No new flag.
+- DECISION (proposed): when a corte sum or an order merge reaches the cap, the server logs one warning (`tamal_pos_core.money_cap`): what (`shift report` or `order merge`), the names of the fields at the cap, the location id and the shift or order id. Never an amount, a person, a card number or a token.
+- Not changed: the income statement's `::bigint` cast of the tips sum is the ERP API's (Arturo's, TM-196); the exact fix is in a comment on #972. The tablet's own sums (#970).
+- Links: issue #972, `packages/pos-core/tests/test_merge_money_cap.py`.

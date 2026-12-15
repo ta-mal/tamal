@@ -3,6 +3,9 @@ each inside the cap, but together pass `MAX_CENTS`. The server never refuses a s
 already happened (contract section 5), so the corte still builds: a sum stops at `MAX_CENTS`
 (it reads "at least that much") and never raises."""
 
+import logging
+
+import pytest
 from pos_documents import WAITER, at, shift, uid
 from test_shift_qr_in_review import MARK, _qr_order
 from test_shift_report import NAMES, _closed, _pay, _report, _sent
@@ -28,6 +31,22 @@ def test_payments_in_review_past_the_cap_still_build_the_corte() -> None:
     assert report.qr_in_review_amount == MAX_CENTS
     assert report.qr_in_review_tips == MAX_CENTS
     assert [r.amount for r in report.qr_in_review] == [BIG, BIG]
+
+
+def test_a_capped_corte_logs_which_fields_and_where_but_no_amount(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    mine = shift(1)
+    rows = [_qr_order(n, BIG, flags=MARK, tip=BIG) for n in (1, 2)]
+    with caplog.at_level(logging.WARNING, logger="tamal_pos_core"):
+        _report(mine, rows, [], names=NAMES)
+        _report(mine, [], [], names=NAMES)  # a corte inside the cap says nothing
+    [record] = caplog.records
+    text = record.getMessage()
+    assert "shift report" in text
+    assert "qr_in_review_amount" in text and "qr_in_review_tips" in text
+    assert str(mine.location_id) in text and str(mine.id) in text
+    assert str(BIG) not in text and str(MAX_CENTS) not in text
 
 
 def test_cash_payments_past_the_cap_still_build_the_corte() -> None:
