@@ -153,31 +153,40 @@ export type TableQrState = ReturnType<typeof useTableQr>;
 
 /** Says whether pay at the table is on for the location. */
 export function QrStatus({ qr }: { qr: TableQrState }) {
-  if (qr.failed !== null) {
-    return (
-      <div className="stack">
-        <p className="notice notice-error" role="alert">
-          {qr.failed}
-        </p>
-        <button type="button" className="btn btn-outline" onClick={qr.reload}>
-          {S.admin.common.retry}
-        </button>
-      </div>
-    );
-  }
-  // Not answered yet: the line's place is kept (invisible, out of reach), so the answer
-  // arriving changes nothing below it.
-  if (qr.pay === null) {
-    return (
+  // The line's place is kept from the first render: invisible copies of everything it may
+  // show (on, off, an error with its retry button) lie in one grid cell, so the cell is as
+  // tall as the tallest and what arrives, or is replaced by an error, changes nothing below.
+  return (
+    <div className="qr-slot">
       <p className="qr-status notice qr-reserved" aria-hidden="true">
         {Q.on}
       </p>
-    );
-  }
-  return (
-    <p className={`qr-status notice${qr.pay === 'on' ? ' notice-ok' : ''}`} role="status">
-      {qr.pay === 'on' ? Q.on : Q.off}
-    </p>
+      <p className="qr-status notice qr-reserved" aria-hidden="true">
+        {Q.off}
+      </p>
+      <div className="qr-failed qr-reserved" aria-hidden="true">
+        <p className="notice">{Q.loadError}</p>
+        <button type="button" className="btn btn-outline" tabIndex={-1} disabled>
+          {S.admin.common.retry}
+        </button>
+      </div>
+      {qr.failed !== null ? (
+        <div className="qr-failed">
+          <p className="notice notice-error" role="alert">
+            {qr.failed}
+          </p>
+          <button type="button" className="btn btn-outline" onClick={qr.reload}>
+            {S.admin.common.retry}
+          </button>
+        </div>
+      ) : (
+        qr.pay !== null && (
+          <p className={`qr-status notice${qr.pay === 'on' ? ' notice-ok' : ''}`} role="status">
+            {qr.pay === 'on' ? Q.on : Q.off}
+          </p>
+        )
+      )}
+    </div>
   );
 }
 
