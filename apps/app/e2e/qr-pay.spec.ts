@@ -86,8 +86,14 @@ test.describe('pay at the table by QR (#880)', () => {
     page,
   }) => {
     const { label, guest } = await seated(page, 4000);
+    // The live region is on the screen, empty, before any note comes: it is read out when the
+    // note is added to it (#908).
+    const live = page.getByTestId('qr-live');
+    await expect(live).toHaveAttribute('role', 'status');
+    await expect(live).toBeEmpty();
     const checkout = await startCheckout(page, guest, 500);
-    await expect(page.getByTestId('qr-paying')).toContainText('Pagando por QR…', WAIT);
+    await expect(live.getByTestId('qr-paying')).toContainText('Pagando por QR…', WAIT);
+    await expect(live.getByTestId('qr-paying')).not.toHaveAttribute('role', 'status');
 
     await provider(page, checkout, 'captured');
     // Other tests' tables are on this floor too: their toasts can stand beside this one.
@@ -129,7 +135,10 @@ test.describe('pay at the table by QR (#880)', () => {
     await sheet.getByRole('button', { name: 'Cobrar de todos modos' }).click();
     await expect(sheet.getByTestId('qr-warning')).toHaveCount(0);
     await sheet.getByRole('button', { name: /^Cobrar \$/ }).click();
-    await expect(page.getByTestId('pay-left')).toHaveText('La cuenta está pagada.');
+    // Paid in full, but the guest's checkout still holds: the sheet says the table stays open.
+    await expect(page.getByTestId('pay-left')).toHaveText(
+      'La cuenta está pagada, pero un cliente sigue pagando por QR. La mesa sigue abierta.',
+    );
     // The guest may still pay: the table is not closed under them while their checkout holds.
     await expect(page.getByTestId('closed-notice')).toHaveCount(0);
     await page.getByRole('button', { name: 'Listo' }).click();
@@ -159,5 +168,38 @@ test.describe('pay at the table by QR (#880)', () => {
     await expect(payments).toContainText('Reembolso pedido');
     await expect(payments).toContainText('Revertido: Reembolso por QR. Autorizó Marisol.', WAIT);
     await expect(page.getByTestId('qr-settled')).toHaveCount(0);
+  });
+
+  test('a refund the provider refused is shown, the payment stands, and a manager may ask again (#908)', async ({
+    page,
+  }) => {
+    const { guest } = await seated(page, 4000);
+    const checkout = await startCheckout(page, guest, 0);
+    await provider(page, checkout, 'captured');
+    const payments = page.getByRole('region', { name: 'Cobros de la cuenta' });
+    await expect(payments).toContainText('Pagado por QR · $40.00', WAIT);
+    const note = payments.getByTestId('refund-note');
+    // Mounted empty before anything is asked.
+    await expect(note).toHaveAttribute('role', 'status');
+    await expect(note).toBeEmpty();
+
+    const askRefund = async (text: string | null) => {
+      await payments.getByRole('button', { name: 'Reembolsar' }).click();
+      const sheet = page.getByRole('dialog', { name: /^Reembolsar / });
+      if (text !== null) await sheet.getByLabel('Nota (opcional)').fill(text);
+      await sheet.getByRole('radio', { name: 'Marisol' }).click();
+      await typePin(page, '1111');
+      await expect(sheet).toHaveCount(0);
+    };
+    // The mock's provider refuses a refund that carries this hidden note.
+    await askRefund('mock-provider-refuses');
+    await expect(note).toHaveText(
+      'El proveedor no aceptó el reembolso. El cobro sigue vigente.',
+      WAIT,
+    );
+    await expect(payments).not.toContainText('Revertido');
+    // Asked again, this time the provider confirms and the reversal comes back.
+    await askRefund(null);
+    await expect(payments).toContainText('Revertido: Reembolso por QR. Autorizó Marisol.', WAIT);
   });
 });

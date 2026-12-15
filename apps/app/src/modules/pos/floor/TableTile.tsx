@@ -13,6 +13,7 @@ export const STAGE_PILL: Readonly<Record<TableStage, string>> = {
   bill: 'pos-pill is-bill',
   paying: 'pos-pill is-paying',
   qr: 'pos-pill is-qr',
+  qrCapturing: 'pos-pill is-qr',
   settled: 'pos-pill is-settled',
 };
 

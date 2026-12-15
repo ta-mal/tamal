@@ -3,7 +3,10 @@ import { describe, expect, it, vi } from 'vitest';
 import { PinAgain } from '../pin/pinSession';
 import { canOpenStock, canSeeMovements, sessionApi } from './tabletErp';
 
-const apiError = (code: 'session_expired' | 'unauthenticated' | 'forbidden', status: number) =>
+const apiError = (
+  code: 'session_expired' | 'unauthenticated' | 'forbidden' | 'device_revoked',
+  status: number,
+) =>
   new ApiError({
     operation: 'listStock',
     status,
@@ -44,6 +47,7 @@ describe('the PIN session behind a back-office call', () => {
       fakeApi([() => Promise.reject(apiError('session_expired', 401)), () => Promise.resolve([1])]),
       { forget },
       onLock,
+      () => false,
     );
     expect(await api.listAll('listStock' as never)).toEqual([1]);
     expect(forget).toHaveBeenCalledTimes(1);
@@ -59,6 +63,7 @@ describe('the PIN session behind a back-office call', () => {
       ]),
       { forget: vi.fn() },
       onLock,
+      () => false,
     );
     await expect(api.listAll('listStock' as never)).rejects.toBeInstanceOf(ApiError);
     expect(onLock).toHaveBeenCalledWith('Escribe tu PIN de nuevo.');
@@ -70,6 +75,7 @@ describe('the PIN session behind a back-office call', () => {
       fakeApi([() => Promise.reject(new PinAgain('Escribe tu PIN de nuevo.'))]),
       { forget: vi.fn() },
       onLock,
+      () => false,
     );
     await expect(api.call('getMe')).rejects.toBeInstanceOf(PinAgain);
     expect(onLock).toHaveBeenCalledWith('Escribe tu PIN de nuevo.');
@@ -81,8 +87,72 @@ describe('the PIN session behind a back-office call', () => {
       fakeApi([() => Promise.reject(apiError('unauthenticated', 401))]),
       { forget: vi.fn() },
       onLock,
+      () => false,
     );
     await expect(api.listAll('listStock' as never)).rejects.toBeInstanceOf(ApiError);
+    expect(onLock).toHaveBeenCalledWith('Escribe tu PIN de nuevo.');
+  });
+
+  it('unpairs, and does not lock, when the server says the tablet was revoked (#924)', async () => {
+    const onLock = vi.fn();
+    const onDeviceError = vi.fn(() => true);
+    const revoked = apiError('device_revoked', 401);
+    const api = sessionApi(
+      fakeApi([() => Promise.reject(revoked)]),
+      { forget: vi.fn() },
+      onLock,
+      onDeviceError,
+    );
+    await expect(api.listAll('listStock' as never)).rejects.toBe(revoked);
+    expect(onDeviceError).toHaveBeenCalledWith(revoked);
+    expect(onLock).not.toHaveBeenCalled();
+  });
+
+  it('wraps pages like the other calls: a new token once, a lock when the PIN is over (#924)', async () => {
+    const forget = vi.fn();
+    const onLock = vi.fn();
+    const page = { items: [1], next_cursor: null };
+    const inner = {
+      call: vi.fn(),
+      listAll: vi.fn(),
+      pages: vi.fn(async function* () {
+        await Promise.resolve();
+        yield page;
+      }),
+    } as unknown as ApiClient;
+    let first = true;
+    (inner.pages as unknown as ReturnType<typeof vi.fn>).mockImplementation(async function* () {
+      await Promise.resolve();
+      if (first) {
+        first = false;
+        throw apiError('session_expired', 401);
+      }
+      yield page;
+    });
+    const api = sessionApi(inner, { forget }, onLock, () => false);
+    const seen: unknown[] = [];
+    for await (const each of api.pages('listStock' as never)) seen.push(each);
+    expect(seen).toEqual([page]);
+    expect(forget).toHaveBeenCalledTimes(1);
+
+    const dead = sessionApi(
+      {
+        ...inner,
+        pages: async function* () {
+          await Promise.resolve();
+          yield* [];
+          throw apiError('unauthenticated', 401);
+        },
+      },
+      { forget: vi.fn() },
+      onLock,
+      () => false,
+    );
+    await expect(
+      (async () => {
+        for await (const each of dead.pages('listStock' as never)) seen.push(each);
+      })(),
+    ).rejects.toBeInstanceOf(ApiError);
     expect(onLock).toHaveBeenCalledWith('Escribe tu PIN de nuevo.');
   });
 
@@ -92,6 +162,7 @@ describe('the PIN session behind a back-office call', () => {
       fakeApi([() => Promise.reject(apiError('forbidden', 403))]),
       { forget: vi.fn() },
       onLock,
+      () => false,
     );
     await expect(api.listAll('listStock' as never)).rejects.toBeInstanceOf(ApiError);
     expect(onLock).not.toHaveBeenCalled();

@@ -66,7 +66,8 @@ describe('closing a table a guest paid by QR', () => {
     const order = paidByQr([started]);
     expect(isPaidInFull(order)).toBe(true);
     expect(closeIfPaid(order, ACTOR)).toBe(order);
-    expect(stageOf(order, ACTOR.now)).toBe('qr');
+    // Paid and not yet confirmed: "Cobrando por QR…", not "Pagando por QR…" (#908).
+    expect(stageOf(order, ACTOR.now)).toBe('qrCapturing');
   });
 
   it('closes once the checkout ended as captured', () => {

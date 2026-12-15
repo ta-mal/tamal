@@ -1,4 +1,4 @@
-import type { Centavos, Order } from '@tamal/api-client';
+import { type Centavos, centavos, type Order } from '@tamal/api-client';
 import { sumCentavos } from '@tamal/money';
 import type { Floor, FloorArea } from '../../../local/queries';
 import { type Stage, stageOf } from '../orders';
@@ -21,7 +21,7 @@ export function parseGuests(text: string): { ok: true; guests: number | null } |
 }
 
 /** A table shows the furthest stage of its orders: one that is paying wins over one that is open. */
-const URGENCY: readonly Stage[] = ['open', 'bill', 'paying', 'qr'];
+const URGENCY: readonly Stage[] = ['open', 'bill', 'paying', 'qrCapturing', 'qr'];
 
 export function tableStage(orders: readonly Order[], nowMs?: number): TableStage {
   const stages = orders.map((order) => stageOf(order, nowMs));
@@ -88,7 +88,10 @@ export function summarize(floor: Floor): FloorSummary {
     tables: tables.length,
     occupied: tables.filter((table) => table.orders.length > 0).length,
     orders: orders.length,
-    due: sumCentavos(orders.map((order) => order.totals.due)),
+    // An order paid twice owes nothing; it must not take away what the others owe (#908).
+    due: sumCentavos(
+      orders.map((order) => (order.totals.due > 0 ? order.totals.due : centavos(0))),
+    ),
     bills: orders.filter((order) => stageOf(order) === 'bill').length,
   };
 }

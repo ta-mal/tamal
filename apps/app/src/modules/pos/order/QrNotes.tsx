@@ -35,39 +35,43 @@ export function QrNotes({ order, now }: Props) {
     canCloseAgain(order, { by: pos?.staffId ?? '', deviceId: pos?.deviceId ?? '', now });
   return (
     <>
-      {checkouts.length > 0 && (
-        <div className="pos-reopened pos-qr-note" role="status" data-testid="qr-paying">
-          <span>
-            <b>{capturing ? T.capturing : T.paying}</b>
-            {!capturing && <span className="pos-qr-hint">{T.payingHint}</span>}
-          </span>
-        </div>
-      )}
+      {/* One live region, mounted empty and kept: a screen reader reads what is added to it,
+          not a region that appears with its text already inside (#908). */}
+      <div role="status" className="pos-qr-live" data-testid="qr-live">
+        {checkouts.length > 0 && (
+          <div className="pos-reopened pos-qr-note" data-testid="qr-paying">
+            <span>
+              <b>{capturing ? T.capturing : T.paying}</b>
+              {!capturing && <span className="pos-qr-hint">{T.payingHint}</span>}
+            </span>
+          </div>
+        )}
+        {closable && (
+          <div className="pos-reopened pos-qr-note is-done" data-testid="qr-settled">
+            <span>{T.settledNote}</span>
+            <button
+              type="button"
+              className="btn btn-primary btn-pos"
+              onClick={() => {
+                if (commands === null) return;
+                setFailed(null);
+                commands.closeAgain(order.id).catch((failure: unknown) => {
+                  setFailed(messageOf(failure));
+                });
+              }}
+            >
+              {T.closeTable}
+            </button>
+            {failed !== null && <span role="alert">{failed}</span>}
+          </div>
+        )}
+      </div>
       {isOverpaid(order) && (
         <div className="pos-reopened pos-qr-note is-bad" role="alert" data-testid="qr-overpaid">
           <span>
             <b>{T.overpaid}</b>
             <span className="pos-qr-hint">{T.overpaidHint}</span>
           </span>
-        </div>
-      )}
-      {closable && (
-        <div className="pos-reopened pos-qr-note is-done" role="status" data-testid="qr-settled">
-          <span>{T.settledNote}</span>
-          <button
-            type="button"
-            className="btn btn-primary btn-pos"
-            onClick={() => {
-              if (commands === null) return;
-              setFailed(null);
-              commands.closeAgain(order.id).catch((failure: unknown) => {
-                setFailed(messageOf(failure));
-              });
-            }}
-          >
-            {T.closeTable}
-          </button>
-          {failed !== null && <span role="alert">{failed}</span>}
         </div>
       )}
     </>

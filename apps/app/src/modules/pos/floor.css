@@ -189,7 +189,8 @@
   --band: var(--success);
   background: var(--success-soft);
 }
-.pos-table.is-qr {
+.pos-table.is-qr,
+.pos-table.is-qrCapturing {
   --band: var(--primary);
   background: var(--accent);
 }
@@ -327,7 +328,8 @@
 .pos-card.is-settled {
   background: var(--success-soft);
 }
-.pos-card.is-qr {
+.pos-card.is-qr,
+.pos-card.is-qrCapturing {
   background: var(--accent);
 }
 .pos-card-badge {
