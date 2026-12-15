@@ -40,7 +40,7 @@ async function tablet(permissions: Permission[]) {
     db,
     snapshotOf({
       menu_items: [PASTOR, GRINGA, AGUA],
-      staff: [ANA],
+      staff: [ANA, { ...ANA, id: MANAGER, role: 'manager', permissions: ['pos.discount'] }],
       stations: [COCINA],
       tables: [
         { id: id(401), area_id: id(400), label: '1', version: 1 },
@@ -98,7 +98,12 @@ describe('joining an order with a discounted dish (#850)', () => {
       'line_discount',
       copy?.id ?? '',
       Date.parse(discount?.at ?? ''),
-      { kind: 'percent', percent: '10' },
+      {
+        kind: 'percent',
+        percent: '10',
+        reasonCode: 'regular_customer',
+        note: discount?.note ?? null,
+      },
     );
     expect(discount?.authorization_proof).toBe(await hmac(secret, message));
     // The price follows the dish: 10 % off the gringa, none off the taco.

@@ -1,4 +1,4 @@
-import type { Permission, Station } from '@tamal/api-client';
+import type { Permission, PosStaff, Station } from '@tamal/api-client';
 import { describe, expect, it } from 'vitest';
 import { openTestDb } from '../db/drivers/node.testing';
 import { migrate } from '../db/schema';
@@ -11,6 +11,22 @@ import { createOrderCommands, PosError } from './orderStore';
 import { readOrder } from './queries';
 
 const MANAGER = id(301);
+const COOK = id(302);
+/** The manager who may discount (`pos.discount`), and a person who may not. */
+const MANAGER_STAFF = {
+  ...ANA,
+  id: MANAGER,
+  display_name: 'Marisol',
+  role: 'manager',
+  permissions: ['pos.sell', 'pos.discount'],
+} satisfies PosStaff;
+const COOK_STAFF = {
+  ...ANA,
+  id: COOK,
+  display_name: 'Beto',
+  role: 'waiter',
+  permissions: ['pos.sell'],
+} satisfies PosStaff;
 const COCINA: Station = {
   id: id(700),
   name: 'Cocina',
@@ -35,7 +51,11 @@ async function tablet(permissions: Permission[] = ['pos.sell', 'pos.pay']) {
   await migrate(db);
   await applySnapshot(
     db,
-    snapshotOf({ menu_items: [PASTOR, GRINGA, AGUA], staff: [ANA], stations: [COCINA] }),
+    snapshotOf({
+      menu_items: [PASTOR, GRINGA, AGUA],
+      staff: [ANA, MANAGER_STAFF, COOK_STAFF],
+      stations: [COCINA],
+    }),
   );
   let clock = Date.parse('2026-12-14T18:00:00Z');
   const commands = createOrderCommands(
@@ -117,13 +137,16 @@ describe('discounts and courtesies (#169)', () => {
       'line_discount',
       gringa,
       Date.parse(discount?.at ?? ''),
-      { kind: 'amount', amount: 500 },
+      { kind: 'amount', amount: 500, reasonCode: 'regular_customer', note: null },
     );
     expect(discount?.authorization_proof).toBe(await hmac(secret, message));
+    // #920: and the reason and the note, so a proof for one is no other's
     for (const other of [
-      { kind: 'amount', amount: 5000 },
-      { kind: 'courtesy' },
-      { kind: 'percent', percent: '5' },
+      { kind: 'amount', amount: 5000, reasonCode: 'regular_customer', note: null },
+      { kind: 'courtesy', reasonCode: 'regular_customer', note: null },
+      { kind: 'percent', percent: '5', reasonCode: 'regular_customer', note: null },
+      { kind: 'amount', amount: 500, reasonCode: 'promo', note: null },
+      { kind: 'amount', amount: 500, reasonCode: 'regular_customer', note: 'otra cosa' },
     ] as const) {
       const wrong = discountAuthorizationMessage(
         MANAGER,
@@ -188,10 +211,81 @@ describe('discounts and courtesies (#169)', () => {
       'order_discount',
       order.id,
       Date.parse(after.discount?.at ?? ''),
-      { kind: 'percent', percent: '10' },
+      { kind: 'percent', percent: '10', reasonCode: 'promo', note: null },
     );
     expect(after.discount?.authorization_proof).toBe(await hmac(secret, message));
     expect(after.changed_at?.discount).toBeTruthy();
+  });
+
+  it('the proof signs the note too (#920)', async () => {
+    const { commands, order, who } = await tablet();
+    const keys = proofKey();
+    const secret = Uint8Array.from(keys.proofKey);
+    const after = await commands.discountOrder(order.id, {
+      kind: 'percent',
+      percent: '10',
+      reasonCode: 'promo',
+      note: 'Cumpleaños\nde Ana',
+      authorizer: { staffId: MANAGER, keys },
+    });
+    const at = Date.parse(after.discount?.at ?? '');
+    const signed = (note: string | null) =>
+      discountAuthorizationMessage(MANAGER, who.deviceId, 'order_discount', order.id, at, {
+        kind: 'percent',
+        percent: '10',
+        reasonCode: 'promo',
+        note,
+      });
+    expect(after.discount?.authorization_proof).toBe(
+      await hmac(secret, signed('Cumpleaños\nde Ana')),
+    );
+    expect(after.discount?.authorization_proof).not.toBe(await hmac(secret, signed(null)));
+  });
+
+  it('refuses an authorizer who does not hold pos.discount, and forgets the key (#920)', async () => {
+    const { commands, order } = await tablet();
+    const gringa = lineOf(order, GRINGA.id);
+    for (const staffId of [COOK, id(999)]) {
+      const keys = proofKey();
+      const err = await commands
+        .discountLine(order.id, gringa, {
+          kind: 'percent',
+          percent: '10',
+          reasonCode: 'promo',
+          authorizer: { staffId, keys },
+        })
+        .catch((e: unknown) => e);
+      expect((err as PosError).code).toBe('authorization_needed');
+      expect(keys.proofKey.every((b) => b === 0)).toBe(true);
+    }
+    const stored = await commands.discountOrder(order.id, {
+      kind: 'percent',
+      percent: '5',
+      reasonCode: 'promo',
+      authorizer: { staffId: MANAGER, keys: proofKey() },
+    });
+    expect(stored.discount?.authorized_by).toBe(MANAGER);
+  });
+
+  it('refuses a reason that is not a contract code, and forgets the key (#920)', async () => {
+    const { commands, order } = await tablet(['pos.sell', 'pos.discount']);
+    const gringa = lineOf(order, GRINGA.id);
+    for (const reasonCode of ['Promo', 'a b', 'a\nb', 'x'.repeat(61), 'cortesía']) {
+      const keys = proofKey();
+      const err = await commands
+        .discountLine(order.id, gringa, {
+          kind: 'courtesy',
+          reasonCode,
+          authorizer: { staffId: MANAGER, keys },
+        })
+        .catch((e: unknown) => e);
+      expect((err as PosError).code).toBe('reason_needed');
+      expect(keys.proofKey.every((b) => b === 0)).toBe(true);
+      const own = await commands
+        .discountLine(order.id, gringa, { kind: 'courtesy', reasonCode })
+        .catch((e: unknown) => e);
+      expect((own as PosError).code).toBe('reason_needed');
+    }
   });
 
   it('refuses a value the contract would not carry, and forgets the key anyway', async () => {
@@ -346,7 +440,7 @@ describe('discounts and courtesies (#169)', () => {
       'line_discount',
       gringa,
       Date.parse(line?.discount?.at ?? ''),
-      { kind: 'percent', percent: '20' },
+      { kind: 'percent', percent: '20', reasonCode: 'x', note: null },
     );
     expect(line?.discount?.authorization_proof).toBe(await hmac(secret, message));
   });

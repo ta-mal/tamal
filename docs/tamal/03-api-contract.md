@@ -1,6 +1,9 @@
 # 03 - Tamal API contract (v0.34)
 
-Date: 2026-12-02. Status: **proposed, v0.50.1** (`API_VERSION` 0.50.1; v0.50.1, 2026-12-15, #888, proposed: the
+Date: 2026-12-02. Status: **proposed, v0.51.0** (`API_VERSION` 0.51.0; v0.51.0, 2026-12-15, #920, proposed: a
+manager's proof of a discount also signs its `reason_code` and `note` (message v3; the v2 proof no longer checks),
+and a discount that disappears with no `discount_removed` event is flagged `identity_unverified` (section 5.7); no
+field changes; v0.50.1, 2026-12-15, #888, proposed: the
 big-tip rule (section 5.7) no longer depends on payment clocks, and for a check paid in full it is judged on the total it had when paid;
 no field changes; v0.50.0, 2026-12-14, #847, proposed: the
 event kind `discount_removed` (who took a discount or courtesy off, and when) and `ShiftReport.courtesy_items`
@@ -1851,12 +1854,21 @@ check is `identity_unverified`. A small tip with an approval is checked the same
 
 A discount a manager allowed (`Discount.authorized_by`, `line_discount` on a line, `order_discount`
 on the order; since v0.49.0, #847, proposed) signs what was allowed, so a proof for 5 % does not
-allow 50 %, an amount or a courtesy. The message is `tamal/pin-authorization/v2`, the staff id, the
-device id, the subject, the line's (or order's) id, the discount's `at`, its `kind` and its value
-(`discount_authorization_message`): a percent in its shortest form (`5.0000` is `5`, `012.50` is
-`12.5`), an amount in whole centavos, `-` for a courtesy. The old v1 message for these two subjects
-no longer checks. A discount whose proof does not check is stored and flagged `identity_unverified`;
-the sale is never refused.
+allow 50 %, an amount or a courtesy. Since v0.51.0 (#920, proposed) it also signs the reason and the
+note, so a courtesy's reason cannot be edited after the proof. The message is
+`tamal/pin-authorization/v3`, the staff id, the device id, the subject, the line's (or order's) id, the
+discount's `at`, its `kind`, its value, its `reason_code` and its note (`discount_authorization_message`):
+a percent in its shortest form (`5.0000` is `5`, `012.50` is `12.5`), an amount in whole centavos, `-` for
+a courtesy; the note is the base64 of its UTF-8, or `-` when there is none, so no character of it can pass
+for the line feed that ends a part. The server checks the note as the device sent it, before it masks a
+card number in it (#862). The v1 message (since v0.49.0) and the v2 message (kind and value only) for these
+two subjects no longer check. A discount whose proof does not check is stored and flagged
+`identity_unverified`; the sale is never refused.
+
+A discount or courtesy that is gone from the merged order, while the server held it, with no
+`discount_removed` event of that line (of the order, for the order's) dated after the discount, is stored
+and flagged `identity_unverified` (v0.51.0, #920, proposed), where PIN proofs are checked. A device that
+never saw the discount does not remove it: the later clock wins in the merge, so no discount is gone.
 
 A proof made for one line does not allow another, and one made at one instant does not
 allow a later change. Ids in a message are lower case with hyphens; a proof is standard

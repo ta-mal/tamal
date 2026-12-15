@@ -572,7 +572,7 @@ export function createOrderCommands(
     const { authorizer, ...base } = input;
     try {
       requireSell(who);
-      return await onOrder(orderId, async (order, actor) => {
+      return await onOrder(orderId, async (order, actor, db) => {
         if (authorizer === undefined) {
           if (!hasPermission(who.permissions, 'pos.discount')) {
             throw new PosError(
@@ -581,6 +581,17 @@ export function createOrderCommands(
             );
           }
           return apply(order, base, actor);
+        }
+        // #920: the named manager must hold `pos.discount` (the screen offers only those; the
+        // server flags `permission_missing` otherwise, but a tablet does not make the proof).
+        const [row] = await db.query(`SELECT doc FROM staff WHERE id = ?`, [authorizer.staffId]);
+        const person = row === undefined ? null : (JSON.parse(String(row.doc)) as PosStaff);
+        if (
+          person === null ||
+          !person.is_active ||
+          !hasPermission(person.permissions, 'pos.discount')
+        ) {
+          throw new PosError('authorization_needed', 'that person may not allow a discount');
         }
         const asked = { ...base, authorizedBy: authorizer.staffId };
         // Validated first (no proof is made for a discount that will be refused).
@@ -595,15 +606,15 @@ export function createOrderCommands(
         if (given === undefined || given === null) {
           throw new PosError('invalid', 'the discount to prove was not made');
         }
-        // TODO: #920 check the authorizer holds `pos.discount` and the reason matches the `Code`
-        // pattern here; the proof does not sign `reason_code` or `note`.
-        // #847: the proof signs the kind and value too, so it allows this discount and no other.
+        // #847, #920: the proof signs the kind, value, reason and note too, so it allows this
+        // discount and no other.
+        const text = { reasonCode: given.reason_code, note: given.note ?? null };
         const signed: DiscountSigned =
           given.kind === 'percent'
-            ? { kind: 'percent', percent: String(given.percent) }
+            ? { kind: 'percent', percent: String(given.percent), ...text }
             : given.kind === 'amount'
-              ? { kind: 'amount', amount: Number(given.amount) }
-              : { kind: 'courtesy' };
+              ? { kind: 'amount', amount: Number(given.amount), ...text }
+              : { kind: 'courtesy', ...text };
         const proof = await proveDiscountAuthorization(
           authorizer.keys,
           authorizer.staffId,
@@ -923,12 +934,13 @@ export function createOrderCommands(
                 const copyId = copyIds[line.id] ?? '';
                 const given = line.discount;
                 if (given == null) continue;
+                const text = { reasonCode: given.reason_code, note: given.note ?? null };
                 const signed: DiscountSigned =
                   given.kind === 'percent'
-                    ? { kind: 'percent', percent: String(given.percent) }
+                    ? { kind: 'percent', percent: String(given.percent), ...text }
                     : given.kind === 'amount'
-                      ? { kind: 'amount', amount: Number(given.amount) }
-                      : { kind: 'courtesy' };
+                      ? { kind: 'amount', amount: Number(given.amount), ...text }
+                      : { kind: 'courtesy', ...text };
                 discountProofs[copyId] = await proveDiscountAuthorization(
                   key(),
                   authorizer.staffId,
