@@ -1,7 +1,7 @@
 import type { Order } from '@tamal/api-client';
 import { useCallback, useMemo, useState } from 'react';
 import type { Floor } from '../../../local/queries';
-import { sentToMove } from '../../../local/transferDocs';
+import { discountedToCopy, sentToMove } from '../../../local/transferDocs';
 import type { PinKeys } from '../../../pin/pinCrypto';
 import type { Authority } from '../../../pin/authority';
 import { PinPad } from '../../../screens/PinPad';
@@ -22,6 +22,8 @@ interface Props {
   authority: Authority;
   /** The person at the screen may void what the kitchen has (`pos.void`): no manager needed to join. */
   canVoid: boolean;
+  /** The person at the screen may give discounts (`pos.discount`): the discounts of the dishes join without a manager. */
+  canDiscount: boolean;
   onMove: (tableId: string, label: string) => Promise<void>;
   onWaiter: (staffId: string, name: string) => Promise<void>;
   onMerge: (target: Order, authorizer?: { staffId: string; keys: PinKeys }) => Promise<void>;
@@ -200,20 +202,28 @@ function candidates(order: Order, floor: Floor): Order[] {
   );
 }
 
-function MergePanel({ order, floor, authority, canVoid, onMerge, onClose }: Props) {
+function MergePanel({ order, floor, authority, canVoid, canDiscount, onMerge, onClose }: Props) {
   const [picked, setPicked] = useState<Order | null>(null);
   const { busy, error, run } = useSaving(onClose);
   const options = useMemo(() => candidates(order, floor), [order, floor]);
-  const needsManager = !canVoid && sentToMove(order).length > 0;
+  const needsVoid = !canVoid && sentToMove(order).length > 0;
+  const needsDiscount = !canDiscount && discountedToCopy(order).length > 0;
+  const needsManager = needsVoid || needsDiscount;
+  // Who may allow it: whoever holds each permission the join needs (both: both).
+  const approvers = useMemo(() => {
+    const voiders = authority.managers;
+    const givers = new Set(authority.priceApprovers.map((p) => p.id));
+    if (needsVoid && needsDiscount) return voiders.filter((p) => givers.has(p.id));
+    return needsDiscount ? authority.priceApprovers : voiders;
+  }, [authority, needsVoid, needsDiscount]);
   const blocked =
     (order.payments ?? []).length > 0
       ? T.mergePaid
       : order.split_mode === 'by_item'
         ? T.mergeSplit
-        : order.discount != null ||
-            (order.lines ?? []).some((l) => l.discount != null && l.void == null)
+        : order.discount != null
           ? T.mergeDiscounted
-          : needsManager && authority.managers.length === 0
+          : needsManager && approvers.length === 0
             ? T.mergeNoManagers
             : null;
 
@@ -225,12 +235,7 @@ function MergePanel({ order, floor, authority, canVoid, onMerge, onClose }: Prop
     },
     [onMerge, onClose, picked],
   );
-  const pin = useManagerPin(
-    authority,
-    authority.managers,
-    picked !== null && needsManager,
-    confirm,
-  );
+  const pin = useManagerPin(authority, approvers, picked !== null && needsManager, confirm);
   const { manager, ready, waitMs } = pin;
 
   if (blocked !== null) {
@@ -271,7 +276,7 @@ function MergePanel({ order, floor, authority, canVoid, onMerge, onClose }: Prop
               {T.who}
             </span>
             <div className="pos-quick">
-              {authority.managers.map((person) => (
+              {approvers.map((person) => (
                 <button
                   key={person.id}
                   type="button"
