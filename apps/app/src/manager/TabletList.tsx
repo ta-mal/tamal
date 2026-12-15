@@ -5,6 +5,7 @@ import { Spinner } from '../ui/Shell';
 import {
   ACTIVE_TABLETS,
   activeTablets,
+  deviceKind,
   newlyPaired,
   notedTablet,
   pairedFor,
@@ -257,6 +258,7 @@ export function TabletList({ api, locations, watching, pending, onExpired, onLis
                     {fresh.has(t.id) && <span className="tablet-new">{S.tablets.isNew}</span>}
                   </p>
                   {place !== undefined && <p className="tablet-meta">{place}</p>}
+                  <p className="tablet-meta">{deviceKind(t)}</p>
                   <p className="tablet-meta">{pairedOn(t.paired_at)}</p>
                   {seen !== null && <p className="tablet-meta">{seen}</p>}
                 </div>
