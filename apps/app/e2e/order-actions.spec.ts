@@ -130,7 +130,10 @@ for (const screen of screens) {
       expect((button?.x ?? 0) + (button?.width ?? 0)).toBeLessThanOrEqual(
         (card?.x ?? 0) + (card?.width ?? 0),
       );
-      expect(await pay(page).evaluate((node) => node.scrollWidth <= node.clientWidth)).toBe(true);
+      // Neither label may spill out of its button (Cuenta has the narrow column).
+      for (const button of [pay(page), bill(page)]) {
+        expect(await button.evaluate((node) => node.scrollWidth <= node.clientWidth)).toBe(true);
+      }
     });
 
     test('a dish tap and then Cobrar at once opens the payment, every time', async ({ page }) => {
