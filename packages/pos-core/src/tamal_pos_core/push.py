@@ -179,7 +179,7 @@ def merge_push(request: PushRequest, stored: StoredDocuments, ctx: PushContext) 
     # #1016: the PIN sessions as the device signed them, before a far-off time is held at the edge
     signed: dict[UUID, PinSession] = {}
     for sent in checked.pin_sessions:  # an id named twice: the first copy is the one kept
-        if isinstance(sent, PinSession):
+        if isinstance(sent, PinSession) and sent.device_id == ctx.device_id:
             signed.setdefault(sent.id, sent)
     # #1009: documents with an instant at or past the calendar's edge
     skewed: set[tuple[PushEntity, UUID]] = set()
@@ -216,6 +216,7 @@ def merge_push(request: PushRequest, stored: StoredDocuments, ctx: PushContext) 
             sessions[session.id] = changed_sessions[session.id] = merged_session.document
     keys = None if ctx.proof_keys is UNCHECKED else ctx.proof_keys
     # Only a session this push stored is proven by the time as sent; a stored one never was.
+    # TODO: #1023 the same for the approval proofs of a far-off document, and for later pushes.
     proofs = {id: signed[id] for id in changed_sessions if id in signed}
     ctx = replace(
         ctx, pin_sessions=proven_sessions([*ctx.pin_sessions, *sessions.values()], keys, proofs)

@@ -50,3 +50,26 @@ def test_a_far_clock_never_takes_an_order_past_the_limit(far: dt.datetime, spare
     assert p.SyncFlag.clock_skew in merged.results[0].flags
     [held] = merged.orders
     assert not push_apply._too_big(held)
+
+
+def test_every_mark_the_server_adds_has_room_outside_the_limit() -> None:
+    """Clamping also moves the business date, a far-off session leaves work unverified and a
+    merge can hold a price: none of those marks may get the sale refused as too big."""
+    near = _near_the_limit(YEAR_2200, 3)
+    marks = [
+        p.SyncFlag.clock_skew,
+        p.SyncFlag.business_date_adjusted,
+        p.SyncFlag.identity_unverified,
+        p.SyncFlag.price_changed,
+    ]
+
+    assert not push_apply._too_big(near.model_copy(update={"flags": marks}))
+
+
+def test_flags_a_device_pads_still_count_toward_the_limit() -> None:
+    near = _near_the_limit(YEAR_2200, 3)
+    sent = json.loads(near.model_dump_json()) | {"flags": ["clock_skew"] * 5_000}
+
+    refused = check_document(p.Order, PushEntity.order, sent)
+
+    assert getattr(refused, "outcome", None) is PushOutcome.rejected

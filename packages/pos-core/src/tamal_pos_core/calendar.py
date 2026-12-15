@@ -18,7 +18,7 @@ from pydantic_core import to_jsonable_python
 EARLIEST_INSTANT = dt.datetime(1970, 1, 1, tzinfo=dt.UTC)
 LAST_INSTANT = dt.datetime(2199, 12, 31, 23, 59, 59, tzinfo=dt.UTC)
 """Whole seconds, so that both edges are written as 20 characters (`1970-01-01T00:00:00Z`), the
-shortest an instant is ever written: holding an instant at the edge never makes a document
+shortest the server ever writes one: holding an instant at the edge never makes a document
 longer, so it can never push one past `MAX_DOCUMENT_BYTES` (#1016)."""
 
 

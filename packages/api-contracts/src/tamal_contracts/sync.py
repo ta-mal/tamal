@@ -37,17 +37,22 @@ MAX_PUSH_BYTES = 1_048_576
 # The largest one pushed document may be, as JSON: 256 KiB. A bigger one comes back `rejected`
 # with code `invalid` before the models read it, and the rest of the push is merged as usual.
 MAX_DOCUMENT_BYTES = 262_144
+# The flags of a document are the server's marks, and it adds them after a document came in
+# under the limit (`clock_skew`, `business_date_adjusted`, `identity_unverified`, ...): the
+# first 1 KiB of them is outside the limit, so a mark never gets a sale refused (#1016). All
+# the flags together are a few hundred bytes; what a device pads beyond the room counts.
+FLAGS_ROOM_BYTES = 1_024
 
 
 def document_size(document: dict[str, Any]) -> int:
-    """The size, in bytes, that `MAX_DOCUMENT_BYTES` limits: the document as JSON, not counting
-    the `clock_skew` mark. The server adds that mark itself (#1016), so a document that came
-    in under the limit is never refused for the mark, and one that comes back from the server
-    with it is not refused either. ASCII only, so the length is the size in bytes."""
+    """The size, in bytes, that `MAX_DOCUMENT_BYTES` limits: the document as JSON, with the
+    first `FLAGS_ROOM_BYTES` of its flags left out. ASCII only, so the length is the size in
+    bytes."""
     flags = document.get("flags")
-    if isinstance(flags, list) and SyncFlag.clock_skew in flags:
-        document = {**document, "flags": [f for f in flags if f != SyncFlag.clock_skew]}
-    return len(json.dumps(document))
+    if not isinstance(flags, list):
+        return len(json.dumps(document))
+    rest = {key: value for key, value in document.items() if key != "flags"}
+    return len(json.dumps(rest)) + max(0, len(json.dumps(flags)) - FLAGS_ROOM_BYTES)
 
 
 class PosSettings(Model):

@@ -251,11 +251,17 @@ def proven_sessions(
     `signed` (#1016): sessions this push brings whose far-off `started_at` was held at the
     calendar's edge before storing, as the device sent them: the proof signs that time."""
     signed = signed or {}
+
+    def as_signed(s: PinSession) -> PinSession:
+        sent = signed.get(s.id)
+        same = sent is not None and (sent.staff_id, sent.device_id) == (s.staff_id, s.device_id)
+        return sent if sent is not None and same else s
+
     return [
         s
         for s in sessions
         if SyncFlag.identity_unverified not in s.flags
-        and (proof_keys is None or session_is_proven(signed.get(s.id, s), proof_keys))
+        and (proof_keys is None or session_is_proven(as_signed(s), proof_keys))
     ]
 
 
