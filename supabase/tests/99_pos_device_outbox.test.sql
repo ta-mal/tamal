@@ -1,6 +1,6 @@
 -- TM-879: the device outbox the latest pull reported (guest QR checkout's freshness gate).
 begin;
-select plan(10);
+select plan(12);
 
 select has_column('public', 'pos_device', 'outbox_count', 'the count the latest pull said');
 select has_column('public', 'pos_device', 'outbox_oldest_at', 'the oldest waiting document');
@@ -29,6 +29,15 @@ select ok(
 );
 select is(app.pos_device_outbox_is_fresh('f3000000-0000-7000-8000-0000000000ff', interval '90 seconds'),
   false, 'a device that is not there is not fresh');
+
+-- TM-911: the push's early clearing
+select has_function('app', 'pos_forget_outbox_report', array['uuid', 'text'], 'a push empties the report with it');
+select ok(
+  has_function_privilege('service_role', 'app.pos_forget_outbox_report(uuid, text)', 'execute')
+  and not has_function_privilege('authenticated', 'app.pos_forget_outbox_report(uuid, text)', 'execute')
+  and not has_function_privilege('anon', 'app.pos_forget_outbox_report(uuid, text)', 'execute'),
+  'only the backend empties it'
+);
 
 select * from finish();
 rollback;
