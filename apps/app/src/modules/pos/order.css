@@ -142,9 +142,6 @@
     align-items: stretch;
     gap: 6px 8px;
   }
-  .pos-order-strips:not(:has(.pos-reopened, .pos-payments)) {
-    display: none;
-  }
   .pos-order-strips .pos-reopened,
   .pos-order-strips .pos-payments {
     flex: 1 1 auto;
@@ -154,9 +151,9 @@
     padding-top: 4px;
     padding-bottom: 4px;
   }
-  /* Buttons in the strips keep the 44 px touch target, not the 56 px of the ticket's own. */
+  /* Buttons in the strips keep the design's 48 px target, not the 56 px of the ticket's own. */
   .pos-order-strips .btn-pos {
-    min-height: 44px;
+    min-height: 48px;
   }
   .pos-order-strips .pos-payments:not(.pos-checks) {
     display: flex;
@@ -164,7 +161,7 @@
     gap: 4px 12px;
     padding: 4px 14px;
   }
-  .pos-order-strips .pos-payments li {
+  .pos-order-strips .pos-payments:not(.pos-checks) li {
     padding: 0;
   }
   .pos-order-strips .pos-payments:not(.pos-checks) ul {
