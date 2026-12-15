@@ -52,9 +52,20 @@ for (const [name, pin] of [
 }
 
 test.describe('who gets the stock screen on a tablet (#185)', () => {
-  test('a cashier and a waiter have no Inventario', async ({ page }) => {
+  for (const [name, pin] of [
+    ['Beto', '2222'],
+    ['Ana', '3333'],
+  ] as const) {
+    test(`${name} has no Inventario`, async ({ page }) => {
+      await openTabletAs(page, name, pin);
+      // Wait for the server's answer (the cashier gets Impresoras and Reportes only after it).
+      await expect.poll(() => places(page)).not.toContain('Inventario');
+      await expect(page.getByRole('button', { name: 'Existencias', exact: true })).toHaveCount(0);
+    });
+  }
+
+  test('locking the tablet asks for a PIN again', async ({ page }) => {
     await openTabletAs(page, 'Beto', '2222');
-    await expect.poll(() => places(page)).not.toContain('Inventario');
     await page.getByRole('button', { name: 'Bloquear' }).click();
     await expect(page.getByRole('heading', { name: '¿Quién eres?' })).toBeVisible();
   });

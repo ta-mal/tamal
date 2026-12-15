@@ -53,7 +53,8 @@ export function sessionApi(
 ): ApiClient {
   const over = (error: unknown): never => {
     if (error instanceof PinAgain) onLock(error.messageEs);
-    else if (isApiError(error) && error.code === 'session_expired') onLock(error.messageEs);
+    // Any 401: the sign-in behind this call is gone, and the screen would wait on it for ever.
+    else if (isApiError(error) && error.status === 401) onLock(error.messageEs);
     throw error;
   };
   const guard = async <T>(run: () => Promise<T>): Promise<T> => {

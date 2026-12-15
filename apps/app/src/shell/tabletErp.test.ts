@@ -3,7 +3,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { PinAgain } from '../pin/pinSession';
 import { canOpenStock, canSeeMovements, sessionApi } from './tabletErp';
 
-const apiError = (code: 'session_expired' | 'forbidden', status: number) =>
+const apiError = (code: 'session_expired' | 'unauthenticated' | 'forbidden', status: number) =>
   new ApiError({
     operation: 'listStock',
     status,
@@ -72,6 +72,17 @@ describe('the PIN session behind a back-office call', () => {
       onLock,
     );
     await expect(api.call('getMe')).rejects.toBeInstanceOf(PinAgain);
+    expect(onLock).toHaveBeenCalledWith('Escribe tu PIN de nuevo.');
+  });
+
+  it('locks on any 401, so the screen never waits on a sign-in that is gone', async () => {
+    const onLock = vi.fn();
+    const api = sessionApi(
+      fakeApi([() => Promise.reject(apiError('unauthenticated', 401))]),
+      { forget: vi.fn() },
+      onLock,
+    );
+    await expect(api.listAll('listStock' as never)).rejects.toBeInstanceOf(ApiError);
     expect(onLock).toHaveBeenCalledWith('Escribe tu PIN de nuevo.');
   });
 
