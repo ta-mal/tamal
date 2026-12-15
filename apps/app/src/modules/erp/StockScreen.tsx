@@ -1,13 +1,13 @@
 import { useId, useRef, useState } from 'react';
 import {
-  roleHasPermission,
+  type ApiClient,
+  type LocationRef,
   type StockItem,
   type StockMovement,
   type StorageArea,
 } from '@tamal/api-client';
 import { formatCentavos, S } from '../../strings';
 import { Spinner } from '../../ui/Shell';
-import type { AdminContextValue } from '../admin/AdminContext';
 import { LocationPicker, useServerData } from '../admin/kit';
 import {
   formatDelta,
@@ -22,6 +22,16 @@ import {
 } from './stock';
 
 const T = S.erp.stock;
+
+/** What the screen needs, whoever opens it: the manager's account or a PIN tablet. */
+export interface StockAccess {
+  api: ApiClient;
+  locations: readonly LocationRef[];
+  /** The sign-in behind `api` ended (`401`). A stable function. */
+  onExpired: () => void;
+  /** Movements carry costs: only a caller with `costing.read` reads them. */
+  canSeeMovements: boolean;
+}
 const PAGE = 30;
 
 const DAY = new Intl.DateTimeFormat('es-MX', {
@@ -41,16 +51,16 @@ const money = (centavos: number | null | undefined) =>
 /** One ingredient's ledger: the movements that add up to the number on its row. */
 function Movements({
   item,
-  admin,
+  access,
   place,
   onClose,
 }: {
   item: StockItem;
-  admin: AdminContextValue;
+  access: StockAccess;
   place: string;
   onClose: () => void;
 }) {
-  const { api, onExpired } = admin;
+  const { api, onExpired } = access;
   const [shown, setShown] = useState(PAGE);
   const { data, failed, reload } = useServerData<StockMovement[]>(
     () =>
@@ -146,15 +156,13 @@ function Row({
   item,
   open,
   onToggle,
-  canSeeMovements,
-  admin,
+  access,
   place,
 }: {
   item: StockItem;
   open: boolean;
   onToggle: () => void;
-  canSeeMovements: boolean;
-  admin: AdminContextValue;
+  access: StockAccess;
   place: string;
 }) {
   const id = useId();
@@ -192,10 +200,10 @@ function Row({
       <div id={`${id}-m`}>
         {open &&
           // TODO: #851 the kitchen may read stock but not movements (`costing.read`); show them without costs once the API allows it.
-          (canSeeMovements ? (
+          (access.canSeeMovements ? (
             <Movements
               item={item}
-              admin={admin}
+              access={access}
               place={place}
               onClose={() => {
                 // "Cerrar" goes away with the panel: the keyboard goes back to the row.
@@ -212,8 +220,8 @@ function Row({
 }
 
 /** Stock by storage area: what is on hand, what it is worth, what is low, and why (#185). */
-export function StockScreen({ admin }: { admin: AdminContextValue }) {
-  const { api, locations, onExpired, role } = admin;
+export function StockScreen({ access }: { access: StockAccess }) {
+  const { api, locations, onExpired } = access;
   const [place, setPlace] = useState(locations[0]?.id ?? '');
   const [filter, setFilter] = useState<StockFilter>('all');
   const [openId, setOpenId] = useState<string | null>(null);
@@ -246,7 +254,6 @@ export function StockScreen({ admin }: { admin: AdminContextValue }) {
   const low = rows.filter((r) => isLow(r.status)).length;
   const total = totalValue(rows);
   const groups = groupStock(rows, data?.areas ?? [], filter);
-  const canSeeMovements = roleHasPermission(role, 'costing.read');
 
   return (
     <div className="stack admin-screen">
@@ -328,8 +335,7 @@ export function StockScreen({ admin }: { admin: AdminContextValue }) {
                       onToggle={() => {
                         setOpenId(openId === r.ingredient_id ? null : r.ingredient_id);
                       }}
-                      canSeeMovements={canSeeMovements}
-                      admin={admin}
+                      access={access}
                       place={place}
                     />
                   ))}

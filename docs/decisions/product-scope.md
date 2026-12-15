@@ -15,6 +15,7 @@ Status (2026-12-07): Tamal is a POS and an ERP in one app; milestones M0, M1, M2
 - 2026-12-14: a dish's price per location (the form's "Precio para") is on main once TM-820's PR merges (#820).
 - 2026-12-14: the ERP "Costo por platillo" screen (list, table view, detail with price history; #191 first slice) is on main once TM-191's PR merges.
 - 2026-12-14: the inventory "Existencias" screen (stock by storage area, "Bajo mínimo" filter, movements per ingredient) is on main once TM-185's first PR merges; tablet access and movements for the kitchen (#851) remain on #185.
+- 2026-12-15: "Existencias" also opens on a PIN tablet for sessions that hold `inventory.read` (stock without costs); movements by date and movements for the kitchen (#851) remain on #185.
 - Next: M2 pilot readiness. Customer CFDI invoicing in M2 starts with a decision ticket (TM-216).
 - Waiting on: price analysis (TM-223, open).
 - 2026-12-14: pay-at-table QR is in launch scope (M2), decided by ERMO after meeting Arturo; epic TM-868, plan `docs/tamal/09-pay-at-table.md` (on main once TM-868's plan PR merges). Its twelve questions have recommended defaults, proposed (entries below). Nothing built; no provider account exists. Waiting on the founder steps of TM-868 (Stripe sales' answer, platform account, lawyer's check of the 2026-12-02 CNBV/Banxico rules).
@@ -280,3 +281,12 @@ Status (2026-12-07): Tamal is a POS and an ERP in one app; milestones M0, M1, M2
 - What it means: "Salón y mesas" always shows the QR tools. While QR pay is off a note says the codes will not work yet, so owners print the stickers first and then turn it on. The screen reads the flag from the new `GET /v1/locations/{id}/qr-pay` (`catalog.read`, contract v0.48.0: only `location_id` and `qr_pay_enabled`, never the account). Writes stay with `settings.manage`. The "unknown" state and its warning are gone.
 - Copy (proposed): "El pago por QR está apagado en esta sucursal. Puedes imprimir los códigos ahora; funcionarán cuando se encienda." (a manager cannot turn it on, so the note does not say "tú")
 - Links: #900, #901, `apps/app/src/modules/admin/TableQrPanel.tsx`, `packages/api-contracts/src/tamal_contracts/qr_pay.py`.
+
+### 2026-12-15 · Stock screen on a PIN tablet: stock without costs, movements stay with `costing.read`
+
+- Status: proposed (recommended default)
+- Decided by: proposed by the lane; not yet confirmed by a founder
+- Why: #185 left the stock screen to people signed in with an account. A kitchen cook or a manager on the tablet holds `inventory.read` by PIN and has no reason to sign in elsewhere to see what is low.
+- What it means: "Inventario > Existencias" opens on a tablet for a PIN session that holds `inventory.read` (owner, admin, manager, kitchen, support), by the server's answer to `GET /v1/me`, never the tablet's own list. It reads `/v1/inventory/stock` and the storage areas with the PIN session's token, for the tablet's own place only. A PIN session never holds `costing.read`, so it shows no values and no shelf total (the API sends them null), and a tapped row shows the existing note about movements (#851 may change that). Other sections and cost screens stay "en construcción" on a tablet. When the PIN session ends the tablet locks with "Escribe tu PIN de nuevo." (existing copy). Movements by date stay open on #185.
+- Copy (proposed): no new text; the screen's existing Spanish is used as is, including "Los movimientos los ve quien tiene acceso a los costos. Pídele al dueño que los revise contigo."
+- Links: #185, #851, `apps/app/src/shell/tabletErp.ts`, `apps/app/src/modules/erp/index.tsx`.
