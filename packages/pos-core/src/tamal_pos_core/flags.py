@@ -79,24 +79,39 @@ def may_void(staff: Staff | None, line: OrderLine, void: LineVoid) -> bool:
     return _allowed(staff, Permission.pos_void, void.by, void.authorized_by)
 
 
-def big_tips(order: Order) -> list[Payment]:
-    """#858 (proposed): the payments whose tip makes the tips of their check more than
-    `BIG_TIP_PCT` percent of its total. The tips of a check add up in the order the payments
-    were taken (`created_at`, then id), reversed payments left out, so a big tip cannot be
-    split into small ones."""
-    # TODO: #888 the order follows `created_at` (tablets with clocks apart can mark the wrong
-    # payment) and the total is the check's now, not when the payment was taken.
+def tip_allowed(staff: Staff, payment: Payment) -> bool:
+    """The person who took the payment may discount, or the person who approved its tip may."""
+    approver = payment.tip_approval.authorized_by if payment.tip_approval else None
+    return _allowed(staff, Permission.pos_discount, payment.created_by, approver)
+
+
+def big_tip_checks(order: Order, staff: Staff) -> set[UUID]:
+    """#858 (proposed, #888): the checks whose live tips that nobody allowed (neither the taker
+    nor the approver holds `pos.discount`) are more than `BIG_TIP_PCT` percent of the check's
+    total. Tips someone allowed do not count, so a big tip cannot be split into small ones.
+    This reads sets, not an order of payments: no clock, list order or arrival order changes
+    it (it is the most favourable order of the payments, the allowed ones last).
+    The total is the higher of the check's total now and what its live payments applied to it.
+    For a check paid in full that is the total when it was paid (a void or a new split after
+    the payment shrinks the check, but a tip fine when taken stays fine; the overpayment is
+    `sync_conflict`'s). A check paid only in part has no such floor."""
+    # TODO: #888 still open: the total of a check paid only in part that then shrinks (needs the
+    # total on the payment), a per-line verified mark for tip approvals (`identity_unverified`
+    # is order-wide) and a per-location limit (the 30 % is a contract constant).
     totals = {check.id: check.totals.total for check in order.checks}
-    running: dict[UUID, int] = {}
-    big: list[Payment] = []
-    for payment in sorted(order.payments, key=lambda p: (p.created_at, p.id)):
-        if payment.reversal is not None or payment.tip == 0:
+    unallowed: dict[UUID, int] = {}
+    paid: dict[UUID, int] = {}
+    for payment in order.payments:
+        if payment.reversal is not None:
             continue
-        running[payment.check_id] = running.get(payment.check_id, 0) + payment.tip
-        total = totals.get(payment.check_id, order.totals.total)
-        if is_big_tip(running[payment.check_id], total):
-            big.append(payment)
-    return big
+        paid[payment.check_id] = paid.get(payment.check_id, 0) + payment.amount
+        if payment.tip and not tip_allowed(staff, payment):
+            unallowed[payment.check_id] = unallowed.get(payment.check_id, 0) + payment.tip
+    return {
+        check_id
+        for check_id, tips in unallowed.items()
+        if is_big_tip(tips, max(totals.get(check_id, order.totals.total), paid[check_id]))
+    }
 
 
 def order_staff(order: Order) -> list[UUID | None]:
@@ -133,9 +148,8 @@ def _order_has_permissions(order: Order, staff: Staff) -> bool:
     needs += [(Permission.pos_pay, payment.created_by, None) for payment in order.payments]
     # A big tip (#858, proposed) is allowed like a discount: by a person who may discount or by
     # a manager's PIN. A small one needs nobody else.
-    for payment in big_tips(order):
-        approver = payment.tip_approval.authorized_by if payment.tip_approval else None
-        needs.append((Permission.pos_discount, payment.created_by, approver))
+    if big_tip_checks(order, staff):
+        return False
     # Selling has no authorizer either: whoever added a line, sent to the kitchen or changed the
     # split needs `pos.sell` (#838). A modified or old tablet may still push it.
     # A person the server does not know is `unknown_staff`'s business, not raised twice.
