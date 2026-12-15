@@ -295,6 +295,33 @@ CASES: list[tuple[str, str, p.Order, dict[str, Any]]] = [
         ),
         {"total": 58000, "paid": 2**53 - 1, "due": 58000 - (2**53 - 1), "tip": 2**53 - 1},
     ),
+    (
+        "lines_past_the_cap",
+        "#975: two lines, each inside the cap, together pass 2^53 - 1 centavos. `total`, `gross` "
+        'stop at the cap ("at least that much"); `due` follows from `total`.',
+        order([line(1, 2**53 - 11, rate="0"), line(2, 2**53 - 11, rate="0")]),
+        {"total": 2**53 - 1, "gross": 2**53 - 1, "tax": 0, "due": 2**53 - 1},
+    ),
+    (
+        "lines_past_the_cap_by_item",
+        "#975: the same two lines on two checks. Each check is inside the cap and keeps its "
+        "exact total; only the order's sums stop at the cap.",
+        order(
+            [line(1, 2**53 - 11, rate="0", check_n=1), line(2, 2**53 - 11, rate="0", check_n=2)],
+            checks=[check(1), check(2)],
+            split="by_item",
+        ),
+        {"total": 2**53 - 1, "check_totals": [2**53 - 11, 2**53 - 11]},
+    ),
+    (
+        "lines_past_the_cap_discounted",
+        "#975: lines past the cap with an order discount: `discount` and `gross` are sums too.",
+        order(
+            [line(1, 2**53 - 11, rate="0"), line(2, 2**53 - 11, rate="0")],
+            discount=disc("percent", percent="50"),
+        ),
+        {"total": 2**53 - 11, "discount": 2**53 - 11, "gross": 2**53 - 1},
+    ),
 ]
 
 

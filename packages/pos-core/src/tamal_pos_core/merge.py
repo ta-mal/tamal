@@ -79,7 +79,7 @@ from tamal_pos_core.identity import (
 )
 from tamal_pos_core.merge_copies import MergedIn, copied_lines
 from tamal_pos_core.merge_voids import MergeSight, moved_lines, moved_not_wasted
-from tamal_pos_core.money_cap import payments_pass_cap, warn_capped
+from tamal_pos_core.money_cap import lines_pass_cap, payments_pass_cap, warn_capped
 from tamal_pos_core.prices import days_checked, rung_off_menu, with_verified_approvals
 from tamal_pos_core.qr import made_by_a_device
 from tamal_pos_core.references import (
@@ -527,9 +527,9 @@ def merge_order(
         stored is not None and changes_money_facts(stored, pushed)
     ):
         flags.add(SyncFlag.totals_mismatch)
-    if past_cap := payments_pass_cap(merged):
-        # #972: the payments together pass the cap. The order is stored with its sums at the
-        # cap, flagged for a person, never refused.
+    if past_cap := [*payments_pass_cap(merged), *lines_pass_cap(merged)]:
+        # #972, #975: the payments or the lines together pass the cap. The order is stored with
+        # its sums at the cap, flagged for a person, never refused.
         flags.add(SyncFlag.totals_mismatch)
         warn_capped("order merge", past_cap, location_id=ctx.location_id, order_id=merged.id)
     if stored is None and ctx.business_date_of is not None:
