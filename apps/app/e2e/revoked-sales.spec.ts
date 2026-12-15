@@ -84,14 +84,16 @@ const revoke = async (page: Page, deviceId: string) => {
 async function pairAgainAndExpectSale(page: Page, dish: string, tableLabel: string) {
   await expect(page.getByRole('heading', { name: GONE })).toBeVisible(WAIT);
   await pushOpen(page, true);
-  const pushed = page.waitForRequest(
-    (r) => r.url().endsWith('/v1/pos/sync/push') && r.postData()?.includes(dish) === true,
+  // The server took it: an ok answer to the push that carries the dish.
+  const taken = page.waitForResponse(
+    (r) =>
+      r.url().endsWith('/v1/pos/sync/push') &&
+      r.request().postData()?.includes(dish) === true &&
+      r.ok(),
     WAIT,
   );
   await pairByLink(page);
-  const sent = (await pushed).postDataJSON() as { orders: { table_id: string }[] };
-  expect(sent.orders.length).toBeGreaterThan(0);
-  // It reached the server: the table is taken there, with the sale on it.
+  await taken;
   await enter(page, 'Marisol', '1111');
   await expect(table(page, tableLabel)).not.toContainText('Libre', WAIT);
 }

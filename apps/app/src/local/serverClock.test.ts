@@ -20,9 +20,24 @@ describe('the server clock (#908, #935)', () => {
     expect(onServerClock(NOW)).toBe(NOW + 30_000);
   });
 
-  it('keeps no offset when the first answer is wrong, and ignores text that is no time', () => {
+  it('one wild first answer moves nothing, and text that is no time is ignored', () => {
     noteServerTime('2031-01-01T00:00:00Z', NOW);
     noteServerTime('not a time', NOW);
+    expect(onServerClock(NOW)).toBe(NOW);
+  });
+
+  it('a tablet really hours off (wrong time zone) follows the server once two answers agree', () => {
+    const six = new Date(NOW + 6 * HOUR).toISOString();
+    noteServerTime(six, NOW);
+    expect(onServerClock(NOW)).toBe(NOW);
+    noteServerTime(six, NOW);
+    expect(onServerClock(NOW)).toBe(NOW + 6 * HOUR);
+  });
+
+  it('wild answers that disagree with each other are never taken', () => {
+    noteServerTime(new Date(NOW + 6 * HOUR).toISOString(), NOW);
+    noteServerTime(new Date(NOW - 9 * HOUR).toISOString(), NOW);
+    noteServerTime(new Date(NOW + 20 * HOUR).toISOString(), NOW);
     expect(onServerClock(NOW)).toBe(NOW);
   });
 
