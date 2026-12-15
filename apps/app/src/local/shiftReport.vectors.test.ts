@@ -1,5 +1,6 @@
 import { readFileSync } from 'node:fs';
 import type { CashMovement, Order, Shift, ShiftReport } from '@tamal/api-client';
+import { MoneyError } from '@tamal/money';
 import { describe, expect, it } from 'vitest';
 import { localShiftReport } from './shiftReport';
 import { expectedCashOf, ordersTaken, shiftsById } from './shiftRules';
@@ -93,8 +94,13 @@ describe('the corte on the tablet equals the server report (vectors/shift_report
     const ours = each.orders.filter((o) => o.location_id === shift.location_id);
     const taken = ordersTaken(shift, ours, known, each.closed_weekdays);
     const movements = each.cash_movements.filter((m) => m.shift_id === shift.id);
-    expect(expectedCashOf(shift, taken, movements, known, each.closed_weekdays)).toBe(
+    const capped = Math.abs(each.expected.expected_cash) === Number.MAX_SAFE_INTEGER;
+    expect(expectedCashOf(shift, taken, movements, known, each.closed_weekdays, true)).toBe(
       each.expected.expected_cash,
     );
+    // #970: a close never saves a sum at the cap as a fact: it still refuses, only the corte shows it
+    const closing = () => expectedCashOf(shift, taken, movements, known, each.closed_weekdays);
+    if (capped) expect(closing).toThrow(MoneyError);
+    else expect(closing()).toBe(each.expected.expected_cash);
   });
 });

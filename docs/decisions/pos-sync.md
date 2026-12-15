@@ -1731,5 +1731,6 @@ Status (2026-12-08): `GET /v1/pos/snapshot`, `GET /v1/pos/sync/pull` and `POST /
 - DECISION (proposed): contract v0.54.5, no field changes. The tablet's corte (`localShiftReport`, `expectedCashOf`, `kitchenVoids`) sums with `cappedSum` and stops every sum, and the difference, at the cap like the server's, so it prints instead of throwing; the order discount sheet's base stops at the cap too. A value at the cap already reads "at least this much" in the sums the corte prints.
 - DECISION (proposed): no new text and no visible "capped" hint on the corte or the sheet; the number at the cap is shown as it is, and a person looks at the payments. No Spanish text is added.
 - Also: shared vectors `sums_past_the_cap` and `cash_out_past_the_cap` (corte) and `lines_past_the_cap_taxed` and `lines_past_the_cap_equal_split` (order totals); `@tamal/money` gains `cappedSum`.
-- Not changed: ranking of the long corte lists near the cap with plain numbers (#991).
+- DECISION (proposed): only the corte shows a capped sum. Closing a shift still refuses a drawer sum past the cap (`expectedCashOf` without `capped`), so a close never saves a capped number as a fact.
+- Not changed: ranking of the long corte lists near the cap with plain numbers (#991); the floor screen's sums (#993).
 - Links: issues #970, #981.

@@ -7,7 +7,7 @@ import type {
   Shift,
   ShiftClose,
 } from '@tamal/api-client';
-import { cappedSum } from '@tamal/money';
+import { cappedSum, sumCentavos } from '@tamal/money';
 
 /**
  * The rules that decide what a shift's corte counts, as the server has them
@@ -214,18 +214,24 @@ export function movementEffect(movement: Pick<CashMovement, 'kind' | 'amount'>):
   return -Number(movement.amount) as Centavos;
 }
 
-/** What should be in the drawer: the float, the counted cash with its tips, and the movements. */
+/**
+ * What should be in the drawer: the float, the counted cash with its tips, and the movements.
+ * A sum outside the contract's limit throws (`MoneyError`), so a close never saves it as a fact
+ * (#970); only the corte, which just shows it, asks for `capped` (it stops at the cap, like the
+ * server's report).
+ */
 export function expectedCashOf(
   shift: Shift,
   taken: readonly Order[],
   movements: readonly CashMovement[],
   known: Shifts,
   closedWeekdays: readonly number[],
+  capped = false,
 ): Centavos {
   const cash = countedPayments(shift, taken, known, closedWeekdays).filter(
     (p) => p.method === 'cash',
   );
-  return cappedSum([
+  return (capped ? cappedSum : sumCentavos)([
     standingFloat(shift),
     ...cash.flatMap((p) => [p.amount, p.tip ?? ZERO]),
     ...movements.filter((m) => m.shift_id === shift.id).map(movementEffect),
