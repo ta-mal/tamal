@@ -126,6 +126,36 @@ def test_an_older_removal_event_does_not_cover_a_later_discount() -> None:
     assert flags_of_removal(stored, on_line=True, events=[old]) == [SyncFlag.identity_unverified]
 
 
+def test_an_event_of_another_second_than_the_removal_does_not_cover_it() -> None:
+    """#931: the event is the removal's own: its `at` is the clock `changed_at.discount` took.
+    One dated later, or between the discount and the removal, is not a trail of this removal."""
+    stored = held(on_line=True)
+    for second in (15, 30):
+        assert flags_of_removal(stored, on_line=True, events=[trail(second, LINE.id)], t=20) == [
+            SyncFlag.identity_unverified
+        ]
+    stored = held(on_line=False)
+    for second in (15, 30):
+        assert flags_of_removal(stored, on_line=False, events=[trail(second, None)], t=20) == [
+            SyncFlag.identity_unverified
+        ]
+
+
+def test_one_event_does_not_cover_a_second_removal_of_the_same_line() -> None:
+    """A discount given again after its first removal and removed again at second 40: the event
+    of the first removal (second 20) does not stand for the second."""
+    stored = held(on_line=True)
+    first = edit(stored, 20, lines=with_line(stored, LINE.id, t=20, discount=None))
+    first = first.model_copy(update={"events": [*stored.events, trail(20, LINE.id)]})
+    again = discount("50", t=30, by=MANAGER)
+    given = edit(first, 30, lines=with_line(first, LINE.id, t=30, discount=again))
+    gone = edit(given, 40, lines=with_line(given, LINE.id, t=40, discount=None))
+    stored_now = merge_order(stored, given, CHECKED).document
+    assert stored_now is not None
+    merged = merge_order(stored_now, gone, CHECKED)
+    assert merged.result.flags == [SyncFlag.identity_unverified]
+
+
 def test_an_event_of_another_kind_does_not_cover_it() -> None:
     wrong = trail(20, LINE.id, kind="sent")
     assert flags_of_removal(held(on_line=True), on_line=True, events=[wrong]) == [

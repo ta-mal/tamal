@@ -57,7 +57,11 @@ class Act:
     (#847), read from here."""
 
 
-def _discount(discount: Discount | None, subject: str, subject_id: UUID) -> Iterator[Act]:
+def _discount(
+    discount: Discount | None, subject: str, subject_id: UUID, signed: Discount | None = None
+) -> Iterator[Act]:
+    """`signed`: the discount as the device sent it, when `discount` is its masked copy (#862);
+    the manager's proof is for the words they saw."""
     if discount is not None:
         yield Act(
             discount.by,
@@ -66,7 +70,7 @@ def _discount(discount: Discount | None, subject: str, subject_id: UUID) -> Iter
             discount.authorization_proof,
             subject,
             subject_id,
-            discount=discount,
+            discount=signed or discount,
         )
 
 
@@ -75,13 +79,20 @@ def void_act(line_id: UUID, void: LineVoid) -> Act:
     return Act(void.by, void.at, void.authorized_by, void.authorization_proof, "void", line_id)
 
 
-def new_acts_of_order(stored: Order | None, pushed: Order) -> list[Act]:
-    """What the pushed order says people did that the server did not have."""
+def new_acts_of_order(
+    stored: Order | None, pushed: Order, *, typed: Order | None = None
+) -> list[Act]:
+    """What the pushed order says people did that the server did not have. `typed` (#931):
+    `pushed` before its free texts were masked (#862). What is new is chosen on the masked
+    `pushed`, against the masked `stored`; a discount's proof is checked against the words as
+    sent, so a discount with a masked note is no new act on every push."""
+    sent = typed or pushed
+    sent_lines = {line.id: line for line in sent.lines}
     acts: list[Act] = []
     if stored is None:
         acts.append(Act(pushed.opened_by, pushed.opened_at))
     if pushed.discount is not None and (stored is None or stored.discount != pushed.discount):
-        acts += _discount(pushed.discount, "order_discount", pushed.id)
+        acts += _discount(pushed.discount, "order_discount", pushed.id, sent.discount)
 
     had_lines = {line.id: line for line in stored.lines} if stored is not None else {}
     for line in pushed.lines:
@@ -106,7 +117,10 @@ def new_acts_of_order(stored: Order | None, pushed: Order) -> list[Act]:
         if line.void is not None and (had is None or had.void is None):
             acts.append(void_act(line.id, line.void))
         if line.discount is not None and (had is None or had.discount != line.discount):
-            acts += _discount(line.discount, "line_discount", line.id)
+            written = sent_lines.get(line.id)
+            acts += _discount(
+                line.discount, "line_discount", line.id, written.discount if written else None
+            )
 
     had_payments = {p.id: p for p in stored.payments} if stored is not None else {}
     for payment in pushed.payments:
@@ -162,30 +176,34 @@ def new_acts_of_order(stored: Order | None, pushed: Order) -> list[Act]:
 
 def removed_without_a_trail(stored: Order | None, merged: Order) -> bool:
     """#920 (proposed): a discount the server held is gone from the merged order and no
-    `discount_removed` event (of that line, or of the order when it is the order's) dated after
-    the discount tells who took it off. The tablet adds the event with every removal (#847), so
-    only a modified one, or an older version, leaves it out. Read from the merged document: an
-    event that arrived in an earlier push, or in this one, counts, whatever the order of arrival.
+    `discount_removed` event (of that line, or of the order when it is the order's) dated at
+    the removal's own clock (`changed_at.discount`) tells who took it off. The tablet adds the
+    event with every removal (#847), so only a modified one, or an older version, leaves it out.
+    Read from the merged document: an event that arrived in an earlier push, or in this one,
+    counts, whatever the order of arrival.
     A device that never saw the discount does not remove it (the later clock wins in the merge,
     so the discount stays and this is false)."""
     if stored is None:
         return False
     now = {line.id: line for line in merged.lines}
-    gone: list[tuple[UUID | None, Discount]] = []
+    gone: list[tuple[UUID | None, dt.datetime | None]] = []
     if stored.discount is not None and merged.discount is None:
-        gone.append((None, stored.discount))
+        gone.append((None, merged.changed_at.discount))
     for line in stored.lines:
         kept = now.get(line.id)
         if line.discount is not None and kept is not None and kept.discount is None:
-            gone.append((line.id, line.discount))
+            gone.append((line.id, kept.changed_at.discount))
+    # #931: the event is the removal's own, so its `at` is the clock the removal took
+    # (`changed_at.discount`); one dated otherwise, earlier or later, is no trail of this one.
     return any(
-        not any(
+        removed_at is None
+        or not any(
             event.kind is OrderEventKind.discount_removed
             and event.data.get("line_id") == (None if line_id is None else str(line_id))
-            and event.at > removed.at
+            and event.at == removed_at
             for event in merged.events
         )
-        for line_id, removed in gone
+        for line_id, removed_at in gone
     )
 
 

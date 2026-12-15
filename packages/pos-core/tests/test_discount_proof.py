@@ -178,6 +178,26 @@ def test_a_note_with_a_line_feed_cannot_pass_for_another_reason() -> None:
     ]
 
 
+@pytest.mark.parametrize(("subject", "target"), SUBJECTS)
+def test_a_masked_note_is_no_new_act_on_the_next_push(subject: str, target: UUID) -> None:
+    """#931: the server holds the note masked (#862), the tablet pushes it as typed. The same
+    discount pushed again is not new, so its proof is not asked again: a manager whose PIN
+    changed since (new proof key) does not make the order `identity_unverified`."""
+    asked = with_text(given("5"), note="tarjeta 4111 1111 1111 1111")
+    sent = proven(asked, subject, target)
+    if subject == "line_discount":
+        document = order([line(1).model_copy(update={"discount": sent})])
+    else:
+        document = order([line(1)], discount=sent)
+    first = merge_order(None, document, CHECKED)
+    assert first.document is not None and SyncFlag.identity_unverified not in first.result.flags
+    assert "4111" not in (first.document.model_dump_json())
+    new_key = {**PROOF_KEYS, MANAGER: b"\x07" * 32}
+    later = replace(CHECKED, proof_keys=new_key)
+    again = merge_order(first.document, document, later)
+    assert SyncFlag.identity_unverified not in again.result.flags
+
+
 def test_a_note_the_server_masks_still_checks_against_what_the_manager_signed() -> None:
     """A card number in a note is masked when stored (#862), but the proof is for the words the
     manager saw: the order is flagged `reference_redacted`, not `identity_unverified`."""

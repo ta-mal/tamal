@@ -263,6 +263,19 @@ def test_a_discount_authorization_signs_the_reason_and_the_note() -> None:
             message(reason=bad)
 
 
+def test_a_lone_surrogate_in_a_note_signs_as_the_replacement_character() -> None:
+    """#931: the tablet's UTF-8 encoder writes U+FFFD for a lone surrogate, and so does this."""
+
+    def message(note: str) -> bytes:
+        return pin.discount_authorization_message(
+            STAFF, DEVICE, "line_discount", LINE, T0, "courtesy", reason_code="promo", note=note
+        )
+
+    assert message("a\ud83db") == message("a�b")
+    assert message("a\udc00") == message("a�")
+    assert message("a\ud83db") != message("a?b")
+
+
 def test_a_discount_proof_of_the_v2_message_no_longer_checks() -> None:
     """#920: the v2 message (kind and value only) is the old one; it stops checking."""
     proofs = pin.proof_key(KEY, pin.pin_key("4821", SALT, 100_000))

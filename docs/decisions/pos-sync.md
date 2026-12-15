@@ -7,6 +7,7 @@ Owner: Guillermo (POS and `/v1/pos/*`). The rules are in `docs/tamal/03-api-cont
 Status (2026-12-08): `GET /v1/pos/snapshot`, `GET /v1/pos/sync/pull` and `POST /v1/pos/sync/push` are wired on the real API (#307); a tablet reads the server's shift report and the back office reads orders, shifts and shift reports (TM-176), and since contract v0.9 a sale counts in one shift report, the one of its closing payment (TM-358, proposed), decided since v0.10 when the order first ends, with a closed shift keeping what its cashier counted and listing later changes (TM-377 to TM-380, proposed); a push has a time cap and runs one at a time per tablet (#329); each tablet has its own rate limits on the three routes, and a push checks its token and derives its proof keys before any lock (#330); closed orders reach the sales facts, with gaps, a reconcile, a re-project, holds a manager clears and a cut-over date per location (TM-291); contract v0.6 defines the back office's routes for held sales and the start date (TM-312 contract PR) and the #312 routes PR serves them for real with ERMO's `ownerdate` and `warn` answers of 2026-12-08, switchable in `mermia_api.pos.sales_rules` (under `ownerdate` only owners and admins clear holds until #157 links manager accounts to staff rows); `ingredient_effects`, the reset-clock, the late-fact and the settings pick-list and owner (#305) questions are open; the IVA 16 % settings default was decided on 2026-12-07.
 
 - 2026-12-15: in the TM-911 PR (no contract change, migration `20261217150000_pos_outbox_gate_followups.sql`, proposed): the freshness gate's follow-ups; entry "The freshness gate's follow-ups (#911, proposed)" below.
+- 2026-12-15: in the TM-931 PR (contract v0.51.1, no migration, proposed): the follow-ups of #920; entry "Follow-ups of the discount proof (#931, proposed)" below.
 - 2026-12-15: in the TM-920 PR (contract v0.51.0, no migration, proposed): a manager's proof of a discount also signs its reason and note, and a discount removed with no trail is flagged; entry "A discount proof signs reason and note; a removal with no trail is flagged (#920, proposed)" below.
 - 2026-12-14: in the second TM-847 PR (contract v0.50.0, migration `20261217140000_order_event_discount_removed.sql`, proposed): a removed discount leaves an order event and the corte lists each courtesy; entry "A removed discount leaves a trail, and the corte lists each courtesy (#847, #169, proposed)" below.
 - 2026-12-14: in the TM-847 PR (contract v0.49.0, no migration, proposed): a manager's proof of a discount signs its kind and value; entry "A manager's proof of a discount signs its kind and value (#847, proposed)" below.
@@ -1594,6 +1595,15 @@ Status (2026-12-08): `GET /v1/pos/snapshot`, `GET /v1/pos/sync/pull` and `POST /
 - What it means: Marisol types her PIN for Ana's courtesy "staff_meal"; a copy of the tablet's data edited to "promo" no longer checks and the order is held `identity_unverified`. A modified tablet that drops a 50 % off a taco with no trail is held the same way; a normal removal (with its event) is clean.
 - Not built: item 5 of #920 (the QR event kinds go after `discount_removed` in the database enum; for #871).
 - Links: issue #920, `packages/api-contracts/src/tamal_contracts/pin.py`, `packages/pos-core/src/tamal_pos_core/identity.py`, `apps/app/src/pin/pinCrypto.ts`.
+
+### 2026-12-15 · Follow-ups of the discount proof (#931, proposed)
+
+- Status: proposed, the recommended default. Neither founder has answered.
+- Recorded by: the TM-931 PR, author campolloram (Guillermo's agent). Arturo has not reviewed it.
+- Why: reviewers of #930 found that a discount whose note was masked (#862) counted as new on every push and could flag the order after a PIN change, that one `discount_removed` event could cover a later removal, and that a lone surrogate in a note signed differently on server and tablet.
+- DECISION (proposed): contract v0.51.1, no field change, no migration, no new text. (1) New acts are chosen on the masked order; a discount's proof is checked against the words as sent. (2) A removal's trail is an event whose `at` equals the removal's own clock (`changed_at.discount`); the tablet already writes it so. (3) A lone surrogate in a note signs as U+FFFD, as the tablet's encoder writes it. (4) Tablet test cases for an unknown and an inactive authorizer.
+- What it means: Marisol changes her PIN; Ana's old discount with a card number in its note is not re-checked when her tablet pushes the order again.
+- Links: issue #931, `packages/pos-core/src/tamal_pos_core/identity.py`, `packages/api-contracts/src/tamal_contracts/pin.py`.
 
 ### 2026-12-15 · Follow-ups of a join with discounts (#929, proposed)
 
