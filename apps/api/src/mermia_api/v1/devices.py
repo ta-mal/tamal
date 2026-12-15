@@ -58,6 +58,7 @@ from .pos_device import (
     secret_version_missing,
     token_hash,
 )
+from .pos_strangers import address_key
 from .session import UserSession
 from .writes import audit
 
@@ -266,10 +267,15 @@ def _address(request: Request, secrets: ServerSecrets) -> str:
     # even when it sends from Cloudflare's ranges (#583): each restaurant has its own budget.
     # #843: IPv6 per /48 (one site's: its 65,536 /64s are in it), so a caller cannot get a fresh
     # budget of wrong codes from each /64 it holds; an IPv4 address on its own, an IPv4-mapped
-    # one as IPv4. Same key as the pairing connection share (`pairing_slots.network_key`).
-    # TODO: #949 a budget per /64 inside the /48's, and a pairing must not clear the /48's count
+    # one as IPv4. Same site key as the pairing connection share (`pairing_slots.network_key`).
+    # #949: inside the /48 each /64 has its own budget of five and the /48 a ceiling of fifty
+    # (`app.pairing_wait`), so a neighbour cannot lock a restaurant out. The answer is
+    # "<site>:<caller>" (two keyed hashes), or one hash when the caller has no site above it.
     # TODO: #947 show the manager which device paired with a code (the other half of #843)
-    return secrets.pairing_address(pairing_slots.network_key(caller_address(request)))
+    host = caller_address(request)
+    site = secrets.pairing_address(pairing_slots.network_key(host))
+    caller = secrets.pairing_address(address_key(host))
+    return site if caller == site else f"{site}:{caller}"
 
 
 @contextmanager

@@ -82,7 +82,7 @@ select app.pairing_succeeded(pg_temp.addr('typo'));
 select is(app.pairing_wait(pg_temp.addr('typo')), 0, 'and a right code forgets it');
 select is(pg_temp.attempt('service_role', $$select app.pairing_wait(repeat('1', 64)), app.pairing_failed(repeat('1', 64)), app.pairing_wait(repeat('1', 64))$$),
           'OK', 'the backend still counts pairing tries with the privileges it has');
-select ok(not has_function_privilege('authenticated', 'app.pairing_wait(text, int, interval, int)', 'execute'), 'a session still cannot');
+select ok(not has_function_privilege('authenticated', 'app.pairing_wait(text, int, interval, int, int)', 'execute'), 'a session still cannot');
 
 -- 274: a device id stays where it was paired ---------------------------------------------------------
 insert into public.pos_device (id, tenant_id, location_id, name, platform, app_version, folio_prefix, token_hash, paired_by) values
