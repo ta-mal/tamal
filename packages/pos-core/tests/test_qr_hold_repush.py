@@ -104,7 +104,24 @@ def test_a_reversal_of_the_forged_payment_keeps_the_hold() -> None:
     reversed_ = forged.model_copy(
         update={"reversal": p.PaymentReversal(at=at(40), by=forged.created_by, reason_code="x")}
     )
-    assert _held(_end((_device(FORGED), _device(edit(HELD_ORDER, 40, payments=[reversed_])))))
+    reversed_copy = edit(HELD_ORDER, 40, payments=[reversed_])
+    assert _held(_end((_device(FORGED), _device(reversed_copy))))
+    # the reversal is itself a new QR fact: a later unrelated change must keep the hold too
+    later = edit(reversed_copy, 41, note="otra")
+    assert _held(_end((_device(FORGED), _device(reversed_copy), _device(later))))
+
+
+def test_the_forged_payment_sent_again_as_card_with_its_id_stays_qr_and_held() -> None:
+    as_card = HELD_ORDER.payments[0].model_copy(update={"method": p.PaymentMethod.card})
+    end = _end((_device(FORGED), _device(edit(HELD_ORDER, 42, payments=[as_card], flags=[]))))
+    assert [x.method for x in end.payments] == [p.PaymentMethod.qr]
+    assert _held(end)
+
+
+def test_the_held_order_merged_into_another_table_stays_held() -> None:
+    merged_away = act(HELD_ORDER.model_copy(update={"flags": []}), 1, [("merge", 0, 0)], start=200)
+    assert merged_away.merged_into_order_id is not None
+    assert _held(_end((_device(FORGED), _device(merged_away))))
 
 
 ops = st.lists(
@@ -135,6 +152,10 @@ def _push(doc: p.Order, *copies: p.Order) -> PushRequest:
 
 def _pushed(stored: StoredDocuments, request: PushRequest) -> StoredDocuments:
     merged = merge_push(request, stored, KNOWS)
+    if stored.orders:  # every answer of a re-push says held, an `unchanged` one too
+        for result in merged.results:
+            assert result.outcome is not PushOutcome.rejected
+            assert set(result.flags) >= HELD
     return replace(stored, orders={**stored.orders, **{x.id: x for x in merged.orders}})
 
 
