@@ -88,9 +88,14 @@ test.describe('who gets the stock screen on a tablet (#185)', () => {
       headers: { Authorization: 'Bearer mock-owner' },
     });
     expect(gone.ok()).toBe(true);
-    // Away from the stock and back: the screen asks again, with the revoked device's token.
-    await page.getByRole('button', { name: /^Insumos y recetas/ }).click();
-    await page.getByRole('button', { name: 'Existencias', exact: true }).click();
+    // Away from the stock and back: the screen asks again, with the revoked device's token. The
+    // screen may ask by itself first (then the buttons are gone and the clicks are not needed).
+    const quick = { timeout: 3_000 };
+    await page
+      .getByRole('button', { name: /^Insumos y recetas/ })
+      .click(quick)
+      .then(() => page.getByRole('button', { name: 'Existencias', exact: true }).click(quick))
+      .catch(() => undefined);
     // Not "¿Quién eres?" (a lock): the tablet is no longer paired.
     await expect(
       page.getByRole('heading', { name: 'Un gerente desvinculó esta tablet' }),
