@@ -58,7 +58,6 @@ from .pos_device import (
     secret_version_missing,
     token_hash,
 )
-from .pos_strangers import address_key
 from .session import UserSession
 from .writes import audit
 
@@ -265,9 +264,11 @@ def create_pairing_code(
 def _address(request: Request, secrets: ServerSecrets) -> str:
     # The caller's own address behind Render's and Cloudflare's hops (#508), one it cannot choose
     # even when it sends from Cloudflare's ranges (#583): each restaurant has its own budget.
-    # Keyed as the unknown-token limit keys it: IPv6 per /64 (one subscriber's), so a caller
-    # cannot get a fresh budget from each address of its /64; an IPv4-mapped one as IPv4.
-    return secrets.pairing_address(address_key(caller_address(request)))
+    # #843: IPv6 per /48 (one site's: its 65,536 /64s are in it), so a caller cannot get a fresh
+    # budget of wrong codes from each /64 it holds; an IPv4 address on its own, an IPv4-mapped
+    # one as IPv4. Same key as the pairing connection share (`pairing_slots.network_key`).
+    # TODO: #947 show the manager which device paired with a code (the other half of #843)
+    return secrets.pairing_address(pairing_slots.network_key(caller_address(request)))
 
 
 @contextmanager

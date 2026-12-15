@@ -115,20 +115,48 @@ def _request(forwarded: str, cf: str, client: str = "6.6.6.6") -> Request:
 def test_pairing_counts_a_worker_under_cloudflares_workers_address() -> None:
     keys = ServerSecrets({1: secrets.token_bytes(32)})
     request = _request(f"6.6.6.6, {WORKER}, {EDGE}, {BALANCER}", WORKER)
-    assert devices._address(request, keys) == keys.pairing_address("2a06:98c0:3600::/64")
+    assert devices._address(request, keys) == keys.pairing_address("2a06:98c0:3600::/48")
+
+
+def _pairing_key(host: str, keys: ServerSecrets) -> str:
+    request = _request(f"{host}, {EDGE}, {BALANCER}", host, client=host)
+    return devices._address(request, keys)
 
 
 @pytest.mark.parametrize(
     ("one", "other"),
-    [("2001:db8:1:2::1", "2001:db8:1:2:ffff::9"), ("::ffff:203.0.113.7", "203.0.113.7")],
+    [
+        ("2001:db8:1:2::1", "2001:db8:1:2:ffff::9"),  # one /64
+        ("2001:db8:1:2::1", "2001:db8:1:ffff::9"),  # #843: two /64s of one /48
+        ("2001:db8:1:0::1", "2001:db8:1:fffe:1:2:3:4"),
+        ("::ffff:203.0.113.7", "203.0.113.7"),
+    ],
 )
-def test_pairing_counts_an_ipv6_caller_per_64(one: str, other: str) -> None:
-    """One subscriber's /64 is one wrong-code budget, as for unknown tokens; an IPv4-mapped
-    address is its IPv4 one."""
+def test_pairing_counts_an_ipv6_caller_per_48(one: str, other: str) -> None:
+    """One site's /48 is one wrong-code budget (#843); an IPv4-mapped address is its IPv4 one."""
     keys = ServerSecrets({1: secrets.token_bytes(32)})
-    first = _request(f"{one}, {EDGE}, {BALANCER}", one, client=one)
-    second = _request(f"{other}, {EDGE}, {BALANCER}", other, client=other)
-    assert devices._address(first, keys) == devices._address(second, keys)
+    assert _pairing_key(one, keys) == _pairing_key(other, keys)
+
+
+@pytest.mark.parametrize(
+    ("one", "other"),
+    [
+        ("2001:db8:1:2::1", "2001:db8:2:2::1"),  # two /48s
+        ("203.0.113.7", "203.0.113.8"),  # IPv4 stays one address each
+    ],
+)
+def test_pairing_does_not_share_a_budget_across_networks(one: str, other: str) -> None:
+    keys = ServerSecrets({1: secrets.token_bytes(32)})
+    assert _pairing_key(one, keys) != _pairing_key(other, keys)
+
+
+def test_a_caller_cannot_move_its_pairing_budget_by_writing_forwarded_for() -> None:
+    """Nothing it writes picks the /48 it is counted under (#583): the same hops, the same key."""
+    keys = ServerSecrets({1: secrets.token_bytes(32)})
+    real = "2001:db8:1:2::1"
+    honest = _request(f"{real}, {EDGE}, {BALANCER}", real, client=real)
+    forged = _request(f"2001:db8:9:9::1, {real}, {EDGE}, {BALANCER}", real, client=real)
+    assert devices._address(honest, keys) == devices._address(forged, keys)
 
 
 def _no_device(_conn: object, _token: str) -> Any:

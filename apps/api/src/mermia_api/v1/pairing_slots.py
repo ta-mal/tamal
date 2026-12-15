@@ -103,8 +103,8 @@ def pairing_slots() -> threading.BoundedSemaphore:
 def network_key(host: str) -> str:
     """What the pairing limits in this process count one caller under (#603): an IPv4 address
     (an IPv4-mapped IPv6 one too), an IPv6 /48 (one site's: a subscriber's /64s are in it), or
-    the text as it came when it is no address. The wrong-code wait in the database keeps
-    `address_key`'s /64."""
+    the text as it came when it is no address. The wrong-code wait in the database keeps the same
+    key (#843: it was `address_key`'s /64 until then)."""
     try:
         ip = ipaddress.ip_address(host)
     except ValueError:

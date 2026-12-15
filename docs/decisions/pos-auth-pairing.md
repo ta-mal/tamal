@@ -6,6 +6,7 @@ Owner: Guillermo (POS, `/v1/pos/*`, device pairing and PIN login). Rules: `docs/
 
 - 2026-12-14: on main with the TM-140 PR (#140, no contract change, no migration, proposed): the manager's own account stays signed in across restarts (refresh token only, 12 hours idle), and an account with several locations picks the one it works on (see the entry "Owner and manager login" at the end). Remains of #140: the native shells' Keychain/Keystore store (#137).
 - 2026-12-14: on main with the TM-319 PR (#319, contract v0.44.0, no migration, proposed): a register with no camera pairs with a typed code the manager's phone shows (see the entry "A register with no camera pairs with a typed code from the manager's phone").
+- 2026-12-15: on main with the TM-843 PR (#843, no contract change, no migration, proposed): wrong pairing codes count per IPv6 /48 (entry "Wrong pairing codes count per IPv6 /48"); which device paired with a code: #947.
 
 Status (2026-12-13): the tablet's web app pairs with the manager's QR and opens with a staff PIN against the real API (PR #617, `apps/app`, replaces PR #263); the manager lists the paired tablets and un-pairs one (#159's device screens, see "The manager's list of tablets and un-pairing"); renaming a device is a nice-to-have contract change (#325); the dated-price start is undecided.
 
@@ -568,3 +569,12 @@ Status (2026-12-13): the tablet's web app pairs with the manager's QR and opens 
 - What it means: a back-office call or a QR refund call that the server answers with `device_revoked` unpairs the tablet at once, the same way the pull does: it returns to the welcome screen ("Un gerente desvinculó esta tablet"). Sales not yet sent stay in the tablet's outbox (unpairing empties only what the server already has); they are never deleted. Paged lists of a PIN screen get the same renewal and lock as other calls.
 - DECISION: no new Spanish text.
 - Links: issue #924, `apps/app/src/shell/tabletErp.ts`.
+
+### 2026-12-15 · Wrong pairing codes count per IPv6 /48 (#843, proposed)
+
+- Status: proposed (recommended default; unanswered by ERMO or Arturo)
+- Recorded by: the TM-843 PR (issue #843), author campolloram (Guillermo's agent); not decided by ERMO or Arturo.
+- Why: the typed code (#319) has 40 bits, so the limit on wrong codes is what protects it. It counted an IPv6 caller per /64, and one site holds 65,536 /64s: rotating addresses inside one /48 gave a fresh budget of five each time.
+- What it means: the limit on wrong codes (5 in 10 minutes, then `429` with `Retry-After`, also for a right code) now counts an IPv6 caller per /48 and an IPv4 caller per address (an IPv4-mapped IPv6 one as IPv4), the same key as the one-request-at-a-time rule on the pairing connections (`pairing_slots.network_key`, #603). The address is still the one Render's and Cloudflare's hops report (`caller_address`), never one the caller writes. The per-code rules, the answers (never saying whether a code exists) and the unknown-token limit (per /64, #335) are unchanged. Counts kept under the old /64 keys age out within 10 minutes; no migration. A restaurant and its neighbours on one /48 share one budget (a mobile carrier that gave many customers one /48 would make them wait for each other's mistakes; none is known). Not done: showing the manager which device paired with a code (item 2 of #843), follow-up #947.
+- DECISION: no new Spanish text.
+- Links: issues #843, #319; `apps/api/src/mermia_api/v1/devices.py`, `apps/api/tests/pos/test_pairing_48_db.py`.
