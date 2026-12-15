@@ -1,5 +1,5 @@
 """#847 (proposed): a tablet's `discount_removed` event (who took a discount off, and when) is
-stored with its order, like any other event (migration 20261217130000)."""
+stored with its order, like any other event (migration 20261217140000)."""
 
 import datetime as dt
 from uuid import uuid4

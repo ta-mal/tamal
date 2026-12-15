@@ -1,4 +1,4 @@
--- TM-847 (#847): `discount_removed` is a value of app.order_event_kind (migrations/20261217130000_order_event_discount_removed.sql), placed right after `cancelled` as the contract has it. Rolled back.
+-- TM-847 (#847): `discount_removed` is a value of app.order_event_kind (migrations/20261217140000_order_event_discount_removed.sql), placed right after `cancelled` as the contract has it. Rolled back.
 begin;
 select * from no_plan();
 
