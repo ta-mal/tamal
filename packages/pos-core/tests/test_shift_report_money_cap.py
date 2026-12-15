@@ -45,6 +45,17 @@ def test_cash_payments_past_the_cap_still_build_the_corte() -> None:
     assert report.sales_paid_elsewhere <= MAX_CENTS
 
 
+def test_voided_lines_past_the_cap_still_build_the_corte() -> None:
+    from pos_documents import line, order, void
+
+    mine = shift(1)
+    voided = [_sent(line(n, BIG, device=n)).model_copy(update={"void": void(5)}) for n in (1, 2)]
+    doc = _closed(order(voided, payments=[], id=uid(9, 400), folio="V-0001"))
+    report = _report(mine, [doc], [], names=NAMES)
+    assert report.voids_count == 2
+    assert report.voids_amount <= MAX_CENTS
+
+
 def _order_of(n: int, pay: p.Payment) -> p.Order:
     from pos_documents import line, order
 

@@ -327,7 +327,7 @@ def shift_report(
         courtesy_items=_kept(courtesies, [-c.amount for c in courtesies]),
         courtesy_items_omitted=_omitted(courtesies),
         voids_count=voids_count,
-        voids_amount=voids_amount,
+        voids_amount=min(voids_amount, MAX_CENTS),
         by_method=by_method,
         cash_movements=movements,
         opening_float=standing_float(shift),
