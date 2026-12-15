@@ -8,6 +8,7 @@ as JSON in the contract's shape, both ways; `push_apply` does the merging in bet
 import base64
 import datetime as dt
 import json
+import logging
 from collections.abc import Iterable, Sequence
 from dataclasses import dataclass
 from typing import Any
@@ -21,6 +22,8 @@ from mermia_api.pos.sales_facts import TicketFacts
 from tamal_contracts.permissions import ROLE_PERMISSIONS, Permission, Role
 from tamal_contracts.pos import CashMovement, Order, PinSession, Shift
 from tamal_contracts.sync import PushResponse
+
+log = logging.getLogger(__name__)
 
 Conn = psycopg.Connection[Any]
 
@@ -224,6 +227,7 @@ def load_documents(
         "elsewhere": {},
     }
     for kind, doc_id, document in rows:
+        # TODO: #923 skip a kind this API does not know, as `load_known` does
         found[kind][doc_id] = document  # the SQL function answers only these kinds
     broken: set[UUID] = set()
 
@@ -271,8 +275,14 @@ def load_known(
         "pin_session": {},
         "table": {},
     }
+    unknown: set[str] = set()
     for kind, row_id, value in rows:
-        found[kind][row_id] = value  # the SQL function answers only these kinds
+        if kind not in found:  # a migration may add a kind before this API knows it (TM-922)
+            unknown.add(kind)
+            continue
+        found[kind][row_id] = value
+    if unknown:
+        log.warning("pos_push_context: skipped unknown row kinds %s", sorted(unknown))
     sessions: list[PinSession] = []
     for value in found["pin_session"].values():
         try:
