@@ -433,7 +433,7 @@ export function FloorAdmin({ admin }: { admin: AdminContextValue }) {
       <LocationPicker
         locations={locations}
         value={place}
-        disabled={busy}
+        disabled={busy || qr.busy}
         onChange={(id) => {
           setPlace(id);
           setNote(null);

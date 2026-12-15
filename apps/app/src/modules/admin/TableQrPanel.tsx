@@ -42,6 +42,14 @@ export function useTableQr({
     setAttempt((n) => n + 1);
   }, []);
   const { busy, run } = useRunner(onExpired, reload);
+  /** The location now on screen; `null` once the screen is gone. */
+  const current = useRef<string | null>(place);
+  useEffect(() => {
+    current.current = place;
+    return () => {
+      current.current = null;
+    };
+  }, [place]);
 
   // A new location: its tables' codes are not these.
   useEffect(() => {
@@ -87,11 +95,16 @@ export function useTableQr({
   }
 
   async function makeOne(table: Table): Promise<void> {
+    const at = place;
     // A new key each time: a rotation is a new decision, never the replay of an old answer.
     const code = await api.call('createTablePayToken', {
-      path: { id: place, tableId: table.id },
+      path: { id: at, tableId: table.id },
       idempotencyKey: newIdempotencyKey(),
     });
+    // The screen moved to another location (or closed) meanwhile: keep nothing, stop the run.
+    if (current.current !== at) throw new Error('moved');
+    // A code that is not an https address is never drawn.
+    if (domainOf(code.url) === '') throw new Error('bad address');
     setCodes((c) => new Map(c).set(table.id, code));
     setState((s) => (s === null ? s : { ...s, live: new Set(s.live).add(table.id) }));
   }
@@ -217,7 +230,10 @@ export function TableQrPanel({
             disabled={off}
             onClick={() => {
               if (live) setAsking('rotate');
-              else void qr.make(table, false);
+              else
+                void qr.make(table, false).then(() => {
+                  done('rotate');
+                });
             }}
           >
             {qr.busy && <Spinner />}

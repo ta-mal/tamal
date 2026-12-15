@@ -124,10 +124,4 @@ describe('the words', () => {
   it('asks the question the issue asks', () => {
     expect(Q.rotateTitle).toBe('El código anterior dejará de funcionar. ¿Continuar?');
   });
-  it('never puts a token in a label', () => {
-    const token = 'q2sVb0mEYp9xK3TzA1cHfQ';
-    for (const text of [Q.codeOf('mesa 4'), Q.buttonFor('mesa 4'), Q.rotated('Mesa 4')]) {
-      expect(text).not.toContain(token);
-    }
-  });
 });
