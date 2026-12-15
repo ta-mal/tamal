@@ -200,7 +200,7 @@ def pull_pos_changes(
     reader = _reader(conn, device, secrets)
     # #879: the latest outbox per device, for the guest checkout's freshness gate. Kept even
     # when the pull itself waits on the day's lock (`503`): the device is alive and said so.
-    note_outbox(conn, device.id, outbox_count, outbox_oldest_at)
+    note_outbox(conn, device.id, device.token_hash, outbox_count, outbox_oldest_at)
 
     def build(scope: PullScope) -> PullResponse:
         return PullResponse(

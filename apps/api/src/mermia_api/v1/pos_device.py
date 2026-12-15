@@ -163,6 +163,9 @@ class PosDevice:
     location_id: UUID
     verifier_key_salt: bytes
     verifier_key_version: int
+    token_hash: str = ""
+    """The hash of the token the device was found by (empty: not known, nothing is written for it
+    by `note_outbox`)."""
 
 
 def token_hash(token: str) -> str:
@@ -333,7 +336,11 @@ OUTBOX_REPORT_EVERY = "20 seconds"
 
 
 def note_outbox(
-    conn: Conn, device_id: UUID, count: int | None, oldest_at: dt.datetime | None
+    conn: Conn,
+    device_id: UUID,
+    hashed: str,
+    count: int | None,
+    oldest_at: dt.datetime | None,
 ) -> None:
     """#879: keep what this pull said of the device's outbox, replacing the last (contract
     section 9). A pull that says nothing stores a null count: the device is not fresh. Written
@@ -341,7 +348,9 @@ def note_outbox(
     pulls every few seconds; the gate allows 90). It waits up to a second for a push that holds
     the row, never skips: a skipped write would leave an old "empty" standing while the device
     sends a payment, the very case the freshness gate exists for. A wait that runs out is
-    logged and never fails the pull."""
+    logged and never fails the pull. Written only for the token the device was found by (#911):
+    a pull found before an un-pairing and a pairing again says nothing of the new pairing, and a
+    report from before the pairing is written again, whatever its age."""
     # #904: a write that gives up here is safe: the push holding the row emptied
     # `outbox_reported_at` when it began (`app.pos_push_begin`), and the gate
     # (`app.pos_device_outbox_is_fresh`) calls a device whose row is held not fresh.
@@ -354,12 +363,13 @@ def note_outbox(
                 f"""update public.pos_device
                     set outbox_count = %(count)s, outbox_oldest_at = %(oldest)s,
                         outbox_reported_at = now()
-                    where id = %(id)s and revoked_at is null
+                    where id = %(id)s and token_hash = %(hash)s and revoked_at is null
                       and (outbox_count is distinct from %(count)s
                            or outbox_oldest_at is distinct from %(oldest)s
                            or outbox_reported_at is null
+                           or outbox_reported_at <= paired_at
                            or outbox_reported_at < now() - interval '{OUTBOX_REPORT_EVERY}')""",
-                {"id": device_id, "count": count, "oldest": waiting},
+                {"id": device_id, "hash": hashed, "count": count, "oldest": waiting},
             )
     except psycopg.Error as e:
         log.warning("pos: could not keep the outbox of device %s: %s", device_id, _cause(e))
@@ -371,7 +381,7 @@ def find_device(conn: Conn, token: str) -> PosDevice:
         conn.execute(f"set local role {BACKEND_ROLE}")
         row = conn.execute(
             """select id, tenant_id, location_id, revoked_at, verifier_key_salt,
-                      verifier_key_version
+                      verifier_key_version, token_hash
                from public.pos_device where token_hash = %s""",
             (token_hash(token),),
         ).fetchone()
@@ -387,6 +397,7 @@ def find_device(conn: Conn, token: str) -> PosDevice:
         location_id=row[2],
         verifier_key_salt=bytes(row[4]),
         verifier_key_version=row[5],
+        token_hash=row[6],
     )
 
 
