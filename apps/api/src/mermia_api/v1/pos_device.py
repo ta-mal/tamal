@@ -328,6 +328,30 @@ def _mark_seen(conn: Conn, device_id: UUID) -> None:
     )
 
 
+def note_outbox(
+    conn: Conn, device_id: UUID, count: int | None, oldest_at: dt.datetime | None
+) -> None:
+    """#879: keep what this pull said of the device's outbox, replacing the last (contract
+    section 9). A pull that says nothing stores a null count: the device is not fresh. Skips a
+    row another transaction holds, like `_mark_seen`: a read never waits on a push, and the next
+    pull a few seconds later says it again. Never fails the pull."""
+    try:
+        with conn.transaction():
+            conn.execute(f"set local role {BACKEND_ROLE}")
+            conn.execute("set local lock_timeout = '1s'")
+            conn.execute(
+                """with due as (
+                     select id from public.pos_device
+                     where id = %s and revoked_at is null for no key update skip locked)
+                   update public.pos_device d
+                   set outbox_count = %s, outbox_oldest_at = %s, outbox_reported_at = now()
+                   from due where d.id = due.id""",
+                (device_id, count, oldest_at if count else None),
+            )
+    except psycopg.Error as e:
+        log.warning("pos: could not keep the outbox of device %s: %s", device_id, _cause(e))
+
+
 def find_device(conn: Conn, token: str) -> PosDevice:
     """The device behind a token, in a short transaction of its own as `service_role`."""
     with conn.transaction():

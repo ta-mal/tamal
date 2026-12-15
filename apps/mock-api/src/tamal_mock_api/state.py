@@ -170,6 +170,9 @@ class PosState:
             device_id=device_id,
             proof_keys=proof_keys,
             menu_prices=self.menu_prices() if check_prices else None,
+            # #879: the system device never pushes by itself: its "push" is the server's own
+            # facts, which no device made (the real API calls `merge_server_facts`).
+            server_made=device_id == QR_DEVICE,
         )
         merged = merge_push(request, stored, context)
         for session in merged.pin_sessions:

@@ -34,6 +34,7 @@ from tamal_contracts.pos import (
     Shift,
     SyncFlag,
 )
+from tamal_pos_core.qr import QR_REFUND_REASON
 
 
 @dataclass(frozen=True, slots=True)
@@ -124,13 +125,16 @@ def new_acts_of_order(stored: Order | None, pushed: Order) -> list[Act]:
             acts.append(Act(payment.created_by, payment.created_at))
         if payment.reversal is not None and (before is None or before.reversal is None):
             back = payment.reversal
+            # #879: a manager's refund of a QR payment is signed with its own subject, so no
+            # reversal proof a device holds passes for one (contract section 5.10).
+            subject = "qr_refund" if back.reason_code == QR_REFUND_REASON else "reversal"
             acts.append(
                 Act(
                     back.by,
                     back.at,
                     back.authorized_by,
                     back.authorization_proof,
-                    "reversal",
+                    subject,
                     payment.id,
                 )
             )
