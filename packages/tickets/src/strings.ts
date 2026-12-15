@@ -99,6 +99,9 @@ export const paper = {
     tax: 'IVA incluido',
     discounts: 'Descuentos',
     courtesies: 'Cortesías',
+    // Wording proposed (#847), not yet approved.
+    courtesyReason: (reason: string) => `Motivo: ${reason}`,
+    courtesyBy: (name: string) => `Dio ${name}`,
     voids: (count: number) => `Cancelaciones (${count})`,
     tips: 'Propinas',
     ordersClosed: 'Cuentas cerradas',

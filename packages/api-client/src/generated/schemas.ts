@@ -1,5 +1,5 @@
 /**
- * Generated from packages/api-contracts/openapi/tamal.v1.json (contract 0.49.0).
+ * Generated from packages/api-contracts/openapi/tamal.v1.json (contract 0.50.0).
  * Do not edit: run `pnpm generate:api`.
  */
 export type AdjustmentKind = 'opening_balance' | 'manual_adjustment';
@@ -637,6 +637,38 @@ export interface CountSummary {
   started_at: string;
   status: CountStatus;
   storage_area_ids: string[];
+}
+
+/**
+ * One courtesy of a shift's sales (since v0.50.0, #847, proposed): a dish made free, with
+ * who gave it and why, so the corte names each one and not only their sum. `amount` is what
+ * the courtesy took off the check (the line's `amounts.discount`).
+ */
+export interface CourtesyItem {
+  /** Centavos, >= 0. */
+  amount: Centavos;
+  at: string;
+  /** The manager whose PIN allowed it, when `by` could not. Named in `ShiftReport.staff_names`. */
+  authorized_by?: string | null;
+  /** Who gave it. Named in `ShiftReport.staff_names`. */
+  by: string;
+  folio: string;
+  line_id: string;
+  /**
+   * The dish's name when it was sold.
+   * @pattern \S
+   */
+  name: string;
+  note?: string | null;
+  order_id: string;
+  /** Quantity as a decimal string, up to 6 decimals. */
+  qty: DecimalString;
+  /**
+   * @minLength 1
+   * @maxLength 60
+   * @pattern ^[a-z0-9_]+$
+   */
+  reason_code: string;
 }
 
 /**
@@ -1721,6 +1753,7 @@ export type OrderEventKind =
   | 'reprinted'
   | 'reopened'
   | 'cancelled'
+  | 'discount_removed'
   | 'qr_checkout_started'
   | 'qr_checkout_ended';
 export type OrderEventData = { [key: string]: JsonValue };
@@ -3168,6 +3201,16 @@ export interface ShiftReport {
   counted_cash?: Centavos | null;
   /** Centavos, >= 0. */
   courtesies: Centavos;
+  /**
+   * Since v0.50.0 (#847, proposed): each courtesy that counts in `courtesies` (a live line of a closed ticket of this shift's sales, its discount a courtesy), with the person and the reason, by `at` (then the line's id). At most 50: the biggest `amount` first, then the earliest, listed in `at` order; `courtesy_items_omitted` counts the rest. `courtesies` still counts every one.
+   * @maxItems 50
+   */
+  courtesy_items?: CourtesyItem[];
+  /**
+   * Since v0.50.0 (#847): how many courtesies beyond the 50 listed are left out of `courtesy_items`. `courtesies` still counts them.
+   * @minimum 0
+   */
+  courtesy_items_omitted?: number;
   difference?: Centavos | null;
   /** Centavos, >= 0. */
   discounts: Centavos;

@@ -66,6 +66,7 @@ export const SAMPLE_CONTEXT: TicketContext = {
     supplier_payment: 'Pago a proveedor',
     change_fund: 'Cambio',
     typo: 'Error de captura',
+    birthday: 'Cumpleaños',
   },
 };
 
@@ -295,6 +296,21 @@ export const SAMPLE_SHIFT_REPORT: ShiftReport = {
   tax: centavos(177172),
   discounts: centavos(23600),
   courtesies: centavos(4500),
+  courtesy_items: [
+    {
+      order_id: id(9, 3),
+      folio: 'A-0003',
+      line_id: id(2, 3),
+      name: 'Tacos al pastor',
+      qty: decimal('1'),
+      amount: centavos(4500),
+      reason_code: 'birthday',
+      by: BETO,
+      authorized_by: ANA,
+      at: at('13:51'),
+    },
+  ],
+  courtesy_items_omitted: 0,
   voids_amount: centavos(7000),
   voids_count: 1,
   tips: centavos(98300),

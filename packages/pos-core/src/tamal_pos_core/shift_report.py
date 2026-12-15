@@ -49,11 +49,13 @@ from collections.abc import Collection, Iterable, Mapping, Sequence
 from typing import Any
 from uuid import UUID
 
+from tamal_contracts.pin import instant_ms
 from tamal_contracts.pos import (
     SHIFT_REPORT_LIST_MAX,
     AfterClose,
     AfterCloseKind,
     CashMovement,
+    CourtesyItem,
     DiscountKind,
     MethodTotal,
     MovedSale,
@@ -275,6 +277,11 @@ def shift_report(
     moved = [] if receipts is None else moved_sales(shift, ours, known, receipts)
     moved_kept = _kept(moved, [-m.amount for m in moved])
     people |= {m.other_cashier_id for m in moved_kept if m.other_cashier_id is not None}
+    courtesies = _courtesies(closed)
+    for c in _kept(courtesies, [-c.amount for c in courtesies]):
+        people.add(c.by)
+        if c.authorized_by is not None:
+            people.add(c.authorized_by)
     return ShiftReport(
         shift=shift,
         location_name=location_name,
@@ -287,15 +294,9 @@ def shift_report(
         tax=sum(o.totals.tax for o in closed),
         tips=sum(pay.tip for pay in payments),
         discounts=sum(o.totals.discount for o in closed),
-        courtesies=sum(
-            line.amounts.discount
-            for o in closed
-            for line in o.lines
-            if line.void is None
-            and line.superseded_by is None
-            and line.discount is not None
-            and line.discount.kind is DiscountKind.courtesy
-        ),
+        courtesies=sum(c.amount for c in courtesies),
+        courtesy_items=_kept(courtesies, [-c.amount for c in courtesies]),
+        courtesy_items_omitted=_omitted(courtesies),
         voids_count=voids_count,
         voids_amount=voids_amount,
         by_method=by_method,
@@ -407,7 +408,37 @@ def _turns(rows: list[AfterClose], cash: list[int | None]) -> list[tuple[bool, i
     return ranks
 
 
-def _kept[R: (StrayPayment, AfterClose, MovedSale)](rows: list[R], ranks: Sequence[Any]) -> list[R]:
+def _courtesies(closed: Iterable[Order]) -> list[CourtesyItem]:
+    """Every courtesy of the shift's closed tickets (#847), by `at` to the millisecond, then
+    the line's id: a live line whose discount is a courtesy, as `courtesies` has always counted
+    them."""
+    rows = [
+        CourtesyItem(
+            order_id=o.id,
+            folio=o.folio,
+            line_id=line.id,
+            name=line.name,
+            qty=line.qty,
+            amount=line.amounts.discount,
+            reason_code=line.discount.reason_code,
+            note=line.discount.note,
+            by=line.discount.by,
+            authorized_by=line.discount.authorized_by,
+            at=line.discount.at,
+        )
+        for o in closed
+        for line in o.lines
+        if line.void is None
+        and line.superseded_by is None
+        and line.discount is not None
+        and line.discount.kind is DiscountKind.courtesy
+    ]
+    return sorted(rows, key=lambda c: (instant_ms(c.at), str(c.line_id)))
+
+
+def _kept[R: (StrayPayment, AfterClose, MovedSale, CourtesyItem)](
+    rows: list[R], ranks: Sequence[Any]
+) -> list[R]:
     """At most `SHIFT_REPORT_LIST_MAX` of `rows` (#384): the smallest `ranks` (row i's is
     `ranks[i]`; the list's own order breaks a tie), listed in the list's own order. A device
     sets every row's time, so the cap never keeps by time alone."""
@@ -417,6 +448,8 @@ def _kept[R: (StrayPayment, AfterClose, MovedSale)](rows: list[R], ranks: Sequen
     return [rows[i] for i in sorted(order[:SHIFT_REPORT_LIST_MAX])]
 
 
-def _omitted(rows: list[StrayPayment] | list[AfterClose] | list[MovedSale]) -> int:
+def _omitted(
+    rows: list[StrayPayment] | list[AfterClose] | list[MovedSale] | list[CourtesyItem],
+) -> int:
     """How many rows past `SHIFT_REPORT_LIST_MAX` a list leaves out (#384)."""
     return max(0, len(rows) - SHIFT_REPORT_LIST_MAX)

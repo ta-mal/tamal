@@ -2,7 +2,7 @@ import type { CashMovement, Order, Payment, Shift } from '@tamal/api-client';
 import { centavos } from '@tamal/api-client';
 import { describe, expect, it } from 'vitest';
 import { id, LOCATION_ID, T0 } from './fixtures.testing';
-import { localShiftReport, shiftReportLines } from './shiftReport';
+import { corteReasonWords, localShiftReport, shiftReportLines } from './shiftReport';
 
 const SHIFT = id(700);
 const BETO = id(300);
@@ -79,6 +79,60 @@ describe('the corte worked out on the tablet', () => {
       { method: 'cash', count: 1, amount: 50000, tips: 2000 },
       { method: 'card', count: 1, amount: 30000, tips: 3000 },
     ]);
+  });
+
+  it('lists each courtesy with the person and the reason, and prints them (#169, #847)', () => {
+    const MARISOL = id(301);
+    const free = order(4, 3000, 414, [pay(4, 'card', 3000)]);
+    free.lines = [
+      {
+        id: id(600),
+        name: 'Gringa',
+        qty: '1',
+        amounts: { discount: centavos(4500) },
+        discount: {
+          kind: 'courtesy',
+          reason_code: 'birthday',
+          at: T0,
+          by: BETO,
+          authorized_by: MARISOL,
+        },
+      },
+    ] as unknown as NonNullable<Order['lines']>;
+    free.folio = 'A-0004';
+    const withCourtesy = localShiftReport({
+      shift,
+      shifts: [shift],
+      orders: [free],
+      movements: [],
+      names: { [BETO]: 'Beto', [MARISOL]: 'Marisol' },
+      locationName: 'Centro',
+    });
+    expect(withCourtesy.courtesies).toBe(4500);
+    expect(withCourtesy.courtesy_items).toEqual([
+      expect.objectContaining({
+        order_id: free.id,
+        folio: 'A-0004',
+        line_id: id(600),
+        name: 'Gringa',
+        amount: 4500,
+        reason_code: 'birthday',
+        by: BETO,
+        authorized_by: MARISOL,
+      }),
+    ]);
+    expect(withCourtesy.courtesy_items_omitted).toBe(0);
+    expect(withCourtesy.staff_names).toMatchObject({ [BETO]: 'Beto', [MARISOL]: 'Marisol' });
+  });
+
+  it('puts the discount reasons in words for the corte, cash reasons too', () => {
+    expect(
+      corteReasonWords({
+        discount_reasons: [{ code: 'birthday', label_es: 'Cumpleaños' }],
+        cash_movement_reasons: [{ code: 'supplies', label_es: 'Insumos' }],
+      }),
+    ).toEqual({ birthday: 'Cumpleaños', supplies: 'Insumos' });
+    expect(corteReasonWords({})).toEqual({});
   });
 
   it('lists a payment by QR by method, after the others, and never in the drawer (#870)', () => {

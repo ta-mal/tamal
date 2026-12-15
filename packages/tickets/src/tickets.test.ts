@@ -355,6 +355,41 @@ describe('billTicket and receiptTicket', () => {
   });
 });
 
+describe('shiftReportTicket courtesies (#169, #847)', () => {
+  const lines = (ticket: Ticket) =>
+    ticketToText(composeTicket(ticket, { columns: 48, codePage: 'cp850' })).join('\n');
+
+  it('lists each courtesy with the dish, the reason in words, who gave it and who allowed it', () => {
+    const printed = lines(SAMPLE_TICKETS.shiftReport());
+    expect(printed).toMatch(/Cortesías +\$45\.00/);
+    expect(printed).toMatch(/A-0003 Tacos al pastor +\$45\.00/);
+    expect(printed).toMatch(/Motivo: Cumpleaños/);
+    expect(printed).toMatch(/Dio Beto/);
+    expect(printed).toMatch(/Autorizó Ana/);
+  });
+
+  it('says how many courtesies the report left out', () => {
+    const report = { ...SAMPLE_SHIFT_REPORT, courtesy_items_omitted: 3 };
+    const printed = lines(
+      shiftReportTicket({ report, printedAt: '2026-12-01T23:30:00Z', context: SAMPLE_CONTEXT }),
+    );
+    expect(printed).toMatch(/Y 3 más sin listar/);
+  });
+
+  it('prints a report with no list (an older server) as before', () => {
+    const { courtesy_items: _items, courtesy_items_omitted: _left, ...older } = SAMPLE_SHIFT_REPORT;
+    const printed = lines(
+      shiftReportTicket({
+        report: older as typeof SAMPLE_SHIFT_REPORT,
+        printedAt: '2026-12-01T23:30:00Z',
+        context: SAMPLE_CONTEXT,
+      }),
+    );
+    expect(printed).toMatch(/Cortesías +\$45\.00/);
+    expect(printed).not.toMatch(/Motivo:/);
+  });
+});
+
 describe('shiftReportTicket', () => {
   it('names the difference and marks a shift that is still open', () => {
     const text = (ticket: Ticket) =>
@@ -642,9 +677,13 @@ describe('what the contract says a ticket prints (#673)', () => {
         cash_movements: [{ ...first, authorized_by: SAMPLE_SHIFT_REPORT.shift.opened_by }, ...rest],
       });
       expect(out).toContain('Autorizó Beto');
-      expect(print({})).not.toContain('Autorizó');
+      // (the sample's courtesy was allowed by a manager too: leave it out of this check)
+      expect(print({ courtesy_items: [] })).not.toContain('Autorizó');
       // A person the server does not know prints no line, like the person who recorded.
-      const unknown = print({ cash_movements: [{ ...first, authorized_by: 'nobody' }, ...rest] });
+      const unknown = print({
+        courtesy_items: [],
+        cash_movements: [{ ...first, authorized_by: 'nobody' }, ...rest],
+      });
       expect(unknown).not.toContain('Autorizó');
     });
 

@@ -265,8 +265,9 @@ describe('discounts and courtesies (#169)', () => {
     expect(removed).toHaveLength(2);
     expect(removed[1]).toMatchObject({
       by: who.staffId,
-      data: { line_id: null, kind: 'percent', percent: '5', reason_code: 'promo' },
+      data: { kind: 'percent', percent: '5', reason_code: 'promo' },
     });
+    expect(removed[1]?.data).not.toHaveProperty('line_id');
     // taking off what is not there records nothing
     const again = await commands.removeOrderDiscount(order.id);
     expect((again.events ?? []).filter((e) => e.kind === 'discount_removed')).toHaveLength(2);

@@ -403,6 +403,12 @@ class OrderEventKind(StrEnum):
     reprinted = "reprinted"  # a copy was printed on request
     reopened = "reopened"
     cancelled = "cancelled"
+    # Since v0.50.0 (#847, proposed): a person took a discount or courtesy off a dish or the
+    # order. `by` and `at` say who and when (`at` is the removal's own clock, `changed_at`);
+    # `data` is `{line_id, kind, percent, amount, reason_code}` of what was taken off: `line_id`
+    # is the line's (left out: the order's), `percent` or `amount` only the one the discount had.
+    # A device writes it; the server stores it like any event.
+    discount_removed = "discount_removed"
     # Since v0.47.0 (#870, proposed): a guest's QR checkout of a check started and ended. Only the
     # server writes them; `data` is `tamal_contracts.qr_pay.QrCheckoutStartedData` and
     # `QrCheckoutEndedData` (contract section 9).
@@ -837,6 +843,28 @@ class AfterClose(Model):
     )
 
 
+class CourtesyItem(Model):
+    """One courtesy of a shift's sales (since v0.50.0, #847, proposed): a dish made free, with
+    who gave it and why, so the corte names each one and not only their sum. `amount` is what
+    the courtesy took off the check (the line's `amounts.discount`)."""
+
+    order_id: UUID
+    folio: str
+    line_id: UUID
+    name: Text = Field(description="The dish's name when it was sold.")
+    qty: Qty
+    amount: NonNegativeCents
+    reason_code: Code
+    note: Note | None = None
+    by: UUID = Field(description="Who gave it. Named in `ShiftReport.staff_names`.")
+    authorized_by: UUID | None = Field(
+        default=None,
+        description="The manager whose PIN allowed it, when `by` could not. Named in "
+        "`ShiftReport.staff_names`.",
+    )
+    at: AwareDatetime
+
+
 class MovedSale(Model):
     """A sale that changed shift after a shift's count (since v0.17, #383): something the server
     received after it stored the shift's close (a payment from a tablet that was offline, a shift
@@ -921,6 +949,20 @@ class ShiftReport(Model):
     tips: NonNegativeCents
     discounts: NonNegativeCents
     courtesies: NonNegativeCents
+    courtesy_items: list[CourtesyItem] = Field(
+        default=[],
+        max_length=SHIFT_REPORT_LIST_MAX,
+        description="Since v0.50.0 (#847, proposed): each courtesy that counts in `courtesies` "
+        "(a live line of a closed ticket of this shift's sales, its discount a courtesy), with "
+        "the person and the reason, by `at` (then the line's id). At most 50: the biggest "
+        "`amount` first, then the earliest, listed in `at` order; `courtesy_items_omitted` "
+        "counts the rest. `courtesies` still counts every one.",
+    )
+    courtesy_items_omitted: Omitted = Field(
+        default=0,
+        description="Since v0.50.0 (#847): how many courtesies beyond the 50 listed are left "
+        "out of `courtesy_items`. `courtesies` still counts them.",
+    )
     voids_count: int
     voids_amount: NonNegativeCents
     by_method: list[MethodTotal]
