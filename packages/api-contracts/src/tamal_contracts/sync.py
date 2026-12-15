@@ -39,6 +39,17 @@ MAX_PUSH_BYTES = 1_048_576
 MAX_DOCUMENT_BYTES = 262_144
 
 
+def document_size(document: dict[str, Any]) -> int:
+    """The size, in bytes, that `MAX_DOCUMENT_BYTES` limits: the document as JSON, not counting
+    the `clock_skew` mark. The server adds that mark itself (#1016), so a document that came
+    in under the limit is never refused for the mark, and one that comes back from the server
+    with it is not refused either. ASCII only, so the length is the size in bytes."""
+    flags = document.get("flags")
+    if isinstance(flags, list) and SyncFlag.clock_skew in flags:
+        document = {**document, "flags": [f for f in flags if f != SyncFlag.clock_skew]}
+    return len(json.dumps(document))
+
+
 class PosSettings(Model):
     """The slice of the settings a device needs to sell offline."""
 
@@ -281,7 +292,7 @@ def check_document[T: Model](
     `MAX_DOCUMENT_BYTES` is rejected the same way, unread."""
     text = json.dumps(raw)  # ASCII only, so its length is its size in bytes
     doc_id = document_id(raw)
-    if len(text) > MAX_DOCUMENT_BYTES:
+    if document_size(raw) > MAX_DOCUMENT_BYTES:
         if doc_id is None:  # PushRequest only lets through documents with one
             raise ValueError("every document needs a readable `id`")
         return PushResult(

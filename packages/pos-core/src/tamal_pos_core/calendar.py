@@ -16,7 +16,26 @@ from pydantic import BaseModel
 from pydantic_core import to_jsonable_python
 
 EARLIEST_INSTANT = dt.datetime(1970, 1, 1, tzinfo=dt.UTC)
-LAST_INSTANT = dt.datetime(2200, 1, 1, tzinfo=dt.UTC) - dt.timedelta(microseconds=1)
+LAST_INSTANT = dt.datetime(2199, 12, 31, 23, 59, 59, tzinfo=dt.UTC)
+"""Whole seconds, so that both edges are written as 20 characters (`1970-01-01T00:00:00Z`), the
+shortest an instant is ever written: holding an instant at the edge never makes a document
+longer, so it can never push one past `MAX_DOCUMENT_BYTES` (#1016)."""
+
+
+def _clamp_unchecked(value: Any) -> Any:
+    """The same walk over a typed document, with no validation, so it cannot fail."""
+    if isinstance(value, dt.datetime):
+        return min(max(value, EARLIEST_INSTANT), LAST_INSTANT)
+    if isinstance(value, BaseModel):
+        changes = {
+            name: _clamp_unchecked(getattr(value, name)) for name in type(value).model_fields
+        }
+        return value.model_copy(update=changes)
+    if isinstance(value, dict):
+        return {key: _clamp_unchecked(item) for key, item in value.items()}
+    if isinstance(value, list):
+        return [_clamp_unchecked(item) for item in value]
+    return value
 
 
 def _clamp(value: Any) -> Any:
@@ -50,7 +69,7 @@ def in_calendar[T: BaseModel](doc: T) -> tuple[T, bool]:
             json.dumps(_clamp(data), default=to_jsonable_python)
         )
     except ValueError:
-        # TODO: #1016 refuse it `invalid` (item 4); the PIN proof and the order of far-off facts
-        # are items 1 and 2 there.
-        return doc, True  # a rule the edge breaks: stored as sent, flagged
+        # A rule the edge breaks (none does today): the instants are still held at the edge,
+        # without the check, so the sale is stored and flagged and no far-off instant is kept.
+        return _clamp_unchecked(doc), True
     return clamped, True

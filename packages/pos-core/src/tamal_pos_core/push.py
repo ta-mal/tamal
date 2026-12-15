@@ -176,6 +176,11 @@ def merge_push(request: PushRequest, stored: StoredDocuments, ctx: PushContext) 
         return PushMerge(results=rejected, orders=[], shifts=[], cash_movements=[])
 
     checked = check_push(request)
+    # #1016: the PIN sessions as the device signed them, before a far-off time is held at the edge
+    signed: dict[UUID, PinSession] = {}
+    for sent in checked.pin_sessions:  # an id named twice: the first copy is the one kept
+        if isinstance(sent, PinSession):
+            signed.setdefault(sent.id, sent)
     # #1009: documents with an instant at or past the calendar's edge
     skewed: set[tuple[PushEntity, UUID]] = set()
     checked = CheckedPush(
@@ -201,14 +206,20 @@ def merge_push(request: PushRequest, stored: StoredDocuments, ctx: PushContext) 
             continue
         merged_session = _skewed(
             PushEntity.pin_session,
-            merge_pin_session(sessions.get(session.id), session, ctx),
+            merge_pin_session(
+                sessions.get(session.id), session, ctx, signed=signed.get(session.id)
+            ),
             skewed,
         )
         results.append(merged_session.result)
         if merged_session.changed and merged_session.document is not None:
             sessions[session.id] = changed_sessions[session.id] = merged_session.document
     keys = None if ctx.proof_keys is UNCHECKED else ctx.proof_keys
-    ctx = replace(ctx, pin_sessions=proven_sessions([*ctx.pin_sessions, *sessions.values()], keys))
+    # Only a session this push stored is proven by the time as sent; a stored one never was.
+    proofs = {id: signed[id] for id in changed_sessions if id in signed}
+    ctx = replace(
+        ctx, pin_sessions=proven_sessions([*ctx.pin_sessions, *sessions.values()], keys, proofs)
+    )
     # A request that names an id twice merges the second copy into the result of the first.
     shifts, orders, cash = dict(stored.shifts), dict(stored.orders), dict(stored.cash_movements)
     changed_shifts: dict[UUID, Shift] = {}

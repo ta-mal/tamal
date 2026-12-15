@@ -62,6 +62,7 @@ from tamal_contracts.sync import (
     PushRequest,
     PushResponse,
     PushResult,
+    document_size,
 )
 from tamal_pos_core import PushContext, PushMerge, StoredDocuments, business_date, merge_push
 from tamal_pos_core.context import DEFAULT_PIN_SESSION_MAX
@@ -257,7 +258,7 @@ def _why_not_stored(refusal: push_store.Refusal) -> tuple[PushRejection, str]:
 def _too_big(doc: BaseModel) -> bool:
     """An order that grew past what one document may be (contract section 5): every device
     would get it whole on its next pull and could never push it back."""
-    return isinstance(doc, Order) and len(json.dumps(doc.model_dump(mode="json"))) > (
+    return isinstance(doc, Order) and document_size(doc.model_dump(mode="json")) > (
         MAX_DOCUMENT_BYTES
     )
 
