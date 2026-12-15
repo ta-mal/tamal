@@ -792,8 +792,8 @@ select is(app.pairing_wait(pg_temp.addr('a')), 0, 'once it is, four are left in 
 select app.pairing_failed(pg_temp.addr('a'));
 select is(app.pairing_wait(pg_temp.addr('a')), 120, 'a fifth again: now the oldest in the window is the one of eight minutes ago');
 select app.pairing_succeeded(pg_temp.addr('a'));
-select is((select count(*) from public.device_pairing_failure where address = pg_temp.addr('a')), 0::bigint, 'a right code forgets the wrong ones of its address');
-select is(app.pairing_wait(pg_temp.addr('a')), 0, 'and it may try');
+select is((select count(*) from public.device_pairing_failure where address = pg_temp.addr('a') and forgiven_at is null), 0::bigint, 'a right code forgives the wrong ones of its address (#949: they stay as rows)');
+select is(app.pairing_wait(pg_temp.addr('a')), 120, 'an address with no site above it has only its own five: a pairing gives it no fresh budget (53_pairing_budget has the two-key case)');
 delete from public.device_pairing_failure;
 insert into public.device_pairing_failure (address, failed_at)
   select pg_temp.addr('n' || n), now() - case when n = 1 then interval '9 minutes' else interval '4 minutes' end from generate_series(1, 200) n;
@@ -804,7 +804,7 @@ select pg_temp.fail_at('old', '2 days');
 select app.pairing_failed(pg_temp.addr('z'));
 select is((select count(*) from public.device_pairing_failure where failed_at < now() - interval '1 day'), 0::bigint, 'failures older than a day are dropped as new ones come');
 select throws_ok($$insert into public.device_pairing_failure (address) values ('203.0.113.7')$$, '23514', null, 'an address is stored as a keyed hash, never as itself');
-select ok(has_function_privilege('service_role', 'app.pairing_wait(text, int, interval, int)', 'execute')
+select ok(has_function_privilege('service_role', 'app.pairing_wait(text, int, interval, int, int)', 'execute')
           and has_function_privilege('service_role', 'app.pairing_failed(text)', 'execute')
           and has_function_privilege('service_role', 'app.pairing_succeeded(text)', 'execute'), 'the backend counts pairing tries');
 select is(pg_temp.attempt('service_role', $$select app.pairing_wait(repeat('0', 64)), app.pairing_failed(repeat('0', 64)), app.pairing_succeeded(repeat('0', 64))$$), 'OK', 'with the privileges it has');

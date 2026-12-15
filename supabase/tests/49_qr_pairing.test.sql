@@ -96,7 +96,7 @@ begin
 end $$;
 
 create function pg_temp.failures(addr text) returns bigint language sql as $$
-  select count(*) from public.device_pairing_failure where address = pg_temp.h(addr) $$;
+  select count(*) from public.device_pairing_failure where address = pg_temp.h(addr) and forgiven_at is null $$;
 
 -- Who may create a pairing QR -------------------------------------------------------------------
 select is(pg_temp.make(:OWN, :TA, 'owner', 'null', 'account', :A1, 'qr-owner'), 'OK', 'an owner makes a pairing QR');

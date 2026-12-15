@@ -115,7 +115,9 @@ def _request(forwarded: str, cf: str, client: str = "6.6.6.6") -> Request:
 def test_pairing_counts_a_worker_under_cloudflares_workers_address() -> None:
     keys = ServerSecrets({1: secrets.token_bytes(32)})
     request = _request(f"6.6.6.6, {WORKER}, {EDGE}, {BALANCER}", WORKER)
-    assert devices._address(request, keys) == keys.pairing_address("2a06:98c0:3600::/48")
+    site, caller = devices._address(request, keys).split(":")
+    assert site == keys.pairing_address("2a06:98c0:3600::/48")
+    assert caller == keys.pairing_address("2a06:98c0:3600::/64")
 
 
 def _pairing_key(host: str, keys: ServerSecrets) -> str:
@@ -133,9 +135,21 @@ def _pairing_key(host: str, keys: ServerSecrets) -> str:
     ],
 )
 def test_pairing_counts_an_ipv6_caller_per_48(one: str, other: str) -> None:
-    """One site's /48 is one wrong-code budget (#843); an IPv4-mapped address is its IPv4 one."""
+    """One site's /48 is one ceiling of wrong codes (#843, #949: its /64s each have a budget under
+    it); an IPv4-mapped address is its IPv4 one."""
     keys = ServerSecrets({1: secrets.token_bytes(32)})
-    assert _pairing_key(one, keys) == _pairing_key(other, keys)
+    assert _pairing_key(one, keys).split(":")[0] == _pairing_key(other, keys).split(":")[0]
+
+
+def test_two_64s_of_one_48_have_their_own_budgets_and_an_ipv4_caller_has_one_key() -> None:
+    keys = ServerSecrets({1: secrets.token_bytes(32)})
+    same = _pairing_key("2001:db8:1:2::1", keys), _pairing_key("2001:db8:1:2:ffff::9", keys)
+    assert same[0] == same[1]
+    a, b = _pairing_key("2001:db8:1:2::1", keys), _pairing_key("2001:db8:1:3::1", keys)
+    assert a.split(":")[0] == b.split(":")[0]
+    assert a.split(":")[1] != b.split(":")[1]
+    assert ":" not in _pairing_key("203.0.113.7", keys)
+    assert ":" not in _pairing_key("::ffff:203.0.113.7", keys)
 
 
 @pytest.mark.parametrize(
