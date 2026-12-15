@@ -17,7 +17,6 @@ const unique = (base: string) => `${base} ${Math.random().toString(36).slice(2, 
 const table = (page: Page, label: string) =>
   page.locator('.pos-table', { has: page.locator('.pos-table-label', { hasText: label }) });
 const menu = (page: Page) => page.getByRole('region', { name: 'Menú', exact: true });
-const ticket = (page: Page) => page.getByRole('region', { name: 'Pedido', exact: true });
 const checks = (page: Page) => page.getByRole('region', { name: 'Cuentas' });
 const payments = (page: Page) => page.getByRole('region', { name: 'Cobros de la cuenta' });
 
@@ -60,7 +59,6 @@ async function split(page: Page, parts: number): Promise<void> {
 /** Tabs from where the focus is until `target` has it; the ring of a key press, not of a tap. */
 async function tabTo(page: Page, target: Locator): Promise<void> {
   const handle = await target.elementHandle();
-  if (handle === null) throw new Error('The control is not on the page.');
   // From the order's back button, above the strips, so the count never depends on where the last
   // tap left the focus.
   await page.getByRole('button', { name: 'Volver a las mesas' }).focus();
@@ -68,11 +66,7 @@ async function tabTo(page: Page, target: Locator): Promise<void> {
     await page.keyboard.press('Tab');
     if (await handle.evaluate((el) => el === document.activeElement)) return;
   }
-  const where = await page.evaluate(() => {
-    const el = document.activeElement;
-    return `${el?.tagName ?? ''}.${el?.className ?? ''} ${el?.textContent?.slice(0, 20) ?? ''}`;
-  });
-  throw new Error(`The keyboard never reached the control; it ended on ${where}.`);
+  throw new Error('The keyboard never reached the control.');
 }
 
 /** How far the focus ring of the focused control sticks out of `box`, in px (0 or less: whole). */
