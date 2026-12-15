@@ -820,8 +820,7 @@ export function createOrderCommands(
     printReceipt: (orderId) => printDocument(orderId, 'receipt'),
     reprintReceipt: (orderId) => printDocument(orderId, 'receipt', true),
 
-    // TODO: #168 print the void ticket at the station, void a whole order, and push the PIN
-    // sessions beside the orders (none are pushed yet: the server flags `identity_unverified`).
+    // TODO: #168 print the void ticket at the station and void a whole order.
     voidDish: async (orderId, lineId, input) => {
       const { staffId, keys } = input.authorizer;
       try {

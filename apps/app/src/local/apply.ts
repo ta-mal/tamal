@@ -145,6 +145,7 @@ const PENDING_TABLES: ReadonlySet<string> = new Set([
   'shift_pending',
   'cash_pending',
   'cash_batch',
+  'pin_session_pending', // #168: the proof of who made the sales that wait
 ]);
 
 const emptyAll = (): SqlStatement[] =>
