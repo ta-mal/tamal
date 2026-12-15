@@ -3,8 +3,8 @@ import { formatLineQty } from '@tamal/tickets';
 import { useMemo, useState } from 'react';
 import { PosError } from '../../../local/orderDocs';
 import {
-  currentPlacement,
   MAX_CHECKS,
+  openingChoices,
   placeDishes,
   splitByItem,
   splitEqual,
@@ -52,10 +52,8 @@ export function SplitSheet({ order, weightItems, onEqual, onByItem, onSingle, on
   );
   // What the person chose. A dish with no choice (it arrived or changed after the sheet opened)
   // stays where the order holds it, else on check 1 (`placeDishes`).
-  const [picked, setPlacement] = useState<Record<string, number>>(() =>
-    order.split_mode === 'by_item' ? currentPlacement(order) : {},
-  );
-  const placement = useMemo(() => placeDishes(order, picked), [order, picked]);
+  const [picked, setPlacement] = useState<Record<string, number>>(() => openingChoices());
+  const placement = useMemo(() => placeDishes(order, picked, count), [order, picked, count]);
   const [busy, setBusy] = useState(false);
   const [failure, setFailure] = useState<string | null>(null);
 
@@ -195,15 +193,8 @@ export function SplitSheet({ order, weightItems, onEqual, onByItem, onSingle, on
               <>
                 <div className="pos-group">
                   <span className="pos-label">{T.list}</span>
-                  {stepper(count, (n) => {
-                    setCount(n);
-                    // A dish on a check that no longer exists goes back to check 1.
-                    setPlacement((now) =>
-                      Object.fromEntries(
-                        Object.entries(now).map(([id, seq]) => [id, seq > n ? 1 : seq]),
-                      ),
-                    );
-                  })}
+                  {/* A dish on a check that no longer exists shows on check 1 (`placeDishes`). */}
+                  {stepper(count, setCount)}
                 </div>
                 <ul className="pos-split-lines">
                   {lines.map((line) => (
