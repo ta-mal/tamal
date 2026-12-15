@@ -281,6 +281,29 @@ describe('the outbox as a person sees it', () => {
     });
   });
 
+  it('dates the wait by what is still waiting, never by a refused or misplaced one (#143)', async () => {
+    const db = await fresh();
+    await write(db, order(1), NOW - 3 * 86_400_000);
+    await write(db, order(2), NOW - 2 * 86_400_000);
+    await write(db, order(3), NOW);
+    await db.batch([
+      {
+        sql: `UPDATE order_pending SET refused = 'no' WHERE order_id = ?`,
+        params: [order(1).id],
+      },
+      {
+        sql: `UPDATE pos_order SET doc = json_set(doc, '$.location_id', ?) WHERE id = ?`,
+        params: [OTHER_LOCATION_ID, order(2).id],
+      },
+    ]);
+    expect(await readOutbox(db, LOCATION_ID)).toMatchObject({
+      waiting: 1,
+      refused: 1,
+      elsewhere: 1,
+      oldestQueuedAt: NOW,
+    });
+  });
+
   it('counts nothing on an empty device', async () => {
     expect(await readOutbox(await fresh(), LOCATION_ID)).toEqual({
       waiting: 0,

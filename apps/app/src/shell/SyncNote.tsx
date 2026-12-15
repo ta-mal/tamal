@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { useSyncState } from '../local/store';
 import { type SyncStatus, syncStatus } from '../local/sync';
 import { S } from '../strings';
+import { outboxNotice } from './outboxNotice';
 
 const CHIP: Record<Exclude<SyncStatus, 'off'>, string> = {
   upToDate: 'chip chip-ok',
@@ -34,9 +35,30 @@ export function SyncNote() {
     setShown(status);
     return undefined;
   }, [status, shown]);
+  // The age of the oldest unsent change crosses 24 hours with no state change: look again.
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    const t = window.setInterval(() => {
+      setNow(Date.now());
+    }, 60_000);
+    return () => {
+      window.clearInterval(t);
+    };
+  }, []);
+  const notice = outboxNotice(useSyncState().outbox, now);
   return (
     <div role="status" className="conn sync-note">
       {shown !== 'off' && <span className={CHIP[shown]}>{S.sync[shown]}</span>}
+      {notice.count > 0 && (
+        <span className="chip chip-neutral" data-testid="outbox-count">
+          {S.sync.unsent(notice.count)}
+        </span>
+      )}
+      {notice.late && (
+        <span className="chip chip-bad" data-testid="outbox-late">
+          {S.sync.unsentLate}
+        </span>
+      )}
     </div>
   );
 }
