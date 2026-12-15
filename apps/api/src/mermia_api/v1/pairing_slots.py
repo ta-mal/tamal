@@ -36,9 +36,9 @@ paired tablets would then get `503`.
   Someone sharing a carrier's /48 or IPv4 address can spend its budget (a known risk, in the
   decision log). `PER_MINUTE` is ten tablets' lookup and pair a minute behind
   one address; the wrong-code wait (`pairing_wait`, #272) still applies in the database. Not
-  mirrored here: it counts only unknown codes and per /64, so a /48 going through its /64s
-  never meets it; this budget counts every request. A flood from many networks still needs the
-  share: this raises how many it takes.
+  mirrored here: it counts only wrong codes, per /64 with a ceiling per /48 (#949); this
+  budget counts every request, per /48 (TODO: #958 the same shape). A flood from many networks
+  still needs the share: this raises how many it takes.
 - **The re-count after a first pairing is inside the share** (#599, `recount_after_pairing`).
   It takes one of the pairing connections once the pairing has answered, or none when all are
   in use: then the hourly job re-counts within the hour.

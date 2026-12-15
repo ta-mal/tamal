@@ -51,8 +51,34 @@ select is(app.pairing_wait(pg_temp.h('v4')), 600, 'a caller with no site waits a
 select app.pairing_succeeded(pg_temp.h('v4'));
 select is(app.pairing_wait(pg_temp.h('v4')), 600, 'and a pairing does not reopen it');
 
+-- the ceiling for everyone weighs a site at most five wrong codes (a /48 is not worth fifty addresses)
+delete from public.device_pairing_failure;
+select app.pairing_failed(pg_temp.key('big' || s, 'c' || n)) from generate_series(1, 5) s, generate_series(1, 50) n;
+select is((select count(*) from public.device_pairing_failure), 250::bigint, 'five sites made fifty wrong codes each');
+select is(app.pairing_wait(pg_temp.key('small', 'c1')), 0, 'a site with none may try');
+select app.pairing_failed(pg_temp.key('small', 'c1'));
+select is(app.pairing_wait(pg_temp.key('small', 'c1')), 0, 'and one wrong code holds nobody back: 250 raw, but only 25 count');
+
+-- the flood rule: a full ceiling holds a site that already has five wrong codes to five
+delete from public.device_pairing_failure;
+select app.pairing_failed(pg_temp.h('v4-' || n)) from generate_series(1, 40) n, generate_series(1, 5) m;
+select pg_temp.wrong('busy', 'o' || n, 1) from generate_series(1, 4) n;
+select is(app.pairing_wait(pg_temp.key('busy', 'fresh')), 0, 'a full ceiling still lets a clean caller of a site with four wrong codes try');
+select pg_temp.wrong('busy', 'o5', 1);
+select ok(app.pairing_wait(pg_temp.key('busy', 'fresh')) between 1 and 600, 'with five it waits: a /48 gets no more tries from the flood rule than one address');
+select is(app.pairing_wait(pg_temp.key('quiet', 'fresh')), 0, 'a clean caller of a quiet site still may');
+
+-- a held-back caller waits for the later of its site's wait and its own
+delete from public.device_pairing_failure;
+insert into public.device_pairing_failure (address, site, failed_at)
+  select pg_temp.h('o' || n), pg_temp.h('late'), now() - interval '9 minutes' from generate_series(1, 45) n;
+insert into public.device_pairing_failure (address, site, failed_at)
+  select pg_temp.h('mine'), pg_temp.h('late'), now() - interval '1 minute' from generate_series(1, 5) n;
+select ok(app.pairing_wait(pg_temp.key('late', 'mine')) between 538 and 540, 'its own five clear after the site does: it waits for them');
+
 -- a malformed key is refused, never counted as a caller of its own
 select throws_ok($$select app.pairing_wait('203.0.113.7')$$, '22023', null, 'a plain address is refused');
+select throws_ok($$select app.pairing_wait(null)$$, '22023', null, 'and so is no key');
 select throws_ok($$select app.pairing_failed(pg_temp.h('a') || ':x')$$, '22023', null, 'so is a key with a bad second part');
 
 -- the functions run as the backend's role, so the one that splits keys is granted to it too, and to no one else

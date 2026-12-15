@@ -18,6 +18,11 @@
 -- leave the caller's budget but stay in the site's count: pairing one's own code (anyone with an
 -- account can make one) cannot reset what a site has used. Rows older than a day are still
 -- dropped when a new one is written.
+-- The ceiling for all addresses together (`p_global_max`, 200) counts at most `p_max` wrong codes
+-- of each site, so one /48 weighs what one address did and filling it still takes about forty
+-- networks; while it is full, a clean caller of a site that already has `p_max` wrong codes waits
+-- as the site would with one key, so a /48 gets no more guesses than before from the flood rule.
+-- A held-back caller waits for the later of its site's and its own wait.
 -- Wrong codes are never keyed by the code tried: a guesser sends a different code each time, and
 -- a reply that changed with the code would tell whether it exists.
 
@@ -35,7 +40,7 @@ create function app.pairing_keys(p_address text, out site text, out caller text)
 language plpgsql immutable set search_path = ''
 as $$
 begin
-  if p_address !~ '^[0-9a-f]{64}(:[0-9a-f]{64})?$' then
+  if p_address is null or p_address !~ '^[0-9a-f]{64}(:[0-9a-f]{64})?$' then
     raise exception 'a pairing address is one or two keyed hashes' using errcode = '22023';
   end if;
   site := split_part(p_address, ':', 1);
@@ -58,6 +63,8 @@ declare
   site_max int;
   at_site int;
   site_clears timestamptz;
+  site_wait int := 0;
+  own_wait int := 0;
   mine int;
   my_oldest timestamptz;
   my_newest timestamptz;
@@ -76,7 +83,7 @@ begin
     select f.failed_at into site_clears from public.device_pairing_failure f
     where coalesce(f.site, f.address) = k.site and f.failed_at > since
     order by f.failed_at offset at_site - site_max limit 1;
-    return greatest(1, ceil(extract(epoch from site_clears + p_window - now()))::int);
+    site_wait := greatest(1, ceil(extract(epoch from site_clears + p_window - now()))::int);
   end if;
 
   select count(*), min(f.failed_at), max(f.failed_at) into mine, my_oldest, my_newest
@@ -84,19 +91,37 @@ begin
   where f.address = k.caller and coalesce(f.site, f.address) = k.site
     and f.forgiven_at is null and f.failed_at > since;
   if mine >= p_max then
-    return greatest(1, ceil(extract(epoch from my_oldest + p_window - now()))::int);
+    own_wait := greatest(1, ceil(extract(epoch from my_oldest + p_window - now()))::int);
   end if;
-  if mine = 0 then
+  if site_wait > 0 or own_wait > 0 then
+    return greatest(site_wait, own_wait);
+  end if;
+  -- a clean caller of a site with few wrong codes always may try, flood or not
+  if mine = 0 and at_site < p_max then
     return 0;
   end if;
 
   perform pg_advisory_xact_lock(hashtextextended('tamal/pairing-ceiling', 0));
-  select count(*) into everyone from public.device_pairing_failure f where f.failed_at > since;
+  -- each site weighs at most p_max wrong codes (its newest) for the ceiling
+  with counted as (
+    select f.failed_at from (
+      select g.failed_at,
+             row_number() over (partition by coalesce(g.site, g.address) order by g.failed_at desc) rn
+      from public.device_pairing_failure g where g.failed_at > since
+    ) f where f.rn <= p_max
+  )
+  select count(*), (array_agg(c.failed_at order by c.failed_at))[greatest(count(*) - p_global_max + 1, 1)]
+  into everyone, clears_at from counted c;
   if everyone < p_global_max then
     return 0;
   end if;
-  select f.failed_at into clears_at from public.device_pairing_failure f
-  where f.failed_at > since order by f.failed_at offset everyone - p_global_max limit 1;
+  if mine = 0 then
+    -- the ceiling is full and this site already has p_max wrong codes: held to p_max like one key
+    select f.failed_at into site_clears from public.device_pairing_failure f
+    where coalesce(f.site, f.address) = k.site and f.failed_at > since
+    order by f.failed_at offset at_site - p_max limit 1;
+    return greatest(1, ceil(extract(epoch from site_clears + p_window - now()))::int);
+  end if;
   return greatest(1, ceil(extract(epoch from least(my_newest, clears_at) + p_window - now()))::int);
 end
 $$;
