@@ -28,8 +28,8 @@ const NEXT_DRAWER_REACH = 7 * NEXT_DRAWER_DAYS;
  * An instant in milliseconds with the microseconds the server keeps (`...40.000400-06:00` is 0.4
  * ms past the second): `Date.parse` drops them, and the server compares them (#966). Only
  * the three digits after the millisecond count: the server cuts a time at the microsecond. NaN
- * when the text is no time. (A double keeps the microsecond up to about the year 2248; the
- * contract ends instants at 2200, #989.)
+ * when the text is no time. (A double keeps the microsecond up to about the year 2248; a push
+ * refuses instants from the year 2200 on, `push_prepare.LATEST_INSTANT`, #989.)
  */
 export const instantMs = (iso: string): number => {
   const read = Date.parse(iso);

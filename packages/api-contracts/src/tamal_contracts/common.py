@@ -10,15 +10,12 @@ Rules (docs/tamal/03-api-contract.md section 1):
 - Ids are UUIDs. Anything a POS device creates gets its id on the device (UUIDv7).
 """
 
-import datetime as dt
 import re
 from decimal import Decimal
 from enum import StrEnum
 from typing import Annotated, Any
 
 from pydantic import (
-    AfterValidator,
-    AwareDatetime,
     BaseModel,
     BeforeValidator,
     ConfigDict,
@@ -78,20 +75,6 @@ def _decimal(
         ),
     )
 
-
-# An instant of a POS document: with its offset, before the year 2200. A client reads times as
-# doubles of milliseconds with the microseconds after them, exact to the microsecond up to
-# about the year 2248; past it two times a microsecond apart would merge (#989).
-INSTANT_END = dt.datetime(2200, 1, 1, tzinfo=dt.UTC)
-
-
-def _before_2200(value: AwareDatetime) -> AwareDatetime:
-    if value >= INSTANT_END:
-        raise ValueError("an instant must be before the year 2200")
-    return value
-
-
-Instant = Annotated[AwareDatetime, AfterValidator(_before_2200)]
 
 # JSON numbers are doubles in every JavaScript client: stay inside the exact integer range.
 MAX_CENTS = 2**53 - 1

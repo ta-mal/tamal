@@ -11,6 +11,12 @@ describe('instantMs', () => {
     expect(cut - instantMs('2026-12-01T14:00:00.123-06:00')).toBeCloseTo(0.456, 3);
   });
 
+  it('tells two times a microsecond apart up to the last instant a push may carry (2200)', () => {
+    const a = instantMs('2199-12-31T23:59:59.999998Z');
+    const b = instantMs('2199-12-31T23:59:59.999999Z');
+    expect(b).toBeGreaterThan(a);
+  });
+
   it('is NaN for a text that is no time, and readMs says "late" or the given value', () => {
     expect(Number.isNaN(instantMs('broken'))).toBe(true);
     expect(readMs('broken')).toBe(Infinity);
