@@ -76,7 +76,8 @@ class Stored:
     """Ids that are documents of another location or another tenant: `wrong_location`."""
     broken: frozenset[UUID] = frozenset()
     """Ids whose stored document no longer passes the contract's models (stored before a limit
-    of section 4 existed): `out_of_range`, and the server keeps it as it is."""
+    of section 4 existed), or whose stored kind this API does not know yet (#923): `out_of_range`,
+    and the server keeps it as it is."""
 
 
 @dataclass(frozen=True, slots=True)
