@@ -86,10 +86,14 @@ test.describe('the manager signs in with their account', () => {
     });
     await signIn(page);
     await expect(page.getByLabel('Nombre de la tablet')).toBeVisible();
+    const cancelled = page.waitForResponse('**/auth/v1/logout*');
     await page.getByRole('button', { name: 'Salir' }).click();
     // The session is cancelled at the server too, for this device only.
     await expect.poll(() => logouts).toHaveLength(1);
     expect(logouts[0]).toContain('scope=local');
+    await cancelled;
+    // The page has taken the answer in (a reload before that would count as "not cancelled").
+    await page.evaluate(() => new Promise((r) => setTimeout(r, 50)));
     await page.reload();
     await expect(page.getByRole('heading', { name: 'Entra con tu cuenta' })).toBeVisible();
     expect(grants.refreshed).toEqual([]);

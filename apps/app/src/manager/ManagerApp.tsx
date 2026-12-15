@@ -94,17 +94,20 @@ export function ManagerApp({ onBack }: { onBack: () => void }) {
     }
   }, []);
   /**
-   * What the keeper made of the latest 401, started when the answer came back with the token
-   * that very call used, so a call that went out with an older token than the one now held
-   * changes nothing (#857).
+   * The token the latest 401 came back for: the one that very call went out with, so a call made
+   * with an older token than the one now held changes nothing (#857). Only noted here; a screen
+   * that is still on show asks for the outcome (a 401 for a screen that is gone, such as an
+   * earlier account's, never reaches the keeper).
    */
-  const rejection = useRef<Promise<Outcome> | null>(null);
+  const lastRejected = useRef<string | null>(null);
+  /** The outcome already worked out for a token, so screens asking together renew once. */
+  const judged = useRef<{ token: string | null; at: number; run: Promise<Outcome> } | null>(null);
   const api = useMemo(
     () =>
       makeApi({
         user: () => (account === null ? null : keeper.token()),
         onUnauthorized: (token) => {
-          rejection.current = judge(keeper, token, setAccount);
+          lastRejected.current = token;
         },
       }),
     [account, keeper],
@@ -133,11 +136,15 @@ export function ManagerApp({ onBack }: { onBack: () => void }) {
     keeper.end('signed-out');
     clear();
   }, [keeper, clear]);
-  /** The outcome of the 401 a screen just saw (see `judge`); the fetch wrapper started it. */
+  /** The outcome of the 401 a screen just saw (see `judge`). */
   const rejected = useCallback((): Promise<Outcome> => {
-    // Not emptied after reading: several screens may see a 401 together, and every 401 passes
-    // through the wrapper before its screen asks, so the latest is never older than the one asked about.
-    return rejection.current ?? judge(keeper, null, setAccount);
+    const token = lastRejected.current;
+    const done = judged.current;
+    // Several screens may see the same 401 together: the second joins the first's outcome.
+    if (done !== null && done.token === token && Date.now() - done.at < 5000) return done.run;
+    const run = judge(keeper, token, setAccount);
+    judged.current = { token, at: Date.now(), run };
+    return run;
   }, [keeper]);
   const accountRef = useRef(account);
   accountRef.current = account;
