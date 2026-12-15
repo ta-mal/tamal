@@ -94,6 +94,7 @@ export function strayPayments(
   }));
   return {
     all,
+    // TODO: #991: amount + tip is a plain number; exact (bigint) ranking near the money cap
     kept: keepRanked(
       all,
       all.map((s) => [-(s.amount + s.tip)]),

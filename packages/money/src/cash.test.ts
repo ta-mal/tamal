@@ -1,6 +1,7 @@
 import { centavos } from '@tamal/api-client';
 import { describe, expect, it } from 'vitest';
 import {
+  cappedSum,
   cashDifference,
   changeDue,
   countedCash,
@@ -18,6 +19,15 @@ describe('the sums of a cash drawer', () => {
     expect(sumCentavos(new Set([centavos(1), centavos(2)]))).toBe(3);
     expect(() => sumCentavos([centavos(MAX), centavos(1)])).toThrow(MoneyError);
     expect(() => sumCentavos([65.5 as never])).toThrow(MoneyError);
+  });
+
+  it('#970: a capped sum stops at the limit, above and below, and never throws for a sum', () => {
+    expect(cappedSum([])).toBe(0);
+    expect(cappedSum([centavos(6500), centavos(-200)])).toBe(6300);
+    expect(cappedSum([centavos(MAX - 10), centavos(MAX - 10)])).toBe(MAX);
+    expect(cappedSum([centavos(-(MAX - 10)), centavos(-(MAX - 10))])).toBe(-MAX);
+    expect(cappedSum([centavos(MAX), centavos(MAX), centavos(-MAX)])).toBe(MAX);
+    expect(() => cappedSum([65.5 as never])).toThrow(MoneyError);
   });
 
   it('works out the change: what was handed over, less the amount and the tip', () => {

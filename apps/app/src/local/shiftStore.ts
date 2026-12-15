@@ -109,6 +109,7 @@ export async function heldShifts(db: LocalDb): Promise<Shift[]> {
  * What the shift's drawer should hold, as the server works it out (`shiftRules.expectedCashOf`):
  * the cash of the payments in its drawer, which includes cash taken after a closed shift's close.
  */
+// TODO: #994: a drawer sum past the money cap throws here and Caja stays blank with no message.
 async function expectedOf(db: LocalDb, shift: Shift, movements: CashMovement[]): Promise<Centavos> {
   const known = shiftsById([...(await heldShifts(db)), shift]);
   const location = await readState<Location>(db, 'location');

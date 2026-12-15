@@ -66,6 +66,7 @@ anywhere else, not even where a payment is saved or a shift is closed:
 | Function | What it gives |
 |---|---|
 | `sumCentavos(amounts)` | The sum of some amounts. Nothing gives 0. |
+| `cappedSum(amounts)` | The same, but stopping at ±(2^53 - 1) instead of throwing, like the server's corte (#970). |
 | `changeDue({ tendered, amount, tip })` | The change of a cash payment: `tendered - amount - tip` (rule 13). |
 | `countedCash(counted)` | What the cashier counted: each denomination times how many of it. |
 | `cashDifference(counted, expected)` | `counted - expected`: below 0, cash is missing. |
