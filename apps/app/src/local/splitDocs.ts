@@ -49,16 +49,22 @@ export function placeDishes(
   picked: Readonly<Record<string, number>>,
 ): Record<string, number> {
   const stored = order.split_mode === 'by_item' ? currentPlacement(order) : {};
+  const lines = order.lines ?? [];
+  const byId = new Map(lines.map((line) => [line.id, line]));
+  // The nearest choice along the chain of dishes this one replaced (A -> B -> C), however many
+  // tablets changed it since the sheet opened. `seen` stops a chain that loops back on itself.
+  const chosen = (line: OrderLine): number | undefined => {
+    const seen = new Set<string>();
+    for (let at: OrderLine | undefined = line; at !== undefined && !seen.has(at.id);) {
+      seen.add(at.id);
+      const seq = picked[at.id];
+      if (seq !== undefined) return seq;
+      at = at.replaces_line_id == null ? undefined : byId.get(at.replaces_line_id);
+    }
+    return undefined;
+  };
   return Object.fromEntries(
-    (order.lines ?? [])
-      .filter(counts)
-      .map((line) => [
-        line.id,
-        picked[line.id] ??
-          (line.replaces_line_id == null ? undefined : picked[line.replaces_line_id]) ??
-          stored[line.id] ??
-          1,
-      ]),
+    lines.filter(counts).map((line) => [line.id, chosen(line) ?? stored[line.id] ?? 1]),
   );
 }
 
