@@ -984,6 +984,11 @@ export const S = {
       shift_closed: 'Este turno ya está cerrado.',
       count_required: 'Cuenta el efectivo antes de cerrar.',
       shift_not_closed: 'Este turno todavía está abierto.',
+      // DECISION (proposed, 2026-12-15, #175): a recount waits until the server has the close it follows.
+      shift_unsent:
+        'Este turno todavía no llega al servidor. Espera a que la tablet se conecte y vuelve a intentarlo.',
+      recount_by_other:
+        'Otra persona ya volvió a contar este cajón. Un gerente debe revisar el turno antes de contarlo otra vez.',
       shift_held:
         'Este turno está detenido: un gerente debe revisarlo antes de poder contarlo otra vez.',
       item_unavailable: 'Ese platillo está agotado.',

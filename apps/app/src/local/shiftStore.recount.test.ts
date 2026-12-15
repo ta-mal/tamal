@@ -3,9 +3,10 @@ import { describe, expect, it } from 'vitest';
 import { openTestDb } from '../db/drivers/node.testing';
 import { migrate } from '../db/schema';
 import { applySnapshot } from './apply';
-import { ANA, id, snapshotOf } from './fixtures.testing';
+import { ANA, id, PASTOR, snapshotOf } from './fixtures.testing';
+import { createOrderCommands } from './orderStore';
 import { createShiftCommands, readCashDesk, readLastClosedShift } from './shiftStore';
-import { mayRecount } from './shiftRules';
+import { mayRecount, standingCount } from './shiftRules';
 
 // #175: a closed shift's drawer counted again. The closer, or a person who may reopen, says why.
 const BETO: PosStaff = {
@@ -49,8 +50,14 @@ async function closedWith(counted = [{ denomination: centavos(50000), count: 1 }
   const t = await tablet(stepping());
   await t.as(BETO).open(100000);
   const closed = await t.as(BETO).close({ counted, note: null });
+  await confirmed(t.db, closed.id); // the server has the close: a recount may follow it
   return { ...t, closed };
 }
+
+/** The server confirmed the shift's push: it no longer waits in the outbox. */
+const confirmed = async (db: Awaited<ReturnType<typeof tablet>>['db'], shiftId: string) => {
+  await db.query(`DELETE FROM shift_pending WHERE shift_id = ?`, [shiftId]);
+};
 
 const docOf = async (db: Awaited<ReturnType<typeof tablet>>['db'], shiftId: string) => {
   const [row] = await db.query(`SELECT doc FROM pos_shift WHERE id = ?`, [shiftId]);
@@ -61,9 +68,6 @@ describe('counting a closed shift again (#175)', () => {
   it('the closer recounts: the new count, the reason and a later time replace the close on the tablet and wait to be pushed', async () => {
     const { db, as, closed } = await closedWith(); // $500 counted of $1,000 expected
     expect(closed.close?.difference).toBe(-50000);
-    const [before] = await db.query(`SELECT rev FROM shift_pending WHERE shift_id = ?`, [
-      closed.id,
-    ]);
 
     const again = await as(BETO).recount(closed.id, { counted: COUNT, reason: 'Faltó un billete' });
 
@@ -77,14 +81,119 @@ describe('counting a closed shift again (#175)', () => {
     expect(Date.parse(again.close?.at ?? '')).toBeGreaterThan(Date.parse(closed.close?.at ?? ''));
     expect((await docOf(db, closed.id)).close?.counted_cash).toBe(100000);
     const [after] = await db.query(`SELECT rev FROM shift_pending WHERE shift_id = ?`, [closed.id]);
-    expect(Number(after?.rev)).toBe(Number(before?.rev) + 1);
+    expect(Number(after?.rev)).toBeGreaterThan(0); // waiting to be pushed
+  });
+
+  it('refuses while the server has not confirmed the close it follows: a recount alone would hide the first count', async () => {
+    const t = await tablet(stepping());
+    await t.as(BETO).open(100000);
+    const closed = await t.as(BETO).close({ counted: COUNT, note: null });
+    await expect(
+      t.as(BETO).recount(closed.id, { counted: COUNT, reason: 'Ya' }),
+    ).rejects.toMatchObject({ code: 'shift_unsent' });
+    expect((await docOf(t.db, closed.id)).close?.recount_reason).toBeUndefined();
+    await confirmed(t.db, closed.id);
+    await t.as(BETO).recount(closed.id, { counted: COUNT, reason: 'Ya' });
+    // The recount waits to be pushed: a second one waits for it.
+    await expect(
+      t.as(BETO).recount(closed.id, { counted: COUNT, reason: 'Otra' }),
+    ).rejects.toMatchObject({ code: 'shift_unsent' });
+  });
+
+  it('the drawer should hold what the close was counted against, though the shift orders are gone', async () => {
+    const t = await tablet(stepping());
+    const orders = createOrderCommands(
+      () => Promise.resolve(t.db),
+      { staffId: BETO.id, deviceId: DEVICE, folioPrefix: 'A', permissions: BETO.permissions },
+      stepping(),
+    );
+    await t.as(BETO).open(100000);
+    const order = await orders.addDish(
+      { orderId: null, tableId: id(401) },
+      { menuItemId: PASTOR.id, qty: 2 },
+    );
+    await orders.pay(order.id, {
+      checkId: order.checks[0]?.id ?? '',
+      method: 'cash',
+      amount: 5000,
+      tip: 0,
+      tendered: 5000,
+    });
+    const closed = await t.as(BETO).close({ counted: COUNT, note: null });
+    expect(closed.close?.expected_cash).toBe(105000);
+    await confirmed(t.db, closed.id);
+    await t.db.query(`DELETE FROM pos_order`); // a pull drops a closed shift's orders
+    const again = await t.as(BETO).recount(closed.id, {
+      counted: [
+        { denomination: centavos(50000), count: 2 },
+        { denomination: centavos(500), count: 10 },
+      ],
+      reason: 'Faltaban monedas',
+    });
+    expect(again.close).toMatchObject({
+      expected_cash: 105000,
+      counted_cash: 105000,
+      difference: 0,
+      opening_float: 100000,
+    });
+  });
+
+  it('the new count is the one that stands: a recount the server sent back is dropped from the tablet copy', async () => {
+    const { db, as, closed } = await closedWith();
+    const old = { ...(closed.close ?? failed()), at: '2026-12-13T19:30:00Z', counted_cash: 70000 };
+    const pulled = {
+      ...closed,
+      recount: { device_id: DEVICE, received_at: '2026-12-13T19:31:00Z', close: old },
+    } as Shift;
+    await db.query(`UPDATE pos_shift SET doc = ? WHERE id = ?`, [
+      JSON.stringify(pulled),
+      closed.id,
+    ]);
+    const again = await as(BETO).recount(closed.id, { counted: COUNT, reason: 'Una más' });
+    expect(again.recount).toBeNull();
+    expect(standingCount(again)).toBe(100000);
+  });
+
+  it('refuses when another person counted again already: the server would hold the shift', async () => {
+    const { db, as, closed } = await closedWith();
+    const byMaya = await as(MAYA).recount(closed.id, { counted: COUNT, reason: 'Revisión' });
+    await confirmed(db, closed.id);
+    // Before the server's copy is back, the tablet's `close` is Maya's: Beto is no closer to it.
+    await expect(
+      as(BETO).recount(byMaya.id, { counted: COUNT, reason: 'Yo sé' }),
+    ).rejects.toMatchObject({ code: 'permission_missing' });
+    // The server's copy came back with the recount apart: Beto closed it, Maya's recount stands.
+    const pulled = {
+      ...closed,
+      recount: { device_id: DEVICE, received_at: byMaya.updated_at, close: byMaya.close },
+    } as Shift;
+    await db.query(`UPDATE pos_shift SET doc = ? WHERE id = ?`, [
+      JSON.stringify(pulled),
+      closed.id,
+    ]);
+    await expect(
+      as(BETO).recount(closed.id, { counted: COUNT, reason: 'Yo sé' }),
+    ).rejects.toMatchObject({ code: 'recount_by_other' });
+    // The person who made it may count again.
+    await as(MAYA).recount(closed.id, { counted: COUNT, reason: 'Otra vez' });
+  });
+
+  it('a manager is refused after the closer recounted: that is a second person on money already seen', async () => {
+    const { db, as, closed } = await closedWith();
+    await as(BETO).recount(closed.id, { counted: COUNT, reason: 'Yo' });
+    await confirmed(db, closed.id);
+    await expect(
+      as(MAYA).recount(closed.id, { counted: COUNT, reason: 'Yo también' }),
+    ).rejects.toMatchObject({ code: 'recount_by_other' });
   });
 
   it('a recount at the same clock reading is still later than the close it follows', async () => {
     const t = await tablet(() => Date.parse('2026-12-13T18:00:00Z'));
     await t.as(BETO).open(100000);
     const closed = await t.as(BETO).close({ counted: COUNT, note: null });
+    await confirmed(t.db, closed.id);
     const first = await t.as(BETO).recount(closed.id, { counted: COUNT, reason: 'Otra vez' });
+    await confirmed(t.db, closed.id);
     const second = await t.as(BETO).recount(closed.id, { counted: COUNT, reason: 'Y otra' });
     const at = (s: Shift) => Date.parse(s.close?.at ?? '');
     expect(at(first)).toBeGreaterThan(at(closed));

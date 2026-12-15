@@ -265,12 +265,15 @@ export function createShiftCommands(
           throw new PosError('permission_missing', 'only the closer or a manager counts again');
         }
         const now = clock();
-        const expected = await expectedOf(db, shift, await movementsOf(db, shift.id));
-        const counted = recountShift(
-          shift,
-          { counted: input.counted, reason: input.reason, expected },
-          actorAt(now),
-        );
+        const counted = recountShift(shift, input, actorAt(now));
+        // The server must hold the close this one follows first: a recount that reached it alone
+        // would be its first close and hide the count before it (contract 5.1 rule 6).
+        const [waiting] = await db.query(`SELECT 1 AS n FROM shift_pending WHERE shift_id = ?`, [
+          shiftId,
+        ]);
+        if (waiting !== undefined) {
+          throw new PosError('shift_unsent', 'the shift has not reached the server yet');
+        }
         await db.batch(saveShift(counted, now));
         notifyWrite();
         return counted;

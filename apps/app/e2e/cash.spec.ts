@@ -84,7 +84,13 @@ test.describe('cash shifts (#175)', () => {
   test('a drawer counted wrong is counted again with a reason, from the corte and later from Caja (#175)', async ({
     page,
   }) => {
-    await openCash(page);
+    test.setTimeout(75_000);
+    // The close must reach the server before it is counted again (a recount alone would hide the
+    // first count), so this tablet pushes its shift: only the shift, no sale is made here.
+    await pairByLink(page);
+    await enter(page, 'Beto', '2222');
+    await expect(page.getByRole('heading', { name: 'Hola, Beto' })).toBeVisible();
+    await navigation(page).getByRole('button', { name: 'Caja' }).click();
     await openShift(page, '1000');
     await page.getByRole('button', { name: 'Cerrar turno' }).click();
     const count = page.getByRole('dialog', { name: 'Contar el cajón' });
@@ -93,14 +99,19 @@ test.describe('cash shifts (#175)', () => {
     await expect(page.getByTestId('result-difference')).toHaveText('$500.00');
     await expect(page.getByText('Falta', { exact: true })).toBeVisible();
 
-    await page.getByRole('button', { name: 'Volver a contar el cajón' }).click();
+    const open = page.getByRole('button', { name: 'Volver a contar el cajón' });
     const again = page.getByRole('dialog', { name: 'Contar el cajón otra vez' });
+    const save = again.getByRole('button', { name: 'Guardar el nuevo conteo' });
+    await open.click();
     await again.getByLabel('Cuántos $500.00').fill('2');
     // Why is needed: the save waits for it.
-    await expect(again.getByRole('button', { name: 'Guardar el nuevo conteo' })).toBeDisabled();
+    await expect(save).toBeDisabled();
     await again.getByLabel('Por qué lo cuentas otra vez').fill('Faltó un billete de $500');
-    await again.getByRole('button', { name: 'Guardar el nuevo conteo' }).click();
-    await expect(page.getByTestId('result-counted')).toHaveText('$1,000.00');
+    // Until the server confirms the close the sheet says to wait; it then goes through.
+    await expect(async () => {
+      if (await again.isVisible()) await save.click();
+      await expect(page.getByTestId('result-counted')).toHaveText('$1,000.00', { timeout: 1500 });
+    }).toPass({ timeout: 40_000 });
     await expect(page.getByText('Cuadra', { exact: true })).toBeVisible();
 
     // With no shift open, Caja offers the last closed shift again.
