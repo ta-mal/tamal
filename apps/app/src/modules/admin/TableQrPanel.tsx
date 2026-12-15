@@ -34,10 +34,16 @@ export function useTableQr({
   onExpired: () => void;
   report: (note: Note | null) => void;
 }) {
-  const [state, setState] = useState<{ pay: PayState; live: ReadonlySet<string> } | null>(null);
+  // The answer is kept while it is asked again (a reload), so the line, the print button and
+  // the tables' buttons do not vanish and come back under the manager's finger; it is only
+  // used for the location it was answered for.
+  const [answer, setAnswer] = useState<{
+    place: string;
+    pay: PayState;
+    live: ReadonlySet<string>;
+  } | null>(null);
+  const state = answer?.place === place ? answer : null;
   const [failed, setFailed] = useState<string | null>(null);
-  /** The location whose status has been answered or has failed; kept while it is asked again. */
-  const [answeredFor, setAnsweredFor] = useState<string | null>(null);
   const [attempt, setAttempt] = useState(0);
   const [codes, setCodes] = useState<ReadonlyMap<string, TablePayToken>>(new Map());
   const reload = useCallback(() => {
@@ -56,7 +62,6 @@ export function useTableQr({
   // A new location: its tables' codes are not these.
   useEffect(() => {
     setCodes(new Map());
-    setAnsweredFor(null);
   }, [place]);
 
   useEffect(() => {
@@ -71,19 +76,16 @@ export function useTableQr({
         // The tools stay while it is off: the first codes are made before it is turned on (#901).
         const rows = await api.listAll('listTablePayTokens', { path: { id: place } });
         if (live.on) {
-          setState({ pay, live: new Set(rows.map((r) => r.table_id)) });
-          setAnsweredFor(place);
+          setAnswer({ place, pay, live: new Set(rows.map((r) => r.table_id)) });
         }
       } catch (error) {
         if (!live.on) return;
-        setAnsweredFor(place);
         if (isApiError(error) && error.status === 401) onExpired();
         else setFailed(isApiError(error) && !error.unreachable ? error.messageEs : Q.loadError);
       }
     })();
     return () => {
       live.on = false;
-      setState(null);
     };
   }, [api, place, attempt, onExpired]);
 
@@ -106,7 +108,7 @@ export function useTableQr({
     // A code that is not an https address is never drawn.
     if (domainOf(code.url) === '') throw new Error('bad address');
     setCodes((c) => new Map(c).set(table.id, code));
-    setState((s) => (s === null ? s : { ...s, live: new Set(s.live).add(table.id) }));
+    setAnswer((s) => (s === null ? s : { ...s, live: new Set(s.live).add(table.id) }));
   }
 
   return {
@@ -114,7 +116,6 @@ export function useTableQr({
     live: state?.live ?? new Set<string>(),
     codes,
     failed,
-    answeredFor,
     busy,
     reload,
     /** Makes a table's code (the first one, or a rotation: the earlier one dies at once). */
@@ -132,7 +133,7 @@ export function useTableQr({
           next.delete(table.id);
           return next;
         });
-        setState((s) => {
+        setAnswer((s) => {
           if (s === null) return s;
           const live = new Set(s.live);
           live.delete(table.id);
@@ -152,28 +153,61 @@ export type TableQrState = ReturnType<typeof useTableQr>;
 
 /** Says whether pay at the table is on for the location. */
 export function QrStatus({ qr }: { qr: TableQrState }) {
-  if (qr.failed !== null) {
-    return (
-      <div className="stack">
-        <p className="notice notice-error" role="alert">
-          {qr.failed}
-        </p>
-        <button type="button" className="btn btn-outline" onClick={qr.reload}>
-          {S.admin.common.retry}
-        </button>
-      </div>
-    );
-  }
-  if (qr.pay === null) return null;
+  // The line's place is kept from the first render: invisible copies of everything it may
+  // show (on, off, an error with its retry button) lie in one grid cell, so the cell is as
+  // tall as the tallest and what arrives, or is replaced by an error, changes nothing below.
   return (
-    <p className={`qr-status notice${qr.pay === 'on' ? ' notice-ok' : ''}`} role="status">
-      {qr.pay === 'on' ? Q.on : Q.off}
-    </p>
+    <div className="qr-slot">
+      {/* The copies are drawn from `data-ghost` by CSS, so they are no text in the page. */}
+      <p className="qr-status notice qr-reserved qr-ghost" aria-hidden="true" data-ghost={Q.on} />
+      <p className="qr-status notice qr-reserved qr-ghost" aria-hidden="true" data-ghost={Q.off} />
+      <div className="qr-failed qr-reserved" aria-hidden="true">
+        <p className="notice qr-ghost" data-ghost={Q.loadError} />
+        <button
+          type="button"
+          className="btn btn-outline qr-ghost"
+          data-ghost={S.admin.common.retry}
+          tabIndex={-1}
+          disabled
+        />
+      </div>
+      {qr.failed !== null ? (
+        <div className="qr-failed">
+          <p className="notice notice-error" role="alert">
+            {qr.failed}
+          </p>
+          <button type="button" className="btn btn-outline" onClick={qr.reload}>
+            {S.admin.common.retry}
+          </button>
+        </div>
+      ) : (
+        qr.pay !== null && (
+          <p className={`qr-status notice${qr.pay === 'on' ? ' notice-ok' : ''}`} role="status">
+            {qr.pay === 'on' ? Q.on : Q.off}
+          </p>
+        )
+      )}
+    </div>
   );
 }
 
 /** Is the QR tool shown? Always once we know: turning pay on needs the codes made first (#901). */
 export const qrShown = (qr: TableQrState) => qr.pay !== null;
+
+/** The place of a table's "Código QR" button until the status is known (invisible, no tap). */
+export function QrButtonSlot() {
+  return (
+    <button
+      type="button"
+      className="btn btn-outline qr-reserved"
+      aria-hidden="true"
+      tabIndex={-1}
+      disabled
+    >
+      {Q.button}
+    </button>
+  );
+}
 
 /** One table's code: the QR, a new one, or turning it off. */
 export function TableQrPanel({
@@ -365,6 +399,20 @@ export function PrintCodes({
     if (missing.length === 0 || (await qr.makeMissing(missing))) setOpen(true);
   }
   if (tables.length === 0) return null;
+  // Not answered yet: the button's place is kept, invisible and out of reach.
+  if (qr.pay === null) {
+    return (
+      <button
+        type="button"
+        className="btn btn-outline qr-reserved"
+        aria-hidden="true"
+        tabIndex={-1}
+        disabled
+      >
+        {Q.print}
+      </button>
+    );
+  }
   return (
     <>
       {asking ? (

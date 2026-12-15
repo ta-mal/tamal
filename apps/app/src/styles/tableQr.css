@@ -27,6 +27,32 @@
 .qr-status {
   margin: 0;
 }
+/* Keeps the place of what the QR status will bring (the line, the print button, a table's
+   QR button), so its arrival moves nothing under a tap. */
+.qr-reserved {
+  visibility: hidden;
+}
+.qr-ghost::after {
+  content: attr(data-ghost);
+}
+/* The status line's place: its possible contents lie over each other in one cell. */
+.qr-slot {
+  display: grid;
+}
+.qr-slot > * {
+  grid-area: 1 / 1;
+  margin: 0;
+}
+.qr-failed {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+}
+.qr-failed > .notice {
+  flex: 1 1 240px;
+  margin: 0;
+}
 
 /* The sheet of stickers: a full-screen page in the app, and the only thing that prints. */
 .qr-sheet {

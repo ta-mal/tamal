@@ -7,6 +7,7 @@ import type {
   PosStaff,
   Shift,
 } from '@tamal/api-client';
+import { MoneyError } from '@tamal/money';
 import { useEffect, useMemo, useState, useSyncExternalStore } from 'react';
 import type { LocalDb, SqlStatement } from '../db/types';
 import { type PosContextValue, usePosContext } from '../modules/pos/PosContext';
@@ -40,8 +41,11 @@ export interface CashDesk {
   shift: Shift;
   /** Oldest first; corrections are entries of their own. */
   movements: CashMovement[];
-  /** Float + cash taken + movements. Never shown before the count (the blind close). */
-  expected: Centavos;
+  /**
+   * Float + cash taken + movements. Never shown before the count (the blind close). Null when
+   * the sum passes the money cap (#994): Caja says so and the close stays refused.
+   */
+  expected: Centavos | null;
 }
 
 export interface ShiftCommands {
@@ -109,7 +113,6 @@ export async function heldShifts(db: LocalDb): Promise<Shift[]> {
  * What the shift's drawer should hold, as the server works it out (`shiftRules.expectedCashOf`):
  * the cash of the payments in its drawer, which includes cash taken after a closed shift's close.
  */
-// TODO: #994: a drawer sum past the money cap throws here and Caja stays blank with no message.
 async function expectedOf(db: LocalDb, shift: Shift, movements: CashMovement[]): Promise<Centavos> {
   const known = shiftsById([...(await heldShifts(db)), shift]);
   const location = await readState<Location>(db, 'location');
@@ -124,7 +127,14 @@ export async function readCashDesk(db: LocalDb, deviceId: string): Promise<CashD
   const shift = await myShift(db, deviceId);
   if (shift === null) return null;
   const movements = await movementsOf(db, shift.id);
-  return { shift, movements, expected: await expectedOf(db, shift, movements) };
+  try {
+    return { shift, movements, expected: await expectedOf(db, shift, movements) };
+  } catch (error) {
+    // A sum past the money cap is not a number to show or to close with (#970): the screen says
+    // so in words (#994) instead of staying blank.
+    if (error instanceof MoneyError) return { shift, movements, expected: null };
+    throw error;
+  }
 }
 
 function saveShift(shift: Shift, nowMs: number): SqlStatement[] {
