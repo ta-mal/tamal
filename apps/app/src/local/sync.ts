@@ -10,6 +10,7 @@ import { unpairedBy } from '../device/sync';
 import type { UnpairedReason } from '../device/tablet';
 import { applyPull, applySnapshot, clearLocal, readCursor, readHeld } from './apply';
 import { cashPushOnItsWay } from './cashOutbox';
+import { localWrites } from './writes';
 import { type OutboxCounts, pushOnItsWay, readOutbox } from './outbox';
 import { type PushApi, pushOutbox, StalledPushError } from './push';
 import { noteServerTime, resetServerClock } from './serverClock';
@@ -540,9 +541,18 @@ export function createSyncEngine(options: SyncOptions): SyncEngine {
         if (document.visibilityState === 'visible') tick();
       };
       if (typeof document !== 'undefined') document.addEventListener('visibilitychange', onVisible);
+      // A sale written while the device is offline (or a push is backing off) is counted at once:
+      // the screen's "sin subir" and its day-old badge (#143) must not wait for a cycle.
+      const stopWrites = localWrites.subscribe(() => {
+        void (async () => {
+          const db = await options.db();
+          if (current === run) await countOutbox(db, run.locationId);
+        })().catch(() => undefined);
+      });
       const timer = setInterval(tick, pollMs);
       return () => {
         clearInterval(timer);
+        stopWrites();
         stopConnectivity();
         if (typeof document !== 'undefined') {
           document.removeEventListener('visibilitychange', onVisible);
