@@ -35,6 +35,8 @@ let db: Database | undefined;
  * page's worker may still hold it for a moment.
  */
 const OPFS_TRIES_MS = [0, 250, 500, 1000, 2000] as const;
+/** The files the pool always keeps: the database, its journal, and room for the library's own. */
+const MIN_POOL_FILES = 6;
 /**
  * Without `forceReinitIfPreviouslyFailed` the library answers a retry with its first failure.
  * The option is in its code (3.54.1) but not in its type declarations.
@@ -60,6 +62,10 @@ async function open(): Promise<{
     if (wait > 0) await new Promise((resolve) => setTimeout(resolve, wait));
     try {
       const pool = await sqlite3.installOpfsSAHPoolVfs(REINIT);
+      // The library creates its files only when the folder is empty, one at a time: a page cut
+      // off in the middle leaves a pool of one or two, and the journal then finds no free file
+      // ("pool is full": SQLITE_CANTOPEN, #892).
+      await pool.reserveMinimumCapacity(MIN_POOL_FILES);
       db = new pool.OpfsSAHPoolDb('/tamal.db');
       return { persistent: true, version };
     } catch {
