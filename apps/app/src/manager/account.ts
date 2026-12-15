@@ -96,12 +96,13 @@ export function refreshSession(refreshToken: string): Promise<Account> {
 
 /**
  * Cancels this one session at Supabase (`scope=local`: the manager's other devices stay in), so
- * a token copied before signing out stops working. Best effort: it fails quietly offline.
+ * a token copied before signing out stops working. Throws `RevokeNotDone` when it could not be
+ * done now (no internet, a server error), so the caller can try again later.
  */
 export async function revokeSession(accessToken: string): Promise<void> {
   if (__TAMAL_HOSTED__ && (__TAMAL_AUTH_URL__ === '' || __TAMAL_AUTH_KEY__ === '')) return;
   try {
-    await fetch(`${__TAMAL_AUTH_URL__}/auth/v1/logout?scope=local`, {
+    const response = await fetch(`${__TAMAL_AUTH_URL__}/auth/v1/logout?scope=local`, {
       method: 'POST',
       // Survives the tab closing right after Salir.
       keepalive: true,
@@ -110,9 +111,18 @@ export async function revokeSession(accessToken: string): Promise<void> {
         ...(__TAMAL_AUTH_KEY__ === '' ? {} : { apikey: __TAMAL_AUTH_KEY__ }),
       },
     });
-  } catch {
-    // No internet: the session still ends on this device.
+    // Any other answer (a 401 too: the session is already gone) leaves nothing to retry.
+    if (response.status >= 500 || response.status === 429) throw new RevokeNotDone();
+  } catch (error) {
+    // No internet, or the server could not do it now: the caller keeps the cancel for later, and
+    // the session still ends on this device.
+    throw error instanceof RevokeNotDone ? error : new RevokeNotDone();
   }
+}
+
+/** The cancel did not reach the server's session: try again later. */
+export class RevokeNotDone extends Error {
+  override name = 'RevokeNotDone';
 }
 
 export function demoAccount(role: 'manager' | 'owner'): Account {
