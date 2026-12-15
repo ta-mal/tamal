@@ -12,7 +12,7 @@ import { Qr } from '../../manager/Qr';
 import { S } from '../../strings';
 import { Spinner } from '../../ui/Shell';
 import { ConfirmArchive, type Note, useRunner } from './kit';
-import { domainOf, type PayState, payStateOf, sheetPlan, stickers } from './tableQr';
+import { domainOf, type PayState, payStateOf, qrLoadProblem, sheetPlan, stickers } from './tableQr';
 
 const F = S.admin.floor;
 const Q = F.qr;
@@ -44,9 +44,13 @@ export function useTableQr({
   } | null>(null);
   const state = answer?.place === place ? answer : null;
   const [failed, setFailed] = useState<string | null>(null);
+  // The status is being asked (again). With `failed`, it makes the kept answer "stale": the
+  // buttons that plan from it are disabled (never hidden, so nothing moves) until it is fresh.
+  const [refreshing, setRefreshing] = useState(false);
   const [attempt, setAttempt] = useState(0);
   const [codes, setCodes] = useState<ReadonlyMap<string, TablePayToken>>(new Map());
   const reload = useCallback(() => {
+    setRefreshing(true);
     setAttempt((n) => n + 1);
   }, []);
   const { busy, run } = useRunner(onExpired, reload);
@@ -68,6 +72,7 @@ export function useTableQr({
     if (place === '') return;
     const live = { on: true };
     setFailed(null);
+    setRefreshing(true);
     void (async () => {
       try {
         // Only the flag, with `catalog.read`: a manager has no `settings.manage` (#900).
@@ -77,11 +82,20 @@ export function useTableQr({
         const rows = await api.listAll('listTablePayTokens', { path: { id: place } });
         if (live.on) {
           setAnswer({ place, pay, live: new Set(rows.map((r) => r.table_id)) });
+          setRefreshing(false);
         }
       } catch (error) {
         if (!live.on) return;
+        setRefreshing(false);
         if (isApiError(error) && error.status === 401) onExpired();
-        else setFailed(isApiError(error) && !error.unreachable ? error.messageEs : Q.loadError);
+        else {
+          // The line keeps room for the usual text only: a longer server message would push the list.
+          setFailed(
+            isApiError(error) && !error.unreachable
+              ? qrLoadProblem(error.messageEs, Q.loadError)
+              : Q.loadError,
+          );
+        }
       }
     })();
     return () => {
@@ -116,6 +130,8 @@ export function useTableQr({
     live: state?.live ?? new Set<string>(),
     codes,
     failed,
+    /** The kept answer may be out of date (being asked again, or the asking failed). */
+    stale: refreshing || failed !== null,
     busy,
     reload,
     /** Makes a table's code (the first one, or a rotation: the earlier one dies at once). */
@@ -228,7 +244,7 @@ export function TableQrPanel({
   const live = qr.live.has(table.id);
   const what = F.tableWhat(table.label);
   const name = F.tableName(table.label);
-  const off = disabled || qr.busy;
+  const off = disabled || qr.busy || qr.stale;
   const done = (back: 'rotate' | 'revoke') => {
     setAsking(null);
     setTimeout(() => (back === 'rotate' ? rotateButton : revokeButton).current?.focus());
@@ -432,7 +448,7 @@ export function PrintCodes({
           type="button"
           ref={trigger}
           className="btn btn-outline"
-          disabled={disabled || qr.busy}
+          disabled={disabled || qr.busy || qr.stale}
           onClick={() => {
             if (plan.replaces > 0) setAsking(true);
             else void go();

@@ -8,6 +8,16 @@ export function payStateOf(enabled: boolean): PayState {
   return enabled ? 'on' : 'off';
 }
 
+/**
+ * What the QR line says when the status could not be read. The line keeps room for the usual
+ * text (`fallback`) so its failure moves nothing below; a server message that is longer could
+ * wrap onto more lines and push the list, so it is said only when it is no longer than that.
+ */
+export function qrLoadProblem(message: string, fallback: string): string {
+  const said = message.trim();
+  return said !== '' && said.length <= fallback.length ? said : fallback;
+}
+
 /** The address a guest could type, written under a QR. Never the secret after the `#`. */
 export function domainOf(url: string): string {
   try {

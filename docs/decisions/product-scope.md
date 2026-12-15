@@ -337,3 +337,12 @@ Status (2026-12-07): Tamal is a POS and an ERP in one app; milestones M0, M1, M2
 - What it means: from a tablet up, the checks list is capped at a row and a bit (64 px, like the payments list) and scrolls inside its strip; Enviar, Cuenta and Cobrar stay fully in view and don't move. The phone is unchanged.
 - Copy (proposed): no new text.
 - Links: #977, #960, `apps/app/src/modules/pos/order.css`.
+
+### 2026-12-15 · Salón y mesas: the QR line and its buttons when the status is old or failed (#996, proposed)
+
+- Status: proposed (recommended default)
+- Decided by: proposed by the lane; not yet confirmed by a founder
+- Why: the line is sized for its usual error text, so a long server message could wrap and push the list under a tap; and after a failed or slow reload the "Código QR" and "Imprimir códigos" buttons stayed live on a list of codes that may be out of date (printing could replace stickers stuck on tables without warning).
+- What it means: when the QR status cannot be read, the line shows the server's message only if it is no longer than the usual text; otherwise the usual text. While the status is asked again, and while it stays failed, "Imprimir códigos", the other tables' "Código QR" buttons and the open table's "Generar código", "Generar uno nuevo" and "Desactivar código" are disabled (grey, same place, never hidden); the open table's own "Código QR" button still closes its panel. They come back when the answer arrives or "Intentar de nuevo" works. No layout change.
+- Copy (proposed): no new text. DECISION: the usual text stays "No se pudo cargar el estado de los códigos QR."
+- Links: #996, #995, #987, `apps/app/src/modules/admin/TableQrPanel.tsx`, `apps/app/src/modules/admin/tableQr.ts`.
