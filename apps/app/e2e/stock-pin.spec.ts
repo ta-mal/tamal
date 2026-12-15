@@ -81,12 +81,16 @@ test.describe('who gets the stock screen on a tablet (#185)', () => {
     await enter(page, 'Chuy', '4444');
     await expect(page.getByRole('heading', { name: 'Hola, Chuy' })).toBeVisible();
     await expect.poll(() => places(page)).toContain('Inventario');
+    await navigation(page).getByRole('button', { name: 'Inventario' }).click();
+    await page.getByRole('button', { name: 'Existencias', exact: true }).click();
+    await expect(rowButton(page, 'Aguacate Hass')).toBeVisible();
     const gone = await page.request.delete(`/v1/devices/${deviceId}`, {
       headers: { Authorization: 'Bearer mock-owner' },
     });
     expect(gone.ok()).toBe(true);
-    // Opening Inventario asks the server for the stock with the revoked device's token.
-    await navigation(page).getByRole('button', { name: 'Inventario' }).click();
+    // Away from the stock and back: the screen asks again, with the revoked device's token.
+    await page.getByRole('button', { name: /^Insumos y recetas/ }).click();
+    await page.getByRole('button', { name: 'Existencias', exact: true }).click();
     // Not "¿Quién eres?" (a lock): the tablet is no longer paired.
     await expect(
       page.getByRole('heading', { name: 'Un gerente desvinculó esta tablet' }),
