@@ -1,0 +1,114 @@
+/* ---- the QR codes of the tables (manager, "Salón y mesas") ---------------------------------- */
+
+.table-qr {
+  flex: 1 1 100%;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px 20px;
+  padding: 12px 0 4px;
+}
+.table-qr-code {
+  width: min(180px, 100%);
+  padding: 4px;
+  background: #fff;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+}
+.table-qr-side {
+  flex: 1 1 240px;
+  min-width: 0;
+}
+.table-qr-domain {
+  font-size: 14px;
+  color: var(--muted-foreground);
+  overflow-wrap: anywhere;
+}
+.qr-status {
+  margin: 0;
+}
+
+/* The sheet of stickers: a full-screen page in the app, and the only thing that prints. */
+.qr-sheet {
+  position: fixed;
+  inset: 0;
+  z-index: 100;
+  overflow: auto;
+  padding: 24px;
+  background: #fff;
+  color: #111a33;
+}
+.qr-sheet-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 16px;
+  margin-bottom: 20px;
+}
+.qr-sheet-bar h2 {
+  flex: 1 1 260px;
+  font-size: 22px;
+}
+.qr-sheet-hint {
+  flex: 1 1 100%;
+  margin: 0;
+}
+.qr-stickers {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
+  gap: 16px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.qr-sticker {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  padding: 16px;
+  border: 2px dashed #8a93a6;
+  border-radius: 12px;
+  text-align: center;
+  break-inside: avoid;
+}
+.qr-sticker .qr {
+  width: 100%;
+  max-width: 200px;
+}
+.qr-sticker-name {
+  margin: 0;
+  font-size: 28px;
+  font-weight: 700;
+  overflow-wrap: anywhere;
+}
+.qr-sticker-help {
+  margin: 0;
+  font-size: 15px;
+}
+.qr-sticker-domain {
+  margin: 0;
+  font-size: 17px;
+  font-weight: 600;
+}
+
+@media print {
+  @page {
+    margin: 10mm;
+  }
+  /* Only the sheet prints: the app (#root) steps aside while the sheet is open. */
+  body.printing-qr > #root {
+    display: none;
+  }
+  .qr-sheet {
+    position: static;
+    overflow: visible;
+    padding: 0;
+  }
+  .qr-sheet-bar {
+    display: none;
+  }
+  .qr-stickers {
+    grid-template-columns: repeat(2, 1fr);
+  }
+}
