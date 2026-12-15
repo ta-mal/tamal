@@ -56,6 +56,7 @@ export function useTableQr({
   // A new location: its tables' codes are not these.
   useEffect(() => {
     setCodes(new Map());
+    setAnsweredFor(null);
   }, [place]);
 
   useEffect(() => {
