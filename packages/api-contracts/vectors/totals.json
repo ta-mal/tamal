@@ -2976,6 +2976,473 @@
     "updated_at": "2026-12-01T14:00:00-06:00",
     "flags": []
    }
+  },
+  {
+   "name": "lines_past_the_cap",
+   "why": "#975: two lines, each inside the cap, together pass 2^53 - 1 centavos. `total`, `gross` stop at the cap (\"at least that much\"); `due` follows from `total`.",
+   "expect": {
+    "total": 9007199254740991,
+    "gross": 9007199254740991,
+    "tax": 0,
+    "due": 9007199254740991
+   },
+   "order": {
+    "id": "00000000-0000-0000-0000-000000002329",
+    "location_id": "00000000-0000-0000-0000-000000000003",
+    "business_date": "2026-12-01",
+    "folio": "A-0001",
+    "channel": "dine_in",
+    "table_id": null,
+    "table_label": null,
+    "guests": null,
+    "status": "open",
+    "split_mode": "none",
+    "reopen_count": 0,
+    "opened_at": "2026-12-01T14:00:00-06:00",
+    "opened_by": "00000000-0000-0000-0000-000000000001",
+    "assigned_to": "00000000-0000-0000-0000-000000000001",
+    "device_id": "00000000-0000-0000-0000-000000000002",
+    "closed_at": null,
+    "cancelled_at": null,
+    "merged_into_order_id": null,
+    "note": null,
+    "discount": null,
+    "changed_at": {
+     "table": null,
+     "guests": null,
+     "assigned_to": null,
+     "note": null,
+     "channel": null,
+     "discount": null,
+     "split": null
+    },
+    "lines": [
+     {
+      "id": "00000000-0000-0000-0000-0000000007d1",
+      "menu_item_id": "00000000-0000-0000-0000-000000000bb9",
+      "name": "Item 1",
+      "short_name": null,
+      "qty": "1",
+      "sold_by_weight": null,
+      "price": 9007199254740981,
+      "price_approval": null,
+      "tax_rate": "0",
+      "modifiers": [],
+      "note": null,
+      "seat": null,
+      "check_id": "00000000-0000-0000-0000-0000000003e9",
+      "station_id": null,
+      "created_at": "2026-12-01T14:00:00-06:00",
+      "created_by": "00000000-0000-0000-0000-000000000001",
+      "device_id": "00000000-0000-0000-0000-000000000002",
+      "sent_at": null,
+      "void": null,
+      "replaces_line_id": null,
+      "superseded_by": null,
+      "discount": null,
+      "changed_at": {
+       "check": null,
+       "discount": null
+      },
+      "amounts": {
+       "gross": 9007199254740981,
+       "discount": 0,
+       "net": 9007199254740981,
+       "tax": 0
+      }
+     },
+     {
+      "id": "00000000-0000-0000-0000-0000000007d2",
+      "menu_item_id": "00000000-0000-0000-0000-000000000bba",
+      "name": "Item 2",
+      "short_name": null,
+      "qty": "1",
+      "sold_by_weight": null,
+      "price": 9007199254740981,
+      "price_approval": null,
+      "tax_rate": "0",
+      "modifiers": [],
+      "note": null,
+      "seat": null,
+      "check_id": "00000000-0000-0000-0000-0000000003e9",
+      "station_id": null,
+      "created_at": "2026-12-01T14:00:00-06:00",
+      "created_by": "00000000-0000-0000-0000-000000000001",
+      "device_id": "00000000-0000-0000-0000-000000000002",
+      "sent_at": null,
+      "void": null,
+      "replaces_line_id": null,
+      "superseded_by": null,
+      "discount": null,
+      "changed_at": {
+       "check": null,
+       "discount": null
+      },
+      "amounts": {
+       "gross": 9007199254740981,
+       "discount": 0,
+       "net": 9007199254740981,
+       "tax": 0
+      }
+     }
+    ],
+    "checks": [
+     {
+      "id": "00000000-0000-0000-0000-0000000003e9",
+      "seq": 1,
+      "label": null,
+      "equal_part": null,
+      "in_split": true,
+      "status": "open",
+      "fiscal_status": "none",
+      "totals": {
+       "gross": 9007199254740991,
+       "subtotal": 9007199254740991,
+       "discount": 0,
+       "tax": 0,
+       "total": 9007199254740991,
+       "tip": 0,
+       "paid": 0,
+       "due": 9007199254740991
+      }
+     }
+    ],
+    "payments": [],
+    "events": [],
+    "totals": {
+     "gross": 9007199254740991,
+     "subtotal": 9007199254740991,
+     "discount": 0,
+     "tax": 0,
+     "total": 9007199254740991,
+     "tip": 0,
+     "paid": 0,
+     "due": 9007199254740991
+    },
+    "updated_at": "2026-12-01T14:00:00-06:00",
+    "flags": []
+   }
+  },
+  {
+   "name": "lines_past_the_cap_by_item",
+   "why": "#975: the same two lines on two checks. Each check is inside the cap and keeps its exact total; only the order's sums stop at the cap.",
+   "expect": {
+    "total": 9007199254740991,
+    "check_totals": [
+     9007199254740981,
+     9007199254740981
+    ]
+   },
+   "order": {
+    "id": "00000000-0000-0000-0000-000000002329",
+    "location_id": "00000000-0000-0000-0000-000000000003",
+    "business_date": "2026-12-01",
+    "folio": "A-0001",
+    "channel": "dine_in",
+    "table_id": null,
+    "table_label": null,
+    "guests": null,
+    "status": "open",
+    "split_mode": "by_item",
+    "reopen_count": 0,
+    "opened_at": "2026-12-01T14:00:00-06:00",
+    "opened_by": "00000000-0000-0000-0000-000000000001",
+    "assigned_to": "00000000-0000-0000-0000-000000000001",
+    "device_id": "00000000-0000-0000-0000-000000000002",
+    "closed_at": null,
+    "cancelled_at": null,
+    "merged_into_order_id": null,
+    "note": null,
+    "discount": null,
+    "changed_at": {
+     "table": null,
+     "guests": null,
+     "assigned_to": null,
+     "note": null,
+     "channel": null,
+     "discount": null,
+     "split": null
+    },
+    "lines": [
+     {
+      "id": "00000000-0000-0000-0000-0000000007d1",
+      "menu_item_id": "00000000-0000-0000-0000-000000000bb9",
+      "name": "Item 1",
+      "short_name": null,
+      "qty": "1",
+      "sold_by_weight": null,
+      "price": 9007199254740981,
+      "price_approval": null,
+      "tax_rate": "0",
+      "modifiers": [],
+      "note": null,
+      "seat": null,
+      "check_id": "00000000-0000-0000-0000-0000000003e9",
+      "station_id": null,
+      "created_at": "2026-12-01T14:00:00-06:00",
+      "created_by": "00000000-0000-0000-0000-000000000001",
+      "device_id": "00000000-0000-0000-0000-000000000002",
+      "sent_at": null,
+      "void": null,
+      "replaces_line_id": null,
+      "superseded_by": null,
+      "discount": null,
+      "changed_at": {
+       "check": null,
+       "discount": null
+      },
+      "amounts": {
+       "gross": 9007199254740981,
+       "discount": 0,
+       "net": 9007199254740981,
+       "tax": 0
+      }
+     },
+     {
+      "id": "00000000-0000-0000-0000-0000000007d2",
+      "menu_item_id": "00000000-0000-0000-0000-000000000bba",
+      "name": "Item 2",
+      "short_name": null,
+      "qty": "1",
+      "sold_by_weight": null,
+      "price": 9007199254740981,
+      "price_approval": null,
+      "tax_rate": "0",
+      "modifiers": [],
+      "note": null,
+      "seat": null,
+      "check_id": "00000000-0000-0000-0000-0000000003ea",
+      "station_id": null,
+      "created_at": "2026-12-01T14:00:00-06:00",
+      "created_by": "00000000-0000-0000-0000-000000000001",
+      "device_id": "00000000-0000-0000-0000-000000000002",
+      "sent_at": null,
+      "void": null,
+      "replaces_line_id": null,
+      "superseded_by": null,
+      "discount": null,
+      "changed_at": {
+       "check": null,
+       "discount": null
+      },
+      "amounts": {
+       "gross": 9007199254740981,
+       "discount": 0,
+       "net": 9007199254740981,
+       "tax": 0
+      }
+     }
+    ],
+    "checks": [
+     {
+      "id": "00000000-0000-0000-0000-0000000003e9",
+      "seq": 1,
+      "label": null,
+      "equal_part": null,
+      "in_split": true,
+      "status": "open",
+      "fiscal_status": "none",
+      "totals": {
+       "gross": 9007199254740981,
+       "subtotal": 9007199254740981,
+       "discount": 0,
+       "tax": 0,
+       "total": 9007199254740981,
+       "tip": 0,
+       "paid": 0,
+       "due": 9007199254740981
+      }
+     },
+     {
+      "id": "00000000-0000-0000-0000-0000000003ea",
+      "seq": 2,
+      "label": null,
+      "equal_part": null,
+      "in_split": true,
+      "status": "open",
+      "fiscal_status": "none",
+      "totals": {
+       "gross": 9007199254740981,
+       "subtotal": 9007199254740981,
+       "discount": 0,
+       "tax": 0,
+       "total": 9007199254740981,
+       "tip": 0,
+       "paid": 0,
+       "due": 9007199254740981
+      }
+     }
+    ],
+    "payments": [],
+    "events": [],
+    "totals": {
+     "gross": 9007199254740991,
+     "subtotal": 9007199254740991,
+     "discount": 0,
+     "tax": 0,
+     "total": 9007199254740991,
+     "tip": 0,
+     "paid": 0,
+     "due": 9007199254740991
+    },
+    "updated_at": "2026-12-01T14:00:00-06:00",
+    "flags": []
+   }
+  },
+  {
+   "name": "lines_past_the_cap_discounted",
+   "why": "#975: lines past the cap with an order discount: `discount` and `gross` are sums too.",
+   "expect": {
+    "total": 9007199254740981,
+    "discount": 9007199254740981,
+    "gross": 9007199254740991
+   },
+   "order": {
+    "id": "00000000-0000-0000-0000-000000002329",
+    "location_id": "00000000-0000-0000-0000-000000000003",
+    "business_date": "2026-12-01",
+    "folio": "A-0001",
+    "channel": "dine_in",
+    "table_id": null,
+    "table_label": null,
+    "guests": null,
+    "status": "open",
+    "split_mode": "none",
+    "reopen_count": 0,
+    "opened_at": "2026-12-01T14:00:00-06:00",
+    "opened_by": "00000000-0000-0000-0000-000000000001",
+    "assigned_to": "00000000-0000-0000-0000-000000000001",
+    "device_id": "00000000-0000-0000-0000-000000000002",
+    "closed_at": null,
+    "cancelled_at": null,
+    "merged_into_order_id": null,
+    "note": null,
+    "discount": {
+     "kind": "percent",
+     "percent": "50",
+     "amount": null,
+     "reason_code": "promo",
+     "note": null,
+     "at": "2026-12-01T14:00:00-06:00",
+     "by": "00000000-0000-0000-0000-000000000001",
+     "authorized_by": null,
+     "authorization_proof": null
+    },
+    "changed_at": {
+     "table": null,
+     "guests": null,
+     "assigned_to": null,
+     "note": null,
+     "channel": null,
+     "discount": null,
+     "split": null
+    },
+    "lines": [
+     {
+      "id": "00000000-0000-0000-0000-0000000007d1",
+      "menu_item_id": "00000000-0000-0000-0000-000000000bb9",
+      "name": "Item 1",
+      "short_name": null,
+      "qty": "1",
+      "sold_by_weight": null,
+      "price": 9007199254740981,
+      "price_approval": null,
+      "tax_rate": "0",
+      "modifiers": [],
+      "note": null,
+      "seat": null,
+      "check_id": "00000000-0000-0000-0000-0000000003e9",
+      "station_id": null,
+      "created_at": "2026-12-01T14:00:00-06:00",
+      "created_by": "00000000-0000-0000-0000-000000000001",
+      "device_id": "00000000-0000-0000-0000-000000000002",
+      "sent_at": null,
+      "void": null,
+      "replaces_line_id": null,
+      "superseded_by": null,
+      "discount": null,
+      "changed_at": {
+       "check": null,
+       "discount": null
+      },
+      "amounts": {
+       "gross": 9007199254740981,
+       "discount": 4503599627370491,
+       "net": 4503599627370490,
+       "tax": 0
+      }
+     },
+     {
+      "id": "00000000-0000-0000-0000-0000000007d2",
+      "menu_item_id": "00000000-0000-0000-0000-000000000bba",
+      "name": "Item 2",
+      "short_name": null,
+      "qty": "1",
+      "sold_by_weight": null,
+      "price": 9007199254740981,
+      "price_approval": null,
+      "tax_rate": "0",
+      "modifiers": [],
+      "note": null,
+      "seat": null,
+      "check_id": "00000000-0000-0000-0000-0000000003e9",
+      "station_id": null,
+      "created_at": "2026-12-01T14:00:00-06:00",
+      "created_by": "00000000-0000-0000-0000-000000000001",
+      "device_id": "00000000-0000-0000-0000-000000000002",
+      "sent_at": null,
+      "void": null,
+      "replaces_line_id": null,
+      "superseded_by": null,
+      "discount": null,
+      "changed_at": {
+       "check": null,
+       "discount": null
+      },
+      "amounts": {
+       "gross": 9007199254740981,
+       "discount": 4503599627370490,
+       "net": 4503599627370491,
+       "tax": 0
+      }
+     }
+    ],
+    "checks": [
+     {
+      "id": "00000000-0000-0000-0000-0000000003e9",
+      "seq": 1,
+      "label": null,
+      "equal_part": null,
+      "in_split": true,
+      "status": "open",
+      "fiscal_status": "none",
+      "totals": {
+       "gross": 9007199254740991,
+       "subtotal": 9007199254740981,
+       "discount": 9007199254740981,
+       "tax": 0,
+       "total": 9007199254740981,
+       "tip": 0,
+       "paid": 0,
+       "due": 9007199254740981
+      }
+     }
+    ],
+    "payments": [],
+    "events": [],
+    "totals": {
+     "gross": 9007199254740991,
+     "subtotal": 9007199254740981,
+     "discount": 9007199254740981,
+     "tax": 0,
+     "total": 9007199254740981,
+     "tip": 0,
+     "paid": 0,
+     "due": 9007199254740981
+    },
+    "updated_at": "2026-12-01T14:00:00-06:00",
+    "flags": []
+   }
   }
  ]
 }

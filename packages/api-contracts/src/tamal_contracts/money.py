@@ -114,9 +114,20 @@ def _paid_and_tip(order: Order, check_id: UUID | None = None) -> tuple[int, int]
     return paid, min(sum(p.tip for p in live), MAX_CENTS)
 
 
+def _line_sums(amounts: Sequence[LineAmounts]) -> tuple[int, int, int]:
+    """The total (net), tax and discount of some lines. #975: each line is inside the cap, but
+    a rogue tablet's lines can sum past it. The sums stop at `MAX_CENTS` (they read "at least
+    that much"), so the order is stored and flagged, never refused as `out_of_range`."""
+    return (
+        min(sum(a.net for a in amounts), MAX_CENTS),
+        min(sum(a.tax for a in amounts), MAX_CENTS),
+        min(sum(a.discount for a in amounts), MAX_CENTS),
+    )
+
+
 def _totals(total: int, tax: int, discount: int, paid: int, tip: int) -> Totals:
     return Totals(
-        gross=total + discount,
+        gross=min(total + discount, MAX_CENTS),  # #975: a sum of two capped sums
         subtotal=total - tax,
         discount=discount,
         tax=tax,
@@ -162,11 +173,8 @@ def compute_order(order: Order) -> Order:
             )
         lines.append(line.model_copy(update={"amounts": amounts}))
 
-    # TODO: #975 the sums of the lines below can also pass the cap; stop them like paid and tip
     live_amounts = [line.amounts for line in lines if counts(line)]
-    total = sum(a.net for a in live_amounts)
-    tax = sum(a.tax for a in live_amounts)
-    discount_total = sum(a.discount for a in live_amounts)
+    total, tax, discount_total = _line_sums(live_amounts)
 
     ordered = sorted(order.checks, key=lambda c: c.seq)
     by_check: dict[UUID, Totals] = {}
@@ -186,13 +194,7 @@ def compute_order(order: Order) -> Order:
         for check in ordered:
             mine = [line.amounts for line in lines if counts(line) and line.check_id == check.id]
             paid, tip = _paid_and_tip(order, check.id)
-            by_check[check.id] = _totals(
-                sum(a.net for a in mine),
-                sum(a.tax for a in mine),
-                sum(a.discount for a in mine),
-                paid,
-                tip,
-            )
+            by_check[check.id] = _totals(*_line_sums(mine), paid, tip)
 
     checks: list[Check] = [
         c.model_copy(update={"totals": by_check[c.id], "status": check_status(by_check[c.id])})
