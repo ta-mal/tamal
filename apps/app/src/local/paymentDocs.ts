@@ -281,6 +281,11 @@ export function reversePayment(
   if (payment.reversal != null) {
     throw new PosError('already_reversed', `payment ${paymentId} is already reversed`);
   }
+  // The guest's money is on the provider's side: only the server's refund (`qr_refund`, #880)
+  // returns it. A reversal saved here would read the check as unpaid while the money stays.
+  if (payment.method === 'qr') {
+    throw new PosError('qr_refund_only', `payment ${paymentId} is a QR payment: refund it`);
+  }
   if (input.authorizedBy === '' || input.authorizationProof === '') {
     throw new PosError(
       'authorization_needed',

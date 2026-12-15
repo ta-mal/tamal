@@ -24,7 +24,7 @@ interface OrderCardProps {
  * than one. The folio tells two takeaway orders apart.
  */
 export const OrderCard = memo(function OrderCard({ order, now, who, onOpen }: OrderCardProps) {
-  const stage = stageOf(order);
+  const stage = stageOf(order, now);
   const minutes = minutesOpen(order, now);
   return (
     <button

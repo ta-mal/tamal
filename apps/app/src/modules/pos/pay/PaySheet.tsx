@@ -5,6 +5,7 @@ import { localDb } from '../../../local/store';
 import { readTipPresets } from '../../../local/queries';
 import { type OrderCommands, useOrderCommands } from '../../../local/orderStore';
 import { isBigTipOn } from '../../../local/paymentDocs';
+import { activeQrCheckout } from '../../../local/qrPay';
 import type { PinKeys } from '../../../pin/pinCrypto';
 import { BigTipSheet } from './BigTipSheet';
 import { formatCentavos, S } from '../../../strings';
@@ -198,6 +199,8 @@ function PayForm({ order, commands, onClose, onDone }: PayFormProps) {
   const pos = usePosContext();
   const inFlight = useRef(false);
   const [shown, setShown] = useState(false);
+  // #880: the check the cashier chose to charge although a guest is paying it by QR.
+  const [acked, setAcked] = useState<string | null>(null);
   const [form, setForm] = useState<Form>({
     method: 'cash',
     amountText: pesosText(check?.totals.due ?? 0),
@@ -228,6 +231,8 @@ function PayForm({ order, commands, onClose, onDone }: PayFormProps) {
       </Sheet>
     );
   }
+  // Warn, never block: the guest may have walked away and this tablet may be offline.
+  const qrHeld = activeQrCheckout(order, check.id, Date.now()) !== null && acked !== check.id;
   const set = (patch: Partial<Form>) => {
     setForm((before) => ({ ...before, ...patch }));
     setError(null);
@@ -293,6 +298,7 @@ function PayForm({ order, commands, onClose, onDone }: PayFormProps) {
 
   const submit = () => {
     setShown(true);
+    if (qrHeld) return;
     if (!draft.ok || commands === null || inFlight.current) return;
     if (needsManager) {
       setAsking(true);
@@ -342,6 +348,23 @@ function PayForm({ order, commands, onClose, onDone }: PayFormProps) {
           submit();
         }}
       >
+        {qrHeld && (
+          <div className="pos-reopened pos-qr-note" role="alert" data-testid="qr-warning">
+            <span>{S.pos.qr.warn}</span>
+            <button
+              type="button"
+              className="btn btn-outline btn-pos"
+              onClick={() => {
+                setAcked(check.id);
+              }}
+            >
+              {S.pos.qr.warnGo}
+            </button>
+            <button type="button" className="btn btn-outline btn-pos" onClick={onClose}>
+              {S.pos.qr.warnWait}
+            </button>
+          </div>
+        )}
         {checks.length > 1 && (
           <div className="pos-group" role="group" aria-label={T.check}>
             <div className="pos-label">

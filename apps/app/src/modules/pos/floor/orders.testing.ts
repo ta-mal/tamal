@@ -50,6 +50,7 @@ export function openOrderOf(n: number, options: OrderOptions = {}): Order {
     opened_at: new Date(T0_MS + minutes * MINUTE).toISOString(),
     guests: options.guests ?? null,
     lines,
+    checks: [],
     events:
       billAt == null
         ? []
