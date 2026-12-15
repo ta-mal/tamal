@@ -271,8 +271,8 @@ def _address(request: Request, secrets: ServerSecrets) -> str:
     # #949: inside the /48 each /64 has its own budget of five and the /48 a ceiling of fifty
     # (`app.pairing_wait`), so a neighbour needs fifty wrong codes, not five, to hold the /48 back.
     # The answer is "<site>:<caller>" (two keyed hashes), or one hash with no site above it.
-    # TODO: #958 the request limit of `pairing_slots` still counts per /48, so a neighbour can
-    # hold a restaurant back with requests alone
+    # #958: the request limit of `pairing_slots` has the same shape: a budget per /64 inside a
+    # larger one per /48.
     # TODO: #947 show the manager which device paired with a code (the other half of #843)
     host = caller_address(request)
     site = secrets.pairing_address(pairing_slots.network_key(host))

@@ -31,14 +31,26 @@ paired tablets would then get `503`.
   any `WINDOW_S` seconds; past it, `429` with `Retry-After` (when its oldest leaves the window)
   before the share. Two addresses then hold the share for 40 requests a minute; holding it all
   the time takes about 6 / (the seconds one request holds its connection, a new connection
-  each) networks: some 20 to 60 at 0.1 to 0.3 s. A request turned away (by this, or by the full
+  each) networks: some 20 to 60 at 0.1 to 0.3 s (an IPv6 /48 may start 40 a minute since #958,
+  see below: 10 to 30 /48s). A request turned away (by this, or by the full
   share) or that got no connection (the POS cap full, the database down) is not counted.
   Someone sharing a carrier's /48 or IPv4 address can spend its budget (a known risk, in the
   decision log). `PER_MINUTE` is ten tablets' lookup and pair a minute behind
   one address; the wrong-code wait (`pairing_wait`, #272) still applies in the database. Not
-  mirrored here: it counts only wrong codes, per /64 with a ceiling per /48 (#949); this
-  budget counts every request, per /48 (TODO: #958 the same shape). A flood from many networks
-  still needs the share: this raises how many it takes.
+  mirrored here: it counts only wrong codes; this budget counts every request.
+- **Per /64 inside a ceiling per /48** (#958, the shape of #949). An IPv6 caller has its own
+  `PER_MINUTE` (its /64, `pos_strangers.address_key`) and the /48 a ceiling of
+  `PER_MINUTE_SITE` over all its /64s; a request is turned away when either is spent, and
+  counts toward both. A neighbour in the restaurant's /48 then needs `PER_MINUTE_SITE` (40)
+  requests a minute through at least two /64s, not 20 from one, to hold the /48 back. Still
+  one request at a time per /48, so rotating through /64s never takes more than one pairing
+  connection. The ceiling is twice a caller's, not more, because it also sets how long a
+  /48 may keep its one connection busy: 40 requests at 0.1 to 0.3 s is 7 to 20 % of the time,
+  so filling the share takes about 10 to 30 /48s (20 to 60 with 20 a minute). A neighbour using
+  all 40 a minute, steadily, keeps the /48's ceiling spent for as long as it lasts: no tablet
+  of that /48 pairs meanwhile (one on another network still does). Below the ceiling its
+  requests keep the one-at-a-time turn busy 7 to 20 % of the time, so now and then a
+  restaurant's request gets `429` and retries (a known risk, in the decision log).
 - **The re-count after a first pairing is inside the share** (#599, `recount_after_pairing`).
   It takes one of the pairing connections once the pairing has answered, or none when all are
   in use: then the hourly job re-counts within the hour.
@@ -69,7 +81,11 @@ PER_ADDRESS = 1
 """Pairing requests one network may have running at once (#598, #603)."""
 
 PER_MINUTE = 20
-"""Pairing requests one network may start in any `WINDOW_S` seconds (#603)."""
+"""Pairing requests one caller (an IPv4 address, an IPv6 /64) may start in any `WINDOW_S`
+seconds (#603, #958)."""
+PER_MINUTE_SITE = 40
+"""Pairing requests all the /64s of one IPv6 /48 together may start in any `WINDOW_S` seconds
+(#958)."""
 WINDOW_S = 60
 
 now: Callable[[], float] = time.monotonic
@@ -122,8 +138,9 @@ _over_logged = -math.inf
 _running: dict[str, int] = {}
 """Network -> its pairing requests running now: at most one entry per running request."""
 _started: dict[str, deque[float]] = {}
-"""Network -> when its requests that got a connection started, those in the last `WINDOW_S`
-seconds (at most `PER_MINUTE` each): a network is forgotten at the first sweep (at the next
+"""Key (an IPv4 address, an IPv6 /64 or its /48) -> when its requests that got a connection
+started, those in the last `WINDOW_S` seconds (at most `PER_MINUTE`, a /48 `PER_MINUTE_SITE`):
+a key is forgotten at the first sweep (at the next
 counted request, at most once a window) after its last one leaves the window, and each one held
 a pairing connection, so the share bounds how many there are."""
 _next_sweep = -math.inf
@@ -163,15 +180,23 @@ def _turned_away(why: str, retry_after: int) -> ApiError:
     )
 
 
-def _wait(network: str, at: float) -> int:
-    """0 if `network` may start one more, else whole seconds until its oldest leaves the
-    window. Under `_running_lock`."""
-    times = _started.get(network)
+def _budgets(network: str, caller: str) -> list[tuple[str, int]]:
+    """The counts one request is held to: (key, most in a window). An IPv6 caller has its /64
+    and its /48; an IPv4 address (caller == network) has just its own."""
+    if caller == network:
+        return [(network, PER_MINUTE)]
+    return [(caller, PER_MINUTE), (network, PER_MINUTE_SITE)]
+
+
+def _wait(key: str, at: float, most: int) -> int:
+    """0 if `key` may start one more (`most` in a window), else whole seconds until its oldest
+    leaves the window. Under `_running_lock`."""
+    times = _started.get(key)
     if times is None:
         return 0
     while times and times[0] <= at - WINDOW_S:
         times.popleft()
-    if len(times) < PER_MINUTE:
+    if len(times) < most:
         return 0
     return max(1, math.ceil(times[0] + WINDOW_S - at))
 
@@ -184,18 +209,19 @@ def _sweep(at: float) -> None:
         return
     _next_sweep = at + WINDOW_S
     for network in list(_started):
-        _wait(network, at)  # drops what left the window
+        _wait(network, at, PER_MINUTE_SITE)  # drops what left the window
         if not _started[network]:
             del _started[network]
 
 
-def _started_one(network: str) -> None:
-    """Counts a request of `network` that took a pairing connection. Its turn is held, so no
-    other request of the network was checked in between."""
+def _started_one(network: str, caller: str) -> None:
+    """Counts a request that took a pairing connection toward its caller's and its network's
+    budgets. The network's turn is held, so no other request of it was checked in between."""
     at = now()
     with _running_lock:
         _sweep(at)
-        _started.setdefault(network, deque()).append(at)
+        for key, _ in _budgets(network, caller):
+            _started.setdefault(key, deque()).append(at)
 
 
 def _log_once(last: float, line: str) -> float:
@@ -207,14 +233,16 @@ def _log_once(last: float, line: str) -> float:
 
 
 @contextmanager
-def address_slot(network: str) -> Iterator[None]:
-    """The network's turn (`PER_ADDRESS` running at once, within its budget), or `429` with
-    `Retry-After` at once while its other request runs or when its budget is spent, logged at
-    most once a minute (never an address). The turn is kept only while the request runs."""
+def address_slot(network: str, caller: str | None = None) -> Iterator[None]:
+    """The network's turn (`PER_ADDRESS` running at once, within its caller's and its own
+    budget), or `429` with `Retry-After` at once while its other request runs or when a budget
+    is spent, logged at most once a minute (never an address). The turn is kept only while the
+    request runs."""
     global _busy_logged, _over_logged
     with _running_lock:
         running = _running.get(network, 0)
-        wait = _wait(network, now())
+        at = now()
+        wait = max(_wait(key, at, most) for key, most in _budgets(network, caller or network))
         if running < PER_ADDRESS and not wait:
             _running[network] = running + 1
     if wait:
@@ -258,10 +286,10 @@ def pairing_connection(host: str) -> Iterator[pos_device.Conn]:
     network's turn and budget, then the pairing share, are taken first, so a request refused by
     either opens nothing and is not counted. Counted once the connection is open: a request
     the full POS cap or an unreachable database answers `503` spends no budget."""
-    network = network_key(host)
+    network, caller = network_key(host), address_key(host)
     connection = contextmanager(pos_device.pos_connection)
-    with address_slot(network), pairing_slot(), connection() as conn:
-        _started_one(network)
+    with address_slot(network, caller), pairing_slot(), connection() as conn:
+        _started_one(network, caller)
         yield conn
 
 

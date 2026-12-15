@@ -2,9 +2,10 @@
 
 - **One request at a time per network.** An IPv6 caller counts per /48 for the one-at-a-time
   rule, so two /64s of one /48 sending back to back hold one pairing connection, not both.
-- **A budget per network.** Each network (an IPv4 address, an IPv6 /48) may start `PER_MINUTE`
-  pairing requests that took a connection in any `WINDOW_S` seconds; past it, `429` with
-  `Retry-After` before the share. So two IPv4 addresses sending back to back hold the share only
+- **A budget per caller, a ceiling per /48** (#958). Each caller (an IPv4 address, an IPv6 /64)
+  may start `PER_MINUTE`, and an IPv6 /48 `PER_MINUTE_SITE` over its /64s, pairing requests
+  that took a connection in any `WINDOW_S` seconds; past it, `429` with `Retry-After` before
+  the share. So two IPv4 addresses sending back to back hold the share only
   for their budget's few transactions a minute, and a flood needs many more addresses.
 
 The rig is #594's (`test_pairing_flood`): the real `pos_connection` and slots, with a stand-in
@@ -93,11 +94,47 @@ def test_two_ipv4_addresses_back_to_back_are_held_to_their_budget(
     assert pairing("198.51.100.7", path).status_code == 404, "its oldest left the window"
 
 
-def test_a_48_shares_one_budget(rig: Rig, clock: _Clock) -> None:
-    for k in range(pairing_slots.PER_MINUTE):
-        assert pairing(f"2001:db8:1:{k:x}::1").status_code == 404
-    assert pairing("2001:db8:1:ffff::1").status_code == 429
+def test_a_64_spending_its_budget_leaves_a_neighbours_64_of_the_same_48_alone(
+    rig: Rig, clock: _Clock
+) -> None:
+    """#958: a neighbour in the restaurant's /48 spends its own /64's 20 a minute, not the
+    restaurant's."""
+    for _ in range(pairing_slots.PER_MINUTE):
+        assert pairing("2001:db8:1:1::1").status_code == 404
+    refused = pairing("2001:db8:1:1::2")  # the same /64
+    assert refused.status_code == 429, refused.text
+    assert refused.headers["Retry-After"] == str(pairing_slots.WINDOW_S)
+    assert pairing("2001:db8:1:2::1").status_code == 404, "the restaurant's /64 still pairs"
     assert pairing("2001:db8:2::1").status_code == 404, "the next /48 has its own"
+
+
+def test_a_48_has_a_ceiling_over_its_64s(rig: Rig, clock: _Clock) -> None:
+    """#958: going through many /64s is no way past the /48's ceiling."""
+    per_64 = pairing_slots.PER_MINUTE
+    n = 0
+    while n < pairing_slots.PER_MINUTE_SITE:
+        for _ in range(min(per_64, pairing_slots.PER_MINUTE_SITE - n)):
+            assert pairing(f"2001:db8:1:{n // per_64:x}::1").status_code == 404
+            n += 1
+    refused = pairing("2001:db8:1:ffff::1")  # a /64 with nothing of its own spent
+    assert refused.status_code == 429, refused.text
+    assert refused.headers["Retry-After"] == str(pairing_slots.WINDOW_S)
+    assert pairing("2001:db8:2::1").status_code == 404, "the next /48 has its own"
+    clock.at += pairing_slots.WINDOW_S
+    assert pairing("2001:db8:1:ffff::1").status_code == 404, "its oldest left the window"
+
+
+def test_a_request_the_48_ceiling_turns_away_spends_no_caller_budget(
+    rig: Rig, clock: _Clock
+) -> None:
+    for k in range(pairing_slots.PER_MINUTE_SITE // pairing_slots.PER_MINUTE):
+        for _ in range(pairing_slots.PER_MINUTE):
+            assert pairing(f"2001:db8:1:{k:x}::1").status_code == 404
+    for _ in range(pairing_slots.PER_MINUTE + 1):
+        assert pairing("2001:db8:1:ffff::1").status_code == 429
+    clock.at += pairing_slots.WINDOW_S
+    for _ in range(pairing_slots.PER_MINUTE):
+        assert pairing("2001:db8:1:ffff::1").status_code == 404, "its own budget was untouched"
 
 
 def test_a_request_turned_away_by_the_full_share_spends_no_budget(rig: Rig, clock: _Clock) -> None:
@@ -144,3 +181,11 @@ def test_networks_are_forgotten_once_their_window_passes(rig: Rig, clock: _Clock
     clock.at += pairing_slots.WINDOW_S
     assert pairing("198.51.100.7").status_code == 404
     assert pairing_slots.networks_tracked() == 1, "only the newest is kept"
+
+
+def test_an_ipv6_caller_is_tracked_under_its_64_and_its_48(rig: Rig, clock: _Clock) -> None:
+    assert pairing("2001:db8:1:2::1").status_code == 404
+    assert pairing_slots.networks_tracked() == 2
+    clock.at += pairing_slots.WINDOW_S
+    assert pairing("192.0.2.1").status_code == 404
+    assert pairing_slots.networks_tracked() == 1
