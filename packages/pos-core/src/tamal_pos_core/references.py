@@ -184,7 +184,10 @@ def _note_of[T: BaseModel](item: T) -> tuple[T, bool]:
 
 
 _CANONICAL_ID = re.compile(r"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}", re.I)
-_MOMENT = re.compile(r"\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2}(\.\d+)?)?(Z|[+-]\d{2}:\d{2})?", re.I)
+_MOMENT = re.compile(
+    r"[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}(:[0-9]{2}(\.[0-9]{1,9})?)?(Z|[+-][0-9]{2}:[0-9]{2})?",
+    re.I,
+)
 
 
 def _kept_as_is(key: str | None, text: str) -> bool:
@@ -202,9 +205,10 @@ def _json_texts(value: JsonValue, key: str | None = None) -> tuple[JsonValue, bo
     if isinstance(value, str):
         clean = value if _kept_as_is(key, value) else redact_note(value)
         return clean, clean != value
-    if isinstance(value, int) and not isinstance(value, bool):
-        clean = redact_note(str(value))
-        return (clean, True) if clean != str(value) else (value, False)
+    if isinstance(value, (int, float)) and not isinstance(value, bool):
+        text = repr(value)  # a number is text to whoever typed it: 4111111111111111.5 is a card too
+        clean = redact_note(text)
+        return (clean, True) if clean != text else (value, False)
     if isinstance(value, list):
         items = [_json_texts(x, key) for x in value]
         return [x for x, _ in items], any(hit for _, hit in items)

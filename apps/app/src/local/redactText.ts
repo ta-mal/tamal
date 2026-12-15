@@ -140,7 +140,8 @@ export function redactNote(text: string): string {
 }
 
 const CANONICAL_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-const MOMENT = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2}(\.\d+)?)?(Z|[+-]\d{2}:\d{2})?$/i;
+const MOMENT =
+  /^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}(:[0-9]{2}(\.[0-9]{1,9})?)?(Z|[+-][0-9]{2}:[0-9]{2})?$/i;
 
 type Json = string | number | boolean | null | Json[] | { [key: string]: Json };
 
@@ -161,7 +162,7 @@ function jsonTexts(value: Json, key: string | null = null): Json {
   if (typeof value === 'string') return keptAsIs(key, value) ? value : redactNote(value);
   if (typeof value === 'number') {
     const text = String(value);
-    const clean = Number.isSafeInteger(value) ? redactNote(text) : text;
+    const clean = Number.isFinite(value) ? redactNote(text) : text;
     return clean === text ? value : clean;
   }
   if (Array.isArray(value)) {
