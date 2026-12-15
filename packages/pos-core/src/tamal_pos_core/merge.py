@@ -747,11 +747,16 @@ def merge_cash_movement(
 
 
 def merge_pin_session(
-    stored: PinSession | None, pushed: PinSession, ctx: PushContext
+    stored: PinSession | None,
+    pushed: PinSession,
+    ctx: PushContext,
+    *,
+    signed: PinSession | None = None,
 ) -> Merged[PinSession]:
     """Take a PIN session a device wrote. Append-only: the first version of an id is the one.
     Its proof is checked once, when it arrives: one that fails is kept, flagged, and stands
-    behind nothing."""
+    behind nothing. `signed` (#1016): `pushed` before its far-off `started_at` was held at the
+    calendar's edge; the proof is of the time as the device sent it."""
     _same_id(stored, pushed)
     entity = PushEntity.pin_session
     if pushed.device_id != ctx.device_id:
@@ -762,7 +767,7 @@ def merge_pin_session(
             entity=entity, id=stored.id, outcome=PushOutcome.unchanged, flags=stored.flags
         )
         return Merged(document=stored, result=result)
-    proven = ctx.proof_keys is UNCHECKED or session_is_proven(pushed, ctx.proof_keys)
+    proven = ctx.proof_keys is UNCHECKED or session_is_proven(signed or pushed, ctx.proof_keys)
     flags = [] if proven else [SyncFlag.identity_unverified]
     document = pushed.model_copy(update={"flags": flags})
     result = PushResult(entity=entity, id=pushed.id, outcome=PushOutcome.applied, flags=flags)
