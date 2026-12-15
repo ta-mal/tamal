@@ -294,7 +294,7 @@ Status (2026-12-07): Tamal is a POS and an ERP in one app; milestones M0, M1, M2
   5. Courses: not in the MVP.
   6. Guests: optional chips.
   7. Seats: off by default.
-  8. Icon-only side menu on POS devices: yes.
+  8. Icon side menu on POS devices (76 px, names in small text under the icons): yes.
   9. Undo instead of confirm: yes.
   10. The PIN identifies the manager only once every manager PIN has the same length and no two match; until then the name picker stays.
   11. "Lo más pedido" tab: yes.

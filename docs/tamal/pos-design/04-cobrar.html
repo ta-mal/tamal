@@ -98,7 +98,7 @@ body:has(#hide-taps:checked) .tap{display:none}
   <header class="doc-head">
     <div>
       <h1>04 · Cobrar</h1>
-      <p>The cashier's pay sheet (a waiter has no "Cobrar" today; open question 2). Cash is chosen when it opens and the amount is what is due, so the common payments are a single choice. Design: <code>08-pos-design.md</code> §6.1.</p>
+      <p>The cashier's pay sheet (a waiter has no "Cobrar" today; with the location setting "Los meseros pueden cobrar", off by default, decided in question 2, they do). Cash is chosen when it opens and the amount is what is due, so the common payments are a single choice. Design: <code>08-pos-design.md</code> §6.1.</p>
     </div>
     <nav class="doc-nav"><a href="03-autorizar-dividir.html">Anterior</a><a href="index.html">Todas</a><a href="05-estados.html">Siguiente</a><label class="toggle"><input type="checkbox" id="hide-taps"> Ocultar toques</label></nav>
   </header>
@@ -171,8 +171,8 @@ body:has(#hide-taps:checked) .tap{display:none}
   <section class="cap">
     <h2>C · Card with a 10 % tip</h2>
     <span class="count was">today: 10 taps</span>
-    <span class="count">proposed: 8 · 4 if the reference becomes optional (open question 3)</span>
-    <p>"Tarjeta" (tap 2) opens the reference pad already focused: no field to tap first. The tip chip (tap 3) updates the total. Four digits from the terminal's slip (taps 4 to 7), then "Cobrar $473.00" (tap 8), which closes the check and returns to Mesas with a toast. The pad never takes a full card number.</p>
+    <span class="count">proposed: 4 (the card reference is optional, decided)</span>
+    <p>"Tarjeta" (tap 2) shows the optional reference field. The tip chip (tap 3) updates the total. "Cobrar $473.00" (tap 4) closes the check and returns to Mesas with a toast; the cashier may type the last 4 digits first, which adds taps. The pad never takes a full card number.</p>
   </section>
   <div class="tablet">
     <nav class="rail" aria-label="Navegación">
@@ -195,11 +195,11 @@ body:has(#hide-taps:checked) .tap{display:none}
         <div class="chips"><button class="ch">Sin propina</button><button class="ch on" data-tap="3">10 %</button><button class="ch">15 %</button><button class="ch">20 %</button><button class="ch">Otra</button></div>
         <span class="label">Forma de pago</span>
         <div class="seg"><b>Efectivo</b><b class="on" data-tap="2">Tarjeta</b><b>Transferencia</b><b>Otro</b></div>
-        <span class="label">Últimos 4 dígitos o código de aprobación del voucher</span>
-        <div class="ref"><i>4</i><i>8</i><i>2</i><i class="cur" data-tap="4–7"></i></div>
+        <span class="label">Últimos 4 dígitos o código de aprobación del voucher (opcional)</span>
+        <div class="ref"><i class="cur"></i><i></i><i></i><i></i></div>
         <div class="pad"><b>1</b><b>2</b><b>3</b><b>4</b><b>5</b><b>6</b><b>7</b><b>8</b><b>9</b><b class="k">Borrar</b><b>0</b><b class="k">ABC</b></div>
         <span class="grow"></span>
-        <button class="btn btn-p btn-pos" style="width:100%;margin-top:12px" data-tap="8">Cobrar $473.00</button>
+        <button class="btn btn-p btn-pos" style="width:100%;margin-top:12px" data-tap="4">Cobrar $473.00</button>
       </div>
     </section>
   </div>

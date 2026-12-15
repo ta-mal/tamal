@@ -180,11 +180,11 @@ itself after its last choice costs nothing to close; one that needs "Listo" coun
 | 19 | Hand a table to another waiter | 6 | **3** | 3 *est.* | n/p |
 | 20 | Pay cash, exact (cashier) | 3 | **2** | 3 *est.* | n/p |
 | 21 | Pay cash with a $500 bill | 7 | **3** | 3 *est.* | n/p |
-| 22 | Pay by card with a 10 % tip | 10 | **8** (4 if Q3) | 3 *est.* | 3 *est.* |
-| 23 | Mixed: $300 cash, the rest by card | 15 | **12** (8 if Q3) | n/p | n/p |
+| 22 | Pay by card with a 10 % tip | 10 | **4** | 3 *est.* | 3 *est.* |
+| 23 | Mixed: $300 cash, the rest by card | 15 | **8** | n/p | n/p |
 | 24 | Reprint the receipt of a closed check | 2 | 2 | 3 *est.* | n/p |
 | 25 | Reprint a kitchen ticket | 3 | **2** | 3 *est.* | n/p |
-| 26 | Switch waiter on a shared tablet | 2 + PIN | 2 + PIN (1 + PIN, Q10) | 1 + code | 1 + PIN *est.* |
+| 26 | Switch waiter on a shared tablet | 2 + PIN | 2 + PIN | 1 + code | 1 + PIN *est.* |
 | 27 | Waiter checks their own shift (sales, tips, open tables) | n/a | **1** | 4 to 6 *est.* | n/p |
 | 28 | Cashier closes the shift (blind count of 8 denominations) | 3 + count | 3 + count | 4 to 6 *est.* | 6 to 8 *est.* |
 
@@ -369,7 +369,7 @@ From Mesas, long press (or **⋯**) on the table:
 
 ### 5.9 Waiter's shift (row 27)
 
-**Mi turno** (rail, under the person's name) is read-only: my open tables (with **Cambiar
+**Mi turno** (rail, under the person's name) is read-only (its figures cannot be edited): my open tables (with **Cambiar
 mesero** on each, so a waiter who leaves hands them over in 2 taps each), my sales today, my
 tips by method, and a line saying what is still on this device only. Built from the orders on
 the device; when online it adds what other devices did. A waiter with open tables who taps
@@ -397,8 +397,10 @@ bottom:
    manager can reverse. Exact closes and returns to Mesas with a toast ("Mesa 7 cobrada");
    a bill with change shows the change screen, "Da de cambio $70.00", in the large figure, and
    **Listo**.
-   **Card / transfer / other:** the reference pad is open and focused (no field to tap first),
-   4 digits, then **Cobrar $473.00**.
+   **Card:** the reference (last 4 digits or approval code) is optional (decided, question 3):
+   **Cobrar $473.00** works with it empty, and the corte lists card payments without one.
+   **Transfer / other:** the reference pad is open and focused (no field to tap first), 4 digits,
+   then **Cobrar**; transfer still requires it.
 
 Mixed payment: **Otro monto** on the amount row, type it, choose the method, pay; the sheet
 stays with "Falta cobrar $X" and the rest selected. Today's `pay/PaySheet.tsx` has the parts

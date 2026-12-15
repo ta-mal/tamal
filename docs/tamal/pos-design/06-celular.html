@@ -212,9 +212,9 @@ body:has(#hide-taps:checked) .tap{display:none}
   </div>
 
   <section class="cap">
-    <h2>A note from the phone, and paying at the table (only if open question 2 says yes)</h2>
-    <span class="count">note: 2 taps · card at the table: 8 (4 with open question 3)</span>
-    <p>Sheets rise from the bottom on the phone, within thumb reach. Paying at the table needs waiters to hold <code>pos.pay</code>, which they do not today; until the founders decide, the phone shows "Imprimir cuenta", not "Cobrar".</p>
+    <h2>A note from the phone, and paying at the table (only where the location setting is on)</h2>
+    <span class="count">note: 2 taps · card at the table: 4 (the reference is optional)</span>
+    <p>Sheets rise from the bottom on the phone, within thumb reach. Paying at the table needs waiters to hold <code>pos.pay</code>, which they do not by default; where the location setting "Los meseros pueden cobrar" is off, the phone shows "Imprimir cuenta", not "Cobrar".</p>
   </section>
   <div class="row3">
     <div>
@@ -250,11 +250,11 @@ body:has(#hide-taps:checked) .tap{display:none}
           <div class="chips"><button class="ch">Sin propina</button><button class="ch on" data-tap="3">10 %</button><button class="ch">15 %</button><button class="ch">20 %</button></div>
           <span class="label">Forma de pago</span>
           <div class="seg"><b>Efectivo</b><b class="on" data-tap="2">Tarjeta</b><b>Otro</b></div>
-          <span class="label">Últimos 4 dígitos o código de aprobación</span>
-          <div class="ref"><i>4</i><i>8</i><i>2</i><i class="cur" data-tap="4–7"></i></div>
+          <span class="label">Últimos 4 dígitos o código de aprobación (opcional)</span>
+          <div class="ref"><i class="cur"></i><i></i><i></i><i></i></div>
           <div class="pad"><b>1</b><b>2</b><b>3</b><b>4</b><b>5</b><b>6</b><b>7</b><b>8</b><b>9</b><b class="k">Borrar</b><b>0</b><b class="k">ABC</b></div>
         </div>
-        <div class="obar" style="grid-template-columns:1fr"><button class="btn btn-p btn-pos" data-tap="8">Cobrar $473.00</button></div>
+        <div class="obar" style="grid-template-columns:1fr"><button class="btn btn-p btn-pos" data-tap="4">Cobrar $473.00</button></div>
       </div>
       <p class="fig-cap"><b>5 · Cobrar en la mesa</b>The tablet's pay sheet, full screen and scrolled to the method: "Dividir el pago" sits above the tip, the tip row scrolls sideways to "Otra", and "Transferencia" is under "Otro". Tap 1 was "Cobrar" in the order sheet.</p>
     </div>
