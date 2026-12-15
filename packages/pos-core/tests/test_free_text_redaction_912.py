@@ -25,6 +25,8 @@ from tamal_contracts.pos import SyncFlag
 from tamal_pos_core import merge_shift
 from tamal_pos_core.references import (
     _json_texts,
+    _kept_as_is,
+    _number_text,
     redact_note,
     redact_order_texts,
     redact_shift_texts,
@@ -44,6 +46,74 @@ def test_the_shared_vectors_are_what_redact_note_gives() -> None:
 def test_the_shared_data_vectors_are_what_the_event_data_rule_gives() -> None:
     for data, expected in json.loads(VECTORS.read_text(encoding="utf-8"))["data_cases"]:
         assert _json_texts(data)[0] == expected, data
+
+
+def test_a_number_is_written_as_the_tablet_writes_it() -> None:
+    """#939: Python's `repr` and JavaScript's `String` differ for small and large floats, so a
+    number the tablet masks was kept raw by the server (and the other way round)."""
+    for value, text in (
+        (3.78282246310005e-05, "0.0000378282246310005"),
+        (0.000001, "0.000001"),
+        (1e-7, "1e-7"),
+        (1.5e-7, "1.5e-7"),
+        (123456789.125, "123456789.125"),
+        (1e21, "1e+21"),
+        (1.5e21, "1.5e+21"),
+        (123456789012345680000.0, "123456789012345680000"),
+        (4111111111111111111.0, "4111111111111111000"),
+        (4111111111111111111, "4111111111111111000"),
+        (-3.5, "-3.5"),
+        (42.0, "42"),
+        (42, "42"),
+        (0.0, "0"),
+    ):
+        assert _number_text(value) == text, value
+
+
+def test_a_whole_number_above_2_to_the_53_is_masked_by_its_length() -> None:
+    """#939: `4111111111111111111.0` is stored as `4.111111111111111e+18`, which still shows 16
+    digits, so no digit of such a number is kept as it is."""
+    for value in (4111111111111111111.0, 4111111111111111111, 12345678901234567890):
+        out, hit = _json_texts({"n": value})
+        assert hit and isinstance(out, dict) and "*" in str(out["n"]), value
+    assert _json_texts({"n": 9007199254740991}) == ({"n": 9007199254740991}, False)
+
+
+def test_a_huge_whole_number_is_masked_by_its_own_digits() -> None:
+    """Security review round 3 of #940: Python keeps every digit of an int, so the rounded text
+    a tablet would read says nothing about what is stored."""
+    for value in (10000000000000000000000004242424242424242, 4111111111111111111):
+        out, hit = _json_texts({"n": value})
+        assert hit and isinstance(out, dict)
+        assert out["n"] == "*" * (len(str(value)) - 4) + str(value)[-4:]
+
+
+def test_a_number_written_with_an_exponent_is_masked_by_its_length() -> None:
+    """Security review of #940: `4.242424242424242e-7` is one word with an `e`, so no rule of a
+    note sees its digits."""
+    out, hit = _json_texts({"n": 4.242424242424242e-7})
+    assert hit and out == {"n": "*.************242e-7"}
+    assert _json_texts({"n": 1.5e-7}) == ({"n": 1.5e-7}, False)
+
+
+def test_a_moment_is_kept_only_when_it_is_a_real_date() -> None:
+    for text in (
+        "2026-12-15T10:99:99.999999992",
+        "2026-02-30T10:42:22.222222222",
+        "2027-02-29T10:42:22.222222222",
+        "2026-13-01T10:42:22.222222222",
+        "2026-12-15T24:42:22.222222222",
+        "2026-12-15T10:42:22.222222222+25:00",
+        "4242-42-42T42:42:42.424242424Z",
+    ):
+        assert not _kept_as_is(text), text
+    for text in (
+        "2028-02-29T23:59:59.999999999+05:30",
+        "2026-12-15T10:00:00Z",
+        "2026-12-15T10:00",
+        "0000-01-01T00:00:00Z",
+    ):
+        assert _kept_as_is(text), text
 
 
 def _labelled() -> p.Order:
