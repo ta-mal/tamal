@@ -6,6 +6,7 @@ Owner: both founders. Rules: `docs/tamal/03-api-contract.md` section 4, `tamal_c
 
 Status (2026-12-08): integer centavos; prices include IVA; one totals engine; POS sales facts take its amounts, within provisional plausibility bounds that wait on ERMO (TM-291, on main with #332).
 
+- 2026-12-15: #994 (in progress, branch `TM-994-caja-cap-message`, no contract change): Caja shows a plain Spanish notice and keeps the close off when the drawer sum passes the money cap (entry below, proposed).
 - 2026-12-14: #718 (in progress, branch `TM-718-corte-parity`): the tablet's corte equals the server's report on shared cases (entry below, proposed); the lists are #832.
 - 2026-12-15: #832 (in progress, branch `TM-832-corte-lists`, contract v0.54.1 for the shared vectors only, no migration): the tablet's corte lists strays, changes after the close and payments into a closed shift; `moved_sales` stays the server's; the outbox counts unsent shifts and cash (entry below, proposed).
 - 2026-12-14: #732 (in progress, branch `TM-732-totals-mismatch-list`, contract v0.35.0): a shift flagged `totals_mismatch` is listed in the manager's review list as "recount needed" and cleared with the same `clear` (entry below, proposed).
@@ -180,6 +181,16 @@ Status (2026-12-08): integer centavos; prices include IVA; one totals engine; PO
 - Why: #858 summed the tips of a check in the order of the payments' `created_at`, so two tablets with clocks apart could flag the wrong payment; and it compared them with the check's total now, so a later void or split flagged a tip that was fine when taken.
 - What it means (proposed, recommended default): a payment's tip is allowed when its taker or approver holds `pos.discount`; a check is held (`permission_missing`) when the tips nobody allowed are over 30 % of its total, whatever the clocks, the list order or the arrival order. The total is the higher of the check's total now and what its live payments applied to it (no new field): right for a check paid in full; a check paid only in part whose total then shrinks is still judged on the smaller total (it would need the total on the payment: left open on #888, proposed, recommended default: later). A tip taken or approved by a `pos.discount` holder is never counted against the 30 %, so a manager's 29 % beside a cashier's 29 % raises nothing (proposed, recommended default). Per-line verified mark for tip approvals (`identity_unverified` stays order-wide and sticky): proposed, recommended default: not now, no tablet shows a need. Per-location limit: proposed, recommended default: keep the 30 % contract constant for launch; per-location limit later.
 - Links: issue #888, contract v0.50.1.
+
+### 2026-12-15 · Caja says in words when the drawer sum is too big to close: #994
+
+- Status: proposed
+- Recorded by: ERMO's agent in the PR of #994; no review by a founder. Nothing here was answered by a founder: this is the recommended default.
+- Owner: the POS (Caja, the tablet's shift screen).
+- Why: when an open shift's cash passes the money cap, the tablet cannot work out what the drawer should hold; Caja stayed blank with no message (a follow-up of #970/#992).
+- What it means (proposed, recommended default): Caja stays on screen with its movements and corrections, shows a red notice, and the "Cerrar turno" button is off, so a close never saves a capped number (as #992 decided). The way out is a manager reviewing the shift's cash payments (a mistyped amount), then fixing it with the tools the manager already has (a reversal or a movement correction). No new permission and no new server rule.
+- DECISION (copy, proposed): notice "El efectivo de este turno suma más de lo que el sistema puede contar, así que no se puede cerrar. Pide a un gerente que revise los cobros en efectivo del turno: puede haber un monto mal escrito."
+- Links: issue #994, PR #992.
 
 ### 2026-12-15 · The pay sheet never throws near the money cap: #999
 

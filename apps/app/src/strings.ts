@@ -926,6 +926,9 @@ export const S = {
       rightAmount: 'Monto correcto',
       correctionOf: 'Corrige un movimiento anterior',
       close: 'Cerrar turno',
+      // #994: the drawer sum is too big to add up; the close waits for a manager to look at it
+      tooBig:
+        'El efectivo de este turno suma más de lo que el sistema puede contar, así que no se puede cerrar. Pide a un gerente que revise los cobros en efectivo del turno: puede haber un monto mal escrito.',
       closeTitle: 'Contar el cajón',
       closeHint: 'Cuenta billetes y monedas. El sistema te dirá la diferencia cuando termines.',
       denomination: 'Denominación',
