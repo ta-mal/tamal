@@ -154,6 +154,20 @@ describe('the corte worked out on the tablet', () => {
     expect(withQr.expected_cash).toBe(100000 + 50000 + 2000);
   });
 
+  it('lists a movement whose time cannot be read after the ones that can be (#1009)', () => {
+    const unreadable = { ...movement(1, 'cash_out', 100), created_at: 'no time' as never };
+    const real = movement(2, 'cash_out', 200);
+    const listed = localShiftReport({
+      shift,
+      shifts: [shift],
+      orders: [],
+      movements: [unreadable, real],
+      names: { [BETO]: 'Beto' },
+      locationName: 'Centro',
+    }).cash_movements.map((m) => m.id);
+    expect(listed).toEqual([real.id, unreadable.id]);
+  });
+
   it('expects the float, the cash taken with its tip, and the movements (a correction as typed)', () => {
     // 100000 + 50000 + 2000 - 45000 + 40500
     expect(report.expected_cash).toBe(147500);

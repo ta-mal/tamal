@@ -1768,3 +1768,12 @@ Status (2026-12-08): `GET /v1/pos/snapshot`, `GET /v1/pos/sync/pull` and `POST /
 - DECISION (proposed): the tablet reads only the three digits after the millisecond (the server cuts at the microsecond); a time it cannot read is "late" in the money rules and in the lists alike (`readMs`), except a close, which reads as before every change (as `afterClose` already did); a cash movement is sorted by `instantMs` like the server.
 - DECISION (proposed): the long lists rank by exact integers (bigint) on the tablet: stray payments by amount plus tip, the rows after the close by the counted cash, rows paid into a closed shift by amount; the 50 kept equal the server's near 2^53 - 1. Shared vectors `stray_payments_at_the_cap` and `after_close_refunds_at_the_cap`. No Spanish text is added.
 - Links: issues #989, #991.
+
+### 2026-12-15 · A sale with a far-off device clock is stored at the calendar's edge and flagged (#1009, proposed)
+
+- Status: proposed, recommended default (follows #989; the wire rule "the server never refuses a sale that already happened" is the standing rule, the clamp is the proposal).
+- Found: the pos-core merge stored an instant from 2200 on with no flag, while `push_prepare` refused the document as `invalid` (and one before 1970 too): the same sale was stored or refused by the path it took, and the mock (merge only) never refused.
+- DECISION (proposed): contract v0.54.8, no field changes, no migration. An instant before 1970-01-01 or from the year 2200 on is held at the edge (1970-01-01T00:00:00Z or 2199-12-31T23:59:59.999999Z) and the document is stored flagged `clock_skew` (an existing flag); an instant exactly at an edge is flagged too, so a stored document that comes back is flagged the same. The server, the mock and the tablet's rules agree (`tamal_pos_core.calendar`, called by `merge_push` and `push_prepare.sort_out`).
+- DECISION (proposed): the original far-off instant is not kept (a value that breaks the merge's date arithmetic cannot be); the flag tells a person the device clock was wrong. Options were: (a) refuse as `invalid` (loses a real sale); (b) keep the original and clamp only for arithmetic (a second column on every instant); chosen: clamp and flag.
+- DECISION (proposed): the cash movements list on the tablet sorts an unreadable time as late (`readMs`), like every other list. No Spanish text is added.
+- Links: issue #1009, `packages/pos-core/src/tamal_pos_core/calendar.py`, `packages/pos-core/tests/test_calendar_bounds.py`, `apps/api/tests/pos/test_push_refusals_db.py`.
