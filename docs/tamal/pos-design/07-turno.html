@@ -1,216 +1,898 @@
 <!doctype html>
 <html lang="es-MX">
-<head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=1360">
-<title>Tamal POS · 07 Turno y corte</title>
-<style>
-/* Tamal POS mockups: DESIGN.md tokens (apps/app/src/styles/tokens.css). Same block in every file. */
-:root{--primary:#1f3fa8;--primary-hover:#2a4cc0;--background:#eef1f6;--foreground:#111a33;--card:#fff;--secondary:#e4e9f2;--muted:#f6f8fb;--muted-foreground:#56627a;--accent:#e8edff;--border:#dce2ec;--input:#cbd3e0;--ring:#3558d6;--sidebar-foreground:#d6dfff;--sidebar-accent:rgba(255,255,255,.14);--focus-on-dark:#ffe07a;--loss:#b5340e;--loss-soft:#fcebe4;--destructive:#9f1f3a;--destructive-soft:#fbe9ed;--success:#17784a;--success-soft:#e2f4ea;--warning:#f2b705;--warning-soft:#fff4cc;--warning-line:#eed98a;--warning-foreground:#5c4500;--mod-ventas:#f2b705;--mod-inventario:#5fd39a;--mod-recetas:#9db4ff;--mod-gastos:#f28b4b;--shadow-sm:0 1px 2px rgba(17,26,51,.06);--shadow-card:0 1px 2px rgba(17,26,51,.05),0 4px 12px rgba(17,26,51,.06);--shadow-lift:0 2px 4px rgba(17,26,51,.08),0 12px 24px rgba(17,26,51,.14);--highlight:inset 0 1px 0 rgba(255,255,255,.22);--glaze:inset 0 1px 0 rgba(255,255,255,.8);--sans:"Geist","Geist Variable",ui-sans-serif,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;--mono:"Geist Mono","Geist Mono Variable",ui-monospace,"SF Mono",Menlo,Consolas,monospace}
-*{box-sizing:border-box;margin:0;padding:0}
-body{font:16px/1.5 var(--sans);color:var(--foreground);background:#dfe4ed;padding:32px 40px 64px}
-button{font:inherit;color:inherit;border:0;background:none;cursor:pointer;text-align:inherit}
-svg{width:20px;height:20px;flex:none}
-.doc{width:1280px;margin:0 auto}
-.doc-head{display:flex;justify-content:space-between;align-items:flex-end;gap:24px;margin-bottom:8px}
-.doc-head h1{font-size:30px;line-height:1.1;letter-spacing:-.03em}
-.doc-head p{color:var(--muted-foreground);max-width:72ch;margin-top:6px}
-.doc-nav{display:flex;gap:16px;align-items:center}
-.doc-nav a{color:var(--primary);font-weight:600;text-decoration:none;min-height:48px;display:inline-flex;align-items:center}
-.toggle{display:flex;gap:8px;align-items:center;font-size:14px;font-weight:500;min-height:48px}
-.toggle input{width:20px;height:20px}
-body:has(#hide-taps:checked) .tap{display:none}
-.cap{margin:44px 0 16px;display:flex;gap:12px;align-items:baseline;flex-wrap:wrap}
-.cap h2{font-size:21px;letter-spacing:-.03em}
-.cap p{color:var(--muted-foreground);font-size:15px;flex-basis:100%;max-width:96ch}
-.count{font:600 13px var(--mono);background:var(--warning-soft);color:var(--warning-foreground);border:1px solid var(--warning-line);border-radius:999px;padding:3px 10px}
-.count.was{background:var(--secondary);color:var(--muted-foreground);border-color:var(--border)}
-.tap{position:absolute;z-index:40;width:30px;height:30px;border-radius:50%;background:var(--warning);color:var(--foreground);font:700 15px/30px var(--sans);text-align:center;box-shadow:0 0 0 3px #fff,0 4px 10px rgba(17,26,51,.35);pointer-events:none;white-space:nowrap}
-.tablet{width:1280px;height:800px;border-radius:22px;background:var(--primary);display:grid;grid-template-columns:76px 1fr;overflow:hidden;position:relative;box-shadow:0 0 0 10px #1a2140,0 30px 60px rgba(17,26,51,.3)}
-.rail{display:flex;flex-direction:column;align-items:center;gap:6px;padding:14px 0 12px;color:var(--sidebar-foreground)}
-.mark{width:44px;height:44px;border-radius:12px;background:var(--warning);display:grid;place-items:center;margin-bottom:10px;box-shadow:var(--highlight)}
-.mark i{width:16px;height:16px;background:var(--primary);transform:rotate(45deg);border-radius:3px}
-.rail .item{width:64px;min-height:60px;border-radius:10px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;font-size:12px;font-weight:500;line-height:1.1;text-align:center}
-.rail .item.on{background:var(--sidebar-accent);color:#fff;box-shadow:var(--highlight)}
-.rail .item svg{width:22px;height:22px}
-.rail .spacer{flex:1}
-.avatar{width:36px;height:36px;border-radius:50%;background:rgba(255,255,255,.18);display:grid;place-items:center;font-weight:700;font-size:13px;color:#fff}
-.panel{background:var(--background);margin:10px 10px 10px 0;border-radius:18px;box-shadow:0 2px 6px rgba(0,0,0,.16);overflow:hidden;position:relative;display:flex;flex-direction:column;min-width:0}
-.bar{display:flex;align-items:center;gap:12px;padding:12px 20px;min-height:72px}
-.bar h1{font-size:24px;letter-spacing:-.03em;line-height:1.1}
-.bar small{font:500 13px var(--mono);color:var(--muted-foreground)}
-.grow{flex:1}
-.btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:48px;padding:0 16px;border-radius:10px;font-weight:600;font-size:15px;white-space:nowrap}
-.btn-o{background:var(--card);border:1px solid var(--border);box-shadow:var(--shadow-sm)}
-.btn-p{background:var(--primary);color:#fff;box-shadow:var(--highlight),0 1px 2px rgba(17,26,51,.2)}
-.btn-pos{min-height:56px;border-radius:12px;font-size:17px;padding:0 22px}
-.sync{display:inline-flex;align-items:center;gap:8px;min-height:48px;padding:0 14px;border-radius:999px;font-size:14px;font-weight:600;background:var(--card);border:1px solid var(--border);white-space:nowrap}
-.sync i{width:8px;height:8px;border-radius:50%;background:var(--success)}
-.body{flex:1;padding:0 20px 20px;display:grid;gap:12px;min-height:0}
-.card{background:var(--card);border:1px solid var(--border);border-radius:14px;box-shadow:var(--shadow-card);overflow:hidden}
-.card-h{padding:16px 20px;border-bottom:1px solid var(--border);display:flex;align-items:center;gap:10px}
-.card-h h2{font-size:21px;letter-spacing:-.03em}
-.card-h .sq{width:12px;height:12px;border-radius:4px;background:var(--mod-ventas)}
-.strip{display:grid;grid-template-columns:repeat(4,1fr)}
-.strip > div{padding:18px 20px;border-right:1px solid var(--border)}
-.strip > div:last-child{border-right:0}
-.strip small{display:flex;align-items:center;gap:8px;font-size:14px;font-weight:500;color:var(--muted-foreground)}
-.strip small i{width:12px;height:12px;border-radius:4px}
-.strip b{display:block;font:600 34px/1.1 var(--mono);letter-spacing:-.03em;margin-top:6px}
-.strip span{font-size:13px;color:var(--muted-foreground)}
-.trow{display:grid;grid-template-columns:64px 1fr auto auto;gap:14px;align-items:center;padding:10px 20px;border-bottom:1px solid var(--muted);min-height:72px}
-.trow .n{width:52px;height:52px;border-radius:12px;background:var(--muted);border:1px solid var(--border);display:grid;place-items:center;font-size:22px;font-weight:700;letter-spacing:-.03em}
-.trow .n.bill{background:var(--warning-soft);border-color:var(--warning-line)}
-.trow .meta{font-size:14px;color:var(--muted-foreground)}
-.trow .meta b{display:block;font-size:16px;color:var(--foreground)}
-.trow .amt{font:600 17px var(--mono);letter-spacing:-.02em}
-.warn{margin:14px 20px;padding:12px 14px;border-radius:12px;background:var(--warning-soft);border:1px solid var(--warning-line);color:var(--warning-foreground);font-size:15px;font-weight:500}
-.dn{display:grid;grid-template-columns:1fr 48px 72px 48px 120px;gap:8px;align-items:center;padding:2px 20px;min-height:52px;border-bottom:1px solid var(--muted)}
-.dn .lbl{font:600 17px var(--mono)}
-.dn .lbl small{font:500 13px var(--sans);color:var(--muted-foreground);margin-left:6px}
-.dn .st{width:48px;height:48px;border-radius:10px;border:1px solid var(--border);background:var(--muted);display:grid;place-items:center;font-size:20px;font-weight:600}
-.dn .cnt{height:44px;border-radius:10px;border:1px solid var(--input);display:grid;place-items:center;font:600 18px var(--mono)}
-.dn .sub{font:600 16px var(--mono);text-align:right;color:var(--muted-foreground)}
-.dn.cur{background:var(--accent)}
-.dn.cur .cnt{border-color:var(--ring);box-shadow:0 0 0 3px rgba(53,88,214,.2);background:#fff}
-.dn.cur .sub{color:var(--foreground)}
-.pad{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}
-.pad b{height:64px;border-radius:12px;background:var(--muted);border:1px solid var(--border);display:grid;place-items:center;font:600 24px var(--mono)}
-.pad b.k{font:600 15px var(--sans);color:var(--muted-foreground)}
-.res{display:grid;grid-template-columns:1fr auto;gap:10px 24px;font-size:17px;padding:20px}
-.res b{font:600 22px var(--mono);text-align:right;letter-spacing:-.02em}
-.res .loss{color:var(--loss)}
-.badge-loss{display:inline-flex;align-items:center;border-radius:999px;padding:3px 10px;font-size:13px;font-weight:600;background:var(--loss-soft);color:var(--loss)}
-</style>
-</head>
-<body>
-<svg width="0" height="0" style="position:absolute" aria-hidden="true">
-<defs>
-<symbol id="i-grid" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/></symbol>
-<symbol id="i-clock" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></symbol>
-<symbol id="i-lock" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></symbol>
-<symbol id="i-user" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/></symbol>
-<symbol id="i-out" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><path d="m16 17 5-5-5-5"/><path d="M21 12H9"/></symbol>
-<symbol id="i-wallet" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M19 7V4a1 1 0 0 0-1-1H5a2 2 0 0 0 0 4h15a1 1 0 0 1 1 1v4h-3a2 2 0 0 0 0 4h3a1 1 0 0 0 1-1v-2a1 1 0 0 0-1-1"/><path d="M3 5v14a2 2 0 0 0 2 2h15a1 1 0 0 0 1-1v-4"/></symbol>
-<symbol id="i-printer" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9V2h12v7"/><rect x="3" y="9" width="18" height="8" rx="2"/><path d="M6 14h12v8H6z"/></symbol>
-</defs>
-</svg>
-<main class="doc">
-  <header class="doc-head">
-    <div>
-      <h1>07 · Mi turno y corte</h1>
-      <p>The waiter's end of shift is one read-only screen (new; open question 12). The cashier's corte keeps today's blind count, with a pad that moves to the next denomination by itself. Design: <code>08-pos-design.md</code> §5.9, §6.2.</p>
-    </div>
-    <nav class="doc-nav"><a href="06-celular.html">Anterior</a><a href="index.html">Todas</a><label class="toggle"><input type="checkbox" id="hide-taps"> Ocultar toques</label></nav>
-  </header>
-
-  <section class="cap">
-    <h2>A · Mi turno (waiter), trying to leave with two tables open</h2>
-    <span class="count was">today: no such screen</span>
-    <span class="count">proposed: 1 tap to see it · 2 taps per table to hand it over</span>
-    <p>What I sold, my tips by method, and the tables I still hold. "Salir" asks to hand the open tables over first, so no table is left without a waiter. Tips are what the payments recorded; tip-outs and payroll stay out of the POS. The line under the tables says whether anything is still only on this device ("2 cuentas siguen solo en este equipo; se suben solas").</p>
-  </section>
-  <div class="tablet">
-    <nav class="rail" aria-label="Navegación">
-      <div class="mark"><i></i></div>
-      <a class="item"><svg><use href="#i-grid"/></svg>Mesas</a>
-      <a class="item on"><svg><use href="#i-clock"/></svg>Mi turno</a>
-      <div class="spacer"></div>
-      <a class="item"><span class="avatar">SO</span>Sofía</a>
-      <a class="item"><svg><use href="#i-lock"/></svg>Bloquear</a>
-    </nav>
-    <section class="panel">
-      <div class="bar"><h1>Mi turno</h1><small>Sofía · desde las 12:02</small><span class="grow"></span><span class="sync"><i></i>Al día</span><button class="btn btn-o" data-tap="1"><svg><use href="#i-out"/></svg>Salir</button></div>
-      <div class="body" style="grid-template-rows:auto 1fr">
-        <div class="card strip">
-          <div><small><i style="background:var(--mod-ventas)"></i>Vendido hoy</small><b>$8,420.00</b><span>14 mesas cerradas</span></div>
-          <div><small><i style="background:var(--mod-inventario)"></i>Propinas con tarjeta</small><b>$640.00</b><span>9 cobros</span></div>
-          <div><small><i style="background:var(--mod-recetas)"></i>Propinas en efectivo</small><b>$310.00</b><span>registradas al cobrar</span></div>
-          <div><small><i style="background:var(--mod-gastos)"></i>Mesas abiertas</small><b>2</b><span>$1,860.00 por cobrar</span></div>
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=1360" />
+    <title>Tamal POS · 07 Turno y corte</title>
+    <style>
+      /* Tamal POS mockups: DESIGN.md tokens (apps/app/src/styles/tokens.css). Same block in every file. */
+      :root {
+        --primary: #1f3fa8;
+        --primary-hover: #2a4cc0;
+        --background: #eef1f6;
+        --foreground: #111a33;
+        --card: #fff;
+        --secondary: #e4e9f2;
+        --muted: #f6f8fb;
+        --muted-foreground: #56627a;
+        --accent: #e8edff;
+        --border: #dce2ec;
+        --input: #cbd3e0;
+        --ring: #3558d6;
+        --sidebar-foreground: #d6dfff;
+        --sidebar-accent: rgba(255, 255, 255, 0.14);
+        --focus-on-dark: #ffe07a;
+        --loss: #b5340e;
+        --loss-soft: #fcebe4;
+        --destructive: #9f1f3a;
+        --destructive-soft: #fbe9ed;
+        --success: #17784a;
+        --success-soft: #e2f4ea;
+        --warning: #f2b705;
+        --warning-soft: #fff4cc;
+        --warning-line: #eed98a;
+        --warning-foreground: #5c4500;
+        --mod-ventas: #f2b705;
+        --mod-inventario: #5fd39a;
+        --mod-recetas: #9db4ff;
+        --mod-gastos: #f28b4b;
+        --shadow-sm: 0 1px 2px rgba(17, 26, 51, 0.06);
+        --shadow-card: 0 1px 2px rgba(17, 26, 51, 0.05), 0 4px 12px rgba(17, 26, 51, 0.06);
+        --shadow-lift: 0 2px 4px rgba(17, 26, 51, 0.08), 0 12px 24px rgba(17, 26, 51, 0.14);
+        --highlight: inset 0 1px 0 rgba(255, 255, 255, 0.22);
+        --glaze: inset 0 1px 0 rgba(255, 255, 255, 0.8);
+        --sans:
+          'Geist', 'Geist Variable', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto,
+          sans-serif;
+        --mono:
+          'Geist Mono', 'Geist Mono Variable', ui-monospace, 'SF Mono', Menlo, Consolas, monospace;
+      }
+      * {
+        box-sizing: border-box;
+        margin: 0;
+        padding: 0;
+      }
+      body {
+        font: 16px/1.5 var(--sans);
+        color: var(--foreground);
+        background: #dfe4ed;
+        padding: 32px 40px 64px;
+      }
+      button {
+        font: inherit;
+        color: inherit;
+        border: 0;
+        background: none;
+        cursor: pointer;
+        text-align: inherit;
+      }
+      svg {
+        width: 20px;
+        height: 20px;
+        flex: none;
+      }
+      .doc {
+        width: 1280px;
+        margin: 0 auto;
+      }
+      .doc-head {
+        display: flex;
+        justify-content: space-between;
+        align-items: flex-end;
+        gap: 24px;
+        margin-bottom: 8px;
+      }
+      .doc-head h1 {
+        font-size: 30px;
+        line-height: 1.1;
+        letter-spacing: -0.03em;
+      }
+      .doc-head p {
+        color: var(--muted-foreground);
+        max-width: 72ch;
+        margin-top: 6px;
+      }
+      .doc-nav {
+        display: flex;
+        gap: 16px;
+        align-items: center;
+      }
+      .doc-nav a {
+        color: var(--primary);
+        font-weight: 600;
+        text-decoration: none;
+        min-height: 48px;
+        display: inline-flex;
+        align-items: center;
+      }
+      .toggle {
+        display: flex;
+        gap: 8px;
+        align-items: center;
+        font-size: 14px;
+        font-weight: 500;
+        min-height: 48px;
+      }
+      .toggle input {
+        width: 20px;
+        height: 20px;
+      }
+      body:has(#hide-taps:checked) .tap {
+        display: none;
+      }
+      .cap {
+        margin: 44px 0 16px;
+        display: flex;
+        gap: 12px;
+        align-items: baseline;
+        flex-wrap: wrap;
+      }
+      .cap h2 {
+        font-size: 21px;
+        letter-spacing: -0.03em;
+      }
+      .cap p {
+        color: var(--muted-foreground);
+        font-size: 15px;
+        flex-basis: 100%;
+        max-width: 96ch;
+      }
+      .count {
+        font: 600 13px var(--mono);
+        background: var(--warning-soft);
+        color: var(--warning-foreground);
+        border: 1px solid var(--warning-line);
+        border-radius: 999px;
+        padding: 3px 10px;
+      }
+      .count.was {
+        background: var(--secondary);
+        color: var(--muted-foreground);
+        border-color: var(--border);
+      }
+      .tap {
+        position: absolute;
+        z-index: 40;
+        width: 30px;
+        height: 30px;
+        border-radius: 50%;
+        background: var(--warning);
+        color: var(--foreground);
+        font: 700 15px/30px var(--sans);
+        text-align: center;
+        box-shadow:
+          0 0 0 3px #fff,
+          0 4px 10px rgba(17, 26, 51, 0.35);
+        pointer-events: none;
+        white-space: nowrap;
+      }
+      .tablet {
+        width: 1280px;
+        height: 800px;
+        border-radius: 22px;
+        background: var(--primary);
+        display: grid;
+        grid-template-columns: 76px 1fr;
+        overflow: hidden;
+        position: relative;
+        box-shadow:
+          0 0 0 10px #1a2140,
+          0 30px 60px rgba(17, 26, 51, 0.3);
+      }
+      .rail {
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        gap: 6px;
+        padding: 14px 0 12px;
+        color: var(--sidebar-foreground);
+      }
+      .mark {
+        width: 44px;
+        height: 44px;
+        border-radius: 12px;
+        background: var(--warning);
+        display: grid;
+        place-items: center;
+        margin-bottom: 10px;
+        box-shadow: var(--highlight);
+      }
+      .mark i {
+        width: 16px;
+        height: 16px;
+        background: var(--primary);
+        transform: rotate(45deg);
+        border-radius: 3px;
+      }
+      .rail .item {
+        width: 64px;
+        min-height: 60px;
+        border-radius: 10px;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        gap: 4px;
+        font-size: 12px;
+        font-weight: 500;
+        line-height: 1.1;
+        text-align: center;
+      }
+      .rail .item.on {
+        background: var(--sidebar-accent);
+        color: #fff;
+        box-shadow: var(--highlight);
+      }
+      .rail .item svg {
+        width: 22px;
+        height: 22px;
+      }
+      .rail .spacer {
+        flex: 1;
+      }
+      .avatar {
+        width: 36px;
+        height: 36px;
+        border-radius: 50%;
+        background: rgba(255, 255, 255, 0.18);
+        display: grid;
+        place-items: center;
+        font-weight: 700;
+        font-size: 13px;
+        color: #fff;
+      }
+      .panel {
+        background: var(--background);
+        margin: 10px 10px 10px 0;
+        border-radius: 18px;
+        box-shadow: 0 2px 6px rgba(0, 0, 0, 0.16);
+        overflow: hidden;
+        position: relative;
+        display: flex;
+        flex-direction: column;
+        min-width: 0;
+      }
+      .bar {
+        display: flex;
+        align-items: center;
+        gap: 12px;
+        padding: 12px 20px;
+        min-height: 72px;
+      }
+      .bar h1 {
+        font-size: 24px;
+        letter-spacing: -0.03em;
+        line-height: 1.1;
+      }
+      .bar small {
+        font: 500 13px var(--mono);
+        color: var(--muted-foreground);
+      }
+      .grow {
+        flex: 1;
+      }
+      .btn {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        gap: 8px;
+        min-height: 48px;
+        padding: 0 16px;
+        border-radius: 10px;
+        font-weight: 600;
+        font-size: 15px;
+        white-space: nowrap;
+      }
+      .btn-o {
+        background: var(--card);
+        border: 1px solid var(--border);
+        box-shadow: var(--shadow-sm);
+      }
+      .btn-p {
+        background: var(--primary);
+        color: #fff;
+        box-shadow:
+          var(--highlight),
+          0 1px 2px rgba(17, 26, 51, 0.2);
+      }
+      .btn-pos {
+        min-height: 56px;
+        border-radius: 12px;
+        font-size: 17px;
+        padding: 0 22px;
+      }
+      .sync {
+        display: inline-flex;
+        align-items: center;
+        gap: 8px;
+        min-height: 48px;
+        padding: 0 14px;
+        border-radius: 999px;
+        font-size: 14px;
+        font-weight: 600;
+        background: var(--card);
+        border: 1px solid var(--border);
+        white-space: nowrap;
+      }
+      .sync i {
+        width: 8px;
+        height: 8px;
+        border-radius: 50%;
+        background: var(--success);
+      }
+      .body {
+        flex: 1;
+        padding: 0 20px 20px;
+        display: grid;
+        gap: 12px;
+        min-height: 0;
+      }
+      .card {
+        background: var(--card);
+        border: 1px solid var(--border);
+        border-radius: 14px;
+        box-shadow: var(--shadow-card);
+        overflow: hidden;
+      }
+      .card-h {
+        padding: 16px 20px;
+        border-bottom: 1px solid var(--border);
+        display: flex;
+        align-items: center;
+        gap: 10px;
+      }
+      .card-h h2 {
+        font-size: 21px;
+        letter-spacing: -0.03em;
+      }
+      .card-h .sq {
+        width: 12px;
+        height: 12px;
+        border-radius: 4px;
+        background: var(--mod-ventas);
+      }
+      .strip {
+        display: grid;
+        grid-template-columns: repeat(4, 1fr);
+      }
+      .strip > div {
+        padding: 18px 20px;
+        border-right: 1px solid var(--border);
+      }
+      .strip > div:last-child {
+        border-right: 0;
+      }
+      .strip small {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        font-size: 14px;
+        font-weight: 500;
+        color: var(--muted-foreground);
+      }
+      .strip small i {
+        width: 12px;
+        height: 12px;
+        border-radius: 4px;
+      }
+      .strip b {
+        display: block;
+        font: 600 34px/1.1 var(--mono);
+        letter-spacing: -0.03em;
+        margin-top: 6px;
+      }
+      .strip span {
+        font-size: 13px;
+        color: var(--muted-foreground);
+      }
+      .trow {
+        display: grid;
+        grid-template-columns: 64px 1fr auto auto;
+        gap: 14px;
+        align-items: center;
+        padding: 10px 20px;
+        border-bottom: 1px solid var(--muted);
+        min-height: 72px;
+      }
+      .trow .n {
+        width: 52px;
+        height: 52px;
+        border-radius: 12px;
+        background: var(--muted);
+        border: 1px solid var(--border);
+        display: grid;
+        place-items: center;
+        font-size: 22px;
+        font-weight: 700;
+        letter-spacing: -0.03em;
+      }
+      .trow .n.bill {
+        background: var(--warning-soft);
+        border-color: var(--warning-line);
+      }
+      .trow .meta {
+        font-size: 14px;
+        color: var(--muted-foreground);
+      }
+      .trow .meta b {
+        display: block;
+        font-size: 16px;
+        color: var(--foreground);
+      }
+      .trow .amt {
+        font: 600 17px var(--mono);
+        letter-spacing: -0.02em;
+      }
+      .warn {
+        margin: 14px 20px;
+        padding: 12px 14px;
+        border-radius: 12px;
+        background: var(--warning-soft);
+        border: 1px solid var(--warning-line);
+        color: var(--warning-foreground);
+        font-size: 15px;
+        font-weight: 500;
+      }
+      .dn {
+        display: grid;
+        grid-template-columns: 1fr 48px 72px 48px 120px;
+        gap: 8px;
+        align-items: center;
+        padding: 2px 20px;
+        min-height: 52px;
+        border-bottom: 1px solid var(--muted);
+      }
+      .dn .lbl {
+        font: 600 17px var(--mono);
+      }
+      .dn .lbl small {
+        font: 500 13px var(--sans);
+        color: var(--muted-foreground);
+        margin-left: 6px;
+      }
+      .dn .st {
+        width: 48px;
+        height: 48px;
+        border-radius: 10px;
+        border: 1px solid var(--border);
+        background: var(--muted);
+        display: grid;
+        place-items: center;
+        font-size: 20px;
+        font-weight: 600;
+      }
+      .dn .cnt {
+        height: 44px;
+        border-radius: 10px;
+        border: 1px solid var(--input);
+        display: grid;
+        place-items: center;
+        font: 600 18px var(--mono);
+      }
+      .dn .sub {
+        font: 600 16px var(--mono);
+        text-align: right;
+        color: var(--muted-foreground);
+      }
+      .dn.cur {
+        background: var(--accent);
+      }
+      .dn.cur .cnt {
+        border-color: var(--ring);
+        box-shadow: 0 0 0 3px rgba(53, 88, 214, 0.2);
+        background: #fff;
+      }
+      .dn.cur .sub {
+        color: var(--foreground);
+      }
+      .pad {
+        display: grid;
+        grid-template-columns: repeat(3, 1fr);
+        gap: 10px;
+      }
+      .pad b {
+        height: 64px;
+        border-radius: 12px;
+        background: var(--muted);
+        border: 1px solid var(--border);
+        display: grid;
+        place-items: center;
+        font: 600 24px var(--mono);
+      }
+      .pad b.k {
+        font: 600 15px var(--sans);
+        color: var(--muted-foreground);
+      }
+      .res {
+        display: grid;
+        grid-template-columns: 1fr auto;
+        gap: 10px 24px;
+        font-size: 17px;
+        padding: 20px;
+      }
+      .res b {
+        font: 600 22px var(--mono);
+        text-align: right;
+        letter-spacing: -0.02em;
+      }
+      .res .loss {
+        color: var(--loss);
+      }
+      .badge-loss {
+        display: inline-flex;
+        align-items: center;
+        border-radius: 999px;
+        padding: 3px 10px;
+        font-size: 13px;
+        font-weight: 600;
+        background: var(--loss-soft);
+        color: var(--loss);
+      }
+    </style>
+  </head>
+  <body>
+    <svg width="0" height="0" style="position: absolute" aria-hidden="true">
+      <defs>
+        <symbol
+          id="i-grid"
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="2"
+          stroke-linecap="round"
+          stroke-linejoin="round"
+        >
+          <rect x="3" y="3" width="7" height="7" rx="1" />
+          <rect x="14" y="3" width="7" height="7" rx="1" />
+          <rect x="14" y="14" width="7" height="7" rx="1" />
+          <rect x="3" y="14" width="7" height="7" rx="1" />
+        </symbol>
+        <symbol
+          id="i-clock"
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="2"
+          stroke-linecap="round"
+          stroke-linejoin="round"
+        >
+          <circle cx="12" cy="12" r="9" />
+          <path d="M12 7v5l3 2" />
+        </symbol>
+        <symbol
+          id="i-lock"
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="2"
+          stroke-linecap="round"
+          stroke-linejoin="round"
+        >
+          <rect x="4" y="11" width="16" height="10" rx="2" />
+          <path d="M8 11V7a4 4 0 0 1 8 0v4" />
+        </symbol>
+        <symbol
+          id="i-user"
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="2"
+          stroke-linecap="round"
+          stroke-linejoin="round"
+        >
+          <circle cx="12" cy="8" r="4" />
+          <path d="M4 21a8 8 0 0 1 16 0" />
+        </symbol>
+        <symbol
+          id="i-out"
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="2"
+          stroke-linecap="round"
+          stroke-linejoin="round"
+        >
+          <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4" />
+          <path d="m16 17 5-5-5-5" />
+          <path d="M21 12H9" />
+        </symbol>
+        <symbol
+          id="i-wallet"
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="2"
+          stroke-linecap="round"
+          stroke-linejoin="round"
+        >
+          <path
+            d="M19 7V4a1 1 0 0 0-1-1H5a2 2 0 0 0 0 4h15a1 1 0 0 1 1 1v4h-3a2 2 0 0 0 0 4h3a1 1 0 0 0 1-1v-2a1 1 0 0 0-1-1"
+          />
+          <path d="M3 5v14a2 2 0 0 0 2 2h15a1 1 0 0 0 1-1v-4" />
+        </symbol>
+        <symbol
+          id="i-printer"
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="2"
+          stroke-linecap="round"
+          stroke-linejoin="round"
+        >
+          <path d="M6 9V2h12v7" />
+          <rect x="3" y="9" width="18" height="8" rx="2" />
+          <path d="M6 14h12v8H6z" />
+        </symbol>
+      </defs>
+    </svg>
+    <main class="doc">
+      <header class="doc-head">
+        <div>
+          <h1>07 · Mi turno y corte</h1>
+          <p>
+            The waiter's end of shift is one read-only screen (new; open question 12). The cashier's
+            corte keeps today's blind count, with a pad that moves to the next denomination by
+            itself. Design: <code>08-pos-design.md</code> §5.9, §6.2.
+          </p>
         </div>
+        <nav class="doc-nav">
+          <a href="06-celular.html">Anterior</a><a href="index.html">Todas</a
+          ><label class="toggle"><input type="checkbox" id="hide-taps" /> Ocultar toques</label>
+        </nav>
+      </header>
+
+      <section class="cap">
+        <h2>A · Mi turno (waiter), trying to leave with two tables open</h2>
+        <span class="count was">today: no such screen</span>
+        <span class="count">proposed: 1 tap to see it · 2 taps per table to hand it over</span>
+        <p>
+          What I sold, my tips by method, and the tables I still hold. "Salir" asks to hand the open
+          tables over first, so no table is left without a waiter. Tips are what the payments
+          recorded; tip-outs and payroll stay out of the POS. The line under the tables says whether
+          anything is still only on this device ("2 cuentas siguen solo en este equipo; se suben
+          solas").
+        </p>
+      </section>
+      <div class="tablet">
+        <nav class="rail" aria-label="Navegación">
+          <div class="mark"><i></i></div>
+          <a class="item"
+            ><svg><use href="#i-grid" /></svg>Mesas</a
+          >
+          <a class="item on"
+            ><svg><use href="#i-clock" /></svg>Mi turno</a
+          >
+          <div class="spacer"></div>
+          <a class="item"><span class="avatar">SO</span>Sofía</a>
+          <a class="item"
+            ><svg><use href="#i-lock" /></svg>Bloquear</a
+          >
+        </nav>
+        <section class="panel">
+          <div class="bar">
+            <h1>Mi turno</h1>
+            <small>Sofía · desde las 12:02</small><span class="grow"></span
+            ><span class="sync"><i></i>Al día</span
+            ><button class="btn btn-o" data-tap="1">
+              <svg><use href="#i-out" /></svg>Salir
+            </button>
+          </div>
+          <div class="body" style="grid-template-rows: auto 1fr">
+            <div class="card strip">
+              <div>
+                <small><i style="background: var(--mod-ventas)"></i>Vendido hoy</small
+                ><b>$8,420.00</b><span>14 mesas cerradas</span>
+              </div>
+              <div>
+                <small><i style="background: var(--mod-inventario)"></i>Propinas con tarjeta</small
+                ><b>$640.00</b><span>9 cobros</span>
+              </div>
+              <div>
+                <small><i style="background: var(--mod-recetas)"></i>Propinas en efectivo</small
+                ><b>$310.00</b><span>registradas al cobrar</span>
+              </div>
+              <div>
+                <small><i style="background: var(--mod-gastos)"></i>Mesas abiertas</small><b>2</b
+                ><span>$1,860.00 por cobrar</span>
+              </div>
+            </div>
+            <div class="card">
+              <div class="card-h">
+                <span class="sq"></span>
+                <h2>Mis mesas abiertas</h2>
+              </div>
+              <div class="warn">Tienes 2 mesas abiertas. Pásalas a otro mesero antes de salir.</div>
+              <div class="trow">
+                <span class="n bill">7</span
+                ><span class="meta"><b>Mesa 7</b>Cuenta pedida · 4 pers. · 1 h 32</span
+                ><span class="amt">$612.00</span
+                ><button class="btn btn-o" data-tap="2">
+                  <svg><use href="#i-user" /></svg>Cambiar mesero
+                </button>
+              </div>
+              <div class="trow">
+                <span class="n">12</span><span class="meta"><b>Mesa 12</b>6 pers. · 1 h 28</span
+                ><span class="amt">$1,248.00</span
+                ><button class="btn btn-o">
+                  <svg><use href="#i-user" /></svg>Cambiar mesero
+                </button>
+              </div>
+              <p style="padding: 14px 20px; font-size: 14px; color: var(--muted-foreground)">
+                Todo lo de tu turno ya subió al servidor.
+              </p>
+            </div>
+          </div>
+        </section>
+      </div>
+
+      <section class="cap">
+        <h2>B · Corte de caja (cashier): blind count by denomination</h2>
+        <span class="count was">today: type each count in its field</span>
+        <span class="count"
+          >proposed: the pad moves to the next row after each count; + and − for coins</span
+        >
+        <p>
+          The cashier does not see what the drawer should hold until the count is closed (today's
+          rule). The focused row is lifted in glaze; typing a count and "Siguiente" moves on. The
+          steppers are for adding a coin found late.
+        </p>
+      </section>
+      <div class="tablet">
+        <nav class="rail" aria-label="Navegación">
+          <div class="mark"><i></i></div>
+          <a class="item"
+            ><svg><use href="#i-grid" /></svg>Mesas</a
+          >
+          <a class="item on"
+            ><svg><use href="#i-wallet" /></svg>Caja</a
+          >
+          <a class="item"
+            ><svg><use href="#i-printer" /></svg>Impresiones</a
+          >
+          <div class="spacer"></div>
+          <a class="item"><span class="avatar">AN</span>Ana</a>
+          <a class="item"
+            ><svg><use href="#i-lock" /></svg>Bloquear</a
+          >
+        </nav>
+        <section class="panel">
+          <div class="bar">
+            <h1>Contar el cajón</h1>
+            <small>Turno de Ana · abierto 11:48</small><span class="grow"></span
+            ><span class="sync"><i></i>Al día</span>
+          </div>
+          <div class="body" style="grid-template-columns: 1fr 380px">
+            <div class="card">
+              <div class="dn">
+                <span class="lbl">$1,000<small>billete</small></span
+                ><button class="st">−</button><span class="cnt">1</span><button class="st">+</button
+                ><span class="sub">$1,000.00</span>
+              </div>
+              <div class="dn">
+                <span class="lbl">$500<small>billete</small></span
+                ><button class="st">−</button><span class="cnt">6</span><button class="st">+</button
+                ><span class="sub">$3,000.00</span>
+              </div>
+              <div class="dn">
+                <span class="lbl">$200<small>billete</small></span
+                ><button class="st">−</button><span class="cnt">5</span><button class="st">+</button
+                ><span class="sub">$1,000.00</span>
+              </div>
+              <div class="dn">
+                <span class="lbl">$100<small>billete</small></span
+                ><button class="st">−</button><span class="cnt">8</span><button class="st">+</button
+                ><span class="sub">$800.00</span>
+              </div>
+              <div class="dn cur">
+                <span class="lbl">$50<small>billete</small></span
+                ><button class="st">−</button><span class="cnt">7</span><button class="st">+</button
+                ><span class="sub">$350.00</span>
+              </div>
+              <div class="dn">
+                <span class="lbl">$20<small>billete</small></span
+                ><button class="st">−</button><span class="cnt"></span><button class="st">+</button
+                ><span class="sub">—</span>
+              </div>
+              <div class="dn">
+                <span class="lbl">$10<small>moneda</small></span
+                ><button class="st">−</button><span class="cnt"></span><button class="st">+</button
+                ><span class="sub">—</span>
+              </div>
+              <div class="dn">
+                <span class="lbl">$5<small>moneda</small></span
+                ><button class="st">−</button><span class="cnt"></span><button class="st">+</button
+                ><span class="sub">—</span>
+              </div>
+              <div class="dn">
+                <span class="lbl">$2<small>moneda</small></span
+                ><button class="st">−</button><span class="cnt"></span><button class="st">+</button
+                ><span class="sub">—</span>
+              </div>
+              <div class="dn">
+                <span class="lbl">$1<small>moneda</small></span
+                ><button class="st">−</button><span class="cnt"></span><button class="st">+</button
+                ><span class="sub">—</span>
+              </div>
+              <div class="dn" style="border: 0">
+                <span class="lbl">$0.50<small>moneda</small></span
+                ><button class="st">−</button><span class="cnt"></span><button class="st">+</button
+                ><span class="sub">—</span>
+              </div>
+            </div>
+            <div
+              class="card"
+              style="padding: 18px; display: flex; flex-direction: column; gap: 12px"
+            >
+              <div>
+                <span style="font-size: 14px; color: var(--muted-foreground); font-weight: 500"
+                  >Contado hasta ahora</span
+                ><b style="display: block; font: 600 38px/1.1 var(--mono); letter-spacing: -0.03em"
+                  >$6,150.00</b
+                >
+              </div>
+              <div class="pad">
+                <b>1</b><b>2</b><b>3</b><b>4</b><b>5</b><b>6</b><b>7</b><b>8</b><b>9</b
+                ><b class="k">Borrar</b><b>0</b
+                ><b class="k" style="background: var(--accent); color: var(--primary)">Siguiente</b>
+              </div>
+              <span class="grow"></span>
+              <button class="btn btn-p btn-pos" style="width: 100%">Cerrar y ver el corte</button>
+            </div>
+          </div>
+        </section>
+      </div>
+
+      <section class="cap">
+        <h2>C · The result, after "Cerrar y ver el corte"</h2>
+        <p>
+          A shortfall is pesos lost, so it is the one place Loss Red appears on the POS (DESIGN.md,
+          The Loss Is Pesos Rule). A surplus is plain text. The corte prints through the queue
+          (<code>07-printing.md</code> §4).
+        </p>
+      </section>
+      <div style="display: grid; grid-template-columns: 560px 1fr; gap: 24px; align-items: start">
         <div class="card">
-          <div class="card-h"><span class="sq"></span><h2>Mis mesas abiertas</h2></div>
-          <div class="warn">Tienes 2 mesas abiertas. Pásalas a otro mesero antes de salir.</div>
-          <div class="trow"><span class="n bill">7</span><span class="meta"><b>Mesa 7</b>Cuenta pedida · 4 pers. · 1 h 32</span><span class="amt">$612.00</span><button class="btn btn-o" data-tap="2"><svg><use href="#i-user"/></svg>Cambiar mesero</button></div>
-          <div class="trow"><span class="n">12</span><span class="meta"><b>Mesa 12</b>6 pers. · 1 h 28</span><span class="amt">$1,248.00</span><button class="btn btn-o"><svg><use href="#i-user"/></svg>Cambiar mesero</button></div>
-          <p style="padding:14px 20px;font-size:14px;color:var(--muted-foreground)">Todo lo de tu turno ya subió al servidor.</p>
+          <div class="card-h">
+            <h2>Turno cerrado</h2>
+            <span class="grow"></span><span class="badge-loss">Falta $120.00</span>
+          </div>
+          <div class="res">
+            <span>Debía haber</span><b>$6,420.00</b> <span>Contaste</span><b>$6,300.00</b>
+            <span style="font-weight: 600">Diferencia</span><b class="loss">Falta $120.00</b>
+          </div>
+          <div
+            style="padding: 0 20px 20px; display: grid; grid-template-columns: 1fr 1fr; gap: 10px"
+          >
+            <button class="btn btn-o btn-pos">
+              <svg><use href="#i-printer" /></svg>Imprimir corte</button
+            ><button class="btn btn-p btn-pos">Listo</button>
+          </div>
         </div>
+        <p style="font-size: 15px; color: var(--muted-foreground); max-width: 60ch">
+          "Debía haber" is the opening float plus cash sales and cash in, minus cash out and
+          withdrawals, as the device computed it with the contract's money rules. The manager sees
+          the same numbers, and the cash movements behind them, in Caja.
+        </p>
       </div>
-    </section>
-  </div>
-
-  <section class="cap">
-    <h2>B · Corte de caja (cashier): blind count by denomination</h2>
-    <span class="count was">today: type each count in its field</span>
-    <span class="count">proposed: the pad moves to the next row after each count; + and − for coins</span>
-    <p>The cashier does not see what the drawer should hold until the count is closed (today's rule). The focused row is lifted in glaze; typing a count and "Siguiente" moves on. The steppers are for adding a coin found late.</p>
-  </section>
-  <div class="tablet">
-    <nav class="rail" aria-label="Navegación">
-      <div class="mark"><i></i></div>
-      <a class="item"><svg><use href="#i-grid"/></svg>Mesas</a>
-      <a class="item on"><svg><use href="#i-wallet"/></svg>Caja</a>
-      <a class="item"><svg><use href="#i-printer"/></svg>Impresiones</a>
-      <div class="spacer"></div>
-      <a class="item"><span class="avatar">AN</span>Ana</a>
-      <a class="item"><svg><use href="#i-lock"/></svg>Bloquear</a>
-    </nav>
-    <section class="panel">
-      <div class="bar"><h1>Contar el cajón</h1><small>Turno de Ana · abierto 11:48</small><span class="grow"></span><span class="sync"><i></i>Al día</span></div>
-      <div class="body" style="grid-template-columns:1fr 380px">
-        <div class="card">
-          <div class="dn"><span class="lbl">$1,000<small>billete</small></span><button class="st">−</button><span class="cnt">1</span><button class="st">+</button><span class="sub">$1,000.00</span></div>
-          <div class="dn"><span class="lbl">$500<small>billete</small></span><button class="st">−</button><span class="cnt">6</span><button class="st">+</button><span class="sub">$3,000.00</span></div>
-          <div class="dn"><span class="lbl">$200<small>billete</small></span><button class="st">−</button><span class="cnt">5</span><button class="st">+</button><span class="sub">$1,000.00</span></div>
-          <div class="dn"><span class="lbl">$100<small>billete</small></span><button class="st">−</button><span class="cnt">8</span><button class="st">+</button><span class="sub">$800.00</span></div>
-          <div class="dn cur"><span class="lbl">$50<small>billete</small></span><button class="st">−</button><span class="cnt">7</span><button class="st">+</button><span class="sub">$350.00</span></div>
-          <div class="dn"><span class="lbl">$20<small>billete</small></span><button class="st">−</button><span class="cnt"></span><button class="st">+</button><span class="sub">—</span></div>
-          <div class="dn"><span class="lbl">$10<small>moneda</small></span><button class="st">−</button><span class="cnt"></span><button class="st">+</button><span class="sub">—</span></div>
-          <div class="dn"><span class="lbl">$5<small>moneda</small></span><button class="st">−</button><span class="cnt"></span><button class="st">+</button><span class="sub">—</span></div>
-          <div class="dn"><span class="lbl">$2<small>moneda</small></span><button class="st">−</button><span class="cnt"></span><button class="st">+</button><span class="sub">—</span></div>
-          <div class="dn"><span class="lbl">$1<small>moneda</small></span><button class="st">−</button><span class="cnt"></span><button class="st">+</button><span class="sub">—</span></div>
-          <div class="dn" style="border:0"><span class="lbl">$0.50<small>moneda</small></span><button class="st">−</button><span class="cnt"></span><button class="st">+</button><span class="sub">—</span></div>
-        </div>
-        <div class="card" style="padding:18px;display:flex;flex-direction:column;gap:12px">
-          <div><span style="font-size:14px;color:var(--muted-foreground);font-weight:500">Contado hasta ahora</span><b style="display:block;font:600 38px/1.1 var(--mono);letter-spacing:-.03em">$6,150.00</b></div>
-          <div class="pad"><b>1</b><b>2</b><b>3</b><b>4</b><b>5</b><b>6</b><b>7</b><b>8</b><b>9</b><b class="k">Borrar</b><b>0</b><b class="k" style="background:var(--accent);color:var(--primary)">Siguiente</b></div>
-          <span class="grow"></span>
-          <button class="btn btn-p btn-pos" style="width:100%">Cerrar y ver el corte</button>
-        </div>
-      </div>
-    </section>
-  </div>
-
-  <section class="cap">
-    <h2>C · The result, after "Cerrar y ver el corte"</h2>
-    <p>A shortfall is pesos lost, so it is the one place Loss Red appears on the POS (DESIGN.md, The Loss Is Pesos Rule). A surplus is plain text. The corte prints through the queue (<code>07-printing.md</code> §4).</p>
-  </section>
-  <div style="display:grid;grid-template-columns:560px 1fr;gap:24px;align-items:start">
-    <div class="card">
-      <div class="card-h"><h2>Turno cerrado</h2><span class="grow"></span><span class="badge-loss">Falta $120.00</span></div>
-      <div class="res">
-        <span>Debía haber</span><b>$6,420.00</b>
-        <span>Contaste</span><b>$6,300.00</b>
-        <span style="font-weight:600">Diferencia</span><b class="loss">Falta $120.00</b>
-      </div>
-      <div style="padding:0 20px 20px;display:grid;grid-template-columns:1fr 1fr;gap:10px"><button class="btn btn-o btn-pos"><svg><use href="#i-printer"/></svg>Imprimir corte</button><button class="btn btn-p btn-pos">Listo</button></div>
-    </div>
-    <p style="font-size:15px;color:var(--muted-foreground);max-width:60ch">"Debía haber" is the opening float plus cash sales and cash in, minus cash out and withdrawals, as the device computed it with the contract's money rules. The manager sees the same numbers, and the cash movements behind them, in Caja.</p>
-  </div>
-</main>
-<script>
-/* Places the numbered tap markers (design notes, not part of the app) on the elements that carry data-tap. */
-for (const el of document.querySelectorAll('[data-tap]')) {
-  const box = el.closest('.tablet,.phone,.detail');
-  const b = box.getBoundingClientRect(), r = el.getBoundingClientRect();
-  const m = document.createElement('span');
-  m.className = 'tap';
-  m.textContent = el.dataset.tap;
-  if (m.textContent.length > 2) { m.style.width = 'auto'; m.style.padding = '0 10px'; m.style.borderRadius = '15px'; }
-  m.style.left = (r.right - b.left - 22) + 'px';
-  m.style.top = (r.top - b.top - 14) + 'px';
-  box.appendChild(m);
-}
-</script>
-</body>
+    </main>
+    <script>
+      /* Places the numbered tap markers (design notes, not part of the app) on the elements that carry data-tap. */
+      for (const el of document.querySelectorAll('[data-tap]')) {
+        const box = el.closest('.tablet,.phone,.detail');
+        const b = box.getBoundingClientRect(),
+          r = el.getBoundingClientRect();
+        const m = document.createElement('span');
+        m.className = 'tap';
+        m.textContent = el.dataset.tap;
+        if (m.textContent.length > 2) {
+          m.style.width = 'auto';
+          m.style.padding = '0 10px';
+          m.style.borderRadius = '15px';
+        }
+        m.style.left = r.right - b.left - 22 + 'px';
+        m.style.top = r.top - b.top - 14 + 'px';
+        box.appendChild(m);
+      }
+    </script>
+  </body>
 </html>
