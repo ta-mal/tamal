@@ -1,5 +1,12 @@
 import type { Centavos, DecimalString } from '@tamal/api-client';
-import { cashDifference, changeDue, sumCentavos, tipSuggestions } from '@tamal/money';
+import {
+  cappedSum,
+  cashDifference,
+  changeDue,
+  MONEY_LIMITS,
+  sumCentavos,
+  tipSuggestions,
+} from '@tamal/money';
 import { type PaymentInput, referenceFor, type TakenMethod } from '../../../local/paymentDocs';
 import { parsePesos } from './pesos';
 
@@ -54,6 +61,11 @@ export function tipOf(percent: string, amount: number): number {
   return only?.amount ?? 0;
 }
 
+/** What the checks still owe together: dues of 0 or less are left out, and the sum stops at the cap. */
+export function totalDue(dues: readonly number[]): number {
+  return cappedSum(dues.filter((due) => due > 0) as Centavos[]);
+}
+
 /** What was typed, read as a payment of one check, or the first thing to fix. */
 export function readDraft(form: Form, check: CheckDue): Draft {
   const amount = parsePesos(form.amountText);
@@ -68,8 +80,14 @@ export function readDraft(form: Form, check: CheckDue): Draft {
   } else if (form.tip !== 'none') {
     tip = tipOf(form.tip, amount);
   }
-  // No tip is never over the cap, whatever the check's total has become since.
-  if (tip > 0 && sumCentavos([(check.tipped ?? 0) as Centavos, tip as Centavos]) > check.total) {
+  // No tip is never over the cap, whatever the check's total has become since. A tip that would
+  // take the tips past the money limit is over too (#999): refused here, never thrown.
+  const tipped = check.tipped ?? 0;
+  if (
+    tip > 0 &&
+    (tip > MONEY_LIMITS.maxCentavos - tipped ||
+      cappedSum([tipped as Centavos, tip as Centavos]) > check.total)
+  ) {
     return { ok: false, problem: 'tip_over' };
   }
   const charged = sumCentavos([amount as Centavos, tip as Centavos]);
