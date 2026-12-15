@@ -14,6 +14,7 @@ from uuid import UUID
 from pydantic import BaseModel
 
 from tamal_contracts.common import MAX_CENTS
+from tamal_contracts.money import counts
 from tamal_contracts.pos import Order
 
 _log = logging.getLogger(__name__)
@@ -51,6 +52,27 @@ def payments_pass_cap(order: Order) -> list[str]:
         )
         if total > MAX_CENTS
     ]
+
+
+def lines_pass_cap(order: Order) -> list[str]:
+    """#975: `total`, `tax`, `discount` and `gross` when the live lines of the order, or of one
+    of its checks, sum past the cap. `order` has its line amounts computed."""
+    names: set[str] = set()
+    groups = [[ln for ln in order.lines if counts(ln)]]
+    groups += [[ln for ln in groups[0] if ln.check_id == c.id] for c in order.checks]
+    for group in groups:
+        net = sum(ln.amounts.net for ln in group)
+        tax = sum(ln.amounts.tax for ln in group)
+        discount = sum(ln.amounts.discount for ln in group)
+        for name, value in (
+            ("total", net),
+            ("tax", tax),
+            ("discount", discount),
+            ("gross", net + discount),
+        ):
+            if value > MAX_CENTS:
+                names.add(name)
+    return [n for n in ("total", "tax", "discount", "gross") if n in names]
 
 
 def warn_capped(what: str, fields: Sequence[str], **ids: UUID) -> None:

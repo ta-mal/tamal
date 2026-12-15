@@ -317,7 +317,8 @@ describe('edge cases', () => {
     expect(lineGross(line(1, 9007, '999999999999.999999'))).toBe(9007000000000000);
     const largest = compute([line(1, MAX)]);
     expect(largest).toMatchObject({ total: MAX, tax: 1242372310998757, due: MAX });
-    expect(() => compute([line(1, MAX), line(2, 1)])).toThrow(MoneyError);
+    // #975: lines that sum past the cap stop at it ("at least that much"), like the server.
+    expect(compute([line(1, MAX), line(2, 1)])).toMatchObject({ total: MAX, due: MAX });
     expect(() => compute([line(1, MAX, '1.000001')])).toThrow(MoneyError);
     // Two lines whose gross is the largest amount, less one centavo, at half price. The odd
     // centavo of the discount goes to the first line.
@@ -327,10 +328,9 @@ describe('edge cases', () => {
     expect(halved.lines.map((each) => each.net)).toEqual([2251799813685247, 2251799813685248]);
     expect(halved).toMatchObject({ gross: MAX - 1, total: half, discount: half });
     // The gross of an order is an amount of the contract too: two lines that do not fit
-    // together are refused, whatever the discount leaves of them.
-    expect(() => compute([line(1, MAX), line(2, MAX)], { discount: percentOff('50') })).toThrow(
-      MoneyError,
-    );
+    // together stop at the cap (#975), whatever the discount leaves of them.
+    const past = compute([line(1, MAX), line(2, MAX)], { discount: percentOff('50') });
+    expect(past).toMatchObject({ gross: MAX, total: MAX, discount: MAX });
   });
 
   it('an order whose every line is voided owes nothing and keeps each gross', () => {

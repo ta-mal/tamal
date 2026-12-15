@@ -68,3 +68,40 @@ def test_one_push_with_payments_past_the_cap_is_stored_and_flagged() -> None:
     assert done.document is not None
     assert done.document.totals.paid == MAX_CENTS
     assert done.document.totals.due == 1000 - MAX_CENTS
+
+
+# #975: the same for the lines.
+
+
+def test_a_second_devices_line_past_the_cap_is_stored_and_flagged() -> None:
+    first = order([line(1, BIG)])
+    stored = merge_order(None, first, CTX)
+    assert stored.result.outcome is PushOutcome.applied
+    assert stored.result.flags == []
+    second = first.model_copy(update={"lines": [line(2, BIG, device=1)], "updated_at": at(5)})
+    merged = merge_order(stored.document, second, CTX)
+    assert merged.result.code is None
+    assert merged.result.outcome is PushOutcome.merged
+    assert SyncFlag.totals_mismatch in merged.result.flags
+    assert merged.document is not None
+    assert len(merged.document.lines) == 2
+    assert merged.document.totals.total == MAX_CENTS
+    assert merged.document.totals.gross == MAX_CENTS
+    assert merged.document.totals.due == MAX_CENTS
+    assert merged.document.checks[0].totals.total == MAX_CENTS
+
+
+def test_lines_past_the_cap_log_once_and_no_amount(caplog: pytest.LogCaptureFixture) -> None:
+    rogue = order([line(1, BIG), line(2, BIG)])
+    with caplog.at_level(logging.WARNING, logger="tamal_pos_core"):
+        merge_order(None, rogue, CTX)
+    [record] = caplog.records
+    text = record.getMessage()
+    assert "total" in text and "gross" in text
+    assert str(rogue.id) in text
+    assert str(BIG) not in text and str(MAX_CENTS) not in text
+
+
+def test_lines_inside_the_cap_are_not_flagged() -> None:
+    done = merge_order(None, order([line(1, BIG)]), CTX)
+    assert done.result.flags == []

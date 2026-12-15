@@ -256,8 +256,10 @@ function totalsOf(
   // #972: payments each inside the cap can sum past it; the sums stop at the cap, like the server.
   const paid = paidSum > MAX_CENTAVOS ? MAX_CENTAVOS : paidSum;
   const tip = tipSum > MAX_CENTAVOS ? MAX_CENTAVOS : tipSum;
+  // #975: total + discount is a sum of two capped sums.
+  const gross = total + discount > MAX_CENTAVOS ? MAX_CENTAVOS : total + discount;
   return {
-    gross: carried(total + discount, 'gross', 0n) as Centavos,
+    gross: carried(gross, 'gross', 0n) as Centavos,
     subtotal: carried(total - tax, 'subtotal', 0n) as Centavos,
     discount: carried(discount, 'discount', 0n) as Centavos,
     tax: carried(tax, 'tax', 0n) as Centavos,
@@ -270,10 +272,12 @@ function totalsOf(
 
 /** The sums of some lines: of a check, or of the whole order. */
 function sumOf(amounts: readonly Amounts[]): { total: bigint; tax: bigint; discount: bigint } {
+  // #975: lines each inside the cap can sum past it; the sums stop at the cap, like the server.
+  const capped = (value: bigint): bigint => (value > MAX_CENTAVOS ? MAX_CENTAVOS : value);
   return {
-    total: sum(amounts.map((a) => a.net)),
-    tax: sum(amounts.map((a) => a.tax)),
-    discount: sum(amounts.map((a) => a.discount)),
+    total: capped(sum(amounts.map((a) => a.net))),
+    tax: capped(sum(amounts.map((a) => a.tax))),
+    discount: capped(sum(amounts.map((a) => a.discount))),
   };
 }
 
