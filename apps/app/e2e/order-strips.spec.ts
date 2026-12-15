@@ -182,7 +182,8 @@ test.describe('the strips that scroll on the order screen (#986)', () => {
     await expect(list).toHaveAttribute('aria-label', 'Cuentas');
     await tabTo(page, list);
     await page.keyboard.press('End');
-    expect(await list.evaluate((ul) => ul.scrollTop)).toBeGreaterThan(0);
+    // The browser animates a keyboard scroll, so scrollTop is 0 for a few frames (#1020).
+    await expect.poll(() => list.evaluate((ul) => ul.scrollTop)).toBeGreaterThan(0);
   });
 
   test('payments: with every payment reversed the strip scrolls and the keyboard reaches it', async ({
@@ -204,6 +205,7 @@ test.describe('the strips that scroll on the order screen (#986)', () => {
     await expect(list).toHaveAttribute('tabindex', '0');
     await tabTo(page, list);
     await page.keyboard.press('End');
-    expect(await list.evaluate((ul) => ul.scrollTop)).toBeGreaterThan(0);
+    // The browser animates a keyboard scroll, so scrollTop is 0 for a few frames (#1020).
+    await expect.poll(() => list.evaluate((ul) => ul.scrollTop)).toBeGreaterThan(0);
   });
 });
