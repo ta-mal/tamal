@@ -104,6 +104,9 @@ describe('a push cycle carries the PIN sessions first', () => {
     // A passing failure: the sale waits for its session (a change that reaches the server
     // before it is held `identity_unverified`).
     { code: 'unavailable', status: 503, sent: 0 },
+    // No answer at all (flaky wifi): the same, or the sales would be held for good.
+    { code: 'network_error', status: 0, sent: 0 },
+    { code: 'timeout', status: 0, sent: 0 },
     // Any other failure must not stop every sale from leaving the tablet: the orders go, the
     // cycle still ends with the error, and the session stays for the next one.
     { code: 'internal', status: 500, sent: 1 },

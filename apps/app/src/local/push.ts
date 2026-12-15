@@ -76,6 +76,7 @@ export class StalledPushError extends Error {
 /** A failure that is likely to pass by itself: no network, a busy or restarting server. */
 function passingFailure(error: ApiError): boolean {
   return (
+    error.unreachable ||
     error.code === 'unavailable' ||
     error.status === 429 ||
     error.status === 502 ||
