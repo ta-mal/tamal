@@ -21,7 +21,7 @@ import {
   countedPayments,
   countsAsTicket,
   expectedCashOf,
-  instantMs,
+  readMs,
   kitchenVoids,
   ordersTaken,
   saleShiftId,
@@ -89,7 +89,7 @@ export function localShiftReport(input: LocalReportInput): ShiftReport {
   const inMoney = new Set(payments.map((p) => p.id));
   const movements = input.movements
     .filter((m) => m.shift_id === shift.id)
-    .sort((a, b) => instantMs(a.created_at) - instantMs(b.created_at) || (a.id < b.id ? -1 : 1));
+    .sort((a, b) => readMs(a.created_at) - readMs(b.created_at) || (a.id < b.id ? -1 : 1));
   const voids = kitchenVoids(sold);
   const byMethod = METHOD_ORDER.flatMap((method) => {
     const own = payments.filter((p) => p.method === method);

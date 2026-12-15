@@ -226,7 +226,8 @@ def test_a_stored_shift_is_closed_and_an_earlier_close_replaces_a_later_one(rig:
     assert rig.stored(sale.id) is not None
 
 
-def test_an_instant_out_of_any_calendar_is_rejected_alone(rig: Rig) -> None:
+def test_an_instant_out_of_any_calendar_is_stored_at_the_edge_and_flagged(rig: Rig) -> None:
+    """#1009: the sale happened, so it is never refused for its clock; the good one is untouched."""
     tablet = rig.device()
     waiter = rig.person("waiter")
     good = rig.order(tablet, waiter)
@@ -235,10 +236,11 @@ def test_an_instant_out_of_any_calendar_is_rejected_alone(rig: Rig) -> None:
 
     answer = rig.push(tablet, orders=[good, bad])
 
-    assert outcomes(answer) == ["applied", "rejected"]
-    assert answer.results[1].code == "invalid"
-    assert answer.results[1].message is not None and "opened_at" in answer.results[1].message
-    assert rig.stored(bad.id) is None and rig.stored(good.id) is not None
+    assert outcomes(answer) == ["applied", "applied"]
+    assert "clock_skew" not in answer.results[0].flags and "clock_skew" in answer.results[1].flags
+    kept = rig.stored(bad.id)
+    assert kept is not None and kept.opened_at == dt.datetime(1970, 1, 1, tzinfo=dt.UTC)
+    assert rig.stored(good.id) is not None
 
 
 def test_a_close_with_a_wrong_difference_pushed_twice_is_unchanged_the_second_time(

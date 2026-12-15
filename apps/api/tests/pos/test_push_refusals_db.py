@@ -330,12 +330,21 @@ def test_an_order_that_would_grow_past_one_document_is_refused(rig: Rig) -> None
 
 
 def test_the_calendar_bounds(rig: Rig) -> None:
+    """#1009: a sale is never refused for its device's clock. Before 1970 or from 2200 on it is
+    stored at the edge of the calendar and flagged `clock_skew`."""
     tablet = rig.device()
     waiter = rig.person("waiter")
     edge = dt.datetime(1970, 1, 1, tzinfo=dt.UTC)
     early = rig.order(tablet, waiter, opened_at=edge, updated_at=edge)
     late = rig.order(tablet, waiter, updated_at=dt.datetime(2200, 1, 1, tzinfo=dt.UTC))
-    assert answers(rig.push(tablet, orders=[early, late])) == [
-        (PushOutcome.applied, None),
-        (PushOutcome.rejected, PushRejection.invalid),
-    ]
+    ancient = rig.order(tablet, waiter, updated_at=dt.datetime(1, 1, 1, tzinfo=dt.UTC))
+    answer = rig.push(tablet, orders=[early, late, ancient])
+    assert answers(answer) == [(PushOutcome.applied, None)] * 3
+    assert all(p.SyncFlag.clock_skew in r.flags for r in answer.results)
+    stored = rig.stored(late.id)
+    assert stored is not None and stored.updated_at == dt.datetime(
+        2199, 12, 31, 23, 59, 59, 999999, tzinfo=dt.UTC
+    )
+    assert p.SyncFlag.clock_skew in stored.flags
+    held = rig.stored(ancient.id)
+    assert held is not None and held.updated_at == edge

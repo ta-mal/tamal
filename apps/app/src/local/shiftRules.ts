@@ -29,7 +29,7 @@ const NEXT_DRAWER_REACH = 7 * NEXT_DRAWER_DAYS;
  * ms past the second): `Date.parse` drops them, and the server compares them (#966). Only
  * the three digits after the millisecond count: the server cuts a time at the microsecond. NaN
  * when the text is no time. (A double keeps the microsecond up to about the year 2248; a push
- * refuses instants from the year 2200 on, `push_prepare.LATEST_INSTANT`, #989.)
+ * holds instants from the year 2200 on at 2199-12-31, `tamal_pos_core.calendar`, #1009.)
  */
 export const instantMs = (iso: string): number => {
   const read = Date.parse(iso);
@@ -100,6 +100,20 @@ export function standingClose(shift: Shift): ShiftClose | null {
   if (shift.close == null) return null;
   const held = (shift.flags ?? []).includes('sync_conflict');
   return (held ? null : shift.recount?.close) ?? shift.close;
+}
+
+/**
+ * Who may count a closed shift's drawer again (contract 03 section 5.1 rule 6): the person who
+ * closed it, with `pos.shift`, or one who may reopen (`pos.reopen`).
+ */
+export function mayRecount(
+  shift: Pick<Shift, 'close'>,
+  staffId: string,
+  permissions: readonly string[],
+): boolean {
+  if (shift.close == null) return false;
+  if (permissions.includes('pos.reopen')) return true;
+  return shift.close.by === staffId && permissions.includes('pos.shift');
 }
 
 /**
