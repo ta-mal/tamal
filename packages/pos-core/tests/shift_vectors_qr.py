@@ -17,7 +17,8 @@ def _closed(doc: p.Order, t: float) -> p.Order:
 def qr_in_review() -> list[tuple[Any, ...]]:
     """A cash sale logged as `qr` by a device (marked `device_qr_fact`) next to a `qr` payment
     the server made and a cash payment: only the first is in review, and it is in no money."""
-    forged = payment(1, 5000, method="qr", t=10, tip=500, shift_id=S1)
+    # device 7 wrote it: neither the shift's device (0) nor the order's lines' (1) (#962)
+    forged = payment(1, 5000, method="qr", t=10, tip=500, shift_id=S1, device=7)
     honest = payment(2, 3000, method="qr", t=11, shift_id=S1)
     cash = payment(3, 2000, method="cash", t=12, shift_id=S1)
     marked = [p.SyncFlag.permission_missing, p.SyncFlag.device_qr_fact]
@@ -54,14 +55,16 @@ def qr_in_review() -> list[tuple[Any, ...]]:
     ]
     flood = []
     for n in range(1, 53):
-        # equal amounts, instants and tips, but one: the 52nd has a big tip and must be kept
-        tip = 900 if n == 52 else 0
+        # equal amounts and instants, but two: the 52nd has a big tip and must be kept, and the
+        # 51st (950 with its tip) is left off with a tip of 50 that the total still counts (#962)
+        tip = {51: 50, 52: 900}.get(n, 0)
+        amount = 900 if n == 51 else 1000
         flood.append(
             _closed(
                 order(
                     [line(1, 1000, device=n)],
                     payments=[
-                        payment(1, 1000, method="qr", t=10, tip=tip, shift_id=S1).model_copy(
+                        payment(1, amount, method="qr", t=10, tip=tip, shift_id=S1).model_copy(
                             update={"created_by": WAITER}
                         )
                     ],
