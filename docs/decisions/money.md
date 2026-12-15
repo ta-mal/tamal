@@ -58,6 +58,15 @@ Status (2026-12-08): integer centavos; prices include IVA; one totals engine; PO
 - What it means (proposed, recommended default): the server stores the close as sent and raises `totals_mismatch` on the shift (the flag is on the shift's document; listing such shifts for a manager is #732); it never refuses it (contract 03 section 5.2, v0.34.1). A counted empty drawer is a row with count 0.
 - Links: issue #718, PR #714.
 
+### 2026-12-15 · The tablet's corte lists strays, changes after the close and payments into a closed shift: #832
+
+- Status: proposed
+- Recorded by: ERMO's agent in the PR of #832; no review by a founder. Nothing here was answered by a founder: these are the recommended defaults.
+- Owner: the POS (the corte on the tablet).
+- Why: #718 made the numbers equal; the cashier still saw no list of what changed after the count or of payments that name no shift, which the paper corte should show offline.
+- What it means (proposed, recommended default): the tablet lists `stray_payments`, `after_close` and `paid_into_closed` by the server's rules and the same cap of 50 rows (the rows that touch the counted cash first), proven on the shared cases including 52 and 70 row floods. It lists what it holds: a closed shift's orders leave the device after the drawer's reach, and the server's corte (which has them all) replaces it on sync. `moved_sales` stays the server's (it needs the receipts). The expected cash of a closed shift still keeps the cash it was counted against; a late payment or refund is listed, not summed again. The outbox count also counts shifts and cash movements not yet sent (`cashWaiting`, `cashRefused`, `cashElsewhere`), so the count of what stays on the device when it is unpaired includes them. No new copy: the lists print on the ticket as before.
+- Links: issue #832, `apps/app/src/local/shiftLists.ts`, `apps/app/src/local/outbox.ts`.
+
 ### 2026-12-14 · A shift never closes with nothing counted: #175
 
 - Status: proposed

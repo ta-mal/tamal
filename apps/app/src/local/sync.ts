@@ -125,6 +125,9 @@ const NO_OUTBOX: OutboxState = {
   waiting: 0,
   refused: 0,
   elsewhere: 0,
+  cashWaiting: 0,
+  cashRefused: 0,
+  cashElsewhere: 0,
   oldestQueuedAt: null,
   problem: null,
   retryAt: null,
@@ -243,7 +246,14 @@ export function createSyncEngine(options: SyncOptions): SyncEngine {
   async function countOutbox(db: LocalDb, locationId: string | null): Promise<number> {
     const counts = await readOutbox(db, locationId);
     setOutbox(counts);
-    return counts.waiting + counts.refused + counts.elsewhere;
+    return (
+      counts.waiting +
+      counts.refused +
+      counts.elsewhere +
+      counts.cashWaiting +
+      counts.cashRefused +
+      counts.cashElsewhere
+    );
   }
 
   /** Keeps the pauses still running and gives each order the cycle left stuck a longer one. */

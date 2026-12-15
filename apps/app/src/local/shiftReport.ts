@@ -28,6 +28,7 @@ import {
   standingCount,
   standingFloat,
 } from './shiftRules';
+import { afterClose, keptAfterClose, omittedOf, paidIntoClosed, strayPayments } from './shiftLists';
 import { heldOrders, heldShifts } from './shiftStore';
 
 /**
@@ -38,9 +39,9 @@ import { heldOrders, heldShifts } from './shiftStore';
  * Every number the server works out is worked out here by the same rules (`shiftRules.ts`),
  * proven on shared cases (`shiftReport.vectors.test.ts`): whose sale each order is, courtesies,
  * voids, cancelled and reopened orders, the money by method with its drawer, `paid_not_in_sales`
- * and `sales_paid_elsewhere`. Not worked out here, so left out (the server lists them):
- * `stray_payments`, `after_close`, `paid_into_closed` and `moved_sales`.
- * TODO: #832 work out the three lists a tablet can (`moved_sales` needs the server's receipts).
+ * and `sales_paid_elsewhere`; since #832 also the long lists (`shiftLists.ts`): strays, what
+ * changed after the close and what was paid into a closed shift. Not worked out here:
+ * `moved_sales`, which needs the server's receipts (empty here; the server lists it).
  */
 
 export interface LocalReportInput {
@@ -101,8 +102,12 @@ export function localShiftReport(input: LocalReportInput): ShiftReport {
   });
   // A closed shift keeps the cash it was counted against: a pull drops the orders of a closed
   // shift (`apply.ts` `pruneOrders`), some or all, so the device cannot sum them again. What
-  // changed after the count is the server's `after_close` (TODO: #832). While the shift is open
+  // changed after the count is listed in `after_close`, not summed again. While the shift is open
   // the sum is the server's (`expectedCashOf`, the same rules, proven on the shared cases).
+  const strays = strayPayments(shift, ours, known);
+  const after = afterClose(shift, sold, taken, known, weekdays, reviewIds);
+  const afterKept = keptAfterClose(after, taken, payments);
+  const intoClosed = paidIntoClosed(shift, taken, known, weekdays, reviewIds);
   const expected =
     countedAgainst(shift) ?? expectedCashOf(shift, taken, movements, known, weekdays);
   const count = standingCount(shift);
@@ -163,6 +168,15 @@ export function localShiftReport(input: LocalReportInput): ShiftReport {
     qr_in_review_omitted: inReview.length - inReviewKept.length,
     qr_in_review_amount: sumCentavos(inReview.map((r) => r.amount)),
     qr_in_review_tips: sumCentavos(inReview.map((r) => r.tip)),
+    stray_payments: strays.kept,
+    stray_payments_omitted: omittedOf(strays.all),
+    after_close: afterKept,
+    after_close_omitted: omittedOf(after),
+    paid_into_closed: intoClosed.kept,
+    paid_into_closed_omitted: omittedOf(intoClosed.all),
+    // needs the server's receipts: the server's corte lists them when the tablet syncs
+    moved_sales: [],
+    moved_sales_omitted: 0,
   };
 }
 

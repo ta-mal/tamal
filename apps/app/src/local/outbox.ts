@@ -67,6 +67,12 @@ export interface OutboxCounts {
   refused: number;
   /** Orders of another location (or of none, when not paired): kept, not sent from here. */
   elsewhere: number;
+  /** Shifts and cash movements of this location on their way to the server (#832). */
+  cashWaiting: number;
+  /** Shifts and cash movements the server refused: kept on the device. */
+  cashRefused: number;
+  /** Shifts and cash movements of another location (or of none): kept, not sent from here. */
+  cashElsewhere: number;
   /** When the oldest change that has not reached the server was made, by the device's clock. */
   oldestQueuedAt: number | null;
 }
@@ -443,11 +449,36 @@ export async function readOutbox(db: LocalDb, locationId: string | null): Promis
      FROM order_pending p LEFT JOIN pos_order o ON o.id = p.order_id`,
     [locationId, locationId],
   );
-  const oldest = row?.oldest;
+  // #832: the shifts this device opened or closed and the cash movements it wrote wait in the
+  // same way (`shift_pending`, `cash_pending`); a movement's location is its shift's.
+  const [cash] = await db.query(
+    `SELECT
+       COALESCE(SUM(refused IS NULL AND loc IS ?), 0) AS waiting,
+       COALESCE(SUM(refused IS NOT NULL), 0) AS refused,
+       COALESCE(SUM(refused IS NULL AND loc IS NOT ?), 0) AS elsewhere,
+       MIN(queued_at) AS oldest
+     FROM (
+       SELECT p.refused AS refused, json_extract(s.doc, '$.location_id') AS loc,
+              p.queued_at AS queued_at
+         FROM shift_pending p LEFT JOIN pos_shift s ON s.id = p.shift_id
+       UNION ALL
+       SELECT p.refused, json_extract(s.doc, '$.location_id'), p.queued_at
+         FROM cash_pending p
+         LEFT JOIN pos_cash_movement m ON m.id = p.movement_id
+         LEFT JOIN pos_shift s ON s.id = m.shift_id
+     )`,
+    [locationId, locationId],
+  );
+  const times = [row?.oldest, cash?.oldest]
+    .filter((t) => t !== null && t !== undefined)
+    .map(Number);
   return {
     waiting: Number(row?.waiting ?? 0),
     refused: Number(row?.refused ?? 0),
     elsewhere: Number(row?.elsewhere ?? 0),
-    oldestQueuedAt: oldest === null || oldest === undefined ? null : Number(oldest),
+    cashWaiting: Number(cash?.waiting ?? 0),
+    cashRefused: Number(cash?.refused ?? 0),
+    cashElsewhere: Number(cash?.elsewhere ?? 0),
+    oldestQueuedAt: times.length === 0 ? null : Math.min(...times),
   };
 }
