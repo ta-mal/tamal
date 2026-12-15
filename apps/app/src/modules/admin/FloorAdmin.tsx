@@ -26,7 +26,14 @@ import {
   useRunner,
   useServerData,
 } from './kit';
-import { PrintCodes, qrShown, QrStatus, TableQrPanel, useTableQr } from './TableQrPanel';
+import {
+  PrintCodes,
+  QrButtonSlot,
+  qrShown,
+  QrStatus,
+  TableQrPanel,
+  useTableQr,
+} from './TableQrPanel';
 
 const F = S.admin.floor;
 
@@ -443,7 +450,7 @@ export function FloorAdmin({ admin }: { admin: AdminContextValue }) {
       />
       <Notes note={note} />
       <QrStatus qr={qr} />
-      {qrShown(qr) && data !== null && (
+      {data !== null && (
         <div className="row">
           <PrintCodes qr={qr} areas={areas} tables={tables} disabled={busy} />
         </div>
@@ -458,10 +465,10 @@ export function FloorAdmin({ admin }: { admin: AdminContextValue }) {
           </button>
         </div>
       )}
-      {/* The list waits for this location's QR status (answered or failed): the status and the
-          print button sit above it, and arriving later they pushed the list down under a tap
-          (a lost tap). A reload of the status keeps `answeredFor`, so an open form stays. */}
-      {data === null || qr.answeredFor !== place ? (
+      {/* The list does not wait for the QR status. The status line, the print button and each
+          table's QR button have their place from the first render (invisible until the status
+          answers), and a reload of the status keeps its last answer: nothing moves under a tap. */}
+      {data === null ? (
         failed === null && (
           <p className="progress">
             <Spinner />
@@ -544,6 +551,7 @@ export function FloorAdmin({ admin }: { admin: AdminContextValue }) {
                               <p className="tablet-meta">{F.seats(table.seats)}</p>
                             )}
                           </div>
+                          {!qrShown(qr) && editing !== tkey && asking !== tkey && <QrButtonSlot />}
                           {qrShown(qr) && editing !== tkey && asking !== tkey && (
                             <button
                               type="button"
