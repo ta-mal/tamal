@@ -10,6 +10,7 @@ import { Sheet } from '../floor/FloorSheet';
 import '../orderSheet.css';
 import { orderTitle } from '../orders';
 import { messageOf } from '../useOrderActions';
+import { tagOf } from './discount';
 import { useManagerPin } from './useManagerPin';
 
 const T = S.pos.transferSheet;
@@ -224,8 +225,14 @@ function MergePanel({ order, floor, authority, canVoid, canDiscount, onMerge, on
         : order.discount != null
           ? T.mergeDiscounted
           : needsManager && approvers.length === 0
-            ? T.mergeNoManagers
+            ? needsVoid && needsDiscount
+              ? T.mergeNoManagers
+              : needsDiscount
+                ? T.mergeNoGivers
+                : T.mergeNoVoiders
             : null;
+  // The discounts the manager signs for, each dish with its value (they go with the copies).
+  const signed = needsDiscount ? discountedToCopy(order) : [];
 
   const confirm = useCallback(
     async (who: { id: string }, keys: PinKeys) => {
@@ -271,6 +278,28 @@ function MergePanel({ order, floor, authority, canVoid, canDiscount, onMerge, on
       {needsManager ? (
         <>
           <p className="pos-field-hint">{T.mergeManager}</p>
+          {signed.length > 0 && (
+            <ul className="pos-field-hint" aria-label={T.mergeSigns} data-testid="merge-signs">
+              {signed.map((line) => (
+                <li key={line.id}>
+                  {T.mergeSignsLine(
+                    line.name,
+                    line.discount == null
+                      ? ''
+                      : tagOf(
+                          line.discount,
+                          {
+                            percent: S.pos.discount.percentTag,
+                            amount: S.pos.discount.amountTag,
+                            courtesy: S.pos.discount.courtesyTag,
+                          },
+                          formatCentavos,
+                        ),
+                  )}
+                </li>
+              ))}
+            </ul>
+          )}
           <div className="pos-group" role="group" aria-labelledby="merge-who">
             <span className="pos-label" id="merge-who">
               {T.who}

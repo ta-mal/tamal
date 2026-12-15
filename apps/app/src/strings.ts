@@ -755,6 +755,14 @@ export const S = {
         'Hay platillos enviados a cocina o con descuento: un gerente debe autorizarlo con su PIN.',
       mergeNoManagers:
         'Nadie con permiso para anular y dar descuentos tiene PIN en esta sucursal. Pide al dueño que lo configure.',
+      // DECISION (proposed, 2026-12-15, #929): which permission nobody with a PIN holds, and the
+      // discounts the manager signs for.
+      mergeNoVoiders:
+        'Nadie con permiso para anular tiene PIN en esta sucursal. Pide al dueño que lo configure.',
+      mergeNoGivers:
+        'Nadie con permiso para dar descuentos tiene PIN en esta sucursal. Pide al dueño que lo configure.',
+      mergeSigns: 'Descuentos que autorizas al unir',
+      mergeSignsLine: (name: string, tag: string) => `${name}: ${tag}`,
       who: 'Gerente que autoriza',
       choose: 'Elige la cuenta y quién autoriza para escribir el PIN.',
       typePin: (name: string) => `${name}, escribe tu PIN para unir.`,

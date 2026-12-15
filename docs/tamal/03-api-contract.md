@@ -1350,7 +1350,10 @@ For the outbox (#143) and the local database (#142). Each line is a rule the mer
     an old proof on a copy is `identity_unverified`). The voided source line keeps its own
     discount. A discount on the whole order does not go: the tablet makes it come off first
     (`discount_removed`). The two orders' notes join in the target's `note` (target's first,
-    then the source's, ` / ` between; its `changed_at.note` moves).
+    then the source's, ` / ` between; its `changed_at.note` moves); a tablet refuses the join
+    when the joined note would pass 500 characters (`merge_note_long`, the length of a note).
+    A copy's id is its own: never one already on either order, never one used for another copy
+    (`merge_copy_ids`).
 
 ### 5.4 After a push
 

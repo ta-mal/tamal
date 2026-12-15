@@ -35,7 +35,13 @@ async function tablet(permissions: Permission[] = ['pos.sell']) {
     snapshotOf({
       stations: [COCINA],
       menu_items: [TACO],
-      staff: [ANA, BETO, COOK, GONE],
+      staff: [
+        ANA,
+        BETO,
+        COOK,
+        GONE,
+        { ...ANA, id: MANAGER, role: 'manager', permissions: ['pos.sell', 'pos.void'] },
+      ],
       tables: [
         { id: id(401), area_id: id(400), label: '1', version: 1 },
         { id: id(402), area_id: id(400), label: '2', version: 1 },

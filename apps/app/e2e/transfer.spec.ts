@@ -151,6 +151,8 @@ test.describe('move, join and hand over (#170)', () => {
       .getByRole('button', { name: new RegExp(`Mesa ${first}`) })
       .click();
     await expect(sheet(page)).toContainText('descuento');
+    // The manager sees each dish and its value before typing the PIN (#929).
+    await expect(sheet(page).getByTestId('merge-signs')).toContainText(`${dish}: 10 %`);
     await sheet(page).getByRole('button', { name: 'Marisol' }).click();
     await typePin(page, '1111');
     await expect(sheet(page)).toHaveCount(0);

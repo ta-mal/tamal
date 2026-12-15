@@ -65,6 +65,47 @@ describe('a joined pair in the next push', () => {
     expect(ids(held?.orders)).toEqual([order(1).id, order(2).id]); // the batch on its way, as is
   });
 
+  it('stays whole when the join is saved between the two reads of the batch (#929)', async () => {
+    const db = await fresh();
+    await write(db, order(1), NOW);
+    await write(db, order(3), NOW + 1);
+    await write(db, order(4), NOW + 1);
+    const [source, target] = joined(3, 4);
+    let saved = false;
+    // The join lands right after the first of the two reads that look for orders to push.
+    const racing: LocalDb = Object.create(db, {
+      query: {
+        value: async (sql: string, params?: Parameters<LocalDb['query']>[1]) => {
+          const rows = await db.query(sql, params);
+          if (!saved && (sql.includes('IS NOT NULL') || sql.includes('ORDER BY p.queued_at'))) {
+            saved = true;
+            await db.batch([
+              {
+                sql: `UPDATE pos_order SET status = ?, doc = ? WHERE id = ?`,
+                params: [source.status, JSON.stringify(source), source.id],
+              },
+              {
+                sql: `UPDATE order_pending SET rev = rev + 1 WHERE order_id IN (?, ?)`,
+                params: [source.id, target.id],
+              },
+              {
+                sql: `UPDATE pos_order SET doc = ? WHERE id = ?`,
+                params: [JSON.stringify(target), target.id],
+              },
+            ]);
+          }
+          return rows;
+        },
+      },
+    }) as LocalDb;
+    // The limit of two would cut between the source and the target if the join were not seen.
+    const batch = await nextBatch(racing, LOCATION_ID, NOW, 2);
+    expect(saved).toBe(true);
+    expect(ids(batch?.orders)).toEqual([order(1).id]);
+    const next = await nextBatch(db, LOCATION_ID, NOW, 2);
+    expect(ids(next?.orders)).toEqual([order(1).id]);
+  });
+
   it('goes whole as the first of the push, even when the limit is one (a halved push)', async () => {
     const db = await fresh();
     const [source, target] = joined(1, 2);

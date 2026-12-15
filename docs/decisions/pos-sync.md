@@ -1582,3 +1582,11 @@ Status (2026-12-08): `GET /v1/pos/snapshot`, `GET /v1/pos/sync/pull` and `POST /
   6. Also: the outbox reads the joined orders once per batch instead of one query per order walked.
 - Spanish for a waiter's PIN screen: "Hay platillos enviados a cocina o con descuento: un gerente debe autorizarlo con su PIN."
 - Links: issue #850, `apps/app/src/local/transferDocs.ts`, `apps/app/src/local/orderStore.ts`, `packages/pos-core/tests/test_discount_proof_join_copy.py`.
+
+### 2026-12-15 · Follow-ups of a join with discounts (#929, proposed)
+
+- Status: proposed, the recommended default. Neither founder has answered.
+- Recorded by: the TM-929 PR, author campolloram (Guillermo's agent). Arturo has not reviewed it.
+- Why: the reviews of #927 left six should-fix items (#929 items 1 to 6).
+- What it means: (1) the tablet checks the person whose PIN signs a join is active and holds `pos.void` for a sent dish and `pos.discount` for a discounted one, and refuses with "Falta el PIN de un gerente para autorizarlo." before making any proof (a missing staff row counts as no). (2) The PIN screen lists each discounted dish and its value, "Gringa: 10 %", under "Descuentos que autorizas al unir". (3) A join refuses copy ids that are empty, repeated or already on either order (`merge_copy_ids`). (4) The message when nobody can approve names only the missing permission: "Nadie con permiso para anular tiene PIN en esta sucursal. Pide al dueño que lo configure." or "Nadie con permiso para dar descuentos tiene PIN en esta sucursal. Pide al dueño que lo configure." (both missing: the older text naming both). (5) The outbox reads the joined orders after each page of waiting orders and takes the page's orders as the join left them; a join that reaches an order already taken in this push ends the push there. (6) Contract 5.3 rule 17 names the 500-character limit on the joined note. Item 7 (undo of a join) is not built: it stays on #850 item 5.
+- Links: issue #929, `apps/app/src/local/outbox.ts`, `apps/app/src/local/orderStore.ts`, `apps/app/src/modules/pos/order/TransferSheet.tsx`.
