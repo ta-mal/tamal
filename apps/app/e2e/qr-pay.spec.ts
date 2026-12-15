@@ -93,6 +93,9 @@ test.describe('pay at the table by QR (#880)', () => {
     const checkout = await startCheckout(page, guest, 500);
     await expect(live.getByTestId('qr-paying')).toContainText('Pagando por QR…', WAIT);
     await expect(live.getByTestId('qr-paying')).not.toHaveAttribute('role', 'status');
+    // In the strips of a tablet the note keeps its own padding (the reopened band's is not its).
+    await expect(live.getByTestId('qr-paying')).toHaveCSS('padding-top', '4px');
+    await expect(live.getByTestId('qr-paying')).toHaveCSS('padding-bottom', '4px');
 
     await provider(page, checkout, 'captured');
     // Other tests' tables are on this floor too: their toasts can stand beside this one.

@@ -1805,3 +1805,13 @@ Status (2026-12-08): `GET /v1/pos/snapshot`, `GET /v1/pos/sync/pull` and `POST /
 - DECISION (proposed): no contract change and no migration (the event already carries all of it).
 - DECISION (proposed, 2026-12-15, after review): the trail sits on its own line under the band's sentence, in a slightly smaller type, and both wrap: nothing is cut with an ellipsis and there is no tooltip, since a touch tablet cannot show one. On a phone the sentence wraps as before; on a 1024x768 tablet the band stays low enough for Cobrar and Cerrar de nuevo to be whole in view.
 - Links: issue #174, `apps/app/src/modules/pos/order/reopenTrail.ts`, `apps/app/e2e/reopen.spec.ts`.
+
+### 2026-12-15 · The reopened band has a height ceiling on a tablet; "Ver detalle" shows the rest (#174, proposed)
+
+- Status: proposed, recommended default. Nobody was asked; it follows the review of the TM-174 PR (a 200-character note or long names grew the band until Cobrar left the view at 1024x768).
+- DECISION (proposed): on a tablet the band shows at most two lines of its sentence and two of the trail. On a short tablet (under 800 px tall, e.g. 1024x768) with Cobrar on screen, one line of each: two lines of trail there would push Cobrar out of view. A check paid and waiting for "Cerrar de nuevo" has no Cobrar on screen and keeps two lines of each.
+- DECISION (proposed): when anything is cut, a small "Ver detalle" button in the band opens a sheet titled "Cuenta reabierta" with the band's sentence and, one per row, who reopened it and when, who allowed it, the reason and the note. The sheet moves nothing on the ticket. The button is drawn 36 px tall so it never makes the band taller, with a 48 px touch area.
+- DECISION (proposed): on a phone the band wraps whole as before and "Ver detalle" never shows. The order's top bar now wraps on a narrow phone instead of widening the screen (Firefox at 390 px cut the band's right edge).
+- DECISION (proposed): the QR notes, which share the band's look, keep their own 4 px padding in the strips.
+- Options were: (a) cap the note in the band and show it only in the closed-check detail (the waiter loses the note on the open check); (b) let the band grow and the panel scroll (Cobrar leaves the view, against #960); chosen: a height ceiling plus "Ver detalle".
+- Links: issue #174, `apps/app/src/modules/pos/order/ReopenBand.tsx`, `apps/app/src/modules/pos/order.css`, `apps/app/e2e/reopen.spec.ts`, `apps/app/e2e/qr-pay.spec.ts`.

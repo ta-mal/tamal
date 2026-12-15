@@ -45,12 +45,17 @@ export function latestReopenTrail(
   };
 }
 
-/** One line of the trail in Spanish: "Reabierta por Ana a las 14:05 · Autorizó Luis · Motivo: …". */
-export function reopenTrailLine(trail: ReopenTrail): string {
+/** The pieces of the trail in Spanish, in order: who and when, who allowed it, why, the note. */
+export function reopenTrailParts(trail: ReopenTrail): string[] {
   const T = S.pos.reopen;
   const parts = [T.trailWho(trail.by, trail.time)];
   if (trail.allowedBy !== null) parts.push(T.trailAllowed(trail.allowedBy));
   if (trail.reason !== null) parts.push(T.trailReason(trail.reason));
   if (trail.note !== null && trail.note !== '') parts.push(trail.note);
-  return parts.join(' · ');
+  return parts;
+}
+
+/** One line of the trail in Spanish: "Reabierta por Ana a las 14:05 · Autorizó Luis · Motivo: …". */
+export function reopenTrailLine(trail: ReopenTrail): string {
+  return reopenTrailParts(trail).join(' · ');
 }

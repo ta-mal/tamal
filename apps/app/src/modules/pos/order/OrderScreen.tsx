@@ -36,7 +36,8 @@ import { MenuPane } from './MenuPane';
 import { isAvailable } from './menu';
 import { rulesOf } from './modifiers';
 import { OrderHeader } from './OrderHeader';
-import { latestReopenTrail, reopenTrailLine } from './reopenTrail';
+import { ReopenBand } from './ReopenBand';
+import { latestReopenTrail } from './reopenTrail';
 import { Ticket } from './Ticket';
 import { TransferSheet } from './TransferSheet';
 import '../floor.css';
@@ -290,15 +291,7 @@ export function OrderScreen({ target, headingLevel, onLeave }: OrderScreenProps)
       {/* The strips share rows on a tablet, so a reopened check keeps the ticket in view (#960). */}
       <div className="pos-order-strips">
         {order !== null && (order.reopen_count ?? 0) > 0 && (
-          <div className="pos-reopened" role="status">
-            <span className="pos-reopen-text">
-              <span>{closable ? S.pos.reopen.paidNote : S.pos.reopen.reopenedNote}</span>
-              {reopenTrail !== null && (
-                <span className="pos-reopen-trail" data-testid="reopen-trail">
-                  {reopenTrailLine(reopenTrail)}
-                </span>
-              )}
-            </span>
+          <ReopenBand closable={closable} trail={reopenTrail}>
             {closable && (
               <button
                 type="button"
@@ -315,7 +308,7 @@ export function OrderScreen({ target, headingLevel, onLeave }: OrderScreenProps)
               </button>
             )}
             {closeFailed !== null && <span role="alert">{closeFailed}</span>}
-          </div>
+          </ReopenBand>
         )}
         {order !== null && <QrNotes order={order} now={now} />}
         {order !== null && (

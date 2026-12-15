@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Order } from '@tamal/api-client';
-import { latestReopenTrail, reopenTrailLine } from './reopenTrail';
+import { latestReopenTrail, reopenTrailLine, reopenTrailParts } from './reopenTrail';
 
 // A trail no test expects: if a lookup wrongly gives none, the assertions on it fail.
 const NOTHING = { by: null, allowedBy: null, time: '', reason: null, note: null };
@@ -49,6 +49,14 @@ describe('who reopened a check, who allowed it and why (#174)', () => {
     expect(line).toContain('Autorizó Luis');
     expect(line).toContain('Motivo: Corregir un platillo o una cantidad');
     expect(line).toContain('Faltó la salsa');
+    // The detail sheet lists the same pieces, one per row, in the same order (#174).
+    const parts = reopenTrailParts(trail ?? NOTHING);
+    expect(parts.slice(1)).toEqual([
+      'Autorizó Luis',
+      'Motivo: Corregir un platillo o una cantidad',
+      'Faltó la salsa',
+    ]);
+    expect(parts.join(' · ')).toBe(line);
   });
 
   it('still says what it knows when a name is unknown to this tablet', () => {

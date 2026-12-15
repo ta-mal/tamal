@@ -899,6 +899,10 @@ export const S = {
         `${who === null ? 'Reabierta' : `Reabierta por ${who}`}${time === '' ? '' : ` a las ${time}`}`,
       trailAllowed: (who: string) => `Autorizó ${who}`,
       trailReason: (reason: string) => `Motivo: ${reason}`,
+      // DECISION (proposed, 2026-12-15, #174): on a tablet the band shows at most two lines of
+      // its sentence and two of the trail; when anything is cut, "Ver detalle" opens it whole.
+      more: 'Ver detalle',
+      detailTitle: 'Cuenta reabierta',
     },
     orderScreen: {
       back: 'Volver a las mesas',
