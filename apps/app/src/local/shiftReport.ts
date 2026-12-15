@@ -63,6 +63,7 @@ const METHOD_ORDER: PaymentMethod[] = ['cash', 'card', 'transfer', 'voucher', 'o
 const UNKNOWN_CASHIER = '?';
 const ZERO = 0 as Centavos;
 
+// TODO: #970: the sums below throw past the money cap; the server's corte stops at the cap.
 export function localShiftReport(input: LocalReportInput): ShiftReport {
   const { shift } = input;
   const weekdays = input.closedWeekdays ?? [];

@@ -23438,7 +23438,7 @@
      ],
      "payments": [
       {
-       "id": "00000000-0000-0000-0000-0000005b8d81",
+       "id": "00000000-0000-0000-0000-0001a1971381",
        "check_id": "00000000-0000-0000-0000-0000000f4241",
        "shift_id": "00000000-0000-0000-0000-0000007a1201",
        "method": "qr",
@@ -23450,7 +23450,7 @@
        "reference": null,
        "created_at": "2026-12-01T14:00:10-06:00",
        "created_by": "00000000-0000-0000-0000-00000000000b",
-       "device_id": "00000000-0000-0000-0000-000000000014",
+       "device_id": "00000000-0000-0000-0000-00000000001b",
        "reversal": null
       }
      ],
@@ -23817,12 +23817,12 @@
      {
       "order_id": "00000000-0000-0000-0000-000000895441",
       "folio": "A-0001",
-      "payment_id": "00000000-0000-0000-0000-0000005b8d81",
+      "payment_id": "00000000-0000-0000-0000-0001a1971381",
       "amount": 5000,
       "tip": 500,
       "created_by": "00000000-0000-0000-0000-00000000000b",
       "created_at": "2026-12-01T14:00:10-06:00",
-      "device_id": "00000000-0000-0000-0000-000000000014"
+      "device_id": "00000000-0000-0000-0000-00000000001b"
      }
     ],
     "qr_in_review_omitted": 0,
@@ -30917,7 +30917,7 @@
        "label": null,
        "equal_part": null,
        "in_split": true,
-       "status": "paid",
+       "status": "open",
        "fiscal_status": "none",
        "totals": {
         "gross": 1000,
@@ -30925,9 +30925,9 @@
         "discount": 0,
         "tax": 138,
         "total": 1000,
-        "tip": 0,
-        "paid": 1000,
-        "due": 0
+        "tip": 50,
+        "paid": 900,
+        "due": 100
        }
       }
      ],
@@ -30937,8 +30937,8 @@
        "check_id": "00000000-0000-0000-0000-0000000f4241",
        "shift_id": "00000000-0000-0000-0000-0000007a1201",
        "method": "qr",
-       "amount": 1000,
-       "tip": 0,
+       "amount": 900,
+       "tip": 50,
        "tip_approval": null,
        "tendered": null,
        "change": null,
@@ -30969,9 +30969,9 @@
       "discount": 0,
       "tax": 138,
       "total": 1000,
-      "tip": 0,
-      "paid": 1000,
-      "due": 0
+      "tip": 50,
+      "paid": 900,
+      "due": 100
      },
      "updated_at": "2026-12-01T14:00:20-06:00",
      "flags": [
@@ -31669,8 +31669,8 @@
      }
     ],
     "qr_in_review_omitted": 2,
-    "qr_in_review_amount": 52000,
-    "qr_in_review_tips": 900,
+    "qr_in_review_amount": 51900,
+    "qr_in_review_tips": 950,
     "stray_payments": [],
     "stray_payments_omitted": 0,
     "after_close": [],

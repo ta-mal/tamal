@@ -53,6 +53,7 @@ from collections.abc import Collection, Iterable, Mapping, Sequence
 from typing import Any
 from uuid import UUID
 
+from tamal_contracts.common import MAX_CENTS
 from tamal_contracts.pin import instant_ms
 from tamal_contracts.pos import (
     SHIFT_REPORT_LIST_MAX,
@@ -74,6 +75,7 @@ from tamal_contracts.pos import (
     StrayPayment,
     SyncFlag,
 )
+from tamal_pos_core.money_cap import capped
 from tamal_pos_core.moved_sales import Receipts, moved_sales
 from tamal_pos_core.sale_shift import NO_PAYMENT_DAYS as NO_PAYMENT_DAYS
 from tamal_pos_core.sale_shift import first_end as first_end
@@ -277,14 +279,19 @@ def shift_report(
         MethodTotal(
             method=method,
             count=len(mine),
-            amount=sum(pay.amount for pay in mine),
-            tips=sum(pay.tip for pay in mine),
+            amount=capped(pay.amount for pay in mine),
+            tips=capped(pay.tip for pay in mine),
         )
         for method in PaymentMethod
         if (mine := [pay for pay in payments if pay.method is method])
     ]
-    expected = expected_cash_of(
-        shift, taken, movements, shifts=known.values(), closed_weekdays=week
+    # #962: a rogue tablet's pushes can sum past the cap; the corte still builds
+    expected = max(
+        -MAX_CENTS,
+        min(
+            MAX_CENTS,
+            expected_cash_of(shift, taken, movements, shifts=known.values(), closed_weekdays=week),
+        ),
     )
     count = standing_count(shift)
     in_money = {pay.id for pay in payments}
@@ -312,29 +319,29 @@ def shift_report(
         orders_closed=len(closed),
         orders_cancelled=sum(1 for o in tickets if o.status is OrderStatus.cancelled),
         orders_reopened=sum(1 for o in tickets if o.reopen_count > 0),
-        net_sales=sum(o.totals.total for o in closed),
-        tax=sum(o.totals.tax for o in closed),
-        tips=sum(pay.tip for pay in payments),
-        discounts=sum(o.totals.discount for o in closed),
-        courtesies=sum(c.amount for c in courtesies),
+        net_sales=capped(o.totals.total for o in closed),
+        tax=capped(o.totals.tax for o in closed),
+        tips=capped(pay.tip for pay in payments),
+        discounts=capped(o.totals.discount for o in closed),
+        courtesies=capped(c.amount for c in courtesies),
         courtesy_items=_kept(courtesies, [-c.amount for c in courtesies]),
         courtesy_items_omitted=_omitted(courtesies),
         voids_count=voids_count,
-        voids_amount=voids_amount,
+        voids_amount=min(voids_amount, MAX_CENTS),
         by_method=by_method,
         cash_movements=movements,
         opening_float=standing_float(shift),
         expected_cash=expected,
         counted_cash=count,
-        difference=None if count is None else count - expected,
-        paid_not_in_sales=sum(
+        difference=None if count is None else max(-MAX_CENTS, min(MAX_CENTS, count - expected)),
+        paid_not_in_sales=capped(
             pay.amount
             for o in taken
             if o.id not in in_sales
             for pay in counted_payments_of(shift, [o], shifts=known.values(), closed_weekdays=week)
             if pay.id not in review_ids
         ),
-        sales_paid_elsewhere=sum(
+        sales_paid_elsewhere=capped(
             pay.amount
             for o in closed
             for pay in o.payments
@@ -342,8 +349,8 @@ def shift_report(
         ),
         qr_in_review=_kept(in_review, [-(r.amount + r.tip) for r in in_review]),
         qr_in_review_omitted=_omitted(in_review),
-        qr_in_review_amount=sum(r.amount for r in in_review),
-        qr_in_review_tips=sum(r.tip for r in in_review),
+        qr_in_review_amount=capped(r.amount for r in in_review),
+        qr_in_review_tips=capped(r.tip for r in in_review),
         # #416: junk strays cost nothing and can push a real one out of these 50; the back office
         # pages through every one, in this same order (`strays.stray_payments_page`)
         stray_payments=_kept(strays, [-(s.amount + s.tip) for s in strays]),
