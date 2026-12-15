@@ -1,0 +1,26 @@
+import type { OutboxCounts } from '../local/outbox';
+
+/** Past this long unsent, a sale is a thing for the manager to look at (#143: 24 hours). */
+export const LATE_AFTER_MS = 24 * 60 * 60 * 1000;
+
+export interface OutboxNotice {
+  /** Changes of this location on their way to the server: orders, shifts and cash movements. */
+  count: number;
+  /** The oldest of them was made more than 24 hours ago (by the device's clock). */
+  late: boolean;
+}
+
+/**
+ * What the waiter's screen says about the outbox. Refused changes and those of another location
+ * are not "waiting": nothing sends them from here. A device clock set back never makes a change
+ * late (the age is never negative).
+ */
+export function outboxNotice(
+  outbox: Pick<OutboxCounts, 'waiting' | 'cashWaiting' | 'oldestQueuedAt'>,
+  now: number,
+): OutboxNotice {
+  const count = outbox.waiting + outbox.cashWaiting;
+  const oldest = outbox.oldestQueuedAt;
+  const late = count > 0 && oldest !== null && now - oldest > LATE_AFTER_MS;
+  return { count, late };
+}

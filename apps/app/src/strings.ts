@@ -336,6 +336,10 @@ export const S = {
     offline: 'Sin conexión',
     update: 'Actualiza la app para sincronizar',
     attention: 'No se pudo sincronizar',
+    /** Changes kept on this device that the server has not confirmed (#143). */
+    unsent: (n: number) => (n === 1 ? '1 sin subir' : `${n} sin subir`),
+    /** The oldest of them is more than a day old: the manager must know. */
+    unsentLate: 'Más de un día sin subir · avisa al gerente',
   },
   /** The POS floor (#164). */
   pos: {

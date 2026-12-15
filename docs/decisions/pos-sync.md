@@ -1768,3 +1768,10 @@ Status (2026-12-08): `GET /v1/pos/snapshot`, `GET /v1/pos/sync/pull` and `POST /
 - DECISION (proposed): the tablet reads only the three digits after the millisecond (the server cuts at the microsecond); a time it cannot read is "late" in the money rules and in the lists alike (`readMs`), except a close, which reads as before every change (as `afterClose` already did); a cash movement is sorted by `instantMs` like the server.
 - DECISION (proposed): the long lists rank by exact integers (bigint) on the tablet: stray payments by amount plus tip, the rows after the close by the counted cash, rows paid into a closed shift by amount; the 50 kept equal the server's near 2^53 - 1. Shared vectors `stray_payments_at_the_cap` and `after_close_refunds_at_the_cap`. No Spanish text is added.
 - Links: issues #989, #991.
+
+### 2026-12-15 · The tablet shows how many changes wait, and a red badge after a day (#143, proposed)
+
+- Status: proposed, recommended default (design section 9: offline is never a modal and never asks the waiter to decide).
+- DECISION (proposed): next to the sync chip, a quiet chip counts what this location has made and the server has not confirmed (orders plus shifts and cash movements; refused ones and those of another location are not counted): "1 sin subir", "3 sin subir". When the oldest of them is more than 24 hours old by the device's clock, a second, red chip says "Más de un día sin subir · avisa al gerente". It is checked every minute and clears itself once the server confirms. A clock set back never makes it appear.
+- DECISION (proposed): no contract change and no migration.
+- Links: issue #143, `apps/app/src/shell/outboxNotice.ts`, `apps/app/e2e/outbox-count.spec.ts`.
