@@ -252,6 +252,7 @@ def shift_report(
         key=lambda m: (m.created_at, m.id),
     )
     voids_count, voids_amount = kitchen_voids(sold)
+    # TODO: #950 mark or leave out the payments of orders marked `device_qr_fact`
     by_method = [
         MethodTotal(
             method=method,
