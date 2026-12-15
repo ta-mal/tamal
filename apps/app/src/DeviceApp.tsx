@@ -5,7 +5,7 @@ import { connectionStatus } from './connectivity/connectivity';
 import { useConnectivity } from './connectivity/store';
 import { codeFromLocation, isTypedCode } from './device/pairingLink';
 import { IndexedDbKeyValue } from './device/store';
-import { forgetLocal, localSync, useSyncState } from './local/store';
+import { forgetLocal, localSync, rememberSession, useSyncState } from './local/store';
 import { syncApiOf } from './local/sync';
 import { checkPaired, type StaffRefresh, startStaffRefresh, unpairedBy } from './device/sync';
 import { type Paired, type Secrets, Tablet, type UnpairedReason } from './device/tablet';
@@ -199,8 +199,11 @@ export function DeviceApp({ onManager }: { onManager: () => void }) {
   const enter = useCallback(
     (who: PosStaff, session: PinSession) => {
       const tokens = new StaffTokens((s) => api.call('startPinSession', { body: s }), session);
-      setNotice(null);
-      setPerson({ who, tokens });
+      // Written down first, so the first order this person sends finds its session on the way.
+      void rememberSession(session).then(() => {
+        setNotice(null);
+        setPerson({ who, tokens });
+      });
     },
     [api],
   );
