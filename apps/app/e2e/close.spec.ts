@@ -190,6 +190,9 @@ test.describe('close and print the receipt (#174)', () => {
     const menu = page.getByRole('region', { name: 'Menú', exact: true });
     await menu.getByRole('searchbox', { name: 'Buscar en el menú' }).fill(third);
     await menu.getByRole('button', { name: new RegExp(third) }).click();
+    // The dish lands a moment after the tap, and the ticket grows under the "Cobrar" button (it
+    // moved 184 px in Firefox): a click made before that loses its mouse-up and opens nothing.
+    await expect(page.getByTestId('order-total')).toHaveText('$600.00');
     // The cashier part-pays $400.00 of $600.00.
     await page.getByRole('button', { name: /^Cobrar/ }).click();
     const pay = page.getByRole('dialog', { name: 'Cobrar' });
