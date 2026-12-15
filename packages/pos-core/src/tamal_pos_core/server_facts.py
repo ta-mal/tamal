@@ -40,7 +40,7 @@ def merge_server_facts(
     added = [payment for payment in payments if payment.id not in held]
     new_payments = [
         payment.model_copy(update={"reversal": wanted[payment.id]})
-        if payment.id in wanted and payment.reversal is None
+        if payment.id in wanted
         else payment
         for payment in stored.payments
     ]

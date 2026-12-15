@@ -328,25 +328,35 @@ def _mark_seen(conn: Conn, device_id: UUID) -> None:
     )
 
 
+OUTBOX_REPORT_EVERY = "20 seconds"
+"""#879: an unchanged outbox report is written again only when the last one is this old."""
+
+
 def note_outbox(
     conn: Conn, device_id: UUID, count: int | None, oldest_at: dt.datetime | None
 ) -> None:
     """#879: keep what this pull said of the device's outbox, replacing the last (contract
-    section 9). A pull that says nothing stores a null count: the device is not fresh. Skips a
-    row another transaction holds, like `_mark_seen`: a read never waits on a push, and the next
-    pull a few seconds later says it again. Never fails the pull."""
+    section 9). A pull that says nothing stores a null count: the device is not fresh. Written
+    only when the answer changed or the last report is `OUTBOX_REPORT_EVERY` old (a tablet
+    pulls every few seconds; the gate allows 90). It waits up to a second for a push that holds
+    the row, never skips: a skipped write would leave an old "empty" standing while the device
+    sends a payment, the very case the freshness gate exists for. A wait that runs out is
+    logged and never fails the pull."""
+    waiting = oldest_at if count else None
     try:
         with conn.transaction():
             conn.execute(f"set local role {BACKEND_ROLE}")
             conn.execute("set local lock_timeout = '1s'")
             conn.execute(
-                """with due as (
-                     select id from public.pos_device
-                     where id = %s and revoked_at is null for no key update skip locked)
-                   update public.pos_device d
-                   set outbox_count = %s, outbox_oldest_at = %s, outbox_reported_at = now()
-                   from due where d.id = due.id""",
-                (device_id, count, oldest_at if count else None),
+                f"""update public.pos_device
+                    set outbox_count = %(count)s, outbox_oldest_at = %(oldest)s,
+                        outbox_reported_at = now()
+                    where id = %(id)s and revoked_at is null
+                      and (outbox_count is distinct from %(count)s
+                           or outbox_oldest_at is distinct from %(oldest)s
+                           or outbox_reported_at is null
+                           or outbox_reported_at < now() - interval '{OUTBOX_REPORT_EVERY}')""",
+                {"id": device_id, "count": count, "oldest": waiting},
             )
     except psycopg.Error as e:
         log.warning("pos: could not keep the outbox of device %s: %s", device_id, _cause(e))

@@ -7,7 +7,7 @@ from itertools import permutations
 
 from hypothesis import given, settings
 from hypothesis import strategies as st
-from pos_documents import OPS, Op, act, edit, line, order, payment
+from pos_documents import MANAGER, OPS, Op, act, edit, event, line, order, payment, reversal
 from qr_documents import KNOWS, qr_event, qr_payment
 
 from tamal_contracts import pos as p
@@ -97,3 +97,39 @@ def test_closing_an_order_a_qr_payment_covered_counts_it_once() -> None:
     assert done.status is p.OrderStatus.closed
     assert len(done.payments) == 1 and done.totals.paid == DUE and done.totals.due == 0
     assert done.flags == []
+
+
+def test_a_device_reversal_of_the_qr_payment_and_the_servers_refund_end_the_same() -> None:
+    """The earliest reversal stands whichever arrives first. A device's own one that stood for a
+    while keeps the order held; one that arrives after the refund lost the merge and left
+    nothing to flag (the same as a pulled copy sent back)."""
+    paid = qr_payment(50, DUE)
+    forged = edit(BASE, 30, payments=[paid.model_copy(update={"reversal": reversal(9)})])
+    refund = p.PaymentReversal(
+        at=reversal(7).at, by=MANAGER, authorized_by=MANAGER, reason_code="qr_refund"
+    )
+    pay, server_refund, device = (
+        _server(payments=[paid]),
+        _server(reversals={paid.id: refund}),
+        _device(forged),
+    )
+    for arrival in permutations((pay, server_refund, device)):
+        if arrival.index(pay) > arrival.index(server_refund) and (
+            arrival.index(device) > arrival.index(server_refund)
+        ):
+            continue  # the server refunds only a payment it holds
+        end = _end(arrival)
+        assert end.payments[0].reversal == refund  # the earlier one
+        held = arrival.index(device) < arrival.index(server_refund)
+        assert (SyncFlag.permission_missing in end.flags) == held
+
+
+def test_a_flag_another_cause_explains_does_not_outlive_it_whichever_arrives_first() -> None:
+    reopened_without_event = edit(BASE, 20, reopen_count=1)
+    covering = edit(reopened_without_event, 21, events=[event(80, "reopened", t=21, by=MANAGER)])
+    qr = _server(payments=[qr_payment(50, DUE)])
+    for steps in (
+        (_device(reopened_without_event), _device(covering), qr),
+        (qr, _device(reopened_without_event), _device(covering)),
+    ):
+        assert SyncFlag.permission_missing not in _end(steps).flags

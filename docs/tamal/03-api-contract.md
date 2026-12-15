@@ -2263,7 +2263,7 @@ payment provider. They merge into the order by the rules of section 5.1, exactly
   reversal, whose payment's reversal) the server does not hold yet, arriving in a device's push, is kept (a
   push is never refused for it) and flagged `permission_missing`, since no person holds the right to make
   it; the same facts sent back as pulled raise nothing (proposed; built in #879: `merge_order` flags it, and
-the server's own facts go through `tamal_pos_core.merge_server_facts`; the flag stays while the order holds `qr` facts).
+the server's own facts go through `tamal_pos_core.merge_server_facts`; the flag stays while the order holds `qr` facts and nothing else explains it).
 
 ## 6. Alert data
 

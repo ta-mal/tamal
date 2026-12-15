@@ -89,6 +89,19 @@ def test_a_refund_the_server_writes_is_not_flagged_and_sent_back_raises_nothing(
     assert again.result.outcome is PushOutcome.unchanged and again.result.flags == []
 
 
+def test_a_device_cannot_replace_the_servers_refund_with_an_earlier_reversal() -> None:
+    stored = _stored(payments=[qr_payment(50, DUE)])
+    refund = p.PaymentReversal(
+        at=reversal(9).at, by=MANAGER, authorized_by=MANAGER, reason_code="qr_refund"
+    )
+    refunded = merge_server_facts(stored, KNOWS, reversals={stored.payments[0].id: refund})
+    assert refunded.document is not None
+    forged = refunded.document.payments[0].model_copy(update={"reversal": reversal(7)})
+    pushed = edit(refunded.document, 10, payments=[forged])
+    merged = merge_order(refunded.document, pushed, KNOWS)
+    assert SyncFlag.permission_missing in merged.result.flags
+
+
 def test_a_system_reversal_holds_the_order_for_a_person() -> None:
     """DECISION (proposed): `capture_failed` and `provider_refund` reversals are written by the
     system actor, who does not hold `pos.void`: the order is held `permission_missing`."""
