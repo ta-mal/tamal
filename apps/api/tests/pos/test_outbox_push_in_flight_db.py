@@ -74,6 +74,16 @@ def _reported_at_is_null(db_url: str, device: UUID) -> bool:
     return bool(row[0])
 
 
+def _held(db_url: str, device: UUID) -> bool:
+    """Whether another transaction holds the device's row (a push that has begun)."""
+    with psycopg.connect(db_url, autocommit=True) as c:
+        c.execute("set role service_role")
+        row = c.execute(
+            "select id from public.pos_device where id = %s for share skip locked", (device,)
+        ).fetchone()
+    return row is None
+
+
 def _until(what: str, test: Any) -> None:
     deadline = time.monotonic() + WAIT_S
     while not test():
@@ -100,6 +110,13 @@ def test_an_empty_recent_report_is_fresh_and_nothing_else_is(
         )
     assert not _fresh(db_url, device)  # too old
     assert not _fresh(db_url, UUID(int=0))  # a device that is not there
+    with psycopg.connect(db_url) as c:  # reported, then paired again
+        c.execute(
+            "update public.pos_device set outbox_reported_at = now(), "
+            "paired_at = now() + interval '1 second' where id = %s",
+            (device,),
+        )
+    assert not _fresh(db_url, device)
 
 
 def test_a_push_in_flight_is_not_fresh_and_its_commit_leaves_the_report_empty(
@@ -143,8 +160,9 @@ def test_a_push_and_a_pull_at_the_same_time_never_leave_the_device_fresh(
     with psycopg.connect(db_url) as holder, ThreadPoolExecutor(max_workers=2) as pool:
         holder.execute("select app.lock_sync(%s, %s)", (rig.tenant, rig.here))
         sending: Future[None] = pool.submit(send)
-        started.wait(WAIT_S)
-        _until("the push to hold the device", lambda: not _fresh(db_url, device))
+        assert started.wait(WAIT_S)
+        _until("the push to hold the device", lambda: _held(db_url, device))
+        assert not _fresh(db_url, device)
         pulling = pool.submit(_pull, api, token, rig.here, cursor)
         assert pulling.result(timeout=WAIT_S) == 200
         assert not _fresh(db_url, device)  # still in flight
@@ -152,6 +170,24 @@ def test_a_push_and_a_pull_at_the_same_time_never_leave_the_device_fresh(
         sending.result(timeout=WAIT_S)
     assert not _fresh(db_url, device)  # the pull's report was lost, the old one is gone
     assert _pull(api, token, rig.here, cursor) == 200
+    assert _fresh(db_url, device)
+
+
+def test_a_push_that_cannot_empty_the_report_is_not_run(
+    rig: Rig, api: TestClient, db_url: str
+) -> None:
+    """A rename or un-pairing holds the row: the push waits a second for it and is refused
+    (the route answers 503) rather than run with the old report standing."""
+    device = rig.device()
+    token = give_token(rig, device)
+    cursor = _cursor(api, token, rig.here)
+    assert _pull(api, token, rig.here, cursor) == 200
+    with psycopg.connect(db_url) as holder, psycopg.connect(db_url) as mine:
+        holder.execute("select 1 from public.pos_device where id = %s for update", (device,))
+        with pytest.raises(psycopg.errors.LockNotAvailable):
+            rig.push(device, conn=mine)
+        holder.rollback()
+    assert _reported_at_is_null(db_url, device) is False  # nothing was written
     assert _fresh(db_url, device)
 
 

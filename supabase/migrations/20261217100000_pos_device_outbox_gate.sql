@@ -6,13 +6,15 @@
 --    report written meanwhile waits a second and gives up (a push waits up to 10 s for the
 --    location's lock and runs up to 8 s), so the report before the push would stand, possibly
 --    "empty" and recent, while the device sends a payment. Now the push's commit empties the
---    report: no report stands from before a push, only one a pull took after it. Pushes of one
---    device never overlap (the API refuses the second at once, TM-327), so the stronger row lock
---    changes nothing for them; an un-pairing or a rename still waits for the push, as before.
+--    report: no report stored before a push stands after it, only one a pull took after it (the
+--    API also empties it in a transaction of its own before the push, so a push that rolls
+--    back does not bring it back). Pushes of one device never overlap (the API refuses the
+--    second at once, TM-327; a push holding the row now makes a second one wait for it instead of
+--    sharing it); an un-pairing or a rename still waits for the push, as before.
 -- 2. app.pos_device_outbox_is_fresh: the gate's read. False while a push holds the row (it
 --    skips a locked row, never waits), and false for a device that is not there, is un-paired,
---    reported no count or no time, reported something waiting, or reported longer ago than the
---    window. It takes the row `for share`, so a push or a pull's report that starts meanwhile
+--    reported no count or no time, reported something waiting, reported longer ago than the
+--    window, or reported before the device was paired (paired again since). It takes the row `for share`, so a push or a pull's report that starts meanwhile
 --    waits for the caller's transaction: the gate runs in a short one.
 -- TODO: #871 the checkout calls the gate in its own short transaction, never across a call to
 -- the payment provider (a held share lock makes the device's next push wait, then fail 55P03).
@@ -53,6 +55,7 @@ as $$
     select dv.revoked_at is null
        and dv.outbox_count = 0
        and dv.outbox_reported_at is not null
+       and dv.outbox_reported_at > dv.paired_at
        and dv.outbox_reported_at >= clock_timestamp() - p_max_age
     from public.pos_device dv
     where dv.id = p_device_id

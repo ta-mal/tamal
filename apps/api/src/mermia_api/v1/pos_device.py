@@ -314,8 +314,8 @@ SEEN_EVERY = "1 minute"
 def _mark_seen(conn: Conn, device_id: UUID) -> None:
     """The device just used its token: `last_seen_at = now()` when the stored one is older than
     `SEEN_EVERY` (a busy tablet costs one write a minute, not one per request). A row another
-    transaction holds (a push keeps it `for share`; a rename or un-pairing `for no key update`)
-    is skipped, never waited for: the next call marks it, and a read never waits on a push."""
+    transaction holds (a push, a rename or an un-pairing keeps it `for no key update`) is
+    skipped, never waited for: the next call marks it, and a read never waits on a push."""
     conn.execute(
         f"""with due as (
               select id from public.pos_device
