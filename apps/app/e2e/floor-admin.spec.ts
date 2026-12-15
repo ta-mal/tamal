@@ -471,6 +471,128 @@ async function openTwoPlaces(page: Page): Promise<void> {
   await expect(page.getByRole('button', { name: 'Editar Salón' })).toBeVisible();
 }
 
+/** Where the area's and the first table's buttons are: what a tap would hit. */
+async function spots(page: Page) {
+  const row = page
+    .getByRole('region', { name: 'Salón', exact: true })
+    .getByRole('listitem')
+    .first();
+  const places = {
+    area: await page.getByRole('button', { name: 'Editar Salón' }).boundingBox(),
+    table: await row.getByRole('button', { name: /^Editar mesa/ }).boundingBox(),
+  };
+  return JSON.stringify(places);
+}
+
+test.describe('the floor shows at once and does not move (#987)', () => {
+  test('a slow QR status does not hold the list back, and its arrival moves nothing', async ({
+    page,
+  }) => {
+    let answered: () => void = () => undefined;
+    const arrived = new Promise<void>((done) => {
+      answered = done;
+    });
+    await page.route('**/v1/locations/*/qr-pay', async (route) => {
+      await new Promise((done) => setTimeout(done, 4000));
+      const answer = await route.fetch();
+      await route.fulfill({ response: answer });
+      answered();
+    });
+    await signInDemo(page, 'gerente');
+    await navigation(page).getByRole('button', { name: 'Menú' }).click();
+    await page.getByRole('button', { name: 'Salón y mesas', exact: true }).click();
+    // Well before the 4 s of the status.
+    await expect(page.getByRole('button', { name: 'Editar Salón' })).toBeVisible({ timeout: 2000 });
+    await expect(page.getByRole('status').filter({ hasText: 'El pago por QR' })).toHaveCount(0);
+    const before = await spots(page);
+    await arrived;
+    await expect(page.getByRole('status').filter({ hasText: 'El pago por QR' })).toBeVisible();
+    expect(await spots(page)).toBe(before);
+    await page.unrouteAll({ behavior: 'ignoreErrors' });
+  });
+
+  test('switching location shows its list at once, and the status arrives without a shift', async ({
+    page,
+  }) => {
+    await openTwoPlaces(page);
+    let answered: () => void = () => undefined;
+    const arrived = new Promise<void>((done) => {
+      answered = done;
+    });
+    await page.route(`**/v1/locations/${second}/qr-pay`, async (route) => {
+      await new Promise((done) => setTimeout(done, 4000));
+      await route.fulfill({ json: { location_id: second, qr_pay_enabled: true } });
+      answered();
+    });
+    await page.route(`**/v1/locations/${second}/pay-tokens*`, async (route) => {
+      await route.fulfill({ json: { items: [], next_cursor: null } });
+    });
+    await page.getByLabel('Sucursal', { exact: true }).selectOption({ label: 'Polanco' });
+    const empty = page.getByText('Todavía no hay áreas.');
+    await expect(empty).toBeVisible({ timeout: 2000 });
+    const before = await empty.boundingBox();
+    await arrived;
+    await expect(page.getByRole('status').filter({ hasText: 'El pago por QR' })).toBeVisible();
+    expect(await empty.boundingBox()).toEqual(before);
+  });
+
+  test('a QR reload after a 404 or 409 keeps the list where it was', async ({ page }) => {
+    // Only the status asked again after the refused write is slow (the first load, which in
+    // development asks twice, is not).
+    let slow = false;
+    let answered: () => void = () => undefined;
+    const reloaded = new Promise<void>((done) => {
+      answered = done;
+    });
+    await page.route('**/v1/locations/*/qr-pay', async (route) => {
+      if (!slow) return route.fallback();
+      await new Promise((done) => setTimeout(done, 1500));
+      const answer = await route.fetch();
+      await route.fulfill({ response: answer });
+      answered();
+      return undefined;
+    });
+    await page.route('**/v1/locations/*/tables/*/pay-token', (route) =>
+      route.request().method() !== 'POST'
+        ? route.fallback()
+        : route.fulfill({
+            status: 409,
+            json: {
+              error: {
+                code: 'conflict',
+                message: 'changed',
+                message_es: 'Esto cambió mientras lo mirabas.',
+                details: [],
+              },
+            },
+          }),
+    );
+    await signInDemo(page, 'gerente');
+    await navigation(page).getByRole('button', { name: 'Menú' }).click();
+    await page.getByRole('button', { name: 'Salón y mesas', exact: true }).click();
+    await expect(page.getByRole('status').filter({ hasText: 'El pago por QR' })).toBeVisible();
+    await page
+      .getByRole('button', { name: /^Código QR de mesa/ })
+      .first()
+      .click();
+    slow = true;
+    await page.getByRole('button', { name: /^(Generar código|Generar uno nuevo)$/ }).click();
+    if (await page.getByRole('button', { name: 'Sí, generar uno nuevo' }).isVisible()) {
+      await page.getByRole('button', { name: 'Sí, generar uno nuevo' }).click();
+    }
+    // The note above the list is in; the status is being asked again (slowly).
+    await expect(
+      page.getByRole('alert').getByText('Esto cambió mientras lo mirabas.'),
+    ).toBeVisible();
+    const during = await spots(page);
+    await expect(page.getByRole('status').filter({ hasText: 'El pago por QR' })).toBeVisible();
+    await reloaded;
+    await expect(page.getByRole('status').filter({ hasText: 'El pago por QR' })).toBeVisible();
+    expect(await spots(page)).toBe(during);
+    await page.unrouteAll({ behavior: 'ignoreErrors' });
+  });
+});
+
 test.describe('the floor does not move under a tap (#973)', () => {
   test('the list shows once the QR status is known, so nothing above it appears later', async ({
     page,
