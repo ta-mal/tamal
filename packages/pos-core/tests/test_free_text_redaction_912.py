@@ -79,6 +79,15 @@ def test_a_whole_number_above_2_to_the_53_is_masked_by_its_length() -> None:
     assert _json_texts({"n": 9007199254740991}) == ({"n": 9007199254740991}, False)
 
 
+def test_a_huge_whole_number_is_masked_by_its_own_digits() -> None:
+    """Security review round 3 of #940: Python keeps every digit of an int, so the rounded text
+    a tablet would read says nothing about what is stored."""
+    for value in (10000000000000000000000004242424242424242, 4111111111111111111):
+        out, hit = _json_texts({"n": value})
+        assert hit and isinstance(out, dict)
+        assert out["n"] == "*" * (len(str(value)) - 4) + str(value)[-4:]
+
+
 def test_a_number_written_with_an_exponent_is_masked_by_its_length() -> None:
     """Security review of #940: `4.242424242424242e-7` is one word with an `e`, so no rule of a
     note sees its digits."""

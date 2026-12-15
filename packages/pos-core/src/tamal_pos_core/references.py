@@ -265,7 +265,10 @@ def _json_texts(value: JsonValue) -> tuple[JsonValue, bool]:
         clean = value if _kept_as_is(value) else redact_note(value)
         return clean, clean != value
     if isinstance(value, (int, float)) and not isinstance(value, bool):
-        text = _number_text(value)  # a number is text to whoever typed it
+        # a number is text to whoever typed it; an int keeps every digit here, so a huge one is
+        # checked by its own digits, not by the rounded text a tablet would read
+        exact_int = isinstance(value, int) and _beyond_exact(value)
+        text = str(value) if exact_int else _number_text(value)
         # above 2^53 the double no longer holds the digits typed: masked by length, as a card's
         # (the same for one written with an exponent, 4.2424e-7: one word with an `e`, so no rule
         # of a note sees its digits)
