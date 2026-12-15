@@ -454,6 +454,10 @@ class SyncFlag(StrEnum):
     # spaces, dashes or neighbouring numbers included). The server stored the reference with those
     # digits masked (`*`, the last four may stay). It does not hold the sale.
     reference_redacted = "reference_redacted"
+    # Since v0.52.0 (#903): a device made a `qr` payment, a `qr_checkout_*` event or a reversal of a
+    # `qr` payment (only the server may, section 5.10). Set by the server, never read from a push,
+    # and it stays with the order: while it is there the order is also `permission_missing`.
+    device_qr_fact = "device_qr_fact"
 
 
 class OrderChangedAt(Model):

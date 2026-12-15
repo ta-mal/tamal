@@ -1,6 +1,9 @@
 # 03 - Tamal API contract (v0.34)
 
-Date: 2026-12-02. Status: **proposed, v0.51.1** (`API_VERSION` 0.51.1; v0.51.1, 2026-12-15, #931, proposed: a removal's
+Date: 2026-12-02. Status: **proposed, v0.52.0** (`API_VERSION` 0.52.0; v0.52.0, 2026-12-15, #903, proposed: the flag `device_qr_fact`
+(`SyncFlag`), a mark the server sets when a device makes a `qr` fact and keeps with the order, so the
+`permission_missing` hold of that fact ends with it and an unrelated hold on an order with the server's own QR
+payment clears with its own cause (section 5.10); additive, with a migration for the flag list; v0.51.1, 2026-12-15, #931, proposed: a removal's
 `discount_removed` event must carry the removal's own clock, and a lone surrogate in a note signs as U+FFFD;
 v0.51.0, 2026-12-15, #920, proposed: a
 manager's proof of a discount also signs its `reason_code` and `note` (message v3; the v2 proof no longer checks),
@@ -1102,6 +1105,7 @@ Everything else is stored and flagged:
 |---|---|---|
 | `totals_mismatch` | happened | The device's amounts differ from the server's. The server's are stored. |
 | `unknown_menu_item` / `unknown_staff` | describes | The id is not in the catalog (archived, or never synced). |
+| `device_qr_fact` | happened | Since v0.52.0 (#903): a device made a `qr` payment, a `qr_checkout_*` event or a reversal of a `qr` payment (section 5.10). Server-set, kept with the order; the order is also `permission_missing` while it has it. |
 | `permission_missing` | describes | A void, discount, reopening, payment, sale (line, send, split), shift opening or closing, or a cash movement without the permission or an authorizer. |
 | `identity_unverified` | happened | Nothing proves that the person named did it: no PIN session of theirs covers it, or an authorization has no valid proof (section 5.7). |
 | `business_date_adjusted` | happened | The device's business date did not match the location's cutoff. |
@@ -2337,7 +2341,14 @@ payment provider. They merge into the order by the rules of section 5.1, exactly
   reversal, whose payment's reversal) the server does not hold yet, arriving in a device's push, is kept (a
   push is never refused for it) and flagged `permission_missing`, since no person holds the right to make
   it; the same facts sent back as pulled raise nothing (proposed; built in #879: `merge_order` flags it, and
-the server's own facts go through `tamal_pos_core.merge_server_facts`; the flag stays while the order holds `qr` facts).
+the server's own facts go through `tamal_pos_core.merge_server_facts`).
+  Since v0.52.0 (#903, proposed) such an order also carries the flag `device_qr_fact`, which describes what
+  happened (like `price_changed`): the server sets it, ignores it on push and keeps it with the order, and an order
+  that carries it is `permission_missing` on every merge. A device therefore cannot wash the hold out by
+  removing another cause or by sending no flags, and a hold of another cause on an order that holds only the
+  server's own QR facts clears with that cause. A person's clearance acts on the hold as for any other flag
+  (section 5.9: the order is held again on its next flagged change). The app only reads `flags` as a list of
+  names; the order already carries `permission_missing`, so nothing in it depends on knowing the new one.
 
 ## 6. Alert data
 
