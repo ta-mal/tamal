@@ -16,7 +16,6 @@ import type { LocalDb, SqlStatement } from '../db/types';
 export const MAX_SESSIONS_IN_A_PUSH = 200;
 
 const CONFIRMING: ReadonlySet<string> = new Set(['applied', 'merged', 'unchanged']);
-const MISPLACED: ReadonlySet<string> = new Set(['wrong_device', 'wrong_location']);
 const MAX_REFUSAL_CHARS = 500;
 
 export interface SessionBatch {
@@ -29,8 +28,6 @@ export interface SessionBatch {
 export interface SessionSettleReport {
   confirmed: number;
   refused: number;
-  /** Refused for this device or location: they stay waiting. */
-  misplaced: number;
   /** The answer said nothing about them, or with an outcome unknown here: they stay waiting. */
   unanswered: number;
 }
@@ -70,8 +67,7 @@ export async function nextSessionBatch(db: LocalDb): Promise<SessionBatch | null
 
 /**
  * What the server answered, in one transaction. A confirmed session goes; one the server
- * rejected as invalid is marked and not offered again; one refused for this device or location,
- * or not answered, stays.
+ * rejected, for any reason, is marked and not offered again; one not answered stays.
  */
 export async function settleSessions(
   db: LocalDb,
@@ -80,15 +76,15 @@ export async function settleSessions(
 ): Promise<SessionSettleReport> {
   const sent = new Set(batch.sessions.map((s) => s.id));
   const answered = new Set<string>();
-  const report: SessionSettleReport = { confirmed: 0, refused: 0, misplaced: 0, unanswered: 0 };
+  const report: SessionSettleReport = { confirmed: 0, refused: 0, unanswered: 0 };
   const statements: SqlStatement[] = [];
   for (const result of results) {
     if (result.entity !== 'pin_session' || !sent.has(result.id) || answered.has(result.id))
       continue;
     answered.add(result.id);
-    if (result.outcome === 'rejected' && MISPLACED.has(result.code ?? '')) {
-      report.misplaced += 1;
-    } else if (result.outcome === 'rejected') {
+    if (result.outcome === 'rejected') {
+      // Also `wrong_device` (a session of a pairing this tablet no longer has): it can never be
+      // accepted, and left waiting it would crowd newer sessions out of the 200 of a push.
       report.refused += 1;
       const words = `${result.code ?? 'rejected'}: ${result.message ?? ''}`
         .trim()

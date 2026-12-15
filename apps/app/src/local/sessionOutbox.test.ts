@@ -57,7 +57,7 @@ describe('PIN sessions waiting to reach the server (#168)', () => {
     expect(batch?.more).toBe(true);
   });
 
-  it('forgets a confirmed session, marks a refused one and keeps a misplaced one', async () => {
+  it('forgets a confirmed session and marks every refused one, wrong_device included', async () => {
     const db = await fresh();
     for (const n of [1, 2, 3, 4]) await saveSession(db, session(n), NOW + n);
     const batch = await nextSessionBatch(db);
@@ -68,12 +68,14 @@ describe('PIN sessions waiting to reach the server (#168)', () => {
       answer(id(3), 'rejected', 'wrong_device'),
       // id(4) is not answered
     ]);
-    expect(report).toEqual({ confirmed: 1, refused: 1, misplaced: 1, unanswered: 1 });
+    expect(report).toEqual({ confirmed: 1, refused: 2, unanswered: 1 });
     const rows = await db.query(`SELECT id, refused FROM pin_session_pending ORDER BY id`);
     expect(rows.map((r) => r.id)).toEqual([id(2), id(3), id(4)]);
     expect(String(rows[0]?.refused)).toContain('invalid');
-    // A refused one is not offered again; a misplaced one and an unanswered one are.
-    expect((await nextSessionBatch(db))?.sessions.map((s) => s.id)).toEqual([id(3), id(4)]);
+    // A session of another pairing (wrong_device) can never be accepted: it must not crowd
+    // newer ones out. Only the unanswered one is offered again.
+    expect(String(rows[1]?.refused)).toContain('wrong_device');
+    expect((await nextSessionBatch(db))?.sessions.map((s) => s.id)).toEqual([id(4)]);
   });
 });
 
