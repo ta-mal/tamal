@@ -229,23 +229,16 @@ function unitOf(pool: ReadonlyMap<string, Waiting>, first: Waiting): Waiting[] {
  * `unitOf` walks, read once per batch instead of once per order it visits.
  */
 async function joinedPool(db: LocalDb, locationId: string): Promise<Map<string, Waiting>> {
-  const pool = new Map<string, Waiting>();
-  const joined = await db.query(
-    `${WAITING} AND json_extract(o.doc, '$.merged_into_order_id') IS NOT NULL`,
+  // One statement, so a join saved while it runs is seen whole or not at all (#929).
+  const rows = await db.query(
+    `${WAITING} AND (json_extract(o.doc, '$.merged_into_order_id') IS NOT NULL
+        OR p.order_id IN (SELECT json_extract(j.doc, '$.merged_into_order_id') FROM pos_order j
+                            JOIN order_pending q ON q.order_id = j.id
+                           WHERE q.refused IS NULL
+                             AND json_extract(j.doc, '$.merged_into_order_id') IS NOT NULL))`,
     [locationId],
   );
-  for (const row of joined) pool.set(String(row.id), waitingOf(row));
-  const targets = [...new Set([...pool.values()].map((each) => each.into ?? ''))].filter(
-    (target) => target !== '' && !pool.has(target),
-  );
-  if (targets.length > 0) {
-    const rows = await db.query(
-      `${WAITING} AND p.order_id IN (${targets.map(() => '?').join(', ')})`,
-      [locationId, ...targets],
-    );
-    for (const row of rows) pool.set(String(row.id), waitingOf(row));
-  }
-  return pool;
+  return new Map(rows.map((row) => [String(row.id), waitingOf(row)]));
 }
 
 /**
@@ -264,9 +257,9 @@ export async function nextBatch(
   const held = await heldAgain(db, locationId, maxOrders, skip);
   if (held !== null) return batchOf(held.key, held.taken, total);
   const left = notSkipped(skip);
-  const pool = await joinedPool(db, locationId);
   const taken: Waiting[] = [];
   const seen = new Set<string>();
+  const takenIds = new Set<string>();
   let bytes = 0;
   let full = false;
   // Whole units, longest waiting first: an order joined to others goes with them or not at all
@@ -277,10 +270,20 @@ export async function nextBatch(
       `${WAITING}${left.sql} ORDER BY p.queued_at, p.order_id LIMIT ? OFFSET ?`,
       [locationId, ...left.params, maxOrders, offset],
     );
+    // Read after the page, with the page's own orders replaced by what it holds now: a join saved
+    // between the two reads is seen whole, never half (#929). `db.batch` writes both orders at once.
+    const pool = await joinedPool(db, locationId);
     for (const row of rows) {
-      const first = waitingOf(row);
-      if (seen.has(first.id)) continue;
+      const read = waitingOf(row);
+      if (seen.has(read.id)) continue;
+      const first = pool.get(read.id) ?? read;
       const unit = unitOf(pool, first);
+      // A join saved after an earlier page was read reaches an order already taken with its older
+      // document: this push ends here, and the order, changed since, waits for the next one.
+      if (unit.some((each) => takenIds.has(each.id))) {
+        full = true;
+        break;
+      }
       for (const each of unit) seen.add(each.id);
       if (unit.some((each) => skip.has(each.id))) continue;
       const size = unit.reduce((sum, each) => sum + encoder.encode(each.doc).length, 0);
@@ -292,6 +295,7 @@ export async function nextBatch(
         break;
       }
       taken.push(...unit);
+      for (const each of unit) takenIds.add(each.id);
       bytes += size;
       if (taken.length >= maxOrders) full = true;
       if (full) break;

@@ -911,6 +911,20 @@ export function createOrderCommands(
           // needs `pos.discount`: the person's own, or a manager's PIN. `proveAuthorization` wipes
           // the key it is given: each proof gets its own copy.
           if (authorizer !== undefined && (needsVoid || needsDiscount)) {
+            // The sheet offers only the right people, but a PIN's owner is checked here too: the
+            // server flags `permission_missing` for a proof by someone who may not allow it (#929).
+            const [row] = await db.query(`SELECT doc FROM staff WHERE id = ?`, [
+              authorizer.staffId,
+            ]);
+            const approver = row === undefined ? null : (JSON.parse(String(row.doc)) as PosStaff);
+            if (
+              approver === null ||
+              !approver.is_active ||
+              (needsVoid && !hasPermission(approver.permissions, 'pos.void')) ||
+              (needsDiscount && !hasPermission(approver.permissions, 'pos.discount'))
+            ) {
+              throw new PosError('approver_not_allowed', 'that person may not allow this join');
+            }
             const key = () => ({ proofKey: authorizer.keys.proofKey.slice() });
             if (needsVoid) {
               const proofs: Record<string, string> = {};
