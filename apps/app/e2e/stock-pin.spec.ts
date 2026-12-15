@@ -58,7 +58,7 @@ test.describe('who gets the stock screen on a tablet (#185)', () => {
   ] as const) {
     test(`${name} has no Inventario`, async ({ page }) => {
       await openTabletAs(page, name, pin);
-      // Wait for the server's answer (the cashier gets Impresoras and Reportes only after it).
+      // TODO: #924 wait for the `/v1/me` answer first; this passes before it.
       await expect.poll(() => places(page)).not.toContain('Inventario');
       await expect(page.getByRole('button', { name: 'Existencias', exact: true })).toHaveCount(0);
     });

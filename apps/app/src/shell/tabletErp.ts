@@ -73,6 +73,7 @@ export function sessionApi(
   return {
     call: (name, ...args) => guard(() => api.call(name, ...args)),
     listAll: (name, ...args) => guard(() => api.listAll(name, ...args)),
+    // TODO: #924 wrap `pages` with the retry and lock when a PIN screen pages; a 401 `device_revoked` should unpair, not lock.
     pages: (name, ...args) => api.pages(name, ...args),
   };
 }
