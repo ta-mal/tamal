@@ -16,7 +16,7 @@ import '../floor.css';
  * The device's clock, read again every `stepMs` and whenever the app comes back to the front.
  * For what is shown as time passed ("25 min"): one timer for the screen, not one per table.
  */
-function useNow(stepMs = 30_000): number {
+export function useNow(stepMs = 30_000): number {
   const [now, setNow] = useState(() => Date.now());
   useEffect(() => {
     const tick = () => {

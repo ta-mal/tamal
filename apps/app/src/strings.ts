@@ -339,7 +339,52 @@ export const S = {
   },
   /** The POS floor (#164). */
   pos: {
-    stage: { free: 'Libre', open: 'Abierta', bill: 'Cuenta pedida', paying: 'Pago parcial' },
+    stage: {
+      free: 'Libre',
+      open: 'Abierta',
+      bill: 'Cuenta pedida',
+      paying: 'Pago parcial',
+      // DECISION (proposed, 2026-12-14, #880): a guest is paying by QR; paid, only the close left.
+      qr: 'Pagando por QR…',
+      settled: 'Pagada · por cerrar',
+    },
+    // DECISION (proposed, 2026-12-14, #880): pay at the table by QR on the waiter's tablet.
+    qr: {
+      paying: 'Pagando por QR…',
+      capturing: 'Cobrando por QR…',
+      payingHint:
+        'Un cliente está pagando esta cuenta por QR. Si la cambias ahora, su pago puede no coincidir.',
+      paidBy: (amount: string, tip: string | null) =>
+        tip === null ? `Pagado por QR · ${amount}` : `Pagado por QR · ${amount} + propina ${tip}`,
+      toast: (table: string | null) =>
+        table === null ? 'Una cuenta se pagó por QR' : `Mesa ${table} pagó por QR`,
+      warn: 'Un cliente está pagando esta cuenta por QR. ¿Cobrar de todos modos?',
+      warnGo: 'Cobrar de todos modos',
+      warnWait: 'Esperar',
+      overpaid: 'Cobrado dos veces',
+      overpaidHint: 'La cuenta se pagó más de lo que debía. Un gerente puede reembolsar un cobro.',
+      settledNote: 'La cuenta está pagada. Ciérrala para liberar la mesa.',
+      closeTable: 'Cerrar mesa',
+      refund: 'Reembolsar',
+      refundAsked: 'Reembolso pedido. Se verá aquí en unos segundos.',
+      refundTitle: (folio: string, what: string) => `Reembolsar ${what} en ${folio}`,
+      refundSubtitle:
+        'Se devuelve todo el cobro, con la propina. Un gerente debe autorizarlo con su PIN y la tablet necesita internet.',
+      refundNote: 'Nota (opcional)',
+      refundNotePlaceholder: 'Qué pasó',
+      refundWho: 'Gerente que autoriza',
+      refundChoose: 'Elige quién autoriza para escribir el PIN.',
+      refundPin: (name: string) => `${name}, escribe tu PIN para reembolsar el cobro.`,
+      refundOffline: 'Sin internet no se puede reembolsar. Inténtalo cuando vuelva la conexión.',
+      refundFailed: 'No se pudo pedir el reembolso. Inténtalo otra vez.',
+      refundNotQr: 'Solo un cobro por QR se reembolsa aquí.',
+      // Why the server reversed a QR payment (contract 5.10, section 9).
+      reasons: {
+        qr_refund: 'Reembolso por QR',
+        provider_refund: 'Reembolso hecho en el proveedor',
+        capture_failed: 'No se pudo completar el cobro',
+      } as Readonly<Record<string, string>>,
+    },
     orderTitle: {
       table: (label: string) => `Mesa ${label}`,
       takeout: 'Para llevar',
@@ -799,6 +844,7 @@ export const S = {
         card: 'Tarjeta',
         transfer: 'Transferencia',
         other: 'Otro',
+        qr: 'Pago con QR',
       } as Readonly<Record<string, string>>,
       title: (folio: string, what: string) => `Revertir el cobro de ${what} en ${folio}`,
       subtitle:

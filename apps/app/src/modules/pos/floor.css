@@ -189,6 +189,33 @@
   --band: var(--success);
   background: var(--success-soft);
 }
+.pos-table.is-qr {
+  --band: var(--primary);
+  background: var(--accent);
+}
+.pos-table.is-settled {
+  --band: var(--success);
+  background: var(--success-soft);
+  border-color: var(--success);
+}
+/* "Mesa 4 pagó por QR" (#880): over the screen, out of the way of the taps. */
+.pos-toasts {
+  position: fixed;
+  inset: auto 16px 16px auto;
+  z-index: 50;
+  display: grid;
+  gap: 8px;
+  pointer-events: none;
+}
+.pos-toast {
+  margin: 0;
+  padding: 12px 18px;
+  border-radius: var(--radius);
+  background: var(--success);
+  color: #fff;
+  font-weight: 600;
+  box-shadow: 0 6px 20px rgb(0 0 0 / 0.25);
+}
 .pos-table:active {
   transform: scale(0.98);
 }
@@ -259,6 +286,14 @@
   background: var(--success);
   color: #fff;
 }
+.pos-pill.is-qr {
+  background: var(--primary);
+  color: var(--primary-foreground);
+}
+.pos-pill.is-settled {
+  background: var(--success);
+  color: #fff;
+}
 
 /* ---- an order as a row -------------------------------------------------------------------- */
 
@@ -288,8 +323,12 @@
   background: var(--warning-soft);
   border-color: var(--warning-line);
 }
-.pos-card.is-paying {
+.pos-card.is-paying,
+.pos-card.is-settled {
   background: var(--success-soft);
+}
+.pos-card.is-qr {
+  background: var(--accent);
 }
 .pos-card-badge {
   flex: none;

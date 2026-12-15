@@ -1,0 +1,158 @@
+import { expect, type Page, test } from '@playwright/test';
+import { enter, giveOwnTable, pairByLink, typePin } from './helpers';
+
+/**
+ * Pay at the table by QR on the waiter's tablet (#880), against the mock API: the guest's side is
+ * played by the test through `/v1/guest/*` and `/mock/qr-checkouts/{id}/{outcome}` (the provider).
+ * The mock is shared and never reset, so every test makes its own dish, sells on a table of its
+ * own (`giveOwnTable`) and lets its sale reach the mock (the guest reads the server's copy).
+ */
+
+const OWNER = { Authorization: 'Bearer mock-owner' };
+const MOCK = process.env.TAMAL_MOCK_URL ?? 'http://127.0.0.1:8600';
+const WAIT = { timeout: 25_000 };
+const unique = (base: string) => `${base} ${Math.random().toString(36).slice(2, 7)}`;
+const table = (page: Page, label: string) =>
+  page.locator('.pos-table', {
+    has: page.locator('.pos-table-label', { hasText: new RegExp(`(^|\\s)${label}$`) }),
+  });
+
+interface Guest {
+  checkId: string;
+  token: string;
+}
+
+/** A tablet on the order of a table of its own, with one dish, already on the server. */
+async function seated(page: Page, price: number): Promise<{ label: string; guest: Guest }> {
+  const label = await giveOwnTable(page);
+  const categories = await page.request.get('/v1/menu/categories', { headers: OWNER });
+  const [category] = ((await categories.json()) as { items: { id: string }[] }).items;
+  const name = unique('Taco');
+  const made = await page.request.post('/v1/menu/items', {
+    headers: OWNER,
+    data: { name, category_id: category?.id, price },
+  });
+  expect(made.ok()).toBe(true);
+  await pairByLink(page);
+  await enter(page, 'Beto', '2222');
+  await table(page, label).click();
+  await page.getByRole('button', { name: 'Abrir pedido' }).click();
+  const pushed = page.waitForRequest(
+    (r) => r.url().endsWith('/v1/pos/sync/push') && r.postData()?.includes('"lines"') === true,
+  );
+  const menu = page.getByRole('region', { name: 'Menú', exact: true });
+  await menu.getByRole('searchbox', { name: 'Buscar en el menú' }).fill(name);
+  await menu.getByRole('button', { name: new RegExp(name) }).click();
+  const sent = (await pushed).postDataJSON() as {
+    location_id: string;
+    orders: { table_id: string }[];
+  };
+  const tableId = sent.orders[0]?.table_id;
+  const issued = await page.request.post(
+    `/v1/locations/${sent.location_id}/tables/${tableId}/pay-token`,
+    { headers: OWNER },
+  );
+  expect(issued.ok()).toBe(true);
+  const { token } = (await issued.json()) as { token: string };
+  const header = { 'Tamal-Table-Token': token };
+  let checkId = '';
+  await expect
+    .poll(async () => {
+      const bill = await page.request.get('/v1/guest/bill', { headers: header });
+      const body = (await bill.json()) as { checks?: { id: string }[] };
+      checkId = body.checks?.[0]?.id ?? '';
+      return checkId;
+    }, WAIT)
+    .not.toBe('');
+  return { label, guest: { checkId, token } };
+}
+
+async function startCheckout(page: Page, guest: Guest, tip: number): Promise<string> {
+  const started = await page.request.post('/v1/guest/checkouts', {
+    headers: { 'Tamal-Table-Token': guest.token, 'Idempotency-Key': unique('k') },
+    data: { check_id: guest.checkId, tip },
+  });
+  expect(started.status()).toBe(201);
+  return ((await started.json()) as { checkout: { id: string } }).checkout.id;
+}
+
+async function provider(page: Page, checkoutId: string, outcome: string): Promise<void> {
+  const settled = await page.request.post(`${MOCK}/mock/qr-checkouts/${checkoutId}/${outcome}`);
+  expect(settled.ok()).toBe(true);
+}
+
+test.describe('pay at the table by QR (#880)', () => {
+  test('a QR payment shows "Pagado por QR", a toast, and the table turns "Pagada · por cerrar"', async ({
+    page,
+  }) => {
+    const { label, guest } = await seated(page, 4000);
+    const checkout = await startCheckout(page, guest, 500);
+    await expect(page.getByTestId('qr-paying')).toContainText('Pagando por QR…', WAIT);
+
+    await provider(page, checkout, 'captured');
+    // Other tests' tables are on this floor too: their toasts can stand beside this one.
+    await expect(page.getByTestId('qr-toast').getByText(`Mesa ${label} pagó por QR`)).toBeVisible(
+      WAIT,
+    );
+    await expect(page.getByRole('region', { name: 'Cobros de la cuenta' })).toContainText(
+      'Pagado por QR · $40.00 + propina $5.00',
+    );
+    await expect(page.getByTestId('qr-paying')).toHaveCount(0);
+    await expect(page.getByTestId('qr-settled')).toBeVisible();
+
+    await page.getByRole('button', { name: 'Volver a las mesas' }).click();
+    await expect(table(page, label)).toContainText('Pagada · por cerrar');
+
+    // One tap closes it: the server never does.
+    await table(page, label).click();
+    await page.getByRole('button', { name: 'Seguir pedido' }).click();
+    await page.getByRole('button', { name: 'Cerrar mesa' }).click();
+    await expect(page.getByTestId('closed-notice')).toBeVisible();
+  });
+
+  test('the cashier is warned before charging a check a guest is paying, and may go on', async ({
+    page,
+  }) => {
+    const { guest } = await seated(page, 4000);
+    await startCheckout(page, guest, 0);
+    await expect(page.getByTestId('qr-paying')).toBeVisible(WAIT);
+
+    await page.getByRole('button', { name: 'Cobrar $40.00' }).click();
+    const sheet = page.getByRole('dialog', { name: 'Cobrar' });
+    await expect(sheet.getByTestId('qr-warning')).toContainText(
+      'Un cliente está pagando esta cuenta por QR. ¿Cobrar de todos modos?',
+    );
+    // Warned, not blocked: charging waits for "Cobrar de todos modos", then goes through.
+    await sheet.getByRole('button', { name: /^Cobrar \$/ }).click();
+    await expect(sheet.getByTestId('qr-warning')).toBeVisible();
+    await expect(page.getByTestId('closed-notice')).toHaveCount(0);
+    await sheet.getByRole('button', { name: 'Cobrar de todos modos' }).click();
+    await expect(sheet.getByTestId('qr-warning')).toHaveCount(0);
+    await sheet.getByRole('button', { name: /^Cobrar \$/ }).click();
+    await expect(page.getByTestId('closed-notice')).toBeVisible();
+  });
+
+  test('a manager refunds a QR payment: the PIN is checked, then the reversal comes back', async ({
+    page,
+  }) => {
+    const { guest } = await seated(page, 4000);
+    const checkout = await startCheckout(page, guest, 0);
+    await provider(page, checkout, 'captured');
+    const payments = page.getByRole('region', { name: 'Cobros de la cuenta' });
+    await expect(payments).toContainText('Pagado por QR · $40.00', WAIT);
+    // A QR payment has no "Revertir": only the server's refund puts the money back.
+    await expect(payments.getByRole('button', { name: 'Revertir' })).toHaveCount(0);
+
+    await payments.getByRole('button', { name: 'Reembolsar' }).click();
+    const sheet = page.getByRole('dialog', { name: /^Reembolsar / });
+    await sheet.getByRole('radio', { name: 'Marisol' }).click();
+    await typePin(page, '9999');
+    await expect(sheet).toContainText('PIN incorrecto');
+    await typePin(page, '1111');
+
+    await expect(sheet).toHaveCount(0);
+    await expect(payments).toContainText('Reembolso pedido');
+    await expect(payments).toContainText('Revertido: Reembolso por QR. Autorizó Marisol.', WAIT);
+    await expect(page.getByTestId('qr-settled')).toHaveCount(0);
+  });
+});

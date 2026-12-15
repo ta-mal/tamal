@@ -21,12 +21,12 @@ export function parseGuests(text: string): { ok: true; guests: number | null } |
 }
 
 /** A table shows the furthest stage of its orders: one that is paying wins over one that is open. */
-const URGENCY: readonly Stage[] = ['open', 'bill', 'paying'];
+const URGENCY: readonly Stage[] = ['open', 'bill', 'paying', 'qr', 'settled'];
 
-export function tableStage(orders: readonly Order[]): TableStage {
+export function tableStage(orders: readonly Order[], nowMs?: number): TableStage {
   let stage: TableStage = 'free';
   for (const order of orders) {
-    const next = stageOf(order);
+    const next = stageOf(order, nowMs);
     if (stage === 'free' || URGENCY.indexOf(next) > URGENCY.indexOf(stage)) stage = next;
   }
   return stage;

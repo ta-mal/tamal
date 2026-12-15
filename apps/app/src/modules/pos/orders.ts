@@ -1,4 +1,6 @@
 import type { Order, OrderLine } from '@tamal/api-client';
+import { isPaidInFull } from '../../local/orderDocs';
+import { activeQrCheckouts } from '../../local/qrPay';
 import { S } from '../../strings';
 
 /**
@@ -6,8 +8,11 @@ import { S } from '../../strings';
  * functions: no amounts are worked out here (those are the document's, `order.totals`).
  */
 
-/** Where an open order is in its life, as the floor shows it. */
-export type Stage = 'open' | 'bill' | 'paying';
+/**
+ * Where an open order is in its life, as the floor shows it. `qr`: a guest is paying by QR
+ * (#880). `settled`: nothing is due, only the close is left.
+ */
+export type Stage = 'open' | 'bill' | 'paying' | 'qr' | 'settled';
 
 /** A line still on the order: not voided, and not replaced by a changed version of it. */
 export const isLive = (line: OrderLine): boolean => line.void == null && line.superseded_by == null;
@@ -36,7 +41,10 @@ export function billRequested(order: Order): boolean {
   return liveLines(order).every((line) => Date.parse(line.created_at) <= printed);
 }
 
-export function stageOf(order: Order): Stage {
+export function stageOf(order: Order, nowMs: number = Date.now()): Stage {
+  // #880: a guest is paying by QR; or everything is paid and only the close is left.
+  if (activeQrCheckouts(order, nowMs).length > 0) return 'qr';
+  if (isPaidInFull(order)) return 'settled';
   if (order.totals.paid > 0) return 'paying';
   return billRequested(order) ? 'bill' : 'open';
 }
