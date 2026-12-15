@@ -122,8 +122,6 @@ export type AuthorizedThing =
   | 'void'
   | 'event'
   | 'reversal'
-  | 'line_discount'
-  | 'order_discount'
   // A manager's refund of a QR payment, online (#880): its own subject, never a reversal's.
   | 'qr_refund';
 
@@ -206,6 +204,66 @@ export async function proveTipAuthorization(
       await hmac(
         keys.proofKey,
         utf8(tipAuthorizationMessage(staffId, deviceId, paymentId, atMs, tip)),
+      ),
+    );
+  } finally {
+    keys.proofKey.fill(0);
+  }
+}
+
+/** What a discount is, for a proof: kind and value (the contract's `Discount`, #847). */
+export type DiscountSigned =
+  { kind: 'percent'; percent: string } | { kind: 'amount'; amount: number } | { kind: 'courtesy' };
+
+/** The value a discount proof signs: a percent in its shortest form, centavos, or `-`. */
+export function discountValue(discount: DiscountSigned): string {
+  if (discount.kind === 'courtesy') return '-';
+  if (discount.kind === 'amount') return String(discount.amount);
+  const [whole = '', fraction = ''] = discount.percent.split('.');
+  const digits = whole.replace(/^0+(?=\d)/, '');
+  const decimals = fraction.replace(/0+$/, '');
+  return decimals === '' ? digits : `${digits}.${decimals}`;
+}
+
+/**
+ * What a manager's PIN allows for a discount (#847, proposed, contract v0.49.0): the line's (or
+ * order's) id, the discount's kind and value, the device that gave it and the discount's `at`.
+ */
+export function discountAuthorizationMessage(
+  staffId: string,
+  deviceId: string,
+  thing: 'line_discount' | 'order_discount',
+  thingId: string,
+  atMs: number,
+  discount: DiscountSigned,
+): string {
+  return [
+    'tamal/pin-authorization/v2',
+    staffId.toLowerCase(),
+    deviceId.toLowerCase(),
+    thing,
+    thingId.toLowerCase(),
+    String(Math.floor(atMs)),
+    discount.kind,
+    discountValue(discount),
+  ].join('\n');
+}
+
+/** The proof of `discountAuthorizationMessage`; zeroes `keys` when done, also when it fails. */
+export async function proveDiscountAuthorization(
+  keys: PinKeys,
+  staffId: string,
+  deviceId: string,
+  thing: 'line_discount' | 'order_discount',
+  thingId: string,
+  atMs: number,
+  discount: DiscountSigned,
+): Promise<string> {
+  try {
+    return toBase64(
+      await hmac(
+        keys.proofKey,
+        utf8(discountAuthorizationMessage(staffId, deviceId, thing, thingId, atMs, discount)),
       ),
     );
   } finally {

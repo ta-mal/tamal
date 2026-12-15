@@ -1,6 +1,7 @@
 # 03 - Tamal API contract (v0.34)
 
-Date: 2026-12-02. Status: **proposed, v0.48.0** (`API_VERSION` 0.48.0; v0.48.0, 2026-12-14, #900, proposed: `GET
+Date: 2026-12-02. Status: **proposed, v0.49.0** (`API_VERSION` 0.49.0; v0.49.0, 2026-12-14, #847, proposed: a
+manager's proof of a discount signs its kind and value (section 5.7); no field changes; v0.48.0, 2026-12-14, #900, proposed: `GET
 /v1/locations/{id}/qr-pay` answers `QrPayStatus` (`location_id`, `qr_pay_enabled`) to `catalog.read`, so a manager can
 read whether pay at the table is on without `settings.manage`; additive, read-only, no account details; v0.47.0, 2026-12-14, #870, proposed: pay at
 the table by QR, all additive (section 9): `PaymentMethod.qr`, `OrderEventKind.qr_checkout_started` and
@@ -1805,6 +1806,15 @@ id, `tip`, the payment's id, the payment's `created_at` and its `tip` in centavo
 (`tip_authorization_message`). The server never refuses the payment: a big tip whose taker and
 approver both lack `pos.discount` is `permission_missing`, and an approval whose proof does not
 check is `identity_unverified`. A small tip with an approval is checked the same way.
+
+A discount a manager allowed (`Discount.authorized_by`, `line_discount` on a line, `order_discount`
+on the order; since v0.49.0, #847, proposed) signs what was allowed, so a proof for 5 % does not
+allow 50 %, an amount or a courtesy. The message is `tamal/pin-authorization/v2`, the staff id, the
+device id, the subject, the line's (or order's) id, the discount's `at`, its `kind` and its value
+(`discount_authorization_message`): a percent in its shortest form (`5.0000` is `5`, `012.50` is
+`12.5`), an amount in whole centavos, `-` for a courtesy. The old v1 message for these two subjects
+no longer checks. A discount whose proof does not check is stored and flagged `identity_unverified`;
+the sale is never refused.
 
 A proof made for one line does not allow another, and one made at one instant does not
 allow a later change. Ids in a message are lower case with hyphens; a proof is standard
