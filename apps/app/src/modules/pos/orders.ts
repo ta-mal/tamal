@@ -12,7 +12,7 @@ import { S } from '../../strings';
  * Where an open order is in its life, as the floor shows it. `qr`: a guest is paying by QR
  * (#880). `settled`: nothing is due, only the close is left.
  */
-export type Stage = 'open' | 'bill' | 'paying' | 'qr' | 'settled';
+export type Stage = 'open' | 'bill' | 'paying' | 'qr' | 'qrCapturing' | 'settled';
 
 /** A line still on the order: not voided, and not replaced by a changed version of it. */
 export const isLive = (line: OrderLine): boolean => line.void == null && line.superseded_by == null;
@@ -43,7 +43,9 @@ export function billRequested(order: Order): boolean {
 
 export function stageOf(order: Order, nowMs: number = Date.now()): Stage {
   // #880: a guest is paying by QR; or everything is paid and only the close is left.
-  if (activeQrCheckouts(order, nowMs).length > 0) return 'qr';
+  const guests = activeQrCheckouts(order, nowMs);
+  // "Cobrando": the payment is in and the provider has not confirmed; else a guest is paying.
+  if (guests.length > 0) return guests.every((g) => g.capturing) ? 'qrCapturing' : 'qr';
   if (isPaidInFull(order) && !isOverpaid(order)) return 'settled';
   if (order.totals.paid > 0) return 'paying';
   return billRequested(order) ? 'bill' : 'open';

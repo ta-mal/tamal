@@ -1,7 +1,7 @@
-import { centavos } from '@tamal/api-client';
+import { ApiError, centavos, type QrRefund } from '@tamal/api-client';
 import { describe, expect, it } from 'vitest';
 import { authorizationMessage } from '../pin/pinCrypto';
-import { type RefundCall, requestQrRefund } from './qrRefund';
+import { type ReadRefundCall, type RefundCall, readQrRefund, requestQrRefund } from './qrRefund';
 
 const PAYMENT = '00000000-0000-4000-8000-00000000a100';
 const MANAGER = '00000000-0000-4000-8000-000000000301';
@@ -70,5 +70,39 @@ describe('asking for the refund of a QR payment', () => {
       }),
     ).rejects.toThrow('offline');
     expect(keys.proofKey.every((b) => b === 0)).toBe(true);
+  });
+});
+
+describe('reading the refund of a QR payment (#908)', () => {
+  const refund = (state: QrRefund['state']): QrRefund => ({
+    id: 'r1',
+    payment_id: PAYMENT,
+    order_id: 'o1',
+    amount: centavos(58000),
+    tip: centavos(0),
+    state,
+    requested_at: new Date(NOW).toISOString(),
+  });
+  const failing =
+    (status: number, code: 'not_found' | 'forbidden'): ReadRefundCall =>
+    () =>
+      Promise.reject(
+        new ApiError({
+          operation: 'getQrRefund',
+          status,
+          code,
+          message: code,
+          messageEs: 'x',
+        }),
+      );
+
+  it('gives the state the server has, failed included', async () => {
+    const read: ReadRefundCall = () => Promise.resolve(refund('failed'));
+    expect((await readQrRefund(read, PAYMENT))?.state).toBe('failed');
+  });
+
+  it('says "none" when the payment has no refund (404), and lets other errors through', async () => {
+    expect(await readQrRefund(failing(404, 'not_found'), PAYMENT)).toBeNull();
+    await expect(readQrRefund(failing(403, 'forbidden'), PAYMENT)).rejects.toBeInstanceOf(ApiError);
   });
 });

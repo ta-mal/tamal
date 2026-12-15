@@ -31,7 +31,8 @@ export function QrToast() {
     }, SHOWN_MS);
   }, [floor]);
 
-  if (toasts.length === 0) return null;
+  // The live region is mounted empty and stays: a screen reader announces what is added to it,
+  // not a region that appears with its text already inside (#908).
   return (
     <div className="pos-toasts" role="status" data-testid="qr-toast">
       {toasts.map((t) => (

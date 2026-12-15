@@ -1,4 +1,4 @@
-import type { Order, Payment } from '@tamal/api-client';
+import type { Order, Payment, QrRefundState } from '@tamal/api-client';
 import { formatCentavos, S } from '../../../strings';
 
 const T = S.pos.reversePayment;
@@ -23,15 +23,15 @@ interface Props {
   onReverse?: ((payment: Payment) => void) | undefined;
   /** #880: "Reembolsar" on a QR payment, for a person who may take payments (a manager's PIN). */
   onRefund?: ((payment: Payment) => void) | undefined;
-  /** QR payments whose refund was already asked this session. */
-  refundAsked?: ReadonlySet<string> | undefined;
+  /** How the server says each QR payment's refund stands (a payment with none is absent). */
+  refundStates?: ReadonlyMap<string, QrRefundState> | undefined;
 }
 
 /**
  * The payments of an open check (#803): each one with its amount and, when it was reversed, why
  * and who allowed it. A live payment has "Revertir" for a person who may ask for it.
  */
-export function PaymentsStrip({ order, names, onReverse, onRefund, refundAsked }: Props) {
+export function PaymentsStrip({ order, names, onReverse, onRefund, refundStates }: Props) {
   const payments = order.payments ?? [];
   if (payments.length === 0) return null;
   const reasons = {
@@ -59,23 +59,29 @@ export function PaymentsStrip({ order, names, onReverse, onRefund, refundAsked }
               ) : payment.method === 'qr' ? (
                 // Money moved on the provider's page: only a refund asked of the server puts it
                 // back, never a reversal saved on the tablet.
-                refundAsked?.has(payment.id) === true ? (
-                  <span className="pos-void-trail" role="status">
-                    {S.pos.qr.refundAsked}
+                <>
+                  {/* Mounted empty and kept, so a screen reader reads the note when it appears. */}
+                  <span className="pos-void-trail" role="status" data-testid="refund-note">
+                    {refundStates?.get(payment.id) === 'failed'
+                      ? S.pos.qr.refundRefused
+                      : refundStates?.has(payment.id) === true
+                        ? S.pos.qr.refundAsked
+                        : null}
                   </span>
-                ) : (
-                  onRefund !== undefined && (
-                    <button
-                      type="button"
-                      className="btn btn-outline btn-pos"
-                      onClick={() => {
-                        onRefund(payment);
-                      }}
-                    >
-                      {S.pos.qr.refund}
-                    </button>
-                  )
-                )
+                  {/* Asked and waiting: no second ask. Refused (`failed`): it may be asked again. */}
+                  {onRefund !== undefined &&
+                    (refundStates?.get(payment.id) ?? 'failed') === 'failed' && (
+                      <button
+                        type="button"
+                        className="btn btn-outline btn-pos"
+                        onClick={() => {
+                          onRefund(payment);
+                        }}
+                      >
+                        {S.pos.qr.refund}
+                      </button>
+                    )}
+                </>
               ) : (
                 onReverse !== undefined && (
                   <button
