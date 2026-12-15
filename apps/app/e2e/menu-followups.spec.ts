@@ -34,8 +34,12 @@ async function makeDish(page: Page, name: string): Promise<string> {
   return label;
 }
 
-function dishRow(page: Page) {
-  return page.getByRole('list', { name: 'Platillos del menú' }).getByRole('button');
+/** A dish's row in the list, found by its name: the list may hold the whole menu again. */
+function dishRow(page: Page, name: string) {
+  return page
+    .getByRole('list', { name: 'Platillos del menú' })
+    .getByRole('button')
+    .filter({ hasText: name });
 }
 
 test('a dish in an archived category shows it, not "Elige una categoría"', async ({ page }) => {
@@ -56,10 +60,8 @@ test('a dish in an archived category shows it, not "Elige una categoría"', asyn
       }
     },
   );
-  await page.getByLabel('Buscar platillo').fill(name);
-  await expect(dishRow(page)).toHaveCount(1);
-  await expect(dishRow(page)).toContainText(category);
-  await dishRow(page).click();
+  await openDish(page, name);
+  await expect(dishRow(page, name)).toContainText(category);
   const select = page.getByLabel('Categoría', { exact: true });
   await expect(select.locator('option:checked')).toHaveText(`${category} (archivada)`);
   // It is not offered to other dishes: only this dish's own category is kept in its list.
@@ -78,13 +80,13 @@ test('focus returns to the list when a dish form closes', async ({ page }) => {
 
   await openDish(page, name);
   await page.getByRole('button', { name: 'Cancelar' }).click();
-  await expect(dishRow(page)).toBeFocused();
+  await expect(dishRow(page, name)).toBeFocused();
 
   await openDish(page, name);
   await page.getByLabel('Precio con IVA').fill('55');
   await page.getByRole('button', { name: 'Guardar' }).click();
   await expect(page.locator('p[role="status"]')).toContainText(`“${name}” se guardó.`);
-  await expect(dishRow(page)).toBeFocused();
+  await expect(dishRow(page, name)).toBeFocused();
 
   await openDish(page, name);
   await page.getByRole('button', { name: 'Archivar' }).click();

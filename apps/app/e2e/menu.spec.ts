@@ -288,7 +288,9 @@ test.describe('the menu editor', () => {
     );
     await page.getByRole('button', { name: 'Guardar cambios' }).click();
     await expect(page.locator('p[role="status"]')).toContainText(`“${name}” se guardó.`);
-    await openDish(page, name);
+    // No search here: it is a list reload too, so it would wait out the held one and the row
+    // would then hold server data, not what the save left before the reload (#753).
+    await row(page, name).click();
     await expect(page.getByLabel('IVA', { exact: true })).toHaveValue('0');
     // The reload was really held while the row was open.
     expect(held).toBeGreaterThan(0);
