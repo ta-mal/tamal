@@ -68,7 +68,7 @@ describe('PIN sessions waiting to reach the server (#168)', () => {
       answer(id(3), 'rejected', 'wrong_device'),
       // id(4) is not answered
     ]);
-    expect(report).toEqual({ confirmed: 1, refused: 2, unanswered: 1 });
+    expect(report).toEqual({ confirmed: 1, refused: 2, misplaced: 0, unanswered: 1 });
     const rows = await db.query(`SELECT id, refused FROM pin_session_pending ORDER BY id`);
     expect(rows.map((r) => r.id)).toEqual([id(2), id(3), id(4)]);
     expect(String(rows[0]?.refused)).toContain('invalid');
@@ -100,7 +100,14 @@ describe('a push cycle carries the PIN sessions first', () => {
     expect(await sessionsWaiting(db)).toBe(0);
   });
 
-  it('holds the sales back while a sessions push fails, and keeps the session', async () => {
+  it.each([
+    // A passing failure: the sale waits for its session (a change that reaches the server
+    // before it is held `identity_unverified`).
+    { code: 'unavailable', status: 503, sent: 0 },
+    // Any other failure must not stop every sale from leaving the tablet: the orders go, the
+    // cycle still ends with the error, and the session stays for the next one.
+    { code: 'internal', status: 500, sent: 1 },
+  ] as const)('a sessions push failing with $status sends $sent orders', async (failure) => {
     const db = await fresh();
     await saveSession(db, session(1), NOW);
     const doc = order(1);
@@ -120,8 +127,8 @@ describe('a push cycle carries the PIN sessions first', () => {
         Promise.reject(
           new ApiError({
             operation: 'pushPosChanges',
-            code: 'internal',
-            status: 500,
+            code: failure.code,
+            status: failure.status,
             message: 'x',
             messageEs: 'x',
           }),
@@ -136,10 +143,9 @@ describe('a push cycle carries the PIN sessions first', () => {
       },
     };
     await expect(pushOutbox(db, api, LOCATION_ID, () => NOW)).rejects.toMatchObject({
-      status: 500,
+      status: failure.status,
     });
-    // A change that reaches the server before its session is held for good: the sale waits.
-    expect(sent).toBe(0);
+    expect(sent).toBe(failure.sent);
     expect(await sessionsWaiting(db)).toBe(1);
   });
 
@@ -182,6 +188,16 @@ describe('a push cycle carries the PIN sessions first', () => {
     };
     await pushOutbox(db, api, LOCATION_ID, () => NOW);
     expect(calls).toEqual(['orders:100', `sessions:${id(7)}`, 'orders:1']);
+  });
+
+  it('keeps a session the server refused only for the push location, to send it after the pairing is fixed', async () => {
+    const db = await fresh();
+    await saveSession(db, session(1), NOW);
+    const batch = await nextSessionBatch(db);
+    if (batch === null) throw new Error('nothing to send');
+    const report = await settleSessions(db, batch, [answer(id(1), 'rejected', 'wrong_location')]);
+    expect(report).toEqual({ confirmed: 0, refused: 0, misplaced: 1, unanswered: 0 });
+    expect((await nextSessionBatch(db))?.sessions).toHaveLength(1);
   });
 
   it('keeps a waiting session when a snapshot empties the location', async () => {

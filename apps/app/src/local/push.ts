@@ -1,5 +1,6 @@
 import {
   type CashMovement,
+  type ApiError,
   isApiError,
   type Order,
   type PinSession,
@@ -70,6 +71,17 @@ export class StalledPushError extends Error {
       `a push confirmed nothing: ${String(misplaced)} refused for this device or location, ${String(unanswered)} unanswered`,
     );
   }
+}
+
+/** A failure that is likely to pass by itself: no network, a busy or restarting server. */
+function passingFailure(error: ApiError): boolean {
+  return (
+    error.code === 'unavailable' ||
+    error.status === 429 ||
+    error.status === 502 ||
+    error.status === 503 ||
+    error.status === 504
+  );
 }
 
 /**
@@ -165,17 +177,24 @@ export async function pushOutbox(
   options: PushOptions = {},
 ): Promise<PushCycle> {
   // The PIN sessions go first (they say who made the rest), and again before every cash and
-  // orders push, since a person may type their PIN while the cycle runs. A sessions push that
-  // fails ends the cycle: a change the server receives before its session is held
-  // `identity_unverified` for good, so the sales wait for their sessions (the next try is the
-  // engine's, with backoff).
+  // orders push, since a person may type their PIN while the cycle runs. A change the server
+  // receives before its session is held `identity_unverified` (an owner can clear it), so while
+  // the failure is a passing one (no network, a busy or restarting server) the sales wait for
+  // their sessions. Any other failure of the sessions push must not stop every sale from
+  // leaving the tablet: the sessions are not tried again this cycle, the cash and the orders
+  // go, and the cycle ends with that error.
   let sessionsFailure: unknown = null;
+  let sessionsGaveUp: unknown = null;
   const sessionsFirst = async (): Promise<void> => {
+    if (sessionsGaveUp !== null) return;
     try {
       await pushSessionDocs(db, api, locationId, stopped);
     } catch (error) {
-      sessionsFailure = error; // the cash push below must not take it for its own failure
-      throw error;
+      if (!isApiError(error) || passingFailure(error)) {
+        sessionsFailure = error; // the cash push below must not take it for its own failure
+        throw error;
+      }
+      sessionsGaveUp = error;
     }
   };
   await sessionsFirst();
@@ -196,10 +215,12 @@ export async function pushOutbox(
   } catch (error) {
     // Orders that confirmed nothing must not hide the cash failure that is the cycle's cause
     // (#718); what got stuck is in `options.tally`.
-    if (cashFailure !== null && error instanceof StalledPushError) throw cashFailure as Error;
+    const failure = cashFailure ?? sessionsGaveUp;
+    if (failure !== null && error instanceof StalledPushError) throw failure as Error;
     throw error;
   }
-  if (cashFailure !== null) throw cashFailure as Error;
+  const failure = cashFailure ?? sessionsGaveUp;
+  if (failure !== null) throw failure as Error;
   return cycle;
 }
 
