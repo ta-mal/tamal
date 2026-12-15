@@ -438,16 +438,19 @@ export async function forgetBatch(db: LocalDb): Promise<void> {
 }
 
 /**
- * What waits, for the screen; `locationId` null (not paired) counts everything as elsewhere.
- * TODO: #966 a pending row whose shift is missing has no location and counts as waiting.
+ * What waits, for the screen; `locationId` null (not paired) counts every row of a known
+ * location as elsewhere. A row whose location is not known (its order or shift is not held) is
+ * never hidden as elsewhere: it counts as waiting, paired or not, for orders, shifts and cash
+ * alike (#966).
  */
 export async function readOutbox(db: LocalDb, locationId: string | null): Promise<OutboxCounts> {
   const [row] = await db.query(
     `SELECT
-       COALESCE(SUM(p.refused IS NULL AND json_extract(o.doc, '$.location_id') IS ?), 0) AS waiting,
+       COALESCE(SUM(p.refused IS NULL AND (json_extract(o.doc, '$.location_id') IS NULL
+         OR json_extract(o.doc, '$.location_id') IS ?)), 0) AS waiting,
        COALESCE(SUM(p.refused IS NOT NULL), 0) AS refused,
-       COALESCE(SUM(p.refused IS NULL AND json_extract(o.doc, '$.location_id') IS NOT ?), 0)
-         AS elsewhere,
+       COALESCE(SUM(p.refused IS NULL AND json_extract(o.doc, '$.location_id') IS NOT NULL
+         AND json_extract(o.doc, '$.location_id') IS NOT ?), 0) AS elsewhere,
        MIN(p.queued_at) AS oldest
      FROM order_pending p LEFT JOIN pos_order o ON o.id = p.order_id`,
     [locationId, locationId],
@@ -456,9 +459,9 @@ export async function readOutbox(db: LocalDb, locationId: string | null): Promis
   // same way (`shift_pending`, `cash_pending`); a movement's location is its shift's.
   const [cash] = await db.query(
     `SELECT
-       COALESCE(SUM(refused IS NULL AND loc IS ?), 0) AS waiting,
+       COALESCE(SUM(refused IS NULL AND (loc IS NULL OR loc IS ?)), 0) AS waiting,
        COALESCE(SUM(refused IS NOT NULL), 0) AS refused,
-       COALESCE(SUM(refused IS NULL AND loc IS NOT ?), 0) AS elsewhere,
+       COALESCE(SUM(refused IS NULL AND loc IS NOT NULL AND loc IS NOT ?), 0) AS elsewhere,
        MIN(queued_at) AS oldest
      FROM (
        SELECT p.refused AS refused, json_extract(s.doc, '$.location_id') AS loc,

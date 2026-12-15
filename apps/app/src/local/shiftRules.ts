@@ -24,7 +24,18 @@ const DAY_MS = 86_400_000;
 const NEXT_DRAWER_DAYS = 2;
 const NEXT_DRAWER_REACH = 7 * NEXT_DRAWER_DAYS;
 
-const ms = (iso: string): number => Date.parse(iso);
+/**
+ * An instant in milliseconds with the microseconds the server keeps (`...40.000400-06:00` is 0.4
+ * ms past the second): `Date.parse` drops them, and the server compares them (#966). NaN when
+ * the text is no time.
+ */
+export const instantMs = (iso: string): number => {
+  const read = Date.parse(iso);
+  if (Number.isNaN(read)) return read;
+  const finer = /^[^.]*\.\d{3}(\d{1,6})/.exec(iso)?.[1];
+  return finer === undefined ? read : read + Number(`0.${finer}`);
+};
+const ms = instantMs;
 const dayOf = (date: string): number => Date.parse(`${date}T00:00:00Z`);
 
 type Key = readonly (number | string | boolean)[];
