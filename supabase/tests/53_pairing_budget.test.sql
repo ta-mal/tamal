@@ -77,6 +77,22 @@ insert into public.device_pairing_failure (address, site, failed_at)
   values (pg_temp.h('one'), pg_temp.h('bigsite'), now() - interval '1 minute');
 select ok(app.pairing_wait(pg_temp.key('bigsite', 'fresh')) between 58 and 60, 'a clean caller waits until the site is below five: its oldest leaves in a minute');
 select ok(app.pairing_wait(pg_temp.key('bigsite', 'one')) between 298 and 300, 'a caller with one wrong code waits for the ceiling to clear (five minutes), which comes before its own');
+-- the ceiling clears before the site does: a clean caller waits for the ceiling
+delete from public.device_pairing_failure;
+insert into public.device_pairing_failure (address, failed_at)
+  select pg_temp.h('v4-' || n), now() - interval '9 minutes' from generate_series(1, 40) n, generate_series(1, 5) m;
+insert into public.device_pairing_failure (address, site, failed_at)
+  select pg_temp.h('o' || n), pg_temp.h('bigsite'), now() - interval '1 minute' from generate_series(1, 6) n;
+select ok(app.pairing_wait(pg_temp.key('bigsite', 'fresh')) between 58 and 60, 'a clean caller waits for the ceiling (one minute), not for its site (nine)');
+-- a caller whose own wrong codes are old, in a site with newer ones, waits until the site is below five
+delete from public.device_pairing_failure;
+insert into public.device_pairing_failure (address, failed_at)
+  select pg_temp.h('v4-' || n), now() - interval '1 minute' from generate_series(1, 40) n, generate_series(1, 5) m;
+insert into public.device_pairing_failure (address, site, failed_at)
+  select pg_temp.h('o' || n), pg_temp.h('bigsite'), now() - interval '2 minutes' from generate_series(1, 5) n;
+insert into public.device_pairing_failure (address, site, failed_at)
+  values (pg_temp.h('one'), pg_temp.h('bigsite'), now() - interval '9 minutes 30 seconds');
+select ok(app.pairing_wait(pg_temp.key('bigsite', 'one')) between 478 and 480, 'a caller whose own wrong code leaves in 30 seconds still waits for the site to drop below five (eight minutes)');
 select is(app.pairing_wait(pg_temp.key('quiet', 'fresh')), 0, 'a clean caller of a quiet site still may');
 
 -- a held-back caller waits for the later of its site's wait and its own
