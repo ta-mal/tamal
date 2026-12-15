@@ -291,14 +291,10 @@ export function OrderScreen({ target, headingLevel, onLeave }: OrderScreenProps)
       <div className="pos-order-strips">
         {order !== null && (order.reopen_count ?? 0) > 0 && (
           <div className="pos-reopened" role="status">
-            <span
-              className="pos-reopen-text"
-              title={reopenTrail === null ? undefined : reopenTrailLine(reopenTrail)}
-            >
-              {closable ? S.pos.reopen.paidNote : S.pos.reopen.reopenedNote}
+            <span className="pos-reopen-text">
+              <span>{closable ? S.pos.reopen.paidNote : S.pos.reopen.reopenedNote}</span>
               {reopenTrail !== null && (
                 <span className="pos-reopen-trail" data-testid="reopen-trail">
-                  {' · '}
                   {reopenTrailLine(reopenTrail)}
                 </span>
               )}

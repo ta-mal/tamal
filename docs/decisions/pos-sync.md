@@ -1782,4 +1782,5 @@ Status (2026-12-08): `GET /v1/pos/snapshot`, `GET /v1/pos/sync/pull` and `POST /
 - Status: proposed, recommended default (#174 "a reopened order shows who, when and why, in the app").
 - DECISION (proposed): the band of a reopened check shows one line from the latest `reopened` event: "Reabierta por Ana a las 14:05 · Autorizó Luis · Motivo: El cliente pidió algo más · <nota>". A name this tablet does not know is left out, never invented.
 - DECISION (proposed): no contract change and no migration (the event already carries all of it).
+- DECISION (proposed, 2026-12-15, after review): the trail sits on its own line under the band's sentence, in a slightly smaller type, and both wrap: nothing is cut with an ellipsis and there is no tooltip, since a touch tablet cannot show one. On a phone the sentence wraps as before; on a 1024x768 tablet the band stays low enough for Cobrar and Cerrar de nuevo to be whole in view.
 - Links: issue #174, `apps/app/src/modules/pos/order/reopenTrail.ts`, `apps/app/e2e/reopen.spec.ts`.

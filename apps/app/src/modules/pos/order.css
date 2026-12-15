@@ -149,8 +149,15 @@
   }
   .pos-order-strips .pos-reopened {
     min-width: 0;
-    padding-top: 4px;
-    padding-bottom: 4px;
+    padding-top: 0;
+    padding-bottom: 0;
+  }
+  /* Two short lines, the trail a size smaller, so the band stays low enough for Cobrar. */
+  .pos-order-strips .pos-reopen-text {
+    line-height: 1.15;
+  }
+  .pos-order-strips .pos-reopen-trail {
+    font-size: 0.8125rem;
   }
   /* Buttons in the strips keep the design's 48 px target, not the 56 px of the ticket's own. */
   .pos-order-strips .btn-pos {
@@ -473,17 +480,19 @@
   display: block;
   font-weight: 400;
 }
-/* The words of the band and, after them, who reopened it and why: one line that ends in an
-   ellipsis (the full text is the tooltip), so the band never grows taller (#960, #174). */
+/* The words of the band, and under them who reopened it, who allowed it and why (#174). Both
+   wrap and none is cut: a touch tablet has no tooltip to read a cut word in. The block takes the
+   room the button leaves, so Cerrar de nuevo stays whole in view (#960). */
 .pos-reopen-text {
   flex: 1 1 0;
-  min-width: 0;
-  overflow: hidden;
-  white-space: nowrap;
-  text-overflow: ellipsis;
+  min-width: 12rem;
+}
+.pos-reopen-text > span {
+  display: block;
 }
 .pos-reopen-trail {
   font-weight: 400;
+  overflow-wrap: anywhere;
 }
 .pos-reopened [role='alert'] {
   flex-basis: 100%;

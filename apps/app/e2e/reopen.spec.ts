@@ -1,5 +1,5 @@
 import AxeBuilder from '@axe-core/playwright';
-import { expect, type Page, test } from '@playwright/test';
+import { expect, type Locator, type Page, test } from '@playwright/test';
 import { enter, keepSalesOnTablet, pairByLink, typePin } from './helpers';
 
 /**
@@ -17,6 +17,23 @@ async function plugPrinter(page: Page): Promise<void> {
       print: () => Promise.resolve({ ok: true }),
     };
   });
+}
+
+/**
+ * No word of the element is cut: it and everything in it fits its own box (nothing is clipped by
+ * an ellipsis or `overflow: hidden`) and nothing sticks out past its right edge.
+ */
+async function expectNothingCut(box: Locator): Promise<void> {
+  const cut = await box.evaluate((root) => {
+    const edge = root.getBoundingClientRect().right;
+    const bad: string[] = [];
+    for (const el of [root, ...Array.from(root.querySelectorAll('*'))]) {
+      if (el.scrollWidth > el.clientWidth + 1 && el.clientWidth > 0) bad.push('clipped');
+      if (el.getBoundingClientRect().right > edge + 1) bad.push('outside');
+    }
+    return bad;
+  });
+  expect(cut).toEqual([]);
 }
 
 const sheet = (page: Page) => page.getByRole('dialog', { name: /^Reabrir la cuenta / });
@@ -80,13 +97,18 @@ test.describe('reopen a closed check (#727)', () => {
     await expect(trail).toContainText('Autorizó Marisol');
     await expect(trail).toContainText('Motivo: El cliente pidió algo más');
     // The band stays inside the strips and Cerrar de nuevo is whole in view, on a 1024x768
-    // tablet too: the trail is cut with an ellipsis, it never widens the band.
+    // tablet too, and none of its words is cut (a touch tablet has no tooltip to read them in).
     await page.setViewportSize({ width: 1024, height: 768 });
     await expect(band.getByRole('button', { name: 'Cerrar de nuevo' })).toBeInViewport({
       ratio: 1,
     });
     const box = await band.boundingBox();
     expect((box?.x ?? 0) + (box?.width ?? 0)).toBeLessThanOrEqual(1024);
+    await expectNothingCut(band.locator('.pos-reopen-text'));
+    await expect(trail).toBeInViewport({ ratio: 1 });
+    // On a phone the sentence wraps and the trail is whole, as on main.
+    await page.setViewportSize({ width: 390, height: 844 });
+    await expectNothingCut(band.locator('.pos-reopen-text'));
     await expect(page.getByTestId('order-total')).toHaveText('$210.00');
     // No longer in the closed list while it is open.
     await band.getByRole('button', { name: 'Cerrar de nuevo' }).click();
