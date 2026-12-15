@@ -34,12 +34,20 @@ let db: Database | undefined;
  * Tries to own the file a few times before settling for memory: right after a reload, the old
  * page's worker may still hold it for a moment.
  */
-const OPFS_TRIES_MS = [0, 250, 500, 1000] as const;
+const OPFS_TRIES_MS = [0, 250, 500, 1000, 2000] as const;
 /**
  * Without `forceReinitIfPreviouslyFailed` the library answers a retry with its first failure.
  * The option is in its code (3.54.1) but not in its type declarations.
+ *
+ * `preserveOnInitFailure` is the one that protects the data (#892): by default a try that fails
+ * (the old page still holds one of the files) deletes the whole folder of the pool, and with it
+ * the database, its journal and every sale not yet sent. Kept, the next try finds all of it.
  */
-const REINIT = { name: 'tamal', forceReinitIfPreviouslyFailed: true } as { name: string };
+const REINIT = {
+  name: 'tamal',
+  forceReinitIfPreviouslyFailed: true,
+  preserveOnInitFailure: true,
+} as { name: string };
 
 async function open(): Promise<{
   persistent: boolean;
