@@ -1,6 +1,7 @@
 import { createContext, useContext } from 'react';
 import {
   type ApiClient,
+  clientError,
   hasPermission,
   isApiError,
   type LocationRef,
@@ -95,8 +96,9 @@ export function sessionApi(
         if (page === undefined) return;
         yield page as never;
         const next = page.next_cursor ?? null;
-        // TODO: #935 the same cursor again should throw like the client's own `pages`.
-        if (next === null || next === cursor) return;
+        if (next === null) return;
+        // A server that hands the same cursor back would loop forever: as the client's own `pages`.
+        if (next === cursor) throw clientError(name, 'bad_response', { status: 200 });
         cursor = next;
       }
     },

@@ -6,12 +6,25 @@
  * better than its own clock).
  */
 let offsetMs = 0;
+const MAX_OFFSET_MS = 3 * 3_600_000;
+/** The last offset over the limit that no answer has confirmed yet. */
+let doubtful: number | null = null;
 
 /** Remembers the server's time from an answer that just arrived. */
 export function noteServerTime(serverTime: string, tabletNowMs: number = Date.now()): void {
   const server = Date.parse(serverTime);
-  // TODO: #935 ignore an offset of more than a few hours (a wrong `server_time`).
-  if (!Number.isNaN(server)) offsetMs = server - tabletNowMs;
+  if (Number.isNaN(server)) return;
+  const offset = server - tabletNowMs;
+  // An answer hours away from the tablet's own clock is taken only when the answer before it
+  // said the same (within the limit): one wrong `server_time` moves nothing, while a tablet whose
+  // clock really is hours off (wrong time zone) still reads holds on the server's clock.
+  if (Math.abs(offset) > MAX_OFFSET_MS) {
+    const agreed = doubtful !== null && Math.abs(offset - doubtful) <= MAX_OFFSET_MS;
+    doubtful = offset;
+    if (!agreed) return;
+  }
+  doubtful = null;
+  offsetMs = offset;
 }
 
 /** The tablet's reading of the clock, put on the server's clock. */
@@ -21,4 +34,5 @@ export function onServerClock(tabletMs: number): number {
 
 export function resetServerClock(): void {
   offsetMs = 0;
+  doubtful = null;
 }
