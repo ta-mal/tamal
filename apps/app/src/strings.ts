@@ -950,6 +950,16 @@ export const S = {
       report: 'Corte de caja',
       reportClose: 'Listo',
       newShift: 'Abrir otro turno',
+      // DECISION (proposed, 2026-12-15, #175): counting a closed shift's drawer again.
+      recount: 'Volver a contar el cajón',
+      recountLast: 'Volver a contar el último turno cerrado',
+      recountTitle: 'Contar el cajón otra vez',
+      recountHint:
+        'Cuenta billetes y monedas de nuevo y di por qué. El conteo anterior queda en el historial.',
+      recountWhy: 'Por qué lo cuentas otra vez',
+      recountWhyPlaceholder: 'Por ejemplo: faltó contar un billete',
+      recountConfirm: 'Guardar el nuevo conteo',
+      recountDone: 'Conteo nuevo guardado.',
       noNetwork: 'Se guarda en esta tablet.',
     },
     errors: {
@@ -977,6 +987,18 @@ export const S = {
       nothing_to_correct: 'Ese ya es el monto que quedó registrado.',
       shift_closed: 'Este turno ya está cerrado.',
       count_required: 'Cuenta el efectivo antes de cerrar.',
+      shift_not_closed: 'Este turno todavía está abierto.',
+      // DECISION (proposed, 2026-12-15, #175): a recount waits until the server has the close it follows.
+      shift_unsent:
+        'Este turno todavía no llega al servidor. Espera a que la tablet se conecte y vuelve a intentarlo.',
+      shift_refused:
+        'El servidor no aceptó el cierre de este turno. Pide a un gerente que lo revise.',
+      shift_resolved:
+        'Un gerente ya fijó el conteo de este turno. Pídele que lo revise si hay que cambiarlo.',
+      recount_by_other:
+        'Otra persona ya volvió a contar este cajón. Un gerente debe revisar el turno antes de contarlo otra vez.',
+      shift_held:
+        'Este turno está detenido: un gerente debe revisarlo antes de poder contarlo otra vez.',
       item_unavailable: 'Ese platillo está agotado.',
       // DECISION (proposed, 2026-12-14, #720): refusals of a weight or a price typed on the sheet.
       weight_required: 'Escribe el peso en kilos.',
