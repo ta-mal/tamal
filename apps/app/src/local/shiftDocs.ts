@@ -8,7 +8,7 @@ import type {
 } from '@tamal/api-client';
 import { cashDifference, countedCash, sumCentavos } from '@tamal/money';
 import { type Actor, businessDate, PosError, uuidv7 } from './orderDocs';
-import { movementEffect, standingFloat } from './shiftRules';
+import { countedAgainst, movementEffect, standingFloat } from './shiftRules';
 
 /**
  * The cash shift of a drawer as pure functions (contract 03 section 5.1 rules 6 and 7, money
@@ -151,6 +151,71 @@ export function expectedCash(
     ...cash.flatMap((p) => [p.amount, p.tip ?? (0 as Centavos)]),
     ...movements.filter((m) => m.shift_id === shift.id).map((m) => signedEffect(m) as Centavos),
   ]);
+}
+
+export interface RecountInput {
+  counted: readonly DenominationCount[];
+  reason: string;
+}
+
+/**
+ * Counts a closed shift's drawer again (contract 03 section 5.1 rule 6): a later close of the same
+ * shift by this person, with the new count and why. It is later than the close it follows and
+ * than the standing recount, as the server needs; the server decides whether it stands.
+ *
+ * What the drawer should hold is what the close that stands was counted against
+ * (`countedAgainst`), never summed again: the tablet drops a closed shift's orders after the
+ * close, so a new sum would leave out the shift's cash sales.
+ */
+export function recountShift(shift: Shift, input: RecountInput, actor: Actor): Shift {
+  if (shift.status !== 'closed' || shift.close == null) {
+    throw new PosError('shift_not_closed', 'only a closed shift is counted again');
+  }
+  if ((shift.flags ?? []).includes('sync_conflict')) {
+    throw new PosError('shift_held', 'a held shift is cleared by a manager before a recount');
+  }
+  if (shift.resolution?.counted_cash != null) {
+    // A person fixed the count: the next value a device sends holds the shift again.
+    throw new PosError('shift_resolved', 'a manager already fixed the count of this shift');
+  }
+  if (input.counted.length === 0) {
+    throw new PosError('count_required', 'nothing counted: count the drawer before saving');
+  }
+  const reason = cleanNote(input.reason);
+  if (reason === null) throw new PosError('reason_required', 'say why the drawer is counted again');
+  // The recount that stands: the server's (`recount`), or this tablet's own, still in `close`.
+  const standing =
+    shift.recount?.close ?? (shift.close.recount_reason == null ? null : shift.close);
+  if (standing !== null && standing.by !== actor.by) {
+    // The server would hold the shift (contract 5.1 rule 6): say so before, not after.
+    throw new PosError('recount_by_other', 'another person counted this drawer again already');
+  }
+  const expected = countedAgainst(shift);
+  if (expected === null)
+    throw new PosError('shift_not_closed', 'only a closed shift is counted again');
+  const counted = countedCash(input.counted);
+  const latest = Math.max(
+    Date.parse(shift.close.at),
+    standing === null ? Number.NEGATIVE_INFINITY : Date.parse(standing.at),
+  );
+  const at = iso(Math.max(actor.now, latest + 1));
+  // The new close is the one that stands here: the old `recount` goes, or the corte would keep
+  // reading it. A pull brings the server's own back.
+  return {
+    ...shift,
+    recount: null,
+    updated_at: at,
+    close: {
+      at,
+      by: actor.by,
+      counted: input.counted.map((c) => ({ denomination: c.denomination, count: c.count })),
+      counted_cash: counted,
+      expected_cash: expected,
+      difference: cashDifference(counted, expected),
+      opening_float: standingFloat(shift),
+      recount_reason: reason,
+    },
+  };
 }
 
 export interface CloseInput {
