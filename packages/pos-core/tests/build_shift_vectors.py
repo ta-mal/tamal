@@ -36,6 +36,7 @@ from pos_documents import (
     uid,
     void,
 )
+from shift_vectors_lists import lists_flood
 from shift_vectors_qr import qr_in_review
 from test_shift_report import NAMES, _courtesy, _day, _sent
 
@@ -570,7 +571,7 @@ def _edges() -> list[Case]:
 
 CASES: list[Callable[[], list[Case]]] = [
     _day_case, _reversals, _drawers, _split_and_no_payment, _standing_values, _float_clearances,
-    _long_list, _courtesy_flood, _edges, qr_in_review,
+    _long_list, _courtesy_flood, _edges, qr_in_review, lists_flood,
 ]  # fmt: skip
 
 NAMES_OF_ALL = {**NAMES, WAITER: "Pedro", CASHIER: "Ana", MANAGER: "Luis"}
@@ -693,8 +694,8 @@ def build() -> str:
     doc = {
         "about": "The corte of docs/tamal/03-api-contract.md section 5.5. For each case, the "
         "shift `shift_id` of `shifts`, worked out from `orders` and `cash_movements`, must give "
-        "`expected` (every field except the four long lists, which a tablet does not work out: "
-        "stray_payments, after_close, paid_into_closed, moved_sales and their *_omitted).",
+        "`expected` (every field except `moved_sales` and `moved_sales_omitted`, which need the "
+        "server's receipts: a tablet leaves them empty).",
         "cases": cases,
     }
     return json.dumps(doc, indent=1, ensure_ascii=False) + "\n"
