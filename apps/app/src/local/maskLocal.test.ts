@@ -152,7 +152,7 @@ describe('copies stored before this change are masked once, unsent work kept', (
     await db.batch([
       {
         sql: `INSERT INTO pos_order (id, status, table_id, doc) VALUES (?, 'open', NULL, ?)`,
-        params: [id(820), JSON.stringify({ id: id(820), note: 'x', events: [{ data: null }] })],
+        params: [id(820), JSON.stringify({ id: id(820), note: 'x', events: [null] })],
       },
       {
         sql: `INSERT INTO pos_order (id, status, table_id, doc) VALUES (?, 'open', NULL, 'no json')`,

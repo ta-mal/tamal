@@ -17,7 +17,7 @@
     ["7 7 4242 4242 4242 4242 7 7 4242424242424242 5", "7 7 **** **** **** 4242 7 7 ************4242 5"],
     ["mesa 4", "mesa 4"]
   ],
-  "data_why": "An order event's `data`: `tamal_pos_core.references._json_texts` and `redactText.ts` jsonTexts. Strings, keys and whole numbers are masked; a canonical id under an `*_id`/`*_ids` key and an ISO moment are kept.",
+  "data_why": "An order event's `data`: `tamal_pos_core.references._json_texts` and `redactText.ts` jsonTexts. Strings, keys and whole numbers are masked; a canonical id and an ISO moment are kept.",
   "data_cases": [
     [{"printer": "tarjeta 4242 4242 4242 4242"}, {"printer": "tarjeta **** **** **** 4242"}],
     [
@@ -29,6 +29,8 @@
     [{"hold_until": "2026-12-15T12:59:59.654321-06:00"}, {"hold_until": "2026-12-15T12:59:59.654321-06:00"}],
     [{"4242424242424242": 1}, {"************4242": 1}],
     [{"n": 4242424242424242}, {"n": "************4242"}],
+    [{"n": 4242424242424242.0}, {"n": "************4242"}],
+    [{"from": "41111111-1111-1111-1111-111111111111"}, {"from": "41111111-1111-1111-1111-111111111111"}],
     [{"n": 4111111111111111.5}, {"n": "************1111.5"}],
     [{"n": 411111111111111.1}, {"n": "************111.1"}],
     [{"hold_until": "2026-12-15T10:00:00.411111111Z"}, {"hold_until": "2026-12-15T10:00:00.411111111Z"}],

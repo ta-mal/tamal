@@ -190,34 +190,37 @@ _MOMENT = re.compile(
 )
 
 
-def _kept_as_is(key: str | None, text: str) -> bool:
-    """An id under an `*_id` / `*_ids` key, or an ISO moment: never a typed number, and a mask
-    would break it (a clock value the tablet reads back, an id the server joins on)."""
-    if _MOMENT.fullmatch(text):
-        return True
-    return key is not None and key.endswith(("_id", "_ids")) and bool(_CANONICAL_ID.fullmatch(text))
+def _kept_as_is(text: str) -> bool:
+    """A canonical id or an ISO moment: a mask would break it (a clock value the tablet reads
+    back, an id the server joins on, under whatever key an event kind uses)."""
+    return bool(_MOMENT.fullmatch(text) or _CANONICAL_ID.fullmatch(text))
 
 
-def _json_texts(value: JsonValue, key: str | None = None) -> tuple[JsonValue, bool]:
-    """A JSON value with every string in it (and every key, and every whole number of 13 digits
-    or more, which is then written as text) redacted as a note, and whether anything changed.
-    Only canonical ids under an id key and ISO moments are kept as they are."""
+def _number_text(value: int | float) -> str:
+    """A number as the tablet writes it: a whole one without ".0" or an exponent."""
+    return str(int(value)) if isinstance(value, int) or value.is_integer() else repr(value)
+
+
+def _json_texts(value: JsonValue) -> tuple[JsonValue, bool]:
+    """A JSON value with every string in it, every key and every number (written as text when
+    it holds a card) redacted as a note, and whether anything changed. Only canonical ids and
+    ISO moments are kept as they are."""
     if isinstance(value, str):
-        clean = value if _kept_as_is(key, value) else redact_note(value)
+        clean = value if _kept_as_is(value) else redact_note(value)
         return clean, clean != value
     if isinstance(value, (int, float)) and not isinstance(value, bool):
-        text = repr(value)  # a number is text to whoever typed it: 4111111111111111.5 is a card too
+        text = _number_text(value)  # a number is text to whoever typed it
         clean = redact_note(text)
         return (clean, True) if clean != text else (value, False)
     if isinstance(value, list):
-        items = [_json_texts(x, key) for x in value]
+        items = [_json_texts(x) for x in value]
         return [x for x, _ in items], any(hit for _, hit in items)
     if isinstance(value, dict):
         out: dict[str, JsonValue] = {}
         hit = False
         for k, v in value.items():
             new_key = redact_note(k)
-            new_value, hit_value = _json_texts(v, k)
+            new_value, hit_value = _json_texts(v)
             out[new_key] = new_value
             hit = hit or hit_value or new_key != k
         return out, hit

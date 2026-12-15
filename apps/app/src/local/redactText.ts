@@ -146,32 +146,29 @@ const MOMENT =
 type Json = string | number | boolean | null | Json[] | { [key: string]: Json };
 
 /**
- * An id under an `*_id` / `*_ids` key, or an ISO moment: never a typed number, and a mask would
- * break it (a clock the tablet reads back, an id the server joins on).
+ * A canonical id or an ISO moment: a mask would break it (a clock the tablet reads back, an id
+ * the server joins on, under whatever key an event kind uses).
  */
-function keptAsIs(key: string | null, text: string): boolean {
-  if (MOMENT.test(text)) return true;
-  return key !== null && /_ids?$/.test(key) && CANONICAL_ID.test(text);
-}
+const keptAsIs = (text: string): boolean => MOMENT.test(text) || CANONICAL_ID.test(text);
 
 /**
  * An order event's `data` as the server masks it (`_json_texts`): strings, keys and whole
  * numbers; the same shared vectors check both.
  */
-function jsonTexts(value: Json, key: string | null = null): Json {
-  if (typeof value === 'string') return keptAsIs(key, value) ? value : redactNote(value);
+function jsonTexts(value: Json): Json {
+  if (typeof value === 'string') return keptAsIs(value) ? value : redactNote(value);
   if (typeof value === 'number') {
     const text = String(value);
     const clean = Number.isFinite(value) ? redactNote(text) : text;
     return clean === text ? value : clean;
   }
   if (Array.isArray(value)) {
-    const items = value.map((x) => jsonTexts(x, key));
+    const items = value.map(jsonTexts);
     return items.some((x, i) => x !== value[i]) ? items : value;
   }
   if (value !== null && typeof value === 'object') {
     const entries = Object.entries(value).map(
-      ([k, v]) => [redactNote(k), jsonTexts(v, k), k] as const,
+      ([k, v]) => [redactNote(k), jsonTexts(v), k] as const,
     );
     return entries.some(([k, v, old]) => k !== old || v !== value[old])
       ? Object.fromEntries(entries.map(([k, v]) => [k, v]))
