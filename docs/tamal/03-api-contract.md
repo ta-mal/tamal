@@ -1,6 +1,13 @@
 # 03 - Tamal API contract (v0.34)
 
-Date: 2026-12-02. Status: **proposed, v0.46.0** (`API_VERSION` 0.46.0; v0.46.0, 2026-12-14, #858, proposed: `Payment.tip_approval`
+Date: 2026-12-02. Status: **proposed, v0.47.0** (`API_VERSION` 0.47.0; v0.47.0, 2026-12-14, #870, proposed: pay at
+the table by QR, all additive (section 9): `PaymentMethod.qr`, `OrderEventKind.qr_checkout_started` and
+`qr_checkout_ended` (data `QrCheckoutStartedData`, `QrCheckoutEndedData`), six `PosSettings` fields, two optional pull
+parameters (`outbox_count`, `outbox_oldest_at`), ten error codes, the `tableToken` scheme, the models of
+`tamal_contracts.qr_pay` and eleven routes (the guest's, the table tokens, the payment account, a refund, the webhook);
+the facts the server makes (section 5.10). Deploy order: an app that does not know `qr` or the two events refuses a
+pulled order that holds them, so no location turns QR on before every paired device runs an app that knows them (section
+9); v0.46.0, 2026-12-14, #858, proposed: `Payment.tip_approval`
 (`TipApproval`: `authorized_by`, `authorization_proof`), a manager's PIN for a tip over 30 % of the check
 (section 5.7), `BIG_TIP_PCT`, `is_big_tip`; additive; v0.45.0, 2026-12-14, #862, proposed: the flag `reference_redacted`, section 5.1;
 v0.44.0, 2026-12-14, #319, proposed: a register with no
@@ -678,6 +685,22 @@ expense (a later correction can bring it back).
 |---|---|---|---|
 | POST | `/v1/files` | Upload a photo or a document | `any login` |
 | GET | `/v1/files/{id}` | Get a short-lived link to a file | `any login` |
+
+**Pay at the table** (since v0.47.0, #870, proposed; section 9)
+
+| Method | Path | What it does | Needs |
+|---|---|---|---|
+| GET | `/v1/guest/bill` | The table's open bill, as the guest may see it | `table token` |
+| POST | `/v1/guest/checkouts` | Start paying one check | `table token` |
+| GET | `/v1/guest/checkouts/{id}` | The guest's own checkout and receipt | `table token` and `Tamal-Receipt-Key` |
+| POST | `/v1/locations/{id}/tables/{table_id}/pay-token` | Create or rotate a table's pay-at-table token | `catalog.write` |
+| DELETE | `/v1/locations/{id}/tables/{table_id}/pay-token` | Revoke a table's pay-at-table token | `catalog.write` |
+| GET | `/v1/locations/{id}/pay-tokens` | Which tables have a live pay-at-table token | `catalog.read` |
+| GET | `/v1/locations/{id}/payment-account` | The location's payment account and whether QR pay is on | `settings.manage` |
+| POST | `/v1/locations/{id}/payment-account` | Connect or finish the location's payment account | `settings.manage` |
+| PATCH | `/v1/locations/{id}/payment-account` | Turn pay at the table on or off | `settings.manage` |
+| POST | `/v1/pos/qr-payments/{payment_id}/refund` | A manager's full refund of a QR payment | `device token` and a manager's PIN proof |
+| POST | `/v1/webhooks/payments/{provider}` | The payment provider's events | `provider signature` |
 
 Not in v0, on purpose: customer invoicing (waits for the provider decision), registering
 push-notification tokens, subscription billing, transfers between locations.
@@ -2192,6 +2215,47 @@ way.
    first pairing) stays in `CutoverStatus`, since removing it would be a breaking change,
    but no server answers it.
 
+### 5.10 Facts the server makes
+
+Since v0.47.0 (#870, proposed). Until v0.47.0 every fact of an order came from a device. A QR payment
+(section 9), its two events, and a refund's reversal come from the server, after it checked them with the
+payment provider. They merge into the order by the rules of section 5.1, exactly like a push:
+
+- **Who.** `created_by` / `by` is the location's system actor ("Pago con QR"): a staff row of kind `system`
+  that cannot log in by PIN or account and holds only `pos.pay`. `device_id` is the location's system device
+  ("QR"), a `pos_device` row with no token that cannot pair, push or pull. Both ids travel in
+  `PosSettings.qr_system_actor_id` and `qr_system_device_id`; the app trusts a `qr_checkout_*` event only
+  when its `device_id` is the system device.
+- **How it merges.** The server runs `merge_push` with the stored order plus the new fact, with proof checks
+  off (`proof_keys=UNCHECKED`: the stored order was checked when it arrived, and the new fact is the server's
+  own) and the system actor in the staff list, so the fact never gets `unknown_staff`, `permission_missing` or
+  `identity_unverified`, while the money rules, the flags (`sync_conflict` for a check paid more than it owes,
+  or a live payment on a cancelled order) and the sales facts work unchanged.
+- **By id, once.** The payment's `id` is generated when the checkout is created and kept on the checkout, and
+  each event's id is fixed per checkout, so every repeat of the provider's webhook, and a reconcile that
+  finds the same capture, unions to the same facts (section 5.1). A set-once fact (the reversal) keeps the
+  earliest.
+- **Before the capture.** The payment is written at the capture decision, under the order's lock and
+  before the provider is asked to capture, so no second decision on the check can miss it. If the capture
+  then fails, the server reverses the payment with the system actor and reason `capture_failed`.
+- **Never refused.** Money that was captured is stored whatever the order looks like now: closed,
+  cancelled, merged away, or the check no longer in the split (the check stays while a payment points at
+  it). A capture the server did not decide (made in the provider's dashboard) is still written, by the system
+  actor, and the order is held for a look.
+- **The fields.** `method: qr`; `amount` is the check's `due` at the start (without tip); `tip` the guest's;
+  `reference` the provider's payment id; `created_at` the server's time of the capture decision; `shift_id`
+  the location's latest open shift then, or with none open its latest opened shift (a payment after its
+  close, section 5.5 rule 3). It is not cash: it never counts in expected cash, and the shift report lists it
+  and its tips by method.
+- **A refund.** A manager's refund in Tamal (section 9) checks the manager's proof when it is asked for,
+  then writes the reversal with the manager's `by`, `authorized_by` and proof, `at` the instant the PIN was
+  typed, and reason `qr_refund`, once the provider confirms. A full refund made in the provider's dashboard
+  writes the reversal with the system actor and reason `provider_refund` and holds the order; a partial one
+  writes no reversal (a reversal is whole), raises an alert and holds the order.
+- **What a device must not send.** A device never writes a `qr` payment or a `qr_checkout_*` event. The
+  server keeps one a device pushes (it never refuses a push for it) and flags `permission_missing`, since no
+  person holds the right to make one (proposed; #879 builds it in `merge_push`).
+
 ## 6. Alert data
 
 `Alert.data` carries the figures behind the Spanish text, by kind. Since v0.30 (#643,
@@ -2316,11 +2380,12 @@ a row of any kind but `low_stock` asks for `costing.read` besides `alerts.read`.
 - Real-time updates are a pull every few seconds. A push channel can replace the polling later
   without changing the documents.
 
-## 9. Pay at the table (sketch, not in the models yet)
+## 9. Pay at the table
 
-Added 2026-12-14 (TM-868, proposed). Plan and reasons: `09-pay-at-table.md`. Nothing here is in
-`tamal_contracts` or the mock yet; the contract story turns it into models, and both devs
-approve it there. Until then `API_VERSION` does not move.
+Added 2026-12-14 (TM-868, proposed); in the models and the mock since v0.47.0 (#870, proposed). Plan and
+reasons: `09-pay-at-table.md`. The models are in `tamal_contracts.qr_pay`; the mock answers every route
+with the demo restaurant, which has pay at the table on (`routes_qr_pay`, `routes_qr_office`). The real
+API builds them in #872, #875 to #878 and #882.
 
 **Changes to existing models (all additive):**
 
@@ -2330,9 +2395,14 @@ approve it there. Until then `API_VERSION` does not move.
   `tip`, `hold_until`) and `qr_checkout_ended` (data: `checkout_id`, `outcome`: `captured`,
   `cancelled`, `expired`, `failed`). Only the server writes them. A check has an active QR
   checkout when it has a started event with no ended event of the same `checkout_id` and its
-  `hold_until` has not passed.
+  `hold_until` has not passed. The `data` shapes are `QrCheckoutStartedData` and `QrCheckoutEndedData`.
 - `PosSettings` gains `qr_pay_enabled` (default false), `qr_pay_hold_seconds` (600) and the
-  freshness numbers (`qr_pay_device_window_seconds` 1800, `qr_pay_fresh_seconds` 90).
+  freshness numbers (`qr_pay_device_window_seconds` 1800, `qr_pay_fresh_seconds` 90), and the ids of
+  the location's system actor and system device (`qr_system_actor_id`, `qr_system_device_id`, null
+  until the location has them; section 5.10).
+- `ErrorCode` gains `table_token_invalid`, `qr_pay_disabled`, `bill_stale`, `nothing_due`,
+  `checkout_active`, `too_many_checkouts`, `webhook_signature_invalid`, `not_a_qr_payment`,
+  `payment_already_reversed` and `qr_pay_not_ready`.
 - `GET /v1/pos/sync/pull` gains two optional parameters the device sends on every pull:
   `outbox_count` (documents waiting to be pushed) and `outbox_oldest_at`. The server keeps the
   latest per device; the guest checkout's freshness gate reads them (`09-pay-at-table.md`
@@ -2343,54 +2413,44 @@ approve it there. Until then `API_VERSION` does not move.
   and the location's own minimum app version makes its snapshot and pull answer `426` to an
   older app (never a push).
 
-**Facts the server makes.** Until now every fact of an order came from a device. A QR payment,
-its two events, and a refund's reversal come from the server, after it checked them with the
-provider:
+**Facts the server makes:** section 5.10. A provider event is matched to its checkout only by the
+provider's own ids for our session, its account must equal the checkout's, and the server re-reads the
+payment with the checkout's account and requires its amount and currency to match before writing anything.
 
-- `created_by` / `by` is the location's system actor ("Pago con QR"): a staff row of kind
-  `system` that cannot log in by PIN or account and holds only `pos.pay`. It never gets
-  `unknown_staff`, `permission_missing` or `identity_unverified`, because no device pushed it.
-- `device_id` is the location's system device ("QR"), a `pos_device` row with no token that
-  cannot pair, push or pull.
-- The payment's `id` is generated when the checkout is created and kept on the checkout, so
-  every repeat of the provider's webhook unions to the same fact (section 5.1).
-- The payment is written at the capture decision, under the order's lock and before the
-  provider is asked to capture, so no second decision on the check can miss it. If the capture
-  then fails, the server reverses it with the system actor and reason `capture_failed`.
-- `shift_id`: the location's latest open shift at the capture decision; with none open, the
-  latest opened shift of the location (a payment after its close, section 5.5 rule 3).
-- `created_at`: the server's time of the capture decision. `reference`: the provider's payment id.
-- The server runs `merge_push` with the stored order plus the new fact, with proof checks off
-  (`proof_keys=UNCHECKED`: the stored order was checked when it arrived, and the new fact is
-  the server's own) and the system actor in the staff list, so the money rules, the flags
-  (`sync_conflict` for a check paid more than it owes, or a live payment on a cancelled order)
-  and the sales facts work unchanged. Money that was captured is never refused.
-- A refund made in Tamal checks the manager's proof when it is asked for, then writes the
-  reversal with the manager's `by`, `authorized_by` and proof and reason `qr_refund`, once the
-  provider confirms it. A full refund made in the provider's dashboard writes the reversal with
-  the system actor and reason `provider_refund`, and holds the order for a look; a partial one
-  writes no reversal (a reversal is whole), raises an alert and holds the order.
-- A provider event is matched to its checkout only by the provider's own ids for our session,
-  its account must equal the checkout's, and the server re-reads the payment with the
-  checkout's account and requires its amount and currency to match before writing anything.
+**Endpoints** (section 3 lists them):
 
-**New endpoints (sketch):**
+| Route | Takes | Answers |
+|---|---|---|
+| `GET /v1/guest/bill` | `Tamal-Table-Token` | `GuestBill`: restaurant, location and table names, the live lines (name, qty, modifier names, the check, discount, amount), the order's and each check's amounts, `fresh`, `poll_seconds`. Each `GuestCheck` has `tip_options`, `max_tip`, and `can_pay` or why not (`cannot_pay`: `disabled`, `stale`, `nothing_due`, `checkout_active` with `checkout_active_until`, `too_many_checkouts`). Nothing open: `state: none` and no lines, checks or amounts. Never staff names, notes, voided lines, device ids, or other payers' methods, references or tips. |
+| `POST /v1/guest/checkouts` | `Tamal-Table-Token`, `Idempotency-Key`, `GuestCheckoutStart` (`check_id`, `tip`; never an amount) | `201 GuestCheckoutStarted`: the `GuestCheckout` (amount = the check's `due` on the server's copy, `hold_until`, `checkout_url` on the provider's domain) and the `receipt_key`. `404` a check not open on this table; `409` `checkout_active`, `bill_stale`, `nothing_due`, `qr_pay_disabled`, `too_many_checkouts` (3 starts per check in 30 minutes); `422` a tip over `max_tip`. A retry with the same key gets the same checkout. |
+| `GET /v1/guest/checkouts/{id}` | `Tamal-Table-Token` and `Tamal-Receipt-Key` | `GuestCheckout`, with a `GuestReceipt` (short `code`, `paid_at`, amount, tip) once `captured`. Anything else: `404`. The real server asks the provider when the state is not final. |
+| `POST /v1/locations/{id}/tables/{table_id}/pay-token` | `catalog.write` | `201 TablePayToken`: the token and the QR's text `https://tamal.app/m#<token>`, once. The table's earlier token dies at once. |
+| `DELETE /v1/locations/{id}/tables/{table_id}/pay-token` | `catalog.write` | `204`; revoking a table with no token is fine. |
+| `GET /v1/locations/{id}/pay-tokens` | `catalog.read` | A page of `TablePayTokenStatus` (`table_id`, `created_at`): never a token. |
+| `GET /v1/locations/{id}/payment-account` | `settings.manage` | `PaymentAccount`: `provider`, `status` (`not_connected`, `pending`, `ready`, `restricted`), `qr_pay_enabled`, `blockers` (`account_not_ready`, `old_app_devices`, `tables_without_token`). |
+| `POST /v1/locations/{id}/payment-account` | `settings.manage`, `PaymentAccountConnect` (`provider`, default `stripe`) | `PaymentAccountOnboarding`: the provider's onboarding page. It returns to the server's own address, never one the caller sends. |
+| `PATCH /v1/locations/{id}/payment-account` | `settings.manage`, `PaymentAccountUpdate` (`qr_pay_enabled`) | `PaymentAccount`; turning it on is `409 qr_pay_not_ready` while `blockers` is not empty. |
+| `POST /v1/pos/qr-payments/{payment_id}/refund` | device token, `Idempotency-Key`, `QrRefundRequest` (`authorized_by`, `authorization_proof`, `at`, `note`) | `202 QrRefund` (`requested`): the whole amount and tip go back; the reversal (reason `qr_refund`) arrives in a later pull once the provider confirms (section 5.10). The manager needs `pos.void` (else `403`) and types their PIN on this device: the proof signs `authorization_message(authorized_by, device, "reversal", payment_id, at)`, and `at` is within 5 minutes of the server's clock (else `422`). `404` an unknown payment; `409` `not_a_qr_payment`, `payment_already_reversed`. Online only. |
+| `POST /v1/webhooks/payments/{provider}` | the provider's signature on the raw body | `204`; `400 webhook_signature_invalid`; `422` an unknown provider. No login. |
 
-| Method | Path | What it does | Auth |
-|---|---|---|---|
-| GET | `/v1/guest/bill` | The table's open bill, as the guest may see it (no staff names, notes, voided lines or other payers' references), with `can_pay` and why not (`stale`, `nothing_due`, `checkout_active`, `disabled`) | Table token |
-| POST | `/v1/guest/checkouts` | Body: `check_id`, `tip`, an `Idempotency-Key`. Starts a checkout for the check's `due`; answers the provider URL and a `receipt_key`, or `409 checkout_active` / `409 stale` / `409 nothing_due` | Table token |
-| GET | `/v1/guest/checkouts/{id}` | The guest's own checkout state and receipt; also asks the provider when the state is not final | Table token plus the `receipt_key` (128 random bits) that only the payer received |
-| POST | `/v1/webhooks/payments/{provider}` | Provider events; signature checked on the raw body | Provider signature |
-| POST | `/v1/qr-payments/{payment_id}/refund` | A manager's full refund of a QR payment; answers `202` and the reversal arrives with the provider's confirmation | User token or PIN session with `pos.void` and a manager proof |
-| POST | `/v1/locations/{id}/tables/{table_id}/pay-token` | Creates or rotates the table's token; answers the QR text once | `catalog.write` (it covers the floor) |
-| DELETE | `/v1/locations/{id}/tables/{table_id}/pay-token` | Revokes it | Same |
-| GET, POST | `/v1/locations/{id}/payment-account` | The location's provider account: status, onboarding link | `settings.manage` (owner, admin) |
+The refund is under `/v1/pos/` (not `/v1/qr-payments/` as the plan sketched) because a PIN session may write
+only there (section 5.7, #593): the tablet asks with its device token and the manager's PIN proof.
 
 The table token sits in the QR URL's fragment and travels to the API in the `Tamal-Table-Token`
-header, never in a path or a query the logs keep. Guest routes have
-their own rate limits (`09-pay-at-table.md` section 11) and answer an unknown, rotated or
-revoked token like a malformed one.
+header (the `tableToken` scheme), never in a path or a query the logs keep. An unknown, rotated, revoked
+or malformed token, or none, gets one same `401 table_token_invalid` ("Este código ya no es válido.").
+Guest routes have their own rate limits (`09-pay-at-table.md` section 11; the mock has none) and never
+answer `402`, `403` or `426`. The guest's routes and the webhook are not in the app's TypeScript client
+(`packages/api-client`): the guest page calls them with its own fetches; their models are in `schemas.ts`.
+
+**The tip from the guest page** is at most `max_tip`: the check's live tips stay within
+`BIG_TIP_PCT` (30 %) of its total. A bigger tip needs a manager's PIN (section 5.7, #858), which the
+guest page cannot give, and the system actor holds only `pos.pay`, so a bigger one would be flagged. This
+replaces the plan's cap at the check's whole total (proposed).
+
+**The pull** takes `outbox_count` (0 or more) and `outbox_oldest_at` (an instant with its offset) on every
+call; the server keeps the latest per device for the freshness gate (#879 builds it in the real API, which
+takes and ignores both until then).
 
 **New tables (sketch):** `table_pay_token` (`table_id`, `token_hash`, `created_at`,
 `revoked_at`), `qr_checkout` (`09-pay-at-table.md` section 5), `payment_provider_account`

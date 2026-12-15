@@ -269,6 +269,19 @@ CASES: list[tuple[str, str, p.Order, dict[str, Any]]] = [
         order([line(1, 58000)], payments=[pay(1, 1, "card", 20000)]),
         {"total": 58000, "paid": 20000, "due": 38000},
     ),
+    (
+        "qr_payment_with_tip",
+        "#870: a guest pays the $580.00 check by QR with a $58.00 tip. Nothing due; tip apart.",
+        order([line(1, 58000)], payments=[pay(1, 1, "qr", 58000, tip=5800)]),
+        {"total": 58000, "paid": 58000, "due": 0, "tip": 5800},
+    ),
+    (
+        "paid_twice_card_and_qr",
+        "#870: a cashier charged $580.00 by card and the guest paid it by QR too: paid "
+        "$1,160.00, due -$580.00 (the server flags `sync_conflict`; a manager refunds one).",
+        order([line(1, 58000)], payments=[pay(1, 1, "card", 58000), pay(2, 1, "qr", 58000)]),
+        {"total": 58000, "paid": 116000, "due": -58000, "tip": 0},
+    ),
 ]
 
 

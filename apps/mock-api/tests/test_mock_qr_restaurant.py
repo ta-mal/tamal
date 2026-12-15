@@ -1,0 +1,168 @@
+"""#870: the restaurant's side of pay at the table on the mock (contract section 9): table
+tokens, the payment account, a refund, the webhook, and how the routes are described."""
+
+import datetime as dt
+from typing import Any
+from uuid import uuid4
+
+from qr_rig import LOC, bill, client, open_table, push, settle, start, stored
+
+from tamal_contracts import pos as p
+from tamal_contracts.money import compute_order
+from tamal_contracts.qr_pay import (
+    GuestCheckoutStarted,
+    PaymentAccount,
+    PaymentAccountOnboarding,
+    QrRefund,
+    TablePayToken,
+)
+from tamal_mock_api import demo
+from tamal_mock_api.app import app
+
+SPEC: dict[str, Any] = app.openapi()
+GUEST_OPS = {"get_guest_bill", "start_guest_checkout", "get_guest_checkout"}
+PROOF = "A" * 43 + "="
+
+
+def _op(operation_id: str) -> dict[str, Any]:
+    for item in SPEC["paths"].values():
+        for op in item.values():
+            if op["operationId"] == operation_id:
+                return dict(op)
+    raise AssertionError(operation_id)
+
+
+def test_a_new_token_ends_the_old_one_and_revoking_ends_it_too() -> None:
+    order, first = open_table()
+    assert order.table_id is not None
+    path = f"/v1/locations/{LOC}/tables/{order.table_id}/pay-token"
+    made = TablePayToken.model_validate(client.post(path).json())
+    assert made.url == f"https://tamal.app/m#{made.token}" and made.token != first
+    assert bill(first).status_code == 401 and bill(made.token).status_code == 200
+    listed = client.get(f"/v1/locations/{LOC}/pay-tokens").json()["items"]
+    assert str(order.table_id) in {row["table_id"] for row in listed}
+    assert all(set(row) == {"table_id", "created_at"} for row in listed)  # never the token
+    assert client.delete(path).status_code == 204
+    assert bill(made.token).status_code == 401
+    assert client.delete(path).status_code == 204  # revoking nothing is fine
+
+
+def test_a_token_of_another_location_is_not_found() -> None:
+    answer = client.post(f"/v1/locations/{uuid4()}/tables/{uuid4()}/pay-token")
+    assert answer.status_code == 404
+
+
+def test_the_payment_account_is_read_connected_and_switched() -> None:
+    path = f"/v1/locations/{LOC}/payment-account"
+    account = PaymentAccount.model_validate(client.get(path).json())
+    assert account.status.value == "ready" and account.blockers == []
+    onboarding = PaymentAccountOnboarding.model_validate(
+        client.post(path, json={"provider": "stripe"}).json()
+    )
+    assert onboarding.onboarding_url.startswith("https://")
+    assert client.post(path, json={"return_url": "https://evil.example"}).status_code == 422
+    assert client.patch(path, json={"qr_pay_enabled": True}).json()["qr_pay_enabled"] is True
+
+
+def _paid_by_qr() -> tuple[p.Order, p.Payment]:
+    order, token = open_table()
+    answer = GuestCheckoutStarted.model_validate(start(token, order.checks[0].id).json())
+    settle(str(answer.checkout.id), "captured")
+    merged = stored(order.id)
+    return merged, merged.payments[0]
+
+
+def _refund(payment_id: object, key: str | None = None, **body: Any) -> Any:
+    sent = {
+        "authorized_by": str(demo.MARISOL),
+        "authorization_proof": PROOF,
+        "at": dt.datetime.now(dt.UTC).isoformat(),
+        **body,
+    }
+    return client.post(
+        f"/v1/pos/qr-payments/{payment_id}/refund",
+        json=sent,
+        headers={"Idempotency-Key": key or str(uuid4())},
+    )
+
+
+def test_a_manager_refunds_a_qr_payment_whole_once() -> None:
+    order, payment = _paid_by_qr()
+    key = str(uuid4())
+    answer = _refund(payment.id, key)
+    assert answer.status_code == 202, answer.text
+    refund = QrRefund.model_validate(answer.json())
+    assert (refund.payment_id, refund.order_id, refund.amount) == (
+        payment.id,
+        order.id,
+        payment.amount,
+    )
+    assert _refund(payment.id, key).json() == answer.json()  # a retry is the same refund
+    (reversed_,) = stored(order.id).payments
+    assert reversed_.reversal is not None and reversed_.reversal.reason_code == "qr_refund"
+    assert reversed_.reversal.authorized_by == demo.MARISOL
+    again = _refund(payment.id)
+    assert (again.status_code, again.json()["error"]["code"]) == (409, "payment_already_reversed")
+
+
+def test_only_a_qr_payment_by_a_manager_with_a_fresh_pin_is_refunded() -> None:
+    order, payment = _paid_by_qr()
+    waiter = _refund(payment.id, authorized_by=str(demo.ANA))
+    assert (waiter.status_code, waiter.json()["error"]["code"]) == (403, "forbidden")
+    old = (dt.datetime.now(dt.UTC) - dt.timedelta(minutes=6)).isoformat()
+    assert _refund(payment.id, at=old).status_code == 422
+    assert _refund(uuid4()).status_code == 404
+    card = p.Payment(
+        id=uuid4(),
+        check_id=order.checks[0].id,
+        shift_id=demo.SHIFT,
+        method=p.PaymentMethod.card,
+        amount=100,
+        created_at=order.updated_at,
+        created_by=demo.BETO,
+        device_id=demo.DEVICE_2,
+    )
+    push(compute_order(order.model_copy(update={"payments": [*order.payments, card]})))
+    refused = _refund(card.id)
+    assert (refused.status_code, refused.json()["error"]["code"]) == (409, "not_a_qr_payment")
+
+
+def test_a_webhook_without_the_providers_signature_is_refused() -> None:
+    path = "/v1/webhooks/payments/stripe"
+    refused = client.post(path, content=b"{}")
+    assert refused.status_code == 400
+    assert refused.json()["error"]["code"] == "webhook_signature_invalid"
+    signed = client.post(path, content=b"{}", headers={"Stripe-Signature": "t=1,v1=x"})
+    assert signed.status_code == 204
+    assert client.post("/v1/webhooks/payments/paypal", content=b"{}").status_code == 422
+
+
+def test_guest_routes_take_the_table_token_and_list_only_what_they_answer() -> None:
+    schemes = SPEC["components"]["securitySchemes"]
+    assert schemes["tableToken"] == {
+        "type": "apiKey",
+        "in": "header",
+        "name": "Tamal-Table-Token",
+        "description": schemes["tableToken"]["description"],
+    }
+    for operation in GUEST_OPS:
+        op = _op(operation)
+        assert op["security"] == [{"tableToken": []}] and "x-permission" not in op
+        assert {"402", "403", "426"} & set(op["responses"]) == set(), operation
+        assert {"401", "429", "503"} <= set(op["responses"]), operation
+
+
+def test_the_restaurant_routes_say_who_may_call_them() -> None:
+    expected = {
+        "create_table_pay_token": "catalog.write",
+        "revoke_table_pay_token": "catalog.write",
+        "list_table_pay_tokens": "catalog.read",
+        "get_payment_account": "settings.manage",
+        "connect_payment_account": "settings.manage",
+        "update_payment_account": "settings.manage",
+    }
+    for operation, permission in expected.items():
+        assert _op(operation)["x-permission"] == permission, operation
+    refund = _op("refund_qr_payment")
+    assert refund["security"] == [{"deviceAuth": []}] and "202" in refund["responses"]
+    assert "security" not in _op("receive_payment_webhook")

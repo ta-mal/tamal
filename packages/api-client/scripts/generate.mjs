@@ -220,8 +220,28 @@ async function runOrval(spec) {
   }
 }
 
+/**
+ * #870: the guest's routes (the table's token, `Tamal-Receipt-Key`) and the payment provider's
+ * webhooks are not the app's. The guest page (docs/tamal/09-pay-at-table.md section 2) calls its
+ * routes with its own few fetches, so neither gets an entry here; their models stay in schemas.ts.
+ */
+const GUEST_SCHEME = 'tableToken';
+const WEBHOOKS = '/v1/webhooks/';
+
+function appRoutesOnly(spec) {
+  const paths = {};
+  for (const [route, item] of Object.entries(spec.paths)) {
+    if (route.startsWith(WEBHOOKS)) continue;
+    const kept = Object.entries(item).filter(
+      ([, operation]) => !(operation.security ?? []).some((entry) => GUEST_SCHEME in entry),
+    );
+    if (kept.length > 0) paths[route] = Object.fromEntries(kept);
+  }
+  return { ...spec, paths };
+}
+
 async function render() {
-  const spec = JSON.parse(await readFile(SPEC_PATH, 'utf8'));
+  const spec = appRoutesOnly(JSON.parse(await readFile(SPEC_PATH, 'utf8')));
   const files = { ...(await runOrval(spec)), 'contract.ts': renderContract(spec) };
   const out = {};
   for (const [name, text] of Object.entries(files)) {

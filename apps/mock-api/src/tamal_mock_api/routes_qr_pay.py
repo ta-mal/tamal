@@ -1,0 +1,512 @@
+"""#870: the guest's side of pay at the table (contract section 9), answered with the demo
+restaurant, and what the mock remembers of it.
+
+The mock has no payment provider. A checkout stays `open` until its hold ends or a developer
+plays the provider with the hidden `POST /mock/qr-checkouts/{id}/{outcome}` (not in the
+contract): `captured` writes the payment into the order as the server would (contract section
+5.10), so a tablet sees "Pagado por QR" in its next pull. No rate limits here.
+"""
+
+import base64
+import datetime as dt
+import hashlib
+import hmac
+import secrets
+from dataclasses import dataclass
+from typing import Annotated
+from uuid import NAMESPACE_URL, UUID, uuid4, uuid5
+
+from fastapi import APIRouter, Depends, Header
+from fastapi.security import APIKeyHeader
+
+from tamal_contracts import pos as p
+from tamal_contracts.common import ErrorCode, ErrorDetail
+from tamal_contracts.money import BIG_TIP_PCT, compute_order, counts, tip_suggestions
+from tamal_contracts.qr_pay import (
+    CHECKOUT_STARTS_WINDOW,
+    GUEST_PAGE,
+    MAX_CHECKOUT_STARTS,
+    RECEIPT_KEY_HEADER,
+    TABLE_TOKEN_HEADER,
+    GuestBill,
+    GuestBillLine,
+    GuestBillState,
+    GuestCheck,
+    GuestCheckout,
+    GuestCheckoutStart,
+    GuestCheckoutStarted,
+    GuestPayBlock,
+    GuestReceipt,
+    GuestTipOption,
+    QrCheckoutEndedData,
+    QrCheckoutOutcome,
+    QrCheckoutStartedData,
+    QrCheckoutState,
+    TablePayToken,
+)
+from tamal_contracts.sync import PushRequest, as_json
+from tamal_mock_api import demo
+from tamal_mock_api.kit import ApiError, IdempotencyKey, not_found
+from tamal_mock_api.state import QR_ACTOR, QR_DEVICE, STATE
+from tamal_pos_core import UNCHECKED
+
+table_token = APIKeyHeader(
+    name=TABLE_TOKEN_HEADER,
+    scheme_name="tableToken",
+    auto_error=False,
+    description="The table's token, from the QR's URL fragment. Never in a path or a query. "
+    "An unknown, rotated, revoked or malformed token gets one same `401`.",
+)
+TableTokenAuth = Annotated[str | None, Depends(table_token)]
+guest = APIRouter(prefix="/v1/guest", tags=["Pay at the table"])
+mock = APIRouter(prefix="/mock", include_in_schema=False)
+
+_ACTIVE = frozenset({QrCheckoutState.open, QrCheckoutState.authorized, QrCheckoutState.capturing})
+
+
+def _now() -> dt.datetime:
+    return dt.datetime.now(dt.UTC)
+
+
+def _hash(token: str) -> str:
+    return hashlib.sha256(token.encode()).hexdigest()
+
+
+def _demo_token(name: str) -> str:
+    return base64.urlsafe_b64encode(hashlib.sha256(name.encode()).digest()[:16]).decode()[:22]
+
+
+@dataclass(slots=True)
+class _Checkout:
+    view: GuestCheckout
+    table_id: UUID
+    order_id: UUID
+    payment_id: UUID
+    receipt_key: str
+
+
+class _QrMemory:
+    def __init__(self) -> None:
+        self.tables: dict[str, UUID] = {}  # token hash -> table
+        self.issued: dict[UUID, tuple[str, dt.datetime]] = {}  # table -> (token hash, when)
+        self.checkouts: dict[UUID, _Checkout] = {}
+        self.starts: dict[UUID, list[dt.datetime]] = {}  # check -> when each start was
+        self.replays: dict[tuple[str, str], tuple[str, GuestCheckoutStarted]] = {}
+        self.outbox: dict[UUID, tuple[int, dt.datetime]] = {}  # device -> (waiting, pulled at)
+
+    def issue(self, table_id: UUID, token: str | None = None) -> TablePayToken:
+        """A new token for the table; its earlier one dies at once."""
+        self.revoke(table_id)
+        token = token or secrets.token_urlsafe(16)
+        now = _now()
+        self.tables[_hash(token)] = table_id
+        self.issued[table_id] = (_hash(token), now)
+        return TablePayToken(table_id=table_id, token=token, url=GUEST_PAGE + token, created_at=now)
+
+    def revoke(self, table_id: UUID) -> None:
+        old = self.issued.pop(table_id, None)
+        if old is not None:
+            self.tables.pop(old[0], None)
+
+
+QR = _QrMemory()
+DEMO_TABLE_TOKEN = _demo_token("demo-open-table")
+"""The token of the table the demo's open order is on."""
+EMPTY_TABLE_TOKEN = _demo_token("demo-empty-table")
+assert demo.OPEN_ORDER.table_id is not None
+QR.issue(demo.OPEN_ORDER.table_id, DEMO_TABLE_TOKEN)
+QR.issue(next(t.id for t in demo.TABLES if t.id != demo.OPEN_ORDER.table_id), EMPTY_TABLE_TOKEN)
+
+
+def note_outbox(device_id: UUID, waiting: int | None) -> None:
+    """What a pull said of the device's outbox (contract section 9, the freshness gate)."""
+    if waiting is not None:
+        QR.outbox[device_id] = (waiting, _now())
+
+
+def _fresh(now: dt.datetime) -> bool:
+    """The mock's gate: no device seen in the window last said it had something waiting. (The
+    real gate also asks every such device to have pulled within `qr_pay_fresh_seconds`.)"""
+    window = dt.timedelta(seconds=STATE.pos_settings().qr_pay_device_window_seconds)
+    return not any(n > 0 and now - at <= window for n, at in QR.outbox.values())
+
+
+def _refused(status: int, code: ErrorCode, message: str, message_es: str) -> ApiError:
+    return ApiError(status, code, message, message_es)
+
+
+def _table_of(token: str | None) -> UUID:
+    table = QR.tables.get(_hash(token)) if token else None
+    if table is None:
+        raise _refused(
+            401,
+            ErrorCode.table_token_invalid,
+            "unknown table token",
+            "Este código ya no es válido.",
+        )
+    return table
+
+
+def _open_order(table_id: UUID) -> p.Order | None:
+    here = [o for o in STATE.open_orders() if o.table_id == table_id]
+    return max(here, key=lambda o: (o.opened_at, o.id), default=None)
+
+
+def _event_id(checkout_id: UUID, what: str) -> UUID:
+    return uuid5(NAMESPACE_URL, f"tamal:qr-checkout:{checkout_id}:{what}")
+
+
+def server_write(
+    order: p.Order,
+    events: tuple[p.OrderEvent, ...] = (),
+    payments: tuple[p.Payment, ...] = (),
+) -> p.Order:
+    """Merge facts the server made into the stored order, as a push of the system device with
+    no proof checks and the system actor among the staff (contract section 5.10). A payment or
+    event the order already has is sent as it is: facts merge by id."""
+    now = _now()
+    known = {x.id for x in order.events}
+    mine = {x.id: x for x in payments}
+    draft = order.model_copy(
+        update={
+            "events": [*order.events, *(e for e in events if e.id not in known)],
+            "payments": [mine.pop(x.id, x) for x in order.payments] + list(mine.values()),
+            "updated_at": max(order.updated_at, now),
+        }
+    )
+    request = PushRequest(
+        device_id=QR_DEVICE,
+        location_id=demo.LOC,
+        sent_at=now,
+        orders=as_json([compute_order(draft)]),
+    )
+    STATE.push(
+        request,
+        received_at=now,
+        device_id=QR_DEVICE,
+        proof_keys=UNCHECKED,
+        check_prices=False,
+        server_made=True,
+    )
+    return STATE.orders[order.id][1]
+
+
+def _event(
+    checkout_id: UUID, what: str, kind: p.OrderEventKind, data: dict[str, object]
+) -> p.OrderEvent:
+    return p.OrderEvent.model_validate(
+        {
+            "id": str(_event_id(checkout_id, what)),
+            "kind": kind.value,
+            "at": _now().isoformat(),
+            "by": str(QR_ACTOR),
+            "device_id": str(QR_DEVICE),
+            "data": data,
+        }
+    )
+
+
+def _end(record: _Checkout, outcome: QrCheckoutOutcome, payment: p.Payment | None = None) -> None:
+    order = STATE.orders[record.order_id][1]
+    data = QrCheckoutEndedData(checkout_id=record.view.id, outcome=outcome)
+    ended = _event(
+        record.view.id, "ended", p.OrderEventKind.qr_checkout_ended, data.model_dump(mode="json")
+    )
+    server_write(order, (ended,), (payment,) if payment else ())
+
+
+def _expire_holds(now: dt.datetime) -> None:
+    for record in QR.checkouts.values():
+        if record.view.state in _ACTIVE and record.view.hold_until <= now:
+            _end(record, QrCheckoutOutcome.expired)
+            record.view = record.view.model_copy(
+                update={"state": QrCheckoutState.expired, "checkout_url": None}
+            )
+
+
+def _active(check_id: UUID, now: dt.datetime) -> _Checkout | None:
+    for record in QR.checkouts.values():
+        view = record.view
+        if view.check_id == check_id and view.state in _ACTIVE and view.hold_until > now:
+            return record
+    return None
+
+
+def _starts(check_id: UUID, now: dt.datetime) -> int:
+    return sum(1 for at in QR.starts.get(check_id, []) if now - at < CHECKOUT_STARTS_WINDOW)
+
+
+def _max_tip(check: p.Check) -> int:
+    return max(check.totals.total * BIG_TIP_PCT // 100 - check.totals.tip, 0)
+
+
+def _block(check: p.Check, fresh: bool, now: dt.datetime) -> GuestPayBlock | None:
+    if not STATE.qr_pay_enabled:
+        return GuestPayBlock.disabled
+    if not fresh:
+        return GuestPayBlock.stale
+    if check.totals.due <= 0:
+        return GuestPayBlock.nothing_due
+    if _active(check.id, now) is not None:
+        return GuestPayBlock.checkout_active
+    if _starts(check.id, now) >= MAX_CHECKOUT_STARTS:
+        return GuestPayBlock.too_many_checkouts
+    return None
+
+
+def _guest_check(check: p.Check, fresh: bool, now: dt.datetime) -> GuestCheck:
+    t = check.totals
+    most = _max_tip(check)
+    presets = STATE.pos_settings().tip_presets_pct
+    tips = tip_suggestions(t.total, presets)
+    why = _block(check, fresh, now)
+    active = _active(check.id, now)
+    return GuestCheck(
+        id=check.id,
+        seq=check.seq,
+        label=check.label,
+        subtotal=t.subtotal,
+        discount=t.discount,
+        tax=t.tax,
+        total=t.total,
+        paid=t.paid,
+        due=t.due,
+        tip_options=[
+            GuestTipOption(pct=pct, amount=tip)
+            for pct, tip in zip(presets, tips, strict=True)
+            if tip <= most
+        ],
+        max_tip=most,
+        can_pay=why is None,
+        cannot_pay=why,
+        checkout_active_until=active.view.hold_until
+        if why is GuestPayBlock.checkout_active and active
+        else None,
+    )
+
+
+def _table_label(table_id: UUID, order: p.Order | None) -> str:
+    known = {t.id: t.label for t in demo.TABLES}
+    return known.get(table_id) or (order.table_label if order and order.table_label else "Mesa")
+
+
+def guest_bill(table_id: UUID, now: dt.datetime) -> GuestBill:
+    order = _open_order(table_id)
+    head = {
+        "restaurant_name": demo.TENANT.name,
+        "location_name": STATE.location[1].name,
+        "table_label": _table_label(table_id, order),
+        "fresh": _fresh(now),
+        "as_of": now,
+    }
+    if order is None:
+        return GuestBill(state=GuestBillState.none, **head)  # type: ignore[arg-type]
+    equal = order.split_mode is p.SplitMode.equal
+    t = order.totals
+    return GuestBill(
+        state=GuestBillState.open,
+        lines=[
+            GuestBillLine(
+                name=line.name,
+                qty=line.qty,
+                modifiers=[m.name for m in line.modifiers],
+                check_id=None if equal else line.check_id,
+                discount=line.amounts.discount,
+                amount=line.amounts.net,
+            )
+            for line in order.lines
+            if counts(line)
+        ],
+        subtotal=t.subtotal,
+        discount=t.discount,
+        tax=t.tax,
+        total=t.total,
+        paid=t.paid,
+        due=t.due,
+        checks=[_guest_check(c, bool(head["fresh"]), now) for c in order.checks if c.in_split],
+        **head,  # type: ignore[arg-type]
+    )
+
+
+@guest.get("/bill", summary="The table's open bill, as the guest may see it")
+def get_guest_bill(token: TableTokenAuth) -> GuestBill:
+    """Read from the server's merged copy; poll it every `poll_seconds` while the page is open.
+    No staff names, notes, voided lines, device ids, or other payers' methods and references.
+    After the order closes the table shows nothing (`state: none`)."""
+    table = _table_of(token)
+    now = _now()
+    _expire_holds(now)
+    return guest_bill(table, now)
+
+
+_BLOCKED = {
+    GuestPayBlock.disabled: (
+        ErrorCode.qr_pay_disabled,
+        "Esta mesa no acepta pago con QR. Pide la cuenta a tu mesero.",
+    ),
+    GuestPayBlock.stale: (
+        ErrorCode.bill_stale,
+        "Tu mesero tiene cambios sin enviar. Pide la cuenta a tu mesero.",
+    ),
+    GuestPayBlock.nothing_due: (ErrorCode.nothing_due, "Esta cuenta ya está pagada."),
+    GuestPayBlock.checkout_active: (
+        ErrorCode.checkout_active,
+        "Alguien de tu mesa ya está pagando esta cuenta.",
+    ),
+    GuestPayBlock.too_many_checkouts: (ErrorCode.too_many_checkouts, "Pide la cuenta a tu mesero."),
+}
+
+
+@guest.post("/checkouts", summary="Start paying one check", status_code=201)
+def start_guest_checkout(
+    body: GuestCheckoutStart, token: TableTokenAuth, idempotency_key: IdempotencyKey = None
+) -> GuestCheckoutStarted:
+    """Charges the check's `due` on the server's copy, plus the guest's `tip` (at most the
+    check's `max_tip`). Answers the provider's hosted page and the `receipt_key` that alone
+    reads the receipt later. `409`: `checkout_active`, `bill_stale`, `nothing_due`,
+    `qr_pay_disabled` or `too_many_checkouts`. Send an `Idempotency-Key`: a retry gets the
+    same checkout."""
+    table = _table_of(token)
+    assert token is not None
+    replay_key = (_hash(token), idempotency_key) if idempotency_key else None
+    if replay_key and replay_key in QR.replays:
+        sent, answer = QR.replays[replay_key]
+        if sent != body.model_dump_json():
+            raise _refused(409, ErrorCode.idempotency_conflict, "key reused", "Intenta de nuevo.")
+        return answer
+    now = _now()
+    _expire_holds(now)
+    order = _open_order(table)
+    check = (
+        next((c for c in order.checks if c.id == body.check_id and c.in_split), None)
+        if order
+        else None
+    )
+    if order is None or check is None:
+        raise not_found("check")
+    why = _block(check, _fresh(now), now)
+    if why is not None:
+        code, words = _BLOCKED[why]
+        raise _refused(409, code, why.value, words)
+    if body.tip > _max_tip(check):
+        raise ApiError(
+            422,
+            ErrorCode.validation_error,
+            "tip over max_tip",
+            "La propina es mayor de lo permitido.",
+            details=[ErrorDetail(field="tip", message=f"at most {_max_tip(check)}")],
+        )
+    checkout_id = uuid4()
+    hold = now + dt.timedelta(seconds=STATE.pos_settings().qr_pay_hold_seconds)
+    view = GuestCheckout(
+        id=checkout_id,
+        check_id=check.id,
+        state=QrCheckoutState.open,
+        amount=check.totals.due,
+        tip=body.tip,
+        hold_until=hold,
+        checkout_url=f"https://checkout.stripe.com/c/pay/cs_mock_{checkout_id.hex}",
+        receipt=None,
+    )
+    record = _Checkout(view, table, order.id, uuid4(), secrets.token_urlsafe(16))
+    QR.checkouts[checkout_id] = record
+    QR.starts.setdefault(check.id, []).append(now)
+    data = QrCheckoutStartedData(
+        checkout_id=checkout_id,
+        check_id=check.id,
+        amount=view.amount,
+        tip=view.tip,
+        hold_until=hold,
+    )
+    started = _event(
+        checkout_id, "started", p.OrderEventKind.qr_checkout_started, data.model_dump(mode="json")
+    )
+    server_write(order, (started,))
+    answer = GuestCheckoutStarted(checkout=view, receipt_key=record.receipt_key)
+    if replay_key:
+        QR.replays[replay_key] = (body.model_dump_json(), answer)
+    return answer
+
+
+@guest.get("/checkouts/{id}", summary="The guest's own checkout and receipt")
+def get_guest_checkout(
+    id: UUID,
+    token: TableTokenAuth,
+    receipt_key: Annotated[
+        str,
+        Header(alias=RECEIPT_KEY_HEADER, description="The `receipt_key` the start answered."),
+    ],
+) -> GuestCheckout:
+    """Only for the table's token together with the checkout's `receipt_key`; anything else is
+    `404`. The real server also asks the provider when the state is not final."""
+    table = _table_of(token)
+    _expire_holds(_now())
+    record = QR.checkouts.get(id)
+    if (
+        record is None
+        or record.table_id != table
+        or not hmac.compare_digest(record.receipt_key.encode(), receipt_key.encode())
+    ):
+        raise not_found("checkout")
+    return record.view
+
+
+def _code(checkout_id: UUID) -> str:
+    return base64.b32encode(hashlib.sha256(checkout_id.bytes).digest()).decode()[:6]
+
+
+def _reference(checkout_id: UUID) -> str:
+    """A provider payment id with no digits, so the reference rules mask nothing."""
+    return "pi_mock_" + "".join(chr(ord("a") + int(c, 16)) for c in checkout_id.hex[:20])
+
+
+def _shift_now() -> UUID:
+    """The location's latest open shift; with none open, its latest opened one."""
+    shifts = STATE.open_shifts() or [s for _, s in STATE.shifts.values()]
+    return max(shifts, key=lambda s: s.opened_at).id
+
+
+@mock.post("/qr-checkouts/{id}/{outcome}")
+def settle_qr_checkout(id: UUID, outcome: QrCheckoutOutcome) -> GuestCheckout:
+    """Plays the provider. `captured` writes the payment whatever the checkout's state (money
+    that moved is never dropped); a repeat writes the same facts again, which merge by id."""
+    record = QR.checkouts.get(id)
+    if record is None:
+        raise not_found("checkout")
+    view = record.view
+    if outcome is not QrCheckoutOutcome.captured:
+        if view.state in _ACTIVE:
+            _end(record, outcome)
+            record.view = view.model_copy(
+                update={"state": QrCheckoutState(outcome.value), "checkout_url": None}
+            )
+        return record.view
+    now = _now()
+    payment = p.Payment(
+        id=record.payment_id,
+        check_id=view.check_id,
+        shift_id=_shift_now(),
+        method=p.PaymentMethod.qr,
+        amount=view.amount,
+        tip=view.tip,
+        reference=_reference(view.id),
+        created_at=now,
+        created_by=QR_ACTOR,
+        device_id=QR_DEVICE,
+    )
+    order = STATE.orders[record.order_id][1]
+    stored = next((x for x in order.payments if x.id == payment.id), None)
+    _end(record, QrCheckoutOutcome.captured, stored or payment)
+    if view.state is not QrCheckoutState.captured:
+        receipt = GuestReceipt(
+            code=_code(view.id),
+            paid_at=now,
+            amount=view.amount,
+            tip=view.tip,
+            restaurant_name=demo.TENANT.name,
+            table_label=_table_label(record.table_id, order),
+        )
+        record.view = view.model_copy(
+            update={"state": QrCheckoutState.captured, "checkout_url": None, "receipt": receipt}
+        )
+    return record.view

@@ -1,5 +1,5 @@
 /**
- * Generated from packages/api-contracts/openapi/tamal.v1.json (contract 0.46.0).
+ * Generated from packages/api-contracts/openapi/tamal.v1.json (contract 0.47.0).
  * Do not edit: run `pnpm generate:api`.
  */
 export type AdjustmentKind = 'opening_balance' | 'manual_adjustment';
@@ -873,6 +873,16 @@ export type ErrorCode =
   | 'sr_sales_on_or_after'
   | 'held_sales_in_range'
   | 'too_many_orders'
+  | 'table_token_invalid'
+  | 'qr_pay_disabled'
+  | 'bill_stale'
+  | 'nothing_due'
+  | 'checkout_active'
+  | 'too_many_checkouts'
+  | 'webhook_signature_invalid'
+  | 'not_a_qr_payment'
+  | 'payment_already_reversed'
+  | 'qr_pay_not_ready'
   | 'unavailable'
   | 'internal';
 export interface ErrorDetail {
@@ -897,7 +907,7 @@ export interface ErrorResponse {
   error: ErrorBody;
 }
 
-export type PaymentMethod = 'cash' | 'card' | 'transfer' | 'voucher' | 'other';
+export type PaymentMethod = 'cash' | 'card' | 'transfer' | 'voucher' | 'other' | 'qr';
 export interface Expense {
   /** Centavos, > 0. */
   amount: Centavos;
@@ -970,6 +980,193 @@ export interface ExpenseUpdate {
 }
 
 export type Granularity = 'day' | 'week' | 'month' | 'total';
+/**
+ * Why a check cannot be paid from the guest page now. The page then says "Pide la cuenta a
+ * tu mesero" (or, for `checkout_active`, follows that checkout).
+ */
+export type GuestPayBlock =
+  'disabled' | 'stale' | 'nothing_due' | 'checkout_active' | 'too_many_checkouts';
+export interface GuestTipOption {
+  /** `pct` percent of the check's `total`, rounded half up (money rule 16). */
+  amount: Centavos;
+  /** Percent points as a decimal string: '34.1' means 34.1 %. */
+  pct: DecimalString;
+}
+
+/**
+ * One check of the open order. Other payers show only as `paid`: never their method,
+ * reference or tip.
+ */
+export interface GuestCheck {
+  can_pay: boolean;
+  /** Null exactly when `can_pay`. */
+  cannot_pay: GuestPayBlock | null;
+  /** When `cannot_pay` is `checkout_active`: its hold's end. */
+  checkout_active_until?: string | null;
+  /** Centavos, >= 0. */
+  discount: Centavos;
+  /** total - paid; below 0 when paid more than it owes. */
+  due: Centavos;
+  id: string;
+  label?: string | null;
+  /** The largest tip this check takes from the guest page: the check's tips stay within `tamal_contracts.money.BIG_TIP_PCT` percent of its total (a bigger one needs a manager's PIN, which the guest page has not). */
+  max_tip: Centavos;
+  /** Centavos, >= 0. */
+  paid: Centavos;
+  /**
+   * As printed: 'Cuenta 2'.
+   * @minimum 1
+   * @maximum 9999
+   */
+  seq: number;
+  /** Centavos, >= 0. */
+  subtotal: Centavos;
+  /** Centavos, >= 0. */
+  tax: Centavos;
+  /** The restaurant's presets on this check's total, those within `max_tip`. */
+  tip_options: GuestTipOption[];
+  /** Centavos, >= 0. */
+  total: Centavos;
+}
+
+/**
+ * A line as the guest sees it: never its note, who rang it, or a voided line.
+ */
+export interface GuestBillLine {
+  /** What it costs after discounts, with IVA. */
+  amount: Centavos;
+  /** The check the line is on; null when the order is split in equal parts. */
+  check_id: string | null;
+  /** Its own discount and its share of the order's. */
+  discount: Centavos;
+  /**
+   * The options' names, in order.
+   * @items.pattern \S
+   */
+  modifiers?: string[];
+  /**
+   * Not empty and not only spaces.
+   * @pattern \S
+   */
+  name: string;
+  /** Quantity as a decimal string, up to 6 decimals. */
+  qty: DecimalString;
+}
+
+export type GuestBillState = 'open' | 'none';
+/**
+ * `GET /v1/guest/bill`: the table's open bill as the guest may see it, from the server's
+ * merged copy. Poll it every `poll_seconds` while the page is open.
+ */
+export interface GuestBill {
+  as_of: string;
+  checks?: GuestCheck[];
+  currency?: 'MXN';
+  /** Centavos, >= 0. */
+  discount?: Centavos;
+  /** Integer centavos (MXN). */
+  due?: Centavos;
+  /** False: a tablet may hold changes the server has not got yet; the page shows 'Puede no estar al día' and no check can be paid. */
+  fresh: boolean;
+  lines?: GuestBillLine[];
+  /**
+   * @minLength 1
+   * @maxLength 120
+   */
+  location_name: string;
+  /** Centavos, >= 0. */
+  paid?: Centavos;
+  /**
+   * @minimum 1
+   * @maximum 9999
+   */
+  poll_seconds?: number;
+  /**
+   * @minLength 1
+   * @maxLength 120
+   */
+  restaurant_name: string;
+  state: GuestBillState;
+  /** Centavos, >= 0. */
+  subtotal?: Centavos;
+  /**
+   * Not empty and not only spaces.
+   * @pattern \S
+   */
+  table_label: string;
+  /** Centavos, >= 0. */
+  tax?: Centavos;
+  /** Centavos, >= 0. */
+  total?: Centavos;
+}
+
+export interface GuestReceipt {
+  /** Centavos, > 0. */
+  amount: Centavos;
+  /**
+   * Short code the guest shows the waiter.
+   * @pattern ^[A-Z0-9]{6}$
+   */
+  code: string;
+  paid_at: string;
+  /**
+   * @minLength 1
+   * @maxLength 120
+   */
+  restaurant_name: string;
+  /**
+   * Not empty and not only spaces.
+   * @pattern \S
+   */
+  table_label: string;
+  /** Centavos, >= 0. */
+  tip: Centavos;
+}
+
+/**
+ * One attempt to pay one check. `capturing`: the payment is already in the order and the
+ * provider is asked to capture it.
+ */
+export type QrCheckoutState =
+  'open' | 'authorized' | 'capturing' | 'captured' | 'cancelled' | 'expired' | 'failed';
+export interface GuestCheckout {
+  /** Applied to the check. Without the tip. */
+  amount: Centavos;
+  check_id: string;
+  /** The provider's hosted page, on the provider's domain, while `open`. */
+  checkout_url: string | null;
+  hold_until: string;
+  id: string;
+  /** Once `captured`. */
+  receipt: GuestReceipt | null;
+  state: QrCheckoutState;
+  /** Centavos, >= 0. */
+  tip: Centavos;
+}
+
+/**
+ * `POST /v1/guest/checkouts`. The amount is not sent: the server charges the check's
+ * `due` on its own copy.
+ */
+export interface GuestCheckoutStart {
+  check_id: string;
+  /** Centavos, >= 0. */
+  tip?: Centavos;
+}
+
+/**
+ * The answer to a start: the checkout, and the key that alone reads its receipt later.
+ * A repeat under the same `Idempotency-Key` gets the same answer.
+ */
+export interface GuestCheckoutStarted {
+  checkout: GuestCheckout;
+  /**
+   * 128 random bits in base64url (22 characters), given only to the browser that started the checkout: it alone may read the receipt.
+   * @pattern ^[A-Za-z0-9_-]{21}[AQgw]$
+   */
+  receipt_key: string;
+}
+
 /**
  * The answer of the one operation that needs no token: the server is there.
  */
@@ -1523,7 +1720,9 @@ export type OrderEventKind =
   | 'print_rerouted'
   | 'reprinted'
   | 'reopened'
-  | 'cancelled';
+  | 'cancelled'
+  | 'qr_checkout_started'
+  | 'qr_checkout_ended';
 export type OrderEventData = { [key: string]: JsonValue };
 
 /**
@@ -2247,6 +2446,19 @@ export interface PageSupplier {
   next_cursor?: string | null;
 }
 
+/**
+ * Which tables of a location have a live token (never the token).
+ */
+export interface TablePayTokenStatus {
+  created_at: string;
+  table_id: string;
+}
+
+export interface PageTablePayTokenStatus {
+  items: TablePayTokenStatus[];
+  next_cursor?: string | null;
+}
+
 export interface PageTable {
   items: Table[];
   next_cursor?: string | null;
@@ -2365,6 +2577,45 @@ export interface PairingCodeLookup {
   code: string;
 }
 
+/**
+ * What keeps a location from turning pay-at-table on.
+ */
+export type QrPayBlocker = 'account_not_ready' | 'old_app_devices' | 'tables_without_token';
+export type PaymentProvider = 'stripe' | 'mercado_pago';
+export type PaymentAccountStatus = 'not_connected' | 'pending' | 'ready' | 'restricted';
+/**
+ * The location's own account at the provider: the money goes there, never through Tamal.
+ */
+export interface PaymentAccount {
+  /** Empty: pay-at-table can be turned on. */
+  blockers?: QrPayBlocker[];
+  location_id: string;
+  provider?: PaymentProvider | null;
+  qr_pay_enabled: boolean;
+  status: PaymentAccountStatus;
+}
+
+export interface PaymentAccountConnect {
+  provider?: PaymentProvider;
+}
+
+/**
+ * Where the owner connects or creates the account, on the provider's domain. The return
+ * address is the server's own, never one the caller sends.
+ */
+export interface PaymentAccountOnboarding {
+  account: PaymentAccount;
+  /**
+   * @maxLength 2048
+   * @pattern ^https://[^\s]+$
+   */
+  onboarding_url: string;
+}
+
+export interface PaymentAccountUpdate {
+  qr_pay_enabled: boolean;
+}
+
 export interface PayrollEntryCreate {
   /** Centavos, > 0. */
   amount: Centavos;
@@ -2443,6 +2694,30 @@ export interface PosSettings {
   /** Below this the API answers 426 Upgrade Required. */
   min_app_version: string;
   prices_include_tax?: true;
+  /**
+   * Freshness gate: the POS devices seen in this window must all be fresh.
+   * @minimum 60
+   * @maximum 86400
+   */
+  qr_pay_device_window_seconds?: number;
+  /** Guests may pay this location's tables by QR. */
+  qr_pay_enabled?: boolean;
+  /**
+   * Freshness gate: a device is fresh when it pulled this recently and said its outbox was empty.
+   * @minimum 10
+   * @maximum 3600
+   */
+  qr_pay_fresh_seconds?: number;
+  /**
+   * How long a guest's checkout holds a check.
+   * @minimum 60
+   * @maximum 1800
+   */
+  qr_pay_hold_seconds?: number;
+  /** The location's system actor ('Pago con QR'): `created_by` and `by` of the facts the server makes. Null until the location has one. */
+  qr_system_actor_id?: string | null;
+  /** The location's system device ('QR'): `device_id` of the facts the server makes. The app trusts a QR event only when it comes from this device. */
+  qr_system_device_id?: string | null;
   tip_presets_pct: DecimalString[];
   void_reasons: ReasonOption[];
   waste_reasons: ReasonOption[];
@@ -2660,6 +2935,38 @@ export interface PushResult {
 export interface PushResponse {
   results: PushResult[];
   server_time: string;
+}
+
+export type QrRefundState = 'requested' | 'refunded' | 'failed';
+export interface QrRefund {
+  /** The payment's amount; the tip goes back too. */
+  amount: Centavos;
+  id: string;
+  order_id: string;
+  payment_id: string;
+  requested_at: string;
+  state: QrRefundState;
+  /** Centavos, >= 0. */
+  tip: Centavos;
+}
+
+/**
+ * A manager's full refund of a QR payment, from a tablet (contract section 9). The manager
+ * types their PIN for it on the device that asks: `authorization_proof` signs
+ * `authorization_message(authorized_by, device, "reversal", payment_id, at)`.
+ */
+export interface QrRefundRequest {
+  /** When the PIN was typed; within 5 minutes of now. */
+  at: string;
+  /**
+   * HMAC-SHA-256 in base64: proof that a PIN was typed.
+   * @minLength 44
+   * @maxLength 44
+   * @pattern ^[A-Za-z0-9+/]{42}[AEIMQUYcgkosw048]=$
+   */
+  authorization_proof: string;
+  authorized_by: string;
+  note?: string | null;
 }
 
 export interface RecipeLineInput {
@@ -3028,6 +3335,26 @@ export interface TableCreate {
   label: string;
   seats?: number | null;
   sort_order?: number;
+}
+
+/**
+ * A table's new token, shown once: the server keeps only its hash. Creating one ends the
+ * table's earlier token at once (a rotation).
+ */
+export interface TablePayToken {
+  created_at: string;
+  table_id: string;
+  /**
+   * 128 random bits in base64url without padding (22 characters). The server keeps only its SHA-256.
+   * @pattern ^[A-Za-z0-9_-]{21}[AQgw]$
+   */
+  token: string;
+  /**
+   * What the QR holds: `https://tamal.app/m#<token>`.
+   * @maxLength 2048
+   * @pattern ^https://[^\s]+$
+   */
+  url: string;
 }
 
 export interface TableUpdate {
@@ -3450,6 +3777,21 @@ export type CreateLocationHeaders = {
   'idempotency-key'?: string | null;
 };
 
+export type ListTablePayTokensParams = {
+  /**
+   * @minimum 1
+   * @maximum 200
+   */
+  limit?: number;
+  /** `next_cursor` of the previous page. */
+  cursor?: string | null;
+};
+
+export type CreateTablePayTokenHeaders = {
+  /** Send the same key when you retry a create; the first answer is replayed. */
+  'idempotency-key'?: string | null;
+};
+
 export type ListMenuCategoriesParams = {
   /**
    * @minimum 1
@@ -3528,6 +3870,11 @@ export type ListOrdersParams = {
   cursor?: string | null;
 };
 
+export type RefundQrPaymentHeaders = {
+  /** Send the same key when you retry a create; the first answer is replayed. */
+  'idempotency-key'?: string | null;
+};
+
 export type GetPosSnapshotParams = {
   location_id: string;
 };
@@ -3542,6 +3889,10 @@ export type PullPosChangesParams = {
    * @maximum 500
    */
   limit?: number;
+  /** Documents waiting in the device's outbox. */
+  outbox_count?: number | null;
+  /** When the oldest of them was made; null or absent when none waits. */
+  outbox_oldest_at?: string | null;
 };
 
 export type PushPosChangesHeaders = {

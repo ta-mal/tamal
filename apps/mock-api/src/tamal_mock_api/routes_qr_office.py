@@ -1,0 +1,263 @@
+"""#870: the restaurant's side of pay at the table (contract section 9): table tokens, the
+location's payment account, a manager's refund from a tablet, and the provider's webhook."""
+
+import datetime as dt
+from typing import Annotated
+from uuid import UUID, uuid4
+
+from fastapi import APIRouter, Depends, Request, Response
+
+from tamal_contracts import pin
+from tamal_contracts import pos as p
+from tamal_contracts.common import ErrorCode, ErrorResponse, Page
+from tamal_contracts.permissions import Permission as P
+from tamal_contracts.qr_pay import (
+    REFUND_PROOF_MAX_AGE,
+    REFUND_PROOF_SUBJECT,
+    PaymentAccount,
+    PaymentAccountConnect,
+    PaymentAccountOnboarding,
+    PaymentAccountStatus,
+    PaymentAccountUpdate,
+    PaymentProvider,
+    QrRefund,
+    QrRefundRequest,
+    QrRefundState,
+    TablePayToken,
+    TablePayTokenStatus,
+)
+from tamal_mock_api import demo
+from tamal_mock_api.devices import DEVICES, Caller, proof_keys
+from tamal_mock_api.kit import (
+    ApiError,
+    CursorParam,
+    DeviceAuth,
+    IdempotencyKey,
+    Limit,
+    device_bearer,
+    forbidden,
+    not_found,
+    page,
+    perm,
+    user_bearer,
+)
+from tamal_mock_api.routes_qr_pay import QR, server_write
+from tamal_mock_api.state import STATE
+
+office = APIRouter(prefix="/v1", tags=["Pay at the table"], dependencies=[Depends(user_bearer)])
+device = APIRouter(
+    prefix="/v1/pos", tags=["Pay at the table"], dependencies=[Depends(device_bearer)]
+)
+webhooks = APIRouter(prefix="/v1/webhooks", tags=["Pay at the table"])
+
+_REFUNDS: dict[tuple[UUID, str], QrRefund] = {}  # (payment, Idempotency-Key) -> its refund
+_SIGNATURE_HEADER = {
+    PaymentProvider.stripe: "stripe-signature",
+    PaymentProvider.mercado_pago: "x-signature",
+}
+
+
+def _now() -> dt.datetime:
+    return dt.datetime.now(dt.UTC)
+
+
+def _here(location_id: UUID) -> None:
+    if location_id != demo.LOC:
+        raise not_found("location")
+
+
+@office.post(
+    "/locations/{id}/tables/{table_id}/pay-token",
+    summary="Create or rotate a table's pay-at-table token",
+    status_code=201,
+    **perm(P.catalog_write),
+)
+def create_table_pay_token(
+    id: UUID, table_id: UUID, idempotency_key: IdempotencyKey = None
+) -> TablePayToken:
+    """Answers the token and the QR's text once: the server keeps only its hash. The table's
+    earlier token stops working at once. (The mock takes any table id, as its floor creates
+    are not remembered.)"""
+    _here(id)
+    return QR.issue(table_id)
+
+
+@office.delete(
+    "/locations/{id}/tables/{table_id}/pay-token",
+    summary="Revoke a table's pay-at-table token",
+    status_code=204,
+    **perm(P.catalog_write),
+)
+def revoke_table_pay_token(id: UUID, table_id: UUID) -> Response:
+    """The QR stops working at once. Revoking a table with no token is fine."""
+    _here(id)
+    QR.revoke(table_id)
+    return Response(status_code=204)
+
+
+@office.get(
+    "/locations/{id}/pay-tokens",
+    summary="Which tables have a live pay-at-table token",
+    **perm(P.catalog_read),
+)
+def list_table_pay_tokens(
+    id: UUID, limit: Limit = 100, cursor: CursorParam = None
+) -> Page[TablePayTokenStatus]:
+    _here(id)
+    rows = [TablePayTokenStatus(table_id=t, created_at=at) for t, (_, at) in QR.issued.items()]
+    return page(rows, limit, cursor)
+
+
+def _account() -> PaymentAccount:
+    return PaymentAccount(
+        location_id=demo.LOC,
+        provider=PaymentProvider.stripe,
+        status=PaymentAccountStatus.ready,
+        qr_pay_enabled=STATE.qr_pay_enabled,
+    )
+
+
+@office.get(
+    "/locations/{id}/payment-account",
+    summary="The location's payment account and whether QR pay is on",
+    **perm(P.settings_manage),
+)
+def get_payment_account(id: UUID) -> PaymentAccount:
+    _here(id)
+    return _account()
+
+
+@office.post(
+    "/locations/{id}/payment-account",
+    summary="Connect or finish the location's payment account",
+    **perm(P.settings_manage),
+)
+def connect_payment_account(id: UUID, body: PaymentAccountConnect) -> PaymentAccountOnboarding:
+    """Answers the provider's onboarding page. Where it returns to is the server's own address,
+    never one the caller sends."""
+    _here(id)
+    return PaymentAccountOnboarding(
+        onboarding_url="https://connect.stripe.com/setup/s/mock_onboarding", account=_account()
+    )
+
+
+@office.patch(
+    "/locations/{id}/payment-account",
+    summary="Turn pay at the table on or off",
+    **perm(P.settings_manage),
+)
+def update_payment_account(id: UUID, body: PaymentAccountUpdate) -> PaymentAccount:
+    """Turning it on is `409 qr_pay_not_ready` while `blockers` is not empty (the account not
+    ready, a paired device's app too old for `qr`, tables without a token)."""
+    _here(id)
+    STATE.qr_pay_enabled = body.qr_pay_enabled
+    return _account()
+
+
+def _caller(auth: DeviceAuth) -> Caller:
+    return DEVICES.caller(auth.credentials if auth else None)
+
+
+def _qr_payment(payment_id: UUID) -> tuple[p.Order, p.Payment]:
+    for _, order in STATE.orders.values():
+        for payment in order.payments:
+            if payment.id == payment_id:
+                return order, payment
+    raise not_found("payment")
+
+
+@device.post(
+    "/qr-payments/{payment_id}/refund",
+    summary="A manager's full refund of a QR payment",
+    status_code=202,
+)
+def refund_qr_payment(
+    payment_id: UUID,
+    body: QrRefundRequest,
+    caller: Annotated[Caller, Depends(_caller)],
+    idempotency_key: IdempotencyKey = None,
+) -> QrRefund:
+    """Online only. The manager (`pos.void`) types their PIN on this device for this payment
+    (`authorization_proof`, signed as a reversal at `at`, within 5 minutes of now). The server
+    asks the provider for the whole amount and tip back, and writes the payment's reversal
+    (reason `qr_refund`) when the provider confirms: the tablet sees it in a later pull. The
+    mock's provider confirms at once. `409`: `not_a_qr_payment`, `payment_already_reversed`."""
+    if idempotency_key and (payment_id, idempotency_key) in _REFUNDS:
+        return _REFUNDS[payment_id, idempotency_key]
+    order, payment = _qr_payment(payment_id)
+    if payment.method is not p.PaymentMethod.qr:
+        raise ApiError(
+            409,
+            ErrorCode.not_a_qr_payment,
+            "not a QR payment",
+            "Solo un pago con QR se reembolsa aquí.",
+        )
+    if payment.reversal is not None:
+        raise ApiError(
+            409,
+            ErrorCode.payment_already_reversed,
+            "already reversed",
+            "Este pago ya fue cancelado o reembolsado.",
+        )
+    manager = next((s for s in demo.POS_STAFF if s.id == body.authorized_by), None)
+    if manager is None or P.pos_void not in manager.permissions:
+        raise forbidden()
+    if abs(_now() - body.at) > REFUND_PROOF_MAX_AGE:
+        raise ApiError(
+            422, ErrorCode.validation_error, "at is too far from now", "Vuelve a escribir el PIN."
+        )
+    if caller.paired:
+        message = pin.authorization_message(
+            body.authorized_by, caller.device.id, REFUND_PROOF_SUBJECT, payment.id, body.at
+        )
+        key = proof_keys(caller.verifier_key).get(body.authorized_by)
+        if key is None or not pin.verify(key, message, body.authorization_proof):
+            raise forbidden()
+    reversal = p.PaymentReversal(
+        at=body.at,
+        by=body.authorized_by,
+        authorized_by=body.authorized_by,
+        authorization_proof=body.authorization_proof,
+        reason_code="qr_refund",
+        note=body.note,
+    )
+    server_write(order, payments=(payment.model_copy(update={"reversal": reversal}),))
+    refund = QrRefund(
+        id=uuid4(),
+        payment_id=payment.id,
+        order_id=order.id,
+        amount=payment.amount,
+        tip=payment.tip,
+        state=QrRefundState.requested,
+        requested_at=_now(),
+    )
+    if idempotency_key:
+        _REFUNDS[payment_id, idempotency_key] = refund
+    return refund
+
+
+@webhooks.post(
+    "/payments/{provider}",
+    summary="The payment provider's events",
+    status_code=204,
+    responses={400: {"model": ErrorResponse, "description": "`webhook_signature_invalid`."}},
+    openapi_extra={
+        "requestBody": {
+            "required": True,
+            "content": {"application/json": {"schema": {"type": "object"}}},
+            "description": "The provider's own event, checked by its signature on the raw body.",
+        }
+    },
+)
+async def receive_payment_webhook(provider: PaymentProvider, request: Request) -> Response:
+    """No login: the provider's signature over the raw body is the credential (5-minute replay
+    window, each event stored once by its id). An event is matched to its checkout only by the
+    provider's own ids, and acted on only after the server reads the payment back from the
+    provider with the checkout's account. The mock checks only that a signature was sent, and
+    acts on nothing."""
+    await request.body()
+    if not request.headers.get(_SIGNATURE_HEADER[provider]):
+        raise ApiError(
+            400, ErrorCode.webhook_signature_invalid, "missing or bad signature", "Firma inválida."
+        )
+    return Response(status_code=204)

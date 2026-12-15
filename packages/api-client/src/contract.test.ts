@@ -87,8 +87,12 @@ describe('permissions', () => {
       'getPosSnapshot',
       'pullPosChanges',
       'pushPosChanges',
+      'refundQrPayment',
       'startPinSession',
     ]);
+    // #870: the guest page's routes and the provider's webhook are not the app's.
+    const notTheApps = Object.keys(OPERATION_ACCESS).filter((name) => /guest|webhook/i.test(name));
+    expect(notTheApps).toEqual([]);
     // Needs no token at all: pairing (the code is the credential) and "is the server there".
     const open = Object.entries(OPERATION_ACCESS)
       .filter(([, access]) => access.auth === null)

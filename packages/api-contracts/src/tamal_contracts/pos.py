@@ -88,6 +88,9 @@ class PaymentMethod(StrEnum):
     transfer = "transfer"
     voucher = "voucher"
     other = "other"
+    # Since v0.47.0 (#870, proposed): paid by the guest on the provider's hosted page (pay at the
+    # table, contract section 9). Only the server makes one (section 5.10). Not cash.
+    qr = "qr"
 
 
 class CheckStatus(StrEnum):
@@ -398,6 +401,11 @@ class OrderEventKind(StrEnum):
     reprinted = "reprinted"  # a copy was printed on request
     reopened = "reopened"
     cancelled = "cancelled"
+    # Since v0.47.0 (#870, proposed): a guest's QR checkout of a check started and ended. Only the
+    # server writes them; `data` is `tamal_contracts.qr_pay.QrCheckoutStartedData` and
+    # `QrCheckoutEndedData` (contract section 9).
+    qr_checkout_started = "qr_checkout_started"
+    qr_checkout_ended = "qr_checkout_ended"
 
 
 class OrderEvent(Model):

@@ -66,12 +66,13 @@ addopts = ["--import-mode=importlib"]
 # Lets the CFDI tests share apps/api/tests/ingestion/_cfdi_builder.py, and the Tamal contract tests
 # share packages/api-contracts/tests/build_vectors.py, and the merge tests share
 # packages/pos-core/tests/pos_documents.py, and the POS database tests share
-# apps/api/tests/pos/push_rig.py, and the /v1 tests share apps/api/tests/v1/v1_rig.py
-# (importlib mode adds no paths).
+# apps/api/tests/pos/push_rig.py, and the /v1 tests share apps/api/tests/v1/v1_rig.py, and the
+# pay-at-table mock tests share apps/mock-api/tests/qr_rig.py (importlib mode adds no paths).
 pythonpath = [
   "apps/api/tests/ingestion",
   "apps/api/tests/pos",
   "apps/api/tests/v1",
+  "apps/mock-api/tests",
   "packages/api-contracts/tests",
   "packages/pos-core/tests",
   "scripts",

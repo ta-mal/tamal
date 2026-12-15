@@ -8,6 +8,7 @@ from uuid import UUID
 
 from fastapi import APIRouter, Depends, Query, Request, Response
 from fastapi.routing import APIRoute
+from pydantic import AwareDatetime
 from starlette.types import Message
 
 from tamal_contracts import pos as p
@@ -36,6 +37,7 @@ from tamal_mock_api.kit import (
     perm,
     user_bearer,
 )
+from tamal_mock_api.routes_qr_pay import note_outbox
 from tamal_mock_api.sales_review import Caller as ReviewCaller
 from tamal_mock_api.state import STATE
 from tamal_pos_core import UNCHECKED
@@ -74,6 +76,16 @@ def _current_app(request: Request) -> None:
 
 
 ThisDevice = Annotated[Caller, Depends(_caller)]
+# Since v0.47.0 (#870): the device's outbox as it pulls (section 9, the freshness gate). The real
+# API declares the same two (`mermia_api.v1.pos_sync`).
+OutboxCount = Annotated[
+    int | None,
+    Query(ge=0, le=1_000_000, description="Documents waiting in the device's outbox."),
+]
+OutboxOldestAt = Annotated[
+    AwareDatetime | None,
+    Query(description="When the oldest of them was made; null or absent when none waits."),
+]
 CurrentApp = Depends(_current_app)
 
 # What the mock answered to a push, by device and key: a repeat gets the same answer.
@@ -117,12 +129,16 @@ def pull_pos_changes(
     limit: Annotated[
         int, Query(ge=1, le=500, description="The most changes one page may carry.")
     ] = 200,
+    outbox_count: OutboxCount = None,
+    outbox_oldest_at: OutboxOldestAt = None,
 ) -> PullResponse:
     """Menu, floor, staff, location and settings changes, plus every order, shift and cash
     movement that changed, as whole merged documents, oldest change first. Includes what this
     same device pushed, so the device ends up with exactly what the server has. The answer's
     `cursor` is where the page ends: nothing after it was sent, nothing before it is sent
-    again."""
+    again. Since v0.47.0 (#870) send `outbox_count` and `outbox_oldest_at` on every pull: the
+    guest checkout's freshness gate reads them (section 9)."""
+    note_outbox(caller.device.id, outbox_count)
     page = STATE.pull(cursor, limit)
     return PullResponse(
         cursor=page.cursor,
