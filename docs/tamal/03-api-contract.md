@@ -2464,7 +2464,7 @@ replaces the plan's cap at the check's whole total (proposed).
 
 **The pull** takes `outbox_count` (0 or more) and `outbox_oldest_at` (an instant with its offset) on every
 call; the server keeps the latest per device for the freshness gate (`pos_device.outbox_count`,
-`outbox_oldest_at`, `outbox_reported_at`, since #879). A device with a push in flight is not fresh either (its pull's report can be skipped while the push holds its row; #904). A device whose latest pull did not send `outbox_count` is not fresh, so
+`outbox_oldest_at`, `outbox_reported_at`, since #879). A device with a push in flight is not fresh either, and no report from before a push stands after it: the push empties `outbox_reported_at` when it begins, and the gate's read (`app.pos_device_outbox_is_fresh(device, window)`) skips a row a push holds and answers not fresh (#904). Only a pull taken after the push committed makes the device fresh again. A device whose latest pull did not send `outbox_count` is not fresh, so
 an older app closes the gate. (The mock is kinder: only a device that said it has something waiting closes
 it.)
 
