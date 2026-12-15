@@ -19,8 +19,9 @@ import {
   type MovementInput,
   openShift,
   recordMovement,
+  recountShift,
 } from './shiftDocs';
-import { expectedCashOf, ordersTaken, shiftsById } from './shiftRules';
+import { expectedCashOf, mayRecount, ordersTaken, shiftsById } from './shiftRules';
 import { redactCashMovement, redactShiftTexts } from './redactText';
 import { localDb, useSyncState } from './store';
 import { localWrites, notifyWrite } from './writes';
@@ -57,6 +58,14 @@ export interface ShiftCommands {
   ): Promise<CashMovement>;
   /** Closes this tablet's shift with the counted drawer. The difference is saved, not shown here. */
   close(input: { counted: readonly DenominationCount[]; note: string | null }): Promise<Shift>;
+  /**
+   * Counts a closed shift of this tablet again, with why: the closer or a person who may reopen.
+   * The server decides whether it stands (contract 03 section 5.1 rule 6).
+   */
+  recount(
+    shiftId: string,
+    input: { counted: readonly DenominationCount[]; reason: string },
+  ): Promise<Shift>;
 }
 
 type Who = Pick<PosContextValue, 'staffId' | 'deviceId'>;
@@ -86,6 +95,20 @@ async function myShift(db: LocalDb, deviceId: string): Promise<Shift | null> {
   const mine = rows.map((row) => JSON.parse(String(row.doc)) as Shift);
   mine.sort((a, b) => Date.parse(b.opened_at) - Date.parse(a.opened_at) || (a.id < b.id ? -1 : 1));
   return mine[0] ?? null;
+}
+
+/** The shift this tablet closed last, in the location it is paired to; null when none. */
+export async function readLastClosedShift(db: LocalDb, deviceId: string): Promise<Shift | null> {
+  const rows = await db.query(
+    `SELECT doc FROM pos_shift WHERE status = 'closed'
+        AND json_extract(doc, '$.device_id') = ?
+        AND json_extract(doc, '$.location_id') = (SELECT value FROM local_state WHERE key = 'location_id')`,
+    [deviceId],
+  );
+  const closed = rows.map((row) => JSON.parse(String(row.doc)) as Shift);
+  const at = (s: Shift) => Date.parse(s.close?.at ?? s.updated_at);
+  closed.sort((a, b) => at(b) - at(a) || (a.id < b.id ? -1 : 1));
+  return closed[0] ?? null;
 }
 
 async function movementsOf(db: LocalDb, shiftId: string): Promise<CashMovement[]> {
@@ -220,6 +243,37 @@ export function createShiftCommands(
         await db.batch(saveMovement(fix, actor.now));
         notifyWrite();
         return fix;
+      }),
+
+    recount: (shiftId, input) =>
+      serially(async () => {
+        const db = await writable(database);
+        const [row] = await db.query(`SELECT doc FROM pos_shift WHERE id = ?`, [shiftId]);
+        const shift = row === undefined ? null : (JSON.parse(String(row.doc)) as Shift);
+        const here = await readState<Location>(db, 'location');
+        if (shift?.device_id !== who.deviceId || shift.location_id !== here?.id) {
+          throw new PosError('not_found', `shift ${shiftId} is not a closed shift of this tablet`);
+        }
+        const [person] = await db.query(`SELECT doc FROM staff WHERE id = ?`, [who.staffId]);
+        const staff = person === undefined ? null : (JSON.parse(String(person.doc)) as PosStaff);
+        // A shift with no close is refused by `recountShift` in its own words.
+        const may =
+          staff !== null &&
+          staff.is_active &&
+          (shift.close == null || mayRecount(shift, staff.id, staff.permissions));
+        if (!may) {
+          throw new PosError('permission_missing', 'only the closer or a manager counts again');
+        }
+        const now = clock();
+        const expected = await expectedOf(db, shift, await movementsOf(db, shift.id));
+        const counted = recountShift(
+          shift,
+          { counted: input.counted, reason: input.reason, expected },
+          actorAt(now),
+        );
+        await db.batch(saveShift(counted, now));
+        notifyWrite();
+        return counted;
       }),
 
     close: (input) =>

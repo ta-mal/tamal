@@ -153,6 +153,53 @@ export function expectedCash(
   ]);
 }
 
+export interface RecountInput {
+  counted: readonly DenominationCount[];
+  expected: number;
+  reason: string;
+}
+
+/**
+ * Counts a closed shift's drawer again (contract 03 section 5.1 rule 6): a later close of the same
+ * shift by this person, with the new count and why. It is later than the close it follows and
+ * than the standing recount, as the server needs; the server decides whether it stands.
+ */
+export function recountShift(shift: Shift, input: RecountInput, actor: Actor): Shift {
+  if (shift.status !== 'closed' || shift.close == null) {
+    throw new PosError('shift_not_closed', 'only a closed shift is counted again');
+  }
+  if ((shift.flags ?? []).includes('sync_conflict')) {
+    throw new PosError('shift_held', 'a held shift is cleared by a manager before a recount');
+  }
+  if (input.counted.length === 0) {
+    throw new PosError('count_required', 'nothing counted: count the drawer before saving');
+  }
+  const reason = cleanNote(input.reason);
+  if (reason === null) throw new PosError('reason_required', 'say why the drawer is counted again');
+  const counted = countedCash(input.counted);
+  const standing = shift.recount?.close;
+  const latest = Math.max(
+    Date.parse(shift.close.at),
+    standing == null ? Number.NEGATIVE_INFINITY : Date.parse(standing.at),
+  );
+  const atMs = Math.max(actor.now, latest + 1);
+  const at = iso(atMs);
+  return {
+    ...shift,
+    updated_at: at,
+    close: {
+      at,
+      by: actor.by,
+      counted: input.counted.map((c) => ({ denomination: c.denomination, count: c.count })),
+      counted_cash: counted,
+      expected_cash: input.expected as Centavos,
+      difference: cashDifference(counted, input.expected as Centavos),
+      opening_float: standingFloat(shift),
+      recount_reason: reason,
+    },
+  };
+}
+
 export interface CloseInput {
   counted: readonly DenominationCount[];
   expected: number;

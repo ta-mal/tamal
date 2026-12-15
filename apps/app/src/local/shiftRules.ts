@@ -103,6 +103,20 @@ export function standingClose(shift: Shift): ShiftClose | null {
 }
 
 /**
+ * Who may count a closed shift's drawer again (contract 03 section 5.1 rule 6): the person who
+ * closed it, with `pos.shift`, or one who may reopen (`pos.reopen`).
+ */
+export function mayRecount(
+  shift: Pick<Shift, 'close'>,
+  staffId: string,
+  permissions: readonly string[],
+): boolean {
+  if (shift.close == null) return false;
+  if (permissions.includes('pos.reopen')) return true;
+  return shift.close.by === staffId && permissions.includes('pos.shift');
+}
+
+/**
  * The cash a closed shift was counted against: the expected cash of the close that stands, which
  * the device summed when it closed, moved by the float that stands now less the float that sum
  * was from (`close.opening_float`, contract v0.43). Null: still open.

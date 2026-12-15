@@ -1,0 +1,166 @@
+import { centavos, type PosStaff, type Shift } from '@tamal/api-client';
+import { describe, expect, it } from 'vitest';
+import { openTestDb } from '../db/drivers/node.testing';
+import { migrate } from '../db/schema';
+import { applySnapshot } from './apply';
+import { ANA, id, snapshotOf } from './fixtures.testing';
+import { createShiftCommands, readCashDesk, readLastClosedShift } from './shiftStore';
+import { mayRecount } from './shiftRules';
+
+// #175: a closed shift's drawer counted again. The closer, or a person who may reopen, says why.
+const BETO: PosStaff = {
+  ...ANA,
+  id: id(301),
+  display_name: 'Beto',
+  role: 'cashier',
+  permissions: ['pos.sell', 'pos.pay', 'pos.shift', 'pos.cash_movement'],
+};
+const CARLA: PosStaff = { ...BETO, id: id(302), display_name: 'Carla' };
+const MAYA: PosStaff = {
+  ...BETO,
+  id: id(303),
+  display_name: 'Maya',
+  role: 'manager',
+  permissions: [...BETO.permissions, 'pos.reopen'],
+};
+const DEVICE = id(900);
+const COUNT = [{ denomination: centavos(50000), count: 2 }]; // $1,000.00
+
+async function tablet(clock: () => number) {
+  const memory = openTestDb();
+  const db = Object.create(memory, { persistent: { value: true } }) as typeof memory;
+  await migrate(db);
+  await applySnapshot(db, snapshotOf({ staff: [ANA, BETO, CARLA, MAYA], open_orders: [] }));
+  const as = (who: PosStaff) =>
+    createShiftCommands(() => Promise.resolve(db), { staffId: who.id, deviceId: DEVICE }, clock);
+  return { db, as };
+}
+
+const failed = (): never => {
+  throw new Error('the shift has no close');
+};
+
+const stepping = () => {
+  let now = Date.parse('2026-12-13T18:00:00Z');
+  return () => (now += 1000);
+};
+
+async function closedWith(counted = [{ denomination: centavos(50000), count: 1 }]) {
+  const t = await tablet(stepping());
+  await t.as(BETO).open(100000);
+  const closed = await t.as(BETO).close({ counted, note: null });
+  return { ...t, closed };
+}
+
+const docOf = async (db: Awaited<ReturnType<typeof tablet>>['db'], shiftId: string) => {
+  const [row] = await db.query(`SELECT doc FROM pos_shift WHERE id = ?`, [shiftId]);
+  return JSON.parse(String(row?.doc)) as Shift;
+};
+
+describe('counting a closed shift again (#175)', () => {
+  it('the closer recounts: the new count, the reason and a later time replace the close on the tablet and wait to be pushed', async () => {
+    const { db, as, closed } = await closedWith(); // $500 counted of $1,000 expected
+    expect(closed.close?.difference).toBe(-50000);
+    const [before] = await db.query(`SELECT rev FROM shift_pending WHERE shift_id = ?`, [
+      closed.id,
+    ]);
+
+    const again = await as(BETO).recount(closed.id, { counted: COUNT, reason: 'Faltó un billete' });
+
+    expect(again.close).toMatchObject({
+      by: BETO.id,
+      counted_cash: 100000,
+      expected_cash: 100000,
+      difference: 0,
+      recount_reason: 'Faltó un billete',
+    });
+    expect(Date.parse(again.close?.at ?? '')).toBeGreaterThan(Date.parse(closed.close?.at ?? ''));
+    expect((await docOf(db, closed.id)).close?.counted_cash).toBe(100000);
+    const [after] = await db.query(`SELECT rev FROM shift_pending WHERE shift_id = ?`, [closed.id]);
+    expect(Number(after?.rev)).toBe(Number(before?.rev) + 1);
+  });
+
+  it('a recount at the same clock reading is still later than the close it follows', async () => {
+    const t = await tablet(() => Date.parse('2026-12-13T18:00:00Z'));
+    await t.as(BETO).open(100000);
+    const closed = await t.as(BETO).close({ counted: COUNT, note: null });
+    const first = await t.as(BETO).recount(closed.id, { counted: COUNT, reason: 'Otra vez' });
+    const second = await t.as(BETO).recount(closed.id, { counted: COUNT, reason: 'Y otra' });
+    const at = (s: Shift) => Date.parse(s.close?.at ?? '');
+    expect(at(first)).toBeGreaterThan(at(closed));
+    expect(at(second)).toBeGreaterThan(at(first));
+  });
+
+  it('a recount goes after the standing recount the server sent back, not only after the first close', async () => {
+    const { db, as, closed } = await closedWith();
+    const standing = {
+      device_id: DEVICE,
+      received_at: '2026-12-13T19:00:00Z',
+      close: { ...(closed.close ?? failed()), at: '2026-12-13T19:30:00Z' },
+    };
+    const pulled = { ...closed, recount: standing } as Shift;
+    await db.query(`UPDATE pos_shift SET doc = ? WHERE id = ?`, [
+      JSON.stringify(pulled),
+      closed.id,
+    ]);
+    const again = await as(BETO).recount(closed.id, { counted: COUNT, reason: 'Una vez más' });
+    expect(Date.parse(again.close?.at ?? '')).toBeGreaterThan(Date.parse('2026-12-13T19:30:00Z'));
+  });
+
+  it('a manager who may reopen recounts a shift another person closed', async () => {
+    const { as, closed } = await closedWith();
+    const again = await as(MAYA).recount(closed.id, { counted: COUNT, reason: 'Revisión' });
+    expect(again.close).toMatchObject({ by: MAYA.id, counted_cash: 100000 });
+  });
+
+  it('another cashier is refused: only the closer or a person who may reopen recounts', async () => {
+    const { as, closed } = await closedWith();
+    await expect(
+      as(CARLA).recount(closed.id, { counted: COUNT, reason: 'Yo cuento' }),
+    ).rejects.toMatchObject({ code: 'permission_missing' });
+    await expect(
+      as(ANA).recount(closed.id, { counted: COUNT, reason: 'Yo cuento' }),
+    ).rejects.toMatchObject({ code: 'permission_missing' });
+  });
+
+  it('needs a reason and a count, and refuses a shift that is open, held or not on this tablet', async () => {
+    const { db, as, closed } = await closedWith();
+    await expect(
+      as(BETO).recount(closed.id, { counted: COUNT, reason: '  ' }),
+    ).rejects.toMatchObject({
+      code: 'reason_required',
+    });
+    await expect(as(BETO).recount(closed.id, { counted: [], reason: 'Sí' })).rejects.toMatchObject({
+      code: 'count_required',
+    });
+    await expect(as(BETO).recount(id(999), { counted: COUNT, reason: 'Sí' })).rejects.toMatchObject(
+      {
+        code: 'not_found',
+      },
+    );
+    const held = { ...closed, flags: ['sync_conflict'] } as Shift;
+    await db.query(`UPDATE pos_shift SET doc = ? WHERE id = ?`, [JSON.stringify(held), closed.id]);
+    await expect(
+      as(BETO).recount(closed.id, { counted: COUNT, reason: 'Sí' }),
+    ).rejects.toMatchObject({
+      code: 'shift_held',
+    });
+    const open = await as(BETO).open(5000);
+    await expect(as(BETO).recount(open.id, { counted: COUNT, reason: 'Sí' })).rejects.toMatchObject(
+      {
+        code: 'shift_not_closed',
+      },
+    );
+    expect((await readCashDesk(db, DEVICE))?.shift.id).toBe(open.id); // still open, untouched
+  });
+
+  it('finds the last shift this tablet closed, and who may count it again', async () => {
+    const { db, closed } = await closedWith();
+    expect((await readLastClosedShift(db, DEVICE))?.id).toBe(closed.id);
+    expect(await readLastClosedShift(db, id(901))).toBeNull();
+    expect(mayRecount(closed, BETO.id, BETO.permissions)).toBe(true);
+    expect(mayRecount(closed, MAYA.id, MAYA.permissions)).toBe(true);
+    expect(mayRecount(closed, CARLA.id, CARLA.permissions)).toBe(false);
+    expect(mayRecount(closed, ANA.id, ANA.permissions)).toBe(false);
+  });
+});

@@ -1,7 +1,14 @@
-import type { CashMovement, DenominationCount } from '@tamal/api-client';
+import type { CashMovement, DenominationCount, Shift } from '@tamal/api-client';
 import { useEffect, useId, useRef, useState } from 'react';
 import { localDb, useSyncState } from '../../../local/store';
-import { type CashDesk, useCashDesk, useShiftCommands } from '../../../local/shiftStore';
+import {
+  type CashDesk,
+  readLastClosedShift,
+  useCashDesk,
+  useShiftCommands,
+} from '../../../local/shiftStore';
+import { mayRecount } from '../../../local/shiftRules';
+import { usePosContext } from '../PosContext';
 import { readCashReasons, readShiftReport, shiftReportLines } from '../../../local/shiftReport';
 import { P as PRINT } from '../../../print/printStrings';
 import { printQueue } from '../../../print/service';
@@ -45,6 +52,27 @@ export function CashScreen() {
   const [finished, setFinished] = useState<string | null>(null);
   const [reasons, setReasons] = useState<Reason[]>([]);
   const { changes, hasSnapshot } = useSyncState();
+  const pos = usePosContext();
+  // The shift this tablet closed last, offered for a recount while no shift is open (#175).
+  const [last, setLast] = useState<Shift | null>(null);
+  const deviceId = pos?.deviceId ?? null;
+  useEffect(() => {
+    if (deviceId === null) return;
+    let stopped = false;
+    void localDb()
+      .then((db) => readLastClosedShift(db, deviceId))
+      .then(
+        (found) => {
+          if (!stopped) setLast(found);
+        },
+        () => undefined,
+      );
+    return () => {
+      stopped = true;
+    };
+  }, [deviceId, changes, desk, finished]);
+  const recountable = (shift: Shift | null) =>
+    shift !== null && pos !== null && mayRecount(shift, pos.staffId, pos.permissions);
   useEffect(() => {
     // Read again when a sync changed the local data, and after a failed read (the database busy
     // with the sync's own write): a list read once and left empty would leave the reason field
@@ -81,13 +109,28 @@ export function CashScreen() {
     return (
       <Closed
         shiftId={finished}
+        canRecount={recountable(last?.id === finished ? last : null)}
+        onRecount={(counted, reason) => commands.recount(finished, { counted, reason })}
         onDone={() => {
           setFinished(null);
         }}
       />
     );
   }
-  if (desk === null) return <OpenForm onOpen={(cents) => commands.open(cents)} />;
+  if (desk === null) {
+    return (
+      <OpenForm
+        onOpen={(cents) => commands.open(cents)}
+        {...(last !== null && recountable(last)
+          ? {
+              onRecountLast: () => {
+                setFinished(last.id);
+              },
+            }
+          : {})}
+      />
+    );
+  }
 
   const close = () => {
     setPanel(null);
@@ -174,7 +217,14 @@ export function CashScreen() {
   );
 }
 
-function OpenForm({ onOpen }: { onOpen: (cents: number) => Promise<unknown> }) {
+function OpenForm({
+  onOpen,
+  onRecountLast,
+}: {
+  onOpen: (cents: number) => Promise<unknown>;
+  /** Present when this tablet's last closed shift may be counted again by this person. */
+  onRecountLast?: () => void;
+}) {
   const [text, setText] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -229,6 +279,11 @@ function OpenForm({ onOpen }: { onOpen: (cents: number) => Promise<unknown> }) {
         {T.open}
       </button>
       <p className="cash-note">{T.noNetwork}</p>
+      {onRecountLast !== undefined && (
+        <button type="button" className="btn btn-outline btn-pos" onClick={onRecountLast}>
+          {T.recountLast}
+        </button>
+      )}
     </section>
   );
 }
@@ -490,23 +545,28 @@ function CorrectSheet(props: {
 function CloseSheet(props: {
   /** The drawer sum passes the money cap (#1000): the same notice as Caja, and no save. */
   tooBig: boolean;
-  onSave: (counted: DenominationCount[]) => Promise<unknown>;
+  /** A recount (#175): the same count, and why it is done again. */
+  recount?: boolean;
+  onSave: (counted: DenominationCount[], reason: string) => Promise<unknown>;
   onClose: () => void;
 }) {
   const [counts, setCounts] = useState<Counts>({});
+  const [reason, setReason] = useState('');
+  const reasonId = useId();
   const save = useSave(() => undefined);
   const total = countTotal(counts);
+  const recount = props.recount === true;
   return (
     <SaveSheet
-      title={T.closeTitle}
-      hint={T.closeHint}
+      title={recount ? T.recountTitle : T.closeTitle}
+      hint={recount ? T.recountHint : T.closeHint}
       error={props.tooBig ? T.tooBig : save.error}
       busy={save.busy}
-      saveLabel={T.closeConfirm}
-      disabled={props.tooBig || toCounted(counts).length === 0}
+      saveLabel={recount ? T.recountConfirm : T.closeConfirm}
+      disabled={props.tooBig || toCounted(counts).length === 0 || (recount && reason.trim() === '')}
       onClose={props.onClose}
       onSave={() => {
-        save.run(() => props.onSave(toCounted(counts)));
+        save.run(() => props.onSave(toCounted(counts), reason));
       }}
     >
       <ul className="cash-count">
@@ -532,12 +592,42 @@ function CloseSheet(props: {
       <p className="cash-total" data-testid="counted-total">
         {T.countedTotal}: <b>{formatCentavos(total)}</b>
       </p>
+      {recount && (
+        <>
+          <label htmlFor={reasonId} className="cash-label">
+            {T.recountWhy}
+          </label>
+          <input
+            id={reasonId}
+            className="pos-input"
+            value={reason}
+            maxLength={500}
+            placeholder={T.recountWhyPlaceholder}
+            onChange={(event) => {
+              setReason(event.target.value);
+            }}
+          />
+        </>
+      )}
     </SaveSheet>
   );
 }
 
 /** After the close: expected, counted and difference, and the corte as it prints. */
-function Closed({ shiftId, onDone }: { shiftId: string; onDone: () => void }) {
+function Closed({
+  shiftId,
+  canRecount,
+  onRecount,
+  onDone,
+}: {
+  shiftId: string;
+  /** This person may count the drawer again (#175): the closer, or one who may reopen. */
+  canRecount: boolean;
+  onRecount: (counted: DenominationCount[], reason: string) => Promise<unknown>;
+  onDone: () => void;
+}) {
+  const [recounting, setRecounting] = useState(false);
+  const [recounts, setRecounts] = useState(0);
   const [view, setView] = useState<{
     lines: string[];
     expected: number;
@@ -560,7 +650,7 @@ function Closed({ shiftId, onDone }: { shiftId: string; onDone: () => void }) {
           difference: report.difference ?? 0,
         });
       });
-  }, [shiftId]);
+  }, [shiftId, recounts]);
   if (view === null) return null;
   const verdict = view.difference > 0 ? T.over : view.difference < 0 ? T.short : T.exact;
   return (
@@ -602,9 +692,34 @@ function Closed({ shiftId, onDone }: { shiftId: string; onDone: () => void }) {
           {printed !== null && <ShiftPrintStatus shiftId={shiftId} />}
         </>
       )}
+      {canRecount && (
+        <button
+          type="button"
+          className="btn btn-outline btn-pos"
+          onClick={() => {
+            setRecounting(true);
+          }}
+        >
+          {T.recount}
+        </button>
+      )}
       <button type="button" className="btn btn-primary btn-pos pos-submit" onClick={onDone}>
         {T.reportClose}
       </button>
+      {recounting && (
+        <CloseSheet
+          recount
+          tooBig={false}
+          onSave={async (counted, reason) => {
+            await onRecount(counted, reason);
+            setRecounts((n) => n + 1);
+            setRecounting(false);
+          }}
+          onClose={() => {
+            setRecounting(false);
+          }}
+        />
+      )}
     </section>
   );
 }

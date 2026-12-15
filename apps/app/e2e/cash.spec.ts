@@ -81,6 +81,35 @@ test.describe('cash shifts (#175)', () => {
     await expect(page.getByRole('heading', { name: 'No hay un turno abierto' })).toBeVisible();
   });
 
+  test('a drawer counted wrong is counted again with a reason, from the corte and later from Caja (#175)', async ({
+    page,
+  }) => {
+    await openCash(page);
+    await openShift(page, '1000');
+    await page.getByRole('button', { name: 'Cerrar turno' }).click();
+    const count = page.getByRole('dialog', { name: 'Contar el cajón' });
+    await count.getByLabel('Cuántos $500.00').fill('1'); // $500.00 counted of $1,000.00
+    await count.getByRole('button', { name: 'Cerrar y ver el corte' }).click();
+    await expect(page.getByTestId('result-difference')).toHaveText('$500.00');
+    await expect(page.getByText('Falta', { exact: true })).toBeVisible();
+
+    await page.getByRole('button', { name: 'Volver a contar el cajón' }).click();
+    const again = page.getByRole('dialog', { name: 'Contar el cajón otra vez' });
+    await again.getByLabel('Cuántos $500.00').fill('2');
+    // Why is needed: the save waits for it.
+    await expect(again.getByRole('button', { name: 'Guardar el nuevo conteo' })).toBeDisabled();
+    await again.getByLabel('Por qué lo cuentas otra vez').fill('Faltó un billete de $500');
+    await again.getByRole('button', { name: 'Guardar el nuevo conteo' }).click();
+    await expect(page.getByTestId('result-counted')).toHaveText('$1,000.00');
+    await expect(page.getByText('Cuadra', { exact: true })).toBeVisible();
+
+    // With no shift open, Caja offers the last closed shift again.
+    await page.getByRole('button', { name: 'Listo' }).click();
+    await expect(page.getByRole('heading', { name: 'No hay un turno abierto' })).toBeVisible();
+    await page.getByRole('button', { name: 'Volver a contar el último turno cerrado' }).click();
+    await expect(page.getByTestId('result-counted')).toHaveText('$1,000.00');
+  });
+
   test('the tablet offers no shift to open until its first download is stored (#739)', async ({
     page,
   }) => {
