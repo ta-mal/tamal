@@ -282,62 +282,65 @@ export function OrderScreen({ target, headingLevel, onLeave }: OrderScreenProps)
   return (
     <div className="pos-order">
       {header}
-      {order !== null && (order.reopen_count ?? 0) > 0 && (
-        <div className="pos-reopened" role="status">
-          <span>{closable ? S.pos.reopen.paidNote : S.pos.reopen.reopenedNote}</span>
-          {closable && (
-            <button
-              type="button"
-              className="btn btn-primary btn-pos"
-              onClick={() => {
-                if (commands === null) return;
-                setCloseFailed(null);
-                commands.closeAgain(order.id).catch((failure: unknown) => {
-                  setCloseFailed(messageOf(failure));
-                });
-              }}
-            >
-              {S.pos.reopen.closeAgain}
-            </button>
-          )}
-          {closeFailed !== null && <span role="alert">{closeFailed}</span>}
-        </div>
-      )}
-      {order !== null && <QrNotes order={order} now={now} />}
-      {order !== null && (
-        <PaymentsStrip
-          order={order}
-          names={voidInfo.names}
-          refundStates={refunds.states}
-          onRefund={
-            pos !== null && hasPermission(pos.permissions, 'pos.pay')
-              ? (payment) => {
-                  setRefunding(payment);
-                }
-              : undefined
-          }
-          onReverse={
-            pos !== null && hasPermission(pos.permissions, 'pos.pay')
-              ? (payment) => {
-                  setReversing(payment);
-                }
-              : undefined
-          }
-        />
-      )}
-      {(order === null || order.status === 'open') && rows.length === 0 && <ChecksStripSpace />}
-      {order !== null && order.status === 'open' && rows.length > 0 && (
-        <ChecksStrip
-          order={order}
-          busy={actions.sending}
-          onPrint={(id, seq) => {
-            actions.printBill({ id, seq });
-          }}
-          onSplit={() => {
-            setSplitting(true);
-          }}
-        />
-      )}
+      {/* The strips share rows on a tablet, so a reopened check keeps the ticket in view (#960). */}
+      <div className="pos-order-strips">
+        {order !== null && (order.reopen_count ?? 0) > 0 && (
+          <div className="pos-reopened" role="status">
+            <span>{closable ? S.pos.reopen.paidNote : S.pos.reopen.reopenedNote}</span>
+            {closable && (
+              <button
+                type="button"
+                className="btn btn-primary btn-pos"
+                onClick={() => {
+                  if (commands === null) return;
+                  setCloseFailed(null);
+                  commands.closeAgain(order.id).catch((failure: unknown) => {
+                    setCloseFailed(messageOf(failure));
+                  });
+                }}
+              >
+                {S.pos.reopen.closeAgain}
+              </button>
+            )}
+            {closeFailed !== null && <span role="alert">{closeFailed}</span>}
+          </div>
+        )}
+        {order !== null && <QrNotes order={order} now={now} />}
+        {order !== null && (
+          <PaymentsStrip
+            order={order}
+            names={voidInfo.names}
+            refundStates={refunds.states}
+            onRefund={
+              pos !== null && hasPermission(pos.permissions, 'pos.pay')
+                ? (payment) => {
+                    setRefunding(payment);
+                  }
+                : undefined
+            }
+            onReverse={
+              pos !== null && hasPermission(pos.permissions, 'pos.pay')
+                ? (payment) => {
+                    setReversing(payment);
+                  }
+                : undefined
+            }
+          />
+        )}
+        {(order === null || order.status === 'open') && rows.length === 0 && <ChecksStripSpace />}
+        {order !== null && order.status === 'open' && rows.length > 0 && (
+          <ChecksStrip
+            order={order}
+            busy={actions.sending}
+            onPrint={(id, seq) => {
+              actions.printBill({ id, seq });
+            }}
+            onSplit={() => {
+              setSplitting(true);
+            }}
+          />
+        )}
+      </div>
       <div className="pos-order-body">
         <MenuPane catalog={catalog} unsent={unsent} onTap={tapItem} />
         <Ticket
