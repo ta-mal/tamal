@@ -181,6 +181,22 @@ describe('the floor', () => {
     expect(summarize(floorOf([mine, twice])).due).toBe(3000);
   });
 
+  it('stops the sums at the money cap instead of throwing (#993)', () => {
+    const CAP = Number.MAX_SAFE_INTEGER;
+    const near = (n: number, tableOf: Table) => {
+      const order = openOrderOf(n, { table: tableOf, lines: [WATER] });
+      return {
+        ...order,
+        totals: { ...order.totals, total: CAP - 10, due: CAP - 10 },
+      } as unknown as Order;
+    };
+    const a = near(6, UNO);
+    const b = near(7, UNO);
+    expect(totalOf([a, b])).toBe(CAP);
+    expect(totalOf([a])).toBe(CAP - 10);
+    expect(summarize(floorOf([a, b])).due).toBe(CAP);
+  });
+
   it('calls a check that is being captured "capturing", apart from one a guest is still paying (#908)', () => {
     const base = openOrderOf(5, { table: UNO, lines: [WATER], paid: 3000 });
     const check = { id: id(960), seq: 1, status: 'open', totals: base.totals };
