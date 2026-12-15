@@ -310,6 +310,25 @@
   color: var(--warning-foreground);
   font-weight: 600;
 }
+/* Pay at the table by QR (#880): the same strip, in the state's colour. */
+.pos-qr-note {
+  border-color: var(--primary);
+  background: var(--accent);
+  color: var(--accent-foreground);
+}
+.pos-qr-note.is-done {
+  border-color: var(--success);
+  background: var(--success-soft);
+  color: var(--success);
+}
+.pos-qr-note.is-bad {
+  border-color: var(--destructive);
+  color: var(--destructive);
+}
+.pos-qr-hint {
+  display: block;
+  font-weight: 400;
+}
 .pos-reopened [role='alert'] {
   flex-basis: 100%;
   color: var(--destructive);

@@ -12,6 +12,8 @@ export const STAGE_PILL: Readonly<Record<TableStage, string>> = {
   open: 'pos-pill is-open',
   bill: 'pos-pill is-bill',
   paying: 'pos-pill is-paying',
+  qr: 'pos-pill is-qr',
+  settled: 'pos-pill is-settled',
 };
 
 /** Text for the eye and, where it is an abbreviation, the whole words for a screen reader. */
@@ -73,7 +75,7 @@ interface TableTileProps {
  */
 export const TableTile = memo(function TableTile({ floorTable, now, who, onOpen }: TableTileProps) {
   const { table, orders } = floorTable;
-  const stage = tableStage(orders);
+  const stage = tableStage(orders, now);
   const first = orders[0];
   const oldest = oldestOf(orders);
   const minutes = oldest === undefined ? 0 : minutesOpen(oldest, now);
