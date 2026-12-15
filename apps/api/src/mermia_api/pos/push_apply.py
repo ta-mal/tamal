@@ -191,6 +191,7 @@ def apply_push(
     `clock_skew` and the answer's `server_time`."""
     if conn.autocommit or conn.info.transaction_status != TransactionStatus.IDLE:
         raise ValueError("needs a connection that is not autocommit and has no transaction open")
+    push_store.forget_outbox_report(conn, device_id, token_hash)  # #904, committed on its own
     with conn.transaction():
         conn.execute(f"set local role {BACKEND_ROLE}")
         conn.execute(f"set local statement_timeout = '{STATEMENT_TIMEOUT}'")
