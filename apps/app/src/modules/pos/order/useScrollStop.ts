@@ -20,7 +20,9 @@ export function useScrollStop<T extends HTMLElement>(): {
     if (list === null) return;
     const measure = () => {
       const scrolls = list.scrollHeight > list.clientHeight;
-      setStop(scrolls && list.querySelector('button:not(:disabled)') === null);
+      // Any button counts, a busy (disabled) one too: it is a stop again a moment later, and the
+      // list must not become one and take the focus from it while it is.
+      setStop(scrolls && list.querySelector('button') === null);
     };
     measure();
     const watcher = new ResizeObserver(measure);

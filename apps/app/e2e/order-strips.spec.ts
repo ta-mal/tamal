@@ -165,7 +165,6 @@ test.describe('the strips that scroll on the order screen (#986)', () => {
       await expect(page.getByTestId('pay-left')).toBeVisible();
       if (part < 3) await page.getByRole('button', { name: 'Listo' }).click();
     }
-    // The sheet is still up over the paid checks: look at the list behind it.
     // A paid table closes; a manager reopens it (#727) and every check is still paid.
     await page.getByRole('button', { name: 'Cerrar' }).click();
     await page.getByTestId('closed-checks').locator('.pos-card').first().click();
@@ -181,6 +180,9 @@ test.describe('the strips that scroll on the order screen (#986)', () => {
     expect(await list.evaluate((ul) => ul.scrollHeight - ul.clientHeight)).toBeGreaterThan(0);
     await expect(list).toHaveAttribute('tabindex', '0');
     await expect(list).toHaveAttribute('aria-label', 'Cuentas');
+    await tabTo(page, list);
+    await page.keyboard.press('End');
+    expect(await list.evaluate((ul) => ul.scrollTop)).toBeGreaterThan(0);
   });
 
   test('payments: with every payment reversed the strip scrolls and the keyboard reaches it', async ({
