@@ -282,6 +282,19 @@ CASES: list[tuple[str, str, p.Order, dict[str, Any]]] = [
         order([line(1, 58000)], payments=[pay(1, 1, "card", 58000), pay(2, 1, "qr", 58000)]),
         {"total": 58000, "paid": 116000, "due": -58000, "tip": 0},
     ),
+    (
+        "payments_past_the_cap",
+        "#972: a rogue tablet's payments, each inside the cap, together pass 2^53 - 1 centavos. "
+        '`paid` and `tip` stop at the cap ("at least that much"), `due` follows from `paid`.',
+        order(
+            [line(1, 58000)],
+            payments=[
+                pay(1, 1, "card", 2**53 - 11, tip=2**53 - 11),
+                pay(2, 1, "card", 2**53 - 11, tip=2**53 - 11),
+            ],
+        ),
+        {"total": 58000, "paid": 2**53 - 1, "due": 58000 - (2**53 - 1), "tip": 2**53 - 1},
+    ),
 ]
 
 

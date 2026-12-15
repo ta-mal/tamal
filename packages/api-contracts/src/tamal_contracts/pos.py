@@ -284,8 +284,12 @@ class Totals(Model):
     discount: NonNegativeCents
     tax: NonNegativeCents
     total: NonNegativeCents = Field(description="What the customer owes, with IVA, without tip.")
-    tip: NonNegativeCents = Field(description="Sum of the tips of its payments. Not a sale.")
-    paid: NonNegativeCents = Field(description="Sum of its payments, without tips.")
+    tip: NonNegativeCents = Field(
+        description="Sum of the tips of its payments, at most 2^53 - 1 (#972). Not a sale."
+    )
+    paid: NonNegativeCents = Field(
+        description="Sum of its payments, without tips, at most 2^53 - 1 (#972)."
+    )
     due: Cents = Field(description="total - paid.")
 
 

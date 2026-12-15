@@ -162,6 +162,7 @@ def compute_order(order: Order) -> Order:
             )
         lines.append(line.model_copy(update={"amounts": amounts}))
 
+    # TODO: #975 the sums of the lines below can also pass the cap; stop them like paid and tip
     live_amounts = [line.amounts for line in lines if counts(line)]
     total = sum(a.net for a in live_amounts)
     tax = sum(a.tax for a in live_amounts)

@@ -14641,7 +14641,7 @@
             "type": "integer"
           },
           "paid": {
-            "description": "Sum of its payments, without tips.",
+            "description": "Sum of its payments, without tips, at most 2^53 - 1 (#972).",
             "maximum": 9007199254740991.0,
             "minimum": 0.0,
             "title": "Paid",
@@ -14662,7 +14662,7 @@
             "type": "integer"
           },
           "tip": {
-            "description": "Sum of the tips of its payments. Not a sale.",
+            "description": "Sum of the tips of its payments, at most 2^53 - 1 (#972). Not a sale.",
             "maximum": 9007199254740991.0,
             "minimum": 0.0,
             "title": "Tip",

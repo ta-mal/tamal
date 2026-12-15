@@ -800,7 +800,7 @@ amount like the others: an order whose lines do not fit together before the disc
 A fact outside its limit does not pass the models: in a pushed document that document comes
 back `rejected` with code `invalid` (section 5.2), elsewhere the request answers `422`; the
 device gets a `MoneyError` before it ever sends it. Facts inside their limits can still add up to an
-amount beyond 2^53 - 1; that order is `rejected` (section 5.2). CI checks both sides of every
+amount beyond 2^53 - 1; that order is `rejected` (section 5.2), except `paid` and `tip` of an order or a check: payments that together pass the cap stop it there (v0.54.3, #972; the other sums are #975). Both implementations do the same, with a vector. CI checks both sides of every
 limit with both implementations.
 
 ## 5. POS sync

@@ -505,13 +505,13 @@ export interface Totals {
   due: Centavos;
   /** total + discount: what it would cost with no discount, with IVA. The sum of the gross of its lines that are not voided. */
   gross: Centavos;
-  /** Sum of its payments, without tips. */
+  /** Sum of its payments, without tips, at most 2^53 - 1 (#972). */
   paid: Centavos;
   /** total - tax: the amount without IVA. */
   subtotal: Centavos;
   /** Centavos, >= 0. */
   tax: Centavos;
-  /** Sum of the tips of its payments. Not a sale. */
+  /** Sum of the tips of its payments, at most 2^53 - 1 (#972). Not a sale. */
   tip: Centavos;
   /** What the customer owes, with IVA, without tip. */
   total: Centavos;

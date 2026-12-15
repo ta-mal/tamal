@@ -2831,6 +2831,151 @@
     "updated_at": "2026-12-01T14:00:00-06:00",
     "flags": []
    }
+  },
+  {
+   "name": "payments_past_the_cap",
+   "why": "#972: a rogue tablet's payments, each inside the cap, together pass 2^53 - 1 centavos. `paid` and `tip` stop at the cap (\"at least that much\"), `due` follows from `paid`.",
+   "expect": {
+    "total": 58000,
+    "paid": 9007199254740991,
+    "due": -9007199254682991,
+    "tip": 9007199254740991
+   },
+   "order": {
+    "id": "00000000-0000-0000-0000-000000002329",
+    "location_id": "00000000-0000-0000-0000-000000000003",
+    "business_date": "2026-12-01",
+    "folio": "A-0001",
+    "channel": "dine_in",
+    "table_id": null,
+    "table_label": null,
+    "guests": null,
+    "status": "open",
+    "split_mode": "none",
+    "reopen_count": 0,
+    "opened_at": "2026-12-01T14:00:00-06:00",
+    "opened_by": "00000000-0000-0000-0000-000000000001",
+    "assigned_to": "00000000-0000-0000-0000-000000000001",
+    "device_id": "00000000-0000-0000-0000-000000000002",
+    "closed_at": null,
+    "cancelled_at": null,
+    "merged_into_order_id": null,
+    "note": null,
+    "discount": null,
+    "changed_at": {
+     "table": null,
+     "guests": null,
+     "assigned_to": null,
+     "note": null,
+     "channel": null,
+     "discount": null,
+     "split": null
+    },
+    "lines": [
+     {
+      "id": "00000000-0000-0000-0000-0000000007d1",
+      "menu_item_id": "00000000-0000-0000-0000-000000000bb9",
+      "name": "Item 1",
+      "short_name": null,
+      "qty": "1",
+      "sold_by_weight": null,
+      "price": 58000,
+      "price_approval": null,
+      "tax_rate": "0.16",
+      "modifiers": [],
+      "note": null,
+      "seat": null,
+      "check_id": "00000000-0000-0000-0000-0000000003e9",
+      "station_id": null,
+      "created_at": "2026-12-01T14:00:00-06:00",
+      "created_by": "00000000-0000-0000-0000-000000000001",
+      "device_id": "00000000-0000-0000-0000-000000000002",
+      "sent_at": null,
+      "void": null,
+      "replaces_line_id": null,
+      "superseded_by": null,
+      "discount": null,
+      "changed_at": {
+       "check": null,
+       "discount": null
+      },
+      "amounts": {
+       "gross": 58000,
+       "discount": 0,
+       "net": 58000,
+       "tax": 8000
+      }
+     }
+    ],
+    "checks": [
+     {
+      "id": "00000000-0000-0000-0000-0000000003e9",
+      "seq": 1,
+      "label": null,
+      "equal_part": null,
+      "in_split": true,
+      "status": "paid",
+      "fiscal_status": "none",
+      "totals": {
+       "gross": 58000,
+       "subtotal": 50000,
+       "discount": 0,
+       "tax": 8000,
+       "total": 58000,
+       "tip": 9007199254740991,
+       "paid": 9007199254740991,
+       "due": -9007199254682991
+      }
+     }
+    ],
+    "payments": [
+     {
+      "id": "00000000-0000-0000-0000-000000001771",
+      "check_id": "00000000-0000-0000-0000-0000000003e9",
+      "shift_id": "00000000-0000-0000-0000-000000000004",
+      "method": "card",
+      "amount": 9007199254740981,
+      "tip": 9007199254740981,
+      "tip_approval": null,
+      "tendered": null,
+      "change": null,
+      "reference": null,
+      "created_at": "2026-12-01T14:00:00-06:00",
+      "created_by": "00000000-0000-0000-0000-000000000001",
+      "device_id": "00000000-0000-0000-0000-000000000002",
+      "reversal": null
+     },
+     {
+      "id": "00000000-0000-0000-0000-000000001772",
+      "check_id": "00000000-0000-0000-0000-0000000003e9",
+      "shift_id": "00000000-0000-0000-0000-000000000004",
+      "method": "card",
+      "amount": 9007199254740981,
+      "tip": 9007199254740981,
+      "tip_approval": null,
+      "tendered": null,
+      "change": null,
+      "reference": null,
+      "created_at": "2026-12-01T14:00:00-06:00",
+      "created_by": "00000000-0000-0000-0000-000000000001",
+      "device_id": "00000000-0000-0000-0000-000000000002",
+      "reversal": null
+     }
+    ],
+    "events": [],
+    "totals": {
+     "gross": 58000,
+     "subtotal": 50000,
+     "discount": 0,
+     "tax": 8000,
+     "total": 58000,
+     "tip": 9007199254740991,
+     "paid": 9007199254740991,
+     "due": -9007199254682991
+    },
+    "updated_at": "2026-12-01T14:00:00-06:00",
+    "flags": []
+   }
   }
  ]
 }
