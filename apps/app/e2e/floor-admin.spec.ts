@@ -485,6 +485,59 @@ async function spots(page: Page) {
 }
 
 test.describe('the floor shows at once and does not move (#987)', () => {
+  // A narrow screen: the longer "off" text and an error wrap onto more lines there.
+  test('QR pay off (the longer text), on a narrow screen: its arrival moves nothing', async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 420, height: 900 });
+    await page.route('**/v1/locations/*/qr-pay', async (route) => {
+      await new Promise((done) => setTimeout(done, 2500));
+      await route.fulfill({
+        json: { location_id: '00000000-0000-4000-8000-000000000001', qr_pay_enabled: false },
+      });
+    });
+    await signInDemo(page, 'gerente');
+    await navigation(page).getByRole('button', { name: 'Menú' }).click();
+    await page.getByRole('button', { name: 'Salón y mesas', exact: true }).click();
+    await expect(page.getByRole('button', { name: 'Editar Salón' })).toBeVisible({ timeout: 2000 });
+    const before = await spots(page);
+    await expect(page.getByRole('status').filter({ hasText: 'apagado' })).toBeVisible();
+    expect(await spots(page)).toBe(before);
+    await page.unrouteAll({ behavior: 'ignoreErrors' });
+  });
+
+  test('a QR status that fails moves nothing, nor does its retry', async ({ page }) => {
+    await page.setViewportSize({ width: 420, height: 900 });
+    let fail = true;
+    await page.route('**/v1/locations/*/qr-pay', async (route) => {
+      if (!fail) return route.fallback();
+      await new Promise((done) => setTimeout(done, 2500));
+      return route.fulfill({
+        status: 400,
+        json: {
+          error: {
+            code: 'bad_request',
+            message: 'no',
+            message_es: 'No se pudo ver el pago por QR.',
+            details: [],
+          },
+        },
+      });
+    });
+    await signInDemo(page, 'gerente');
+    await navigation(page).getByRole('button', { name: 'Menú' }).click();
+    await page.getByRole('button', { name: 'Salón y mesas', exact: true }).click();
+    await expect(page.getByRole('button', { name: 'Editar Salón' })).toBeVisible({ timeout: 2000 });
+    const before = await spots(page);
+    await expect(page.getByRole('alert').getByText('No se pudo ver el pago por QR.')).toBeVisible();
+    expect(await spots(page)).toBe(before);
+    fail = false;
+    await page.getByRole('button', { name: 'Intentar de nuevo' }).click();
+    await expect(page.getByRole('status').filter({ hasText: 'El pago por QR' })).toBeVisible();
+    expect(await spots(page)).toBe(before);
+    await page.unrouteAll({ behavior: 'ignoreErrors' });
+  });
+
   test('a slow QR status does not hold the list back, and its arrival moves nothing', async ({
     page,
   }) => {
