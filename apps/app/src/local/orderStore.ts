@@ -890,8 +890,8 @@ export function createOrderCommands(
             input = { authorizedBy: authorizer.staffId, proofs };
           }
           const joined = mergeOrders(source, target, actor, input);
-          // TODO: #170 both orders are queued at the same instant so they leave in one push, but
-          // the outbox may still cut a push between them (100 orders or the size limit).
+          // Both orders are queued at the same instant, and the outbox keeps orders joined by
+          // `merged_into_order_id` together in one push (`outbox.nextBatch`, TM-850).
           await db.batch([
             ...saveOrder(joined.source, now),
             ...saveOrder(joined.target, now),

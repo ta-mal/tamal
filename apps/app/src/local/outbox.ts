@@ -37,6 +37,11 @@ export interface PushBatch {
   sent: SentOrder[];
   /** More waits than this batch carries: push again after it. */
   more: boolean;
+  /**
+   * The batch is orders joined in one action (client rule 17): halving it would cut them apart,
+   * so a push too large for it is too large for them.
+   */
+  indivisible: boolean;
 }
 
 export interface SettleReport {
@@ -94,17 +99,28 @@ interface Waiting {
   id: string;
   rev: number;
   doc: string;
+  queued: number;
+  /** The order it was joined into (`merged_into_order_id`), if it was. */
+  into: string | null;
 }
 
 const fingerprint = (taken: readonly Waiting[]): string =>
   digestOf(taken.map((each) => `${each.id}:${String(each.rev)}:${each.doc}`));
 
 function waitingOf(row: Record<string, unknown>): Waiting {
-  return { id: String(row.id), rev: Number(row.rev), doc: String(row.doc) };
+  const doc = String(row.doc);
+  const into = (JSON.parse(doc) as { merged_into_order_id?: string | null }).merged_into_order_id;
+  return {
+    id: String(row.id),
+    rev: Number(row.rev),
+    doc,
+    queued: Number(row.queued),
+    into: into ?? null,
+  };
 }
 
 /** Waiting, not refused, of this location: one SELECT, so each rev matches its document. */
-const WAITING = `SELECT p.order_id AS id, p.rev, o.doc FROM order_pending p
+const WAITING = `SELECT p.order_id AS id, p.rev, o.doc, p.queued_at AS queued FROM order_pending p
                    JOIN pos_order o ON o.id = p.order_id
                   WHERE p.refused IS NULL AND json_extract(o.doc, '$.location_id') = ?`;
 
@@ -155,13 +171,58 @@ async function heldAgain(
   return fingerprint(taken) === String(held.digest) ? { key: String(held.key), taken } : null;
 }
 
+/** True when every order of the batch is joined to another of it (one `merge` action, rule 17). */
+function oneJoin(taken: readonly Waiting[]): boolean {
+  if (taken.length < 2) return false;
+  const reached = new Set<string>([taken[0]?.id ?? '']);
+  for (let grew = true; grew;) {
+    grew = false;
+    for (const each of taken) {
+      if (reached.has(each.id)) continue;
+      // Joined to one reached, or one reached is joined to it.
+      const linked =
+        (each.into !== null && reached.has(each.into)) ||
+        taken.some((other) => reached.has(other.id) && other.into === each.id);
+      if (linked) {
+        reached.add(each.id);
+        grew = true;
+      }
+    }
+  }
+  return reached.size === taken.length;
+}
+
 function batchOf(key: string, taken: readonly Waiting[], total: number): PushBatch {
   return {
     key,
     orders: taken.map((each) => JSON.parse(each.doc) as Order),
     sent: taken.map(({ id, rev }) => ({ id, rev })),
     more: total > taken.length,
+    indivisible: oneJoin(taken),
   };
+}
+
+/**
+ * The waiting orders joined to `first`, directly or through others (client rule 17: a join is
+ * one action, so its orders go in one push), in queue order. Skipped ones are included: a unit
+ * with an order skipped for the cycle is skipped whole.
+ */
+async function unitOf(db: LocalDb, locationId: string, first: Waiting): Promise<Waiting[]> {
+  const members = new Map<string, Waiting>([[first.id, first]]);
+  const open = [first];
+  for (let next = open.pop(); next !== undefined; next = open.pop()) {
+    const rows = await db.query(
+      `${WAITING} AND (p.order_id = ? OR json_extract(o.doc, '$.merged_into_order_id') = ?)`,
+      [locationId, next.into ?? '', next.id],
+    );
+    for (const row of rows) {
+      const each = waitingOf(row);
+      if (members.has(each.id)) continue;
+      members.set(each.id, each);
+      open.push(each);
+    }
+  }
+  return [...members.values()].sort((a, b) => a.queued - b.queued || (a.id < b.id ? -1 : 1));
 }
 
 /**
@@ -180,19 +241,38 @@ export async function nextBatch(
   const held = await heldAgain(db, locationId, maxOrders, skip);
   if (held !== null) return batchOf(held.key, held.taken, total);
   const left = notSkipped(skip);
-  const rows = await db.query(`${WAITING}${left.sql} ORDER BY p.queued_at, p.order_id LIMIT ?`, [
-    locationId,
-    ...left.params,
-    maxOrders,
-  ]);
   const taken: Waiting[] = [];
+  const seen = new Set<string>();
   let bytes = 0;
-  for (const row of rows) {
-    const each = waitingOf(row);
-    const size = encoder.encode(each.doc).length;
-    if (taken.length > 0 && bytes + size > MAX_BYTES) break;
-    taken.push(each);
-    bytes += size;
+  let full = false;
+  // Whole units, longest waiting first: an order joined to others goes with them or not at all
+  // (rule 17), so a limit stops before a unit it does not hold, never inside one. The first unit
+  // always goes, however large.
+  for (let offset = 0; !full; offset += maxOrders) {
+    const rows = await db.query(
+      `${WAITING}${left.sql} ORDER BY p.queued_at, p.order_id LIMIT ? OFFSET ?`,
+      [locationId, ...left.params, maxOrders, offset],
+    );
+    for (const row of rows) {
+      const first = waitingOf(row);
+      if (seen.has(first.id)) continue;
+      const unit = await unitOf(db, locationId, first);
+      for (const each of unit) seen.add(each.id);
+      if (unit.some((each) => skip.has(each.id))) continue;
+      const size = unit.reduce((sum, each) => sum + encoder.encode(each.doc).length, 0);
+      if (
+        taken.length > 0 &&
+        (taken.length + unit.length > maxOrders || bytes + size > MAX_BYTES)
+      ) {
+        full = true;
+        break;
+      }
+      taken.push(...unit);
+      bytes += size;
+      if (taken.length >= maxOrders) full = true;
+      if (full) break;
+    }
+    if (rows.length < maxOrders) break;
   }
   // Nothing of this location waits. A batch of another location's orders stays for when the
   // tablet is paired there again.
