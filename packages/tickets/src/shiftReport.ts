@@ -53,13 +53,14 @@ function courtesyBlocks(report: ShiftReport, context: TicketContext): TicketBloc
     blocks.push(
       text(`      ${paper.shift.courtesyReason(reasonLabel(context, item.reason_code))}`),
     );
-    // The report names its own people: a device's list may lack someone who left.
-    const by = report.staff_names[item.by];
-    if (by !== undefined) blocks.push(text(`      ${paper.shift.courtesyBy(by)}`));
-    const authorizer =
-      item.authorized_by == null ? undefined : report.staff_names[item.authorized_by];
-    if (authorizer !== undefined)
-      blocks.push(text(`      ${paper.shift.authorizedBy(authorizer)}`));
+    // A courtesy always names its people on paper: one the report cannot name prints `?`, as
+    // the cashier does, never a missing line (an audit gap nobody would see).
+    const unknown = '?';
+    blocks.push(text(`      ${paper.shift.courtesyBy(report.staff_names[item.by] ?? unknown)}`));
+    if (item.authorized_by != null) {
+      const who = report.staff_names[item.authorized_by] ?? unknown;
+      blocks.push(text(`      ${paper.shift.authorizedBy(who)}`));
+    }
   }
   const left = report.courtesy_items_omitted ?? 0;
   if (left > 0) blocks.push(text(`   ${paper.shift.omitted(left)}`));

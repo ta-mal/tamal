@@ -1428,11 +1428,6 @@ that took it:
    `device_id`. An order that never ended (open, never closed) is in no shift's sale yet,
    whatever it was paid: its payments are money of their shifts (`paid_not_in_sales`). A
    reopen, a refund or a payment after the first end never moves the sale to another shift.
-   Since v0.50.0 (#847, proposed) `courtesy_items` lists each courtesy that `courtesies` counts, with
-   the dish, its `amount`, the `reason_code`, who gave it (`by`) and who allowed it
-   (`authorized_by`), both named in `staff_names`: by `at` to the millisecond, then the line's id; at most
-   50 (the biggest `amount` kept, the earlier of equal ones), and `courtesy_items_omitted` counts the rest.
-   A tablet works it out by the same rules (`vectors/shift_report.json`, case `courtesy_flood`).
 1. **The sale** of an order (it is a ticket of `orders_closed`, `orders_cancelled` or
    `orders_reopened`; its `net_sales`, `tax`, `discounts` and `courtesies`; its voids) counts
    in the shift of its **closing payment**: of its payments into a shift of its location taken
@@ -1658,7 +1653,15 @@ something up or works something out.
 | The amount before discounts | `Totals.gross`, of the order or of the check |
 | The dish on a kitchen ticket | `OrderLine.short_name`, copied from `MenuItem.short_name` (up to 24 characters) when the line was sold; `name` when there is none |
 | Suggested tips on a bill | Money rule 16, with `PosSettings.tip_presets_pct` |
-| The place and the people on a shift report | `ShiftReport.location_name` and `ShiftReport.staff_names` (staff id to name, for who opened and closed the shift and who recorded and authorized each cash movement) |
+| The place and the people on a shift report | `ShiftReport.location_name` and `ShiftReport.staff_names` (staff id to name, for who opened and closed the shift and who recorded and authorized each cash movement; since v0.50.0 also who gave and who allowed each listed courtesy) |
+
+**Courtesies on the corte** (since v0.50.0, #847, proposed). `ShiftReport.courtesy_items` lists each
+courtesy that `courtesies` counts (a live line of a closed ticket of the shift's sales whose discount is a
+courtesy), with the dish, its `amount`, the `reason_code`, who gave it (`by`) and who allowed it
+(`authorized_by`), both named in `staff_names`: by `at` to the millisecond, then the line's id; at most 50
+(the biggest `amount` kept, the earlier of equal ones), and `courtesy_items_omitted` counts the rest.
+`courtesies` still sums every one. A tablet works it out by the same rules
+(`vectors/shift_report.json`, case `courtesy_flood`); the paper prints a person the report cannot name as `?`.
 
 **A discount taken off** (since v0.50.0, #847, proposed) leaves a trail too: a device that removes a
 line's or the order's discount or courtesy adds an `OrderEvent` of kind `discount_removed`, with `by`

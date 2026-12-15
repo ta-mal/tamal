@@ -368,6 +368,15 @@ describe('shiftReportTicket courtesies (#169, #847)', () => {
     expect(printed).toMatch(/Autorizó Ana/);
   });
 
+  it('says so on paper when a courtesy has a person the report cannot name', () => {
+    const report = { ...SAMPLE_SHIFT_REPORT, staff_names: {} };
+    const printed = lines(
+      shiftReportTicket({ report, printedAt: '2026-12-01T23:30:00Z', context: SAMPLE_CONTEXT }),
+    );
+    expect(printed).toMatch(/Dio \?/);
+    expect(printed).toMatch(/Autorizó \?/);
+  });
+
   it('says how many courtesies the report left out', () => {
     const report = { ...SAMPLE_SHIFT_REPORT, courtesy_items_omitted: 3 };
     const printed = lines(

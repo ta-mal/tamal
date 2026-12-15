@@ -17,10 +17,12 @@ from typing import Any
 
 import pytest
 from pairing_rig import MANAGER, OWNER, Pairing
-from push_rig import Rig
-from shift_rig import COUNTED, FLOAT, Day, gap, push_day, restaurant
+from push_rig import Rig, at
+from sales_rig import edited
+from shift_rig import COUNTED, FLOAT, SENT, Day, gap, push_day, restaurant, sold
 
 from tamal_contracts import pos as p
+from tamal_contracts.sync import PushOutcome
 from tamal_pos_core.shift_report import shift_report
 
 pytestmark = pytest.mark.db
@@ -89,6 +91,33 @@ def test_the_server_answers_what_the_tablet_prints(day: Day) -> None:
     server_side = {"flags", "received"}
     assert served.shift.model_dump(exclude=server_side) == day.shift.model_dump(exclude=server_side)
     assert [r.device_id for r in served.shift.received] == [day.centro, day.centro]
+
+
+def test_the_server_report_lists_each_courtesy_and_names_its_people(day: Day) -> None:
+    """#847: the corte's courtesy rows name who gave and who allowed each one, the names read
+    from the database (the people of a courtesy are not in the shift's own list of people)."""
+    rig = day.rig
+    boss = rig.person("manager")
+    one = sold(rig, day.centro, day.cashier, day.shift.id, 4000, p.PaymentMethod.card, t=60)
+    free = p.Discount(
+        kind=p.DiscountKind.courtesy,
+        reason_code="birthday",
+        at=at(61),
+        by=day.cashier,
+        authorized_by=boss,
+    )
+    line = one.lines[0].model_copy(update={"discount": free})
+    pushed = edited(one, lines=[line])
+    answer = rig.push(day.centro, orders=[pushed], sent=SENT)
+    assert all(r.outcome is not PushOutcome.rejected for r in answer.results), answer
+
+    served = report_of(device_report(day))
+
+    assert [(c.folio, c.reason_code, c.by, c.authorized_by) for c in served.courtesy_items] == [
+        (pushed.folio, "birthday", day.cashier, boss)
+    ]
+    assert served.courtesies == served.courtesy_items[0].amount > 0
+    assert {day.cashier, boss} <= set(served.staff_names)
 
 
 def test_another_locations_payment_into_the_shift_is_in_no_number(day: Day) -> None:

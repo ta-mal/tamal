@@ -1098,6 +1098,7 @@ export function removeLineDiscount(order: Order, lineId: string, actor: Actor): 
   );
 }
 
+// TODO: #920 the server does not flag a discount that disappears with no `discount_removed` event.
 /** The trail of a removal (#847): who took what off and when, in the removal's own clock. */
 function removedEvent(
   removed: Discount,
