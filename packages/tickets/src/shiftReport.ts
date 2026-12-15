@@ -1,4 +1,10 @@
-import type { AfterClose, CashMovement, ShiftClose, ShiftReport } from '@tamal/api-client';
+import {
+  type AfterClose,
+  type CashMovement,
+  centavos,
+  type ShiftClose,
+  type ShiftReport,
+} from '@tamal/api-client';
 import { blank, center, row, rule, text, type Ticket, type TicketBlock } from '@tamal/escpos';
 import { reasonLabel, type TicketContext } from './context';
 import { formatCentavos, formatClock, formatDate, formatDateTime } from './format';
@@ -64,6 +70,29 @@ function courtesyBlocks(report: ShiftReport, context: TicketContext): TicketBloc
   }
   const left = report.courtesy_items_omitted ?? 0;
   if (left > 0) blocks.push(text(`   ${paper.shift.omitted(left)}`));
+  return blocks;
+}
+
+/** The QR payments a device made, apart from the money (#950): who entered each one. */
+function qrInReviewBlocks(report: ShiftReport): TicketBlock[] {
+  const listed = report.qr_in_review ?? [];
+  const omitted = report.qr_in_review_omitted ?? 0;
+  if (listed.length === 0 && omitted === 0) return [];
+  const blocks: TicketBlock[] = [
+    rule(),
+    text(paper.shift.qrInReview, { bold: true }),
+    text(paper.shift.qrInReviewNote),
+  ];
+  for (const entry of listed) {
+    blocks.push(row(entry.folio, formatCentavos(entry.amount)));
+    if (entry.tip > 0) blocks.push(row(`   ${paper.shift.strayTip}`, formatCentavos(entry.tip)));
+    // never a missing line: a person the report cannot name prints `?`
+    blocks.push(text(`   ${paper.shift.by(report.staff_names[entry.created_by] ?? '?')}`));
+  }
+  if (omitted > 0) blocks.push(text(paper.shift.omitted(omitted)));
+  blocks.push(
+    row(paper.shift.qrInReviewTotal, formatCentavos(report.qr_in_review_amount ?? centavos(0))),
+  );
   return blocks;
 }
 
@@ -242,6 +271,8 @@ export function shiftReportTicket(input: ShiftReportInput): Ticket {
     blocks.push(row(paper.shift.paidNotInSales, formatCentavos(report.paid_not_in_sales)));
   if (report.sales_paid_elsewhere !== undefined && report.sales_paid_elsewhere > 0)
     blocks.push(row(paper.shift.salesPaidElsewhere, formatCentavos(report.sales_paid_elsewhere)));
+
+  blocks.push(...qrInReviewBlocks(report));
 
   blocks.push(rule(), text(paper.shift.movements, { bold: true }));
   if (report.cash_movements.length === 0) blocks.push(text(paper.shift.noMovements));

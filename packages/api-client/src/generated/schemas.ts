@@ -1,5 +1,5 @@
 /**
- * Generated from packages/api-contracts/openapi/tamal.v1.json (contract 0.52.1).
+ * Generated from packages/api-contracts/openapi/tamal.v1.json (contract 0.53.0).
  * Do not edit: run `pnpm generate:api`.
  */
 export type AdjustmentKind = 'opening_balance' | 'manual_adjustment';
@@ -2974,6 +2974,24 @@ export interface PushResponse {
 }
 
 /**
+ * A `qr` payment of an order marked `device_qr_fact` (since v0.53.0, #950, proposed): a
+ * device made it, and only the server may. The corte lists it apart ("en revisión") with who
+ * entered it, and counts it in no money (`by_method`, `tips`, the expected cash).
+ */
+export interface QrInReview {
+  /** Centavos, >= 0. */
+  amount: Centavos;
+  created_at: string;
+  /** Who entered it (named in `staff_names`). */
+  created_by: string;
+  folio: string;
+  order_id: string;
+  payment_id: string;
+  /** Centavos, >= 0. */
+  tip: Centavos;
+}
+
+/**
  * Since v0.48.0 (#900, proposed): only whether pay at the table is on at the location, for
  * anyone who may read the catalog (a manager, who has no `settings.manage`). Never the account.
  */
@@ -3252,6 +3270,18 @@ export interface ShiftReport {
   paid_into_closed_omitted?: number;
   /** Since v0.9: live payments of this shift (`amount`, without tips) for orders whose sale is not in `net_sales`: closed in another shift, still open, or cancelled. In `by_method` and the expected cash. Since v0.10 a payment reversed after the shift's close counts here and in the money as live, and so does one in `paid_into_closed` (it is in this shift's drawer). */
   paid_not_in_sales?: Centavos;
+  /**
+   * Since v0.53.0 (#950, proposed): the `qr` payments of the shift's money that belong to an order marked `device_qr_fact` (a device made them; section 5.10), by `created_at` then id. They are in no money above (`by_method`, `tips`, `expected_cash`, `paid_not_in_sales`, `sales_paid_elsewhere`); the sale of their order still counts. At most 50, the biggest `amount` + `tip` kept, listed in order; `qr_in_review_omitted` counts the rest.
+   * @maxItems 50
+   */
+  qr_in_review?: QrInReview[];
+  /** Since v0.53.0 (#950): the `amount` (without tips) of every payment in review, listed or not. */
+  qr_in_review_amount?: Centavos;
+  /**
+   * Since v0.53.0 (#950): how many such payments beyond the 50 listed are left out of `qr_in_review`. `qr_in_review_amount` still counts them.
+   * @minimum 0
+   */
+  qr_in_review_omitted?: number;
   /** Since v0.9: live payments of other shifts (`amount`) for the orders in `net_sales`. Not in `by_method` nor the expected cash. Since v0.10 also this shift's own live payments taken after its close that the register's next shift holds (`after_close`, `drawer_shift_id`). */
   sales_paid_elsewhere?: Centavos;
   shift: Shift;

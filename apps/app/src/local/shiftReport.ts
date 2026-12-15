@@ -4,7 +4,9 @@ import type {
   CourtesyItem,
   Location,
   Order,
+  Payment,
   PaymentMethod,
+  QrInReview,
   Shift,
   ShiftReport,
 } from '@tamal/api-client';
@@ -73,7 +75,13 @@ export function localShiftReport(input: LocalReportInput): ShiftReport {
   const tickets = sold.filter(countsAsTicket);
   const closed = tickets.filter((o) => o.status === 'closed');
   const inSales = new Set(closed.map((o) => o.id));
-  const payments = countedPayments(shift, taken, known, weekdays);
+  const countedAll = countedPayments(shift, taken, known, weekdays);
+  // #950: a `qr` payment of an order a device made one on is no money in hand: it is listed
+  // apart, and every sum leaves it out (the server's `shift_report`, the same rules)
+  const reviewIds = qrInReviewIds(ours);
+  const payments = countedAll.filter((p) => !reviewIds.has(p.id));
+  const inReview = qrInReview(taken, countedAll, reviewIds);
+  const inReviewKept = keepBiggest(inReview, (r) => r.amount + r.tip);
   const inMoney = new Set(payments.map((p) => p.id));
   const movements = input.movements
     .filter((m) => m.shift_id === shift.id)
@@ -102,6 +110,7 @@ export function localShiftReport(input: LocalReportInput): ShiftReport {
   for (const m of movements) if (m.authorized_by != null) people.add(m.authorized_by);
   if (shift.close != null) people.add(shift.close.by);
   const courtesies = courtesyItems(closed);
+  for (const r of inReviewKept) people.add(r.created_by);
   for (const c of courtesies.kept) {
     people.add(c.by);
     if (c.authorized_by != null) people.add(c.authorized_by);
@@ -137,16 +146,72 @@ export function localShiftReport(input: LocalReportInput): ShiftReport {
     paid_not_in_sales: sumCentavos(
       taken
         .filter((o) => !inSales.has(o.id))
-        .flatMap((o) => countedPayments(shift, [o], known, weekdays).map((p) => p.amount)),
+        .flatMap((o) =>
+          countedPayments(shift, [o], known, weekdays)
+            .filter((p) => !reviewIds.has(p.id))
+            .map((p) => p.amount),
+        ),
     ),
     sales_paid_elsewhere: sumCentavos(
       closed.flatMap((o) =>
         (o.payments ?? [])
-          .filter((p) => p.reversal == null && !inMoney.has(p.id))
+          .filter((p) => p.reversal == null && !inMoney.has(p.id) && !reviewIds.has(p.id))
           .map((p) => p.amount),
       ),
     ),
+    qr_in_review: inReviewKept,
+    qr_in_review_omitted: inReview.length - inReviewKept.length,
+    qr_in_review_amount: sumCentavos(inReview.map((r) => r.amount)),
   };
+}
+
+/** The ids of the `qr` payments of the orders marked `device_qr_fact` (#950; the server's `_in_review_ids`). */
+function qrInReviewIds(orders: readonly Order[]): Set<string> {
+  const ids = new Set<string>();
+  for (const o of orders) {
+    if (!(o.flags ?? []).includes('device_qr_fact')) continue;
+    for (const p of o.payments ?? []) if (p.method === 'qr') ids.add(p.id);
+  }
+  return ids;
+}
+
+/** The payments in review that are in the shift's money, by instant then id (#950). */
+function qrInReview(
+  orders: readonly Order[],
+  counted: readonly Payment[],
+  reviewIds: ReadonlySet<string>,
+): QrInReview[] {
+  const inMoney = new Set(counted.map((p) => p.id));
+  const rows: QrInReview[] = [];
+  for (const o of orders) {
+    for (const p of o.payments ?? []) {
+      if (!reviewIds.has(p.id) || !inMoney.has(p.id)) continue;
+      rows.push({
+        order_id: o.id,
+        folio: o.folio,
+        payment_id: p.id,
+        amount: p.amount,
+        tip: p.tip ?? ZERO,
+        created_by: p.created_by,
+        created_at: p.created_at,
+      });
+    }
+  }
+  return rows.sort(
+    (a, b) =>
+      Date.parse(a.created_at) - Date.parse(b.created_at) ||
+      (a.payment_id < b.payment_id ? -1 : a.payment_id > b.payment_id ? 1 : 0),
+  );
+}
+
+/** At most `LIST_MAX` rows: the biggest (the earlier of equal ones), still in their own order. */
+function keepBiggest<T>(rows: readonly T[], size: (row: T) => number): T[] {
+  if (rows.length <= LIST_MAX) return [...rows];
+  const ranked = rows
+    .map((r, i) => ({ i, size: size(r) }))
+    .sort((a, b) => b.size - a.size || a.i - b.i);
+  const keep = new Set(ranked.slice(0, LIST_MAX).map((r) => r.i));
+  return rows.filter((_, i) => keep.has(i));
 }
 
 /** At most this many rows in each list of a corte (`SHIFT_REPORT_LIST_MAX`). */
