@@ -164,7 +164,7 @@ begin
   if by_length then
     idx := '{}';
     for k in 1 .. m loop
-      if fc[k] ~ '^\d$' then
+      if fc[k] ~ '^[0-9]$' then
         idx := idx || k;
       end if;
     end loop;
@@ -181,7 +181,9 @@ begin
   for pos in 1 .. n loop
     result := result || case when hit[pos] then '*' else substr(p_text, pos, 1) end;
   end loop;
-  return result;
+  -- again, until nothing more is found (a mask can leave digits that join a neighbour's into a
+  -- number); each pass only adds `*`, so it ends
+  return app.redact_card_text(p_rule, result);
 end
 $$;
 
@@ -199,7 +201,9 @@ begin
     when 'object' then
       result := '{}';
       for k, v in select key, value from jsonb_each(p_doc) loop
-        if jsonb_typeof(v) = 'string' and k in ('note', 'void_note', 'reversal_note') then
+        if k = 'changed_at' then
+          result := result || jsonb_build_object(k, v);  -- clocks, not text
+        elsif jsonb_typeof(v) = 'string' and k in ('note', 'void_note', 'reversal_note', 'description') then
           result := result || jsonb_build_object(k, app.redact_card_text('note', v #>> '{}'));
         elsif jsonb_typeof(v) = 'string' and k = 'reference' then
           result := result || jsonb_build_object(
@@ -230,7 +234,9 @@ as $$
       select 1 from generate_series(1, char_length(p_old)) i
       where substr(p_old, i, 1) <> substr(p_new, i, 1)
         and not (substr(p_new, i, 1) = '*'
-                 and (substr(p_old, i, 1) ~ '^\d$' or normalize(substr(p_old, i, 1), nfkc) ~ '\d')))
+                 -- a digit in any script (a number that is no letter) or a sign that folds to one
+                 and ((substr(p_old, i, 1) ~ '^[[:alnum:]]$' and substr(p_old, i, 1) !~ '^[[:alpha:]]$')
+                      or normalize(substr(p_old, i, 1), nfkc) ~ '[0-9]')))
 $$;
 
 -- As 20261205090000_pos_push_apply.sql (the live one), plus one more kind of argument:
@@ -359,13 +365,24 @@ begin
   set flags = app.in_flag_order(o.flags || array['reference_redacted'])
   where o.id = any (touched_orders) and not ('reference_redacted' = any (o.flags));
 
-  -- the audit copies: the document of an order or a cash movement as it was written or changed
+  -- a cash-out becomes an expense whose description is the movement's note
+  with u as (
+    update public.expense x
+    set description = app.redact_card_text('note', x.description)
+    where app.redact_card_text('note', x.description) is distinct from x.description
+    returning x.tenant_id
+  )
+  insert into pg_temp.tm_card_masked select tenant_id, 'expense' from u;
+
+  -- the audit copies: the document of an order, a cash movement or an expense as it was written or
+  -- changed (each copy is worked out once)
   with u as (
     update public.audit_log a
-    set before = app.redact_card_json(a.before), after = app.redact_card_json(a.after)
-    where a.entity_type in ('pos_order', 'pos_cash_movement')
-      and (app.redact_card_json(a.before) is distinct from a.before
-           or app.redact_card_json(a.after) is distinct from a.after)
+    set before = r.b, after = r.a
+    from (select l.id, app.redact_card_json(l.before) as b, app.redact_card_json(l.after) as a
+          from public.audit_log l
+          where l.entity_type in ('pos_order', 'pos_cash_movement', 'expense')) r
+    where a.id = r.id and (r.b is distinct from a.before or r.a is distinct from a.after)
     returning a.tenant_id
   )
   insert into pg_temp.tm_card_masked select tenant_id, 'audit_log' from u;
@@ -384,19 +401,29 @@ end
 $$;
 revoke all on function app.mask_stored_card_numbers() from public, anon, authenticated, service_role;
 -- The guard trigger runs as whoever writes the row and has to call is_mask_of (a pure function).
-grant execute on function app.is_mask_of(text, text) to service_role, authenticated;
+grant execute on function app.is_mask_of(text, text) to service_role;
 
 -- Run once, here, with the triggers that refuse these updates lifted by hand (no function we ship
 -- may lift them, supabase/tests/50_exposure.test.sql) and put back before the migration ends. Called
 -- with them in place, the function stops at the first append-only table.
-alter table public.audit_log disable trigger audit_log_no_row_mutation;
-alter table public.pos_order_event disable trigger no_row_mutation;
-alter table public.pos_cash_movement disable trigger no_row_mutation;
-alter table public.pos_payment disable trigger guard_fact_update;
-alter table public.pos_order_line disable trigger guard_fact_update;
-select app.mask_stored_card_numbers();
-alter table public.audit_log enable trigger audit_log_no_row_mutation;
-alter table public.pos_order_event enable trigger no_row_mutation;
-alter table public.pos_cash_movement enable trigger no_row_mutation;
-alter table public.pos_payment enable trigger guard_fact_update;
-alter table public.pos_order_line enable trigger guard_fact_update;
+-- One statement, so one transaction whatever the runner does: the lift, the masking and the restore
+-- stand or fall together. One lock on every table it changes, taken first and with a limit, so a
+-- push in flight (lines, then payment, then audit) cannot deadlock with it.
+do $mask$
+begin
+  set local lock_timeout = '30s';
+  lock table public.pos_order, public.pos_order_line, public.pos_payment, public.pos_order_event,
+    public.pos_cash_movement, public.expense, public.audit_log in access exclusive mode;
+  alter table public.audit_log disable trigger audit_log_no_row_mutation;
+  alter table public.pos_order_event disable trigger no_row_mutation;
+  alter table public.pos_cash_movement disable trigger no_row_mutation;
+  alter table public.pos_payment disable trigger guard_fact_update;
+  alter table public.pos_order_line disable trigger guard_fact_update;
+  perform app.mask_stored_card_numbers();
+  alter table public.audit_log enable trigger audit_log_no_row_mutation;
+  alter table public.pos_order_event enable trigger no_row_mutation;
+  alter table public.pos_cash_movement enable trigger no_row_mutation;
+  alter table public.pos_payment enable trigger guard_fact_update;
+  alter table public.pos_order_line enable trigger guard_fact_update;
+end
+$mask$;

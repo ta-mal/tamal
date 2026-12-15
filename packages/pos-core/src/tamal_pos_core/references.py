@@ -151,18 +151,23 @@ def redact_reference(method: PaymentMethod, text: str) -> str:
     """The reference as the server keeps it: the text itself when it holds no card number or
     CLABE, else the same text with those digits masked (same length, so it still passes the
     contract). Masking twice changes nothing more."""
-    at = _positions_to_mask(method, text)
-    if not at:
-        return text
-    return "".join(MASK if i in at else c for i, c in enumerate(text))
+    return _masked(method, text)
 
 
 def redact_note(text: str) -> str:
     """A note as the server keeps it: card numbers and CLABEs in it masked, nothing else changed."""
-    at = _positions_to_mask(None, text)
-    if not at:
-        return text
-    return "".join(MASK if i in at else c for i, c in enumerate(text))
+    return _masked(None, text)
+
+
+def _masked(method: PaymentMethod | None, text: str) -> str:
+    """Masks again until nothing more is found: a mask can leave digits that, joined with a
+    neighbour's, form a number ("4242424242424242 100000003"), and what is stored must not change
+    on the next push. Each pass only turns characters into `*`, so it ends."""
+    while True:
+        at = _positions_to_mask(method, text)
+        if not at:
+            return text
+        text = "".join(MASK if i in at else c for i, c in enumerate(text))
 
 
 def _note_of[T: BaseModel](item: T) -> tuple[T, bool]:

@@ -11,7 +11,12 @@ from pos_documents import CTX, cash, discount, event, line, order, payment, reve
 from tamal_contracts import pos as p
 from tamal_contracts.pos import SyncFlag
 from tamal_pos_core import merge_cash_movement, merge_order
-from tamal_pos_core.references import redact_cash_movement, redact_note, redact_order_texts
+from tamal_pos_core.references import (
+    redact_cash_movement,
+    redact_note,
+    redact_order_texts,
+    redact_reference,
+)
 
 CARD = "4242424242424242"
 NOT_LUHN = "4242424242424241"
@@ -59,9 +64,21 @@ def test_an_ordinary_note_is_left_alone(text: str) -> None:
     assert redact_note(text) == text
 
 
-def test_redacting_a_note_twice_changes_nothing_more() -> None:
-    once = redact_note(f"tarjeta {spaced(CARD)}")
+@pytest.mark.parametrize(
+    "text",
+    [
+        f"tarjeta {spaced(CARD)}",
+        "4242424242424242 100000003",  # what the mask leaves joins the next word into a number
+        f"{CARD} 1 {CARD} 2 {NOT_LUHN}",
+        "7 7 4242 4242 4242 4242 7 7 4242424242424242 5",
+    ],
+)
+def test_redacting_twice_changes_nothing_more_whatever_the_rule(text: str) -> None:
+    once = redact_note(text)
     assert redact_note(once) == once
+    for method in p.PaymentMethod:
+        first = redact_reference(method, text)
+        assert redact_reference(method, first) == first, method
 
 
 SAID = f"con la tarjeta {spaced(CARD)}"

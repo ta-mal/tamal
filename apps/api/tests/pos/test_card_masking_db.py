@@ -54,6 +54,8 @@ CORPUS = [
     "①②③ 4242424242424242 pagó",
     "pagó con la tarjeta 4242 4242 4242 4242, mesa 4",
     "2 cervezas, tel 3312345678",
+    "4242424242424242 100000003",
+    "7 7 4242 4242 4242 4242 7 7 4242424242424242 5",
     "ñandú 4242.4242.4242.4242 ¡ok!",
     "",
 ]
@@ -86,6 +88,8 @@ def test_the_json_walk_masks_notes_and_references_by_method(review: Review) -> N
         ],
         "lines": [{"note": RAW_NOTE, "void": {"note": "x"}, "discount": {"note": RAW_NOTE}}],
         "id": "12345678-1234-1234-1234-123456789012",
+        # a clock is no text: with its microseconds it can pass a Luhn test by chance
+        "changed_at": {"note": "2026-12-01T20:00:00.123455+00:00"},
     }
     out = _sql(review.rig, "select app.redact_card_json(%s::jsonb)", json.dumps(doc))
     assert out["note"] == MASKED_NOTE
@@ -98,6 +102,7 @@ def test_the_json_walk_masks_notes_and_references_by_method(review: Review) -> N
     assert out["lines"][0]["note"] == MASKED_NOTE
     assert out["lines"][0]["discount"]["note"] == MASKED_NOTE
     assert out["id"] == doc["id"]
+    assert out["changed_at"] == doc["changed_at"]
 
 
 # The stored rows --------------------------------------------------------------------------------
@@ -159,7 +164,7 @@ class Stored:
         assert all(r.code is None for r in answer.results), answer
         shift = a_shift(tablet, rig.here, self.cashier, closed=False)
         self.movement = p.CashMovement(
-            id=uuid4(), shift_id=shift.id, kind=p.CashMovementKind.cash_in, amount=2000,
+            id=uuid4(), shift_id=shift.id, kind=p.CashMovementKind.cash_out, amount=2000,
             reason_code="cambio", created_at=at(50), created_by=self.cashier, device_id=tablet,
             note="ok",
         )  # fmt: skip
@@ -180,6 +185,12 @@ class Stored:
         _raw(
             rig,
             "update public.pos_cash_movement set note = %s where id = %s",
+            RAW_NOTE,
+            self.movement.id,
+        )
+        _raw(
+            rig,
+            "update public.expense set description = %s where cash_movement_id = %s",
             RAW_NOTE,
             self.movement.id,
         )
@@ -223,6 +234,10 @@ def test_the_migration_function_masks_every_stored_copy_and_says_so_once(review:
     assert (
         counts["pos_order"] >= 1 and counts["pos_cash_movement"] >= 1 and counts["audit_log"] >= 1
     )
+    description = _owner(
+        rig, "select description from public.expense where cash_movement_id = %s", s.movement.id
+    )
+    assert description == MASKED_NOTE  # the cash-out's expense copies the note
     assert "reference_redacted" in s.column("pos_order", "flags", s.order.id)
     assert "reference_redacted" in s.column("pos_cash_movement", "flags", s.movement.id)
 

@@ -4,7 +4,7 @@
 -- event per tenant (counts, no values), and finds nothing the second time. (A pytest runs the
 -- SQL and Python rules over the same texts and masks rows of every table.)
 begin;
-select plan(23);
+select plan(25);
 
 select is(app.redact_card_text('transfer', '4242 4242 4242 4242'), '**** **** **** 4242', 'a card number in a transfer');
 select is(app.redact_card_text('transfer', 'MBAN01002312140012'), 'MBAN01002312140012', 'a tracking key stays');
@@ -45,6 +45,11 @@ select is((select count(*) from public.audit_log where tenant_id = 'aaaaaaaa-000
           1::bigint, 'and the masking is an event of its own');
 select is(app.mask_stored_card_numbers(), '{}'::jsonb, 'a second run finds nothing');
 alter table public.audit_log enable trigger audit_log_no_row_mutation;
+select is((select count(*) from pg_trigger t join pg_class c on c.oid = t.tgrelid
+           where c.relnamespace = 'public'::regnamespace and not t.tgisinternal and t.tgenabled <> 'O'
+             and c.relname in ('audit_log', 'pos_order_event', 'pos_cash_movement', 'pos_payment', 'pos_order_line', 'expense')),
+          0::bigint, 'no trigger of these tables is left disabled (what the migration lifted is back)');
+select is(app.redact_card_text('note', '4242424242424242 100000003'), '**************** *****0003', 'masking goes on until nothing more is found');
 select throws_ok($$update public.audit_log set action = 'x' where id = '0a0d0000-0000-7000-8000-000000000001'$$,
                  '42501', 'audit_log is append-only', 'the audit log is append-only again afterwards');
 
