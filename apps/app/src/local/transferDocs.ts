@@ -166,6 +166,17 @@ export function mergeOrders(
   ) {
     throw new PosError('authorization_needed', 'a manager must allow the discounts of the dishes');
   }
+  // A copy's id is the key of its discount proof and of its place in the order: two copies with
+  // one id, or a copy with the id of a line already there, would overwrite a fact (#929).
+  const taken = new Set([...(source.lines ?? []), ...(target.lines ?? [])].map((line) => line.id));
+  for (const line of standing(source)) {
+    const given = copyIds[line.id];
+    if (given === undefined) continue;
+    if (given === '' || taken.has(given)) {
+      throw new PosError('merge_copy_ids', 'a copy of a dish must have an id of its own');
+    }
+    taken.add(given);
+  }
   const at = instantOf(actor.now);
   const cancelledAt = instantOf(actor.now + 1);
   const sentIds = new Set(sent.map((line) => line.id));

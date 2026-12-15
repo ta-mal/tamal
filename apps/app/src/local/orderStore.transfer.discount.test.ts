@@ -40,7 +40,15 @@ async function tablet(permissions: Permission[]) {
     db,
     snapshotOf({
       menu_items: [PASTOR, GRINGA, AGUA],
-      staff: [ANA, { ...ANA, id: MANAGER, role: 'manager', permissions: ['pos.discount'] }],
+      staff: [
+        ANA,
+        {
+          ...ANA,
+          id: MANAGER,
+          role: 'manager',
+          permissions: ['pos.sell', 'pos.void', 'pos.discount'],
+        },
+      ],
       stations: [COCINA],
       tables: [
         { id: id(401), area_id: id(400), label: '1', version: 1 },
