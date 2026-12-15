@@ -32,6 +32,9 @@
 .qr-reserved {
   visibility: hidden;
 }
+.qr-ghost::after {
+  content: attr(data-ghost);
+}
 /* The status line's place: its possible contents lie over each other in one cell. */
 .qr-slot {
   display: grid;

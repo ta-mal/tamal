@@ -489,7 +489,6 @@ test.describe('the floor shows at once and does not move (#987)', () => {
   test('QR pay off (the longer text), on a narrow screen: its arrival moves nothing', async ({
     page,
   }) => {
-    await page.setViewportSize({ width: 420, height: 900 });
     await page.route('**/v1/locations/*/qr-pay', async (route) => {
       await new Promise((done) => setTimeout(done, 2500));
       await route.fulfill({
@@ -499,6 +498,8 @@ test.describe('the floor shows at once and does not move (#987)', () => {
     await signInDemo(page, 'gerente');
     await navigation(page).getByRole('button', { name: 'Menú' }).click();
     await page.getByRole('button', { name: 'Salón y mesas', exact: true }).click();
+    // The screen narrows once the section is open (the menu is a side bar only when wide).
+    await page.setViewportSize({ width: 420, height: 900 });
     await expect(page.getByRole('button', { name: 'Editar Salón' })).toBeVisible({ timeout: 2000 });
     const before = await spots(page);
     await expect(page.getByRole('status').filter({ hasText: 'apagado' })).toBeVisible();
@@ -507,7 +508,6 @@ test.describe('the floor shows at once and does not move (#987)', () => {
   });
 
   test('a QR status that fails moves nothing, nor does its retry', async ({ page }) => {
-    await page.setViewportSize({ width: 420, height: 900 });
     let fail = true;
     await page.route('**/v1/locations/*/qr-pay', async (route) => {
       if (!fail) return route.fallback();
@@ -527,6 +527,7 @@ test.describe('the floor shows at once and does not move (#987)', () => {
     await signInDemo(page, 'gerente');
     await navigation(page).getByRole('button', { name: 'Menú' }).click();
     await page.getByRole('button', { name: 'Salón y mesas', exact: true }).click();
+    await page.setViewportSize({ width: 420, height: 900 });
     await expect(page.getByRole('button', { name: 'Editar Salón' })).toBeVisible({ timeout: 2000 });
     const before = await spots(page);
     await expect(page.getByRole('alert').getByText('No se pudo ver el pago por QR.')).toBeVisible();

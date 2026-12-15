@@ -158,17 +158,18 @@ export function QrStatus({ qr }: { qr: TableQrState }) {
   // tall as the tallest and what arrives, or is replaced by an error, changes nothing below.
   return (
     <div className="qr-slot">
-      <p className="qr-status notice qr-reserved" aria-hidden="true">
-        {Q.on}
-      </p>
-      <p className="qr-status notice qr-reserved" aria-hidden="true">
-        {Q.off}
-      </p>
+      {/* The copies are drawn from `data-ghost` by CSS, so they are no text in the page. */}
+      <p className="qr-status notice qr-reserved qr-ghost" aria-hidden="true" data-ghost={Q.on} />
+      <p className="qr-status notice qr-reserved qr-ghost" aria-hidden="true" data-ghost={Q.off} />
       <div className="qr-failed qr-reserved" aria-hidden="true">
-        <p className="notice">{Q.loadError}</p>
-        <button type="button" className="btn btn-outline" tabIndex={-1} disabled>
-          {S.admin.common.retry}
-        </button>
+        <p className="notice qr-ghost" data-ghost={Q.loadError} />
+        <button
+          type="button"
+          className="btn btn-outline qr-ghost"
+          data-ghost={S.admin.common.retry}
+          tabIndex={-1}
+          disabled
+        />
       </div>
       {qr.failed !== null ? (
         <div className="qr-failed">
