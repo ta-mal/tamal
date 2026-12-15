@@ -11,6 +11,7 @@ import type {
   Totals,
 } from '@tamal/api-client';
 import { computeOrder, lineGross, MONEY_LIMITS } from '@tamal/money';
+import { activeQrCheckouts, isOverpaid } from './qrPay';
 
 /**
  * Every change a device makes to an order, as a pure function: the order as it is, what the
@@ -692,14 +693,9 @@ export function closedOnDevice(order: Order, deviceId: string | undefined): bool
 const emptyCheck = (check: Order['checks'][number]): boolean =>
   check.totals.total === 0 && check.totals.paid === 0;
 
-/**
- * Closes an open order whose every check of the split is paid (contract 5.5 rule 3: `closed_at`
- * is set once, the earliest stands; a `closed` event is added by id). An order with something
- * still due, or with no payment at all, is returned as it was. The amounts decide, never the
- * screen: `saved` computed each check's status from the payments.
- */
-export function closeIfPaid(order: Order, actor: Actor): Order {
-  if (order.status !== 'open') return order;
+/** An open order with a standing payment, every check of the split paid and nothing due. */
+export function isPaidInFull(order: Order): boolean {
+  if (order.status !== 'open') return false;
   const checks = order.checks.filter((check) => check.in_split !== false);
   const standing = (order.payments ?? []).some((p) => p.reversal == null);
   if (
@@ -707,9 +703,24 @@ export function closeIfPaid(order: Order, actor: Actor): Order {
     checks.length === 0 ||
     checks.some((check) => check.status !== 'paid' && !emptyCheck(check))
   ) {
-    return order;
+    return false;
   }
-  if (order.totals.due > 0) return order;
+  return order.totals.due <= 0;
+}
+
+/**
+ * Closes an open order whose every check of the split is paid (contract 5.5 rule 3: `closed_at`
+ * is set once, the earliest stands; a `closed` event is added by id). An order with something
+ * still due, or with no payment at all, is returned as it was. The amounts decide, never the
+ * screen: `saved` computed each check's status from the payments.
+ */
+export function closeIfPaid(order: Order, actor: Actor): Order {
+  if (!isPaidInFull(order)) return order;
+  // A guest paying by QR (#880): the payment is in the order before the provider confirms the
+  // capture, and one who has not paid yet may still. Closing now would leave a failed capture's
+  // reversal, or a second payment, on a closed order nobody sees. A check paid twice waits for
+  // a manager's refund.
+  if (activeQrCheckouts(order, actor.now).length > 0 || isOverpaid(order)) return order;
   const at = instantOf(actor.now);
   // A check closed again after a reopen keeps its first close time (contract 5.5: the earliest
   // stands), so the tablet already says what the server will.

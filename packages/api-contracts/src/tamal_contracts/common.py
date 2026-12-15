@@ -177,6 +177,17 @@ class ErrorCode(StrEnum):
     held_sales_in_range = "held_sales_in_range"  # a day going back to SR has a held sale
     # Deprecated since v0.11 (#395): never answered. Removed in the next breaking change.
     too_many_orders = "too_many_orders"
+    # Pay at the table by QR (v0.47.0, #870, proposed; contract section 9).
+    table_token_invalid = "table_token_invalid"  # unknown, rotated, revoked or malformed: alike
+    qr_pay_disabled = "qr_pay_disabled"  # the location has pay-at-table off
+    bill_stale = "bill_stale"  # the freshness gate is closed: a tablet may hold changes
+    nothing_due = "nothing_due"
+    checkout_active = "checkout_active"  # someone at the table is paying this check now
+    too_many_checkouts = "too_many_checkouts"  # the check's starts in 30 minutes are used up
+    webhook_signature_invalid = "webhook_signature_invalid"
+    not_a_qr_payment = "not_a_qr_payment"  # only a QR payment is refunded through Tamal
+    payment_already_reversed = "payment_already_reversed"
+    qr_pay_not_ready = "qr_pay_not_ready"  # `details` name the blockers
     unavailable = "unavailable"
     internal = "internal"
 

@@ -122,7 +122,14 @@ GETS: list[tuple[str, dict[str, str]]] = [
     ("/v1/reports/sales", {**WEEK, "group_by": "item"}),
     ("/v1/alerts", {}),
     (f"/v1/files/{uuid4()}", {}),
+    (f"/v1/locations/{LOC}/pay-tokens", {}),
+    (f"/v1/locations/{LOC}/payment-account", {}),
+    (f"/v1/locations/{LOC}/qr-pay", {}),
 ]
+# #870: the GETs that need what a test makes first (a table token, a checkout, a refund);
+# test_mock_qr_guest.py and test_mock_qr_restaurant.py call each of them.
+QR_GETS = {"/v1/guest/bill", "/v1/guest/checkouts/{}", "/v1/pos/qr-payments/{}/refund"}
+GUEST_OPERATIONS = {"get_guest_bill", "start_guest_checkout", "get_guest_checkout"}
 
 
 @pytest.mark.parametrize(("path", "query"), GETS, ids=[g[0][:60] for g in GETS])
@@ -148,7 +155,7 @@ def test_no_get_of_the_contract_is_left_untested() -> None:
             "{}" if len(part) == 36 and part.count("-") == 4 else part for part in path.split("/")
         )
 
-    tested = {shape(path) for path, _ in GETS}
+    tested = {shape(path) for path, _ in GETS} | QR_GETS
     declared = {
         "/".join("{}" if part.startswith("{") else part for part in path.split("/"))
         for method, path, _ in OPERATIONS
@@ -174,8 +181,17 @@ def test_every_operation_says_who_may_call_it() -> None:
     open_to_any_login = {"get_me", "upload_file", "get_file"}
     for _, path, op in OPERATIONS:
         # No login: the code is the credential, and "is the server there" needs none.
-        if op["operationId"] in ("pair_device", "look_up_pairing_code", "get_health"):
+        # #870: the provider's signature is the webhook's credential.
+        if op["operationId"] in (
+            "pair_device",
+            "look_up_pairing_code",
+            "get_health",
+            "receive_payment_webhook",
+        ):
             assert "security" not in op
+            continue
+        if op["operationId"] in GUEST_OPERATIONS:  # the table's token, no person
+            assert op["security"] == [{"tableToken": []}] and "x-permission" not in op
             continue
         scheme = "deviceAuth" if path.startswith("/v1/pos/") else "userAuth"
         assert op["security"] == [{scheme: []}], path
@@ -224,6 +240,9 @@ _NO_LOGIN_RESPONSES = {
     "look_up_pairing_code": {"200", "404", "409", "410", "422", "429", "503"},
     # Section 5.8 table: the same, and `device_id_taken` 409 (only `pair` answers it).
     "pair_device": {"201", "404", "409", "410", "422", "429", "503"},
+    # Section 9 (#870): `webhook_signature_invalid` 400, an unknown provider 422; the provider
+    # gets no `429` (its retries must arrive).
+    "receive_payment_webhook": {"204", "400", "422", "503"},
 }
 
 
@@ -1059,7 +1078,7 @@ def test_an_un_paired_device_is_told_so() -> None:
 
 def test_the_server_answers_with_no_token_at_all() -> None:
     health = Health.model_validate(client.get("/v1/health").json())
-    assert health.status == "ok" and health.api_version == SPEC["info"]["version"] == "0.44.0"
+    assert health.status == "ok" and health.api_version == SPEC["info"]["version"] == "0.49.0"
     assert health.min_app_version == "0.1.0"
 
 

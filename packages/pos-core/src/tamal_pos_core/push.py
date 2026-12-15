@@ -111,6 +111,9 @@ def merge_push(request: PushRequest, stored: StoredDocuments, ctx: PushContext) 
     A shift that this same push closes does not make the push's own payments late:
     `shift_closed` looks at what was closed before the push arrived.
     """
+    # A `qr` payment, a `qr_checkout_*` event or a reversal of a `qr` payment new to the server
+    # is flagged `permission_missing` here: only `server_facts.merge_server_facts` makes them
+    # (#879, contract section 5.10).
     wrong: tuple[PushRejection, str] | None = None
     if request.location_id != ctx.location_id:
         wrong = (PushRejection.wrong_location, "the push names a location that is not the device's")

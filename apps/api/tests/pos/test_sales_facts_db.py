@@ -42,13 +42,13 @@ def test_a_closed_order_becomes_a_paid_ticket_that_the_readers_count(rig: Rig) -
     assert (got["status"], got["business_date"], got["location_id"]) == (
         "paid", str(day(0).date()), str(rig.here),
     )  # fmt: skip
-    assert (got["total"], got["tax"], got["tip"], got["discount"]) == (7300, 1007, 1000, 0)
+    assert (got["total"], got["tax"], got["tip"], got["discount"]) == (7300, 1007, 730, 0)
     assert got["subtotal"] == 7300 - 1007
     assert got["staff_id"] == str(cashier) and got["channel"] == "dine_in"
     assert sorted(x["net"] for x in got["lines"]) == [2800, 4500]
     assert {x["external_id"] for x in got["lines"]} == {str(x.id) for x in order.lines}
     assert [(y["method"], y["amount"], y["tip"], y["provider_ref"]) for y in got["payments"]] == [
-        ("card", 7300, 1000, "4242")
+        ("card", 7300, 730, "4242")
     ]
 
     rig.conn.execute("set local role postgres")  # the readers' views, without a person's RLS

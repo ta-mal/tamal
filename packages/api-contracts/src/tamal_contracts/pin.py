@@ -28,6 +28,7 @@ import base64
 import datetime as dt
 import hashlib
 import hmac
+from decimal import Decimal
 from uuid import UUID
 
 from tamal_contracts.identity import PinVerifier
@@ -113,10 +114,18 @@ def authorization_message(
     """What the proof of an authorization signs: this person allowed this one thing, on this
     device, at this instant. `subject` says what the id is: `void` and `line_discount` (a
     line's), `order_discount` (the order's), `reversal` (the payment's), `event` (the event's),
-    `cash_movement` (the movement's). A price under the floor (`line_price`, #750) has its own
-    message, `price_authorization_message`, which also signs the price (#791)."""
+    `cash_movement` (the movement's), `qr_refund` (the QR payment's, a manager's refund through
+    `POST /v1/pos/qr-payments/{payment_id}/refund`, #870). A price under the floor
+    (`line_price`, #750) has its own message, `price_authorization_message`, which also signs
+    the price (#791)."""
     if subject == "line_price":
         raise ValueError("a line_price proof signs the price: use price_authorization_message")
+    if subject == "tip":
+        raise ValueError("a tip proof signs the tip: use tip_authorization_message")
+    if subject in DISCOUNT_SUBJECTS:
+        raise ValueError(
+            "a discount proof signs its kind and value: use discount_authorization_message"
+        )
     parts = (
         "tamal/pin-authorization/v1",
         staff_id,
@@ -143,6 +152,68 @@ def price_authorization_message(
         line_id,
         instant_ms(at),
         price,
+    )
+    return "\n".join(str(part) for part in parts).encode("ascii")
+
+
+def tip_authorization_message(
+    staff_id: UUID, device_id: UUID, payment_id: UUID, at: dt.datetime, tip: int
+) -> bytes:
+    """#858 (proposed, v0.46.0): what the proof of a manager's allowing a big tip signs: this
+    person allowed this tip on this payment, on the device that took it, at the payment's
+    `created_at`. `tip` is the payment's `tip` in whole centavos."""
+    parts = (
+        "tamal/pin-authorization/v2",
+        staff_id,
+        device_id,
+        "tip",
+        payment_id,
+        instant_ms(at),
+        tip,
+    )
+    return "\n".join(str(part) for part in parts).encode("ascii")
+
+
+DISCOUNT_SUBJECTS = ("line_discount", "order_discount")
+
+
+def discount_value(kind: str, percent: Decimal | None, amount: int | None) -> str:
+    """#847 (proposed, v0.49.0): the value a discount proof signs. A percent in its shortest
+    form (`5.0000` and `5` are one value), an amount in whole centavos, a courtesy `-`."""
+    if kind == "percent" and percent is not None and amount is None:
+        return format(percent.normalize(), "f")
+    if kind == "amount" and amount is not None and percent is None:
+        return str(amount)
+    if kind == "courtesy" and percent is None and amount is None:
+        return "-"
+    raise ValueError(f"a {kind} discount has its own value and no other: {percent} {amount}")
+
+
+def discount_authorization_message(
+    staff_id: UUID,
+    device_id: UUID,
+    subject: str,
+    subject_id: UUID,
+    at: dt.datetime,
+    kind: str,
+    *,
+    percent: Decimal | None = None,
+    amount: int | None = None,
+) -> bytes:
+    """#847 (proposed, v0.49.0): what the proof of a manager's allowing a discount signs: this
+    person allowed this kind and value on this line (`line_discount`) or order
+    (`order_discount`), on the device that gave it, at the discount's `at`."""
+    if subject not in DISCOUNT_SUBJECTS:
+        raise ValueError("the subject of a discount proof is line_discount or order_discount")
+    parts = (
+        "tamal/pin-authorization/v2",
+        staff_id,
+        device_id,
+        subject,
+        subject_id,
+        instant_ms(at),
+        kind,
+        discount_value(kind, percent, amount),
     )
     return "\n".join(str(part) for part in parts).encode("ascii")
 

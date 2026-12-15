@@ -269,6 +269,19 @@ CASES: list[tuple[str, str, p.Order, dict[str, Any]]] = [
         order([line(1, 58000)], payments=[pay(1, 1, "card", 20000)]),
         {"total": 58000, "paid": 20000, "due": 38000},
     ),
+    (
+        "qr_payment_with_tip",
+        "#870: a guest pays the $580.00 check by QR with a $58.00 tip. Nothing due; tip apart.",
+        order([line(1, 58000)], payments=[pay(1, 1, "qr", 58000, tip=5800)]),
+        {"total": 58000, "paid": 58000, "due": 0, "tip": 5800},
+    ),
+    (
+        "paid_twice_card_and_qr",
+        "#870: a cashier charged $580.00 by card and the guest paid it by QR too: paid "
+        "$1,160.00, due -$580.00 (the server flags `sync_conflict`; a manager refunds one).",
+        order([line(1, 58000)], payments=[pay(1, 1, "card", 58000), pay(2, 1, "qr", 58000)]),
+        {"total": 58000, "paid": 116000, "due": -58000, "tip": 0},
+    ),
 ]
 
 
@@ -323,6 +336,17 @@ def build_pin() -> str:
         voided_line = _id(2, n)
         allowed = pin.authorization_message(staff, device, "void", voided_line, started)
         priced = pin.price_authorization_message(staff, device, voided_line, started, 10_000 + n)
+        tipped = pin.tip_authorization_message(staff, device, voided_line, started, 5_000 + n)
+        percent = ["5", "12.5", "100"][n - 1]
+        discounted = pin.discount_authorization_message(
+            staff, device, "line_discount", voided_line, started, "percent", percent=D(percent)
+        )
+        amounted = pin.discount_authorization_message(
+            staff, device, "order_discount", voided_line, started, "amount", amount=1_500 + n
+        )
+        courtesy = pin.discount_authorization_message(
+            staff, device, "line_discount", voided_line, started, "courtesy"
+        )
         cases.append(
             {
                 "pin": digits,
@@ -362,6 +386,36 @@ def build_pin() -> str:
                     "message": priced.decode("ascii"),
                     "proof": pin.prove(proofs, priced),
                 },
+                # #858 (proposed, v0.46.0): a big tip signs the payment's id and the tip.
+                "tip_authorization": {
+                    "staff_id": str(staff),
+                    "device_id": str(device),
+                    "payment_id": str(voided_line),
+                    "tip": 5_000 + n,
+                    "at": started.isoformat(),
+                    "message": tipped.decode("ascii"),
+                    "proof": pin.prove(proofs, tipped),
+                },
+                # #847 (proposed, v0.49.0): a discount signs its kind and value. `value` is a
+                # percent in its shortest form, an amount in centavos, `-` for a courtesy.
+                "discount_authorizations": [
+                    {
+                        "staff_id": str(staff),
+                        "device_id": str(device),
+                        "subject": subject,
+                        "subject_id": str(voided_line),
+                        "kind": kind,
+                        "value": value,
+                        "at": started.isoformat(),
+                        "message": message.decode("ascii"),
+                        "proof": pin.prove(proofs, message),
+                    }
+                    for subject, kind, value, message in [
+                        ("line_discount", "percent", percent, discounted),
+                        ("order_discount", "amount", str(1_500 + n), amounted),
+                        ("line_discount", "courtesy", "-", courtesy),
+                    ]
+                ],
             }
         )
     doc = {

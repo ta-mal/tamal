@@ -314,8 +314,8 @@ SEEN_EVERY = "1 minute"
 def _mark_seen(conn: Conn, device_id: UUID) -> None:
     """The device just used its token: `last_seen_at = now()` when the stored one is older than
     `SEEN_EVERY` (a busy tablet costs one write a minute, not one per request). A row another
-    transaction holds (a push keeps it `for share`; a rename or un-pairing `for no key update`)
-    is skipped, never waited for: the next call marks it, and a read never waits on a push."""
+    transaction holds (a push, a rename or an un-pairing keeps it `for no key update`) is
+    skipped, never waited for: the next call marks it, and a read never waits on a push."""
     conn.execute(
         f"""with due as (
               select id from public.pos_device
@@ -326,6 +326,43 @@ def _mark_seen(conn: Conn, device_id: UUID) -> None:
             from due where d.id = due.id""",
         (device_id,),
     )
+
+
+OUTBOX_REPORT_EVERY = "20 seconds"
+"""#879: an unchanged outbox report is written again only when the last one is this old."""
+
+
+def note_outbox(
+    conn: Conn, device_id: UUID, count: int | None, oldest_at: dt.datetime | None
+) -> None:
+    """#879: keep what this pull said of the device's outbox, replacing the last (contract
+    section 9). A pull that says nothing stores a null count: the device is not fresh. Written
+    only when the answer changed or the last report is `OUTBOX_REPORT_EVERY` old (a tablet
+    pulls every few seconds; the gate allows 90). It waits up to a second for a push that holds
+    the row, never skips: a skipped write would leave an old "empty" standing while the device
+    sends a payment, the very case the freshness gate exists for. A wait that runs out is
+    logged and never fails the pull."""
+    # #904: a write that gives up here is safe: the push holding the row emptied
+    # `outbox_reported_at` when it began (`app.pos_push_begin`), and the gate
+    # (`app.pos_device_outbox_is_fresh`) calls a device whose row is held not fresh.
+    waiting = oldest_at if count else None
+    try:
+        with conn.transaction():
+            conn.execute(f"set local role {BACKEND_ROLE}")
+            conn.execute("set local lock_timeout = '1s'")
+            conn.execute(
+                f"""update public.pos_device
+                    set outbox_count = %(count)s, outbox_oldest_at = %(oldest)s,
+                        outbox_reported_at = now()
+                    where id = %(id)s and revoked_at is null
+                      and (outbox_count is distinct from %(count)s
+                           or outbox_oldest_at is distinct from %(oldest)s
+                           or outbox_reported_at is null
+                           or outbox_reported_at < now() - interval '{OUTBOX_REPORT_EVERY}')""",
+                {"id": device_id, "count": count, "oldest": waiting},
+            )
+    except psycopg.Error as e:
+        log.warning("pos: could not keep the outbox of device %s: %s", device_id, _cause(e))
 
 
 def find_device(conn: Conn, token: str) -> PosDevice:

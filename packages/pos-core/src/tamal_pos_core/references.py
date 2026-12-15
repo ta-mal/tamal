@@ -1,0 +1,256 @@
+"""#862: the server never keeps a card number or a CLABE in a payment's reference.
+
+The tablet refuses one (`apps/app/src/local/paymentDocs.ts`); an old or changed client can still
+sync any text, and the contract only limits its length. The sale is never refused (contract
+section 5): the digits are masked with `*` (the last four may stay) and the order is flagged
+`reference_redacted`. Pure functions; nothing here logs, so the raw value never leaves the call.
+
+What is masked (digits are found after NFKC folding, so full-width ones count; a "word" is a run
+of letters and digits, and words are split by any other character; a "run" is neighbouring words
+made only of digits):
+
+1. Any method but a transfer: a run of 16 digits or more, valid number or not: all but its last
+   four digits. (#867: a transfer is not masked for its length, numeric SPEI tracking keys exist;
+   it only meets rule 2. A stray number glued to a card number in a transfer is therefore one
+   long word that no rule can tell from a key, and stays.)
+2. A run of 13 to 15 digits, or any group of whole words of a run that adds up to 13 to 19 digits,
+   that passes the Luhn check, or 18 digits with a right CLABE check digit: all but the last four.
+   A word with a letter in it ("MBAN01002312140012": a tracking key) ends the run and is never
+   tested, as on the tablet.
+3. Any method but a transfer: 13 digits or more in the whole text, wherever they are (the tablet
+   refuses them in a card or other reference): all but the last four digits of the text.
+
+Free text (`redact_note`: notes of an order, its lines, discounts, voids, reversals and events, and
+of a cash movement) meets rule 2 only, like a transfer: a note is never refused, and a long number
+in one is not necessarily a card. Numbers broken up by letters are not looked for (#867, proposed).
+"""
+
+import unicodedata
+from dataclasses import dataclass
+
+from pydantic import BaseModel
+
+from tamal_contracts.pos import (
+    CashMovement,
+    Order,
+    OrderEvent,
+    OrderLine,
+    Payment,
+    PaymentMethod,
+)
+
+MASK = "*"
+KEEP = 4
+_RUN_MASKED_FROM = 16
+_NUMBER_MIN, _NUMBER_MAX = 13, 19
+_TEXT_DIGITS_MAX = 12  # a card or other reference holds at most this many digits
+
+
+@dataclass(frozen=True, slots=True)
+class _Char:
+    char: str  # one character after NFKC folding
+    at: int  # where it came from in the text as sent
+
+
+def _folded(text: str) -> list[_Char]:
+    return [
+        _Char(c, i)
+        for i, original in enumerate(text)
+        for c in unicodedata.normalize("NFKC", original)
+    ]
+
+
+def _luhn(digits: list[int]) -> bool:
+    total = 0
+    for n, digit in enumerate(reversed(digits)):
+        if n % 2 == 1:
+            digit *= 2
+            if digit > 9:
+                digit -= 9
+        total += digit
+    return total % 10 == 0
+
+
+def _clabe(digits: list[int]) -> bool:
+    if len(digits) != 18:
+        return False
+    total = sum(d * (3, 7, 1)[i % 3] % 10 for i, d in enumerate(digits[:17]))
+    return (10 - total % 10) % 10 == digits[17]
+
+
+def _is_number(digits: list[int]) -> bool:
+    return _NUMBER_MIN <= len(digits) <= _NUMBER_MAX and (_luhn(digits) or _clabe(digits))
+
+
+def _words(chars: list[_Char]) -> list[list[_Char]]:
+    words: list[list[_Char]] = []
+    current: list[_Char] = []
+    for c in chars:
+        if c.char.isalnum():
+            current.append(c)
+        elif current:
+            words.append(current)
+            current = []
+    if current:
+        words.append(current)
+    return words
+
+
+def _digit_runs(chars: list[_Char]) -> list[list[list[_Char]]]:
+    """Neighbouring words made only of digits, one list of words per run."""
+    runs: list[list[list[_Char]]] = []
+    run: list[list[_Char]] = []
+    for word in _words(chars):
+        if all(c.char.isdecimal() for c in word):
+            run.append(word)
+        elif run:
+            runs.append(run)
+            run = []
+    if run:
+        runs.append(run)
+    return runs
+
+
+def _flat(words: list[list[_Char]]) -> list[_Char]:
+    return [c for word in words for c in word]
+
+
+def _value(c: _Char) -> int:
+    return unicodedata.decimal(c.char)
+
+
+def _all_but_last(chars: list[_Char]) -> set[int]:
+    return {c.at for c in chars[: max(len(chars) - KEEP, 0)]}
+
+
+def _positions_to_mask(method: PaymentMethod | None, text: str) -> set[int]:
+    """`method` None: free text (a note), which meets rule 2 only, like a transfer."""
+    by_length = method is not None and method is not PaymentMethod.transfer
+    chars = _folded(text)
+    masked: set[int] = set()
+    for run in _digit_runs(chars):
+        digits = _flat(run)
+        if by_length and len(digits) >= _RUN_MASKED_FROM:
+            masked |= _all_but_last(digits)
+            continue
+        for start in range(len(run)):
+            for end in range(start + 1, len(run) + 1):
+                window = _flat(run[start:end])
+                if len(window) > _NUMBER_MAX:
+                    break
+                if _is_number([_value(c) for c in window]):
+                    masked |= _all_but_last(window)
+    if by_length:
+        every = [c for c in chars if c.char.isdecimal()]
+        if len(every) > _TEXT_DIGITS_MAX:
+            masked |= _all_but_last(every)
+    return masked
+
+
+def redact_reference(method: PaymentMethod, text: str) -> str:
+    """The reference as the server keeps it: the text itself when it holds no card number or
+    CLABE, else the same text with those digits masked (same length, so it still passes the
+    contract). Masking twice changes nothing more."""
+    return _masked(method, text)
+
+
+def redact_note(text: str) -> str:
+    """A note as the server keeps it: card numbers and CLABEs in it masked, nothing else changed."""
+    return _masked(None, text)
+
+
+def _masked(method: PaymentMethod | None, text: str) -> str:
+    """Masks again until nothing more is found: a mask can leave digits that, joined with a
+    neighbour's, form a number ("4242424242424242 100000003"), and what is stored must not change
+    on the next push. Each pass only turns characters into `*`, so it ends."""
+    while True:
+        at = _positions_to_mask(method, text)
+        if not at:
+            return text
+        text = "".join(MASK if i in at else c for i, c in enumerate(text))
+
+
+def _note_of[T: BaseModel](item: T) -> tuple[T, bool]:
+    note = getattr(item, "note", None)
+    if note is None:
+        return item, False
+    clean = redact_note(note)
+    return (item, False) if clean == note else (item.model_copy(update={"note": clean}), True)
+
+
+def redact_cash_movement(movement: CashMovement) -> tuple[CashMovement, bool]:
+    """The movement with its note redacted, and whether it changed."""
+    return _note_of(movement)
+
+
+def redact_order_references(order: Order) -> tuple[Order, bool]:
+    """The order with every payment's reference redacted, and whether any changed."""
+    payments: list[Payment] = []
+    hit = False
+    for payment in order.payments:
+        reference = payment.reference
+        if reference is not None:
+            clean = redact_reference(payment.method, reference)
+            if clean != reference:
+                payment = payment.model_copy(update={"reference": clean})
+                hit = True
+        payments.append(payment)
+    if not hit:
+        return order, False
+    return order.model_copy(update={"payments": payments}), True
+
+
+def redact_order_texts(order: Order) -> tuple[Order, bool]:
+    """The order with every payment reference and every free-text note redacted (#862, #867), and
+    whether anything changed. Notes: the order's and its discount's, each line's with its discount
+    and void, each payment's reversal, each event's."""
+    out, hit = redact_order_references(order)
+    changes: dict[str, object] = {}
+    out, hit_note = _note_of(out)
+    if hit_note:
+        changes["note"] = out.note
+    if out.discount is not None:
+        discount, hit_discount = _note_of(out.discount)
+        if hit_discount:
+            changes["discount"] = discount
+    lines: list[OrderLine] = []
+    lines_hit = False
+    for line in out.lines:
+        updates: dict[str, object] = {}
+        noted, hit_line = _note_of(line)
+        if hit_line:
+            updates["note"] = noted.note
+        if line.discount is not None:
+            discount, hit_discount = _note_of(line.discount)
+            if hit_discount:
+                updates["discount"] = discount
+        if line.void is not None:
+            void, hit_void = _note_of(line.void)
+            if hit_void:
+                updates["void"] = void
+        lines.append(line.model_copy(update=updates) if updates else line)
+        lines_hit = lines_hit or bool(updates)
+    if lines_hit:
+        changes["lines"] = lines
+    payments: list[Payment] = []
+    payments_hit = False
+    for payment in out.payments:
+        if payment.reversal is not None:
+            reversal, hit_reversal = _note_of(payment.reversal)
+            if hit_reversal:
+                payment = payment.model_copy(update={"reversal": reversal})
+                payments_hit = True
+        payments.append(payment)
+    if payments_hit:
+        changes["payments"] = payments
+    events: list[OrderEvent] = []
+    events_hit = False
+    for event in out.events:
+        noted_event, hit_event = _note_of(event)
+        events.append(noted_event)
+        events_hit = events_hit or hit_event
+    if events_hit:
+        changes["events"] = events
+    if not changes:
+        return out, hit
+    return out.model_copy(update=changes), True

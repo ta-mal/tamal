@@ -231,6 +231,17 @@ def tip_suggestions(total: int, percents: Sequence[Decimal]) -> list[int]:
     return tips
 
 
+BIG_TIP_PCT = 30
+"""#858 (proposed): the tips of a check together over this percent of its total are a big tip:
+a person without `pos.discount` needs a manager's PIN for it (`Payment.tip_approval`)."""
+
+
+def is_big_tip(tips: int, check_total: int) -> bool:
+    """Whether `tips` (all the live tips of a check, the new one included) are more than
+    `BIG_TIP_PCT` percent of the check's `total`. Whole centavos, no rounding."""
+    return tips * 100 > check_total * BIG_TIP_PCT
+
+
 def expected_cash(
     opening_float: int,
     cash_payments: int,

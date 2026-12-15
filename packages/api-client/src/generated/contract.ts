@@ -1,12 +1,12 @@
 /**
- * Generated from packages/api-contracts/openapi/tamal.v1.json (contract 0.44.0).
+ * Generated from packages/api-contracts/openapi/tamal.v1.json (contract 0.49.0).
  * Do not edit: run `pnpm generate:api`.
  */
 import type { OperationName } from './operations';
 import type { Permission, Role } from './schemas';
 
 /** The version of the contract these files were generated from. */
-export const API_VERSION = '0.44.0';
+export const API_VERSION = '0.49.0';
 
 /** The two bearer tokens of the API: a person's session, and a paired POS device. */
 export type AuthScheme = 'userAuth' | 'deviceAuth';
@@ -40,6 +40,7 @@ export const OPERATION_ACCESS = {
   clearHeldSale: { auth: 'userAuth', permission: 'sales.review', idempotencyKey: true },
   closeCount: { auth: 'userAuth', permission: 'inventory.write', idempotencyKey: false },
   confirmPurchase: { auth: 'userAuth', permission: 'purchasing.write', idempotencyKey: false },
+  connectPaymentAccount: { auth: 'userAuth', permission: 'settings.manage', idempotencyKey: false },
   createArea: { auth: 'userAuth', permission: 'catalog.write', idempotencyKey: true },
   createExpense: { auth: 'userAuth', permission: 'finance.write', idempotencyKey: true },
   createExpenseCategory: { auth: 'userAuth', permission: 'finance.write', idempotencyKey: true },
@@ -59,6 +60,7 @@ export const OPERATION_ACCESS = {
   createStorageArea: { auth: 'userAuth', permission: 'inventory.write', idempotencyKey: true },
   createSupplier: { auth: 'userAuth', permission: 'purchasing.write', idempotencyKey: true },
   createTable: { auth: 'userAuth', permission: 'catalog.write', idempotencyKey: true },
+  createTablePayToken: { auth: 'userAuth', permission: 'catalog.write', idempotencyKey: true },
   createWaste: { auth: 'userAuth', permission: 'inventory.waste', idempotencyKey: true },
   getArea: { auth: 'userAuth', permission: 'catalog.read', idempotencyKey: false },
   getCaptureUsage: { auth: 'userAuth', permission: 'purchasing.read', idempotencyKey: false },
@@ -84,10 +86,13 @@ export const OPERATION_ACCESS = {
   getMenuItem: { auth: 'userAuth', permission: 'catalog.read', idempotencyKey: false },
   getModifierGroup: { auth: 'userAuth', permission: 'catalog.read', idempotencyKey: false },
   getOrder: { auth: 'userAuth', permission: 'reports.read', idempotencyKey: false },
+  getPaymentAccount: { auth: 'userAuth', permission: 'settings.manage', idempotencyKey: false },
   getPayrollEntry: { auth: 'userAuth', permission: 'finance.read', idempotencyKey: false },
   getPosShiftReport: { auth: 'deviceAuth', permission: null, idempotencyKey: false },
   getPosSnapshot: { auth: 'deviceAuth', permission: null, idempotencyKey: false },
   getPurchase: { auth: 'userAuth', permission: 'purchasing.read', idempotencyKey: false },
+  getQrPayStatus: { auth: 'userAuth', permission: 'catalog.read', idempotencyKey: false },
+  getQrRefund: { auth: 'deviceAuth', permission: null, idempotencyKey: false },
   getRecipe: { auth: 'userAuth', permission: 'costing.read', idempotencyKey: false },
   getRecurringExpense: { auth: 'userAuth', permission: 'finance.read', idempotencyKey: false },
   getReorderSuggestions: { auth: 'userAuth', permission: 'purchasing.read', idempotencyKey: false },
@@ -129,15 +134,18 @@ export const OPERATION_ACCESS = {
   listStorageAreas: { auth: 'userAuth', permission: 'inventory.read', idempotencyKey: false },
   listStrayPayments: { auth: 'userAuth', permission: 'sales.review', idempotencyKey: false },
   listSuppliers: { auth: 'userAuth', permission: 'purchasing.read', idempotencyKey: false },
+  listTablePayTokens: { auth: 'userAuth', permission: 'catalog.read', idempotencyKey: false },
   listTables: { auth: 'userAuth', permission: 'catalog.read', idempotencyKey: false },
   listWaste: { auth: 'userAuth', permission: 'inventory.read', idempotencyKey: false },
   lookUpPairingCode: { auth: null, permission: null, idempotencyKey: false },
   pairDevice: { auth: null, permission: null, idempotencyKey: false },
   pullPosChanges: { auth: 'deviceAuth', permission: null, idempotencyKey: false },
   pushPosChanges: { auth: 'deviceAuth', permission: null, idempotencyKey: true },
+  refundQrPayment: { auth: 'deviceAuth', permission: null, idempotencyKey: true },
   renameDevice: { auth: 'userAuth', permission: 'devices.manage', idempotencyKey: false },
   reversePurchase: { auth: 'userAuth', permission: 'purchasing.write', idempotencyKey: false },
   revokeDevice: { auth: 'userAuth', permission: 'devices.manage', idempotencyKey: false },
+  revokeTablePayToken: { auth: 'userAuth', permission: 'catalog.write', idempotencyKey: false },
   saveCountLines: { auth: 'userAuth', permission: 'inventory.count', idempotencyKey: false },
   setCutover: { auth: 'userAuth', permission: 'sales.review', idempotencyKey: false },
   setStaffPin: { auth: 'userAuth', permission: 'staff.manage', idempotencyKey: false },
@@ -151,6 +159,7 @@ export const OPERATION_ACCESS = {
   updateMenuCategory: { auth: 'userAuth', permission: 'catalog.write', idempotencyKey: false },
   updateMenuItem: { auth: 'userAuth', permission: 'catalog.write', idempotencyKey: false },
   updateModifierGroup: { auth: 'userAuth', permission: 'catalog.write', idempotencyKey: false },
+  updatePaymentAccount: { auth: 'userAuth', permission: 'settings.manage', idempotencyKey: false },
   updatePayrollEntry: { auth: 'userAuth', permission: 'finance.write', idempotencyKey: false },
   updatePurchase: { auth: 'userAuth', permission: 'purchasing.write', idempotencyKey: false },
   updateRecurringExpense: { auth: 'userAuth', permission: 'finance.write', idempotencyKey: false },

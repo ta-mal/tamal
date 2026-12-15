@@ -1,4 +1,5 @@
 import { expect, type Page, test } from './scoped';
+import { openDish } from './menu-helpers';
 import { navigation, signInDemo } from './shell-helpers';
 
 /** TM-820: a dish's price can differ per location. The demo restaurant has one location and the
@@ -24,17 +25,6 @@ async function openMenu(page: Page): Promise<void> {
       .click();
   }
   await expect(page.getByRole('list', { name: 'Platillos del menú' })).toBeVisible();
-}
-
-/** Opens a dish by searching for it: the list reloads after a save and the shared mock holds
- * other tests' dishes, so a row in the full list can move under the click. With one row left the
- * click has one place to land. */
-async function openDish(page: Page, name: string): Promise<void> {
-  await page.getByLabel('Buscar platillo').fill(name);
-  const rows = page.getByRole('list', { name: 'Platillos del menú' }).getByRole('button');
-  await expect(rows).toHaveCount(1);
-  await rows.click();
-  await expect(page.getByRole('button', { name: 'Guardar' })).toBeVisible();
 }
 
 /** Two locations, and a dish whose price at a location is whatever was last written for it. */

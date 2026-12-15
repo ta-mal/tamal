@@ -38,6 +38,7 @@ const cash = (order: ReturnType<typeof orderOf90>, more: Partial<PaymentInput>):
   amount: 9000,
   tip: 0,
   tendered: 9000,
+  mayAllowBigTip: true, // these cases are about the tip's cap; #858's PIN is in orderStore.tip.test
   ...more,
 });
 
@@ -171,6 +172,30 @@ describe('a transfer payment (#173)', () => {
       ]) {
         expect(transfer(order, key).payments?.[0]?.reference).toBe(key);
       }
+    }
+  });
+
+  it('keeps a key of only digits that is no card number or CLABE (#867, as the server does)', () => {
+    const order = orderOf90();
+    // 16 to 20 digits, none a Luhn number or a CLABE: numeric SPEI keys exist
+    for (const key of [
+      '1234567890123456',
+      '4242424242424241',
+      '4242 4242 4242 4241',
+      '12345678901234567890',
+    ]) {
+      expect(transfer(order, key).payments?.[0]?.reference).toBe(key);
+    }
+  });
+
+  it('finds a card number beside a stray number, like the server (#867)', () => {
+    const order = orderOf90();
+    for (const bad of [
+      '99 4242 4242 4242 4242',
+      '4242-4242-4242-4242 99',
+      '7 4242 4242 4242 4242 5',
+    ]) {
+      expect(refusal(() => transfer(order, bad))).toBe('transfer_reference_invalid');
     }
   });
 
@@ -522,5 +547,14 @@ describe('reversing a payment (#803)', () => {
     ).toBe('order_not_open');
     const once = reversePayment(paid, pid, ask, ana(20));
     expect(refusal(() => reversePayment(once, pid, ask, ana(30)))).toBe('already_reversed');
+  });
+
+  it('never reverses a QR payment on the tablet: the money is the provider’s, a refund returns it (#880)', () => {
+    const paid = paidPart();
+    const [payment] = paid.payments ?? [];
+    const qr = { ...paid, payments: [{ ...payment, method: 'qr' as const }] } as typeof paid;
+    expect(refusal(() => reversePayment(qr, payment?.id ?? '', ask, ana(20)))).toBe(
+      'qr_refund_only',
+    );
   });
 });

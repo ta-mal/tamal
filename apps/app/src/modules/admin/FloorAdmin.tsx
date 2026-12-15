@@ -26,6 +26,7 @@ import {
   useRunner,
   useServerData,
 } from './kit';
+import { PrintCodes, qrShown, QrStatus, TableQrPanel, useTableQr } from './TableQrPanel';
 
 const F = S.admin.floor;
 
@@ -263,6 +264,9 @@ export function FloorAdmin({ admin }: { admin: AdminContextValue }) {
   );
   const { busy, run } = useRunner(onExpired, reload);
   const focusBack = useFocusReturn(editing ?? asking, root);
+  /** The table whose QR is open (its id). */
+  const [qrOpen, setQrOpen] = useState<string | null>(null);
+  const qr = useTableQr({ api, place, onExpired, report: setNote });
   /** A create's number stays with its key, so a retry sends the same body (else: 409). */
   const pinned = useRef(new Map<string, number>());
   const numberFor = (key: string, next: () => number) => {
@@ -429,14 +433,21 @@ export function FloorAdmin({ admin }: { admin: AdminContextValue }) {
       <LocationPicker
         locations={locations}
         value={place}
-        disabled={busy}
+        disabled={busy || qr.busy}
         onChange={(id) => {
           setPlace(id);
           setNote(null);
+          setQrOpen(null);
           close();
         }}
       />
       <Notes note={note} />
+      <QrStatus qr={qr} />
+      {qrShown(qr) && data !== null && (
+        <div className="row">
+          <PrintCodes qr={qr} areas={areas} tables={tables} disabled={busy} />
+        </div>
+      )}
       {failed !== null && (
         <div className="stack">
           <p className="notice notice-error" role="alert">
@@ -530,6 +541,21 @@ export function FloorAdmin({ admin }: { admin: AdminContextValue }) {
                               <p className="tablet-meta">{F.seats(table.seats)}</p>
                             )}
                           </div>
+                          {qrShown(qr) && editing !== tkey && asking !== tkey && (
+                            <button
+                              type="button"
+                              id={`qr-button-${table.id}`}
+                              className="btn btn-outline"
+                              aria-label={F.qr.buttonFor(what)}
+                              aria-expanded={qrOpen === table.id}
+                              aria-controls={`qr-${table.id}`}
+                              onClick={() => {
+                                setQrOpen(qrOpen === table.id ? null : table.id);
+                              }}
+                            >
+                              {F.qr.button}
+                            </button>
+                          )}
                           {editing !== tkey && asking !== tkey && (
                             <RowActions
                               idKey={table.id}
@@ -548,6 +574,19 @@ export function FloorAdmin({ admin }: { admin: AdminContextValue }) {
                                 setNote(null);
                                 setEditing(null);
                                 setAsking(tkey);
+                              }}
+                            />
+                          )}
+                          {qrShown(qr) && qrOpen === table.id && (
+                            <TableQrPanel
+                              table={table}
+                              qr={qr}
+                              disabled={busy}
+                              onClose={() => {
+                                setQrOpen(null);
+                                setTimeout(() =>
+                                  document.getElementById(`qr-button-${table.id}`)?.focus(),
+                                );
                               }}
                             />
                           )}

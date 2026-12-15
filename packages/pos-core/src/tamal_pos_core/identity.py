@@ -34,6 +34,7 @@ from tamal_contracts.pos import (
     Shift,
     SyncFlag,
 )
+from tamal_pos_core.qr import QR_REFUND_REASON
 
 
 @dataclass(frozen=True, slots=True)
@@ -48,7 +49,11 @@ class Act:
     """What `subject_id` is, for the authorization: `tamal_contracts.pin.authorization_message`."""
     subject_id: UUID | None = None
     price: int | None = None
-    """A `line_price` authorization signs the line's price too."""
+    """A `line_price` authorization signs the line's price too, and a `tip` one (#858) the
+    payment's tip, also here."""
+    discount: Discount | None = None
+    """A `line_discount` or `order_discount` authorization signs the discount's kind and value
+    (#847), read from here."""
 
 
 def _discount(discount: Discount | None, subject: str, subject_id: UUID) -> Iterator[Act]:
@@ -60,6 +65,7 @@ def _discount(discount: Discount | None, subject: str, subject_id: UUID) -> Iter
             discount.authorization_proof,
             subject,
             subject_id,
+            discount=discount,
         )
 
 
@@ -104,17 +110,35 @@ def new_acts_of_order(stored: Order | None, pushed: Order) -> list[Act]:
     had_payments = {p.id: p for p in stored.payments} if stored is not None else {}
     for payment in pushed.payments:
         before = had_payments.get(payment.id)
-        if before is None:
+        if before is None and payment.tip_approval is not None:
+            # #858 (proposed): the manager's PIN for this payment's big tip, typed when the
+            # payment was taken and signing the tip.
+            tipped = payment.tip_approval
+            acts.append(
+                Act(
+                    payment.created_by,
+                    payment.created_at,
+                    tipped.authorized_by,
+                    tipped.authorization_proof,
+                    "tip",
+                    payment.id,
+                    payment.tip,
+                )
+            )
+        elif before is None:
             acts.append(Act(payment.created_by, payment.created_at))
         if payment.reversal is not None and (before is None or before.reversal is None):
             back = payment.reversal
+            # #879: a manager's refund of a QR payment is signed with its own subject, so no
+            # reversal proof a device holds passes for one (contract section 5.10).
+            subject = "qr_refund" if back.reason_code == QR_REFUND_REASON else "reversal"
             acts.append(
                 Act(
                     back.by,
                     back.at,
                     back.authorized_by,
                     back.authorization_proof,
-                    "reversal",
+                    subject,
                     payment.id,
                 )
             )
@@ -206,12 +230,28 @@ def all_proven(
         key = proof_keys.get(act.authorized_by)
         if key is None or act.subject_id is None:
             return False
-        if act.subject == "line_price":
+        if act.subject in pin.DISCOUNT_SUBJECTS:
+            if act.discount is None:
+                return False
+            message = pin.discount_authorization_message(
+                act.authorized_by,
+                device_id,
+                act.subject,
+                act.subject_id,
+                act.at,
+                act.discount.kind.value,
+                percent=act.discount.percent,
+                amount=act.discount.amount,
+            )
+        elif act.subject in ("line_price", "tip"):
             if act.price is None:
                 return False
-            message = pin.price_authorization_message(
-                act.authorized_by, device_id, act.subject_id, act.at, act.price
+            sign = (
+                pin.tip_authorization_message
+                if act.subject == "tip"
+                else pin.price_authorization_message
             )
+            message = sign(act.authorized_by, device_id, act.subject_id, act.at, act.price)
         else:
             message = pin.authorization_message(
                 act.authorized_by, device_id, act.subject, act.subject_id, act.at

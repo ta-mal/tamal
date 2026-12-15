@@ -1,7 +1,7 @@
 # 08 - POS design: fewest taps for the waiter
 
-Date: 2026-12-14. Ticket: #866. Status: **proposed**, waiting for both founders' approval.
-When approved, `CLAUDE.md` points every agent here, and every POS screen follows this file.
+Date: 2026-12-14. Ticket: #866. Status: **approved by ERMO, 2026-12-15** (he owns the POS
+design and approves it alone), with the 12 answers in section 11. Every POS screen follows this file.
 
 Mockups: `docs/tamal/pos-design/index.html` (open it from the file system; no build, no network).
 
@@ -27,7 +27,7 @@ This file builds on what exists and does not replace it:
 8. Components
 9. States: offline, syncing, held, errors
 10. Copy (Mexican Spanish)
-11. Open questions for the founders
+11. Decided questions (ERMO, 2026-12-15)
 12. What a build agent must not do
 13. Sources
 
@@ -547,49 +547,50 @@ Mexican Spanish, tú, sentence case, verbs on buttons. New strings (the rest are
 | sync.offlineExplain | Las ventas se guardan en este equipo y se suben solas cuando vuelva el internet. Los otros equipos no ven los pedidos nuevos hasta entonces. |
 | sync.updateNeeded | Actualiza la app: no se suben ni llegan cambios |
 
-## 11. Open questions for the founders
+## 11. Decided questions
 
-Each has a recommendation. Nothing here is decided until both founders say so.
+All 12 decided: ERMO, 2026-12-15, each as recommended below. (The sections above still say
+"open question N" or "asks whether"; read those as the decided answer here.)
 
-1. **Does "Enviar" return to Mesas?** Recommended: **yes**, with "Volver a la mesa" in the
+1. **Does "Enviar" return to Mesas?** Decided: ERMO, 2026-12-15: **yes**, with "Volver a la mesa" in the
    toast (section 2). The alternative stays on the order and costs a tap at every send.
-2. **May waiters collect at the table?** Today only `pos.pay` roles collect. Recommended: **a
+2. **May waiters collect at the table?** Today only `pos.pay` roles collect. Decided: ERMO, 2026-12-15: **a
    location setting, off by default**, "Los meseros pueden cobrar". It needs a contract change
    (the role table in `tamal_contracts.permissions`, or a setting the server reads), and the
    waiter's cash then needs its own shift or a hand-in to the cashier. Until then the phone shows
    **Imprimir cuenta**, not **Cobrar**.
 3. **Is the card reference required?** Today a card payment needs the last 4 digits or the
    approval code (#173, so no money is untraceable). Removing it saves 4 taps per card payment.
-   Recommended: **optional for card, still required for transfer**; the corte lists card
+   Decided: ERMO, 2026-12-15: **optional for card, still required for transfer**; the corte lists card
    payments without a reference so the cashier can match them to the terminal's slip.
 4. **A default option in a required group** (for example "Maíz" for tortilla). It makes a
-   dish with a required choice 1 tap instead of 2. Recommended: **yes, after the MVP**: a small
+   dish with a required choice 1 tap instead of 2. Decided: ERMO, 2026-12-15: **yes, after the MVP**: a small
    catalog contract change (`is_default` on an option) that both devs approve.
-5. **Courses ("tiempos")**, hold and fire by course. Recommended: **not in the MVP**. "Send only
+5. **Courses ("tiempos")**, hold and fire by course. Decided: ERMO, 2026-12-15: **not in the MVP**. "Send only
    some" (5.3) covers "the main course later" with no contract change; a `course` field on the
    line can come when a restaurant asks.
-6. **Guests count.** Recommended: **optional chips in the order** (5.1), never a step before it.
-7. **Seats.** Recommended: **off by default**, on per location for restaurants that split by
+6. **Guests count.** Decided: ERMO, 2026-12-15: **optional chips in the order** (5.1), never a step before it.
+7. **Seats.** Decided: ERMO, 2026-12-15: **off by default**, on per location for restaurants that split by
    seat. When off, no seat strip shows.
-8. **The icon rail on POS devices** (76 px instead of 232 px). Recommended: **yes on paired POS
+8. **The icon rail on POS devices** (76 px instead of 232 px). Decided: ERMO, 2026-12-15: **yes on paired POS
    devices**; it gives the menu a fourth tile column at 1280 px.
-9. **Undo instead of confirm** for moving a table and changing waiter. Recommended: **yes**; a
+9. **Undo instead of confirm** for moving a table and changing waiter. Decided: ERMO, 2026-12-15: **yes**; a
    join keeps no undo, so it asks once ("No se puede deshacer") or takes the PIN when dishes
    were sent.
 10. **The PIN finds the person.** PINs are 4 to 6 digits and each person has their own length
     today, so without a picker the pad cannot tell when a PIN is complete, a short PIN can match
     the start of a longer one, and two equal PINs are ambiguous. For approvals (1 to 4 managers)
-    recommended **yes, only under a location rule**: every approver's PIN has the same length
+    decided: ERMO, 2026-12-15: **yes, only under a location rule**: every approver's PIN has the same length
     and no two are equal, checked when a PIN is set (a settings and contract change). The device
     then checks the PIN against each approver (PBKDF2, 200,000 iterations, about 0.2 to 0.5 s
     each on a cheap tablet, run in parallel), and five wrong tries lock the pad for a minute,
     because each guess is tried against every approver. Until then the picker stays (+1 tap on
-    rows 14 and 16). For switching waiter on a shared tablet (10 to 30 people) recommended **not
+    rows 14 and 16). For switching waiter on a shared tablet (10 to 30 people) decided **not
     yet**: keep tapping the name first, with the last 6 people who used the tablet at the top;
     measure on the H2 tablet before deciding.
-11. **"Lo más pedido" first tab.** Recommended: **yes**, computed on the device from its last 14
+11. **"Lo más pedido" first tab.** Decided: ERMO, 2026-12-15: **yes**, computed on the device from its last 14
     days; no contract change.
-12. **Mi turno for waiters.** Recommended: **yes, read-only**, from the device's orders plus the
+12. **Mi turno for waiters.** Decided: ERMO, 2026-12-15: **yes, read-only**, from the device's orders plus the
     server's when online; tip-outs and payroll stay out (PRODUCT.md "Not doing").
 
 ## 12. What a build agent must not do
@@ -597,8 +598,8 @@ Each has a recommendation. Nothing here is decided until both founders say so.
 - Add a confirm dialog where this file says the tap does the action.
 - Show a server flag, a sync conflict or a held sale to a waiter.
 - Block a tap because the device is offline.
-- Ask for the manager's name when one PIN can identify them (once question 10 is approved and
-  the location meets its rule), or drop the picker before then.
+- Ask for the manager's name when one PIN can identify them (question 10 is decided; the
+  location must meet its rule), or drop the picker before then.
 - Add a line from any path (face, Extras, Nota, Repetir) without its required options.
 - Put a competitor's name, look or wording in the product.
 - Change a flow's tap count upward without updating section 4 and saying why in the PR.

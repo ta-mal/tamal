@@ -20,6 +20,7 @@ from uuid import UUID
 
 from tamal_contracts.catalog import MenuCategory, MenuItem, ModifierGroup
 from tamal_contracts.identity import Location, TenantSettings
+from tamal_contracts.permissions import Permission
 from tamal_contracts.pos import (
     CashMovement,
     Order,
@@ -56,14 +57,25 @@ from tamal_pos_core.shift_report import shift_report
 END_HISTORY_MAX = 32
 """Entries of an order's end history, as the database trigger keeps (20261211210000)."""
 
+# #870: the location's system actor ("Pago con QR") and system device ("QR"), who make the facts
+# of a QR payment (contract section 5.10). The actor is one of the location's staff in every
+# merge, a device's push included (a pulled order carries its facts back), and holds only
+# `pos.pay`.
+QR_ACTOR = demo.uid("staff:qr-system")
+QR_DEVICE = demo.uid("device:qr-system")
 _CONTEXT = PushContext(
     location_id=demo.LOC,
     device_id=demo.DEVICE,
     proof_keys=UNCHECKED,
     menu_item_ids=frozenset(demo.ITEM),
-    staff={person.id: frozenset(person.permissions) for person in demo.POS_STAFF},
+    staff={
+        **{person.id: frozenset(person.permissions) for person in demo.POS_STAFF},
+        QR_ACTOR: frozenset({Permission.pos_pay}),
+    },
 )
-_STAFF_NAMES = {person.id: person.display_name for person in demo.POS_STAFF}
+_STAFF_NAMES = {person.id: person.display_name for person in demo.POS_STAFF} | {
+    QR_ACTOR: "Pago con QR"
+}
 
 
 @dataclass(frozen=True, slots=True)
@@ -103,6 +115,7 @@ class PosState:
         self.settings: tuple[int, TenantSettings] = (0, demo.SETTINGS)
         # #305: the unsaved-settings token's restaurant, until its first PATCH of the settings
         self.unsaved_settings_saved = False
+        self.qr_pay_enabled = True  # #870: `PATCH /v1/locations/{id}/payment-account`
         # The demo documents go through the same merge, so what a device pulls is already in
         # the form the server keeps (lines by time, then id).
         seed = PushRequest(
@@ -142,7 +155,9 @@ class PosState:
         the device that pushed it. With `proof_keys` (a paired device), who did what is
         checked against its PIN sessions; `UNCHECKED` (the demo device) checks nobody.
         `check_prices=False` only for the demo's own history, which predates #310 (its
-        by-weight taco line has a fractional quantity)."""
+        by-weight taco line has a fractional quantity). The facts the server makes itself
+        (#870, contract section 5.10) come here too, as a push of the system device with
+        `UNCHECKED`."""
         stored = StoredDocuments(
             orders={key: order for key, (_, order) in self.orders.items()},
             shifts={key: shift for key, (_, shift) in self.shifts.items()},
@@ -155,6 +170,9 @@ class PosState:
             device_id=device_id,
             proof_keys=proof_keys,
             menu_prices=self.menu_prices() if check_prices else None,
+            # #879: the system device never pushes by itself: its "push" is the server's own
+            # facts, which no device made (the real API calls `merge_server_facts`).
+            server_made=device_id == QR_DEVICE,
         )
         merged = merge_push(request, stored, context)
         for session in merged.pin_sessions:
@@ -273,6 +291,10 @@ class PosState:
                 "discount_reasons": settings.discount_reasons,
                 "cash_movement_reasons": settings.cash_movement_reasons,
                 "waste_reasons": settings.waste_reasons,
+                # #870: the mock's location has pay at the table on, so the guest page works
+                "qr_pay_enabled": self.qr_pay_enabled,
+                "qr_system_actor_id": QR_ACTOR,
+                "qr_system_device_id": QR_DEVICE,
             }
         )
 

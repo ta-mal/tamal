@@ -5,6 +5,7 @@ import datetime as dt
 import hashlib
 import hmac
 import json
+from decimal import Decimal
 from typing import Any
 from uuid import UUID
 
@@ -39,6 +40,20 @@ def test_every_pin_vector_is_what_the_sums_give(case: dict[str, Any]) -> None:
         message = case[what]["message"].encode("ascii")
         made = hmac.new(proofs, message, hashlib.sha256).digest()
         assert pin.b64(made) == case[what]["proof"]
+    for d in case["discount_authorizations"]:
+        parts = [
+            "tamal/pin-authorization/v2",
+            d["staff_id"],
+            d["device_id"],
+            d["subject"],
+            d["subject_id"],
+            str(pin.instant_ms(dt.datetime.fromisoformat(d["at"]))),
+            d["kind"],
+            d["value"],
+        ]
+        assert d["message"] == "\n".join(parts)
+        made = hmac.new(proofs, d["message"].encode("ascii"), hashlib.sha256).digest()
+        assert pin.b64(made) == d["proof"]
     session = case["session"]
     assert session["message"].split("\n") == [
         "tamal/pin-session/v1",
@@ -146,3 +161,83 @@ def test_a_price_authorization_signs_the_price() -> None:
 def test_a_line_price_has_no_price_free_message() -> None:
     with pytest.raises(ValueError, match="price"):
         pin.authorization_message(STAFF, DEVICE, "line_price", LINE, T0)
+
+
+def test_a_tip_authorization_signs_the_tip() -> None:
+    """#858 (proposed): the manager's PIN allowed this tip on this payment, not any tip."""
+    one = pin.tip_authorization_message(STAFF, DEVICE, LINE, T0, 5000)
+    assert one.decode("ascii").split("\n") == [
+        "tamal/pin-authorization/v2",
+        str(STAFF),
+        str(DEVICE),
+        "tip",
+        str(LINE),
+        str(pin.instant_ms(T0)),
+        "5000",
+    ]
+    assert one != pin.tip_authorization_message(STAFF, DEVICE, LINE, T0, 1)
+    assert one != pin.price_authorization_message(STAFF, DEVICE, LINE, T0, 5000)
+    proofs = pin.proof_key(KEY, pin.pin_key("4821", SALT, 100_000))
+    assert not pin.verify(
+        proofs, pin.tip_authorization_message(STAFF, DEVICE, LINE, T0, 1), pin.prove(proofs, one)
+    )
+
+
+def test_a_tip_has_no_tip_free_message() -> None:
+    with pytest.raises(ValueError, match="tip"):
+        pin.authorization_message(STAFF, DEVICE, "tip", LINE, T0)
+
+
+def test_a_discount_authorization_signs_the_kind_and_the_value() -> None:
+    """#847 (proposed): the manager's PIN allowed this discount on this line, not any other."""
+    five = pin.discount_authorization_message(
+        STAFF, DEVICE, "line_discount", LINE, T0, "percent", percent=Decimal("5")
+    )
+    assert five.decode("ascii").split("\n") == [
+        "tamal/pin-authorization/v2",
+        str(STAFF),
+        str(DEVICE),
+        "line_discount",
+        str(LINE),
+        str(pin.instant_ms(T0)),
+        "percent",
+        "5",
+    ]
+
+    def message(subject: str, kind: str, **value: Any) -> bytes:
+        return pin.discount_authorization_message(STAFF, DEVICE, subject, LINE, T0, kind, **value)
+
+    assert five != message("line_discount", "percent", percent=Decimal("50"))
+    assert five != message("line_discount", "amount", amount=5)
+    assert five != message("line_discount", "courtesy")
+    assert five != message("order_discount", "percent", percent=Decimal("5"))
+    # the same percent spelled another way is the same value, signed the same way
+    assert five == message("line_discount", "percent", percent=Decimal("5.0000"))
+    assert message("line_discount", "amount", amount=1500).decode("ascii").endswith("amount\n1500")
+    assert message("line_discount", "courtesy").decode("ascii").endswith("courtesy\n-")
+    proofs = pin.proof_key(KEY, pin.pin_key("4821", SALT, 100_000))
+    assert not pin.verify(proofs, message("line_discount", "courtesy"), pin.prove(proofs, five))
+
+
+@pytest.mark.parametrize("subject", ["line_discount", "order_discount"])
+def test_a_discount_has_no_value_free_message(subject: str) -> None:
+    with pytest.raises(ValueError, match="discount"):
+        pin.authorization_message(STAFF, DEVICE, subject, LINE, T0)
+
+
+def test_a_discount_message_needs_the_value_its_kind_has() -> None:
+    wrong: list[tuple[str, dict[str, Any]]] = [
+        ("percent", {}),
+        ("percent", {"percent": Decimal("5"), "amount": 5}),
+        ("amount", {}),
+        ("amount", {"percent": Decimal("5")}),
+        ("courtesy", {"amount": 5}),
+        ("free", {}),
+    ]
+    for kind, value in wrong:
+        with pytest.raises(ValueError):
+            pin.discount_authorization_message(
+                STAFF, DEVICE, "line_discount", LINE, T0, kind, **value
+            )
+    with pytest.raises(ValueError, match="subject"):
+        pin.discount_authorization_message(STAFF, DEVICE, "void", LINE, T0, "courtesy")

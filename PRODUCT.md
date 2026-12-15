@@ -15,6 +15,7 @@ Restaurants in Mexico: independent owners and small chains (2 to 10 locations). 
 - **Waiters and cashiers** take orders, send them to the kitchen and charge, on a tablet or phone the restaurant shares, logged in with a 4 to 6 digit PIN. They work in the middle of service: in a hurry, standing, sometimes with dirty hands and in poor or bright light.
 - **Owners and managers** run the back office (inventory, costs, purchases, expenses, real profit, alerts) with their own account, on a computer and on a phone; the ERP is designed for both, not phone-first with a stretched desktop or the reverse. Owners are typically 40 to 50+ and want things simple, visual, and with a view that looks like Excel.
 - **Kitchen staff** count stock and record waste, by PIN, often in a storeroom or walk-in with bad wifi.
+- **Guests** (since 2026-12-14, pay-at-table) scan the QR on their table on their own phone, see the open bill, add a tip and pay, with no login and no app. It is the only screen a guest sees (`docs/tamal/09-pay-at-table.md`).
 
 ## Product Purpose
 
@@ -38,7 +39,7 @@ It exists because the restaurants interviewed (November 2026, 7 businesses) did 
 
 ## Capabilities and Constraints
 
-- **MVP (milestones M0 to M2):** POS orders, kitchen routing, payments, split bills and cash shifts; menu, floor and staff setup; ingredients, recipes and stock that discounts itself; dish costing; expenses, payroll and real profit; suppliers and purchases (CFDI XML, photo capture); counts, variance and waste; alerts and the daily summary; releases on iOS, Android, Mac, Windows and web.
+- **MVP (milestones M0 to M2):** POS orders, kitchen routing, payments, split bills and cash shifts; menu, floor and staff setup; ingredients, recipes and stock that discounts itself; dish costing; expenses, payroll and real profit; suppliers and purchases (CFDI XML, photo capture); counts, variance and waste; alerts and the daily summary; releases on iOS, Android, Mac, Windows and web; pay at the table by QR (Apple Pay, Google Pay, card; no commission, only the payment company's fee).
 - **Later (v1.1+):** AI recommendations ("Dime qué hacer"), multi-branch, anti-fraud views, upsell at the POS, a WhatsApp channel, forecasting, a supplier marketplace.
 - **AI never produces a number** (T10). In the MVP it only reads a photo of a supplier note into a draft a person confirms.
 - **Money:** integer centavos, prices include IVA, one totals engine that closes to the centavo with tips and split checks (T8).

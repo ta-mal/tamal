@@ -58,6 +58,45 @@ export const ADMIN_ES = {
       isMesa(label) ? `¿Archivar “${label}”?` : `¿Archivar la mesa “${label}”?`,
     archiveTableBody:
       'Deja de aparecer en las tablets. Las ventas que ya se hicieron en ella se conservan. Si tiene una cuenta abierta, ciérrala primero.',
+    // DECISION (proposed, 2026-12-14, #873, #901): the table QR codes (pay at the table). Off note:
+    // "El pago por QR está apagado en esta sucursal. Puedes imprimir los códigos ahora; funcionarán cuando se encienda."
+    qr: {
+      on: 'El pago por QR está encendido en esta sucursal.',
+      off: 'El pago por QR está apagado en esta sucursal. Puedes imprimir los códigos ahora; funcionarán cuando se encienda.',
+      loadError: 'No se pudo cargar el estado de los códigos QR.',
+      button: 'Código QR',
+      buttonFor: (what: string) => `Código QR de ${what}`,
+      codeOf: (what: string) => `Código QR de ${what}`,
+      none: 'Esta mesa todavía no tiene código QR.',
+      make: 'Generar código',
+      hidden:
+        'Esta mesa tiene un código activo, pegado en la mesa. Por seguridad no se puede volver a mostrar: genera uno nuevo para verlo o imprimirlo.',
+      rotate: 'Generar uno nuevo',
+      rotateTitle: 'El código anterior dejará de funcionar. ¿Continuar?',
+      rotateBody: 'Tendrás que imprimir el código nuevo y pegarlo en la mesa.',
+      rotateYes: 'Sí, generar uno nuevo',
+      made: (what: string) => `Código de ${what} generado.`,
+      rotated: (what: string) => `Código nuevo de ${what} listo. El anterior ya no funciona.`,
+      revoke: 'Desactivar código',
+      revokeTitle: (what: string) => `¿Desactivar el código de ${what}?`,
+      revokeBody:
+        'El código pegado en la mesa dejará de funcionar y los clientes no podrán pagar con él.',
+      revokeYes: 'Sí, desactivar',
+      revoked: (what: string) => `Código de ${what} desactivado.`,
+      print: 'Imprimir códigos',
+      printTitle: 'Códigos QR para imprimir',
+      printHint: 'Imprímelos en papel adhesivo y pega cada código en su mesa.',
+      printNow: 'Imprimir',
+      close: 'Cerrar',
+      printAsk: (n: number) =>
+        n === 1
+          ? 'Para imprimir hay que generar un código nuevo en 1 mesa que ya tenía uno. El código anterior de esa mesa dejará de funcionar. ¿Continuar?'
+          : `Para imprimir hay que generar un código nuevo en ${n} mesas que ya tenían uno. Los códigos anteriores de esas mesas dejarán de funcionar. ¿Continuar?`,
+      printYes: 'Sí, continuar',
+      noTables: 'No hay mesas para imprimir.',
+      instruction:
+        'Escanea el código con la cámara de tu celular para ver tu cuenta y pagar. No necesitas descargar nada.',
+    },
   },
   stations: {
     intro:

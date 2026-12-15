@@ -1,0 +1,88 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
+  <defs>
+    <!-- Modern Silicon Valley 2: Dynamic Slight Lean + Warm Masa & Emerald-Teal Pop -->
+    <linearGradient id="bg-m2" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#0EA5E9"/>
+      <stop offset="50%" stop-color="#10B981"/>
+      <stop offset="100%" stop-color="#065F46"/>
+    </linearGradient>
+    <radialGradient id="glow-m2" cx="48%" cy="44%" r="48%">
+      <stop offset="0%" stop-color="#A7F3D0" stop-opacity="0.32"/>
+      <stop offset="100%" stop-color="#A7F3D0" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="body-m2" x1="15%" y1="0%" x2="85%" y2="100%">
+      <stop offset="0%" stop-color="#FFFDF4"/>
+      <stop offset="55%" stop-color="#FDE8BA"/>
+      <stop offset="100%" stop-color="#F3C572"/>
+    </linearGradient>
+    <linearGradient id="fold-m2" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#F7D794"/>
+      <stop offset="100%" stop-color="#E5B054"/>
+    </linearGradient>
+    <linearGradient id="tie-m2" x1="0%" y1="0%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="#FF5F3D"/>
+      <stop offset="100%" stop-color="#FF834F"/>
+    </linearGradient>
+    <filter id="drop-m2" x="-18%" y="-15%" width="136%" height="136%">
+      <feDropShadow dx="0" dy="14" stdDeviation="16" flood-color="#022C22" flood-opacity="0.34"/>
+    </filter>
+    <clipPath id="clip-m2">
+      <!-- Slightly curved lively upright tamal shape (mimics natural sway from reference) -->
+      <path d="M 186 96
+               Q 262 84 338 98
+               C 348 100, 353 108, 351 120
+               C 340 202, 338 296, 344 384
+               C 345 398, 338 406, 326 408
+               Q 256 422 184 408
+               C 172 405, 165 397, 166 383
+               C 162 294, 164 198, 172 116
+               C 173 104, 178 98, 186 96 Z"/>
+    </clipPath>
+  </defs>
+
+  <rect x="24" y="24" width="464" height="464" rx="108" fill="url(#bg-m2)"/>
+  <rect x="24" y="24" width="464" height="464" rx="108" fill="url(#glow-m2)"/>
+  <rect x="26" y="26" width="460" height="460" rx="106" fill="none" stroke="#FFFFFF" stroke-opacity="0.22" stroke-width="2.5"/>
+
+  <g filter="url(#drop-m2)" transform="rotate(-4 256 256)">
+    <g clip-path="url(#clip-m2)">
+      <rect x="150" y="76" width="220" height="356" fill="url(#body-m2)"/>
+
+      <!-- Husk outer wrap layer -->
+      <path d="M 306 92 C 301 196, 302 308, 308 418 L 360 418 L 360 92 Z" fill="url(#fold-m2)" opacity="0.52"/>
+      <path d="M 306 102 C 302 186, 302 262, 306 350" fill="none" stroke="#C98D32" stroke-opacity="0.45" stroke-width="3" stroke-linecap="round"/>
+
+      <!-- Crisp corn husk lines -->
+      <g stroke="#D19A3E" stroke-opacity="0.40" stroke-width="3.2" stroke-linecap="round" fill="none">
+        <path d="M 194 104 C 190 158, 190 212, 192 264"/>
+        <path d="M 224 96 C 223 118, 223 136, 223 152"/>
+        <path d="M 258 92 C 258 116, 258 134, 258 148"/>
+        <path d="M 204 342 C 204 366, 204 388, 203 404"/>
+        <path d="M 282 340 C 282 364, 283 386, 284 404"/>
+      </g>
+    </g>
+
+    <!-- Energetic Coral-Orange Waist Band + String Tails -->
+    <g opacity="0.20" fill="#064E3B">
+      <rect x="160" y="286" width="186" height="20" rx="10"/>
+      <path d="M 246 300 L 226 342 L 237 347 L 254 308 L 271 347 L 282 342 L 262 300 Z"/>
+    </g>
+
+    <path d="M 248 296 L 226 339 Q 224 344 229 346 L 235 348 Q 240 349 242 344 L 254 308 L 267 344 Q 269 349 274 348 L 280 346 Q 285 344 283 339 L 260 296 Z"
+          fill="url(#tie-m2)"/>
+
+    <path d="M 162 278 Q 254 290 345 278 C 349 278 349 298 345 299 Q 254 311 162 299 C 158 298 158 278 162 278 Z"
+          fill="url(#tie-m2)"/>
+    <rect x="240" y="280" width="28" height="22" rx="10" fill="#FF7347" stroke="#FFFFFF" stroke-opacity="0.35" stroke-width="2"/>
+
+    <!-- Expressive eyes looking slightly right (alive, playful POS energy) -->
+    <g fill="#062E24">
+      <ellipse cx="236" cy="202" rx="13" ry="22"/>
+      <ellipse cx="280" cy="202" rx="12" ry="22"/>
+    </g>
+    <g fill="#FFFFFF">
+      <circle cx="240" cy="192" r="4.5"/>
+      <circle cx="284" cy="192" r="4.2"/>
+    </g>
+  </g>
+</svg>

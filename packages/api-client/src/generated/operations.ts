@@ -1,5 +1,5 @@
 /**
- * Generated from packages/api-contracts/openapi/tamal.v1.json (contract 0.44.0).
+ * Generated from packages/api-contracts/openapi/tamal.v1.json (contract 0.49.0).
  * Do not edit: run `pnpm generate:api`.
  */
 import type {
@@ -37,6 +37,7 @@ import type {
   CreateStorageAreaHeaders,
   CreateSupplierHeaders,
   CreateTableHeaders,
+  CreateTablePayTokenHeaders,
   CreateWasteHeaders,
   CutoverUpdate,
   Dashboard,
@@ -90,6 +91,7 @@ import type {
   ListStorageAreasParams,
   ListStrayPaymentsParams,
   ListSuppliersParams,
+  ListTablePayTokensParams,
   ListTablesParams,
   ListWasteParams,
   Location,
@@ -137,6 +139,7 @@ import type {
   PageStrayPayment,
   PageSupplier,
   PageTable,
+  PageTablePayTokenStatus,
   PageWasteEntry,
   PairRequest,
   PairResponse,
@@ -144,6 +147,10 @@ import type {
   PairingCodeCreate,
   PairingCodeInfo,
   PairingCodeLookup,
+  PaymentAccount,
+  PaymentAccountConnect,
+  PaymentAccountOnboarding,
+  PaymentAccountUpdate,
   PayrollEntry,
   PayrollEntryCreate,
   PayrollEntryUpdate,
@@ -161,11 +168,15 @@ import type {
   PushPosChangesHeaders,
   PushRequest,
   PushResponse,
+  QrPayStatus,
+  QrRefund,
+  QrRefundRequest,
   Recipe,
   RecipeUpsert,
   RecurringExpense,
   RecurringExpenseCreate,
   RecurringExpenseUpdate,
+  RefundQrPaymentHeaders,
   ReorderSuggestions,
   SalesReport,
   SalesReviewDecision,
@@ -188,6 +199,7 @@ import type {
   SupplierUpdate,
   Table,
   TableCreate,
+  TablePayToken,
   TableUpdate,
   TenantSettings,
   TenantSettingsUpdate,
@@ -701,6 +713,35 @@ export const operations = {
     mock: null,
     deprecated: false,
   },
+  connectPaymentAccount: {
+    operationId: 'connect_payment_account',
+    operationName: 'connectPaymentAccount',
+    method: 'POST',
+    path: '/v1/locations/{id}/payment-account',
+    url: '/v1/locations/{id}/payment-account',
+    route: 'POST /v1/locations/:id/payment-account',
+    tag: 'pay-at-the-table',
+    tags: ['Pay at the table'],
+    pathParams: [
+      {
+        name: 'id',
+        key: 'id',
+      },
+    ],
+    queryParams: [],
+    serialization: {
+      explode: [],
+      arrayFormat: [],
+      deepObject: [],
+      explodeOnly: true,
+    },
+    body: {
+      contentType: 'application/json',
+      required: true,
+    },
+    mock: null,
+    deprecated: false,
+  },
   createArea: {
     operationId: 'create_area',
     operationName: 'createArea',
@@ -1154,6 +1195,36 @@ export const operations = {
       contentType: 'application/json',
       required: true,
     },
+    mock: null,
+    deprecated: false,
+  },
+  createTablePayToken: {
+    operationId: 'create_table_pay_token',
+    operationName: 'createTablePayToken',
+    method: 'POST',
+    path: '/v1/locations/{id}/tables/{table_id}/pay-token',
+    url: '/v1/locations/{id}/tables/{table_id}/pay-token',
+    route: 'POST /v1/locations/:id/tables/:tableId/pay-token',
+    tag: 'pay-at-the-table',
+    tags: ['Pay at the table'],
+    pathParams: [
+      {
+        name: 'id',
+        key: 'id',
+      },
+      {
+        name: 'table_id',
+        key: 'tableId',
+      },
+    ],
+    queryParams: [],
+    serialization: {
+      explode: [],
+      arrayFormat: [],
+      deepObject: [],
+      explodeOnly: true,
+    },
+    body: null,
     mock: null,
     deprecated: false,
   },
@@ -1676,6 +1747,32 @@ export const operations = {
     mock: null,
     deprecated: false,
   },
+  getPaymentAccount: {
+    operationId: 'get_payment_account',
+    operationName: 'getPaymentAccount',
+    method: 'GET',
+    path: '/v1/locations/{id}/payment-account',
+    url: '/v1/locations/{id}/payment-account',
+    route: 'GET /v1/locations/:id/payment-account',
+    tag: 'pay-at-the-table',
+    tags: ['Pay at the table'],
+    pathParams: [
+      {
+        name: 'id',
+        key: 'id',
+      },
+    ],
+    queryParams: [],
+    serialization: {
+      explode: [],
+      arrayFormat: [],
+      deepObject: [],
+      explodeOnly: true,
+    },
+    body: null,
+    mock: null,
+    deprecated: false,
+  },
   getPayrollEntry: {
     operationId: 'get_payroll_entry',
     operationName: 'getPayrollEntry',
@@ -1762,6 +1859,58 @@ export const operations = {
       {
         name: 'id',
         key: 'id',
+      },
+    ],
+    queryParams: [],
+    serialization: {
+      explode: [],
+      arrayFormat: [],
+      deepObject: [],
+      explodeOnly: true,
+    },
+    body: null,
+    mock: null,
+    deprecated: false,
+  },
+  getQrPayStatus: {
+    operationId: 'get_qr_pay_status',
+    operationName: 'getQrPayStatus',
+    method: 'GET',
+    path: '/v1/locations/{id}/qr-pay',
+    url: '/v1/locations/{id}/qr-pay',
+    route: 'GET /v1/locations/:id/qr-pay',
+    tag: 'pay-at-the-table',
+    tags: ['Pay at the table'],
+    pathParams: [
+      {
+        name: 'id',
+        key: 'id',
+      },
+    ],
+    queryParams: [],
+    serialization: {
+      explode: [],
+      arrayFormat: [],
+      deepObject: [],
+      explodeOnly: true,
+    },
+    body: null,
+    mock: null,
+    deprecated: false,
+  },
+  getQrRefund: {
+    operationId: 'get_qr_refund',
+    operationName: 'getQrRefund',
+    method: 'GET',
+    path: '/v1/pos/qr-payments/{payment_id}/refund',
+    url: '/v1/pos/qr-payments/{payment_id}/refund',
+    route: 'GET /v1/pos/qr-payments/:paymentId/refund',
+    tag: 'pay-at-the-table',
+    tags: ['Pay at the table'],
+    pathParams: [
+      {
+        name: 'payment_id',
+        key: 'paymentId',
       },
     ],
     queryParams: [],
@@ -2705,6 +2854,32 @@ export const operations = {
     mock: null,
     deprecated: false,
   },
+  listTablePayTokens: {
+    operationId: 'list_table_pay_tokens',
+    operationName: 'listTablePayTokens',
+    method: 'GET',
+    path: '/v1/locations/{id}/pay-tokens',
+    url: '/v1/locations/{id}/pay-tokens',
+    route: 'GET /v1/locations/:id/pay-tokens',
+    tag: 'pay-at-the-table',
+    tags: ['Pay at the table'],
+    pathParams: [
+      {
+        name: 'id',
+        key: 'id',
+      },
+    ],
+    queryParams: ['limit', 'cursor'],
+    serialization: {
+      explode: [],
+      arrayFormat: [],
+      deepObject: [],
+      explodeOnly: false,
+    },
+    body: null,
+    mock: null,
+    deprecated: false,
+  },
   listTables: {
     operationId: 'list_tables',
     operationName: 'listTables',
@@ -2805,7 +2980,7 @@ export const operations = {
     tag: 'pos-sync',
     tags: ['POS sync'],
     pathParams: [],
-    queryParams: ['location_id', 'cursor', 'limit'],
+    queryParams: ['location_id', 'cursor', 'limit', 'outbox_count', 'outbox_oldest_at'],
     serialization: {
       explode: [],
       arrayFormat: [],
@@ -2826,6 +3001,35 @@ export const operations = {
     tag: 'pos-sync',
     tags: ['POS sync'],
     pathParams: [],
+    queryParams: [],
+    serialization: {
+      explode: [],
+      arrayFormat: [],
+      deepObject: [],
+      explodeOnly: true,
+    },
+    body: {
+      contentType: 'application/json',
+      required: true,
+    },
+    mock: null,
+    deprecated: false,
+  },
+  refundQrPayment: {
+    operationId: 'refund_qr_payment',
+    operationName: 'refundQrPayment',
+    method: 'POST',
+    path: '/v1/pos/qr-payments/{payment_id}/refund',
+    url: '/v1/pos/qr-payments/{payment_id}/refund',
+    route: 'POST /v1/pos/qr-payments/:paymentId/refund',
+    tag: 'pay-at-the-table',
+    tags: ['Pay at the table'],
+    pathParams: [
+      {
+        name: 'payment_id',
+        key: 'paymentId',
+      },
+    ],
     queryParams: [],
     serialization: {
       explode: [],
@@ -2908,6 +3112,36 @@ export const operations = {
       {
         name: 'id',
         key: 'id',
+      },
+    ],
+    queryParams: [],
+    serialization: {
+      explode: [],
+      arrayFormat: [],
+      deepObject: [],
+      explodeOnly: true,
+    },
+    body: null,
+    mock: null,
+    deprecated: false,
+  },
+  revokeTablePayToken: {
+    operationId: 'revoke_table_pay_token',
+    operationName: 'revokeTablePayToken',
+    method: 'DELETE',
+    path: '/v1/locations/{id}/tables/{table_id}/pay-token',
+    url: '/v1/locations/{id}/tables/{table_id}/pay-token',
+    route: 'DELETE /v1/locations/:id/tables/:tableId/pay-token',
+    tag: 'pay-at-the-table',
+    tags: ['Pay at the table'],
+    pathParams: [
+      {
+        name: 'id',
+        key: 'id',
+      },
+      {
+        name: 'table_id',
+        key: 'tableId',
       },
     ],
     queryParams: [],
@@ -3268,6 +3502,35 @@ export const operations = {
     route: 'PATCH /v1/menu/modifier-groups/:id',
     tag: 'menu',
     tags: ['Menu'],
+    pathParams: [
+      {
+        name: 'id',
+        key: 'id',
+      },
+    ],
+    queryParams: [],
+    serialization: {
+      explode: [],
+      arrayFormat: [],
+      deepObject: [],
+      explodeOnly: true,
+    },
+    body: {
+      contentType: 'application/json',
+      required: true,
+    },
+    mock: null,
+    deprecated: false,
+  },
+  updatePaymentAccount: {
+    operationId: 'update_payment_account',
+    operationName: 'updatePaymentAccount',
+    method: 'PATCH',
+    path: '/v1/locations/{id}/payment-account',
+    url: '/v1/locations/{id}/payment-account',
+    route: 'PATCH /v1/locations/:id/payment-account',
+    tag: 'pay-at-the-table',
+    tags: ['Pay at the table'],
     pathParams: [
       {
         name: 'id',
@@ -3750,6 +4013,14 @@ export type OperationTypes = {
     response: Purchase;
     error: ErrorResponse;
   };
+  connectPaymentAccount: {
+    pathParams: { id: string };
+    query: never;
+    body: PaymentAccountConnect;
+    headers: never;
+    response: PaymentAccountOnboarding;
+    error: ErrorResponse;
+  };
   createArea: {
     pathParams: never;
     query: never;
@@ -3900,6 +4171,14 @@ export type OperationTypes = {
     body: TableCreate;
     headers: CreateTableHeaders;
     response: Table;
+    error: ErrorResponse;
+  };
+  createTablePayToken: {
+    pathParams: { id: string; tableId: string };
+    query: never;
+    body: never;
+    headers: CreateTablePayTokenHeaders;
+    response: TablePayToken;
     error: ErrorResponse;
   };
   createWaste: {
@@ -4070,6 +4349,14 @@ export type OperationTypes = {
     response: Order;
     error: ErrorResponse;
   };
+  getPaymentAccount: {
+    pathParams: { id: string };
+    query: never;
+    body: never;
+    headers: never;
+    response: PaymentAccount;
+    error: ErrorResponse;
+  };
   getPayrollEntry: {
     pathParams: { id: string };
     query: never;
@@ -4100,6 +4387,22 @@ export type OperationTypes = {
     body: never;
     headers: never;
     response: Purchase;
+    error: ErrorResponse;
+  };
+  getQrPayStatus: {
+    pathParams: { id: string };
+    query: never;
+    body: never;
+    headers: never;
+    response: QrPayStatus;
+    error: ErrorResponse;
+  };
+  getQrRefund: {
+    pathParams: { paymentId: string };
+    query: never;
+    body: never;
+    headers: never;
+    response: QrRefund;
     error: ErrorResponse;
   };
   getRecipe: {
@@ -4430,6 +4733,14 @@ export type OperationTypes = {
     response: PageSupplier;
     error: ErrorResponse;
   };
+  listTablePayTokens: {
+    pathParams: { id: string };
+    query: ListTablePayTokensParams;
+    body: never;
+    headers: never;
+    response: PageTablePayTokenStatus;
+    error: ErrorResponse;
+  };
   listTables: {
     pathParams: never;
     query: ListTablesParams;
@@ -4478,6 +4789,14 @@ export type OperationTypes = {
     response: PushResponse;
     error: ErrorResponse;
   };
+  refundQrPayment: {
+    pathParams: { paymentId: string };
+    query: never;
+    body: QrRefundRequest;
+    headers: RefundQrPaymentHeaders;
+    response: QrRefund;
+    error: ErrorResponse;
+  };
   renameDevice: {
     pathParams: { id: string };
     query: never;
@@ -4496,6 +4815,14 @@ export type OperationTypes = {
   };
   revokeDevice: {
     pathParams: { id: string };
+    query: never;
+    body: never;
+    headers: never;
+    response: void;
+    error: ErrorResponse;
+  };
+  revokeTablePayToken: {
+    pathParams: { id: string; tableId: string };
     query: never;
     body: never;
     headers: never;
@@ -4604,6 +4931,14 @@ export type OperationTypes = {
     body: ModifierGroupUpdate;
     headers: never;
     response: ModifierGroup;
+    error: ErrorResponse;
+  };
+  updatePaymentAccount: {
+    pathParams: { id: string };
+    query: never;
+    body: PaymentAccountUpdate;
+    headers: never;
+    response: PaymentAccount;
     error: ErrorResponse;
   };
   updatePayrollEntry: {

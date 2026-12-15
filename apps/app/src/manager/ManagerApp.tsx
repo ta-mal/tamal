@@ -25,6 +25,24 @@ type State =
   | { k: 'ready'; me: Me; locations: LocationRef[] }
   | { k: 'error'; message: string };
 
+type Outcome = 'renewed' | 'ended' | 'unreachable';
+
+/**
+ * The server turned a call down (a 401) that went out with `token`. The token may only have been
+ * out of date, so the keeper renews once: renewed, the screen loads again with the new session;
+ * refused, it is the same as signing out but says why; with no internet the session is kept.
+ */
+async function judge(
+  keeper: SessionKeeper,
+  token: string | null,
+  setAccount: (a: Account) => void,
+): Promise<Outcome> {
+  const out = await keeper.rejected(token);
+  if (typeof out === 'string') return out;
+  setAccount(out);
+  return 'renewed';
+}
+
 /**
  * The manager's side, on a phone or a computer: sign in, then the app's frame with the places
  * the account may use (`GET /v1/me`). It opens on pairing a tablet, what this side is for;
@@ -75,10 +93,27 @@ export function ManagerApp({ onBack }: { onBack: () => void }) {
       setUnseen(true);
     }
   }, []);
+  /**
+   * The token the latest 401 came back for: the one that very call went out with, so a call made
+   * with an older token than the one now held changes nothing (#857). Only noted here; a screen
+   * that is still on show asks for the outcome (a 401 for a screen that is gone, such as an
+   * earlier account's, never reaches the keeper).
+   */
+  const lastRejected = useRef<string | null>(null);
+  /** The outcome already worked out for a token, so screens asking together renew once. */
+  const judged = useRef<{ token: string | null; at: number; run: Promise<Outcome> } | null>(null);
   const api = useMemo(
-    () => makeApi({ user: () => (account === null ? null : keeper.token()) }),
+    () =>
+      makeApi({
+        user: () => (account === null ? null : keeper.token()),
+        onUnauthorized: (token) => {
+          lastRejected.current = token;
+        },
+      }),
     [account, keeper],
   );
+  /** Goes up to load the account's data again (after a failed load). */
+  const [reload, setReload] = useState(0);
 
   const me = account !== null && state.k === 'ready' ? state.me : null;
   const destinations = useMemo(() => (me === null ? [] : destinationsFor(me.permissions)), [me]);
@@ -101,14 +136,42 @@ export function ManagerApp({ onBack }: { onBack: () => void }) {
     keeper.end('signed-out');
     clear();
   }, [keeper, clear]);
-  /** The server turned the session down (a 401): same as signing out, but it says why. */
-  const expire = useCallback(() => {
-    keeper.end('expired');
+  /** The outcome of the 401 a screen just saw (see `judge`). */
+  const rejected = useCallback((): Promise<Outcome> => {
+    const token = lastRejected.current;
+    const done = judged.current;
+    // Several screens may see the same 401 together: the second joins the first's outcome.
+    if (done !== null && done.token === token && Date.now() - done.at < 5000) return done.run;
+    const run = judge(keeper, token, setAccount);
+    judged.current = { token, at: Date.now(), run };
+    return run;
   }, [keeper]);
+  const accountRef = useRef(account);
+  accountRef.current = account;
+  const expire = useCallback(() => {
+    const was = accountRef.current;
+    void rejected().then((out) => {
+      // With no internet the session is kept; the screen says so and offers to try again.
+      if (out === 'unreachable' && accountRef.current === was) {
+        setState({ k: 'error', message: S.pairing.offline });
+      }
+    });
+  }, [rejected]);
   endedRef.current = () => {
     setNotice(S.manager.sessionEnded);
     clear();
   };
+
+  // Back online: finish the cancel of a session signed out while there was no internet.
+  useEffect(() => {
+    const online = () => {
+      void keeper.settleCancel();
+    };
+    window.addEventListener('online', online);
+    return () => {
+      window.removeEventListener('online', online);
+    };
+  }, [keeper]);
 
   useEffect(() => {
     let current = true;
@@ -175,6 +238,7 @@ export function ManagerApp({ onBack }: { onBack: () => void }) {
   useEffect(() => {
     if (account === null) return;
     const run = { stopped: false };
+    const stopped = () => run.stopped; // read again after an await
     setState({ k: 'loading' });
     void (async () => {
       try {
@@ -202,7 +266,10 @@ export function ManagerApp({ onBack }: { onBack: () => void }) {
         if (run.stopped) return;
         if (isApiError(error) && error.status === 401) {
           // A sign-in that ended leaves nothing for the next account: no place, no QR, no list.
-          expire();
+          const out = await rejected();
+          if (out === 'unreachable' && !stopped()) {
+            setState({ k: 'error', message: S.pairing.offline });
+          }
         } else {
           setState({
             k: 'error',
@@ -214,7 +281,7 @@ export function ManagerApp({ onBack }: { onBack: () => void }) {
     return () => {
       run.stopped = true;
     };
-  }, [account, api, expire, keeper]);
+  }, [account, api, rejected, keeper, reload]);
 
   const bar = (
     <>
@@ -263,7 +330,8 @@ export function ManagerApp({ onBack }: { onBack: () => void }) {
               type="button"
               className="btn btn-outline btn-pos"
               onClick={() => {
-                keeper.end('signed-out');
+                // No internet: the cancel at the server waits for the next time there is.
+                keeper.leaveOffline();
                 setBoot('ready');
               }}
             >
@@ -288,9 +356,20 @@ export function ManagerApp({ onBack }: { onBack: () => void }) {
             }}
           />
         ) : state.k === 'error' ? (
-          <p className="notice notice-error narrow" role="alert">
-            {state.message}
-          </p>
+          <div className="stack narrow">
+            <p className="notice notice-error" role="alert">
+              {state.message}
+            </p>
+            <button
+              type="button"
+              className="btn btn-primary btn-pos"
+              onClick={() => {
+                setReload((n) => n + 1);
+              }}
+            >
+              {S.manager.retry}
+            </button>
+          </div>
         ) : (
           <Spinner />
         )}

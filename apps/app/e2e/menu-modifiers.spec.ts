@@ -1,5 +1,6 @@
 import { AxeBuilder } from '@axe-core/playwright';
 import { expect, type Page, test } from '@playwright/test';
+import { openDish } from './menu-helpers';
 import { navigation, signInDemo, SIZES } from './shell-helpers';
 
 /** The menu editor's modifier groups, the groups on a dish and "Agotado" (#158), on the
@@ -203,7 +204,7 @@ test.describe('modifier groups', () => {
       .modifier_group_ids;
     expect(groups).toHaveLength(2);
     // Untick one on the saved dish: the full list goes, the other stays.
-    await page.getByRole('button', { name: new RegExp(dish) }).click();
+    await openDish(page, dish);
     await expect(page.getByLabel(new RegExp(first))).toBeChecked();
     await page.getByLabel(new RegExp(second)).uncheck();
     const patch = page.waitForRequest(
@@ -225,8 +226,8 @@ test.describe('modifier groups', () => {
     await page.getByLabel('Precio con IVA').fill('90');
     await page.getByRole('button', { name: 'Crear platillo' }).click();
     await expect(page.locator('p[role="status"]')).toContainText('quedó en el menú.');
+    await openDish(page, dish);
     const item = page.getByRole('button', { name: new RegExp(dish) });
-    await item.click();
     const sent = page.waitForRequest(
       (r) => r.method() === 'PATCH' && r.url().includes('/v1/menu/items/'),
     );
@@ -255,7 +256,7 @@ test.describe('modifier groups', () => {
     await page.getByLabel('Precio con IVA').fill('70');
     await page.getByRole('button', { name: 'Crear platillo' }).click();
     await expect(page.locator('p[role="status"]')).toContainText('quedó en el menú.');
-    await page.getByRole('button', { name: new RegExp(dish) }).click();
+    await openDish(page, dish);
     let patches = 0;
     await page.route('**/v1/menu/items/*', async (route) => {
       if (route.request().method() !== 'PATCH') return route.continue();

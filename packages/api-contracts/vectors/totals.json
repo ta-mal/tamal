@@ -2260,6 +2260,7 @@
       "method": "cash",
       "amount": 30000,
       "tip": 0,
+      "tip_approval": null,
       "tendered": 30000,
       "change": 0,
       "reference": null,
@@ -2275,6 +2276,7 @@
       "method": "card",
       "amount": 28000,
       "tip": 5800,
+      "tip_approval": null,
       "tendered": null,
       "change": null,
       "reference": null,
@@ -2403,6 +2405,7 @@
       "method": "cash",
       "amount": 43000,
       "tip": 0,
+      "tip_approval": null,
       "tendered": 50000,
       "change": 7000,
       "reference": null,
@@ -2530,6 +2533,7 @@
       "method": "card",
       "amount": 20000,
       "tip": 0,
+      "tip_approval": null,
       "tendered": null,
       "change": null,
       "reference": null,
@@ -2549,6 +2553,280 @@
      "tip": 0,
      "paid": 20000,
      "due": 38000
+    },
+    "updated_at": "2026-12-01T14:00:00-06:00",
+    "flags": []
+   }
+  },
+  {
+   "name": "qr_payment_with_tip",
+   "why": "#870: a guest pays the $580.00 check by QR with a $58.00 tip. Nothing due; tip apart.",
+   "expect": {
+    "total": 58000,
+    "paid": 58000,
+    "due": 0,
+    "tip": 5800
+   },
+   "order": {
+    "id": "00000000-0000-0000-0000-000000002329",
+    "location_id": "00000000-0000-0000-0000-000000000003",
+    "business_date": "2026-12-01",
+    "folio": "A-0001",
+    "channel": "dine_in",
+    "table_id": null,
+    "table_label": null,
+    "guests": null,
+    "status": "open",
+    "split_mode": "none",
+    "reopen_count": 0,
+    "opened_at": "2026-12-01T14:00:00-06:00",
+    "opened_by": "00000000-0000-0000-0000-000000000001",
+    "assigned_to": "00000000-0000-0000-0000-000000000001",
+    "device_id": "00000000-0000-0000-0000-000000000002",
+    "closed_at": null,
+    "cancelled_at": null,
+    "merged_into_order_id": null,
+    "note": null,
+    "discount": null,
+    "changed_at": {
+     "table": null,
+     "guests": null,
+     "assigned_to": null,
+     "note": null,
+     "channel": null,
+     "discount": null,
+     "split": null
+    },
+    "lines": [
+     {
+      "id": "00000000-0000-0000-0000-0000000007d1",
+      "menu_item_id": "00000000-0000-0000-0000-000000000bb9",
+      "name": "Item 1",
+      "short_name": null,
+      "qty": "1",
+      "sold_by_weight": null,
+      "price": 58000,
+      "price_approval": null,
+      "tax_rate": "0.16",
+      "modifiers": [],
+      "note": null,
+      "seat": null,
+      "check_id": "00000000-0000-0000-0000-0000000003e9",
+      "station_id": null,
+      "created_at": "2026-12-01T14:00:00-06:00",
+      "created_by": "00000000-0000-0000-0000-000000000001",
+      "device_id": "00000000-0000-0000-0000-000000000002",
+      "sent_at": null,
+      "void": null,
+      "replaces_line_id": null,
+      "superseded_by": null,
+      "discount": null,
+      "changed_at": {
+       "check": null,
+       "discount": null
+      },
+      "amounts": {
+       "gross": 58000,
+       "discount": 0,
+       "net": 58000,
+       "tax": 8000
+      }
+     }
+    ],
+    "checks": [
+     {
+      "id": "00000000-0000-0000-0000-0000000003e9",
+      "seq": 1,
+      "label": null,
+      "equal_part": null,
+      "in_split": true,
+      "status": "paid",
+      "fiscal_status": "none",
+      "totals": {
+       "gross": 58000,
+       "subtotal": 50000,
+       "discount": 0,
+       "tax": 8000,
+       "total": 58000,
+       "tip": 5800,
+       "paid": 58000,
+       "due": 0
+      }
+     }
+    ],
+    "payments": [
+     {
+      "id": "00000000-0000-0000-0000-000000001771",
+      "check_id": "00000000-0000-0000-0000-0000000003e9",
+      "shift_id": "00000000-0000-0000-0000-000000000004",
+      "method": "qr",
+      "amount": 58000,
+      "tip": 5800,
+      "tip_approval": null,
+      "tendered": null,
+      "change": null,
+      "reference": null,
+      "created_at": "2026-12-01T14:00:00-06:00",
+      "created_by": "00000000-0000-0000-0000-000000000001",
+      "device_id": "00000000-0000-0000-0000-000000000002",
+      "reversal": null
+     }
+    ],
+    "events": [],
+    "totals": {
+     "gross": 58000,
+     "subtotal": 50000,
+     "discount": 0,
+     "tax": 8000,
+     "total": 58000,
+     "tip": 5800,
+     "paid": 58000,
+     "due": 0
+    },
+    "updated_at": "2026-12-01T14:00:00-06:00",
+    "flags": []
+   }
+  },
+  {
+   "name": "paid_twice_card_and_qr",
+   "why": "#870: a cashier charged $580.00 by card and the guest paid it by QR too: paid $1,160.00, due -$580.00 (the server flags `sync_conflict`; a manager refunds one).",
+   "expect": {
+    "total": 58000,
+    "paid": 116000,
+    "due": -58000,
+    "tip": 0
+   },
+   "order": {
+    "id": "00000000-0000-0000-0000-000000002329",
+    "location_id": "00000000-0000-0000-0000-000000000003",
+    "business_date": "2026-12-01",
+    "folio": "A-0001",
+    "channel": "dine_in",
+    "table_id": null,
+    "table_label": null,
+    "guests": null,
+    "status": "open",
+    "split_mode": "none",
+    "reopen_count": 0,
+    "opened_at": "2026-12-01T14:00:00-06:00",
+    "opened_by": "00000000-0000-0000-0000-000000000001",
+    "assigned_to": "00000000-0000-0000-0000-000000000001",
+    "device_id": "00000000-0000-0000-0000-000000000002",
+    "closed_at": null,
+    "cancelled_at": null,
+    "merged_into_order_id": null,
+    "note": null,
+    "discount": null,
+    "changed_at": {
+     "table": null,
+     "guests": null,
+     "assigned_to": null,
+     "note": null,
+     "channel": null,
+     "discount": null,
+     "split": null
+    },
+    "lines": [
+     {
+      "id": "00000000-0000-0000-0000-0000000007d1",
+      "menu_item_id": "00000000-0000-0000-0000-000000000bb9",
+      "name": "Item 1",
+      "short_name": null,
+      "qty": "1",
+      "sold_by_weight": null,
+      "price": 58000,
+      "price_approval": null,
+      "tax_rate": "0.16",
+      "modifiers": [],
+      "note": null,
+      "seat": null,
+      "check_id": "00000000-0000-0000-0000-0000000003e9",
+      "station_id": null,
+      "created_at": "2026-12-01T14:00:00-06:00",
+      "created_by": "00000000-0000-0000-0000-000000000001",
+      "device_id": "00000000-0000-0000-0000-000000000002",
+      "sent_at": null,
+      "void": null,
+      "replaces_line_id": null,
+      "superseded_by": null,
+      "discount": null,
+      "changed_at": {
+       "check": null,
+       "discount": null
+      },
+      "amounts": {
+       "gross": 58000,
+       "discount": 0,
+       "net": 58000,
+       "tax": 8000
+      }
+     }
+    ],
+    "checks": [
+     {
+      "id": "00000000-0000-0000-0000-0000000003e9",
+      "seq": 1,
+      "label": null,
+      "equal_part": null,
+      "in_split": true,
+      "status": "paid",
+      "fiscal_status": "none",
+      "totals": {
+       "gross": 58000,
+       "subtotal": 50000,
+       "discount": 0,
+       "tax": 8000,
+       "total": 58000,
+       "tip": 0,
+       "paid": 116000,
+       "due": -58000
+      }
+     }
+    ],
+    "payments": [
+     {
+      "id": "00000000-0000-0000-0000-000000001771",
+      "check_id": "00000000-0000-0000-0000-0000000003e9",
+      "shift_id": "00000000-0000-0000-0000-000000000004",
+      "method": "card",
+      "amount": 58000,
+      "tip": 0,
+      "tip_approval": null,
+      "tendered": null,
+      "change": null,
+      "reference": null,
+      "created_at": "2026-12-01T14:00:00-06:00",
+      "created_by": "00000000-0000-0000-0000-000000000001",
+      "device_id": "00000000-0000-0000-0000-000000000002",
+      "reversal": null
+     },
+     {
+      "id": "00000000-0000-0000-0000-000000001772",
+      "check_id": "00000000-0000-0000-0000-0000000003e9",
+      "shift_id": "00000000-0000-0000-0000-000000000004",
+      "method": "qr",
+      "amount": 58000,
+      "tip": 0,
+      "tip_approval": null,
+      "tendered": null,
+      "change": null,
+      "reference": null,
+      "created_at": "2026-12-01T14:00:00-06:00",
+      "created_by": "00000000-0000-0000-0000-000000000001",
+      "device_id": "00000000-0000-0000-0000-000000000002",
+      "reversal": null
+     }
+    ],
+    "events": [],
+    "totals": {
+     "gross": 58000,
+     "subtotal": 50000,
+     "discount": 0,
+     "tax": 8000,
+     "total": 58000,
+     "tip": 0,
+     "paid": 116000,
+     "due": -58000
     },
     "updated_at": "2026-12-01T14:00:00-06:00",
     "flags": []

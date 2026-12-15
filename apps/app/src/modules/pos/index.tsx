@@ -6,6 +6,7 @@ import { PrintersScreen } from '../../print/PrintersScreen';
 import { CashScreen } from './cash/CashScreen';
 import { FloorScreen } from './floor/FloorScreen';
 import { OrderScreen } from './order/OrderScreen';
+import { QrToast } from './QrToast';
 import type { OrderTarget } from './useOrderActions';
 
 /** The POS family (tables, cash), downloaded the first time one of its places opens. */
@@ -19,19 +20,27 @@ export default function PosModule(props: ModuleScreenProps) {
   const [ordering, setOrdering] = useState<OrderTarget | null>(null);
   if (floor && paired && ordering !== null) {
     return (
-      <OrderScreen
-        target={ordering}
-        headingLevel={props.headingLevel}
-        onLeave={() => {
-          setOrdering(null);
-        }}
-      />
+      <>
+        <OrderScreen
+          target={ordering}
+          headingLevel={props.headingLevel}
+          onLeave={() => {
+            setOrdering(null);
+          }}
+        />
+        <QrToast />
+      </>
     );
   }
   const built: Record<string, React.ReactNode> = {};
   if (paired && floor) built.floor = <FloorScreen onOrder={setOrdering} />;
   if (paired && cash) built.cash = <CashScreen />;
-  return <ModulePlaceholder {...props} built={built} />;
+  return (
+    <>
+      <ModulePlaceholder {...props} built={built} />
+      {paired && floor && <QrToast />}
+    </>
+  );
 }
 
 /** The printers of this tablet (#167): a place of its own in the POS family. */

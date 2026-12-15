@@ -250,6 +250,7 @@ function build(input: BillInput, paid: boolean): Ticket {
 }
 
 /** The bill a customer asks for before paying ("precuenta"). */
+// TODO: #905 print the table's QR (pay at the table) on the pre-check ticket.
 export function billTicket(input: BillInput): Ticket {
   return build(input, false);
 }

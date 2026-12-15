@@ -41,7 +41,51 @@
     "at": "2026-12-01T14:01:00.123000-06:00",
     "message": "tamal/pin-authorization/v2\n00000000-0000-0000-0000-000000001b59\n00000000-0000-0000-0000-000000001f41\nline_price\n00000000-0000-0000-0000-0000000007d1\n1796155260123\n10001",
     "proof": "LXY6o5IHkFPZ54W1RzjmAqjXMLracoT6ytOp5gjYQSs="
-   }
+   },
+   "tip_authorization": {
+    "staff_id": "00000000-0000-0000-0000-000000001b59",
+    "device_id": "00000000-0000-0000-0000-000000001f41",
+    "payment_id": "00000000-0000-0000-0000-0000000007d1",
+    "tip": 5001,
+    "at": "2026-12-01T14:01:00.123000-06:00",
+    "message": "tamal/pin-authorization/v2\n00000000-0000-0000-0000-000000001b59\n00000000-0000-0000-0000-000000001f41\ntip\n00000000-0000-0000-0000-0000000007d1\n1796155260123\n5001",
+    "proof": "o0V+MZAcM8MiHTUu4vA0RJN2UJ6Nd1fFf2GXJTYQBf4="
+   },
+   "discount_authorizations": [
+    {
+     "staff_id": "00000000-0000-0000-0000-000000001b59",
+     "device_id": "00000000-0000-0000-0000-000000001f41",
+     "subject": "line_discount",
+     "subject_id": "00000000-0000-0000-0000-0000000007d1",
+     "kind": "percent",
+     "value": "5",
+     "at": "2026-12-01T14:01:00.123000-06:00",
+     "message": "tamal/pin-authorization/v2\n00000000-0000-0000-0000-000000001b59\n00000000-0000-0000-0000-000000001f41\nline_discount\n00000000-0000-0000-0000-0000000007d1\n1796155260123\npercent\n5",
+     "proof": "lwBnopqSi2oCikaAPi06jHQMAHyk8+1LAiwoBqaz1Rg="
+    },
+    {
+     "staff_id": "00000000-0000-0000-0000-000000001b59",
+     "device_id": "00000000-0000-0000-0000-000000001f41",
+     "subject": "order_discount",
+     "subject_id": "00000000-0000-0000-0000-0000000007d1",
+     "kind": "amount",
+     "value": "1501",
+     "at": "2026-12-01T14:01:00.123000-06:00",
+     "message": "tamal/pin-authorization/v2\n00000000-0000-0000-0000-000000001b59\n00000000-0000-0000-0000-000000001f41\norder_discount\n00000000-0000-0000-0000-0000000007d1\n1796155260123\namount\n1501",
+     "proof": "pm28eXaFluyu6WBdPbyo1dWSYhgexdhOwtrytjLMedg="
+    },
+    {
+     "staff_id": "00000000-0000-0000-0000-000000001b59",
+     "device_id": "00000000-0000-0000-0000-000000001f41",
+     "subject": "line_discount",
+     "subject_id": "00000000-0000-0000-0000-0000000007d1",
+     "kind": "courtesy",
+     "value": "-",
+     "at": "2026-12-01T14:01:00.123000-06:00",
+     "message": "tamal/pin-authorization/v2\n00000000-0000-0000-0000-000000001b59\n00000000-0000-0000-0000-000000001f41\nline_discount\n00000000-0000-0000-0000-0000000007d1\n1796155260123\ncourtesy\n-",
+     "proof": "CVD1o+qWVN1uAPSMLRSO6PVdglFtvlMUEXKedA6lXTE="
+    }
+   ]
   },
   {
    "pin": "90210",
@@ -83,7 +127,51 @@
     "at": "2026-12-01T14:02:00.246000-06:00",
     "message": "tamal/pin-authorization/v2\n00000000-0000-0000-0000-000000001b5a\n00000000-0000-0000-0000-000000001f42\nline_price\n00000000-0000-0000-0000-0000000007d2\n1796155320246\n10002",
     "proof": "32tKaB+IJByqIyuFUbZ0O55tzMHQjLzSCze2b+FWAuE="
-   }
+   },
+   "tip_authorization": {
+    "staff_id": "00000000-0000-0000-0000-000000001b5a",
+    "device_id": "00000000-0000-0000-0000-000000001f42",
+    "payment_id": "00000000-0000-0000-0000-0000000007d2",
+    "tip": 5002,
+    "at": "2026-12-01T14:02:00.246000-06:00",
+    "message": "tamal/pin-authorization/v2\n00000000-0000-0000-0000-000000001b5a\n00000000-0000-0000-0000-000000001f42\ntip\n00000000-0000-0000-0000-0000000007d2\n1796155320246\n5002",
+    "proof": "5s2BitHFSYkYkzJuVnY2FrkymygaW086gbHhoWp5phc="
+   },
+   "discount_authorizations": [
+    {
+     "staff_id": "00000000-0000-0000-0000-000000001b5a",
+     "device_id": "00000000-0000-0000-0000-000000001f42",
+     "subject": "line_discount",
+     "subject_id": "00000000-0000-0000-0000-0000000007d2",
+     "kind": "percent",
+     "value": "12.5",
+     "at": "2026-12-01T14:02:00.246000-06:00",
+     "message": "tamal/pin-authorization/v2\n00000000-0000-0000-0000-000000001b5a\n00000000-0000-0000-0000-000000001f42\nline_discount\n00000000-0000-0000-0000-0000000007d2\n1796155320246\npercent\n12.5",
+     "proof": "lJLQoKml5F7twbaOphC6osg9vE0BV8pout8jKjIVVos="
+    },
+    {
+     "staff_id": "00000000-0000-0000-0000-000000001b5a",
+     "device_id": "00000000-0000-0000-0000-000000001f42",
+     "subject": "order_discount",
+     "subject_id": "00000000-0000-0000-0000-0000000007d2",
+     "kind": "amount",
+     "value": "1502",
+     "at": "2026-12-01T14:02:00.246000-06:00",
+     "message": "tamal/pin-authorization/v2\n00000000-0000-0000-0000-000000001b5a\n00000000-0000-0000-0000-000000001f42\norder_discount\n00000000-0000-0000-0000-0000000007d2\n1796155320246\namount\n1502",
+     "proof": "iOBY19EzUwmSG3y0z8SRjLwrhWbUFlajM+q2MdPiuW8="
+    },
+    {
+     "staff_id": "00000000-0000-0000-0000-000000001b5a",
+     "device_id": "00000000-0000-0000-0000-000000001f42",
+     "subject": "line_discount",
+     "subject_id": "00000000-0000-0000-0000-0000000007d2",
+     "kind": "courtesy",
+     "value": "-",
+     "at": "2026-12-01T14:02:00.246000-06:00",
+     "message": "tamal/pin-authorization/v2\n00000000-0000-0000-0000-000000001b5a\n00000000-0000-0000-0000-000000001f42\nline_discount\n00000000-0000-0000-0000-0000000007d2\n1796155320246\ncourtesy\n-",
+     "proof": "0gdSo2Q0olier1J8jSHDBET5nO/dAmQ29ZjKNzk6720="
+    }
+   ]
   },
   {
    "pin": "000000",
@@ -125,7 +213,51 @@
     "at": "2026-12-01T14:03:00.369000-06:00",
     "message": "tamal/pin-authorization/v2\n00000000-0000-0000-0000-000000001b5b\n00000000-0000-0000-0000-000000001f43\nline_price\n00000000-0000-0000-0000-0000000007d3\n1796155380369\n10003",
     "proof": "sRxtttgtP0LV5dnXRdcLpq7kUnIxghE4ZDl65XA/GFs="
-   }
+   },
+   "tip_authorization": {
+    "staff_id": "00000000-0000-0000-0000-000000001b5b",
+    "device_id": "00000000-0000-0000-0000-000000001f43",
+    "payment_id": "00000000-0000-0000-0000-0000000007d3",
+    "tip": 5003,
+    "at": "2026-12-01T14:03:00.369000-06:00",
+    "message": "tamal/pin-authorization/v2\n00000000-0000-0000-0000-000000001b5b\n00000000-0000-0000-0000-000000001f43\ntip\n00000000-0000-0000-0000-0000000007d3\n1796155380369\n5003",
+    "proof": "c+AzbVoxkuLRZdMecr46H3jTTI7t66BXcHe5N/wd93M="
+   },
+   "discount_authorizations": [
+    {
+     "staff_id": "00000000-0000-0000-0000-000000001b5b",
+     "device_id": "00000000-0000-0000-0000-000000001f43",
+     "subject": "line_discount",
+     "subject_id": "00000000-0000-0000-0000-0000000007d3",
+     "kind": "percent",
+     "value": "100",
+     "at": "2026-12-01T14:03:00.369000-06:00",
+     "message": "tamal/pin-authorization/v2\n00000000-0000-0000-0000-000000001b5b\n00000000-0000-0000-0000-000000001f43\nline_discount\n00000000-0000-0000-0000-0000000007d3\n1796155380369\npercent\n100",
+     "proof": "ACqzvesdeBRSQQwc0xYkVSiOsnbjgToOYFVer+tZI7U="
+    },
+    {
+     "staff_id": "00000000-0000-0000-0000-000000001b5b",
+     "device_id": "00000000-0000-0000-0000-000000001f43",
+     "subject": "order_discount",
+     "subject_id": "00000000-0000-0000-0000-0000000007d3",
+     "kind": "amount",
+     "value": "1503",
+     "at": "2026-12-01T14:03:00.369000-06:00",
+     "message": "tamal/pin-authorization/v2\n00000000-0000-0000-0000-000000001b5b\n00000000-0000-0000-0000-000000001f43\norder_discount\n00000000-0000-0000-0000-0000000007d3\n1796155380369\namount\n1503",
+     "proof": "/NnjAKeZPYZi7SkAKYQwwnokhOLgKJ86JVKFWMM0M0o="
+    },
+    {
+     "staff_id": "00000000-0000-0000-0000-000000001b5b",
+     "device_id": "00000000-0000-0000-0000-000000001f43",
+     "subject": "line_discount",
+     "subject_id": "00000000-0000-0000-0000-0000000007d3",
+     "kind": "courtesy",
+     "value": "-",
+     "at": "2026-12-01T14:03:00.369000-06:00",
+     "message": "tamal/pin-authorization/v2\n00000000-0000-0000-0000-000000001b5b\n00000000-0000-0000-0000-000000001f43\nline_discount\n00000000-0000-0000-0000-0000000007d3\n1796155380369\ncourtesy\n-",
+     "proof": "yV1aFLbEK0jz5+1K7qkiZ3b/75f1so5xxWQls0wqqE4="
+    }
+   ]
   }
  ]
 }

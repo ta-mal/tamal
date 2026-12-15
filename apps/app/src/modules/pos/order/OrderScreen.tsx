@@ -18,10 +18,13 @@ import { S } from '../../../strings';
 import { ClosedNotice, PaySheet } from '../pay/PaySheet';
 import { usePosContext } from '../PosContext';
 import { PaymentsStrip, paymentLabel } from './PaymentsStrip';
-import { ChecksStrip } from './ChecksStrip';
+import { ChecksStrip, ChecksStripSpace } from './ChecksStrip';
 import { DiscountSheet } from './DiscountSheet';
 import { orderBase } from './discount';
 import { ReopenSheet } from './ReopenSheet';
+import { useNow } from '../floor/FloorScreen';
+import { QrNotes } from './QrNotes';
+import { RefundQrSheet } from './RefundQrSheet';
 import { ReversePaymentSheet } from './ReversePaymentSheet';
 import { SplitSheet } from './SplitSheet';
 import { VoidSheet } from './VoidSheet';
@@ -82,6 +85,10 @@ export function OrderScreen({ target, headingLevel, onLeave }: OrderScreenProps)
   const [transferring, setTransferring] = useState(false);
   const { floor } = useLocalFloor();
   const [reversing, setReversing] = useState<Payment | null>(null);
+  // #880: the QR payment a manager is refunding, and the ones whose refund was already asked.
+  const [refunding, setRefunding] = useState<Payment | null>(null);
+  const [refundAsked, setRefundAsked] = useState<ReadonlySet<string>>(new Set());
+  const now = useNow();
   const [closeFailed, setCloseFailed] = useState<string | null>(null);
   const commands = useOrderCommands();
   // An order that closed while this screen was on it (a payment, or the last dish taken off
@@ -190,7 +197,10 @@ export function OrderScreen({ target, headingLevel, onLeave }: OrderScreenProps)
     />
   );
 
-  const waiting = catalog === null || (orderId !== null && !loaded);
+  // An order this screen just made (the table had none) is read back while the menu stays on
+  // the screen: building it again would drop a tap made in between and the search (#895).
+  const madeHere = target.orderId === null;
+  const waiting = catalog === null || (orderId !== null && !loaded && !madeHere);
   if (waiting) {
     return (
       <div className="pos-order">
@@ -202,7 +212,7 @@ export function OrderScreen({ target, headingLevel, onLeave }: OrderScreenProps)
     );
   }
   const unavailable =
-    orderId !== null && order === null
+    orderId !== null && loaded && order === null
       ? { title: S.pos.orderScreen.missingTitle, body: S.pos.orderScreen.missingBody }
       : order !== null && order.status !== 'open'
         ? { title: S.pos.orderScreen.closedTitle, body: S.pos.orderScreen.closedBody }
@@ -292,10 +302,19 @@ export function OrderScreen({ target, headingLevel, onLeave }: OrderScreenProps)
           {closeFailed !== null && <span role="alert">{closeFailed}</span>}
         </div>
       )}
+      {order !== null && <QrNotes order={order} now={now} />}
       {order !== null && (
         <PaymentsStrip
           order={order}
           names={voidInfo.names}
+          refundAsked={refundAsked}
+          onRefund={
+            pos !== null && hasPermission(pos.permissions, 'pos.pay')
+              ? (payment) => {
+                  setRefunding(payment);
+                }
+              : undefined
+          }
           onReverse={
             pos !== null && hasPermission(pos.permissions, 'pos.pay')
               ? (payment) => {
@@ -305,6 +324,7 @@ export function OrderScreen({ target, headingLevel, onLeave }: OrderScreenProps)
           }
         />
       )}
+      {(order === null || order.status === 'open') && rows.length === 0 && <ChecksStripSpace />}
       {order !== null && order.status === 'open' && rows.length > 0 && (
         <ChecksStrip
           order={order}
@@ -399,6 +419,21 @@ export function OrderScreen({ target, headingLevel, onLeave }: OrderScreenProps)
             if (commands === null) throw new PosError('not_found', 'the tablet has no orders');
             await commands.reversePayment(order.id, reversing.id, input);
             setReversing(null);
+          }}
+        />
+      )}
+      {refunding !== null && order !== null && pos !== null && (
+        <RefundQrSheet
+          folio={order.folio}
+          paymentId={refunding.id}
+          what={paymentLabel(refunding)}
+          authority={pos.authority}
+          onClose={() => {
+            setRefunding(null);
+          }}
+          onAsked={() => {
+            setRefundAsked((before) => new Set(before).add(refunding.id));
+            setRefunding(null);
           }}
         />
       )}

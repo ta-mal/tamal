@@ -118,7 +118,12 @@ export function sessionMessage(
 }
 
 /** What a manager's PIN can allow (contract 5.7: the word of the kind of thing). */
-export type AuthorizedThing = 'void' | 'event' | 'reversal' | 'line_discount' | 'order_discount';
+export type AuthorizedThing =
+  | 'void'
+  | 'event'
+  | 'reversal'
+  // A manager's refund of a QR payment, online (#880): its own subject, never a reversal's.
+  | 'qr_refund';
 
 /**
  * What a manager's PIN allows for a line's price under the floor (#791, proposed, contract
@@ -156,6 +161,109 @@ export async function provePriceAuthorization(
       await hmac(
         keys.proofKey,
         utf8(priceAuthorizationMessage(staffId, deviceId, lineId, atMs, price)),
+      ),
+    );
+  } finally {
+    keys.proofKey.fill(0);
+  }
+}
+
+/**
+ * What a manager's PIN allows for a big tip (#858, proposed, contract v0.46.0): the payment's
+ * id, its tip, the device that took it and the payment's `created_at`.
+ */
+export function tipAuthorizationMessage(
+  staffId: string,
+  deviceId: string,
+  paymentId: string,
+  atMs: number,
+  tip: number,
+): string {
+  return [
+    'tamal/pin-authorization/v2',
+    staffId.toLowerCase(),
+    deviceId.toLowerCase(),
+    'tip',
+    paymentId.toLowerCase(),
+    String(Math.floor(atMs)),
+    String(tip),
+  ].join('\n');
+}
+
+/** The proof of `tipAuthorizationMessage`; zeroes `keys` when done, also when it fails. */
+export async function proveTipAuthorization(
+  keys: PinKeys,
+  staffId: string,
+  deviceId: string,
+  paymentId: string,
+  atMs: number,
+  tip: number,
+): Promise<string> {
+  try {
+    return toBase64(
+      await hmac(
+        keys.proofKey,
+        utf8(tipAuthorizationMessage(staffId, deviceId, paymentId, atMs, tip)),
+      ),
+    );
+  } finally {
+    keys.proofKey.fill(0);
+  }
+}
+
+/** What a discount is, for a proof: kind and value (the contract's `Discount`, #847). */
+export type DiscountSigned =
+  { kind: 'percent'; percent: string } | { kind: 'amount'; amount: number } | { kind: 'courtesy' };
+
+/** The value a discount proof signs: a percent in its shortest form, centavos, or `-`. */
+export function discountValue(discount: DiscountSigned): string {
+  if (discount.kind === 'courtesy') return '-';
+  if (discount.kind === 'amount') return String(discount.amount);
+  const [whole = '', fraction = ''] = discount.percent.split('.');
+  const digits = whole.replace(/^0+(?=\d)/, '');
+  const decimals = fraction.replace(/0+$/, '');
+  return decimals === '' ? digits : `${digits}.${decimals}`;
+}
+
+/**
+ * What a manager's PIN allows for a discount (#847, proposed, contract v0.49.0): the line's (or
+ * order's) id, the discount's kind and value, the device that gave it and the discount's `at`.
+ */
+export function discountAuthorizationMessage(
+  staffId: string,
+  deviceId: string,
+  thing: 'line_discount' | 'order_discount',
+  thingId: string,
+  atMs: number,
+  discount: DiscountSigned,
+): string {
+  return [
+    'tamal/pin-authorization/v2',
+    staffId.toLowerCase(),
+    deviceId.toLowerCase(),
+    thing,
+    thingId.toLowerCase(),
+    String(Math.floor(atMs)),
+    discount.kind,
+    discountValue(discount),
+  ].join('\n');
+}
+
+/** The proof of `discountAuthorizationMessage`; zeroes `keys` when done, also when it fails. */
+export async function proveDiscountAuthorization(
+  keys: PinKeys,
+  staffId: string,
+  deviceId: string,
+  thing: 'line_discount' | 'order_discount',
+  thingId: string,
+  atMs: number,
+  discount: DiscountSigned,
+): Promise<string> {
+  try {
+    return toBase64(
+      await hmac(
+        keys.proofKey,
+        utf8(discountAuthorizationMessage(staffId, deviceId, thing, thingId, atMs, discount)),
       ),
     );
   } finally {

@@ -53,7 +53,8 @@ export interface LocalReportInput {
   closedWeekdays?: readonly number[];
 }
 
-const METHOD_ORDER: PaymentMethod[] = ['cash', 'card', 'transfer', 'voucher', 'other'];
+// The order of `PaymentMethod` in the contract, as the server's report lists them.
+const METHOD_ORDER: PaymentMethod[] = ['cash', 'card', 'transfer', 'voucher', 'other', 'qr'];
 /** What the server prints for a person it does not know. */
 const UNKNOWN_CASHIER = '?';
 const ZERO = 0 as Centavos;

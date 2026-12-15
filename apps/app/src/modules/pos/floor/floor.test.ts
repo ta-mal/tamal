@@ -1,4 +1,4 @@
-import type { Area, Table } from '@tamal/api-client';
+import type { Area, Order, Table } from '@tamal/api-client';
 import { describe, expect, it } from 'vitest';
 import { id, LOCATION_ID } from '../../../local/fixtures.testing';
 import type { Floor } from '../../../local/queries';
@@ -125,6 +125,21 @@ describe('a table', () => {
     expect(tableStage([open])).toBe('open');
     expect(tableStage([open, bill])).toBe('bill');
     expect(tableStage([bill, paying, open])).toBe('paying');
+  });
+
+  it('is "settled" only when every order on it is paid; one still owing keeps the table from reading paid (#880)', () => {
+    const base = openOrderOf(4, { table: UNO, lines: [WATER], paid: 3000 });
+    const settled = {
+      ...base,
+      payments: [{ id: id(950), method: 'qr', amount: 3000, created_at: base.opened_at }],
+      checks: [{ id: id(951), seq: 1, status: 'paid', totals: base.totals }],
+    } as unknown as Order;
+    const owing = openOrderOf(5, { table: UNO, lines: [BEER] });
+    const paying = openOrderOf(6, { table: UNO, lines: [WATER], paid: 1000 });
+    expect(stageOf(settled)).toBe<Stage>('settled');
+    expect(tableStage([settled])).toBe('settled');
+    expect(tableStage([settled, owing])).toBe('open');
+    expect(tableStage([owing, settled, paying])).toBe('paying');
   });
 
   it('adds up its orders with the money rules, and keeps the clock of the oldest', () => {

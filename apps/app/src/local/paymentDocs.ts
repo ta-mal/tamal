@@ -1,5 +1,5 @@
 import type { Centavos, Order, Payment } from '@tamal/api-client';
-import { changeDue, MoneyError } from '@tamal/money';
+import { changeDue, isBigTip, MoneyError } from '@tamal/money';
 import { type Actor, instantOf, PosError, saved, textOrNull, uuidv7 } from './orderDocs';
 
 /**
@@ -26,6 +26,24 @@ export interface PaymentInput {
   tendered?: number | undefined;
   /** Card only: the last digits or the terminal's reference (`cardReference`). */
   reference?: string | null | undefined;
+  /** The person holds `pos.discount`: a big tip (#858) is theirs to allow. */
+  mayAllowBigTip?: boolean | undefined;
+  /** A manager's PIN for a big tip: who, and the proof for this payment's id, `at` and tip. */
+  tipApproval?: { authorizedBy: string; proof: string } | undefined;
+  /** The payment's id and instant, when the caller must know them to make the proof. */
+  fixed?: { id: string; at: string } | undefined;
+}
+
+/** Whether `input` makes the tips of its check a big tip (#858, contract `BIG_TIP_PCT`). */
+export function isBigTipOn(order: Order, input: PaymentInput): boolean {
+  const check = order.checks.find((each) => each.id === input.checkId);
+  if (check === undefined || input.tip === 0) return false;
+  try {
+    return isBigTip((check.totals.tip + input.tip) as Centavos, check.totals.total);
+  } catch (error) {
+    if (error instanceof MoneyError) return true; // not carryable money: never silently small
+    throw error;
+  }
 }
 
 const REFERENCE_MAX = 20;
@@ -76,31 +94,42 @@ function holdsAccountNumber(text: string): boolean {
   // Tokens that are only digits, next to each other, make one number ("4242 4242", "3782-822463").
   // A token with letters in it ("MBAN01002312140012") is a key's shape and is not tested: a Luhn
   // test of every slice of it would refuse about 1 key in 10 that really came in.
-  let run = '';
+  // Any group of whole neighbouring digit tokens is tested (#867, as the server does), so a stray
+  // number beside a card number ("99 4242 4242 4242 4242") does not hide it.
+  let run: string[] = [];
   for (const token of [...text.split(/[ -]+/), '']) {
     if (/^\d+$/.test(token)) {
-      run += token;
+      run.push(token);
       continue;
     }
-    const whole = run.length >= 13 && run.length <= 19;
-    if (whole && (luhnValid(run) || (run.length === 18 && clabeValid(run)))) return true;
-    run = '';
+    for (let start = 0; start < run.length; start++) {
+      let digits = '';
+      for (let end = start; end < run.length; end++) {
+        digits += run[end] ?? '';
+        if (digits.length > 19) break;
+        if (
+          digits.length >= 13 &&
+          (luhnValid(digits) || (digits.length === 18 && clabeValid(digits)))
+        ) {
+          return true;
+        }
+      }
+    }
+    run = [];
   }
   return false;
 }
 
 /**
  * What a transfer keeps: its tracking key (clave de rastreo): ASCII letters, digits, spaces and
- * hyphens (full-width forms are folded first, NFKC), at most 30. Refused: a key of only digits,
- * 16 or more, and any text holding a card number or a CLABE (`holdsAccountNumber`), which the
- * tablet and the server must not hold.
+ * hyphens (full-width forms are folded first, NFKC), at most 30. Refused: any text holding a card
+ * number or a CLABE (`holdsAccountNumber`), which the tablet and the server must not hold. A key
+ * of only digits, 16 or more, is kept when it is neither (numeric SPEI keys exist, #867).
  */
 export function transferReference(text: string | null | undefined): string | null {
   const clean = (text ?? '').normalize('NFKC').trim();
   if (clean === '' || clean.length > TRANSFER_REFERENCE_MAX) return null;
   if (!/^[A-Za-z0-9][A-Za-z0-9 -]*$/.test(clean)) return null;
-  const joined = clean.replace(/[ -]/g, '');
-  if (/^\d+$/.test(joined) && joined.length >= 16) return null;
   if (holdsAccountNumber(clean)) return null;
   return clean;
 }
@@ -146,7 +175,6 @@ export function addPayment(
   }
   if (!whole(input.amount, 1)) throw new PosError('amount_invalid', 'the amount is not centavos');
   if (!whole(input.tip, 0)) throw new PosError('tip_invalid', 'the tip is not centavos');
-  // TODO: #858 a tip above the limit needs a manager's PIN.
   // A tip is typed by hand and a card terminal never sees it: all the tips of a check together
   // are at most 100 % of it. The cap is the check's, not this payment's (the last small payment
   // of a table carries the table's tip), and counts the tips already on the check.
@@ -156,6 +184,15 @@ export function addPayment(
   }
   if (input.amount > check.totals.due) {
     throw new PosError('over_due', `${input.amount} is more than the ${check.totals.due} due`);
+  }
+  // #858 (proposed): a tip over 30 % of the check needs a person who may discount, or a
+  // manager's PIN. The server never refuses it: it stores it and flags `permission_missing`.
+  const needsManager = isBigTipOn(order, input);
+  if (needsManager && input.mayAllowBigTip !== true && input.tipApproval === undefined) {
+    throw new PosError(
+      'authorization_needed',
+      'a tip this big needs a person who may allow it, or a manager PIN',
+    );
   }
 
   let tendered: number | null = null;
@@ -189,14 +226,21 @@ export function addPayment(
     }
   }
 
-  const at = instantOf(actor.now);
+  const at = input.fixed?.at ?? instantOf(actor.now);
   const payment = {
-    id: uuidv7(actor.now),
+    id: input.fixed?.id ?? uuidv7(actor.now),
     check_id: check.id,
     shift_id: shiftId,
     method: input.method,
     amount: input.amount as Centavos,
     tip: input.tip as Centavos,
+    tip_approval:
+      needsManager && input.tipApproval !== undefined
+        ? {
+            authorized_by: input.tipApproval.authorizedBy,
+            authorization_proof: input.tipApproval.proof,
+          }
+        : null,
     tendered: tendered as Centavos | null,
     change: change as Centavos | null,
     reference,
@@ -236,6 +280,11 @@ export function reversePayment(
   }
   if (payment.reversal != null) {
     throw new PosError('already_reversed', `payment ${paymentId} is already reversed`);
+  }
+  // The guest's money is on the provider's side: only the server's refund (`qr_refund`, #880)
+  // returns it. A reversal saved here would read the check as unpaid while the money stays.
+  if (payment.method === 'qr') {
+    throw new PosError('qr_refund_only', `payment ${paymentId} is a QR payment: refund it`);
   }
   if (input.authorizedBy === '' || input.authorizationProof === '') {
     throw new PosError(

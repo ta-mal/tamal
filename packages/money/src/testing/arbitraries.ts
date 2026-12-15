@@ -183,7 +183,7 @@ function aLine(large: boolean): fc.Arbitrary<LineSeed> {
 function aPayment(large: boolean): fc.Arbitrary<PaymentSeed> {
   return fc.record({
     checkPick: fc.nat(1000),
-    method: fc.constantFrom<PaymentMethod>('cash', 'card', 'transfer', 'voucher', 'other'),
+    method: fc.constantFrom<PaymentMethod>('cash', 'card', 'transfer', 'voucher', 'other', 'qr'),
     amount: fc.integer({ min: 1, max: large ? 10 ** 15 : 300_000 }),
     tip: fc.option(fc.integer({ min: 0, max: 10_000 }), { nil: undefined }),
     change: fc.option(fc.integer({ min: 0, max: 20_000 }), { nil: undefined }),

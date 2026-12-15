@@ -1,0 +1,82 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
+  <defs>
+    <!-- V4: Heroic Left-Facing 3/4 + Slight Low-Angle + Ultra-Violet Silicon Valley Palette -->
+    <linearGradient id="bg-v4" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#3B0764"/>
+      <stop offset="50%" stop-color="#7C3AED"/>
+      <stop offset="100%" stop-color="#EC4899"/>
+    </linearGradient>
+    <radialGradient id="glow-v4" cx="48%" cy="46%" r="46%">
+      <stop offset="0%" stop-color="#F5D0FE" stop-opacity="0.28"/>
+      <stop offset="100%" stop-color="#F5D0FE" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="front-v4" x1="15%" y1="0%" x2="85%" y2="100%">
+      <stop offset="0%" stop-color="#FFFDF8"/>
+      <stop offset="60%" stop-color="#FAECD0"/>
+      <stop offset="100%" stop-color="#E8C994"/>
+    </linearGradient>
+    <linearGradient id="side-v4" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#EED5A8"/>
+      <stop offset="100%" stop-color="#CEA468"/>
+    </linearGradient>
+    <filter id="drop-v4" x="-18%" y="-15%" width="136%" height="136%">
+      <feDropShadow dx="4" dy="14" stdDeviation="16" flood-color="#1E0536" flood-opacity="0.38"/>
+    </filter>
+    <clipPath id="clip-v4">
+      <!-- Slight low-angle heroic perspective (wider base, strong presence) -->
+      <path d="M 182 98
+               Q 242 90 298 92
+               C 322 92, 338 98, 348 112
+               C 354 120, 355 130, 354 142
+               C 350 222, 352 308, 356 386
+               C 357 400, 348 408, 332 411
+               Q 256 422 174 408
+               C 162 405, 155 397, 157 383
+               C 163 300, 166 210, 170 120
+               C 171 106, 175 100, 182 98 Z"/>
+    </clipPath>
+  </defs>
+
+  <rect x="24" y="24" width="464" height="464" rx="108" fill="url(#bg-v4)"/>
+  <rect x="24" y="24" width="464" height="464" rx="108" fill="url(#glow-v4)"/>
+  <rect x="26" y="26" width="460" height="460" rx="106" fill="none" stroke="#FFFFFF" stroke-opacity="0.22" stroke-width="2.5"/>
+
+  <g filter="url(#drop-v4)" transform="rotate(-5 256 256)">
+    <g clip-path="url(#clip-v4)">
+      <rect x="148" y="80" width="220" height="350" fill="url(#front-v4)"/>
+
+      <!-- 3/4 Right Depth Side Plane -->
+      <path d="M 314 90 L 366 98 L 366 418 L 310 418 C 316 306, 316 198, 314 90 Z" fill="url(#side-v4)"/>
+      <path d="M 314 96 C 316 198, 316 304, 312 410" fill="none" stroke="#BA8D4E" stroke-opacity="0.48" stroke-width="3"/>
+
+      <!-- Left inner husk flap -->
+      <path d="M 150 96 L 198 96 C 192 198, 190 304, 188 416 L 150 416 Z" fill="#F2DCBA" opacity="0.48"/>
+
+      <!-- Crisp vertical husk grain -->
+      <g stroke="#D2A76A" stroke-opacity="0.42" stroke-width="3.2" stroke-linecap="round" fill="none">
+        <path d="M 210 98 L 208 144"/>
+        <path d="M 244 95 L 244 134"/>
+        <path d="M 282 96 L 282 146"/>
+        <path d="M 206 344 L 204 400"/>
+        <path d="M 274 344 L 274 402"/>
+      </g>
+    </g>
+
+    <!-- Upward-proud low-angle waist tie & left-shifted knot -->
+    <path d="M 228 290 L 206 336 Q 204 341 209 343 L 215 345 Q 220 346 222 341 L 234 303 L 246 341 Q 248 346 253 345 L 259 343 Q 264 341 262 336 L 240 290 Z"
+          fill="#FFF8EC" stroke="#C5985A" stroke-width="2.5" stroke-linejoin="round"/>
+    <path d="M 162 278 Q 240 268 316 276 Q 336 278 352 272 C 356 272 357 292 353 293 Q 336 299 316 297 Q 240 289 162 299 C 158 299 158 278 162 278 Z"
+          fill="#FFFFFF" stroke="#C5985A" stroke-width="2.5"/>
+    <rect x="220" y="274" width="28" height="22" rx="10" fill="#FFFDF8" stroke="#C5985A" stroke-width="2.5"/>
+
+    <!-- Confident Left-Facing 3/4 Eyes -->
+    <g fill="#2E054E">
+      <ellipse cx="212" cy="198" rx="11" ry="22"/>
+      <ellipse cx="258" cy="198" rx="13" ry="23"/>
+    </g>
+    <g fill="#FFFFFF">
+      <circle cx="208" cy="187" r="4"/>
+      <circle cx="253" cy="187" r="4.5"/>
+    </g>
+  </g>
+</svg>

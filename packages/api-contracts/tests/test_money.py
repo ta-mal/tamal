@@ -10,9 +10,11 @@ from build_vectors import CASES, STAFF, T0, TARGET, build, check, disc, line, or
 
 from tamal_contracts import pos as p
 from tamal_contracts.money import (
+    BIG_TIP_PCT,
     allocate,
     compute_order,
     expected_cash,
+    is_big_tip,
     line_gross,
     split_evenly,
     tax_included,
@@ -231,3 +233,14 @@ def test_properties_hold_for_random_orders() -> None:
         if equal:
             parts = [c.totals.total for c in sorted(result.checks, key=lambda c: c.seq)]
             assert max(parts) - min(parts) <= 1 and parts == sorted(parts, reverse=True)
+
+
+def test_a_big_tip_is_more_than_30_percent_of_the_check() -> None:
+    """#858 (proposed): the tips of a check together over 30 % of its total need a manager."""
+    assert BIG_TIP_PCT == 30
+    assert not is_big_tip(3000, 10000) and is_big_tip(3001, 10000)
+    assert not is_big_tip(0, 0) and is_big_tip(1, 0)
+    assert not is_big_tip(0, 10000)
+    # no rounding: 30 % of 333 centavos is 99.9, so 100 is over and 99 is not
+    assert not is_big_tip(99, 333) and is_big_tip(100, 333)
+    assert is_big_tip(2**53 - 1, 2**53 - 1)

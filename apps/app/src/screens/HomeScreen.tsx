@@ -3,7 +3,7 @@ import { type ApiClient, isApiError, type Permission, type PosStaff } from '@tam
 import type { Paired, Tablet } from '../device/tablet';
 import { createAuthority } from '../pin/authority';
 import { destinationsFor, posOnly } from '../modules/access';
-import { PosContext } from '../modules/pos/PosContext';
+import { PosContext, type PosContextValue } from '../modules/pos/PosContext';
 import { PinAgain, type StaffTokens } from '../pin/pinSession';
 import { connectionStatus } from '../connectivity/connectivity';
 import { useConnectivity } from '../connectivity/store';
@@ -125,15 +125,16 @@ export function HomeScreen({
     () => createAuthority(tablet, staff, verifierKeyB64),
     [tablet, staff, verifierKeyB64],
   );
-  const pos = useMemo(
+  const pos = useMemo<PosContextValue>(
     () => ({
       staffId: person.id,
       deviceId: paired.deviceId,
       folioPrefix: paired.folioPrefix,
       permissions,
       authority,
+      refundQr: (name, args) => api.call(name, args),
     }),
-    [person.id, paired.deviceId, paired.folioPrefix, permissions, authority],
+    [person.id, paired.deviceId, paired.folioPrefix, permissions, authority, api],
   );
 
   return (

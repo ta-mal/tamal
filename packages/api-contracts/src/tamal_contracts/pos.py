@@ -88,6 +88,11 @@ class PaymentMethod(StrEnum):
     transfer = "transfer"
     voucher = "voucher"
     other = "other"
+    # Since v0.47.0 (#870, proposed): paid by the guest on the provider's hosted page (pay at the
+    # table, contract section 9). Only the server makes one (section 5.10). Not cash.
+    # TODO: #871 add `qr` to the database's `app.payment_method`, and the two QR event kinds to
+    # `app.order_event_kind`, before any location turns QR on.
+    qr = "qr"
 
 
 class CheckStatus(StrEnum):
@@ -332,6 +337,19 @@ class PaymentReversal(Model):
     note: Note | None = None
 
 
+class TipApproval(Model):
+    """Since v0.46.0 (#858, proposed): a manager allowed this payment's big tip (the live tips
+    of its check over `tamal_contracts.money.BIG_TIP_PCT` percent of the check's total). The
+    manager typed their PIN on the device for this payment and tip
+    (`tamal_contracts.pin.tip_authorization_message`, at the payment's `created_at`); the server
+    checks the proof like a void's, and the person needs `pos.discount`. Set once with the
+    payment. The server never refuses a payment for it: without a valid one it stores it and
+    flags `permission_missing` or `identity_unverified`."""
+
+    authorized_by: UUID
+    authorization_proof: Proof
+
+
 class Payment(Model):
     """Money received for one check. Never edited: a mistake is fixed with a reversal."""
 
@@ -341,6 +359,9 @@ class Payment(Model):
     method: PaymentMethod
     amount: PositiveCents = Field(description="Applied to the check. Does not include the tip.")
     tip: NonNegativeCents = 0
+    tip_approval: TipApproval | None = Field(
+        default=None, description="Since v0.46.0 (#858): a manager's PIN for a big tip."
+    )
     tendered: PositiveCents | None = Field(
         default=None, description="Cash handed over (amount + tip + change)."
     )
@@ -382,6 +403,11 @@ class OrderEventKind(StrEnum):
     reprinted = "reprinted"  # a copy was printed on request
     reopened = "reopened"
     cancelled = "cancelled"
+    # Since v0.47.0 (#870, proposed): a guest's QR checkout of a check started and ended. Only the
+    # server writes them; `data` is `tamal_contracts.qr_pay.QrCheckoutStartedData` and
+    # `QrCheckoutEndedData` (contract section 9).
+    qr_checkout_started = "qr_checkout_started"
+    qr_checkout_ended = "qr_checkout_ended"
 
 
 class OrderEvent(Model):
@@ -418,6 +444,10 @@ class SyncFlag(StrEnum):
     # another tax rate or an option off the
     # catalog still raises it. It stays and holds the sale until a person clears it.
     price_changed = "price_changed"
+    # Since v0.45 (#862): a payment's `reference` held a card number or a CLABE (digits split by
+    # spaces, dashes or neighbouring numbers included). The server stored the reference with those
+    # digits masked (`*`, the last four may stay). It does not hold the sale.
+    reference_redacted = "reference_redacted"
 
 
 class OrderChangedAt(Model):

@@ -25,6 +25,7 @@ from uuid import UUID
 
 import psycopg
 from fastapi import APIRouter, Depends, Query, Request
+from pydantic import AwareDatetime
 
 from mermia_api.pos import sync_read
 from mermia_api.pos.documents import Reader
@@ -40,12 +41,24 @@ from .pos_device import (
     PosConnection,
     PosDevice,
     PosSecrets,
+    note_outbox,
     secret_version_missing,
 )
 from .pos_limits import PullDevice, SnapshotDevice
 
 RETRY_AFTER = 5
 """Seconds a device waits after a `503`: the day record's lock wait (`sync_read.LOCK_TIMEOUT`)."""
+
+# Contract v0.47.0 (#870): the device's outbox as it pulls, for the guest checkout's freshness
+# gate (contract section 9). The same two as the mock's (`tamal_mock_api.routes_pos`).
+OutboxCount = Annotated[
+    int | None,
+    Query(ge=0, le=1_000_000, description="Documents waiting in the device's outbox."),
+]
+OutboxOldestAt = Annotated[
+    AwareDatetime | None,
+    Query(description="When the oldest of them was made; null or absent when none waits."),
+]
 
 
 def current_app(request: Request) -> None:
@@ -176,6 +189,8 @@ def pull_pos_changes(
         int,
         Query(ge=1, le=sync_read.MAX_PULL_LIMIT, description="The most changes one page carries."),
     ] = 200,
+    outbox_count: OutboxCount = None,
+    outbox_oldest_at: OutboxOldestAt = None,
 ) -> PullResponse:
     """Everything that changed after `cursor`, oldest first: catalog rows as `upserts` and
     `deleted_ids`, the location and the settings whole when they changed, orders, shifts and cash
@@ -183,6 +198,9 @@ def pull_pos_changes(
     now with the answer's `cursor`. `reset_required`: push the outbox, then take a snapshot."""
     _own_location(device, location_id)
     reader = _reader(conn, device, secrets)
+    # #879: the latest outbox per device, for the guest checkout's freshness gate. Kept even
+    # when the pull itself waits on the day's lock (`503`): the device is alive and said so.
+    note_outbox(conn, device.id, outbox_count, outbox_oldest_at)
 
     def build(scope: PullScope) -> PullResponse:
         return PullResponse(

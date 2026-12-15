@@ -17,6 +17,8 @@ Status (2026-12-07): Tamal is a POS and an ERP in one app; milestones M0, M1, M2
 - 2026-12-14: the inventory "Existencias" screen (stock by storage area, "Bajo mínimo" filter, movements per ingredient) is on main once TM-185's first PR merges; tablet access and movements for the kitchen (#851) remain on #185.
 - Next: M2 pilot readiness. Customer CFDI invoicing in M2 starts with a decision ticket (TM-216).
 - Waiting on: price analysis (TM-223, open).
+- 2026-12-14: pay-at-table QR is in launch scope (M2), decided by ERMO after meeting Arturo; epic TM-868, plan `docs/tamal/09-pay-at-table.md` (on main once TM-868's plan PR merges). Its twelve questions have recommended defaults, proposed (entries below). Nothing built; no provider account exists. Waiting on the founder steps of TM-868 (Stripe sales' answer, platform account, lawyer's check of the 2026-12-02 CNBV/Banxico rules).
+- 2026-12-14: the QR codes of the tables ("Salón y mesas": show, print, generate a new one, turn off; #873) are on main once its PR merges. #900 and #901 (tools always shown, a manager reads the flag) are on main once their PR merges.
 - 2026-12-07: the name and domain ticket TM-130 is closed (#130, 2026-12-07); the IMPI trademark filing is tracked outside GitHub by Arturo. `PRODUCT.md` "Undecided" still lists the domain and trademark as open; that text is stale.
 
 ## Open questions
@@ -32,8 +34,38 @@ Status (2026-12-07): Tamal is a POS and an ERP in one app; milestones M0, M1, M2
 ### 2026-12-03 · Pay-at-table QR
 
 - Twelve open questions are listed in `docs/tamal/00-roadmap.md` ("Pay-at-table QR"). Decides: ERMO (idea owner), then both. Asked 2026-12-03 in #280.
+- 2026-12-14: each now has a recommended default, proposed (entry "Pay-at-table QR: recommended defaults for the twelve questions"). Still open until the founders confirm them; the provider choice also waits on Stripe sales' answer (TM-868 founder story).
 
 ## Decisions
+
+### 2026-12-14 · Pay-at-table QR: recommended defaults for the twelve questions
+
+- Status: proposed (recommended defaults; no founder has answered)
+- Recorded by: ERMO's agent, planning lane for TM-868.
+- Why: the roadmap left twelve questions open; the work cannot be split into stories without a default for each. Provider facts come from public sources only (research of 2026-12-14); no sign-up was done.
+- What it means (details and reasons in `docs/tamal/09-pay-at-table.md`):
+  1. Provider: Stripe Connect, Standard accounts, direct charges, hosted Checkout (3.6 % + MX$3.00 + IVA per payment, paid by the restaurant). Fallback: Mercado Pago split payments. Waits on Stripe sales confirming that a Mexico platform can onboard Mexican restaurants this way.
+  2. Google Pay: yes, at launch.
+  3. Card without a wallet: yes, at launch.
+  4. Tips on the guest's screen: yes, the restaurant's presets, "otra cantidad" capped at the check's total, and "sin propina".
+  5. Split and partial: the guest pays one whole check; a split made by the waiter gives several checks, paid in parallel. Custom partial amounts after launch.
+  6. The waiter sees "Pagando por QR…", then "Pagado por QR · amount + tip"; the waiter closes the table, the server never does.
+  7. CFDI: the page says to ask the waiter; self-service later with the M2 CFDI epic.
+  8. Refunds: full refunds only, started by a manager in Tamal; dashboard refunds are recorded and flagged.
+  9. One QR per table; the token finds the open order on that table now and follows a move or a merge within the location.
+  10. No commission: only the provider's fee.
+  11. Arturo adds a guest-page pattern to `DESIGN.md`.
+  12. `PRODUCT.md` lists the guest as a user and pay-at-table in the MVP (this PR).
+- Also proposed in the plan: authorize-then-capture with one active checkout per check, a freshness gate before a checkout starts, server-made payment facts merged like a push (`architecture.md`, "Pay at the table: hosted checkout, provider adapter, server-made payment facts").
+- Links: TM-868, `docs/tamal/09-pay-at-table.md`, `docs/tamal/03-api-contract.md` section 9.
+
+### 2026-12-14 · Pay-at-table QR moves into launch scope (M2)
+
+- Status: active
+- Decided by: ERMO (in chat, recorded by his agent), 2026-12-14, after meeting Arturo.
+- Why: ERMO's decision after the founders' meeting of 2026-12-14; no further reason was recorded with it.
+- What it means: pay-at-table is an epic of M2 · MVP pilot-ready (TM-868), no longer a v1.1 candidate. It is turned on per location, so the pilot can start without it if the provider or legal steps are late. The guest page stays the only guest-facing screen. Supersedes "Pay-at-table QR is a v1.1 candidate, an exception to 'no customer-facing screens'" (2026-12-03) on timing; the exception itself stands.
+- Links: TM-868, `docs/tamal/00-roadmap.md` ("Pay-at-table QR"), `docs/tamal/09-pay-at-table.md`.
 
 ### 2026-12-14 · Dish costing screen: order, marks and wording (TM-191, proposed)
 
@@ -149,7 +181,7 @@ Status (2026-12-07): Tamal is a POS and an ERP in one app; milestones M0, M1, M2
 
 ### 2026-12-03 · Pay-at-table QR is a v1.1 candidate, an exception to "no customer-facing screens"
 
-- Status: active
+- Status: superseded by [2026-12-14 · Pay-at-table QR moves into launch scope (M2)](#2026-12-14--pay-at-table-qr-moves-into-launch-scope-m2) (timing only; the exception stands)
 - Decided by: ERMO (the roadmap states it: "decided by ERMO, 2026-12-03"). PR #280 was authored and merged by campolloram; reviewed by p0sin (approved).
 - Why: requested by ERMO. A guest scans a table QR, sees the open bill and pays with Apple Pay. It needs the POS orders and payments of contract v0.4, so it applies only to restaurants on Tamal's own POS.
 - What it means: not scheduled; the M1 and M2 epics come first. The guest payment page is the only guest-facing screen allowed; other guest-facing screens stay on "Not doing". `PRODUCT.md` still has to add the guest as a user once it is scheduled.
@@ -230,3 +262,41 @@ Status (2026-12-07): Tamal is a POS and an ERP in one app; milestones M0, M1, M2
 - What it means: the form lists an archived category only for the dish still in it, marked "(archivada)", and the row shows its name. When a dish form closes, focus goes to that dish's row, or to "Nuevo platillo" if it is gone. Removing an option row moves focus to the next row (the one before when it was last), or to "Agregar opción". A re-read after a version conflict no longer writes the re-read price to every location by itself.
 - Copy (proposed): "<categoría> (archivada)", "Se pregunta en el lugar 2" (read to a screen reader, not shown).
 - Links: #820, `apps/app/src/modules/admin/MenuEditor.tsx`, `ItemForm.tsx`, `ModifierGroupForm.tsx`, `GroupPicker.tsx`.
+
+### 2026-12-14 · Table QR codes in "Salón y mesas": shown once, hidden when QR pay is off
+
+- Status: superseded by [2026-12-14 · Table QR tools always shown; a manager reads the QR-on flag](#2026-12-14--table-qr-tools-always-shown-a-manager-reads-the-qr-on-flag) (the QR-off and unreadable-setting rules only)
+- Decided by: proposed by the lane; not yet confirmed by a founder
+- Why: the server shows a table's token once (contract v0.47.0: only its hash is kept), so a code can be shown or printed only right after it is made. The issue says to hide the tools while pay at the table is off. `GET payment-account` needs `settings.manage`, which managers lack.
+- What it means: each table row has "Código QR". Open, a table with no code offers "Generar código"; one made in this session shows its QR (with the table name and `tamal.app` under it, never the token as text); one made earlier says it cannot be shown again. "Generar uno nuevo" asks first and the old code dies at once; "Desactivar código" asks first. "Imprimir códigos" makes a code for every table whose code is not in hand, asking first when that kills a sticker already stuck on a table, then opens a sheet (one sticker per table, browser print). Codes live only in the screen's memory: never stored, logged or put in a URL. QR pay off: only a line saying so, no tools. The setting unreadable (403): tools shown with a warning. Open: #900, #901.
+- Copy (proposed): "Código QR", "Generar código", "Generar uno nuevo", "El código anterior dejará de funcionar. ¿Continuar?", "Sí, generar uno nuevo", "Desactivar código", "¿Desactivar el código de Mesa 4?", "El código pegado en la mesa dejará de funcionar y los clientes no podrán pagar con él.", "Imprimir códigos", "Códigos QR para imprimir", "Para imprimir hay que generar un código nuevo en N mesas que ya tenían uno. Los códigos anteriores de esas mesas dejarán de funcionar. ¿Continuar?", "Escanea el código con la cámara de tu celular para ver tu cuenta y pagar. No necesitas descargar nada.", "El pago por QR está encendido en esta sucursal.", "El pago por QR está apagado en esta sucursal, por eso aquí no se muestran códigos.", "Esta mesa tiene un código activo, pegado en la mesa. Por seguridad no se puede volver a mostrar: genera uno nuevo para verlo o imprimirlo."
+- Links: #873, #900, #901, `apps/app/src/modules/admin/TableQrPanel.tsx`, `docs/tamal/09-pay-at-table.md` section 12.
+
+### 2026-12-14 · Table QR tools always shown; a manager reads the QR-on flag
+
+- Status: proposed (recommended default)
+- Decided by: proposed by the lane; not yet confirmed by a founder (it replaces the QR-off and unreadable-setting rules of [2026-12-14 · Table QR codes in "Salón y mesas": shown once, hidden when QR pay is off](#2026-12-14--table-qr-codes-in-salón-y-mesas-shown-once-hidden-when-qr-pay-is-off))
+- Why: turning QR pay on needs a token on every table (`tables_without_token`, `09-pay-at-table.md` section 12), but the tools were hidden while it was off, so nobody could make the first codes (#901). A manager has `catalog.read` but not `settings.manage`, so `GET payment-account` answered 403 and the screen could not tell on from off (#900).
+- What it means: "Salón y mesas" always shows the QR tools. While QR pay is off a note says the codes will not work yet, so owners print the stickers first and then turn it on. The screen reads the flag from the new `GET /v1/locations/{id}/qr-pay` (`catalog.read`, contract v0.48.0: only `location_id` and `qr_pay_enabled`, never the account). Writes stay with `settings.manage`. The "unknown" state and its warning are gone.
+- Copy (proposed): "El pago por QR está apagado en esta sucursal. Puedes imprimir los códigos ahora; funcionarán cuando se encienda." (a manager cannot turn it on, so the note does not say "tú")
+- Links: #900, #901, `apps/app/src/modules/admin/TableQrPanel.tsx`, `packages/api-contracts/src/tamal_contracts/qr_pay.py`.
+
+### 2026-12-15 · POS design approved with 12 answers
+
+- Status: decided
+- Decided by: ERMO (he owns the POS design and approves it alone), 2026-12-15
+- Why: `docs/tamal/08-pos-design.md` (#866) had 12 open questions, each with a recommendation; he approved the design with all 12 recommended answers.
+- What it means:
+  1. "Enviar" returns to Mesas.
+  2. Waiters may collect at the table: a location setting, off by default.
+  3. Card reference optional for card, still required for transfer.
+  4. A default option in required choices: yes, after the MVP.
+  5. Courses: not in the MVP.
+  6. Guests: optional chips.
+  7. Seats: off by default.
+  8. Icon-only side menu on POS devices: yes.
+  9. Undo instead of confirm: yes.
+  10. The PIN identifies the manager only once every manager PIN has the same length and no two match; until then the name picker stays.
+  11. "Lo más pedido" tab: yes.
+  12. "Mi turno": yes, read-only.
+- Links: #866, `docs/tamal/08-pos-design.md` section 11.
