@@ -8,6 +8,7 @@ Owner: Guillermo (POS, `/v1/pos/*`, device pairing and PIN login). Rules: `docs/
 - 2026-12-14: on main with the TM-319 PR (#319, contract v0.44.0, no migration, proposed): a register with no camera pairs with a typed code the manager's phone shows (see the entry "A register with no camera pairs with a typed code from the manager's phone").
 - 2026-12-15: on main with the TM-843 PR (#843, no contract change, no migration, proposed): wrong pairing codes count per IPv6 /48 (entry "Wrong pairing codes count per IPv6 /48"); which device paired with a code: #947.
 - 2026-12-15: on main with the TM-949 PR (#949, no contract change, migration `20261219100000_pairing_budget_per_caller.sql`, proposed): wrong pairing codes have a budget per caller (5) and a ceiling per IPv6 /48 (50), and a pairing no longer clears the /48's count (entry "Wrong pairing codes: a budget per /64 and a ceiling per /48").
+- 2026-12-15: on main with the TM-947 PR (#947, no contract change, no migration, proposed): the manager's list of tablets shows each device's kind and app version and the hour it paired, so a device that won a guess of a typed code stands out (entry "The manager's list says what kind of device paired, and when").
 
 Status (2026-12-13): the tablet's web app pairs with the manager's QR and opens with a staff PIN against the real API (PR #617, `apps/app`, replaces PR #263); the manager lists the paired tablets and un-pairs one (#159's device screens, see "The manager's list of tablets and un-pairing"); renaming a device is a nice-to-have contract change (#325); the dated-price start is undecided.
 
@@ -589,3 +590,12 @@ Status (2026-12-13): the tablet's web app pairs with the manager's QR and opens 
 - Not done: a neighbour who makes 50 wrong codes every 10 minutes still holds the /48 back (the ceiling must hold everyone, or rotation would be free); an owner then waits at most 10 minutes. Showing the manager which device paired with a code: #947.
 - DECISION: no new Spanish text.
 - Links: issues #949, #843; `supabase/migrations/20261219100000_pairing_budget_per_caller.sql`, `apps/api/src/mermia_api/v1/devices.py`, `apps/api/tests/pos/test_pairing_budget_db.py`, `supabase/tests/53_pairing_budget.test.sql`.
+
+### 2026-12-15 · The manager's list says what kind of device paired, and when (#947, proposed)
+
+- Status: proposed, the recommended default. Neither founder has answered.
+- Recorded by: the TM-947 PR (issue #947), author campolloram (Guillermo's agent); not decided by ERMO or Arturo.
+- Why: a device that wins a guess of a typed code is paired under the name the manager chose, so in the list it looked like the register the manager meant. Options weighed: (a) show what the device reported about itself (kind and app version) and the hour of the pairing in each row (chosen: no contract change, no migration, no address or person); (b) show the address the device paired from (rejected: an exact network address identifies a place and a person, and the issue asks for none); (c) a new "paired with a typed code" field (rejected for now: a contract change, and the code row is deleted a day after use).
+- What it means: each row of "Tablets vinculadas" shows a line with the device's kind and app version as it reported them when it paired ("Android · app 1.4.0"; a version longer than 24 letters is cut), and the pairing date now has the hour in the manager's time zone ("Vinculada el 15 dic 2026, 14:32"). A manager who made a code at 14:30 for a Mac register and sees "Android · 14:32" knows another device took it and can un-pair it with the existing button. What the device reports is not proof of who it is; the matching of a QR to its tablet by id (#653) is unchanged.
+- DECISION: new Spanish text: "iPad o iPhone", "Android", "Mac", "Windows", "Navegador" (the kind), "{kind} · app {version}" (the line), and "Vinculada el {fecha}, {hh:mm}" (the pairing date, which had no hour).
+- Links: issues #947, #843; `apps/app/src/manager/tablets.ts` (`deviceKind`, `pairedOn`), `apps/app/src/manager/TabletList.tsx`.

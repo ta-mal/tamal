@@ -3,6 +3,7 @@ import type { Device } from '@tamal/api-client';
 import {
   ACTIVE_TABLETS,
   activeTablets,
+  deviceKind,
   nameTaken,
   newlyPaired,
   notedTablet,
@@ -52,8 +53,31 @@ describe('the list of paired tablets', () => {
     expect(seenText('2026-12-12T18:02:00Z', NOW)).toBe('Se conectó hace un momento');
   });
 
-  it('dates the pairing in Mexican Spanish', () => {
-    expect(pairedOn('2026-12-01T12:00:00Z')).toBe('Vinculada el 1 dic 2026');
+  it('dates the pairing in Mexican Spanish, with the hour, so a pairing nobody made stands out', () => {
+    expect(pairedOn('2026-12-01T12:00:00Z', 'UTC')).toBe('Vinculada el 1 dic 2026, 12:00');
+    expect(pairedOn('2026-12-01T21:05:00Z', 'America/Mexico_City')).toBe(
+      'Vinculada el 1 dic 2026, 15:05',
+    );
+  });
+
+  it('says what kind of device paired, as the device reported it', () => {
+    expect(deviceKind(device({ platform: 'android', app_version: '1.4.0' }))).toBe(
+      'Android · app 1.4.0',
+    );
+    expect(deviceKind(device({ platform: 'ios', app_version: '1.4.0' }))).toBe(
+      'iPad o iPhone · app 1.4.0',
+    );
+    expect(deviceKind(device({ platform: 'macos', app_version: '2' }))).toBe('Mac · app 2');
+    expect(deviceKind(device({ platform: 'windows', app_version: '2' }))).toBe('Windows · app 2');
+    expect(deviceKind(device({ platform: 'web', app_version: '0.1.0' }))).toBe(
+      'Navegador · app 0.1.0',
+    );
+  });
+
+  it('cuts a very long version the device sent, so it cannot push the row apart', () => {
+    const line = deviceKind(device({ platform: 'web', app_version: 'x'.repeat(64) }));
+    expect(line.length).toBeLessThanOrEqual('Navegador · app '.length + 24);
+    expect(line.endsWith('…')).toBe(true);
   });
 
   it('a name is taken only within its own location, whatever the case or spaces', () => {

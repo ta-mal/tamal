@@ -33,11 +33,45 @@ export function seenText(lastSeenAt: string | null | undefined, now: number): st
   return ago(Math.floor(hours / 24), 'día', 'días');
 }
 
-const DAY = new Intl.DateTimeFormat('es-MX', { day: 'numeric', month: 'short', year: 'numeric' });
+/**
+ * "Vinculada el 1 dic 2026, 15:05", in the manager's own time zone (or `timeZone`). The hour lets
+ * the manager tell the pairing they made from one they did not (#947).
+ */
+export function pairedOn(pairedAt: string, timeZone?: string): string {
+  const at = new Date(pairedAt);
+  const day = new Intl.DateTimeFormat('es-MX', {
+    day: 'numeric',
+    month: 'short',
+    year: 'numeric',
+    timeZone,
+  });
+  const hour = new Intl.DateTimeFormat('es-MX', {
+    hour: '2-digit',
+    minute: '2-digit',
+    hourCycle: 'h23',
+    timeZone,
+  });
+  return `Vinculada el ${day.format(at).replace('.', '')}, ${hour.format(at)}`;
+}
 
-/** "Vinculada el 1 dic 2026". */
-export function pairedOn(pairedAt: string): string {
-  return `Vinculada el ${DAY.format(new Date(pairedAt)).replace('.', '')}`;
+const PLATFORM_NAME: Record<Device['platform'], string> = {
+  ios: 'iPad o iPhone',
+  android: 'Android',
+  macos: 'Mac',
+  windows: 'Windows',
+  web: 'Navegador',
+};
+const VERSION_SHOWN = 24;
+
+/**
+ * "Android · app 1.4.0": what the device said it is when it paired. The device reports it
+ * itself, so it helps a manager spot a device that is not the one they meant to pair (#947),
+ * never proves who it is. The version is cut so a long one cannot push the row apart.
+ */
+export function deviceKind(d: Pick<Device, 'platform' | 'app_version'>): string {
+  const v = d.app_version.trim();
+  const shown = v.length > VERSION_SHOWN ? `${v.slice(0, VERSION_SHOWN - 1)}…` : v;
+  return `${PLATFORM_NAME[d.platform]} · app ${shown}`;
 }
 
 const sameName = (a: string, b: string) =>
