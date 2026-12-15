@@ -280,3 +280,12 @@ Status (2026-12-07): Tamal is a POS and an ERP in one app; milestones M0, M1, M2
 - What it means: "Salón y mesas" always shows the QR tools. While QR pay is off a note says the codes will not work yet, so owners print the stickers first and then turn it on. The screen reads the flag from the new `GET /v1/locations/{id}/qr-pay` (`catalog.read`, contract v0.48.0: only `location_id` and `qr_pay_enabled`, never the account). Writes stay with `settings.manage`. The "unknown" state and its warning are gone.
 - Copy (proposed): "El pago por QR está apagado en esta sucursal. Puedes imprimir los códigos ahora; funcionarán cuando se encienda." (a manager cannot turn it on, so the note does not say "tú")
 - Links: #900, #901, `apps/app/src/modules/admin/TableQrPanel.tsx`, `packages/api-contracts/src/tamal_contracts/qr_pay.py`.
+
+### 2026-12-15 · Stock screen on a PIN tablet: stock without costs, movements stay with `costing.read`
+
+- Status: proposed (recommended default)
+- Decided by: proposed by the lane; not yet confirmed by a founder
+- Why: #185 left the stock screen to people signed in with an account. A kitchen cook or a manager on the tablet holds `inventory.read` by PIN and has no reason to sign in elsewhere to see what is low.
+- What it means: "Inventario > Existencias" opens on a tablet for a PIN session that holds `inventory.read` (owner, admin, manager, kitchen, support), by the server's answer to `GET /v1/me`, never the tablet's own list. It reads `/v1/inventory/stock` and the storage areas with the PIN session's token, for the tablet's own place only. A PIN session never holds `costing.read`, so it shows no values and no shelf total (the API sends them null), and a tapped row shows the existing note about movements (#851 may change that). Other sections and cost screens stay "en construcción" on a tablet. When the PIN session ends the tablet locks with "Escribe tu PIN de nuevo." (existing copy). Movements by date stay open on #185.
+- Copy (proposed): no new text; the screen's existing Spanish is used as is, including "Los movimientos los ve quien tiene acceso a los costos. Pídele al dueño que los revise contigo."
+- Links: #185, #851, `apps/app/src/shell/tabletErp.ts`, `apps/app/src/modules/erp/index.tsx`.
