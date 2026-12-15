@@ -202,6 +202,11 @@ test.describe('reopen a closed check (#727)', () => {
   test('the reopen sheet has no accessibility violations', async ({ page }) => {
     await paidCheck(page);
     await openReopenSheet(page);
+    // The sheet slides and fades in (220 ms) and the manager pad fades (160 ms): axe measured
+    // mid-fade reads blended colours (#697389 instead of #757f93), so scan once all are done.
+    await expect
+      .poll(() => page.evaluate(() => document.getAnimations().length), { message: 'animations' })
+      .toBe(0);
     const result = await new AxeBuilder({ page }).analyze();
     expect(result.violations).toEqual([]);
   });
