@@ -106,7 +106,7 @@ describe('a cancel that is still to do', () => {
     expect(tokensIn(store)).toEqual(['refresh-a', 'refresh-b']);
   });
 
-  it('drops one older than the idle limit without using it', async () => {
+  it('tries one older than the idle limit once, then removes it from storage even with no internet', async () => {
     const first = keeper();
     first.k.begin(acct());
     const offline = keeper(
@@ -117,10 +117,21 @@ describe('a cancel that is still to do', () => {
     await offline.k.restore();
     offline.k.leaveOffline();
     first.clock.t += IDLE_LIMIT_MS + 1;
-    const next = keeper(vi.fn(), first.store, first.clock);
+    const next = keeper(
+      vi.fn(() => Promise.reject(offlineError())),
+      first.store,
+      first.clock,
+    );
     await next.k.settleCancel();
-    expect(next.refresh).not.toHaveBeenCalled();
-    expect(next.revoke).not.toHaveBeenCalled();
+    expect(next.refresh).toHaveBeenCalledTimes(1);
+    expect(first.store.getItem(CANCEL_KEY)).toBeNull();
+  });
+
+  it('removes a garbled value instead of keeping it', async () => {
+    const store = memory();
+    store.setItem(CANCEL_KEY, 'not json');
+    await keeper(vi.fn(), store).k.settleCancel();
+    expect(store.getItem(CANCEL_KEY)).toBeNull();
   });
 
   it('is not made by an offline screen about a session another person has replaced', async () => {
@@ -180,6 +191,22 @@ describe('a cancel that is still to do', () => {
 });
 
 describe('a 401 judged by the token it was for', () => {
+  it('a call that went out with the old token after a failed renewal does not end the session another call renewed', async () => {
+    const refresh = vi
+      .fn()
+      .mockRejectedValueOnce(new Error('503'))
+      .mockResolvedValueOnce(
+        acct({ token: 'access-2', refreshToken: 'refresh-2', expiresAt: T0 + 9e9 }),
+      );
+    const { k, ended, clock } = keeper(refresh);
+    k.begin(acct());
+    clock.t = T0 + 3600_000; // the token is about to run out
+    expect(await k.token()).toBe('access-1'); // the renewal failed: call X goes out with it
+    expect(await k.token()).toBe('access-2'); // call Y renews
+    expect(await k.rejected('access-1')).toMatchObject({ token: 'access-2' }); // X's 401
+    expect(ended).not.toHaveBeenCalled();
+  });
+
   it('a call that went out with an older token does not renew again or end the session', async () => {
     const refresh = vi.fn(() =>
       Promise.resolve(acct({ token: 'access-2', refreshToken: 'refresh-2', expiresAt: T0 + 9e9 })),

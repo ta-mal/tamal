@@ -25,6 +25,24 @@ type State =
   | { k: 'ready'; me: Me; locations: LocationRef[] }
   | { k: 'error'; message: string };
 
+type Outcome = 'renewed' | 'ended' | 'unreachable';
+
+/**
+ * The server turned a call down (a 401) that went out with `token`. The token may only have been
+ * out of date, so the keeper renews once: renewed, the screen loads again with the new session;
+ * refused, it is the same as signing out but says why; with no internet the session is kept.
+ */
+async function judge(
+  keeper: SessionKeeper,
+  token: string | null,
+  setAccount: (a: Account) => void,
+): Promise<Outcome> {
+  const out = await keeper.rejected(token);
+  if (typeof out === 'string') return out;
+  setAccount(out);
+  return 'renewed';
+}
+
 /**
  * The manager's side, on a phone or a computer: sign in, then the app's frame with the places
  * the account may use (`GET /v1/me`). It opens on pairing a tablet, what this side is for;
@@ -75,15 +93,18 @@ export function ManagerApp({ onBack }: { onBack: () => void }) {
       setUnseen(true);
     }
   }, []);
-  /** The access token the latest call went out with: a 401 for an older one says nothing new. */
-  const usedRef = useRef<string | null>(null);
+  /**
+   * What the keeper made of the latest 401, started when the answer came back with the token
+   * that very call used, so a call that went out with an older token than the one now held
+   * changes nothing (#857).
+   */
+  const rejection = useRef<Promise<Outcome> | null>(null);
   const api = useMemo(
     () =>
       makeApi({
-        user: async () => {
-          if (account === null) return null;
-          usedRef.current = await keeper.token();
-          return usedRef.current;
+        user: () => (account === null ? null : keeper.token()),
+        onUnauthorized: (token) => {
+          rejection.current = judge(keeper, token, setAccount);
         },
       }),
     [account, keeper],
@@ -112,21 +133,21 @@ export function ManagerApp({ onBack }: { onBack: () => void }) {
     keeper.end('signed-out');
     clear();
   }, [keeper, clear]);
-  /**
-   * The server turned a call down (a 401). The token may only have been out of date, so one
-   * renewal comes first: renewed, the screen loads again with the new session; refused, it is the
-   * same as signing out but says why; with no internet the session is kept (#857).
-   */
-  const rejected = useCallback(async (): Promise<'renewed' | 'ended' | 'unreachable'> => {
-    const out = await keeper.rejected(usedRef.current);
-    if (typeof out === 'string') return out;
-    setAccount(out);
-    return 'renewed';
+  /** The outcome of the 401 a screen just saw (see `judge`); the fetch wrapper started it. */
+  const rejected = useCallback((): Promise<Outcome> => {
+    const run = rejection.current ?? judge(keeper, null, setAccount);
+    rejection.current = null;
+    return run;
   }, [keeper]);
+  const accountRef = useRef(account);
+  accountRef.current = account;
   const expire = useCallback(() => {
+    const was = accountRef.current;
     void rejected().then((out) => {
       // With no internet the session is kept; the screen says so and offers to try again.
-      if (out === 'unreachable') setState({ k: 'error', message: S.pairing.offline });
+      if (out === 'unreachable' && accountRef.current === was) {
+        setState({ k: 'error', message: S.pairing.offline });
+      }
     });
   }, [rejected]);
   endedRef.current = () => {

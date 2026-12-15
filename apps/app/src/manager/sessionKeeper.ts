@@ -32,7 +32,7 @@ export const CANCEL_KEY = 'tamal.manager.cancel';
 const FRESH_TOKEN_MS = 10_000;
 /** After a renewal a 401 forced, a new 401 this soon means the server really refuses the account. */
 const AFTER_REJECT_MS = 300_000;
-const MAX_CANCELS = 5;
+const MAX_CANCELS = 20;
 /** Not used for this long: the next use asks for the password again. */
 export const IDLE_LIMIT_MS = 12 * 3600_000;
 /** An access token is renewed when it has less than this left. */
@@ -210,17 +210,17 @@ export class SessionKeeper {
         await this.deps.revoke?.(next.token);
         this.dropCancel(tracked);
       } catch (error) {
-        if (!(error instanceof SessionOver)) return; // no internet yet: the next opening tries again
+        // No internet yet: the next opening tries again, but not for ever. An entry older than
+        // the idle limit gets this one try and is then dropped from storage: a live token kept
+        // longer on a shared device is a worse risk than a session left to the server.
+        const old = this.deps.now() - item.at > IDLE_LIMIT_MS;
+        if (!(error instanceof SessionOver) && !old) return;
         this.dropCancel(tracked);
       }
     }
   }
 
-  /**
-   * The sessions waiting for their cancel, newest last. An entry older than the idle limit is
-   * dropped unused: a token kept that long on a shared device is a worse risk than a session
-   * the server lets lapse by itself.
-   */
+  /** The sessions waiting for their cancel, oldest first. Anything unreadable is removed. */
   private pendingCancels(): Cancel[] {
     const raw = this.deps.store?.getItem(CANCEL_KEY) ?? null;
     if (raw === null) return [];
@@ -228,20 +228,17 @@ export class SessionKeeper {
     try {
       value = JSON.parse(raw);
     } catch {
-      return [];
+      value = null;
     }
-    if (!Array.isArray(value)) return [];
-    const now = this.deps.now();
     const list: Cancel[] = [];
-    for (const v of value as { refreshToken?: unknown; at?: unknown }[]) {
-      if (
-        typeof v.refreshToken === 'string' &&
-        typeof v.at === 'number' &&
-        now - v.at <= IDLE_LIMIT_MS
-      ) {
-        list.push({ refreshToken: v.refreshToken, at: v.at });
+    if (Array.isArray(value)) {
+      for (const v of value as { refreshToken?: unknown; at?: unknown }[]) {
+        if (typeof v.refreshToken === 'string' && typeof v.at === 'number') {
+          list.push({ refreshToken: v.refreshToken, at: v.at });
+        }
       }
     }
+    if (list.length === 0) this.deps.store?.removeItem(CANCEL_KEY);
     return list;
   }
 
