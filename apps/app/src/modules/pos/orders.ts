@@ -1,6 +1,6 @@
 import type { Order, OrderLine } from '@tamal/api-client';
 import { isPaidInFull } from '../../local/orderDocs';
-import { activeQrCheckouts } from '../../local/qrPay';
+import { activeQrCheckouts, isOverpaid } from '../../local/qrPay';
 import { S } from '../../strings';
 
 /**
@@ -44,7 +44,7 @@ export function billRequested(order: Order): boolean {
 export function stageOf(order: Order, nowMs: number = Date.now()): Stage {
   // #880: a guest is paying by QR; or everything is paid and only the close is left.
   if (activeQrCheckouts(order, nowMs).length > 0) return 'qr';
-  if (isPaidInFull(order)) return 'settled';
+  if (isPaidInFull(order) && !isOverpaid(order)) return 'settled';
   if (order.totals.paid > 0) return 'paying';
   return billRequested(order) ? 'bill' : 'open';
 }

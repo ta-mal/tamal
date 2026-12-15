@@ -95,11 +95,6 @@ export function activeQrCheckouts(order: Order, nowMs: number): QrCheckout[] {
   return found;
 }
 
-/** True while any checkout of the order is capturing: the order must not be closed yet. */
-export function qrCapturing(order: Order): boolean {
-  return activeQrCheckouts(order, Number.NEGATIVE_INFINITY).some((c) => c.capturing);
-}
-
 /** "Cobrado dos veces": a check of the split paid more than it owes. */
 export function isOverpaid(order: Order): boolean {
   return order.checks.some(

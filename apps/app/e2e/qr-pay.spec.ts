@@ -129,7 +129,12 @@ test.describe('pay at the table by QR (#880)', () => {
     await sheet.getByRole('button', { name: 'Cobrar de todos modos' }).click();
     await expect(sheet.getByTestId('qr-warning')).toHaveCount(0);
     await sheet.getByRole('button', { name: /^Cobrar \$/ }).click();
-    await expect(page.getByTestId('closed-notice')).toBeVisible();
+    await expect(page.getByTestId('pay-left')).toHaveText('La cuenta está pagada.');
+    // The guest may still pay: the table is not closed under them while their checkout holds.
+    await expect(page.getByTestId('closed-notice')).toHaveCount(0);
+    await page.getByRole('button', { name: 'Listo' }).click();
+    await expect(page.getByTestId('qr-paying')).toBeVisible();
+    await expect(page.getByTestId('qr-settled')).toHaveCount(0);
   });
 
   test('a manager refunds a QR payment: the PIN is checked, then the reversal comes back', async ({

@@ -75,6 +75,36 @@ describe('closing a table a guest paid by QR', () => {
     expect(stageOf(order, ACTOR.now)).toBe('settled');
   });
 
+  it('does not close on cash paid while a guest is still paying by QR', () => {
+    const cash = {
+      ...paidByQr([started]),
+      payments: [
+        { id: 'p-cash', check_id: CHECK, method: 'cash', amount: 58000, created_at: at(1) },
+      ],
+    } as unknown as Order;
+    // Before the guest's payment exists nothing says "capturing": the live checkout holds it.
+    expect(closeIfPaid(cash, ACTOR)).toBe(cash);
+    // Once the hold has passed with no payment of the guest, the close goes through.
+    expect(closeIfPaid(cash, { ...ACTOR, now: T0 + 11 * 60_000 }).status).toBe('closed');
+  });
+
+  it('does not close a check paid twice, and does not call it settled', () => {
+    const twice = {
+      ...paidByQr([started, ended]),
+      checks: [
+        {
+          id: CHECK,
+          seq: 1,
+          status: 'paid',
+          totals: { paid: 116000, total: 58000, due: -58000, tip: 0 },
+        },
+      ],
+      totals: { paid: 116000, total: 58000, due: -58000, tip: 0 },
+    } as unknown as Order;
+    expect(closeIfPaid(twice, ACTOR)).toBe(twice);
+    expect(stageOf(twice, ACTOR.now)).toBe('paying');
+  });
+
   it('shows "paying by QR" before any payment, then "settled" after the end', () => {
     const waiting = {
       ...paidByQr([started]),
