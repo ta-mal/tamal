@@ -79,6 +79,14 @@ test.describe('reopen a closed check (#727)', () => {
     await expect(trail).toContainText('Reabierta por Beto');
     await expect(trail).toContainText('Autorizó Marisol');
     await expect(trail).toContainText('Motivo: El cliente pidió algo más');
+    // The band stays inside the strips and Cerrar de nuevo is whole in view, on a 1024x768
+    // tablet too: the trail is cut with an ellipsis, it never widens the band.
+    await page.setViewportSize({ width: 1024, height: 768 });
+    await expect(band.getByRole('button', { name: 'Cerrar de nuevo' })).toBeInViewport({
+      ratio: 1,
+    });
+    const box = await band.boundingBox();
+    expect((box?.x ?? 0) + (box?.width ?? 0)).toBeLessThanOrEqual(1024);
     await expect(page.getByTestId('order-total')).toHaveText('$210.00');
     // No longer in the closed list while it is open.
     await band.getByRole('button', { name: 'Cerrar de nuevo' }).click();

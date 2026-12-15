@@ -148,6 +148,7 @@
     margin: 0;
   }
   .pos-order-strips .pos-reopened {
+    min-width: 0;
     padding-top: 4px;
     padding-bottom: 4px;
   }
@@ -434,6 +435,7 @@
 /* A reopened check (#727): a band under the header, warm like a flag on a ticket, with the one
    action that matters (close again) at its end once the check is paid. */
 .pos-reopened {
+  min-width: 0;
   display: flex;
   flex-wrap: wrap;
   align-items: center;

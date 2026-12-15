@@ -26,7 +26,9 @@ export function latestReopenTrail(
   let latest: NonNullable<Order['events']>[number] | null = null;
   for (const event of order.events ?? []) {
     if (event.kind !== 'reopened') continue;
-    if (latest === null || Date.parse(event.at) >= Date.parse(latest.at)) latest = event;
+    const t = Date.parse(event.at);
+    if (Number.isNaN(t)) continue;
+    if (latest === null || t >= Date.parse(latest.at)) latest = event;
   }
   if (latest === null) return null;
   const labels = new Map(S.pos.reopenSheet.reasons.map((r) => [r.code, r.label]));
