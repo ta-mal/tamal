@@ -1,5 +1,6 @@
 import type { Order } from '@tamal/api-client';
 import { formatCentavos, S } from '../../../strings';
+import { useScrollStop } from './useScrollStop';
 
 const T = S.pos.split;
 
@@ -34,12 +35,17 @@ export function ChecksStripSpace() {
 export function ChecksStrip({ order, onPrint, onSplit, busy }: Props) {
   const checks = order.checks.filter((c) => c.in_split !== false).sort((a, b) => a.seq - b.seq);
   const split = checks.length > 1;
+  const scroll = useScrollStop<HTMLUListElement>();
   return (
     <section className="pos-payments pos-checks" aria-label={T.list}>
       {split && (
         <>
           <b>{T.list}</b>
-          <ul>
+          <ul
+            ref={scroll.ref}
+            tabIndex={scroll.tabIndex}
+            aria-label={scroll.tabIndex === undefined ? undefined : T.list}
+          >
             {checks.map((check) => (
               <li key={check.id} data-paid={check.status === 'paid'}>
                 <span>

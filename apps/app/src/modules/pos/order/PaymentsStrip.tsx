@@ -1,5 +1,6 @@
 import type { Order, Payment, QrRefundState } from '@tamal/api-client';
 import { formatCentavos, S } from '../../../strings';
+import { useScrollStop } from './useScrollStop';
 
 const T = S.pos.reversePayment;
 
@@ -33,6 +34,7 @@ interface Props {
  */
 export function PaymentsStrip({ order, names, onReverse, onRefund, refundStates }: Props) {
   const payments = order.payments ?? [];
+  const scroll = useScrollStop<HTMLUListElement>();
   if (payments.length === 0) return null;
   const reasons = {
     ...Object.fromEntries(T.reasons.map((r) => [r.code, r.label])),
@@ -41,7 +43,11 @@ export function PaymentsStrip({ order, names, onReverse, onRefund, refundStates 
   return (
     <section className="pos-payments" aria-label={T.list}>
       <b>{T.list}</b>
-      <ul>
+      <ul
+        ref={scroll.ref}
+        tabIndex={scroll.tabIndex}
+        aria-label={scroll.tabIndex === undefined ? undefined : T.list}
+      >
         {payments.map((payment) => {
           const reversal = payment.reversal ?? null;
           return (
