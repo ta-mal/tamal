@@ -217,8 +217,6 @@ def reversed_while_closed(order: Order) -> bool:
         closes.append(order.closed_at)
     # A `reopen_count` raised with no `reopened` event is not read here; it raises
     # `permission_missing` on its own (#837).
-    # TODO: #848 an open order whose latest `closed` event is later than its latest `reopened`
-    # one (never stored closed) raises no flag
     opens = [e.at for e in order.events if e.kind is OrderEventKind.reopened]
     for payment in order.payments:
         if payment.reversal is None:
@@ -229,6 +227,23 @@ def reversed_while_closed(order: Order) -> bool:
         if closed_before and (not opened_before or max(closed_before) > max(opened_before)):
             return True
     return False
+
+
+def open_after_closing(order: Order) -> bool:
+    """#848: the order is stored open, but its latest `closed` event (or `closed_at`) is later
+    than its latest `reopened` event: it stands closed in its own history and nobody reopened
+    it. Reads the merged document, so any order of arrival ends the same."""
+    if order.status is not OrderStatus.open:
+        return False
+    closes = [e.at for e in order.events if e.kind is OrderEventKind.closed]
+    if order.closed_at is not None:
+        closes.append(order.closed_at)
+    if not closes:
+        return False
+    opens = [e.at for e in order.events if e.kind is OrderEventKind.reopened]
+    if order.reopen_count > len(opens):
+        return False  # a reopening with no event is `permission_missing`'s own case (#837)
+    return not opens or max(closes) > max(opens)
 
 
 def needs_a_person(order: Order) -> bool:
@@ -251,6 +266,8 @@ def needs_a_person(order: Order) -> bool:
         or families_with_two_standing(order.lines)
         # a payment was reversed while the order stood closed (#831): stored, never refused
         or reversed_while_closed(order)
+        # stored open with a close nobody reopened (#848)
+        or open_after_closing(order)
     )
 
 

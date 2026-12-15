@@ -1,6 +1,7 @@
 # 03 - Tamal API contract (v0.34)
 
-Date: 2026-12-02. Status: **proposed, v0.52.0** (`API_VERSION` 0.52.0; v0.52.0, 2026-12-15, #903, proposed: the flag `device_qr_fact`
+Date: 2026-12-02. Status: **proposed, v0.52.1** (`API_VERSION` 0.52.1; v0.52.1, 2026-12-15, #848, proposed: an order stored open whose latest `closed` event
+(or `closed_at`) is later than its latest `reopened` event is stored and flagged `sync_conflict`; no field changes; v0.52.0, 2026-12-15, #903, proposed: the flag `device_qr_fact`
 (`SyncFlag`), a mark the server sets when a device makes a `qr` fact and keeps with the order, so the
 `permission_missing` hold of that fact ends with it and an unrelated hold on an order with the server's own QR
 payment clears with its own cause (section 5.10); additive, with a migration for the flag list; v0.51.1, 2026-12-15, #931, proposed: a removal's
@@ -1147,7 +1148,11 @@ payment reversed while it stood closed (below), which no later fact can undo. Ex
   manager proof); the tablet reopens first. Facts are never removed, so this cause does not go
   away by itself: a person can clear the hold (section 5.9), but the order is held again on its
 next flagged change, as for any `sync_conflict` of an order (no carry-over). A tablet
-  whose clock is behind the one that reopened can raise it by mistake.
+  whose clock is behind the one that reopened can raise it by mistake. Since v0.52.1 (#848,
+  proposed) also an order stored `open` whose latest `closed` event (or `closed_at`) is later
+  than its latest `reopened` event, which nobody reopened (a `reopen_count` above the
+  `reopened` events is `permission_missing`'s case instead). It is worked out again on every
+  push, so a `reopened` event that arrives later, from any device, ends it.
   Each device may have been right about what it knew, and the money rules have nothing to
   report: this flag is for that.
 - `sync_conflict` on a shift: a push brought an opening or a close the server had not
