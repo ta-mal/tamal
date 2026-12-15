@@ -75,7 +75,7 @@ from tamal_contracts.pos import (
     StrayPayment,
     SyncFlag,
 )
-from tamal_pos_core.money_cap import capped
+from tamal_pos_core.money_cap import at_the_cap, capped, warn_capped
 from tamal_pos_core.moved_sales import Receipts, moved_sales
 from tamal_pos_core.sale_shift import NO_PAYMENT_DAYS as NO_PAYMENT_DAYS
 from tamal_pos_core.sale_shift import first_end as first_end
@@ -311,7 +311,7 @@ def shift_report(
         people.add(c.by)
         if c.authorized_by is not None:
             people.add(c.authorized_by)
-    return ShiftReport(
+    report = ShiftReport(
         shift=shift,
         location_name=location_name,
         cashier_name=names.get(shift.opened_by, UNKNOWN_CASHIER),
@@ -362,6 +362,14 @@ def shift_report(
         moved_sales=moved_kept,
         moved_sales_omitted=_omitted(moved),
     )
+    # #972: a sum at the cap says "at least this much"; a log tells a person to look
+    warn_capped(
+        "shift report",
+        at_the_cap(report),
+        location_id=shift.location_id,
+        shift_id=shift.id,
+    )
+    return report
 
 
 def _in_review_ids(orders: Iterable[Order]) -> set[UUID]:

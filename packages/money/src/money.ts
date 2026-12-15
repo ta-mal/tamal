@@ -246,7 +246,16 @@ function lineAmounts(amounts: Amounts): LineAmounts {
   };
 }
 
-function totalsOf(total: bigint, tax: bigint, discount: bigint, paid: bigint, tip: bigint): Totals {
+function totalsOf(
+  total: bigint,
+  tax: bigint,
+  discount: bigint,
+  paidSum: bigint,
+  tipSum: bigint,
+): Totals {
+  // #972: payments each inside the cap can sum past it; the sums stop at the cap, like the server.
+  const paid = paidSum > MAX_CENTAVOS ? MAX_CENTAVOS : paidSum;
+  const tip = tipSum > MAX_CENTAVOS ? MAX_CENTAVOS : tipSum;
   return {
     gross: carried(total + discount, 'gross', 0n) as Centavos,
     subtotal: carried(total - tax, 'subtotal', 0n) as Centavos,

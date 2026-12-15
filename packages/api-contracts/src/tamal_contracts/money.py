@@ -107,7 +107,11 @@ def _paid_and_tip(order: Order, check_id: UUID | None = None) -> tuple[int, int]
         for p in order.payments
         if p.reversal is None and (check_id is None or p.check_id == check_id)
     ]
-    return sum(p.amount for p in live), sum(p.tip for p in live)
+    # #972: each payment is inside the cap, but a rogue tablet's can sum past it. The sums stop
+    # at `MAX_CENTS` (they read "at least that much"), so the order is stored and flagged, never
+    # refused as `out_of_range` (contract section 5).
+    paid = min(sum(p.amount for p in live), MAX_CENTS)
+    return paid, min(sum(p.tip for p in live), MAX_CENTS)
 
 
 def _totals(total: int, tax: int, discount: int, paid: int, tip: int) -> Totals:
@@ -158,6 +162,7 @@ def compute_order(order: Order) -> Order:
             )
         lines.append(line.model_copy(update={"amounts": amounts}))
 
+    # TODO: #975 the sums of the lines below can also pass the cap; stop them like paid and tip
     live_amounts = [line.amounts for line in lines if counts(line)]
     total = sum(a.net for a in live_amounts)
     tax = sum(a.tax for a in live_amounts)
