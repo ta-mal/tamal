@@ -315,6 +315,14 @@ class PaymentAccount(Model):
     )
 
 
+class QrPayStatus(Model):
+    """Since v0.48.0 (#900, proposed): only whether pay at the table is on at the location, for
+    anyone who may read the catalog (a manager, who has no `settings.manage`). Never the account."""
+
+    location_id: UUID
+    qr_pay_enabled: bool
+
+
 class PaymentAccountConnect(Model):
     provider: PaymentProvider = PaymentProvider.stripe
 

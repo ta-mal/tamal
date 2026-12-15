@@ -124,6 +124,7 @@ GETS: list[tuple[str, dict[str, str]]] = [
     (f"/v1/files/{uuid4()}", {}),
     (f"/v1/locations/{LOC}/pay-tokens", {}),
     (f"/v1/locations/{LOC}/payment-account", {}),
+    (f"/v1/locations/{LOC}/qr-pay", {}),
 ]
 # #870: the GETs that need what a test makes first (a table token, a checkout, a refund);
 # test_mock_qr_guest.py and test_mock_qr_restaurant.py call each of them.
@@ -1077,7 +1078,7 @@ def test_an_un_paired_device_is_told_so() -> None:
 
 def test_the_server_answers_with_no_token_at_all() -> None:
     health = Health.model_validate(client.get("/v1/health").json())
-    assert health.status == "ok" and health.api_version == SPEC["info"]["version"] == "0.47.0"
+    assert health.status == "ok" and health.api_version == SPEC["info"]["version"] == "0.48.0"
     assert health.min_app_version == "0.1.0"
 
 

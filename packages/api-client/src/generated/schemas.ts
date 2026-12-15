@@ -1,5 +1,5 @@
 /**
- * Generated from packages/api-contracts/openapi/tamal.v1.json (contract 0.47.0).
+ * Generated from packages/api-contracts/openapi/tamal.v1.json (contract 0.48.0).
  * Do not edit: run `pnpm generate:api`.
  */
 export type AdjustmentKind = 'opening_balance' | 'manual_adjustment';
@@ -2937,6 +2937,15 @@ export interface PushResult {
 export interface PushResponse {
   results: PushResult[];
   server_time: string;
+}
+
+/**
+ * Since v0.48.0 (#900, proposed): only whether pay at the table is on at the location, for
+ * anyone who may read the catalog (a manager, who has no `settings.manage`). Never the account.
+ */
+export interface QrPayStatus {
+  location_id: string;
+  qr_pay_enabled: boolean;
 }
 
 export type QrRefundState = 'requested' | 'refunded' | 'failed';

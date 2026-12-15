@@ -1,6 +1,8 @@
 # 03 - Tamal API contract (v0.34)
 
-Date: 2026-12-02. Status: **proposed, v0.47.0** (`API_VERSION` 0.47.0; v0.47.0, 2026-12-14, #870, proposed: pay at
+Date: 2026-12-02. Status: **proposed, v0.48.0** (`API_VERSION` 0.48.0; v0.48.0, 2026-12-14, #900, proposed: `GET
+/v1/locations/{id}/qr-pay` answers `QrPayStatus` (`location_id`, `qr_pay_enabled`) to `catalog.read`, so a manager can
+read whether pay at the table is on without `settings.manage`; additive, read-only, no account details; v0.47.0, 2026-12-14, #870, proposed: pay at
 the table by QR, all additive (section 9): `PaymentMethod.qr`, `OrderEventKind.qr_checkout_started` and
 `qr_checkout_ended` (data `QrCheckoutStartedData`, `QrCheckoutEndedData`), six `PosSettings` fields, two optional pull
 parameters (`outbox_count`, `outbox_oldest_at`), ten error codes, the `tableToken` scheme, the models of
@@ -696,6 +698,7 @@ expense (a later correction can bring it back).
 | POST | `/v1/locations/{id}/tables/{table_id}/pay-token` | Create or rotate a table's pay-at-table token | `catalog.write` |
 | DELETE | `/v1/locations/{id}/tables/{table_id}/pay-token` | Revoke a table's pay-at-table token | `catalog.write` |
 | GET | `/v1/locations/{id}/pay-tokens` | Which tables have a live pay-at-table token | `catalog.read` |
+| GET | `/v1/locations/{id}/qr-pay` | Whether pay at the table is on at the location (v0.48.0, #900) | `catalog.read` |
 | GET | `/v1/locations/{id}/payment-account` | The location's payment account and whether QR pay is on | `settings.manage` |
 | POST | `/v1/locations/{id}/payment-account` | Connect or finish the location's payment account | `settings.manage` |
 | PATCH | `/v1/locations/{id}/payment-account` | Turn pay at the table on or off | `settings.manage` |
@@ -2436,6 +2439,7 @@ payment with the checkout's account and requires its amount and currency to matc
 | `POST /v1/locations/{id}/tables/{table_id}/pay-token` | `catalog.write` | `201 TablePayToken`: the token and the QR's text `https://tamal.app/m#<token>`, once. The table's earlier token dies at once. |
 | `DELETE /v1/locations/{id}/tables/{table_id}/pay-token` | `catalog.write` | `204`; revoking a table with no token is fine. |
 | `GET /v1/locations/{id}/pay-tokens` | `catalog.read` | A page of `TablePayTokenStatus` (`table_id`, `created_at`): never a token. |
+| `GET /v1/locations/{id}/qr-pay` | `catalog.read` | `QrPayStatus` (`location_id`, `qr_pay_enabled`) (v0.48.0, #900): only the flag, so the floor screen works for a manager; never the account or its blockers. A location that is not one of the caller's restaurant answers `404`. |
 | `GET /v1/locations/{id}/payment-account` | `settings.manage` | `PaymentAccount`: `provider`, `status` (`not_connected`, `pending`, `ready`, `restricted`), `qr_pay_enabled`, `blockers` (`account_not_ready`, `old_app_devices`, `tables_without_token`). |
 | `POST /v1/locations/{id}/payment-account` | `settings.manage`, `PaymentAccountConnect` (`provider`, default `stripe`) | `PaymentAccountOnboarding`: the provider's onboarding page. It returns to the server's own address, never one the caller sends. With an account already connected the link is for that same account (finish or update its details): this route never replaces a connected account, so an administrator cannot send the guests' money elsewhere (replacing one is support's job, audited). |
 | `PATCH /v1/locations/{id}/payment-account` | `settings.manage`, `PaymentAccountUpdate` (`qr_pay_enabled`) | `PaymentAccount`; turning it on is `409 qr_pay_not_ready` while `blockers` is not empty. |

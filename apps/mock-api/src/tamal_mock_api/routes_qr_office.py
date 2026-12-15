@@ -20,6 +20,7 @@ from tamal_contracts.qr_pay import (
     PaymentAccountStatus,
     PaymentAccountUpdate,
     PaymentProvider,
+    QrPayStatus,
     QrRefund,
     QrRefundRequest,
     QrRefundState,
@@ -116,6 +117,17 @@ def _account() -> PaymentAccount:
         status=PaymentAccountStatus.ready,
         qr_pay_enabled=STATE.qr_pay_enabled,
     )
+
+
+@office.get(
+    "/locations/{id}/qr-pay",
+    summary="Whether pay at the table is on at the location (no account details)",
+    **perm(P.catalog_read),
+)
+def get_qr_pay_status(id: UUID) -> QrPayStatus:
+    """#900: what a manager needs to know on the floor screen, without `settings.manage`."""
+    _here(id)
+    return QrPayStatus(location_id=demo.LOC, qr_pay_enabled=STATE.qr_pay_enabled)
 
 
 @office.get(

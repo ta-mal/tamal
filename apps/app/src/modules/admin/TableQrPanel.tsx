@@ -62,18 +62,11 @@ export function useTableQr({
     setFailed(null);
     void (async () => {
       try {
-        let pay: PayState;
-        try {
-          const account = await api.call('getPaymentAccount', { path: { id: place } });
-          pay = payStateOf({ enabled: account.qr_pay_enabled });
-        } catch (error) {
-          // A manager may edit the floor without reading the payment settings.
-          // TODO: #900 let `catalog.read` read the flag, then drop the 'unknown' state.
-          if (!(isApiError(error) && error.status === 403)) throw error;
-          pay = payStateOf({ forbidden: true });
-        }
-        const rows =
-          pay === 'off' ? [] : await api.listAll('listTablePayTokens', { path: { id: place } });
+        // Only the flag, with `catalog.read`: a manager has no `settings.manage` (#900).
+        const status = await api.call('getQrPayStatus', { path: { id: place } });
+        const pay = payStateOf(status.qr_pay_enabled);
+        // The tools stay while it is off: the first codes are made before it is turned on (#901).
+        const rows = await api.listAll('listTablePayTokens', { path: { id: place } });
         if (live.on) setState({ pay, live: new Set(rows.map((r) => r.table_id)) });
       } catch (error) {
         if (!live.on) return;
@@ -166,16 +159,13 @@ export function QrStatus({ qr }: { qr: TableQrState }) {
   if (qr.pay === null) return null;
   return (
     <p className={`qr-status notice${qr.pay === 'on' ? ' notice-ok' : ''}`} role="status">
-      {qr.pay === 'on' ? Q.on : qr.pay === 'off' ? Q.off : Q.unknown}
+      {qr.pay === 'on' ? Q.on : Q.off}
     </p>
   );
 }
 
-/**
- * Is the QR tool shown? Not while pay at the table is off, nor before we know.
- * TODO: #901 the first tokens must be made before the owner can turn it on.
- */
-export const qrShown = (qr: TableQrState) => qr.pay === 'on' || qr.pay === 'unknown';
+/** Is the QR tool shown? Always once we know: turning pay on needs the codes made first (#901). */
+export const qrShown = (qr: TableQrState) => qr.pay !== null;
 
 /** One table's code: the QR, a new one, or turning it off. */
 export function TableQrPanel({
