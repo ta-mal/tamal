@@ -162,6 +162,7 @@ export function localShiftReport(input: LocalReportInput): ShiftReport {
     qr_in_review: inReviewKept,
     qr_in_review_omitted: inReview.length - inReviewKept.length,
     qr_in_review_amount: sumCentavos(inReview.map((r) => r.amount)),
+    qr_in_review_tips: sumCentavos(inReview.map((r) => r.tip)),
   };
 }
 
@@ -194,6 +195,7 @@ function qrInReview(
         tip: p.tip ?? ZERO,
         created_by: p.created_by,
         created_at: p.created_at,
+        device_id: p.device_id,
       });
     }
   }

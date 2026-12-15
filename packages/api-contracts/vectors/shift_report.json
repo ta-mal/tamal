@@ -1138,6 +1138,7 @@
     "qr_in_review": [],
     "qr_in_review_omitted": 0,
     "qr_in_review_amount": 0,
+    "qr_in_review_tips": 0,
     "stray_payments": [],
     "stray_payments_omitted": 0,
     "after_close": [],
@@ -2247,6 +2248,7 @@
     "qr_in_review": [],
     "qr_in_review_omitted": 0,
     "qr_in_review_amount": 0,
+    "qr_in_review_tips": 0,
     "stray_payments": [],
     "stray_payments_omitted": 0,
     "after_close": [],
@@ -2949,6 +2951,7 @@
     "qr_in_review": [],
     "qr_in_review_omitted": 0,
     "qr_in_review_amount": 0,
+    "qr_in_review_tips": 0,
     "stray_payments": [],
     "stray_payments_omitted": 0,
     "after_close": [
@@ -3417,6 +3420,7 @@
     "qr_in_review": [],
     "qr_in_review_omitted": 0,
     "qr_in_review_amount": 0,
+    "qr_in_review_tips": 0,
     "stray_payments": [],
     "stray_payments_omitted": 0,
     "after_close": [
@@ -3833,6 +3837,7 @@
     "qr_in_review": [],
     "qr_in_review_omitted": 0,
     "qr_in_review_amount": 0,
+    "qr_in_review_tips": 0,
     "stray_payments": [],
     "stray_payments_omitted": 0,
     "after_close": [],
@@ -4545,6 +4550,7 @@
     "qr_in_review": [],
     "qr_in_review_omitted": 0,
     "qr_in_review_amount": 0,
+    "qr_in_review_tips": 0,
     "stray_payments": [],
     "stray_payments_omitted": 0,
     "after_close": [],
@@ -5193,6 +5199,7 @@
     "qr_in_review": [],
     "qr_in_review_omitted": 0,
     "qr_in_review_amount": 0,
+    "qr_in_review_tips": 0,
     "stray_payments": [],
     "stray_payments_omitted": 0,
     "after_close": [],
@@ -5479,6 +5486,7 @@
     "qr_in_review": [],
     "qr_in_review_omitted": 0,
     "qr_in_review_amount": 0,
+    "qr_in_review_tips": 0,
     "stray_payments": [],
     "stray_payments_omitted": 0,
     "after_close": [],
@@ -5765,6 +5773,7 @@
     "qr_in_review": [],
     "qr_in_review_omitted": 0,
     "qr_in_review_amount": 0,
+    "qr_in_review_tips": 0,
     "stray_payments": [],
     "stray_payments_omitted": 0,
     "after_close": [],
@@ -6301,6 +6310,7 @@
     "qr_in_review": [],
     "qr_in_review_omitted": 0,
     "qr_in_review_amount": 0,
+    "qr_in_review_tips": 0,
     "stray_payments": [],
     "stray_payments_omitted": 0,
     "after_close": [],
@@ -6837,6 +6847,7 @@
     "qr_in_review": [],
     "qr_in_review_omitted": 0,
     "qr_in_review_amount": 0,
+    "qr_in_review_tips": 0,
     "stray_payments": [],
     "stray_payments_omitted": 0,
     "after_close": [],
@@ -7399,6 +7410,7 @@
     "qr_in_review": [],
     "qr_in_review_omitted": 0,
     "qr_in_review_amount": 0,
+    "qr_in_review_tips": 0,
     "stray_payments": [],
     "stray_payments_omitted": 0,
     "after_close": [],
@@ -7825,6 +7837,7 @@
     "qr_in_review": [],
     "qr_in_review_omitted": 0,
     "qr_in_review_amount": 0,
+    "qr_in_review_tips": 0,
     "stray_payments": [],
     "stray_payments_omitted": 0,
     "after_close": [
@@ -8206,6 +8219,7 @@
     "qr_in_review": [],
     "qr_in_review_omitted": 0,
     "qr_in_review_amount": 0,
+    "qr_in_review_tips": 0,
     "stray_payments": [],
     "stray_payments_omitted": 0,
     "after_close": [],
@@ -8500,6 +8514,7 @@
     "qr_in_review": [],
     "qr_in_review_omitted": 0,
     "qr_in_review_amount": 0,
+    "qr_in_review_tips": 0,
     "stray_payments": [],
     "stray_payments_omitted": 0,
     "after_close": [],
@@ -8786,6 +8801,7 @@
     "qr_in_review": [],
     "qr_in_review_omitted": 0,
     "qr_in_review_amount": 0,
+    "qr_in_review_tips": 0,
     "stray_payments": [],
     "stray_payments_omitted": 0,
     "after_close": [],
@@ -10098,6 +10114,7 @@
     "qr_in_review": [],
     "qr_in_review_omitted": 0,
     "qr_in_review_amount": 0,
+    "qr_in_review_tips": 0,
     "stray_payments": [],
     "stray_payments_omitted": 0,
     "after_close": [],
@@ -18371,6 +18388,7 @@
     "qr_in_review": [],
     "qr_in_review_omitted": 0,
     "qr_in_review_amount": 0,
+    "qr_in_review_tips": 0,
     "stray_payments": [],
     "stray_payments_omitted": 0,
     "after_close": [],
@@ -18625,6 +18643,7 @@
     "qr_in_review": [],
     "qr_in_review_omitted": 0,
     "qr_in_review_amount": 0,
+    "qr_in_review_tips": 0,
     "stray_payments": [],
     "stray_payments_omitted": 0,
     "after_close": [],
@@ -18889,6 +18908,7 @@
     "qr_in_review": [],
     "qr_in_review_omitted": 0,
     "qr_in_review_amount": 0,
+    "qr_in_review_tips": 0,
     "stray_payments": [],
     "stray_payments_omitted": 0,
     "after_close": [],
@@ -19178,6 +19198,7 @@
     "qr_in_review": [],
     "qr_in_review_omitted": 0,
     "qr_in_review_amount": 0,
+    "qr_in_review_tips": 0,
     "stray_payments": [],
     "stray_payments_omitted": 0,
     "after_close": [],
@@ -19460,6 +19481,7 @@
     "qr_in_review": [],
     "qr_in_review_omitted": 0,
     "qr_in_review_amount": 0,
+    "qr_in_review_tips": 0,
     "stray_payments": [],
     "stray_payments_omitted": 0,
     "after_close": [],
@@ -20154,6 +20176,7 @@
     "qr_in_review": [],
     "qr_in_review_omitted": 0,
     "qr_in_review_amount": 0,
+    "qr_in_review_tips": 0,
     "stray_payments": [],
     "stray_payments_omitted": 0,
     "after_close": [],
@@ -20848,6 +20871,7 @@
     "qr_in_review": [],
     "qr_in_review_omitted": 0,
     "qr_in_review_amount": 0,
+    "qr_in_review_tips": 0,
     "stray_payments": [],
     "stray_payments_omitted": 0,
     "after_close": [],
@@ -21542,6 +21566,7 @@
     "qr_in_review": [],
     "qr_in_review_omitted": 0,
     "qr_in_review_amount": 0,
+    "qr_in_review_tips": 0,
     "stray_payments": [],
     "stray_payments_omitted": 0,
     "after_close": [],
@@ -21966,6 +21991,7 @@
     "qr_in_review": [],
     "qr_in_review_omitted": 0,
     "qr_in_review_amount": 0,
+    "qr_in_review_tips": 0,
     "stray_payments": [],
     "stray_payments_omitted": 0,
     "after_close": [],
@@ -22364,6 +22390,7 @@
     "qr_in_review": [],
     "qr_in_review_omitted": 0,
     "qr_in_review_amount": 0,
+    "qr_in_review_tips": 0,
     "stray_payments": [],
     "stray_payments_omitted": 0,
     "after_close": [],
@@ -22802,6 +22829,7 @@
     "qr_in_review": [],
     "qr_in_review_omitted": 0,
     "qr_in_review_amount": 0,
+    "qr_in_review_tips": 0,
     "stray_payments": [],
     "stray_payments_omitted": 0,
     "after_close": [
@@ -23264,6 +23292,7 @@
     "qr_in_review": [],
     "qr_in_review_omitted": 0,
     "qr_in_review_amount": 0,
+    "qr_in_review_tips": 0,
     "stray_payments": [],
     "stray_payments_omitted": 0,
     "after_close": [
@@ -23792,11 +23821,13 @@
       "amount": 5000,
       "tip": 500,
       "created_by": "00000000-0000-0000-0000-00000000000b",
-      "created_at": "2026-12-01T14:00:10-06:00"
+      "created_at": "2026-12-01T14:00:10-06:00",
+      "device_id": "00000000-0000-0000-0000-000000000014"
      }
     ],
     "qr_in_review_omitted": 0,
     "qr_in_review_amount": 5000,
+    "qr_in_review_tips": 500,
     "stray_payments": [],
     "stray_payments_omitted": 0,
     "after_close": [],
@@ -24019,6 +24050,7 @@
     "qr_in_review": [],
     "qr_in_review_omitted": 0,
     "qr_in_review_amount": 0,
+    "qr_in_review_tips": 0,
     "stray_payments": [
      {
       "order_id": "00000000-0000-0000-0000-000000895444",
@@ -31142,7 +31174,8 @@
       "amount": 1000,
       "tip": 0,
       "created_by": "00000000-0000-0000-0000-00000000000b",
-      "created_at": "2026-12-01T14:00:10-06:00"
+      "created_at": "2026-12-01T14:00:10-06:00",
+      "device_id": "00000000-0000-0000-0000-000000000014"
      },
      {
       "order_id": "00000000-0000-0000-0000-0000008954a6",
@@ -31151,7 +31184,8 @@
       "amount": 1000,
       "tip": 0,
       "created_by": "00000000-0000-0000-0000-00000000000b",
-      "created_at": "2026-12-01T14:00:10-06:00"
+      "created_at": "2026-12-01T14:00:10-06:00",
+      "device_id": "00000000-0000-0000-0000-000000000014"
      },
      {
       "order_id": "00000000-0000-0000-0000-0000008954a7",
@@ -31160,7 +31194,8 @@
       "amount": 1000,
       "tip": 0,
       "created_by": "00000000-0000-0000-0000-00000000000b",
-      "created_at": "2026-12-01T14:00:10-06:00"
+      "created_at": "2026-12-01T14:00:10-06:00",
+      "device_id": "00000000-0000-0000-0000-000000000014"
      },
      {
       "order_id": "00000000-0000-0000-0000-0000008954a8",
@@ -31169,7 +31204,8 @@
       "amount": 1000,
       "tip": 0,
       "created_by": "00000000-0000-0000-0000-00000000000b",
-      "created_at": "2026-12-01T14:00:10-06:00"
+      "created_at": "2026-12-01T14:00:10-06:00",
+      "device_id": "00000000-0000-0000-0000-000000000014"
      },
      {
       "order_id": "00000000-0000-0000-0000-0000008954a9",
@@ -31178,7 +31214,8 @@
       "amount": 1000,
       "tip": 0,
       "created_by": "00000000-0000-0000-0000-00000000000b",
-      "created_at": "2026-12-01T14:00:10-06:00"
+      "created_at": "2026-12-01T14:00:10-06:00",
+      "device_id": "00000000-0000-0000-0000-000000000014"
      },
      {
       "order_id": "00000000-0000-0000-0000-0000008954aa",
@@ -31187,7 +31224,8 @@
       "amount": 1000,
       "tip": 0,
       "created_by": "00000000-0000-0000-0000-00000000000b",
-      "created_at": "2026-12-01T14:00:10-06:00"
+      "created_at": "2026-12-01T14:00:10-06:00",
+      "device_id": "00000000-0000-0000-0000-000000000014"
      },
      {
       "order_id": "00000000-0000-0000-0000-0000008954ab",
@@ -31196,7 +31234,8 @@
       "amount": 1000,
       "tip": 0,
       "created_by": "00000000-0000-0000-0000-00000000000b",
-      "created_at": "2026-12-01T14:00:10-06:00"
+      "created_at": "2026-12-01T14:00:10-06:00",
+      "device_id": "00000000-0000-0000-0000-000000000014"
      },
      {
       "order_id": "00000000-0000-0000-0000-0000008954ac",
@@ -31205,7 +31244,8 @@
       "amount": 1000,
       "tip": 0,
       "created_by": "00000000-0000-0000-0000-00000000000b",
-      "created_at": "2026-12-01T14:00:10-06:00"
+      "created_at": "2026-12-01T14:00:10-06:00",
+      "device_id": "00000000-0000-0000-0000-000000000014"
      },
      {
       "order_id": "00000000-0000-0000-0000-0000008954ad",
@@ -31214,7 +31254,8 @@
       "amount": 1000,
       "tip": 0,
       "created_by": "00000000-0000-0000-0000-00000000000b",
-      "created_at": "2026-12-01T14:00:10-06:00"
+      "created_at": "2026-12-01T14:00:10-06:00",
+      "device_id": "00000000-0000-0000-0000-000000000014"
      },
      {
       "order_id": "00000000-0000-0000-0000-0000008954ae",
@@ -31223,7 +31264,8 @@
       "amount": 1000,
       "tip": 0,
       "created_by": "00000000-0000-0000-0000-00000000000b",
-      "created_at": "2026-12-01T14:00:10-06:00"
+      "created_at": "2026-12-01T14:00:10-06:00",
+      "device_id": "00000000-0000-0000-0000-000000000014"
      },
      {
       "order_id": "00000000-0000-0000-0000-0000008954af",
@@ -31232,7 +31274,8 @@
       "amount": 1000,
       "tip": 0,
       "created_by": "00000000-0000-0000-0000-00000000000b",
-      "created_at": "2026-12-01T14:00:10-06:00"
+      "created_at": "2026-12-01T14:00:10-06:00",
+      "device_id": "00000000-0000-0000-0000-000000000014"
      },
      {
       "order_id": "00000000-0000-0000-0000-0000008954b0",
@@ -31241,7 +31284,8 @@
       "amount": 1000,
       "tip": 0,
       "created_by": "00000000-0000-0000-0000-00000000000b",
-      "created_at": "2026-12-01T14:00:10-06:00"
+      "created_at": "2026-12-01T14:00:10-06:00",
+      "device_id": "00000000-0000-0000-0000-000000000014"
      },
      {
       "order_id": "00000000-0000-0000-0000-0000008954b1",
@@ -31250,7 +31294,8 @@
       "amount": 1000,
       "tip": 0,
       "created_by": "00000000-0000-0000-0000-00000000000b",
-      "created_at": "2026-12-01T14:00:10-06:00"
+      "created_at": "2026-12-01T14:00:10-06:00",
+      "device_id": "00000000-0000-0000-0000-000000000014"
      },
      {
       "order_id": "00000000-0000-0000-0000-0000008954b2",
@@ -31259,7 +31304,8 @@
       "amount": 1000,
       "tip": 0,
       "created_by": "00000000-0000-0000-0000-00000000000b",
-      "created_at": "2026-12-01T14:00:10-06:00"
+      "created_at": "2026-12-01T14:00:10-06:00",
+      "device_id": "00000000-0000-0000-0000-000000000014"
      },
      {
       "order_id": "00000000-0000-0000-0000-0000008954b3",
@@ -31268,7 +31314,8 @@
       "amount": 1000,
       "tip": 0,
       "created_by": "00000000-0000-0000-0000-00000000000b",
-      "created_at": "2026-12-01T14:00:10-06:00"
+      "created_at": "2026-12-01T14:00:10-06:00",
+      "device_id": "00000000-0000-0000-0000-000000000014"
      },
      {
       "order_id": "00000000-0000-0000-0000-0000008954b4",
@@ -31277,7 +31324,8 @@
       "amount": 1000,
       "tip": 0,
       "created_by": "00000000-0000-0000-0000-00000000000b",
-      "created_at": "2026-12-01T14:00:10-06:00"
+      "created_at": "2026-12-01T14:00:10-06:00",
+      "device_id": "00000000-0000-0000-0000-000000000014"
      },
      {
       "order_id": "00000000-0000-0000-0000-0000008954b5",
@@ -31286,7 +31334,8 @@
       "amount": 1000,
       "tip": 0,
       "created_by": "00000000-0000-0000-0000-00000000000b",
-      "created_at": "2026-12-01T14:00:10-06:00"
+      "created_at": "2026-12-01T14:00:10-06:00",
+      "device_id": "00000000-0000-0000-0000-000000000014"
      },
      {
       "order_id": "00000000-0000-0000-0000-0000008954b6",
@@ -31295,7 +31344,8 @@
       "amount": 1000,
       "tip": 0,
       "created_by": "00000000-0000-0000-0000-00000000000b",
-      "created_at": "2026-12-01T14:00:10-06:00"
+      "created_at": "2026-12-01T14:00:10-06:00",
+      "device_id": "00000000-0000-0000-0000-000000000014"
      },
      {
       "order_id": "00000000-0000-0000-0000-0000008954b7",
@@ -31304,7 +31354,8 @@
       "amount": 1000,
       "tip": 0,
       "created_by": "00000000-0000-0000-0000-00000000000b",
-      "created_at": "2026-12-01T14:00:10-06:00"
+      "created_at": "2026-12-01T14:00:10-06:00",
+      "device_id": "00000000-0000-0000-0000-000000000014"
      },
      {
       "order_id": "00000000-0000-0000-0000-0000008954b8",
@@ -31313,7 +31364,8 @@
       "amount": 1000,
       "tip": 0,
       "created_by": "00000000-0000-0000-0000-00000000000b",
-      "created_at": "2026-12-01T14:00:10-06:00"
+      "created_at": "2026-12-01T14:00:10-06:00",
+      "device_id": "00000000-0000-0000-0000-000000000014"
      },
      {
       "order_id": "00000000-0000-0000-0000-0000008954b9",
@@ -31322,7 +31374,8 @@
       "amount": 1000,
       "tip": 0,
       "created_by": "00000000-0000-0000-0000-00000000000b",
-      "created_at": "2026-12-01T14:00:10-06:00"
+      "created_at": "2026-12-01T14:00:10-06:00",
+      "device_id": "00000000-0000-0000-0000-000000000014"
      },
      {
       "order_id": "00000000-0000-0000-0000-0000008954ba",
@@ -31331,7 +31384,8 @@
       "amount": 1000,
       "tip": 0,
       "created_by": "00000000-0000-0000-0000-00000000000b",
-      "created_at": "2026-12-01T14:00:10-06:00"
+      "created_at": "2026-12-01T14:00:10-06:00",
+      "device_id": "00000000-0000-0000-0000-000000000014"
      },
      {
       "order_id": "00000000-0000-0000-0000-0000008954bb",
@@ -31340,7 +31394,8 @@
       "amount": 1000,
       "tip": 0,
       "created_by": "00000000-0000-0000-0000-00000000000b",
-      "created_at": "2026-12-01T14:00:10-06:00"
+      "created_at": "2026-12-01T14:00:10-06:00",
+      "device_id": "00000000-0000-0000-0000-000000000014"
      },
      {
       "order_id": "00000000-0000-0000-0000-0000008954bc",
@@ -31349,7 +31404,8 @@
       "amount": 1000,
       "tip": 0,
       "created_by": "00000000-0000-0000-0000-00000000000b",
-      "created_at": "2026-12-01T14:00:10-06:00"
+      "created_at": "2026-12-01T14:00:10-06:00",
+      "device_id": "00000000-0000-0000-0000-000000000014"
      },
      {
       "order_id": "00000000-0000-0000-0000-0000008954bd",
@@ -31358,7 +31414,8 @@
       "amount": 1000,
       "tip": 0,
       "created_by": "00000000-0000-0000-0000-00000000000b",
-      "created_at": "2026-12-01T14:00:10-06:00"
+      "created_at": "2026-12-01T14:00:10-06:00",
+      "device_id": "00000000-0000-0000-0000-000000000014"
      },
      {
       "order_id": "00000000-0000-0000-0000-0000008954be",
@@ -31367,7 +31424,8 @@
       "amount": 1000,
       "tip": 0,
       "created_by": "00000000-0000-0000-0000-00000000000b",
-      "created_at": "2026-12-01T14:00:10-06:00"
+      "created_at": "2026-12-01T14:00:10-06:00",
+      "device_id": "00000000-0000-0000-0000-000000000014"
      },
      {
       "order_id": "00000000-0000-0000-0000-0000008954bf",
@@ -31376,7 +31434,8 @@
       "amount": 1000,
       "tip": 0,
       "created_by": "00000000-0000-0000-0000-00000000000b",
-      "created_at": "2026-12-01T14:00:10-06:00"
+      "created_at": "2026-12-01T14:00:10-06:00",
+      "device_id": "00000000-0000-0000-0000-000000000014"
      },
      {
       "order_id": "00000000-0000-0000-0000-0000008954c0",
@@ -31385,7 +31444,8 @@
       "amount": 1000,
       "tip": 0,
       "created_by": "00000000-0000-0000-0000-00000000000b",
-      "created_at": "2026-12-01T14:00:10-06:00"
+      "created_at": "2026-12-01T14:00:10-06:00",
+      "device_id": "00000000-0000-0000-0000-000000000014"
      },
      {
       "order_id": "00000000-0000-0000-0000-0000008954c1",
@@ -31394,7 +31454,8 @@
       "amount": 1000,
       "tip": 0,
       "created_by": "00000000-0000-0000-0000-00000000000b",
-      "created_at": "2026-12-01T14:00:10-06:00"
+      "created_at": "2026-12-01T14:00:10-06:00",
+      "device_id": "00000000-0000-0000-0000-000000000014"
      },
      {
       "order_id": "00000000-0000-0000-0000-0000008954c2",
@@ -31403,7 +31464,8 @@
       "amount": 1000,
       "tip": 0,
       "created_by": "00000000-0000-0000-0000-00000000000b",
-      "created_at": "2026-12-01T14:00:10-06:00"
+      "created_at": "2026-12-01T14:00:10-06:00",
+      "device_id": "00000000-0000-0000-0000-000000000014"
      },
      {
       "order_id": "00000000-0000-0000-0000-0000008954c3",
@@ -31412,7 +31474,8 @@
       "amount": 1000,
       "tip": 0,
       "created_by": "00000000-0000-0000-0000-00000000000b",
-      "created_at": "2026-12-01T14:00:10-06:00"
+      "created_at": "2026-12-01T14:00:10-06:00",
+      "device_id": "00000000-0000-0000-0000-000000000014"
      },
      {
       "order_id": "00000000-0000-0000-0000-0000008954c4",
@@ -31421,7 +31484,8 @@
       "amount": 1000,
       "tip": 0,
       "created_by": "00000000-0000-0000-0000-00000000000b",
-      "created_at": "2026-12-01T14:00:10-06:00"
+      "created_at": "2026-12-01T14:00:10-06:00",
+      "device_id": "00000000-0000-0000-0000-000000000014"
      },
      {
       "order_id": "00000000-0000-0000-0000-0000008954c5",
@@ -31430,7 +31494,8 @@
       "amount": 1000,
       "tip": 0,
       "created_by": "00000000-0000-0000-0000-00000000000b",
-      "created_at": "2026-12-01T14:00:10-06:00"
+      "created_at": "2026-12-01T14:00:10-06:00",
+      "device_id": "00000000-0000-0000-0000-000000000014"
      },
      {
       "order_id": "00000000-0000-0000-0000-0000008954c6",
@@ -31439,7 +31504,8 @@
       "amount": 1000,
       "tip": 0,
       "created_by": "00000000-0000-0000-0000-00000000000b",
-      "created_at": "2026-12-01T14:00:10-06:00"
+      "created_at": "2026-12-01T14:00:10-06:00",
+      "device_id": "00000000-0000-0000-0000-000000000014"
      },
      {
       "order_id": "00000000-0000-0000-0000-0000008954c7",
@@ -31448,7 +31514,8 @@
       "amount": 1000,
       "tip": 0,
       "created_by": "00000000-0000-0000-0000-00000000000b",
-      "created_at": "2026-12-01T14:00:10-06:00"
+      "created_at": "2026-12-01T14:00:10-06:00",
+      "device_id": "00000000-0000-0000-0000-000000000014"
      },
      {
       "order_id": "00000000-0000-0000-0000-0000008954c8",
@@ -31457,7 +31524,8 @@
       "amount": 1000,
       "tip": 0,
       "created_by": "00000000-0000-0000-0000-00000000000b",
-      "created_at": "2026-12-01T14:00:10-06:00"
+      "created_at": "2026-12-01T14:00:10-06:00",
+      "device_id": "00000000-0000-0000-0000-000000000014"
      },
      {
       "order_id": "00000000-0000-0000-0000-0000008954c9",
@@ -31466,7 +31534,8 @@
       "amount": 1000,
       "tip": 0,
       "created_by": "00000000-0000-0000-0000-00000000000b",
-      "created_at": "2026-12-01T14:00:10-06:00"
+      "created_at": "2026-12-01T14:00:10-06:00",
+      "device_id": "00000000-0000-0000-0000-000000000014"
      },
      {
       "order_id": "00000000-0000-0000-0000-0000008954ca",
@@ -31475,7 +31544,8 @@
       "amount": 1000,
       "tip": 0,
       "created_by": "00000000-0000-0000-0000-00000000000b",
-      "created_at": "2026-12-01T14:00:10-06:00"
+      "created_at": "2026-12-01T14:00:10-06:00",
+      "device_id": "00000000-0000-0000-0000-000000000014"
      },
      {
       "order_id": "00000000-0000-0000-0000-0000008954cb",
@@ -31484,7 +31554,8 @@
       "amount": 1000,
       "tip": 0,
       "created_by": "00000000-0000-0000-0000-00000000000b",
-      "created_at": "2026-12-01T14:00:10-06:00"
+      "created_at": "2026-12-01T14:00:10-06:00",
+      "device_id": "00000000-0000-0000-0000-000000000014"
      },
      {
       "order_id": "00000000-0000-0000-0000-0000008954cc",
@@ -31493,7 +31564,8 @@
       "amount": 1000,
       "tip": 0,
       "created_by": "00000000-0000-0000-0000-00000000000b",
-      "created_at": "2026-12-01T14:00:10-06:00"
+      "created_at": "2026-12-01T14:00:10-06:00",
+      "device_id": "00000000-0000-0000-0000-000000000014"
      },
      {
       "order_id": "00000000-0000-0000-0000-0000008954cd",
@@ -31502,7 +31574,8 @@
       "amount": 1000,
       "tip": 0,
       "created_by": "00000000-0000-0000-0000-00000000000b",
-      "created_at": "2026-12-01T14:00:10-06:00"
+      "created_at": "2026-12-01T14:00:10-06:00",
+      "device_id": "00000000-0000-0000-0000-000000000014"
      },
      {
       "order_id": "00000000-0000-0000-0000-0000008954ce",
@@ -31511,7 +31584,8 @@
       "amount": 1000,
       "tip": 0,
       "created_by": "00000000-0000-0000-0000-00000000000b",
-      "created_at": "2026-12-01T14:00:10-06:00"
+      "created_at": "2026-12-01T14:00:10-06:00",
+      "device_id": "00000000-0000-0000-0000-000000000014"
      },
      {
       "order_id": "00000000-0000-0000-0000-0000008954cf",
@@ -31520,7 +31594,8 @@
       "amount": 1000,
       "tip": 0,
       "created_by": "00000000-0000-0000-0000-00000000000b",
-      "created_at": "2026-12-01T14:00:10-06:00"
+      "created_at": "2026-12-01T14:00:10-06:00",
+      "device_id": "00000000-0000-0000-0000-000000000014"
      },
      {
       "order_id": "00000000-0000-0000-0000-0000008954d0",
@@ -31529,7 +31604,8 @@
       "amount": 1000,
       "tip": 0,
       "created_by": "00000000-0000-0000-0000-00000000000b",
-      "created_at": "2026-12-01T14:00:10-06:00"
+      "created_at": "2026-12-01T14:00:10-06:00",
+      "device_id": "00000000-0000-0000-0000-000000000014"
      },
      {
       "order_id": "00000000-0000-0000-0000-0000008954d1",
@@ -31538,7 +31614,8 @@
       "amount": 1000,
       "tip": 0,
       "created_by": "00000000-0000-0000-0000-00000000000b",
-      "created_at": "2026-12-01T14:00:10-06:00"
+      "created_at": "2026-12-01T14:00:10-06:00",
+      "device_id": "00000000-0000-0000-0000-000000000014"
      },
      {
       "order_id": "00000000-0000-0000-0000-0000008954d2",
@@ -31547,7 +31624,8 @@
       "amount": 1000,
       "tip": 0,
       "created_by": "00000000-0000-0000-0000-00000000000b",
-      "created_at": "2026-12-01T14:00:10-06:00"
+      "created_at": "2026-12-01T14:00:10-06:00",
+      "device_id": "00000000-0000-0000-0000-000000000014"
      },
      {
       "order_id": "00000000-0000-0000-0000-0000008954d3",
@@ -31556,7 +31634,8 @@
       "amount": 1000,
       "tip": 0,
       "created_by": "00000000-0000-0000-0000-00000000000b",
-      "created_at": "2026-12-01T14:00:10-06:00"
+      "created_at": "2026-12-01T14:00:10-06:00",
+      "device_id": "00000000-0000-0000-0000-000000000014"
      },
      {
       "order_id": "00000000-0000-0000-0000-0000008954d4",
@@ -31565,7 +31644,8 @@
       "amount": 1000,
       "tip": 0,
       "created_by": "00000000-0000-0000-0000-00000000000b",
-      "created_at": "2026-12-01T14:00:10-06:00"
+      "created_at": "2026-12-01T14:00:10-06:00",
+      "device_id": "00000000-0000-0000-0000-000000000014"
      },
      {
       "order_id": "00000000-0000-0000-0000-0000008954d5",
@@ -31574,7 +31654,8 @@
       "amount": 1000,
       "tip": 0,
       "created_by": "00000000-0000-0000-0000-00000000000b",
-      "created_at": "2026-12-01T14:00:10-06:00"
+      "created_at": "2026-12-01T14:00:10-06:00",
+      "device_id": "00000000-0000-0000-0000-000000000014"
      },
      {
       "order_id": "00000000-0000-0000-0000-0000008954d8",
@@ -31583,11 +31664,13 @@
       "amount": 1000,
       "tip": 900,
       "created_by": "00000000-0000-0000-0000-00000000000b",
-      "created_at": "2026-12-01T14:00:10-06:00"
+      "created_at": "2026-12-01T14:00:10-06:00",
+      "device_id": "00000000-0000-0000-0000-000000000014"
      }
     ],
     "qr_in_review_omitted": 2,
     "qr_in_review_amount": 52000,
+    "qr_in_review_tips": 900,
     "stray_payments": [],
     "stray_payments_omitted": 0,
     "after_close": [],

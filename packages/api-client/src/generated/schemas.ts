@@ -1,5 +1,5 @@
 /**
- * Generated from packages/api-contracts/openapi/tamal.v1.json (contract 0.53.0).
+ * Generated from packages/api-contracts/openapi/tamal.v1.json (contract 0.54.0).
  * Do not edit: run `pnpm generate:api`.
  */
 export type AdjustmentKind = 'opening_balance' | 'manual_adjustment';
@@ -2984,6 +2984,8 @@ export interface QrInReview {
   created_at: string;
   /** Who entered it (named in `staff_names`). */
   created_by: string;
+  /** Since v0.54.0 (#954, proposed): the device that wrote it, so a name a device forged shows against the tablet it came from. */
+  device_id: string;
   folio: string;
   order_id: string;
   payment_id: string;
@@ -3282,6 +3284,8 @@ export interface ShiftReport {
    * @minimum 0
    */
   qr_in_review_omitted?: number;
+  /** Since v0.54.0 (#954, proposed): the tips of every payment in review, listed or not. */
+  qr_in_review_tips?: Centavos;
   /** Since v0.9: live payments of other shifts (`amount`) for the orders in `net_sales`. Not in `by_method` nor the expected cash. Since v0.10 also this shift's own live payments taken after its close that the register's next shift holds (`after_close`, `drawer_shift_id`). */
   sales_paid_elsewhere?: Centavos;
   shift: Shift;

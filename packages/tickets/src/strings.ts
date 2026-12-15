@@ -116,6 +116,7 @@ export const paper = {
     qrInReview: 'COBROS QR EN REVISIÓN',
     qrInReviewNote: 'No se cuentan como cobrados.',
     qrInReviewTotal: 'Total en revisión',
+    qrInReviewTips: 'Propinas en revisión',
     afterClose: 'DESPUÉS DEL CIERRE',
     afterCloseKind: {
       closed: 'Cerrada',

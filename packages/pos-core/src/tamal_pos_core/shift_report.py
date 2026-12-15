@@ -343,6 +343,7 @@ def shift_report(
         qr_in_review=_kept(in_review, [-(r.amount + r.tip) for r in in_review]),
         qr_in_review_omitted=_omitted(in_review),
         qr_in_review_amount=sum(r.amount for r in in_review),
+        qr_in_review_tips=sum(r.tip for r in in_review),
         # #416: junk strays cost nothing and can push a real one out of these 50; the back office
         # pages through every one, in this same order (`strays.stray_payments_page`)
         stray_payments=_kept(strays, [-(s.amount + s.tip) for s in strays]),
@@ -360,6 +361,8 @@ def _in_review_ids(orders: Iterable[Order]) -> set[UUID]:
     """The ids of the `qr` payments of the orders marked `device_qr_fact` (#950): a device made a
     QR fact on the order, and the mark cannot say which payment, so every `qr` payment of it is
     in review. The order's payments of other methods are what they say."""
+    # TODO: #954 tell a server-made `qr` payment from a device-made one (a per-payment mark the
+    # server sets; with #871's `qr` projection) so only the device-made one is in review
     return {
         pay.id
         for o in orders
@@ -377,7 +380,7 @@ def _qr_in_review(
     rows = [
         QrInReview(
             order_id=o.id, folio=o.folio, payment_id=pay.id, amount=pay.amount, tip=pay.tip,
-            created_by=pay.created_by, created_at=pay.created_at,
+            created_by=pay.created_by, created_at=pay.created_at, device_id=pay.device_id,
         )
         for o in orders
         for pay in o.payments
