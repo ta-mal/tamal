@@ -37,8 +37,9 @@ export const localSync = createSyncEngine({ db: localDb, connectivity });
 
 /**
  * Writes a PIN session down so the next push carries it (#168). A write that fails is not
- * thrown: the person still works, and the server holds their changes `identity_unverified`
- * until a session reaches it, so nothing is lost.
+ * thrown: the person still works, but what they sell is held `identity_unverified` on the
+ * server until an owner or admin clears it (the flag does not lift when a session arrives
+ * later), so no sale is lost, only held.
  */
 export async function rememberSession(session: PinSession): Promise<void> {
   try {

@@ -107,10 +107,12 @@ async function pushCashDocs(
   locationId: string,
   now: () => number,
   stopped: () => boolean,
+  sessionsFirst: () => Promise<void>,
 ): Promise<void> {
   let conflicts = 0;
   let progress = true;
   for (let round = 0; round < MOST_BATCHES && progress && !stopped(); round += 1) {
+    await sessionsFirst();
     const batch = await nextCashBatch(db, locationId, now());
     if (batch === null) return;
     let answer: PushResponse;
@@ -162,26 +164,35 @@ export async function pushOutbox(
   stopped: () => boolean = () => false,
   options: PushOptions = {},
 ): Promise<PushCycle> {
-  // The PIN sessions go first (they say who made the rest), then the cash. A refusal of the
-  // server that is one of those pushes' alone (a 500, a second 409) must not hold the sales back:
-  // the orders go, then the cycle fails with that error. No network at all fails at once:
-  // nothing would get through.
+  // The PIN sessions go first (they say who made the rest), and again before every cash and
+  // orders push, since a person may type their PIN while the cycle runs. A sessions push that
+  // fails ends the cycle: a change the server receives before its session is held
+  // `identity_unverified` for good, so the sales wait for their sessions (the next try is the
+  // engine's, with backoff).
+  let sessionsFailure: unknown = null;
+  const sessionsFirst = async (): Promise<void> => {
+    try {
+      await pushSessionDocs(db, api, locationId, stopped);
+    } catch (error) {
+      sessionsFailure = error; // the cash push below must not take it for its own failure
+      throw error;
+    }
+  };
+  await sessionsFirst();
+  // The cash goes next. A refusal of the server that is the cash push's alone (a 500, a second
+  // 409) must not hold the sales back: the orders go, then the cycle fails with the cash error.
+  // No network at all fails at once: nothing would get through.
   let cashFailure: unknown = null;
   try {
-    await pushSessionDocs(db, api, locationId, stopped);
+    await pushCashDocs(db, api, locationId, now, stopped, sessionsFirst);
   } catch (error) {
-    if (!isApiError(error) || error.code === 'unavailable') throw error;
+    if (error === sessionsFailure || !isApiError(error) || error.code === 'unavailable')
+      throw error;
     cashFailure = error;
-  }
-  try {
-    await pushCashDocs(db, api, locationId, now, stopped);
-  } catch (error) {
-    if (!isApiError(error) || error.code === 'unavailable') throw error;
-    cashFailure ??= error;
   }
   let cycle: PushCycle;
   try {
-    cycle = await pushOrders(db, api, locationId, now, stopped, options);
+    cycle = await pushOrders(db, api, locationId, now, stopped, options, sessionsFirst);
   } catch (error) {
     // Orders that confirmed nothing must not hide the cash failure that is the cycle's cause
     // (#718); what got stuck is in `options.tally`.
@@ -199,6 +210,7 @@ async function pushOrders(
   now: () => number,
   stopped: () => boolean,
   options: PushOptions,
+  sessionsFirst: () => Promise<void>,
 ): Promise<PushCycle> {
   let limit = MAX_ORDERS_IN_A_PUSH;
   let conflicts = 0;
@@ -210,6 +222,7 @@ async function pushOrders(
   let unanswered = 0;
   let tooLargeAlone: unknown = null;
   for (let round = 0; round < MOST_BATCHES && !stopped(); round += 1) {
+    await sessionsFirst();
     const batch = await nextBatch(db, locationId, now(), limit, skip);
     if (batch === null) break;
     let answer: PushResponse;

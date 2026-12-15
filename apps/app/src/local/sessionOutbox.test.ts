@@ -100,7 +100,7 @@ describe('a push cycle carries the PIN sessions first', () => {
     expect(await sessionsWaiting(db)).toBe(0);
   });
 
-  it('does not let a failed sessions push hold the sales back, and keeps the session', async () => {
+  it('holds the sales back while a sessions push fails, and keeps the session', async () => {
     const db = await fresh();
     await saveSession(db, session(1), NOW);
     const doc = order(1);
@@ -138,8 +138,50 @@ describe('a push cycle carries the PIN sessions first', () => {
     await expect(pushOutbox(db, api, LOCATION_ID, () => NOW)).rejects.toMatchObject({
       status: 500,
     });
-    expect(sent).toBe(1);
+    // A change that reaches the server before its session is held for good: the sale waits.
+    expect(sent).toBe(0);
     expect(await sessionsWaiting(db)).toBe(1);
+  });
+
+  it('sends a session typed while the cycle runs before the next batch of orders', async () => {
+    const db = await fresh();
+    for (let n = 1; n <= 101; n += 1) {
+      const doc = order(n);
+      await db.batch([
+        {
+          sql: `INSERT INTO pos_order (id, status, table_id, doc) VALUES (?, ?, NULL, ?)`,
+          params: [doc.id, doc.status, JSON.stringify(doc)],
+        },
+        {
+          sql: `INSERT INTO order_pending (order_id, rev, queued_at) VALUES (?, 1, ?)`,
+          params: [doc.id, NOW + n],
+        },
+      ]);
+    }
+    const calls: string[] = [];
+    const api: PushApi = {
+      pushSessions: (_location, sessions) => {
+        calls.push(`sessions:${sessions.map((s) => s.id).join()}`);
+        return Promise.resolve<PushResponse>({
+          results: sessions.map((s) => answer(s.id, 'applied')),
+          server_time: '2026-12-15T18:00:00Z',
+        });
+      },
+      pushCash: () => Promise.reject(new Error('no cash here')),
+      push: async (_location, orders) => {
+        calls.push(`orders:${String(orders.length)}`);
+        // Someone types their PIN while the first batch is on its way.
+        if (calls.filter((c) => c.startsWith('orders')).length === 1) {
+          await saveSession(db, session(7), NOW);
+        }
+        return {
+          results: orders.map((o) => ({ entity: 'order', id: o.id, outcome: 'applied' })),
+          server_time: '2026-12-15T18:00:00Z',
+        };
+      },
+    };
+    await pushOutbox(db, api, LOCATION_ID, () => NOW);
+    expect(calls).toEqual(['orders:100', `sessions:${id(7)}`, 'orders:1']);
   });
 
   it('keeps a waiting session when a snapshot empties the location', async () => {
