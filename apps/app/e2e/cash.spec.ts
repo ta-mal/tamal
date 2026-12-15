@@ -161,4 +161,81 @@ test.describe('cash shifts (#175)', () => {
     }
     await expect(page.getByRole('button', { name: 'Cerrar turno' })).toBeVisible();
   });
+
+  test('a close sheet already open shows the too-big notice when a sync pushes the sum past the cap (#1000)', async ({
+    page,
+  }) => {
+    await openCash(page);
+    // Remember the shift's id from the push the tablet tries (it fails, see keepSalesOnTablet).
+    await page.addInitScript(() => {
+      const w = window as unknown as { shiftId?: string };
+      const send = window.fetch.bind(window);
+      window.fetch = (input, init) => {
+        const url = input instanceof Request ? input.url : String(input);
+        if (new URL(url, window.location.href).pathname === '/v1/pos/sync/push') {
+          const body = JSON.parse(typeof init?.body === 'string' ? init.body : '{}') as {
+            shifts?: { id: string }[];
+          };
+          const id = body.shifts?.[0]?.id;
+          if (id !== undefined) w.shiftId = id;
+        }
+        return send(input, init);
+      };
+    });
+    let flood: string | null = null;
+    await page.route('**/v1/pos/sync/pull**', async (route) => {
+      const response = await route.fetch();
+      if (flood === null) {
+        await route.fulfill({ response });
+        return;
+      }
+      const body = (await response.json()) as { changes: { cash_movements?: unknown[] } };
+      body.changes.cash_movements = [
+        {
+          id: '0b6f1d5e-6f3a-4a52-9c1e-2f4d8f0a1c77',
+          shift_id: flood,
+          kind: 'cash_in',
+          amount: Number.MAX_SAFE_INTEGER,
+          reason_code: 'change_fund',
+          created_at: new Date().toISOString(),
+          created_by: 'e2e',
+          device_id: 'e2e',
+        },
+      ];
+      await route.fulfill({ response, json: body });
+    });
+    await openShift(page, '1000');
+    // The push carrying the shift comes with the next sync cycle; the shift's id is on the page.
+    await page.reload();
+    await enter(page, 'Beto', '2222');
+    await navigation(page).getByRole('button', { name: 'Caja' }).click();
+    await expect(page.getByRole('button', { name: 'Cerrar turno' })).toBeVisible();
+    await page.getByRole('button', { name: 'Cerrar turno' }).click();
+    const count = page.getByRole('dialog', { name: 'Contar el cajón' });
+    await count.getByLabel('Cuántos $500.00').fill('1');
+    await expect(count.getByRole('alert')).toHaveCount(0);
+
+    // The shift's id: the pull below needs it, and the tablet shows it nowhere.
+    flood = await page.evaluate(
+      () =>
+        new Promise<string>((resolve) => {
+          const w = window as unknown as { shiftId?: string };
+          const timer = setInterval(() => {
+            if (w.shiftId !== undefined) {
+              clearInterval(timer);
+              resolve(w.shiftId);
+            }
+          }, 100);
+        }),
+    );
+    // The tablet pulls every few seconds: the open sheet says what Caja says, not a generic error.
+    await expect(count.getByRole('alert')).toContainText(
+      'suma más de lo que el sistema puede contar',
+      {
+        timeout: 20_000,
+      },
+    );
+    await expect(count.getByRole('button', { name: 'Cerrar y ver el corte' })).toBeDisabled();
+    await expect(page.getByTestId('cash-too-big')).toBeVisible();
+  });
 });

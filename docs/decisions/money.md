@@ -6,6 +6,7 @@ Owner: both founders. Rules: `docs/tamal/03-api-contract.md` section 4, `tamal_c
 
 Status (2026-12-08): integer centavos; prices include IVA; one totals engine; POS sales facts take its amounts, within provisional plausibility bounds that wait on ERMO (TM-291, on main with #332).
 
+- 2026-12-15: #1000 (in progress, branch `TM-1000-caja-cap-notice`, no contract change): Caja's too-big notice also names the float and the movements, an open close sheet shows it, and the #994 "Recorded by" line is corrected by an entry (entries below, proposed).
 - 2026-12-15: #994 (in progress, branch `TM-994-caja-cap-message`, no contract change): Caja shows a plain Spanish notice and keeps the close off when the drawer sum passes the money cap (entry below, proposed).
 - 2026-12-14: #718 (in progress, branch `TM-718-corte-parity`): the tablet's corte equals the server's report on shared cases (entry below, proposed); the lists are #832.
 - 2026-12-15: #832 (in progress, branch `TM-832-corte-lists`, contract v0.54.1 for the shared vectors only, no migration): the tablet's corte lists strays, changes after the close and payments into a closed shift; `moved_sales` stays the server's; the outbox counts unsent shifts and cash (entry below, proposed).
@@ -191,3 +192,21 @@ Status (2026-12-08): integer centavos; prices include IVA; one totals engine; PO
 - What it means (proposed, recommended default): Caja stays on screen with its movements and corrections, shows a red notice, and the "Cerrar turno" button is off, so a close never saves a capped number (as #992 decided). The way out is a manager reviewing the shift's cash payments (a mistyped amount), then fixing it with the tools the manager already has (a reversal or a movement correction). No new permission and no new server rule.
 - DECISION (copy, proposed): notice "El efectivo de este turno suma más de lo que el sistema puede contar, así que no se puede cerrar. Pide a un gerente que revise los cobros en efectivo del turno: puede haber un monto mal escrito."
 - Links: issue #994, PR #992.
+
+### 2026-12-15 · Caja's too-big notice names the float, the payments and the movements; the close sheet shows it too: #1000
+
+- Status: proposed
+- Recorded by: ERMO's agent in the PR of #1000; no review by a founder. Nothing here was answered by a founder: this is the recommended default. Reviewed by a skeptic agent only.
+- Owner: the POS (Caja, the tablet's shift screen).
+- Why: the notice of #994 blamed only the cash payments, but the drawer sum also passes the cap through the opening float or a cash movement; and a close sheet already open when a sync pushed the sum past the cap showed a generic error instead of the notice.
+- What it means (proposed, recommended default): the notice names the three parts of the sum. The close sheet, if open when the sum passes the cap, shows the same notice and its "Cerrar y ver el corte" button is off. Nothing else changes: the close still refuses, nothing is saved, no new permission and no server rule.
+- DECISION (copy, proposed): notice, replacing the one of #994: "El efectivo de este turno suma más de lo que el sistema puede contar, así que no se puede cerrar. Pide a un gerente que revise el fondo, los cobros en efectivo y los movimientos de caja: puede haber un monto mal escrito."
+- Links: issue #1000, follow-up of #994 and PR #997.
+
+### 2026-12-15 · Correction: who recorded the #994 entry (it follows the form of the README)
+
+- Status: proposed
+- Recorded by: PR #1000 (this one), correcting the "Recorded by" line of the #994 entry above, which was not in the README's form. From `gh pr view 997 --json author,mergedBy,reviews`: PR #997, author campolloram, merged by campolloram; no review on the PR (the skeptic review was by an agent, not a founder). Nothing in that entry was answered by a founder. The entry's link "PR #992" should read PR #997 (#992 is the earlier cap decision it builds on).
+- Why: the old line said "ERMO's agent in the PR of #994", which names no PR number, author, merger or review state.
+- What it means: read the #994 entry as recorded by PR #997 as above; its text is unchanged (the log is append-only), only this entry corrects it. The notice's wording of #994 is replaced by the one in the entry above.
+- Links: issue #1000, PR #997.
