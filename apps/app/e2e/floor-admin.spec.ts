@@ -631,15 +631,19 @@ test.describe('the floor shows at once and does not move (#987)', () => {
       await page.getByRole('button', { name: 'Sí, generar uno nuevo' }).click();
     }
     // Being asked again (slow): the buttons are there and cannot be tapped.
+    const failure = page.getByRole('alert').getByText('No se pudo ver el pago por QR.');
     await expect(page.getByText('Esto cambió mientras lo mirabas.')).toBeVisible();
-    await expect(print).toBeVisible();
-    await expect(print).toBeDisabled();
-    await expect(opener.last()).toBeDisabled();
+    // The status call is held for 1.5 s: here it has not failed yet, so "off" is not "off
+    // because it failed". Short waits only, so a late disabling cannot pass for this one.
+    await expect(print).toBeVisible({ timeout: 300 });
+    await expect(print).toBeDisabled({ timeout: 300 });
+    await expect(opener.last()).toBeDisabled({ timeout: 300 });
     await expect(
       page.getByRole('button', { name: /^(Generar código|Generar uno nuevo)$/ }),
-    ).toBeDisabled();
+    ).toBeDisabled({ timeout: 300 });
+    await expect(failure).toHaveCount(0);
     // The answer failed: still off, next to the retry.
-    await expect(page.getByRole('alert').getByText('No se pudo ver el pago por QR.')).toBeVisible();
+    await expect(failure).toBeVisible();
     await expect(print).toBeDisabled();
     await expect(opener.last()).toBeDisabled();
     // The retry answers: on again.
@@ -647,6 +651,63 @@ test.describe('the floor shows at once and does not move (#987)', () => {
     await page.getByRole('button', { name: 'Intentar de nuevo' }).click();
     await expect(print).toBeEnabled();
     await expect(opener.last()).toBeEnabled();
+    // The button the refused write was made from is back under the keyboard, not the page.
+    await expect(
+      page.getByRole('button', { name: /^(Generar código|Generar uno nuevo)$/ }),
+    ).toBeFocused();
+    await page.unrouteAll({ behavior: 'ignoreErrors' });
+  });
+
+  test('closing a table QR panel while the status is asked again gives its button the keyboard back', async ({
+    page,
+  }) => {
+    let phase: 'first' | 'slow' | 'ok' = 'first';
+    await page.route('**/v1/locations/*/qr-pay', async (route) => {
+      if (phase !== 'slow') return route.fallback();
+      phase = 'ok';
+      await new Promise((done) => setTimeout(done, 1500));
+      return route.fallback();
+    });
+    await page.route('**/v1/locations/*/tables/*/pay-token', (route) =>
+      route.request().method() !== 'POST'
+        ? route.fallback()
+        : route.fulfill({
+            status: 409,
+            json: {
+              error: {
+                code: 'conflict',
+                message: 'changed',
+                message_es: 'Esto cambió mientras lo mirabas.',
+                details: [],
+              },
+            },
+          }),
+    );
+    await signInDemo(page, 'gerente');
+    await navigation(page).getByRole('button', { name: 'Menú' }).click();
+    await page.getByRole('button', { name: 'Salón y mesas', exact: true }).click();
+    await expect(page.getByRole('status').filter({ hasText: 'El pago por QR' })).toBeVisible();
+    const opener = page.getByRole('button', { name: /^Código QR de mesa/ }).first();
+    await expect(opener).toBeEnabled();
+    await opener.click();
+    phase = 'slow';
+    await page.getByRole('button', { name: /^(Generar código|Generar uno nuevo)$/ }).click();
+    if (await page.getByRole('button', { name: 'Sí, generar uno nuevo' }).isVisible()) {
+      await page.getByRole('button', { name: 'Sí, generar uno nuevo' }).click();
+    }
+    await expect(page.getByText('Esto cambió mientras lo mirabas.')).toBeVisible();
+    // The status is being asked again; the open table's own button still closes its panel, and
+    // the other tables' buttons are off.
+    await expect(page.getByRole('button', { name: 'Imprimir códigos' })).toBeDisabled({
+      timeout: 300,
+    });
+    await opener.focus();
+    await opener.press('Enter');
+    await expect(opener).toHaveAttribute('aria-expanded', 'false');
+    // Off while the status is asked again, then the keyboard is back on it, not on the page.
+    await expect(opener).toBeDisabled({ timeout: 300 });
+    await expect(opener).toBeEnabled();
+    await expect(opener).toBeFocused();
     await page.unrouteAll({ behavior: 'ignoreErrors' });
   });
 

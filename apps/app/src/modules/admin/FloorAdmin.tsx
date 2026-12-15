@@ -27,6 +27,7 @@ import {
   useServerData,
 } from './kit';
 import {
+  focusIsLost,
   PrintCodes,
   QrButtonSlot,
   qrShown,
@@ -274,6 +275,15 @@ export function FloorAdmin({ admin }: { admin: AdminContextValue }) {
   /** The table whose QR is open (its id). */
   const [qrOpen, setQrOpen] = useState<string | null>(null);
   const qr = useTableQr({ api, place, onExpired, report: setNote });
+  // The table whose "Código QR" button gets the keyboard back after its panel closes. While the
+  // status is asked again the button is off (it cannot hold focus), so this waits for it.
+  const [qrBack, setQrBack] = useState<string | null>(null);
+  useEffect(() => {
+    if (qrBack === null || qr.stale) return;
+    const button = document.getElementById(`qr-button-${qrBack}`);
+    if (focusIsLost(button)) button?.focus();
+    setQrBack(null);
+  }, [qrBack, qr.stale]);
   /** A create's number stays with its key, so a retry sends the same body (else: 409). */
   const pinned = useRef(new Map<string, number>());
   const numberFor = (key: string, next: () => number) => {
@@ -563,6 +573,7 @@ export function FloorAdmin({ admin }: { admin: AdminContextValue }) {
                               aria-controls={`qr-${table.id}`}
                               onClick={() => {
                                 setQrOpen(qrOpen === table.id ? null : table.id);
+                                if (qrOpen === table.id) setQrBack(table.id);
                               }}
                             >
                               {F.qr.button}
@@ -596,9 +607,7 @@ export function FloorAdmin({ admin }: { admin: AdminContextValue }) {
                               disabled={busy}
                               onClose={() => {
                                 setQrOpen(null);
-                                setTimeout(() =>
-                                  document.getElementById(`qr-button-${table.id}`)?.focus(),
-                                );
+                                setQrBack(table.id);
                               }}
                             />
                           )}
