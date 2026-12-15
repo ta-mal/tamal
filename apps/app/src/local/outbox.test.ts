@@ -1,10 +1,18 @@
-import type { Order, PushResult } from '@tamal/api-client';
+import type { Order, PushResult, Shift } from '@tamal/api-client';
 import { describe, expect, it } from 'vitest';
 import { openTestDb } from '../db/drivers/node.testing';
 import { migrate } from '../db/schema';
 import type { LocalDb } from '../db/types';
 import { applyPull, applySnapshot, clearLocal } from './apply';
-import { LOCATION_ID, OTHER_LOCATION_ID, order, pullOf, snapshotOf } from './fixtures.testing';
+import {
+  id,
+  LOCATION_ID,
+  OTHER_LOCATION_ID,
+  order,
+  pullOf,
+  shiftOf,
+  snapshotOf,
+} from './fixtures.testing';
 import { forgetBatch, nextBatch, readOutbox, settle } from './outbox';
 import { readFloor, readOrder } from './queries';
 
@@ -266,6 +274,9 @@ describe('the outbox as a person sees it', () => {
       waiting: 2,
       refused: 0,
       elsewhere: 0,
+      cashWaiting: 0,
+      cashRefused: 0,
+      cashElsewhere: 0,
       oldestQueuedAt: NOW - 1000,
     });
   });
@@ -275,7 +286,58 @@ describe('the outbox as a person sees it', () => {
       waiting: 0,
       refused: 0,
       elsewhere: 0,
+      cashWaiting: 0,
+      cashRefused: 0,
+      cashElsewhere: 0,
       oldestQueuedAt: null,
     });
+  });
+
+  it('counts the shifts and cash movements not yet sent, apart from the orders (#832)', async () => {
+    const db = await fresh();
+    const mine = shiftOf(1);
+    const other = shiftOf(2, { location_id: OTHER_LOCATION_ID });
+    const queue = async (s: Shift, queuedAt: number, refused: string | null = null) =>
+      db.batch([
+        {
+          sql: `INSERT INTO pos_shift (id, status, doc) VALUES (?, ?, ?)`,
+          params: [s.id, s.status, JSON.stringify(s)],
+        },
+        {
+          sql: `INSERT INTO shift_pending (shift_id, rev, queued_at, refused) VALUES (?, 1, ?, ?)`,
+          params: [s.id, queuedAt, refused],
+        },
+      ]);
+    const queueMovement = async (n: number, shiftId: string, queuedAt: number) =>
+      db.batch([
+        {
+          sql: `INSERT INTO pos_cash_movement (id, shift_id, doc) VALUES (?, ?, ?)`,
+          params: [id(n), shiftId, JSON.stringify({ id: id(n), shift_id: shiftId })],
+        },
+        {
+          sql: `INSERT INTO cash_pending (movement_id, queued_at) VALUES (?, ?)`,
+          params: [id(n), queuedAt],
+        },
+      ]);
+    await queue(mine, NOW - 5000);
+    await queue(other, NOW - 4000);
+    await queueMovement(50, mine.id, NOW - 3000);
+    await queueMovement(51, other.id, NOW - 2000);
+    await write(db, order(1), NOW);
+    const counts = await readOutbox(db, LOCATION_ID);
+    expect(counts).toMatchObject({
+      waiting: 1,
+      refused: 0,
+      elsewhere: 0,
+      cashWaiting: 2,
+      cashRefused: 0,
+      cashElsewhere: 2,
+      oldestQueuedAt: NOW - 5000,
+    });
+    await db.batch([
+      { sql: `UPDATE shift_pending SET refused = 'no' WHERE shift_id = ?`, params: [mine.id] },
+    ]);
+    expect(await readOutbox(db, LOCATION_ID)).toMatchObject({ cashWaiting: 1, cashRefused: 1 });
+    expect(await readOutbox(db, null)).toMatchObject({ cashWaiting: 0, cashElsewhere: 3 });
   });
 });

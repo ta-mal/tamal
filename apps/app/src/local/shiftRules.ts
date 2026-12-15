@@ -167,7 +167,7 @@ function lowestId(shifts: readonly Shift[]): string | undefined {
  * was taken by the shift's close and reversed after it (so a refund after the count stays in
  * what the cashier counted).
  */
-function isCounted(
+export function isCounted(
   shift: Shift,
   payment: Payment,
   known: Shifts,
@@ -253,6 +253,20 @@ function firstEnd(order: Order): End | null {
   }
   if (order.status === 'cancelled' && order.cancelled_at != null) {
     return { at: ms(order.cancelled_at), deviceId: order.device_id, kind: 'cancelled' };
+  }
+  return null;
+}
+
+/** When the order first ended, as the document writes it, and how (server: `first_end_of`). */
+export function firstEndOf(order: Order): { at: string; kind: 'closed' | 'cancelled' } | null {
+  const ends = (order.events ?? []).filter((e) => e.kind === 'closed' || e.kind === 'cancelled');
+  const first = minBy(ends, (e: OrderEvent) => [ms(e.at), e.id]);
+  if (first !== undefined) return { at: first.at, kind: first.kind as 'closed' | 'cancelled' };
+  if (order.status === 'closed' && order.closed_at != null) {
+    return { at: order.closed_at, kind: 'closed' };
+  }
+  if (order.status === 'cancelled' && order.cancelled_at != null) {
+    return { at: order.cancelled_at, kind: 'cancelled' };
   }
   return null;
 }

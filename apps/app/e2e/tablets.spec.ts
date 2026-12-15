@@ -52,7 +52,11 @@ test.describe("the manager's tablets (contract 5.8)", () => {
     await expect(page.getByRole('img', { name: /Escanea este QR/ })).toHaveCount(0);
     const row = page.getByRole('listitem').filter({ hasText: name });
     await expect(row.getByText('Nueva', { exact: true })).toBeVisible();
-    await expect(row.getByText(/^Vinculada el \d{1,2} [a-z]{3} \d{4}$/)).toBeVisible();
+    await expect(row.getByText(/^Vinculada el \d{1,2} [a-z]{3} \d{4}, \d{2}:\d{2}$/)).toBeVisible();
+    // What the device said it is (#947), so a device that is not the one meant stands out.
+    await expect(
+      row.getByText(/^Dice ser (Navegador|Android|iPad o iPhone|Mac|Windows) · app \S+/),
+    ).toBeVisible();
   });
 
   test('closing the QR after its tablet paired still shows the tablet and says so', async ({

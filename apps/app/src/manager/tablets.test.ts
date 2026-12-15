@@ -3,6 +3,7 @@ import type { Device } from '@tamal/api-client';
 import {
   ACTIVE_TABLETS,
   activeTablets,
+  deviceKind,
   nameTaken,
   newlyPaired,
   notedTablet,
@@ -52,8 +53,47 @@ describe('the list of paired tablets', () => {
     expect(seenText('2026-12-12T18:02:00Z', NOW)).toBe('Se conectó hace un momento');
   });
 
-  it('dates the pairing in Mexican Spanish', () => {
-    expect(pairedOn('2026-12-01T12:00:00Z')).toBe('Vinculada el 1 dic 2026');
+  it('dates the pairing in Mexican Spanish, with the hour, so a pairing nobody made stands out', () => {
+    expect(pairedOn('2026-12-01T12:00:00Z', 'UTC')).toBe('Vinculada el 1 dic 2026, 12:00');
+    expect(pairedOn('2026-12-01T21:05:00Z', 'America/Mexico_City')).toBe(
+      'Vinculada el 1 dic 2026, 15:05',
+    );
+  });
+
+  it('says what kind of device paired, as the device reported it', () => {
+    // The device says it itself (nothing proves it), so the line says "Dice ser".
+    expect(deviceKind(device({ platform: 'android', app_version: '1.4.0' }))).toBe(
+      'Dice ser Android · app 1.4.0',
+    );
+    expect(deviceKind(device({ platform: 'ios', app_version: '1.4.0' }))).toBe(
+      'Dice ser iPad o iPhone · app 1.4.0',
+    );
+    expect(deviceKind(device({ platform: 'macos', app_version: '2' }))).toBe(
+      'Dice ser Mac · app 2',
+    );
+    expect(deviceKind(device({ platform: 'windows', app_version: '2' }))).toBe(
+      'Dice ser Windows · app 2',
+    );
+    expect(deviceKind(device({ platform: 'web', app_version: '0.1.0' }))).toBe(
+      'Dice ser Navegador · app 0.1.0',
+    );
+  });
+
+  it('cuts a very long version the device sent, so it cannot push the row apart', () => {
+    const line = deviceKind(device({ platform: 'web', app_version: 'x'.repeat(64) }));
+    expect(line.length).toBeLessThanOrEqual('Dice ser Navegador · app '.length + 24);
+    expect(line.endsWith('…')).toBe(true);
+  });
+
+  it('shows only the characters of a version number: nothing invisible, reversed or stacked', () => {
+    const shown = (v: string) => deviceKind(device({ platform: 'web', app_version: v }));
+    expect(shown('1.4.0+build_7-rc')).toBe('Dice ser Navegador · app 1.4.0+build_7-rc');
+    // Right-to-left override, zero-width space and stacked accents are dropped.
+    expect(shown('‮1.4​.0')).toBe('Dice ser Navegador · app 1.4.0');
+    expect(shown('1́̂̃̄.0')).toBe('Dice ser Navegador · app 1.0');
+    // Nothing left to show: a question mark, never an empty or invisible version.
+    expect(shown('‮​')).toBe('Dice ser Navegador · app ?');
+    expect(shown('ñ😀')).toBe('Dice ser Navegador · app ?');
   });
 
   it('a name is taken only within its own location, whatever the case or spaces', () => {

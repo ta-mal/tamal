@@ -7,6 +7,7 @@ Owner: both founders. Rules: `docs/tamal/03-api-contract.md` section 4, `tamal_c
 Status (2026-12-08): integer centavos; prices include IVA; one totals engine; POS sales facts take its amounts, within provisional plausibility bounds that wait on ERMO (TM-291, on main with #332).
 
 - 2026-12-14: #718 (in progress, branch `TM-718-corte-parity`): the tablet's corte equals the server's report on shared cases (entry below, proposed); the lists are #832.
+- 2026-12-15: #832 (in progress, branch `TM-832-corte-lists`, contract v0.54.1 for the shared vectors only, no migration): the tablet's corte lists strays, changes after the close and payments into a closed shift; `moved_sales` stays the server's; the outbox counts unsent shifts and cash (entry below, proposed).
 - 2026-12-14: #732 (in progress, branch `TM-732-totals-mismatch-list`, contract v0.35.0): a shift flagged `totals_mismatch` is listed in the manager's review list as "recount needed" and cleared with the same `clear` (entry below, proposed).
 - 2026-12-14: #858 (in progress, branch `TM-858-big-tip-pin`, contract v0.46.0, migration): a tip over 30 % of the check needs `pos.discount` or a manager's PIN; the server stores a big tip with no valid proof and flags it (entry below, proposed).
 - 2026-12-14: TM-173 transfer slice (in progress, branch `TM-173-payments-gaps`, no contract change): the tablet takes transfer and other payments with a typed reference; a payment with no open shift stays refused (entry below, proposed). Left for #173: a manager PIN for a big tip (#858).
@@ -57,6 +58,15 @@ Status (2026-12-08): integer centavos; prices include IVA; one totals engine; PO
 - Why: a close already happened on a tablet. The tablet never sends one without denominations (see the #175 entry below), so a close with none is a device that did not count (rows that do not add up to `counted_cash` are not checked: a recount changes the total and keeps its rows). Refusing it would leave the shift open on the server for ever while the tablet shows it closed.
 - What it means (proposed, recommended default): the server stores the close as sent and raises `totals_mismatch` on the shift (the flag is on the shift's document; listing such shifts for a manager is #732); it never refuses it (contract 03 section 5.2, v0.34.1). A counted empty drawer is a row with count 0.
 - Links: issue #718, PR #714.
+
+### 2026-12-15 · The tablet's corte lists strays, changes after the close and payments into a closed shift: #832
+
+- Status: proposed
+- Recorded by: ERMO's agent in the PR of #832; no review by a founder. Nothing here was answered by a founder: these are the recommended defaults.
+- Owner: the POS (the corte on the tablet).
+- Why: #718 made the numbers equal; the cashier still saw no list of what changed after the count or of payments that name no shift, which the paper corte should show offline.
+- What it means (proposed, recommended default): the tablet lists `stray_payments`, `after_close` and `paid_into_closed` by the server's rules and the same cap of 50 rows (the rows that touch the counted cash first), proven on the shared cases including 52 and 70 row floods. It lists what it holds: a closed shift's orders leave the device after the drawer's reach, and the server's corte (which has them all) replaces it on sync. `moved_sales` stays the server's (it needs the receipts). The expected cash of a closed shift still keeps the cash it was counted against; a late payment or refund is listed, not summed again. The outbox count also counts shifts and cash movements not yet sent (`cashWaiting`, `cashRefused`, `cashElsewhere`), so the count of what stays on the device when it is unpaired includes them. No new copy: the lists print on the ticket as before.
+- Links: issue #832, `apps/app/src/local/shiftLists.ts`, `apps/app/src/local/outbox.ts`.
 
 ### 2026-12-14 · A shift never closes with nothing counted: #175
 

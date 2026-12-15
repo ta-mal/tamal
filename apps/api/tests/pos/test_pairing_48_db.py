@@ -11,6 +11,8 @@ from fastapi.testclient import TestClient
 from pairing_rig import Pairing, pairing, sha256
 from route_rig import SECRETS
 
+from mermia_api.v1.pos_strangers import address_key
+
 pytestmark = pytest.mark.db
 
 SITE = "2001:db8:1"  # one /48
@@ -27,10 +29,10 @@ def qr(db_url: str) -> Iterator[Pairing]:
                 "delete from public.device_pairing_failure where address = %s",
                 (SECRETS.pairing_address(key),),
             )
-        for n in range(8):  # what main counts: each /64 of the rotation on its own
+        for n in range(60):  # each /64 of the rotation counts on its own (#949)
             rig.admin.execute(
                 "delete from public.device_pairing_failure where address = %s",
-                (SECRETS.pairing_address(f"{SITE}:{n}::/64"),),
+                (SECRETS.pairing_address(address_key(f"{SITE}:{n}::1")),),
             )
 
 
@@ -41,13 +43,13 @@ def from_address(qr: Pairing, host: str) -> TestClient:
 
 def test_five_wrong_codes_from_different_64s_of_one_48_hold_the_48_back(qr: Pairing) -> None:
     right = qr.code()
-    for n in range(5):
+    for n in range(50):  # #949: fifty wrong codes of one /48, one from each of its /64s
         wrong = from_address(qr, f"{SITE}:{n}::1").post(
             "/v1/devices/pairing-codes/lookup", json={"code": UNKNOWN}
         )
         assert wrong.status_code == 404, wrong.text
-    # a sixth /64 of the same /48, with the right code: held back like the five before it
-    held = from_address(qr, f"{SITE}:7::99").post(
+    # a fresh /64 of the same /48, with the right code: held back like the fifty before it
+    held = from_address(qr, f"{SITE}:59::99").post(
         "/v1/devices/pairing-codes/lookup", json={"code": right}
     )
     assert held.status_code == 429, held.text
@@ -62,7 +64,7 @@ def test_five_wrong_codes_from_different_64s_of_one_48_hold_the_48_back(qr: Pair
 
 def test_a_different_48_does_not_share_the_limit(qr: Pairing) -> None:
     right = qr.code()
-    for n in range(5):
+    for n in range(50):
         from_address(qr, f"{SITE}:{n}::1").post(
             "/v1/devices/pairing-codes/lookup", json={"code": UNKNOWN}
         )

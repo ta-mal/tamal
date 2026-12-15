@@ -8,8 +8,9 @@ import { expectedCashOf, ordersTaken, shiftsById } from './shiftRules';
  * The corte of the tablet against the server's, on the same documents: the cases are worked out
  * by `tamal_pos_core.shift_report` (Python) and kept in
  * `packages/api-contracts/vectors/shift_report.json`, which the Python tests prove is current.
- * Every field the tablet works out must be the same centavo; the four long lists (strays, after
- * the close, paid into a closed shift, moved sales) are the server's alone for now.
+ * Every field the tablet works out must be the same centavo, the long lists (strays, after the
+ * close, paid into a closed shift, with their caps) included (#832); only `moved_sales` is the
+ * server's alone (it needs receipts).
  */
 const FILE = new URL(
   '../../../../packages/api-contracts/vectors/shift_report.json',
@@ -31,16 +32,7 @@ interface Case {
 
 const { cases } = JSON.parse(readFileSync(FILE, 'utf8')) as { cases: Case[] };
 
-const SERVER_ONLY = [
-  'stray_payments',
-  'stray_payments_omitted',
-  'after_close',
-  'after_close_omitted',
-  'paid_into_closed',
-  'paid_into_closed_omitted',
-  'moved_sales',
-  'moved_sales_omitted',
-] as const;
+const SERVER_ONLY = ['moved_sales', 'moved_sales_omitted'] as const;
 
 function withoutServerOnly(report: ShiftReport): Record<string, unknown> {
   const left = (key: string) => !(SERVER_ONLY as readonly string[]).includes(key);
