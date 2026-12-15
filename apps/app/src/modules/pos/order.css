@@ -17,6 +17,13 @@
   padding-bottom: 12px;
   border-bottom: 1px solid var(--border);
 }
+/* A narrow phone may not fit the bar on one row (Firefox's wider letters on 390 px): it wraps
+   instead of widening the screen, which cut the reopened band at its right edge (#174). */
+@media (max-width: 720px) {
+  .pos-order-head {
+    flex-wrap: wrap;
+  }
+}
 .pos-order-head h1,
 .pos-order-head h2 {
   margin: 0;
@@ -150,6 +157,41 @@
   .pos-order-strips .pos-reopened {
     padding-top: 4px;
     padding-bottom: 4px;
+  }
+  /* The reopened band only (the QR notes share .pos-reopened and keep the 4 px above): its
+     lines sit beside a 48 px button with no padding of their own, tight, the trail a size
+     smaller, so the band stays low enough for Cobrar (#960, #174). */
+  .pos-order-strips .pos-reopen-band {
+    padding-top: 0;
+    padding-bottom: 0;
+  }
+  .pos-order-strips .pos-reopen-text {
+    line-height: 1.15;
+  }
+  .pos-order-strips .pos-reopen-trail {
+    font-size: 0.8125rem;
+  }
+  /* At most two lines of the sentence and two of the trail, whatever the note or the names:
+     the band's height has a ceiling. "Ver detalle" shows the rest when anything is cut. */
+  .pos-order-strips .pos-reopen-text > span {
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    line-clamp: 2;
+    overflow: hidden;
+  }
+  /* Ver detalle is drawn 36 px tall so it never makes the band taller than its two lines; its
+     touch area is still 48 px tall (the design's smallest target), reaching into the gaps. */
+  .pos-order-strips .btn-pos.pos-reopen-more {
+    position: relative;
+    min-height: 36px;
+    padding: 0 12px;
+    font-size: 15px;
+  }
+  .pos-order-strips .pos-reopen-more::after {
+    content: '';
+    position: absolute;
+    inset: -6px 0;
   }
   /* Buttons in the strips keep the design's 48 px target, not the 56 px of the ticket's own. */
   .pos-order-strips .btn-pos {
@@ -434,6 +476,7 @@
 /* A reopened check (#727): a band under the header, warm like a flag on a ticket, with the one
    action that matters (close again) at its end once the check is paid. */
 .pos-reopened {
+  min-width: 0;
   display: flex;
   flex-wrap: wrap;
   align-items: center;
@@ -470,6 +513,40 @@
 .pos-qr-hint {
   display: block;
   font-weight: 400;
+}
+/* The words of the band, and under them who reopened it, who allowed it and why (#174). Both
+   wrap and none is cut: a touch tablet has no tooltip to read a cut word in. The block takes the
+   room the button leaves, so Cerrar de nuevo stays whole in view (#960). */
+.pos-reopen-text {
+  flex: 1 1 0;
+  min-width: 12rem;
+}
+.pos-reopen-text > span {
+  display: block;
+}
+.pos-reopen-trail {
+  font-weight: 400;
+  overflow-wrap: anywhere;
+}
+/* A short tablet (1024x768) with Cobrar on screen has room for one line of each: two of the
+   trail under the sentence would push Cobrar out of view (#960). A check paid and waiting for
+   Cerrar de nuevo has no Cobrar, so it keeps two. */
+@media (min-width: 721px) and (max-height: 799px) {
+  .pos-order-strips .pos-reopen-band:not(.is-closable) .pos-reopen-text > span {
+    -webkit-line-clamp: 1;
+    line-clamp: 1;
+  }
+}
+.pos-reopen-detail-note {
+  margin: 0 0 12px;
+}
+.pos-reopen-detail {
+  display: grid;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  overflow-wrap: anywhere;
 }
 .pos-reopened [role='alert'] {
   flex-basis: 100%;

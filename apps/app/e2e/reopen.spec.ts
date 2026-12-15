@@ -1,5 +1,5 @@
 import AxeBuilder from '@axe-core/playwright';
-import { expect, type Page, test } from '@playwright/test';
+import { expect, type Locator, type Page, test } from '@playwright/test';
 import { enter, keepSalesOnTablet, pairByLink, typePin } from './helpers';
 
 /**
@@ -19,11 +19,91 @@ async function plugPrinter(page: Page): Promise<void> {
   });
 }
 
+/**
+ * Nothing of the element is cut sideways: it and everything in it fits its own width (nothing is
+ * clipped by an ellipsis or `overflow: hidden`), nothing sticks out past its right edge, and no
+ * box around it that clips cuts it (a box that scrolls is checked sideways only).
+ */
+async function expectNothingCut(box: Locator): Promise<void> {
+  const cut = await box.evaluate((root) => {
+    const own = root.getBoundingClientRect();
+    const bad: string[] = [];
+    for (const el of [root, ...Array.from(root.querySelectorAll('*'))]) {
+      if (el.scrollWidth > el.clientWidth + 1 && el.clientWidth > 0) bad.push('clipped');
+      if (el.getBoundingClientRect().right > own.right + 1) bad.push('outside');
+    }
+    for (let up = root.parentElement; up !== null; up = up.parentElement) {
+      const style = getComputedStyle(up);
+      const clips = (o: string) => o === 'hidden' || o === 'clip';
+      const scrolls = (o: string) => o === 'auto' || o === 'scroll';
+      const r = up.getBoundingClientRect();
+      const name = `${up.tagName.toLowerCase()}.${up.className}`;
+      if (
+        (clips(style.overflowX) || scrolls(style.overflowX)) &&
+        (own.left < r.left - 1 || own.right > r.right + 1)
+      )
+        bad.push(`cut sideways by ${name}`);
+      if (clips(style.overflowY) && (own.top < r.top - 1 || own.bottom > r.bottom + 1))
+        bad.push(`cut by ${name}`);
+    }
+    return bad;
+  });
+  expect(cut).toEqual([]);
+}
+
+/** Longer names for Beto and Marisol on this tablet: the copy the server sends is renamed. */
+const LONG = {
+  Beto: 'Beto Alejandro Hernández Villaseñor',
+  Marisol: 'Marisol Guadalupe Fernández de la Garza',
+};
+/** The longest note the reopen sheet takes (200 characters). */
+const LONG_NOTE =
+  'El cliente de la mesa pidió cambiar la salsa verde por roja en dos tacos, agregar una orden de guacamole con totopos y quitar la cebolla de la birria; el gerente revisó el ticket impreso y lo autorizó en caja.'.slice(
+    0,
+    200,
+  );
+
+async function lengthenNames(page: Page): Promise<void> {
+  await page.addInitScript((names: Record<string, string>) => {
+    const send = window.fetch.bind(window);
+    window.fetch = async (input, init) => {
+      const response = await send(input, init);
+      const url = input instanceof Request ? input.url : String(input);
+      const path = new URL(url, window.location.href).pathname;
+      if (path !== '/v1/pos/snapshot' && path !== '/v1/pos/sync/pull') return response;
+      let text = await response.text();
+      for (const [short, long] of Object.entries(names)) {
+        text = text.replace(
+          new RegExp(`"display_name":\\s*"${short}"`, 'g'),
+          `"display_name":"${long}"`,
+        );
+      }
+      return new Response(text, {
+        status: response.status,
+        statusText: response.statusText,
+        headers: response.headers,
+      });
+    };
+  }, LONG);
+}
+
+const ticket = (page: Page) => page.getByRole('region', { name: 'Pedido', exact: true });
+
+/** Neither the page nor the order's panel has more to scroll to. */
+async function expectNoScroll(page: Page): Promise<void> {
+  const scrolled = await page.evaluate(() => {
+    const panel = document.querySelector('.panel');
+    return { page: window.scrollY, panel: (panel?.scrollHeight ?? 0) - (panel?.clientHeight ?? 0) };
+  });
+  expect(scrolled.page).toBe(0);
+  expect(scrolled.panel).toBeLessThanOrEqual(1);
+}
+
 const sheet = (page: Page) => page.getByRole('dialog', { name: /^Reabrir la cuenta / });
 const closedChecks = (page: Page) => page.getByTestId('closed-checks');
 
 /** A takeout order of one dish, paid in cash by the cashier (Beto) and closed. Gives the dish. */
-async function paidCheck(page: Page, push = false): Promise<string> {
+async function paidCheck(page: Page, push = false, cashier = 'Beto'): Promise<string> {
   const categories = await page.request.get('/v1/menu/categories', { headers: OWNER });
   const [first] = ((await categories.json()) as { items: { id: string }[] }).items;
   if (first === undefined) throw new Error('The demo menu has no categories.');
@@ -36,7 +116,7 @@ async function paidCheck(page: Page, push = false): Promise<string> {
   await plugPrinter(page);
   if (!push) await keepSalesOnTablet(page);
   await pairByLink(page);
-  await enter(page, 'Beto', '2222');
+  await enter(page, cashier, '2222');
   // The button that opens a new takeout, not a takeout card another test pushed.
   await page.locator('.pos-new', { hasText: 'Para llevar' }).click();
   const menu = page.getByRole('region', { name: 'Menú', exact: true });
@@ -74,12 +154,108 @@ test.describe('reopen a closed check (#727)', () => {
     await expect(sheet(page)).toHaveCount(0);
     const band = page.locator('.pos-reopened');
     await expect(band).toContainText('La cuenta reabierta ya está pagada');
+    // The band says who reopened it, who allowed it and why (#174).
+    const trail = band.getByTestId('reopen-trail');
+    await expect(trail).toContainText('Reabierta por Beto');
+    await expect(trail).toContainText('Autorizó Marisol');
+    await expect(trail).toContainText('Motivo: El cliente pidió algo más');
+    // The band stays inside the strips and Cerrar de nuevo is whole in view, on a 1024x768
+    // tablet too, and none of its words is cut (a touch tablet has no tooltip to read them in).
+    await page.setViewportSize({ width: 1024, height: 768 });
+    await expect(band.getByRole('button', { name: 'Cerrar de nuevo' })).toBeInViewport({
+      ratio: 1,
+    });
+    const box = await band.boundingBox();
+    expect((box?.x ?? 0) + (box?.width ?? 0)).toBeLessThanOrEqual(1024);
+    await expectNothingCut(band);
+    await expect(trail).toBeInViewport({ ratio: 1 });
+    // A short trail fits its two lines: nothing to open.
+    await expect(band.getByRole('button', { name: 'Ver detalle' })).toHaveCount(0);
+    // On a phone the sentence wraps and the trail is whole, as on main.
+    await page.setViewportSize({ width: 390, height: 844 });
+    await expectNothingCut(band);
     await expect(page.getByTestId('order-total')).toHaveText('$210.00');
     // No longer in the closed list while it is open.
     await band.getByRole('button', { name: 'Cerrar de nuevo' }).click();
     await expect(page.getByTestId('closed-notice')).toContainText('Cuenta cerrada');
     await page.getByRole('button', { name: 'Listo' }).click();
     await expect(closedChecks(page)).toContainText('$210.00');
+  });
+
+  test('a 200-character note, long names and a long reason never push the buttons out; Ver detalle shows it all (#174)', async ({
+    page,
+  }) => {
+    expect(LONG_NOTE).toHaveLength(200);
+    await lengthenNames(page);
+    await page.setViewportSize({ width: 1024, height: 768 });
+    const dish = await paidCheck(page, false, LONG.Beto);
+    await openReopenSheet(page);
+    await sheet(page).getByRole('radio', { name: 'Corregir un platillo o una cantidad' }).click();
+    await sheet(page).getByRole('radio', { name: LONG.Marisol }).click();
+    await sheet(page).getByLabel('Nota (opcional)').fill(LONG_NOTE);
+    await typePin(page, '1111');
+    await expect(sheet(page)).toHaveCount(0);
+    const band = page.locator('.pos-reopened');
+    const trail = band.getByTestId('reopen-trail');
+    await expect(trail).toContainText(`Autorizó ${LONG.Marisol}`);
+
+    // Paid (no Cobrar on screen): Cerrar de nuevo is whole in view, the band is cut nowhere
+    // sideways, and Ver detalle offers what its lines leave out.
+    const closeAgain = band.getByRole('button', { name: 'Cerrar de nuevo' });
+    for (const size of [
+      { width: 1024, height: 768 },
+      { width: 1180, height: 820 },
+      { width: 820, height: 1180 },
+    ]) {
+      await page.setViewportSize(size);
+      await expect(closeAgain).toBeInViewport({ ratio: 1 });
+      await expect(band.getByRole('button', { name: 'Ver detalle' })).toBeInViewport({ ratio: 1 });
+      await expectNothingCut(band);
+    }
+
+    // One more dish: Enviar, Cuenta and Cobrar are whole in view, on every tablet.
+    await page.setViewportSize({ width: 1024, height: 768 });
+    const menu = page.getByRole('region', { name: 'Menú', exact: true });
+    await menu.getByRole('searchbox', { name: 'Buscar en el menú' }).fill(dish);
+    await menu.getByRole('button', { name: new RegExp(dish) }).click();
+    await expect(page.getByTestId('order-total')).toHaveText('$420.00');
+    const send = ticket(page).getByRole('button', { name: /^Enviar/ });
+    const bill = ticket(page).getByRole('button', { name: 'Cuenta', exact: true });
+    const pay = ticket(page).getByRole('button', { name: /^Cobrar/ });
+    for (const size of [
+      { width: 1180, height: 820 },
+      { width: 820, height: 1180 },
+      { width: 1024, height: 768 },
+    ]) {
+      await page.setViewportSize(size);
+      for (const button of [send, bill, pay]) await expect(button).toBeInViewport({ ratio: 1 });
+      await expectNoScroll(page);
+    }
+
+    // The band shows the lines that fit and offers the rest; the sheet has every word, and
+    // opening and closing it moves nothing on the ticket.
+    const before = await pay.boundingBox();
+    await band.getByRole('button', { name: 'Ver detalle' }).click();
+    const detail = page.getByRole('dialog', { name: 'Cuenta reabierta' });
+    await expect(detail).toContainText(`Reabierta por ${LONG.Beto}`);
+    await expect(detail).toContainText(`Autorizó ${LONG.Marisol}`);
+    await expect(detail).toContainText('Motivo: Corregir un platillo o una cantidad');
+    await expect(detail).toContainText(LONG_NOTE);
+    expect(await pay.boundingBox()).toEqual(before);
+    await detail.getByRole('button', { name: 'Cerrar' }).click();
+    await expect(detail).toHaveCount(0);
+    expect(await pay.boundingBox()).toEqual(before);
+
+    // On a phone the band wraps whole, as on main: every word is there, nothing to open.
+    await page.setViewportSize({ width: 390, height: 844 });
+    await expectNothingCut(band);
+    const cutLines = await band.evaluate(
+      (root) =>
+        Array.from(root.querySelectorAll('*')).filter((el) => el.scrollHeight > el.clientHeight + 1)
+          .length,
+    );
+    expect(cutLines).toBe(0);
+    await expect(band.getByRole('button', { name: 'Ver detalle' })).toHaveCount(0);
   });
 
   test('digits typed in the note stay in the note and never reach the PIN pad (#803)', async ({

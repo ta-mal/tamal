@@ -893,6 +893,16 @@ export const S = {
       reopenedNote: 'Cuenta reabierta. Agrega o corrige lo necesario y vuelve a cobrar.',
       paidNote: 'La cuenta reabierta ya está pagada. Ciérrala para liberar la mesa.',
       closeAgain: 'Cerrar de nuevo',
+      // DECISION (proposed, 2026-12-15, #174): the band of a reopened check says who reopened it
+      // and when, who allowed it and why, on one line.
+      trailWho: (who: string | null, time: string) =>
+        `${who === null ? 'Reabierta' : `Reabierta por ${who}`}${time === '' ? '' : ` a las ${time}`}`,
+      trailAllowed: (who: string) => `Autorizó ${who}`,
+      trailReason: (reason: string) => `Motivo: ${reason}`,
+      // DECISION (proposed, 2026-12-15, #174): on a tablet the band shows at most two lines of
+      // its sentence and two of the trail; when anything is cut, "Ver detalle" opens it whole.
+      more: 'Ver detalle',
+      detailTitle: 'Cuenta reabierta',
     },
     orderScreen: {
       back: 'Volver a las mesas',
