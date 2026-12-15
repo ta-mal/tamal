@@ -1104,7 +1104,7 @@ export interface GuestReceipt {
   /** Centavos, > 0. */
   amount: Centavos;
   /**
-   * Short code the guest shows the waiter.
+   * Random, per checkout: names it when the guest asks the restaurant or support. Proof of payment is the tablet's 'Pagado por QR', never this code.
    * @pattern ^[A-Z0-9]{6}$
    */
   code: string;
@@ -2601,7 +2601,9 @@ export interface PaymentAccountConnect {
 
 /**
  * Where the owner connects or creates the account, on the provider's domain. The return
- * address is the server's own, never one the caller sends.
+ * address is the server's own, never one the caller sends. With an account already connected
+ * the link is for that same account (to finish or update its details): this route never
+ * replaces it (support does, audited).
  */
 export interface PaymentAccountOnboarding {
   account: PaymentAccount;
@@ -2938,6 +2940,11 @@ export interface PushResponse {
 }
 
 export type QrRefundState = 'requested' | 'refunded' | 'failed';
+/**
+ * At most one live refund per payment: a later request, whatever its `Idempotency-Key`,
+ * answers the one that is `requested` or `refunded` and asks the provider nothing. After a
+ * `failed` one, a new request starts a new refund. The provider's idempotency key is `id`.
+ */
 export interface QrRefund {
   /** The payment's amount; the tip goes back too. */
   amount: Centavos;
@@ -2953,7 +2960,7 @@ export interface QrRefund {
 /**
  * A manager's full refund of a QR payment, from a tablet (contract section 9). The manager
  * types their PIN for it on the device that asks: `authorization_proof` signs
- * `authorization_message(authorized_by, device, "reversal", payment_id, at)`.
+ * `authorization_message(authorized_by, device, "qr_refund", payment_id, at)`.
  */
 export interface QrRefundRequest {
   /** When the PIN was typed; within 5 minutes of now. */

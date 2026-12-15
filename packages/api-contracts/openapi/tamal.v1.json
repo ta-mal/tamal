@@ -3358,7 +3358,7 @@
             "type": "integer"
           },
           "code": {
-            "description": "Short code the guest shows the waiter.",
+            "description": "Random, per checkout: names it when the guest asks the restaurant or support. Proof of payment is the tablet's 'Pagado por QR', never this code.",
             "pattern": "^[A-Z0-9]{6}$",
             "title": "Code",
             "type": "string"
@@ -8081,7 +8081,7 @@
       },
       "PaymentAccountOnboarding": {
         "additionalProperties": false,
-        "description": "Where the owner connects or creates the account, on the provider's domain. The return\naddress is the server's own, never one the caller sends.",
+        "description": "Where the owner connects or creates the account, on the provider's domain. The return\naddress is the server's own, never one the caller sends. With an account already connected\nthe link is for that same account (to finish or update its details): this route never\nreplaces it (support does, audited).",
         "properties": {
           "account": {
             "$ref": "#/components/schemas/PaymentAccount"
@@ -10145,6 +10145,7 @@
       },
       "QrRefund": {
         "additionalProperties": false,
+        "description": "At most one live refund per payment: a later request, whatever its `Idempotency-Key`,\nanswers the one that is `requested` or `refunded` and asks the provider nothing. After a\n`failed` one, a new request starts a new refund. The provider's idempotency key is `id`.",
         "properties": {
           "amount": {
             "description": "The payment's amount; the tip goes back too.",
@@ -10198,7 +10199,7 @@
       },
       "QrRefundRequest": {
         "additionalProperties": false,
-        "description": "A manager's full refund of a QR payment, from a tablet (contract section 9). The manager\ntypes their PIN for it on the device that asks: `authorization_proof` signs\n`authorization_message(authorized_by, device, \"reversal\", payment_id, at)`.",
+        "description": "A manager's full refund of a QR payment, from a tablet (contract section 9). The manager\ntypes their PIN for it on the device that asks: `authorization_proof` signs\n`authorization_message(authorized_by, device, \"qr_refund\", payment_id, at)`.",
         "properties": {
           "at": {
             "description": "When the PIN was typed; within 5 minutes of now.",
@@ -21979,7 +21980,7 @@
     },
     "/v1/guest/checkouts": {
       "post": {
-        "description": "Charges the check's `due` on the server's copy, plus the guest's `tip` (at most the\ncheck's `max_tip`). Answers the provider's hosted page and the `receipt_key` that alone\nreads the receipt later. `409`: `checkout_active`, `bill_stale`, `nothing_due`,\n`qr_pay_disabled` or `too_many_checkouts`. Send an `Idempotency-Key`: a retry gets the\nsame checkout.",
+        "description": "Charges the check's `due` on the server's copy, plus the guest's `tip` (at most the\ncheck's `max_tip`). Answers the provider's hosted page and the `receipt_key` that alone\nreads the receipt later (`Cache-Control: no-store`). `409`: `checkout_active`,\n`bill_stale`, `nothing_due`, `qr_pay_disabled` or `too_many_checkouts`. Send a new random\n`Idempotency-Key` per attempt: a retry with it gets the same checkout.",
         "operationId": "start_guest_checkout",
         "parameters": [
           {
@@ -26639,7 +26640,7 @@
         "x-permission": "settings.manage"
       },
       "post": {
-        "description": "Answers the provider's onboarding page. Where it returns to is the server's own address,\nnever one the caller sends.",
+        "description": "Answers the provider's onboarding page. Where it returns to is the server's own address,\nnever one the caller sends. With an account already connected (the mock's is) the link is\nfor that same account: this route never replaces it.",
         "operationId": "connect_payment_account",
         "parameters": [
           {
@@ -26942,7 +26943,7 @@
         "x-permission": "catalog.write"
       },
       "post": {
-        "description": "Answers the token and the QR's text once: the server keeps only its hash. The table's\nearlier token stops working at once. (The mock takes any table id, as its floor creates\nare not remembered.)",
+        "description": "Answers the token and the QR's text once (`Cache-Control: no-store`): the server keeps\nonly its hash. The table's earlier token stops working at once. (The mock takes any table\nid, as its floor creates are not remembered.)",
         "operationId": "create_table_pay_token",
         "parameters": [
           {
@@ -30076,8 +30077,151 @@
       }
     },
     "/v1/pos/qr-payments/{payment_id}/refund": {
+      "get": {
+        "description": "The payment's latest refund: `requested`, `refunded`, or `failed` (the provider said\nno; the payment stands, and a manager may ask again). `404` when it has none.",
+        "operationId": "get_qr_refund",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "payment_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Payment Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/QrRefund"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "No token, or one that no longer works: `unauthenticated`, `device_revoked` (the device was un-paired), `session_expired` (a PIN session ended)."
+          },
+          "402": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "The plan's limit for this action is used up."
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Logged in, but missing the permission."
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not found (also for another tenant's data)."
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Conflict: stale version or a rule was broken."
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "The request does not match the contract."
+          },
+          "426": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "The app is too old: update it. Never answered to a push."
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Too many requests: wait as long as `Retry-After` says.",
+            "headers": {
+              "Retry-After": {
+                "description": "Seconds to wait before trying again.",
+                "schema": {
+                  "type": "integer"
+                }
+              }
+            }
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "The server cannot answer now: wait as long as `Retry-After` says.",
+            "headers": {
+              "Retry-After": {
+                "description": "Seconds to wait before trying again.",
+                "schema": {
+                  "type": "integer"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "deviceAuth": []
+          }
+        ],
+        "summary": "The refund of a QR payment",
+        "tags": [
+          "Pay at the table"
+        ]
+      },
       "post": {
-        "description": "Online only. The manager (`pos.void`) types their PIN on this device for this payment\n(`authorization_proof`, signed as a reversal at `at`, within 5 minutes of now). The server\nasks the provider for the whole amount and tip back, and writes the payment's reversal\n(reason `qr_refund`) when the provider confirms: the tablet sees it in a later pull. The\nmock's provider confirms at once. `409`: `not_a_qr_payment`, `payment_already_reversed`.",
+        "description": "Online only. The manager (`pos.void`) types their PIN on this device for this payment\n(`authorization_proof`, subject `qr_refund`, at `at`, within 5 minutes of now). The server\nasks the provider for the whole amount and tip back, and writes the payment's reversal\n(reason `qr_refund`) when the provider confirms: the tablet sees it in a later pull. One\nlive refund per payment: a later request, whatever its key, answers it and asks the\nprovider nothing. The mock's provider confirms at once (`refunded`). `404`: a payment of\nanother location, or none. `409`: `not_a_qr_payment`, `payment_already_reversed` (reversed\nsome other way).",
         "operationId": "refund_qr_payment",
         "parameters": [
           {

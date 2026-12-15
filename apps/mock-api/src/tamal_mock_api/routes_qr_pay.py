@@ -16,7 +16,7 @@ from dataclasses import dataclass
 from typing import Annotated
 from uuid import NAMESPACE_URL, UUID, uuid4, uuid5
 
-from fastapi import APIRouter, Depends, Header
+from fastapi import APIRouter, Depends, Header, Response
 from fastapi.security import APIKeyHeader
 
 from tamal_contracts import pos as p
@@ -186,7 +186,6 @@ def server_write(
         device_id=QR_DEVICE,
         proof_keys=UNCHECKED,
         check_prices=False,
-        server_made=True,
     )
     return STATE.orders[order.id][1]
 
@@ -359,15 +358,19 @@ _BLOCKED = {
 
 @guest.post("/checkouts", summary="Start paying one check", status_code=201)
 def start_guest_checkout(
-    body: GuestCheckoutStart, token: TableTokenAuth, idempotency_key: IdempotencyKey = None
+    body: GuestCheckoutStart,
+    token: TableTokenAuth,
+    response: Response,
+    idempotency_key: IdempotencyKey = None,
 ) -> GuestCheckoutStarted:
     """Charges the check's `due` on the server's copy, plus the guest's `tip` (at most the
     check's `max_tip`). Answers the provider's hosted page and the `receipt_key` that alone
-    reads the receipt later. `409`: `checkout_active`, `bill_stale`, `nothing_due`,
-    `qr_pay_disabled` or `too_many_checkouts`. Send an `Idempotency-Key`: a retry gets the
-    same checkout."""
+    reads the receipt later (`Cache-Control: no-store`). `409`: `checkout_active`,
+    `bill_stale`, `nothing_due`, `qr_pay_disabled` or `too_many_checkouts`. Send a new random
+    `Idempotency-Key` per attempt: a retry with it gets the same checkout."""
     table = _table_of(token)
     assert token is not None
+    response.headers["Cache-Control"] = "no-store"
     replay_key = (_hash(token), idempotency_key) if idempotency_key else None
     if replay_key and replay_key in QR.replays:
         sent, answer = QR.replays[replay_key]
@@ -451,8 +454,9 @@ def get_guest_checkout(
     return record.view
 
 
-def _code(checkout_id: UUID) -> str:
-    return base64.b32encode(hashlib.sha256(checkout_id.bytes).digest()).decode()[:6]
+def _code() -> str:
+    """Random, per checkout: it names the checkout and proves nothing."""
+    return base64.b32encode(secrets.token_bytes(5)).decode()[:6]
 
 
 def _reference(checkout_id: UUID) -> str:
@@ -499,7 +503,7 @@ def settle_qr_checkout(id: UUID, outcome: QrCheckoutOutcome) -> GuestCheckout:
     _end(record, QrCheckoutOutcome.captured, stored or payment)
     if view.state is not QrCheckoutState.captured:
         receipt = GuestReceipt(
-            code=_code(view.id),
+            code=_code(),
             paid_at=now,
             amount=view.amount,
             tip=view.tip,

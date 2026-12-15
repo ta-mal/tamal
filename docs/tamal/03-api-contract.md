@@ -4,7 +4,7 @@ Date: 2026-12-02. Status: **proposed, v0.47.0** (`API_VERSION` 0.47.0; v0.47.0, 
 the table by QR, all additive (section 9): `PaymentMethod.qr`, `OrderEventKind.qr_checkout_started` and
 `qr_checkout_ended` (data `QrCheckoutStartedData`, `QrCheckoutEndedData`), six `PosSettings` fields, two optional pull
 parameters (`outbox_count`, `outbox_oldest_at`), ten error codes, the `tableToken` scheme, the models of
-`tamal_contracts.qr_pay` and eleven routes (the guest's, the table tokens, the payment account, a refund, the webhook);
+`tamal_contracts.qr_pay` and twelve routes (the guest's, the table tokens, the payment account, a refund, the webhook);
 the facts the server makes (section 5.10). Deploy order: an app that does not know `qr` or the two events refuses a
 pulled order that holds them, so no location turns QR on before every paired device runs an app that knows them (section
 9); v0.46.0, 2026-12-14, #858, proposed: `Payment.tip_approval`
@@ -700,6 +700,7 @@ expense (a later correction can bring it back).
 | POST | `/v1/locations/{id}/payment-account` | Connect or finish the location's payment account | `settings.manage` |
 | PATCH | `/v1/locations/{id}/payment-account` | Turn pay at the table on or off | `settings.manage` |
 | POST | `/v1/pos/qr-payments/{payment_id}/refund` | A manager's full refund of a QR payment | `device token` and a manager's PIN proof |
+| GET | `/v1/pos/qr-payments/{payment_id}/refund` | The refund of a QR payment | `device token` |
 | POST | `/v1/webhooks/payments/{provider}` | The payment provider's events | `provider signature` |
 
 Not in v0, on purpose: customer invoicing (waits for the provider decision), registering
@@ -2228,9 +2229,11 @@ payment provider. They merge into the order by the rules of section 5.1, exactly
   when its `device_id` is the system device.
 - **How it merges.** The server runs `merge_push` with the stored order plus the new fact, with proof checks
   off (`proof_keys=UNCHECKED`: the stored order was checked when it arrived, and the new fact is the server's
-  own) and the system actor in the staff list, so the fact never gets `unknown_staff`, `permission_missing` or
-  `identity_unverified`, while the money rules, the flags (`sync_conflict` for a check paid more than it owes,
-  or a live payment on a cancelled order) and the sales facts work unchanged.
+  own). The system actor is one of the location's staff in every merge, a device's push included: a device
+  pushes whole documents, so a pulled order carries the server's facts back, and they must not raise
+  `unknown_staff` or `permission_missing` then either (proofs are checked only on facts new to the server).
+  The money rules, the flags (`sync_conflict` for a check paid more than it owes, or a live payment on a
+  cancelled order) and the sales facts work unchanged.
 - **By id, once.** The payment's `id` is generated when the checkout is created and kept on the checkout, and
   each event's id is fixed per checkout, so every repeat of the provider's webhook, and a reconcile that
   finds the same capture, unions to the same facts (section 5.1). A set-once fact (the reversal) keeps the
@@ -2247,14 +2250,16 @@ payment provider. They merge into the order by the rules of section 5.1, exactly
   the location's latest open shift then, or with none open its latest opened shift (a payment after its
   close, section 5.5 rule 3). It is not cash: it never counts in expected cash, and the shift report lists it
   and its tips by method.
-- **A refund.** A manager's refund in Tamal (section 9) checks the manager's proof when it is asked for,
-  then writes the reversal with the manager's `by`, `authorized_by` and proof, `at` the instant the PIN was
-  typed, and reason `qr_refund`, once the provider confirms. A full refund made in the provider's dashboard
+- **A refund.** A manager's refund in Tamal (section 9) checks the manager's proof (subject `qr_refund`)
+  when it is asked for, then writes the reversal with the manager's `by`, `authorized_by` and proof, `at` the
+  instant the PIN was typed, and reason `qr_refund`, once the provider confirms. A full refund made in the provider's dashboard
   writes the reversal with the system actor and reason `provider_refund` and holds the order; a partial one
   writes no reversal (a reversal is whole), raises an alert and holds the order.
-- **What a device must not send.** A device never writes a `qr` payment or a `qr_checkout_*` event. The
-  server keeps one a device pushes (it never refuses a push for it) and flags `permission_missing`, since no
-  person holds the right to make one (proposed; #879 builds it in `merge_push`).
+- **What a device must not send.** A device never writes a `qr` payment, a `qr_checkout_*` event or a
+  reversal of a `qr` payment (a refund goes through the refund route, section 9). One whose id (or, for a
+  reversal, whose payment's reversal) the server does not hold yet, arriving in a device's push, is kept (a
+  push is never refused for it) and flagged `permission_missing`, since no person holds the right to make
+  it; the same facts sent back as pulled raise nothing (proposed; #879 builds it in `merge_push`).
 
 ## 6. Alert data
 
@@ -2428,10 +2433,11 @@ payment with the checkout's account and requires its amount and currency to matc
 | `DELETE /v1/locations/{id}/tables/{table_id}/pay-token` | `catalog.write` | `204`; revoking a table with no token is fine. |
 | `GET /v1/locations/{id}/pay-tokens` | `catalog.read` | A page of `TablePayTokenStatus` (`table_id`, `created_at`): never a token. |
 | `GET /v1/locations/{id}/payment-account` | `settings.manage` | `PaymentAccount`: `provider`, `status` (`not_connected`, `pending`, `ready`, `restricted`), `qr_pay_enabled`, `blockers` (`account_not_ready`, `old_app_devices`, `tables_without_token`). |
-| `POST /v1/locations/{id}/payment-account` | `settings.manage`, `PaymentAccountConnect` (`provider`, default `stripe`) | `PaymentAccountOnboarding`: the provider's onboarding page. It returns to the server's own address, never one the caller sends. |
+| `POST /v1/locations/{id}/payment-account` | `settings.manage`, `PaymentAccountConnect` (`provider`, default `stripe`) | `PaymentAccountOnboarding`: the provider's onboarding page. It returns to the server's own address, never one the caller sends. With an account already connected the link is for that same account (finish or update its details): this route never replaces a connected account, so an administrator cannot send the guests' money elsewhere (replacing one is support's job, audited). |
 | `PATCH /v1/locations/{id}/payment-account` | `settings.manage`, `PaymentAccountUpdate` (`qr_pay_enabled`) | `PaymentAccount`; turning it on is `409 qr_pay_not_ready` while `blockers` is not empty. |
-| `POST /v1/pos/qr-payments/{payment_id}/refund` | device token, `Idempotency-Key`, `QrRefundRequest` (`authorized_by`, `authorization_proof`, `at`, `note`) | `202 QrRefund` (`requested`): the whole amount and tip go back; the reversal (reason `qr_refund`) arrives in a later pull once the provider confirms (section 5.10). The manager needs `pos.void` (else `403`) and types their PIN on this device: the proof signs `authorization_message(authorized_by, device, "reversal", payment_id, at)`, and `at` is within 5 minutes of the server's clock (else `422`). `404` an unknown payment; `409` `not_a_qr_payment`, `payment_already_reversed`. Online only. |
-| `POST /v1/webhooks/payments/{provider}` | the provider's signature on the raw body | `204`; `400 webhook_signature_invalid`; `422` an unknown provider. No login. |
+| `POST /v1/pos/qr-payments/{payment_id}/refund` | device token, `Idempotency-Key`, `QrRefundRequest` (`authorized_by`, `authorization_proof`, `at`, `note`) | `202 QrRefund`: `requested` until the provider confirms (`refunded`) or refuses (`failed`); the whole amount and tip go back, and the reversal (reason `qr_refund`) arrives in a later pull once the provider confirms (section 5.10). One live refund per payment: a later request, under any key, answers the one that is `requested` or `refunded` and asks the provider nothing; after a `failed` one a new request starts a new refund. The provider's idempotency key is the refund's `id`. The manager needs `pos.void` (else `403`) and types their PIN on this device: the proof signs `authorization_message(authorized_by, device, "qr_refund", payment_id, at)` (its own subject: a reversal's proof never asks for money back), and `at` is within 5 minutes of the server's clock (else `422`). `404` an unknown payment or one of another location; `409` `not_a_qr_payment`, `payment_already_reversed` (reversed some other way). Online only. |
+| `GET /v1/pos/qr-payments/{payment_id}/refund` | device token | The payment's latest `QrRefund`, so the tablet learns of a `failed` one; `404` when it has none. |
+| `POST /v1/webhooks/payments/{provider}` | the provider's signature on the raw body | `204`; `400 webhook_signature_invalid`; `422` an unknown provider. No login. A provider whose signature does not cover the whole body (Mercado Pago's `x-signature` signs the event id and a timestamp) is trusted for nothing in the body: the server acts only on what it reads back from the provider with the checkout's account. |
 
 The refund is under `/v1/pos/` (not `/v1/qr-payments/` as the plan sketched) because a PIN session may write
 only there (section 5.7, #593): the tablet asks with its device token and the manager's PIN proof.
@@ -2440,7 +2446,11 @@ The table token sits in the QR URL's fragment and travels to the API in the `Tam
 header (the `tableToken` scheme), never in a path or a query the logs keep. An unknown, rotated, revoked
 or malformed token, or none, gets one same `401 table_token_invalid` ("Este código ya no es válido.").
 Guest routes have their own rate limits (`09-pay-at-table.md` section 11; the mock has none) and never
-answer `402`, `403` or `426`. The guest's routes and the webhook are not in the app's TypeScript client
+answer `402`, `403` or `426`. Also for the real server: `Cache-Control: no-store` on the answers that hold a
+secret (`TablePayToken`, `GuestCheckoutStarted`); the guest routes allow only the guest page's own origin
+(CORS); the provider's return address never carries the table token or the `receipt_key`; the guest page
+makes a new random `Idempotency-Key` per attempt. The receipt's `code` is random and names the checkout; the
+waiter's proof of payment is "Pagado por QR" on the tablet, never the code. The guest's routes and the webhook are not in the app's TypeScript client
 (`packages/api-client`): the guest page calls them with its own fetches; their models are in `schemas.ts`.
 
 **The tip from the guest page** is at most `max_tip`: the check's live tips stay within
@@ -2450,7 +2460,9 @@ replaces the plan's cap at the check's whole total (proposed).
 
 **The pull** takes `outbox_count` (0 or more) and `outbox_oldest_at` (an instant with its offset) on every
 call; the server keeps the latest per device for the freshness gate (#879 builds it in the real API, which
-takes and ignores both until then).
+takes and ignores both until then). A device whose latest pull did not send `outbox_count` is not fresh, so
+an older app closes the gate. (The mock is kinder: only a device that said it has something waiting closes
+it.)
 
 **New tables (sketch):** `table_pay_token` (`table_id`, `token_hash`, `created_at`,
 `revoked_at`), `qr_checkout` (`09-pay-at-table.md` section 5), `payment_provider_account`

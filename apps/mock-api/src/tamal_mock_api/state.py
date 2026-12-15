@@ -57,20 +57,25 @@ from tamal_pos_core.shift_report import shift_report
 END_HISTORY_MAX = 32
 """Entries of an order's end history, as the database trigger keeps (20261211210000)."""
 
-_DEMO_STAFF = {person.id: frozenset(person.permissions) for person in demo.POS_STAFF}
+# #870: the location's system actor ("Pago con QR") and system device ("QR"), who make the facts
+# of a QR payment (contract section 5.10). The actor is one of the location's staff in every
+# merge, a device's push included (a pulled order carries its facts back), and holds only
+# `pos.pay`.
+QR_ACTOR = demo.uid("staff:qr-system")
+QR_DEVICE = demo.uid("device:qr-system")
 _CONTEXT = PushContext(
     location_id=demo.LOC,
     device_id=demo.DEVICE,
     proof_keys=UNCHECKED,
     menu_item_ids=frozenset(demo.ITEM),
-    staff=_DEMO_STAFF,
+    staff={
+        **{person.id: frozenset(person.permissions) for person in demo.POS_STAFF},
+        QR_ACTOR: frozenset({Permission.pos_pay}),
+    },
 )
-_STAFF_NAMES = {person.id: person.display_name for person in demo.POS_STAFF}
-# #870: the location's system actor ("Pago con QR") and system device ("QR"), who make the facts
-# of a QR payment (contract section 5.10). The actor holds only `pos.pay`.
-QR_ACTOR = demo.uid("staff:qr-system")
-QR_DEVICE = demo.uid("device:qr-system")
-_QR_STAFF = {QR_ACTOR: frozenset({Permission.pos_pay})}
+_STAFF_NAMES = {person.id: person.display_name for person in demo.POS_STAFF} | {
+    QR_ACTOR: "Pago con QR"
+}
 
 
 @dataclass(frozen=True, slots=True)
@@ -144,16 +149,15 @@ class PosState:
         device_id: UUID,
         proof_keys: dict[UUID, bytes] | Literal[Unchecked.pin_proofs],
         check_prices: bool = True,
-        server_made: bool = False,
     ) -> list[PushResult]:
         """Merge a push into what the mock holds. Each changed document gets the next number
         of the sequence: that is what puts it in every device's next pull, also the pull of
         the device that pushed it. With `proof_keys` (a paired device), who did what is
         checked against its PIN sessions; `UNCHECKED` (the demo device) checks nobody.
         `check_prices=False` only for the demo's own history, which predates #310 (its
-        by-weight taco line has a fractional quantity). `server_made` (#870): a fact the server
-        made itself (a QR payment, its events, a refund's reversal), with the system actor
-        among the staff (contract section 5.10)."""
+        by-weight taco line has a fractional quantity). The facts the server makes itself
+        (#870, contract section 5.10) come here too, as a push of the system device with
+        `UNCHECKED`."""
         stored = StoredDocuments(
             orders={key: order for key, (_, order) in self.orders.items()},
             shifts={key: shift for key, (_, shift) in self.shifts.items()},
@@ -166,7 +170,6 @@ class PosState:
             device_id=device_id,
             proof_keys=proof_keys,
             menu_prices=self.menu_prices() if check_prices else None,
-            staff={**_DEMO_STAFF, **_QR_STAFF} if server_made else _DEMO_STAFF,
         )
         merged = merge_push(request, stored, context)
         for session in merged.pin_sessions:

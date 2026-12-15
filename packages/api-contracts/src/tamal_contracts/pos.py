@@ -90,6 +90,8 @@ class PaymentMethod(StrEnum):
     other = "other"
     # Since v0.47.0 (#870, proposed): paid by the guest on the provider's hosted page (pay at the
     # table, contract section 9). Only the server makes one (section 5.10). Not cash.
+    # TODO: #871 add `qr` to the database's `app.payment_method`, and the two QR event kinds to
+    # `app.order_event_kind`, before any location turns QR on.
     qr = "qr"
 
 

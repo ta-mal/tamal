@@ -41,10 +41,10 @@ RECEIPT_KEY_HEADER = "Tamal-Receipt-Key"
 GUEST_PAGE = "https://tamal.app/m#"
 """The QR's text is this plus the token: the token sits in the URL fragment, which a browser
 never sends to a server or in a `Referer`."""
-REFUND_PROOF_SUBJECT = "reversal"
+REFUND_PROOF_SUBJECT = "qr_refund"
 """A refund's PIN proof signs `tamal_contracts.pin.authorization_message(manager, device,
-"reversal", payment_id, at)`: the same proof as a reversal of that payment, which is what the
-refund writes once the provider confirms it."""
+"qr_refund", payment_id, at)`: its own subject, so no reversal's proof (which a device pushes)
+asks for money back, and no refund's proof marks a payment reversed through a push."""
 REFUND_PROOF_MAX_AGE = dt.timedelta(minutes=5)
 """A refund's `at` may be at most this far from the server's clock, either way."""
 
@@ -228,7 +228,9 @@ class GuestCheckoutStart(Model):
 
 class GuestReceipt(Model):
     code: str = Field(
-        pattern=r"^[A-Z0-9]{6}$", description="Short code the guest shows the waiter."
+        pattern=r"^[A-Z0-9]{6}$",
+        description="Random, per checkout: names it when the guest asks the restaurant or "
+        "support. Proof of payment is the tablet's 'Pagado por QR', never this code.",
     )
     paid_at: AwareDatetime
     amount: PositiveCents
@@ -319,7 +321,9 @@ class PaymentAccountConnect(Model):
 
 class PaymentAccountOnboarding(Model):
     """Where the owner connects or creates the account, on the provider's domain. The return
-    address is the server's own, never one the caller sends."""
+    address is the server's own, never one the caller sends. With an account already connected
+    the link is for that same account (to finish or update its details): this route never
+    replaces it (support does, audited)."""
 
     onboarding_url: HttpsUrl
     account: PaymentAccount
@@ -332,7 +336,7 @@ class PaymentAccountUpdate(Model):
 class QrRefundRequest(Model):
     """A manager's full refund of a QR payment, from a tablet (contract section 9). The manager
     types their PIN for it on the device that asks: `authorization_proof` signs
-    `authorization_message(authorized_by, device, "reversal", payment_id, at)`."""
+    `authorization_message(authorized_by, device, "qr_refund", payment_id, at)`."""
 
     authorized_by: UUID
     authorization_proof: Proof
@@ -347,6 +351,10 @@ class QrRefundState(StrEnum):
 
 
 class QrRefund(Model):
+    """At most one live refund per payment: a later request, whatever its `Idempotency-Key`,
+    answers the one that is `requested` or `refunded` and asks the provider nothing. After a
+    `failed` one, a new request starts a new refund. The provider's idempotency key is `id`."""
+
     id: UUID
     payment_id: UUID
     order_id: UUID

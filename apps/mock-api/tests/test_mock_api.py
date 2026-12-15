@@ -125,8 +125,9 @@ GETS: list[tuple[str, dict[str, str]]] = [
     (f"/v1/locations/{LOC}/pay-tokens", {}),
     (f"/v1/locations/{LOC}/payment-account", {}),
 ]
-# #870: the guest's GETs take a table token; test_mock_qr_guest.py calls each of them.
-GUEST_GETS = {"/v1/guest/bill", "/v1/guest/checkouts/{}"}
+# #870: the GETs that need what a test makes first (a table token, a checkout, a refund);
+# test_mock_qr_guest.py and test_mock_qr_restaurant.py call each of them.
+QR_GETS = {"/v1/guest/bill", "/v1/guest/checkouts/{}", "/v1/pos/qr-payments/{}/refund"}
 GUEST_OPERATIONS = {"get_guest_bill", "start_guest_checkout", "get_guest_checkout"}
 
 
@@ -153,7 +154,7 @@ def test_no_get_of_the_contract_is_left_untested() -> None:
             "{}" if len(part) == 36 and part.count("-") == 4 else part for part in path.split("/")
         )
 
-    tested = {shape(path) for path, _ in GETS} | GUEST_GETS
+    tested = {shape(path) for path, _ in GETS} | QR_GETS
     declared = {
         "/".join("{}" if part.startswith("{") else part for part in path.split("/"))
         for method, path, _ in OPERATIONS

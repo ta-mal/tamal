@@ -113,8 +113,10 @@ def authorization_message(
     """What the proof of an authorization signs: this person allowed this one thing, on this
     device, at this instant. `subject` says what the id is: `void` and `line_discount` (a
     line's), `order_discount` (the order's), `reversal` (the payment's), `event` (the event's),
-    `cash_movement` (the movement's). A price under the floor (`line_price`, #750) has its own
-    message, `price_authorization_message`, which also signs the price (#791)."""
+    `cash_movement` (the movement's), `qr_refund` (the QR payment's, a manager's refund through
+    `POST /v1/pos/qr-payments/{payment_id}/refund`, #870). A price under the floor
+    (`line_price`, #750) has its own message, `price_authorization_message`, which also signs
+    the price (#791)."""
     if subject == "line_price":
         raise ValueError("a line_price proof signs the price: use price_authorization_message")
     if subject == "tip":

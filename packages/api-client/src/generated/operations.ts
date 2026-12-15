@@ -1871,6 +1871,32 @@ export const operations = {
     mock: null,
     deprecated: false,
   },
+  getQrRefund: {
+    operationId: 'get_qr_refund',
+    operationName: 'getQrRefund',
+    method: 'GET',
+    path: '/v1/pos/qr-payments/{payment_id}/refund',
+    url: '/v1/pos/qr-payments/{payment_id}/refund',
+    route: 'GET /v1/pos/qr-payments/:paymentId/refund',
+    tag: 'pay-at-the-table',
+    tags: ['Pay at the table'],
+    pathParams: [
+      {
+        name: 'payment_id',
+        key: 'paymentId',
+      },
+    ],
+    queryParams: [],
+    serialization: {
+      explode: [],
+      arrayFormat: [],
+      deepObject: [],
+      explodeOnly: true,
+    },
+    body: null,
+    mock: null,
+    deprecated: false,
+  },
   getRecipe: {
     operationId: 'get_recipe',
     operationName: 'getRecipe',
@@ -4334,6 +4360,14 @@ export type OperationTypes = {
     body: never;
     headers: never;
     response: Purchase;
+    error: ErrorResponse;
+  };
+  getQrRefund: {
+    pathParams: { paymentId: string };
+    query: never;
+    body: never;
+    headers: never;
+    response: QrRefund;
     error: ErrorResponse;
   };
   getRecipe: {

@@ -33,6 +33,7 @@ NOT_BUILT: set[Op] = {
     ("GET", "/v1/guest/checkouts/{id}"),
     ("GET", "/v1/locations/{id}/pay-tokens"),
     ("GET", "/v1/locations/{id}/payment-account"),
+    ("GET", "/v1/pos/qr-payments/{payment_id}/refund"),
     ("PATCH", "/v1/locations/{id}/payment-account"),
     ("POST", "/v1/guest/checkouts"),
     ("POST", "/v1/locations/{id}/payment-account"),

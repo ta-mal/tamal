@@ -91,6 +91,7 @@ export const OPERATION_ACCESS = {
   getPosShiftReport: { auth: 'deviceAuth', permission: null, idempotencyKey: false },
   getPosSnapshot: { auth: 'deviceAuth', permission: null, idempotencyKey: false },
   getPurchase: { auth: 'userAuth', permission: 'purchasing.read', idempotencyKey: false },
+  getQrRefund: { auth: 'deviceAuth', permission: null, idempotencyKey: false },
   getRecipe: { auth: 'userAuth', permission: 'costing.read', idempotencyKey: false },
   getRecurringExpense: { auth: 'userAuth', permission: 'finance.read', idempotencyKey: false },
   getReorderSuggestions: { auth: 'userAuth', permission: 'purchasing.read', idempotencyKey: false },

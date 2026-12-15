@@ -7,7 +7,9 @@ from uuid import uuid4
 
 from qr_rig import LOC, bill, client, open_table, push, settle, start, stored
 
+from tamal_contracts import pin
 from tamal_contracts import pos as p
+from tamal_contracts.identity import PairResponse
 from tamal_contracts.money import compute_order
 from tamal_contracts.qr_pay import (
     GuestCheckoutStarted,
@@ -18,6 +20,7 @@ from tamal_contracts.qr_pay import (
 )
 from tamal_mock_api import demo
 from tamal_mock_api.app import app
+from tamal_mock_api.devices import ALWAYS_PAIRS, proof_keys
 
 SPEC: dict[str, Any] = app.openapi()
 GUEST_OPS = {"get_guest_bill", "start_guest_checkout", "get_guest_checkout"}
@@ -36,7 +39,9 @@ def test_a_new_token_ends_the_old_one_and_revoking_ends_it_too() -> None:
     order, first = open_table()
     assert order.table_id is not None
     path = f"/v1/locations/{LOC}/tables/{order.table_id}/pay-token"
-    made = TablePayToken.model_validate(client.post(path).json())
+    answer = client.post(path)
+    assert answer.headers["cache-control"] == "no-store"
+    made = TablePayToken.model_validate(answer.json())
     assert made.url == f"https://tamal.app/m#{made.token}" and made.token != first
     assert bill(first).status_code == 401 and bill(made.token).status_code == 200
     listed = client.get(f"/v1/locations/{LOC}/pay-tokens").json()["items"]
@@ -88,8 +93,9 @@ def _refund(payment_id: object, key: str | None = None, **body: Any) -> Any:
 
 def test_a_manager_refunds_a_qr_payment_whole_once() -> None:
     order, payment = _paid_by_qr()
-    key = str(uuid4())
-    answer = _refund(payment.id, key)
+    path = f"/v1/pos/qr-payments/{payment.id}/refund"
+    assert client.get(path).status_code == 404  # no refund yet
+    answer = _refund(payment.id)
     assert answer.status_code == 202, answer.text
     refund = QrRefund.model_validate(answer.json())
     assert (refund.payment_id, refund.order_id, refund.amount) == (
@@ -97,12 +103,60 @@ def test_a_manager_refunds_a_qr_payment_whole_once() -> None:
         order.id,
         payment.amount,
     )
-    assert _refund(payment.id, key).json() == answer.json()  # a retry is the same refund
+    assert refund.state.value == "refunded"  # the mock's provider confirms at once
+    # One live refund per payment: another request, under any key, is the same refund.
+    assert _refund(payment.id).json() == answer.json()
+    assert client.get(path).json() == answer.json()
     (reversed_,) = stored(order.id).payments
     assert reversed_.reversal is not None and reversed_.reversal.reason_code == "qr_refund"
     assert reversed_.reversal.authorized_by == demo.MARISOL
-    again = _refund(payment.id)
-    assert (again.status_code, again.json()["error"]["code"]) == (409, "payment_already_reversed")
+    assert reversed_.reversal.authorization_proof == PROOF
+
+
+def test_a_paired_tablet_proves_the_refund_with_its_own_subject() -> None:
+    """A reversal's proof (which a device pushes) never asks for money back."""
+    _, payment = _paid_by_qr()
+    paired = client.post(
+        "/v1/devices/pair",
+        json={
+            "code": ALWAYS_PAIRS,
+            "device_id": str(uuid4()),
+            "platform": "android",
+            "app_version": "0.1.0",
+            "retry_secret": "r" * 42 + "w",
+        },
+    )
+    assert paired.status_code == 201, paired.text
+    pairing = PairResponse.model_validate(paired.json())
+    key = proof_keys(pin.unb64(pairing.verifier_key_b64))[demo.MARISOL]
+    at = dt.datetime.now(dt.UTC)
+    headers = {"Authorization": f"Bearer {pairing.device_token}", "Idempotency-Key": str(uuid4())}
+
+    def asked(subject: str) -> Any:
+        message = pin.authorization_message(
+            demo.MARISOL, pairing.device.id, subject, payment.id, at
+        )
+        body = {
+            "authorized_by": str(demo.MARISOL),
+            "authorization_proof": pin.prove(key, message),
+            "at": at.isoformat(),
+        }
+        return client.post(f"/v1/pos/qr-payments/{payment.id}/refund", json=body, headers=headers)
+
+    assert asked("reversal").status_code == 403
+    assert asked("qr_refund").status_code == 202
+
+
+def test_a_qr_payment_reversed_some_other_way_is_not_refunded() -> None:
+    order, payment = _paid_by_qr()
+    reversal = p.PaymentReversal(at=payment.created_at, by=demo.MARISOL, reason_code="error")
+    reversed_ = payment.model_copy(update={"reversal": reversal})
+    push(compute_order(order.model_copy(update={"payments": [reversed_]})))
+    refused = _refund(payment.id)
+    assert (refused.status_code, refused.json()["error"]["code"]) == (
+        409,
+        "payment_already_reversed",
+    )
 
 
 def test_only_a_qr_payment_by_a_manager_with_a_fresh_pin_is_refunded() -> None:

@@ -75,6 +75,7 @@ def test_the_guest_pays_the_due_and_picks_only_the_tip() -> None:
     key = str(uuid4())
     started = start(token, order.checks[0].id, tip=1000, key=key)
     assert started.status_code == 201, started.text
+    assert started.headers["cache-control"] == "no-store"
     answer = GuestCheckoutStarted.model_validate(started.json())
     assert answer.checkout.amount == order.totals.due and answer.checkout.tip == 1000
     assert answer.checkout.state.value == "open" and answer.checkout.checkout_url
@@ -145,6 +146,20 @@ def test_a_tablet_that_had_not_seen_the_payment_does_not_drop_it() -> None:
     merged = stored(order.id)
     assert [x.method for x in merged.payments] == [p.PaymentMethod.qr]
     assert merged.totals.due == later.amounts.net > 0  # the waiter charges the rest
+
+
+def test_a_tablet_pushing_back_what_it_pulled_raises_no_flag() -> None:
+    """A device pushes whole documents, so the server's QR facts come back with its own."""
+    order, token = open_table()
+    answer = GuestCheckoutStarted.model_validate(start(token, order.checks[0].id).json())
+    for step in ("started", "captured"):
+        if step == "captured":
+            settle(str(answer.checkout.id), "captured")
+        pulled = stored(order.id)
+        later = order.lines[0].model_copy(update={"id": uuid4()})
+        pushed = push(compute_order(pulled.model_copy(update={"lines": [*pulled.lines, later]})))
+        assert [r.flags for r in pushed.results] == [[]], step
+        assert stored(order.id).flags == [], step
 
 
 def test_a_cashier_and_a_guest_both_charging_is_flagged_never_refused() -> None:

@@ -50,7 +50,7 @@ device = APIRouter(
 )
 webhooks = APIRouter(prefix="/v1/webhooks", tags=["Pay at the table"])
 
-_REFUNDS: dict[tuple[UUID, str], QrRefund] = {}  # (payment, Idempotency-Key) -> its refund
+_REFUNDS: dict[UUID, QrRefund] = {}  # payment -> its latest refund
 _SIGNATURE_HEADER = {
     PaymentProvider.stripe: "stripe-signature",
     PaymentProvider.mercado_pago: "x-signature",
@@ -73,12 +73,13 @@ def _here(location_id: UUID) -> None:
     **perm(P.catalog_write),
 )
 def create_table_pay_token(
-    id: UUID, table_id: UUID, idempotency_key: IdempotencyKey = None
+    id: UUID, table_id: UUID, response: Response, idempotency_key: IdempotencyKey = None
 ) -> TablePayToken:
-    """Answers the token and the QR's text once: the server keeps only its hash. The table's
-    earlier token stops working at once. (The mock takes any table id, as its floor creates
-    are not remembered.)"""
+    """Answers the token and the QR's text once (`Cache-Control: no-store`): the server keeps
+    only its hash. The table's earlier token stops working at once. (The mock takes any table
+    id, as its floor creates are not remembered.)"""
     _here(id)
+    response.headers["Cache-Control"] = "no-store"
     return QR.issue(table_id)
 
 
@@ -134,7 +135,8 @@ def get_payment_account(id: UUID) -> PaymentAccount:
 )
 def connect_payment_account(id: UUID, body: PaymentAccountConnect) -> PaymentAccountOnboarding:
     """Answers the provider's onboarding page. Where it returns to is the server's own address,
-    never one the caller sends."""
+    never one the caller sends. With an account already connected (the mock's is) the link is
+    for that same account: this route never replaces it."""
     _here(id)
     return PaymentAccountOnboarding(
         onboarding_url="https://connect.stripe.com/setup/s/mock_onboarding", account=_account()
@@ -178,13 +180,17 @@ def refund_qr_payment(
     idempotency_key: IdempotencyKey = None,
 ) -> QrRefund:
     """Online only. The manager (`pos.void`) types their PIN on this device for this payment
-    (`authorization_proof`, signed as a reversal at `at`, within 5 minutes of now). The server
+    (`authorization_proof`, subject `qr_refund`, at `at`, within 5 minutes of now). The server
     asks the provider for the whole amount and tip back, and writes the payment's reversal
-    (reason `qr_refund`) when the provider confirms: the tablet sees it in a later pull. The
-    mock's provider confirms at once. `409`: `not_a_qr_payment`, `payment_already_reversed`."""
-    if idempotency_key and (payment_id, idempotency_key) in _REFUNDS:
-        return _REFUNDS[payment_id, idempotency_key]
+    (reason `qr_refund`) when the provider confirms: the tablet sees it in a later pull. One
+    live refund per payment: a later request, whatever its key, answers it and asks the
+    provider nothing. The mock's provider confirms at once (`refunded`). `404`: a payment of
+    another location, or none. `409`: `not_a_qr_payment`, `payment_already_reversed` (reversed
+    some other way)."""
     order, payment = _qr_payment(payment_id)
+    live = _REFUNDS.get(payment_id)
+    if live is not None and live.state is not QrRefundState.failed:
+        return live
     if payment.method is not p.PaymentMethod.qr:
         raise ApiError(
             409,
@@ -228,11 +234,21 @@ def refund_qr_payment(
         order_id=order.id,
         amount=payment.amount,
         tip=payment.tip,
-        state=QrRefundState.requested,
+        state=QrRefundState.refunded,
         requested_at=_now(),
     )
-    if idempotency_key:
-        _REFUNDS[payment_id, idempotency_key] = refund
+    _REFUNDS[payment_id] = refund
+    return refund
+
+
+@device.get("/qr-payments/{payment_id}/refund", summary="The refund of a QR payment")
+def get_qr_refund(payment_id: UUID, caller: Annotated[Caller, Depends(_caller)]) -> QrRefund:
+    """The payment's latest refund: `requested`, `refunded`, or `failed` (the provider said
+    no; the payment stands, and a manager may ask again). `404` when it has none."""
+    _qr_payment(payment_id)
+    refund = _REFUNDS.get(payment_id)
+    if refund is None:
+        raise not_found("refund")
     return refund
 
 

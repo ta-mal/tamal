@@ -85,6 +85,7 @@ describe('permissions', () => {
     expect(device.sort()).toEqual([
       'getPosShiftReport',
       'getPosSnapshot',
+      'getQrRefund',
       'pullPosChanges',
       'pushPosChanges',
       'refundQrPayment',
