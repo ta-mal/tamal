@@ -39,11 +39,56 @@ def qr_in_review() -> list[tuple[Any, ...]]:
             order([line(1, 2000, device=3)], payments=[cash], id=uid(9, 3), folio="A-0003"), 22
         ),
     ]
+    lost = payment(4, 4000, method="qr", t=13, shift_id=uid(8, 99))
+    elsewhere = [
+        _closed(
+            order(
+                [line(1, 4000, device=4)],
+                payments=[lost.model_copy(update={"created_by": WAITER})],
+                id=uid(9, 4),
+                folio="A-0004",
+                flags=marked,
+            ),
+            23,
+        )
+    ]
+    flood = []
+    for n in range(1, 53):
+        # equal amounts, instants and tips, but one: the 52nd has a big tip and must be kept
+        tip = 900 if n == 52 else 0
+        flood.append(
+            _closed(
+                order(
+                    [line(1, 1000, device=n)],
+                    payments=[
+                        payment(1, 1000, method="qr", t=10, tip=tip, shift_id=S1).model_copy(
+                            update={"created_by": WAITER}
+                        )
+                    ],
+                    id=uid(9, 100 + n),
+                    folio=f"Q-{n:04d}",
+                    flags=marked,
+                ),
+                20,
+            )
+        )
     return [
         (
             "qr_in_review",
             "A device-made qr payment is listed apart and in no money; a server qr payment and "
             "cash count.",
             S1, [shift(1)], docs, [], [],
-        )
+        ),
+        (
+            "qr_in_review_unknown_shift",
+            "A device-made qr payment naming a shift the location lacks is in no money and is "
+            "not a sale paid in another shift.",
+            S1, [shift(1)], elsewhere, [], [],
+        ),
+        (
+            "qr_in_review_flood",
+            "52 device-made qr payments: 50 are listed (the big tip is kept), 2 omitted, all "
+            "counted in the amount.",
+            S1, [shift(1)], flood, [], [],
+        ),
     ]  # fmt: skip

@@ -96,3 +96,28 @@ def test_more_than_fifty_rows_keep_the_biggest_and_count_every_one() -> None:
     assert report.qr_in_review_amount == sum(1000 + n * 10 for n in range(1, 52))
     assert "Q-0001" not in {r.folio for r in report.qr_in_review}
     assert report.by_method == []
+
+
+def test_a_forged_payment_naming_a_shift_the_server_does_not_know_is_not_paid_elsewhere() -> None:
+    """Review of #955: the order's sale is this shift's, its payment is in no shift's money:
+    the forged amount must not read as "sale paid in another shift" either."""
+    mine = shift(1)
+    forged = _qr_order(1, 5000, flags=MARK)
+    stray = forged.payments[0].model_copy(update={"shift_id": uid(8, 99)})
+    doc = forged.model_copy(update={"payments": [stray]})
+    report = _report(mine, [doc], [], names=NAMES)
+    assert report.net_sales == doc.totals.total
+    assert report.sales_paid_elsewhere == 0
+    assert report.by_method == []
+
+
+def test_a_forged_payment_taken_after_the_close_is_never_a_paid_row() -> None:
+    from pos_documents import shift_close
+
+    mine = shift(1, close=shift_close(50, counted=150000))
+    forged = _qr_order(1, 5000, flags=MARK)
+    late = forged.payments[0].model_copy(update={"created_at": at(300)})
+    doc = forged.model_copy(update={"payments": [late]})
+    report = _report(mine, [doc], [], names=NAMES)
+    assert [c for c in report.after_close if c.kind is p.AfterCloseKind.paid] == []
+    assert report.paid_into_closed == []

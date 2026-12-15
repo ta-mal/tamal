@@ -78,10 +78,10 @@ export function localShiftReport(input: LocalReportInput): ShiftReport {
   const countedAll = countedPayments(shift, taken, known, weekdays);
   // #950: a `qr` payment of an order a device made one on is no money in hand: it is listed
   // apart, and every sum leaves it out (the server's `shift_report`, the same rules)
-  const reviewIds = qrInReviewIds(taken);
+  const reviewIds = qrInReviewIds(ours);
   const payments = countedAll.filter((p) => !reviewIds.has(p.id));
   const inReview = qrInReview(taken, countedAll, reviewIds);
-  const inReviewKept = keepBiggest(inReview, (r) => r.amount);
+  const inReviewKept = keepBiggest(inReview, (r) => r.amount + r.tip);
   const inMoney = new Set(payments.map((p) => p.id));
   const movements = input.movements
     .filter((m) => m.shift_id === shift.id)

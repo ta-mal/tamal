@@ -120,15 +120,22 @@ def _paid(
 
 
 def _paid_into_closed(
-    shift: Shift, taken: list[Order], known: Mapping[UUID, Shift], closed: Collection[int]
+    shift: Shift,
+    taken: list[Order],
+    known: Mapping[UUID, Shift],
+    closed: Collection[int],
+    review: Collection[UUID] = (),
 ) -> list[AfterClose]:
     """The payments in the shift's money that name another shift: taken into an earlier shift
-    of its register after that one's close (review R2-M1 of #377), by `at`."""
+    of its register after that one's close (review R2-M1 of #377), by `at`. Never a payment in
+    review (#950): it is no money, and `qr_in_review` lists it."""
     found = [
         _paid(o, pay, known, closed)
         for o in taken
         for pay in o.payments
-        if pay.shift_id != shift.id and counted(shift, pay, known.values(), closed_weekdays=closed)
+        if pay.id not in review
+        and pay.shift_id != shift.id
+        and counted(shift, pay, known.values(), closed_weekdays=closed)
     ]
     return sorted(found, key=lambda c: (c.at, c.order_id, str(c.payment_id)))
 
@@ -158,6 +165,7 @@ def _after_close(
     taken: list[Order],
     known: Mapping[UUID, Shift],
     weekdays: Collection[int],
+    review: Collection[UUID] = (),
 ) -> list[AfterClose]:
     """What changed after the shift's close (#377), by `at`: of the orders whose sale is the
     shift's, a first close (#383), the reopens, cancels and kitchen voids, and the payments
@@ -195,6 +203,8 @@ def _after_close(
     mine = {o.id for o in sold}
     for o in {o.id: o for o in [*sold, *taken]}.values():
         for pay in o.payments:
+            if pay.id in review:  # #950: no money, so no "paid" or "refunded" row
+                continue
             if pay.created_at > closed and (pay.shift_id == shift.id or o.id in mine):
                 found.append(_paid(o, pay, known, weekdays))
             if (
@@ -255,7 +265,7 @@ def shift_report(
     counted_all = counted_payments_of(shift, taken, shifts=known.values(), closed_weekdays=week)
     # #950: a `qr` payment of an order a device made one on is no money in hand: it is listed
     # apart, and every sum below leaves it out
-    review_ids = _in_review_ids(taken)
+    review_ids = _in_review_ids(ours)
     payments = [pay for pay in counted_all if pay.id not in review_ids]
     in_review = _qr_in_review(taken, counted_all, review_ids)
     movements = sorted(
@@ -283,12 +293,12 @@ def shift_report(
     if shift.close is not None:
         people.add(shift.close.by)
     strays = stray_payments(shift, ours, set(known))
-    after = _after_close(shift, sold, taken, known, week)
-    into_closed = _paid_into_closed(shift, taken, known, week)
+    after = _after_close(shift, sold, taken, known, week, review_ids)
+    into_closed = _paid_into_closed(shift, taken, known, week, review_ids)
     moved = [] if receipts is None else moved_sales(shift, ours, known, receipts)
     moved_kept = _kept(moved, [-m.amount for m in moved])
     people |= {m.other_cashier_id for m in moved_kept if m.other_cashier_id is not None}
-    people |= {r.created_by for r in _kept(in_review, [-r.amount for r in in_review])}
+    people |= {r.created_by for r in _kept(in_review, [-(r.amount + r.tip) for r in in_review])}
     courtesies = _courtesies(closed)
     for c in _kept(courtesies, [-c.amount for c in courtesies]):
         people.add(c.by)
@@ -330,7 +340,7 @@ def shift_report(
             for pay in o.payments
             if pay.reversal is None and pay.id not in in_money and pay.id not in review_ids
         ),
-        qr_in_review=_kept(in_review, [-r.amount for r in in_review]),
+        qr_in_review=_kept(in_review, [-(r.amount + r.tip) for r in in_review]),
         qr_in_review_omitted=_omitted(in_review),
         qr_in_review_amount=sum(r.amount for r in in_review),
         # #416: junk strays cost nothing and can push a real one out of these 50; the back office

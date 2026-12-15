@@ -1023,7 +1023,7 @@ class ShiftReport(Model):
         "that belong to an order marked `device_qr_fact` (a device made them; section 5.10), "
         "by `created_at` then id. They are in no money above (`by_method`, `tips`, "
         "`expected_cash`, `paid_not_in_sales`, `sales_paid_elsewhere`); the sale of their "
-        "order still counts. At most 50, the biggest `amount` first, listed in order; "
+        "order still counts. At most 50, the biggest `amount` + `tip` kept, listed in order; "
         "`qr_in_review_omitted` counts the rest.",
     )
     qr_in_review_omitted: Omitted = Field(

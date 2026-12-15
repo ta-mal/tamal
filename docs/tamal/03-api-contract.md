@@ -1692,11 +1692,15 @@ sits on an order marked `device_qr_fact` (section 5.10) and is not money the pro
 leaves every `qr` payment of such an order out of `by_method`, `tips`, `expected_cash`,
 `paid_not_in_sales` and `sales_paid_elsewhere`, and lists it apart in `ShiftReport.qr_in_review`
 (`order_id`, `folio`, `payment_id`, `amount`, `tip`, `created_by`, `created_at`; `created_by` is named in
-`staff_names`): by `created_at` to the millisecond, then the payment's id; at most 50 (the biggest `amount`
+`staff_names`): by `created_at` to the millisecond, then the payment's id; at most 50 (the biggest `amount` + `tip`
 kept, the earlier of equal ones), with `qr_in_review_omitted` for the rest and `qr_in_review_amount` for the
 `amount` of every one. The order's sale still counts (a sale that happened is never refused), and its other
-payments (cash, card) are what they say. The mark is on the order, so a server-made `qr` payment of a
-marked order is in review too until a person looks at it. A tablet works it out by the same rules
+payments (cash, card) are what they say. A payment in review is looked for among all of the location's
+orders, so one that names a shift the location does not have is in no money either (it also shows in
+`stray_payments`); it is never a `paid` or `refunded` row of `after_close` nor a row of
+`paid_into_closed`. The mark is on the order and the server never clears it, so a server-made `qr`
+payment of a marked order stays in review too (follow-up #954). `created_by` is what the device wrote.
+A tablet works it out by the same rules
 (`vectors/shift_report.json`, case `qr_in_review`) and the paper prints the list under the methods.
 
 **Courtesies on the corte** (since v0.50.0, #847, proposed). `ShiftReport.courtesy_items` lists each
