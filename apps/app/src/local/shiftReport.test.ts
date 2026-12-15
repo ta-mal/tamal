@@ -81,6 +81,25 @@ describe('the corte worked out on the tablet', () => {
     ]);
   });
 
+  it('lists a payment by QR by method, after the others, and never in the drawer (#870)', () => {
+    const withQr = localShiftReport({
+      shift,
+      shifts: [shift],
+      orders: [
+        order(1, 50000, 6897, [pay(1, 'cash', 50000, 2000)]),
+        order(3, 20000, 2759, [pay(3, 'qr', 20000, 1000)]),
+      ],
+      movements: [],
+      names: { [BETO]: 'Beto' },
+      locationName: 'Centro',
+    });
+    expect(withQr.by_method).toEqual([
+      { method: 'cash', count: 1, amount: 50000, tips: 2000 },
+      { method: 'qr', count: 1, amount: 20000, tips: 1000 },
+    ]);
+    expect(withQr.expected_cash).toBe(100000 + 50000 + 2000);
+  });
+
   it('expects the float, the cash taken with its tip, and the movements (a correction as typed)', () => {
     // 100000 + 50000 + 2000 - 45000 + 40500
     expect(report.expected_cash).toBe(147500);

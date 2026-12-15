@@ -25,7 +25,14 @@ from tamal_contracts.permissions import (
     Role,
     permissions_of,
 )
-from tamal_mock_api import routes_core, routes_erp, routes_pos, sales_review
+from tamal_mock_api import (
+    routes_core,
+    routes_erp,
+    routes_pos,
+    routes_qr_office,
+    routes_qr_pay,
+    sales_review,
+)
 from tamal_mock_api.devices import DEVICES, is_pin_token
 from tamal_mock_api.kit import ApiError, forbidden
 
@@ -62,6 +69,10 @@ TAGS = [
     {"name": "Reports", "description": "Dashboard and sales reports."},
     {"name": "Alerts", "description": "What needs the owner's attention."},
     {"name": "Files", "description": "Photos and documents."},
+    {
+        "name": "Pay at the table",
+        "description": "A guest pays a check by QR on the provider's hosted page (section 9).",
+    },
 ]
 
 _RETRY_AFTER = {
@@ -109,6 +120,15 @@ _NO_LOGIN_RESPONSES: dict[str, frozenset[str]] = {
     "get_health": frozenset({"200", "429", "503"}),
     "look_up_pairing_code": frozenset({"200", "404", "409", "410", "422", "429", "503"}),
     "pair_device": frozenset({"201", "404", "409", "410", "422", "429", "503"}),
+    # Pay at the table (section 9, #870): the provider's signature is the credential.
+    "receive_payment_webhook": frozenset({"204", "400", "422", "503"}),
+}
+# The guest routes take the table's token (`tableToken`), not a login: never `402`, `403` or
+# `426`; an unknown or malformed token is `401 table_token_invalid` (section 9).
+_GUEST_RESPONSES: dict[str, frozenset[str]] = {
+    "get_guest_bill": frozenset({"200", "401", "422", "429", "503"}),
+    "start_guest_checkout": frozenset({"201", "401", "404", "409", "422", "429", "503"}),
+    "get_guest_checkout": frozenset({"200", "401", "404", "422", "429", "503"}),
 }
 
 
@@ -146,9 +166,10 @@ class _TamalApi(FastAPI):
         # the set its contract section gives it.
         for item in schema["paths"].values():
             for operation in item.values():
-                if "security" in operation:
+                guest = _GUEST_RESPONSES.get(operation["operationId"])
+                if "security" in operation and guest is None:
                     continue
-                allowed = _NO_LOGIN_RESPONSES[operation["operationId"]]
+                allowed = guest or _NO_LOGIN_RESPONSES[operation["operationId"]]
                 responses = operation["responses"]
                 for code in set(responses) - allowed:
                     del responses[code]
@@ -235,6 +256,11 @@ app.include_router(routes_pos.device)
 app.include_router(routes_pos.office)
 app.include_router(sales_review.router)
 app.include_router(routes_erp.router)
+app.include_router(routes_qr_pay.guest)
+app.include_router(routes_qr_pay.mock)
+app.include_router(routes_qr_office.office)
+app.include_router(routes_qr_office.device)
+app.include_router(routes_qr_office.webhooks)
 
 
 @app.exception_handler(ApiError)

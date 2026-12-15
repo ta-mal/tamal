@@ -51,6 +51,36 @@ class PosSettings(Model):
     cash_movement_reasons: list[ReasonOption]
     waste_reasons: list[ReasonOption]
     min_app_version: str = Field(description="Below this the API answers 426 Upgrade Required.")
+    # Since v0.47.0 (#870, proposed): pay at the table by QR (contract section 9).
+    qr_pay_enabled: bool = Field(
+        default=False, description="Guests may pay this location's tables by QR."
+    )
+    qr_pay_hold_seconds: int = Field(
+        default=600, ge=60, le=1800, description="How long a guest's checkout holds a check."
+    )
+    qr_pay_device_window_seconds: int = Field(
+        default=1800,
+        ge=60,
+        le=86400,
+        description="Freshness gate: the POS devices seen in this window must all be fresh.",
+    )
+    qr_pay_fresh_seconds: int = Field(
+        default=90,
+        ge=10,
+        le=3600,
+        description="Freshness gate: a device is fresh when it pulled this recently and said "
+        "its outbox was empty.",
+    )
+    qr_system_actor_id: UUID | None = Field(
+        default=None,
+        description="The location's system actor ('Pago con QR'): `created_by` and `by` of the "
+        "facts the server makes. Null until the location has one.",
+    )
+    qr_system_device_id: UUID | None = Field(
+        default=None,
+        description="The location's system device ('QR'): `device_id` of the facts the server "
+        "makes. The app trusts a QR event only when it comes from this device.",
+    )
 
 
 class PosSnapshot(Model):

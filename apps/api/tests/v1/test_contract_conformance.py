@@ -27,6 +27,19 @@ NOT_IN_CONTRACT: set[Op] = {
 }
 
 NOT_BUILT: set[Op] = {
+    # Pay at the table (contract section 9, #870): built by #872, #875, #876, #877, #878, #882.
+    ("DELETE", "/v1/locations/{id}/tables/{table_id}/pay-token"),
+    ("GET", "/v1/guest/bill"),
+    ("GET", "/v1/guest/checkouts/{id}"),
+    ("GET", "/v1/locations/{id}/pay-tokens"),
+    ("GET", "/v1/locations/{id}/payment-account"),
+    ("GET", "/v1/pos/qr-payments/{payment_id}/refund"),
+    ("PATCH", "/v1/locations/{id}/payment-account"),
+    ("POST", "/v1/guest/checkouts"),
+    ("POST", "/v1/locations/{id}/payment-account"),
+    ("POST", "/v1/locations/{id}/tables/{table_id}/pay-token"),
+    ("POST", "/v1/pos/qr-payments/{payment_id}/refund"),
+    ("POST", "/v1/webhooks/payments/{provider}"),
     ("DELETE", "/v1/suppliers/{id}"),
     ("GET", "/v1/alerts"),
     ("GET", "/v1/files/{id}"),

@@ -68,6 +68,8 @@ export const paper = {
       transfer: 'Transferencia',
       voucher: 'Vales',
       other: 'Otro',
+      // DECISION (proposed, 2026-12-14, #870): a payment the guest made by QR at the table.
+      qr: 'Pago con QR',
     } satisfies Record<PaymentMethod, string>,
     tip: 'Propina',
     tendered: 'Recibido',
