@@ -184,6 +184,21 @@ describe('the corte worked out on the tablet', () => {
     expect(later.difference).toBe(0);
   });
 
+  it('lists cash movements by the microsecond, as the server does (#989)', () => {
+    const early = { ...movement(5, 'cash_out', 100), created_at: '2026-12-13T18:00:00.000400Z' };
+    const later = { ...movement(3, 'cash_out', 200), created_at: '2026-12-13T18:00:00.000900Z' };
+    const listed = localShiftReport({
+      shift,
+      shifts: [shift],
+      orders: [],
+      movements: [later, early],
+      names: { [BETO]: 'Beto' },
+      locationName: 'Centro',
+    });
+    // ids say the opposite (803 < 805): only the sub-millisecond time puts `early` first
+    expect(listed.cash_movements.map((m) => m.id)).toEqual([early.id, later.id]);
+  });
+
   it('prints with the ticket, the correction in the list', () => {
     const text = shiftReportLines(
       report,

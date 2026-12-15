@@ -19,7 +19,7 @@ from enum import StrEnum
 from typing import Annotated, Self
 from uuid import UUID
 
-from pydantic import AwareDatetime, Field, JsonValue, model_validator
+from pydantic import Field, JsonValue, model_validator
 
 from tamal_contracts.common import (
     MAX_CENTS,
@@ -29,6 +29,7 @@ from tamal_contracts.common import (
     Code,
     Count,
     CountOrZero,
+    Instant,
     Model,
     Name,
     NonNegativeCents,
@@ -117,7 +118,7 @@ class Discount(Model):
     amount: PositiveCents | None = Field(default=None, description="Only for kind = amount.")
     reason_code: Code
     note: Note | None = None
-    at: AwareDatetime
+    at: Instant
     by: UUID
     authorized_by: UUID | None = None
     authorization_proof: Proof | None = None
@@ -148,7 +149,7 @@ class LineModifier(Model):
 
 
 class LineVoid(Model):
-    at: AwareDatetime
+    at: Instant
     by: UUID
     authorized_by: UUID | None = None
     authorization_proof: Proof | None = None
@@ -169,7 +170,7 @@ class LinePriceApproval(Model):
     server checks the proof like a void's. Set once with the line
     and fixed like its price. `by` is the line's `created_by`."""
 
-    at: AwareDatetime
+    at: Instant
     authorized_by: UUID
     authorization_proof: Proof
     server_verified: bool = Field(
@@ -193,8 +194,8 @@ class LineChangedAt(Model):
     """The clocks of a line: when each fact that can change was last changed, by the clock of
     the device that changed it. Empty means "as created". The later change wins, fact by fact."""
 
-    check: AwareDatetime | None = Field(default=None, description="Clock of `check_id`.")
-    discount: AwareDatetime | None = Field(
+    check: Instant | None = Field(default=None, description="Clock of `check_id`.")
+    discount: Instant | None = Field(
         default=None, description="Clock of `discount`. Set it too when removing the discount."
     )
 
@@ -237,10 +238,10 @@ class OrderLine(Model):
     seat: Count | None = None
     check_id: UUID
     station_id: UUID | None = None
-    created_at: AwareDatetime
+    created_at: Instant
     created_by: UUID
     device_id: UUID
-    sent_at: AwareDatetime | None = Field(
+    sent_at: Instant | None = Field(
         default=None, description="When it was sent to its station. The earliest one stands."
     )
     void: LineVoid | None = Field(default=None, description="The earliest one stands.")
@@ -333,7 +334,7 @@ class Check(Model):
 
 
 class PaymentReversal(Model):
-    at: AwareDatetime
+    at: Instant
     by: UUID
     authorized_by: UUID | None = None
     authorization_proof: Proof | None = None
@@ -376,7 +377,7 @@ class Payment(Model):
         pattern=NOT_BLANK,
         description="Card last digits, transfer ref.",
     )
-    created_at: AwareDatetime
+    created_at: Instant
     created_by: UUID
     device_id: UUID
     reversal: PaymentReversal | None = Field(default=None, description="The earliest one stands.")
@@ -425,7 +426,7 @@ class OrderEvent(Model):
 
     id: UUID
     kind: OrderEventKind
-    at: AwareDatetime
+    at: Instant
     by: UUID
     authorized_by: UUID | None = None
     authorization_proof: Proof | None = None
@@ -469,17 +470,17 @@ class OrderChangedAt(Model):
     of the device that changed it. Empty means "as created". The later change wins, fact by
     fact, so a device that never saw a change of table cannot undo it by changing the note."""
 
-    table: AwareDatetime | None = Field(
+    table: Instant | None = Field(
         default=None, description="Clock of `table_id` and `table_label`."
     )
-    guests: AwareDatetime | None = Field(default=None, description="Clock of `guests`.")
-    assigned_to: AwareDatetime | None = Field(default=None, description="Clock of `assigned_to`.")
-    note: AwareDatetime | None = Field(default=None, description="Clock of `note`.")
-    channel: AwareDatetime | None = Field(default=None, description="Clock of `channel`.")
-    discount: AwareDatetime | None = Field(
+    guests: Instant | None = Field(default=None, description="Clock of `guests`.")
+    assigned_to: Instant | None = Field(default=None, description="Clock of `assigned_to`.")
+    note: Instant | None = Field(default=None, description="Clock of `note`.")
+    channel: Instant | None = Field(default=None, description="Clock of `channel`.")
+    discount: Instant | None = Field(
         default=None, description="Clock of `discount`. Set it too when removing the discount."
     )
-    split: AwareDatetime | None = Field(
+    split: Instant | None = Field(
         default=None,
         description="Clock of the split: `split_mode`, which checks are `in_split` and their "
         "`seq`.",
@@ -503,14 +504,14 @@ class Order(Model):
     status: OrderStatus
     split_mode: SplitMode = SplitMode.none
     reopen_count: CountOrZero = 0
-    opened_at: AwareDatetime
+    opened_at: Instant
     opened_by: UUID
     assigned_to: UUID = Field(description="The waiter the order belongs to now.")
     device_id: UUID = Field(description="The device that opened it.")
-    closed_at: AwareDatetime | None = Field(
+    closed_at: Instant | None = Field(
         default=None, description="Required when closed. A reopened order may keep it."
     )
-    cancelled_at: AwareDatetime | None = Field(default=None, description="Required when cancelled.")
+    cancelled_at: Instant | None = Field(default=None, description="Required when cancelled.")
     merged_into_order_id: UUID | None = None
     note: Note | None = None
     discount: Discount | None = None
@@ -520,7 +521,7 @@ class Order(Model):
     payments: list[Payment] = []
     events: list[OrderEvent] = []
     totals: Totals
-    updated_at: AwareDatetime = Field(
+    updated_at: Instant = Field(
         description="Device clock at the last local change of anything in the order. It decides "
         "nothing in a merge: the clocks in `changed_at` do."
     )
@@ -580,8 +581,8 @@ class OrderSummary(Model):
     table_label: str | None = None
     status: OrderStatus
     assigned_to: UUID
-    opened_at: AwareDatetime
-    closed_at: AwareDatetime | None = None
+    opened_at: Instant
+    closed_at: Instant | None = None
     total: NonNegativeCents
     tip: NonNegativeCents
     voided_lines: int
@@ -606,7 +607,7 @@ class PinSession(Model):
     id: UUID
     staff_id: UUID
     device_id: UUID
-    started_at: AwareDatetime = Field(description="When the PIN was typed, by the device's clock.")
+    started_at: Instant = Field(description="When the PIN was typed, by the device's clock.")
     proof: Proof = Field(
         description="Made at the moment the PIN is typed "
         "(`tamal_contracts.pin.session_message`). The device keeps neither the PIN nor "
@@ -621,7 +622,7 @@ class DenominationCount(Model):
 
 
 class ShiftClose(Model):
-    at: AwareDatetime
+    at: Instant
     by: UUID
     counted: list[DenominationCount] = []
     counted_cash: NonNegativeCents
@@ -652,7 +653,7 @@ class ShiftOpening(Model):
     """What opened a shift: the fields of `Shift` that are fixed at creation."""
 
     device_id: UUID
-    opened_at: AwareDatetime
+    opened_at: Instant
     opened_by: UUID
     opening_float: NonNegativeCents
 
@@ -666,7 +667,7 @@ class ShiftReceived(Model):
         description="The device whose push brought it. Null: received before v0.8, when the "
         "server did not keep who pushed a close."
     )
-    received_at: AwareDatetime = Field(description="The server's clock when it arrived.")
+    received_at: Instant = Field(description="The server's clock when it arrived.")
     opening: ShiftOpening | None = None
     close: ShiftClose | None = None
 
@@ -681,7 +682,7 @@ class ShiftResolution(Model):
     """How a person cleared a shift's `sync_conflict` (contract 03 section 5.9, since v0.8):
     the float and the count that stand. Set by the server."""
 
-    at: AwareDatetime = Field(description="The server's clock.")
+    at: Instant = Field(description="The server's clock.")
     by: UUID = Field(description="The person's account (user id), not a staff id.")
     opening_float: NonNegativeCents
     counted_cash: NonNegativeCents | None = Field(
@@ -716,12 +717,12 @@ class Shift(Model):
     location_id: UUID
     device_id: UUID
     business_date: dt.date
-    opened_at: AwareDatetime
+    opened_at: Instant
     opened_by: UUID
     opening_float: NonNegativeCents
     status: ShiftStatus
     close: ShiftClose | None = None
-    updated_at: AwareDatetime
+    updated_at: Instant
     flags: list[SyncFlag] = []
     received: list[ShiftReceived] = Field(
         default=[],
@@ -771,7 +772,7 @@ class CashMovement(Model):
         default=None, description="Makes a cash-out an expense."
     )
     corrects_id: UUID | None = None
-    created_at: AwareDatetime
+    created_at: Instant
     created_by: UUID
     authorized_by: UUID | None = None
     authorization_proof: Proof | None = None
@@ -831,7 +832,7 @@ class AfterClose(Model):
     (`voided`), else 0."""
 
     kind: AfterCloseKind
-    at: AwareDatetime
+    at: Instant
     order_id: UUID
     folio: str
     payment_id: UUID | None = None
@@ -862,7 +863,7 @@ class QrInReview(Model):
     amount: NonNegativeCents
     tip: NonNegativeCents
     created_by: UUID = Field(description="Who entered it (named in `staff_names`).")
-    created_at: AwareDatetime
+    created_at: Instant
     device_id: UUID = Field(
         description="Since v0.54.0 (#954, proposed): the device that wrote it, so a name a "
         "device forged shows against the tablet it came from."
@@ -888,7 +889,7 @@ class CourtesyItem(Model):
         description="The manager whose PIN allowed it, when `by` could not. Named in "
         "`ShiftReport.staff_names`.",
     )
-    at: AwareDatetime
+    at: Instant
 
 
 class MovedSale(Model):

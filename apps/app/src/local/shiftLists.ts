@@ -7,7 +7,7 @@ import type {
   Shift,
   StrayPayment,
 } from '@tamal/api-client';
-import { drawerOf, firstEndOf, instantMs, isCounted, type Shifts } from './shiftRules';
+import { drawerOf, firstEndOf, isCounted, readMs, type Shifts } from './shiftRules';
 
 /**
  * The three long lists of a corte a tablet can work out (#832), as the server has them
@@ -25,12 +25,10 @@ export const LIST_MAX = 50;
 /**
  * An instant as the server compares it, microseconds included, so a change under a millisecond
  * after a close is listed here as there (#966). A time that cannot be read is "late"
- * (`unreadable`), so its row is listed, never dropped without a word.
+ * (`unreadable`), so its row is listed, never dropped without a word; the rules read it the
+ * same way (`readMs`, #989).
  */
-const ms = (iso: string, unreadable = Infinity): number => {
-  const read = instantMs(iso);
-  return Number.isNaN(read) ? unreadable : read;
-};
+const ms = readMs;
 const byText = (a: string, b: string): number => (a < b ? -1 : a > b ? 1 : 0);
 
 /** The turn each kind takes when the cap cuts a list (`_KIND_TURN`). */
@@ -44,12 +42,15 @@ const KIND_TURN: Record<AfterCloseKind, number> = {
 };
 const ABOUT_AN_ORDER: ReadonlySet<AfterCloseKind> = new Set(['cancelled', 'reopened', 'voided']);
 
-/** Each rank is compared left to right; the list's own order breaks a tie (`_kept`). */
-function keepRanked<T>(rows: readonly T[], ranks: readonly (readonly number[])[]): T[] {
+/**
+ * Each rank is compared left to right; the list's own order breaks a tie (`_kept`). Ranks are
+ * exact (bigint): an amount plus a tip can pass 2^53, where plain numbers tie wrongly (#991).
+ */
+function keepRanked<T>(rows: readonly T[], ranks: readonly (readonly bigint[])[]): T[] {
   if (rows.length <= LIST_MAX) return [...rows];
-  const compare = (a: readonly number[], b: readonly number[]): number => {
+  const compare = (a: readonly bigint[], b: readonly bigint[]): number => {
     for (const [i, x] of a.entries()) {
-      const y = b[i] ?? 0;
+      const y = b[i] ?? 0n;
       if (x !== y) return x < y ? -1 : 1;
     }
     return 0;
@@ -94,10 +95,9 @@ export function strayPayments(
   }));
   return {
     all,
-    // TODO: #991: amount + tip is a plain number; exact (bigint) ranking near the money cap
     kept: keepRanked(
       all,
-      all.map((s) => [-(s.amount + s.tip)]),
+      all.map((s) => [-(BigInt(s.amount) + BigInt(s.tip))]),
     ),
   };
 }
@@ -174,7 +174,7 @@ export function paidIntoClosed(
     all,
     kept: keepRanked(
       all,
-      all.map((c) => [-Number(c.amount ?? 0)]),
+      all.map((c) => [-BigInt(c.amount ?? 0)]),
     ),
   };
 }
@@ -261,12 +261,18 @@ function countedCash(
   rows: readonly AfterClose[],
   taken: readonly Order[],
   payments: readonly Payment[],
-): (number | null)[] {
+): (bigint | null)[] {
+  // exact, not capped: the server's integers have no cap here, and a rank must tell two apart
   const cash = new Map(
-    payments.filter((p) => p.method === 'cash').map((p) => [p.id, p.amount + (p.tip ?? 0)]),
+    payments
+      .filter((p) => p.method === 'cash')
+      .map((p) => [p.id, BigInt(p.amount) + BigInt(p.tip ?? 0)]),
   );
   const ofOrder = new Map(
-    taken.map((o) => [o.id, (o.payments ?? []).reduce((sum, p) => sum + (cash.get(p.id) ?? 0), 0)]),
+    taken.map((o) => [
+      o.id,
+      (o.payments ?? []).reduce((sum, p) => sum + (cash.get(p.id) ?? 0n), 0n),
+    ]),
   );
   const latest = new Map<string, number>();
   for (const [i, c] of rows.entries()) {
@@ -278,8 +284,8 @@ function countedCash(
   return rows.map((c, i) => {
     if (c.kind === 'refunded')
       return c.payment_id == null ? null : (cash.get(c.payment_id) ?? null);
-    const own = ofOrder.get(c.order_id) ?? 0;
-    if (ABOUT_AN_ORDER.has(c.kind) && latest.get(`${c.order_id}|${c.kind}`) === i && own > 0) {
+    const own = ofOrder.get(c.order_id) ?? 0n;
+    if (ABOUT_AN_ORDER.has(c.kind) && latest.get(`${c.order_id}|${c.kind}`) === i && own > 0n) {
       return own;
     }
     return null;
@@ -287,17 +293,22 @@ function countedCash(
 }
 
 /** The rank of each row (`_turns`): the rows touching the counted cash first, the kinds taking turns. */
-function turns(rows: readonly AfterClose[], cash: readonly (number | null)[]): number[][] {
-  const size = (i: number): number => cash[i] ?? rows[i]?.amount ?? 0;
-  const ranks: number[][] = rows.map(() => [0, 0, 0]);
+function turns(rows: readonly AfterClose[], cash: readonly (bigint | null)[]): bigint[][] {
+  const size = (i: number): bigint => cash[i] ?? BigInt(rows[i]?.amount ?? 0);
+  const ranks: bigint[][] = rows.map(() => [0n, 0n, 0n]);
   for (const first of [true, false]) {
     for (const [kind, turn] of Object.entries(KIND_TURN) as [AfterCloseKind, number][]) {
       const mine = rows
         .map((c, i) => ({ c, i }))
         .filter(({ c, i }) => c.kind === kind && (cash[i] !== null) === first)
         .map(({ i }) => i)
-        .sort((a, b) => size(b) - size(a) || a - b);
-      for (const [place, i] of mine.entries()) ranks[i] = [first ? 0 : 1, place, turn];
+        .sort((a, b) => {
+          const [x, y] = [size(a), size(b)];
+          return x === y ? a - b : x > y ? -1 : 1;
+        });
+      for (const [place, i] of mine.entries()) {
+        ranks[i] = [first ? 0n : 1n, BigInt(place), BigInt(turn)];
+      }
     }
   }
   return ranks;
