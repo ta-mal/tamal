@@ -1150,7 +1150,8 @@ payment reversed while it stood closed (below), which no later fact can undo. Ex
 next flagged change, as for any `sync_conflict` of an order (no carry-over). A tablet
   whose clock is behind the one that reopened can raise it by mistake. Since v0.52.1 (#848,
   proposed) also an order stored `open` whose latest `closed` event (or `closed_at`) is later
-  than its latest `reopened` event, which nobody reopened (a `reopen_count` above the
+  than its latest `reopened` event by more than the clock-skew tolerance (5 minutes), which
+  nobody reopened (a `reopen_count` above the
   `reopened` events is `permission_missing`'s case instead). It is worked out again on every
   push, so a `reopened` event that arrives later, from any device, ends it.
   Each device may have been right about what it knew, and the money rules have nothing to

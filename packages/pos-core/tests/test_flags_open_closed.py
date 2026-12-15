@@ -33,7 +33,7 @@ def test_an_open_order_with_a_later_closed_event_is_stored_and_flagged() -> None
 
 
 def test_a_closed_event_after_the_reopening_is_flagged_too() -> None:
-    pushed = open_with_close(event(2, "reopened", t=5, by=MANAGER))
+    pushed = open_with_close(event(2, "reopened", t=-1000, by=MANAGER))
     pushed = edit(pushed, 10, reopen_count=1)
     assert flags_of(pushed) == [SyncFlag.sync_conflict]
 
@@ -47,6 +47,18 @@ def test_a_reopened_order_is_fine_and_so_is_one_never_closed() -> None:
     reopened = open_with_close(event(2, "reopened", t=15, by=MANAGER))
     assert flags_of(edit(reopened, 15, reopen_count=1)) == []
     assert flags_of(order([line(1)])) == []
+
+
+def test_a_reopening_stamped_a_little_before_the_close_by_a_slow_clock_is_fine() -> None:
+    """The closing tablet runs fast, the reopening one is right: inside the clock tolerance
+    (5 minutes) the reopening still counts, so a valid reopening is not held."""
+    reopened = edit(
+        open_with_close(event(2, "reopened", t=5, by=MANAGER)), 10, reopen_count=1
+    )  # closed at 10 s, reopened at 5 s
+    assert flags_of(reopened) == []
+    assert flags_of(open_with_close(event(2, "reopened", t=10 - 301, by=MANAGER))) == [
+        SyncFlag.sync_conflict
+    ]  # not reopen_count: the count check is a different rule; here it is beyond the tolerance
 
 
 def test_the_flag_goes_when_the_reopening_arrives_in_any_order() -> None:

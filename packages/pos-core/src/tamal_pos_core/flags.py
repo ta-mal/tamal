@@ -29,7 +29,7 @@ from tamal_contracts.pos import (
     Shift,
     SyncFlag,
 )
-from tamal_pos_core.context import PushContext
+from tamal_pos_core.context import DEFAULT_CLOCK_SKEW_TOLERANCE, PushContext
 from tamal_pos_core.replaced import families_with_two_standing
 
 Staff = Mapping[UUID, Collection[Permission]]
@@ -229,10 +229,14 @@ def reversed_while_closed(order: Order) -> bool:
     return False
 
 
-def open_after_closing(order: Order) -> bool:
+def open_after_closing(
+    order: Order, tolerance: dt.timedelta = DEFAULT_CLOCK_SKEW_TOLERANCE
+) -> bool:
     """#848: the order is stored open, but its latest `closed` event (or `closed_at`) is later
-    than its latest `reopened` event: it stands closed in its own history and nobody reopened
-    it. Reads the merged document, so any order of arrival ends the same."""
+    than its latest `reopened` event by more than `tolerance`: it stands closed in its own
+    history and nobody reopened it. A reopening stamped a little before the close (the closing
+    tablet's clock runs fast) still counts, since a valid reopening must not be held for good.
+    Reads the merged document, so any order of arrival ends the same."""
     if order.status is not OrderStatus.open:
         return False
     closes = [e.at for e in order.events if e.kind is OrderEventKind.closed]
@@ -243,10 +247,10 @@ def open_after_closing(order: Order) -> bool:
     opens = [e.at for e in order.events if e.kind is OrderEventKind.reopened]
     if order.reopen_count > len(opens):
         return False  # a reopening with no event is `permission_missing`'s own case (#837)
-    return not opens or max(closes) > max(opens)
+    return not opens or max(closes) - max(opens) > tolerance
 
 
-def needs_a_person(order: Order) -> bool:
+def needs_a_person(order: Order, tolerance: dt.timedelta = DEFAULT_CLOCK_SKEW_TOLERANCE) -> bool:
     """The merge kept everything, and what it kept does not fit together. Each device may have
     been right about what it knew."""
     return (
@@ -267,14 +271,14 @@ def needs_a_person(order: Order) -> bool:
         # a payment was reversed while the order stood closed (#831): stored, never refused
         or reversed_while_closed(order)
         # stored open with a close nobody reopened (#848)
-        or open_after_closing(order)
+        or open_after_closing(order, tolerance)
     )
 
 
 def state_flags_of_order(order: Order, ctx: PushContext) -> set[SyncFlag]:
     """Flags that depend only on the document as stored and on the catalog."""
     flags: set[SyncFlag] = set()
-    if needs_a_person(order):
+    if needs_a_person(order, ctx.clock_skew_tolerance):
         flags.add(SyncFlag.sync_conflict)
     # A table of another location (a moved order, TM-850): kept as sent, a person looks.
     if (
