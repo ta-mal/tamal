@@ -501,6 +501,8 @@ test.describe('the floor shows at once and does not move (#987)', () => {
     // The screen narrows once the section is open (the menu is a side bar only when wide).
     await page.setViewportSize({ width: 420, height: 900 });
     await expect(page.getByRole('button', { name: 'Editar Salón' })).toBeVisible({ timeout: 2000 });
+    // The status (2.5 s) is not in yet: the starting position is measured without it.
+    await expect(page.getByRole('status').filter({ hasText: 'apagado' })).toHaveCount(0);
     const before = await spots(page);
     await expect(page.getByRole('status').filter({ hasText: 'apagado' })).toBeVisible();
     expect(await spots(page)).toBe(before);
@@ -529,6 +531,8 @@ test.describe('the floor shows at once and does not move (#987)', () => {
     await page.getByRole('button', { name: 'Salón y mesas', exact: true }).click();
     await page.setViewportSize({ width: 420, height: 900 });
     await expect(page.getByRole('button', { name: 'Editar Salón' })).toBeVisible({ timeout: 2000 });
+    // The failure (2.5 s) is not in yet: the starting position is measured without it.
+    await expect(page.getByRole('alert')).toHaveCount(0);
     const before = await spots(page);
     await expect(page.getByRole('alert').getByText('No se pudo ver el pago por QR.')).toBeVisible();
     expect(await spots(page)).toBe(before);
@@ -536,6 +540,113 @@ test.describe('the floor shows at once and does not move (#987)', () => {
     await page.getByRole('button', { name: 'Intentar de nuevo' }).click();
     await expect(page.getByRole('status').filter({ hasText: 'El pago por QR' })).toBeVisible();
     expect(await spots(page)).toBe(before);
+    await page.unrouteAll({ behavior: 'ignoreErrors' });
+  });
+
+  test('a long server error on the QR status fits the reserved line and moves nothing', async ({
+    page,
+  }) => {
+    await page.route('**/v1/locations/*/qr-pay', async (route) => {
+      await new Promise((done) => setTimeout(done, 2500));
+      return route.fulfill({
+        status: 400,
+        json: {
+          error: {
+            code: 'bad_request',
+            message: 'no',
+            message_es:
+              'No se pudo ver el pago por QR porque el servicio tardó demasiado en contestar y ' +
+              'no pudimos confirmar si está encendido; revisa la conexión de la sucursal, espera ' +
+              'unos minutos y vuelve a intentarlo, y si sigue igual avisa a quien lleva tu cuenta.',
+            details: [],
+          },
+        },
+      });
+    });
+    await signInDemo(page, 'gerente');
+    await navigation(page).getByRole('button', { name: 'Menú' }).click();
+    await page.getByRole('button', { name: 'Salón y mesas', exact: true }).click();
+    await page.setViewportSize({ width: 420, height: 900 });
+    await expect(page.getByRole('button', { name: 'Editar Salón' })).toBeVisible({ timeout: 2000 });
+    await expect(page.getByRole('alert')).toHaveCount(0);
+    const before = await spots(page);
+    await expect(page.getByRole('alert')).toBeVisible();
+    // Too long for the room the line keeps: the usual text, not the server's.
+    await expect(page.getByRole('alert')).toHaveText(
+      'No se pudo cargar el estado de los códigos QR.',
+    );
+    expect(await spots(page)).toBe(before);
+    await page.unrouteAll({ behavior: 'ignoreErrors' });
+  });
+
+  test('while the QR answer is asked again or failed, its buttons are off, not hidden', async ({
+    page,
+  }) => {
+    // Only the status asked after the refused write is slow, then it fails; the retry answers.
+    let phase: 'first' | 'slow' | 'fail' | 'ok' = 'first';
+    await page.route('**/v1/locations/*/qr-pay', async (route) => {
+      if (phase === 'first' || phase === 'ok') return route.fallback();
+      if (phase === 'slow') {
+        phase = 'fail';
+        await new Promise((done) => setTimeout(done, 1500));
+      }
+      return route.fulfill({
+        status: 400,
+        json: {
+          error: {
+            code: 'bad_request',
+            message: 'no',
+            message_es: 'No se pudo ver el pago por QR.',
+            details: [],
+          },
+        },
+      });
+    });
+    await page.route('**/v1/locations/*/tables/*/pay-token', (route) =>
+      route.request().method() !== 'POST'
+        ? route.fallback()
+        : route.fulfill({
+            status: 409,
+            json: {
+              error: {
+                code: 'conflict',
+                message: 'changed',
+                message_es: 'Esto cambió mientras lo mirabas.',
+                details: [],
+              },
+            },
+          }),
+    );
+    await signInDemo(page, 'gerente');
+    await navigation(page).getByRole('button', { name: 'Menú' }).click();
+    await page.getByRole('button', { name: 'Salón y mesas', exact: true }).click();
+    await expect(page.getByRole('status').filter({ hasText: 'El pago por QR' })).toBeVisible();
+    const opener = page.getByRole('button', { name: /^Código QR de mesa/ });
+    const print = page.getByRole('button', { name: 'Imprimir códigos' });
+    await expect(print).toBeEnabled();
+    await opener.first().click();
+    phase = 'slow';
+    await page.getByRole('button', { name: /^(Generar código|Generar uno nuevo)$/ }).click();
+    if (await page.getByRole('button', { name: 'Sí, generar uno nuevo' }).isVisible()) {
+      await page.getByRole('button', { name: 'Sí, generar uno nuevo' }).click();
+    }
+    // Being asked again (slow): the buttons are there and cannot be tapped.
+    await expect(page.getByText('Esto cambió mientras lo mirabas.')).toBeVisible();
+    await expect(print).toBeVisible();
+    await expect(print).toBeDisabled();
+    await expect(opener.last()).toBeDisabled();
+    await expect(
+      page.getByRole('button', { name: /^(Generar código|Generar uno nuevo)$/ }),
+    ).toBeDisabled();
+    // The answer failed: still off, next to the retry.
+    await expect(page.getByRole('alert').getByText('No se pudo ver el pago por QR.')).toBeVisible();
+    await expect(print).toBeDisabled();
+    await expect(opener.last()).toBeDisabled();
+    // The retry answers: on again.
+    phase = 'ok';
+    await page.getByRole('button', { name: 'Intentar de nuevo' }).click();
+    await expect(print).toBeEnabled();
+    await expect(opener.last()).toBeEnabled();
     await page.unrouteAll({ behavior: 'ignoreErrors' });
   });
 

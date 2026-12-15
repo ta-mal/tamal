@@ -558,6 +558,7 @@ export function FloorAdmin({ admin }: { admin: AdminContextValue }) {
                               id={`qr-button-${table.id}`}
                               className="btn btn-outline"
                               aria-label={F.qr.buttonFor(what)}
+                              disabled={qr.stale && qrOpen !== table.id}
                               aria-expanded={qrOpen === table.id}
                               aria-controls={`qr-${table.id}`}
                               onClick={() => {

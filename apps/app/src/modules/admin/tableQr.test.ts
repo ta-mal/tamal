@@ -3,7 +3,7 @@ import jsQR from 'jsqr';
 import { describe, expect, it } from 'vitest';
 import { qrMatrix } from '../../manager/qrPath';
 import { S } from '../../strings';
-import { domainOf, payStateOf, sheetPlan, stickers } from './tableQr';
+import { domainOf, payStateOf, qrLoadProblem, sheetPlan, stickers } from './tableQr';
 
 const table = (id: string, label: string, sort_order = 0, area_id = 'a1'): Table => ({
   id,
@@ -113,6 +113,21 @@ describe('stickers', () => {
       new Map([['t1', code('t1')]]),
     );
     expect(list.map((s) => s.table.label)).toEqual(['1']);
+  });
+});
+
+describe('the QR line says a load problem in the room it has reserved', () => {
+  const fallback = S.admin.floor.qr.loadError;
+  it('says a short server message as it is', () => {
+    expect(qrLoadProblem('No tienes permiso.', fallback)).toBe('No tienes permiso.');
+  });
+  it('says the usual text when the server message is longer than the room', () => {
+    const long =
+      'Algo falló al leer el estado de los códigos QR de esta sucursal; vuelve a intentarlo.';
+    expect(qrLoadProblem(long, fallback)).toBe(fallback);
+  });
+  it('says the usual text when the server message is empty', () => {
+    expect(qrLoadProblem('   ', fallback)).toBe(fallback);
   });
 });
 
