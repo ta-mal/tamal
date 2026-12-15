@@ -340,4 +340,30 @@ describe('the outbox as a person sees it', () => {
     expect(await readOutbox(db, LOCATION_ID)).toMatchObject({ cashWaiting: 1, cashRefused: 1 });
     expect(await readOutbox(db, null)).toMatchObject({ cashWaiting: 0, cashElsewhere: 3 });
   });
+
+  it('counts a pending row whose location is not known as waiting, paired or not (#966)', async () => {
+    const db = await fresh();
+    await db.batch([
+      {
+        sql: `INSERT INTO order_pending (order_id, rev, queued_at) VALUES (?, 1, ?)`,
+        params: [id(70), NOW],
+      },
+      {
+        sql: `INSERT INTO shift_pending (shift_id, rev, queued_at) VALUES (?, 1, ?)`,
+        params: [id(71), NOW],
+      },
+      {
+        sql: `INSERT INTO cash_pending (movement_id, queued_at) VALUES (?, ?)`,
+        params: [id(72), NOW],
+      },
+    ]);
+    for (const location of [LOCATION_ID, null]) {
+      expect(await readOutbox(db, location)).toMatchObject({
+        waiting: 1,
+        elsewhere: 0,
+        cashWaiting: 2,
+        cashElsewhere: 0,
+      });
+    }
+  });
 });

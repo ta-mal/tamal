@@ -7,7 +7,7 @@ import type {
   Shift,
   StrayPayment,
 } from '@tamal/api-client';
-import { drawerOf, firstEndOf, isCounted, type Shifts } from './shiftRules';
+import { drawerOf, firstEndOf, instantMs, isCounted, type Shifts } from './shiftRules';
 
 /**
  * The three long lists of a corte a tablet can work out (#832), as the server has them
@@ -22,8 +22,15 @@ import { drawerOf, firstEndOf, isCounted, type Shifts } from './shiftRules';
 /** At most this many rows in each list of a corte (`SHIFT_REPORT_LIST_MAX`). */
 export const LIST_MAX = 50;
 
-// TODO: #966 whole milliseconds here, microseconds on the server; an unreadable time (NaN) drops a row
-const ms = (iso: string): number => Date.parse(iso);
+/**
+ * An instant as the server compares it, microseconds included, so a change under a millisecond
+ * after a close is listed here as there (#966). A time that cannot be read is "late"
+ * (`unreadable`), so its row is listed, never dropped without a word.
+ */
+const ms = (iso: string, unreadable = Infinity): number => {
+  const read = instantMs(iso);
+  return Number.isNaN(read) ? unreadable : read;
+};
 const byText = (a: string, b: string): number => (a < b ? -1 : a > b ? 1 : 0);
 
 /** The turn each kind takes when the cap cuts a list (`_KIND_TURN`). */
@@ -204,7 +211,7 @@ export function afterClose(
   review: ReadonlySet<string>,
 ): AfterClose[] {
   if (shift.close == null) return [];
-  const closed = ms(shift.close.at);
+  const closed = ms(shift.close.at, -Infinity); // an unreadable close: every change is after it
   const found: AfterClose[] = [];
   for (const o of sold) {
     for (const e of o.events ?? []) {
