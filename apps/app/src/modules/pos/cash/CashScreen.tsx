@@ -161,6 +161,7 @@ export function CashScreen() {
       )}
       {panel?.kind === 'close' && (
         <CloseSheet
+          tooBig={desk.expected === null}
           onSave={async (counted) => {
             const closed = await commands.close({ counted, note: null });
             close();
@@ -487,6 +488,8 @@ function CorrectSheet(props: {
 
 /** The blind count: only what was counted shows, never what the drawer should hold. */
 function CloseSheet(props: {
+  /** The drawer sum passes the money cap (#1000): the same notice as Caja, and no save. */
+  tooBig: boolean;
   onSave: (counted: DenominationCount[]) => Promise<unknown>;
   onClose: () => void;
 }) {
@@ -497,10 +500,10 @@ function CloseSheet(props: {
     <SaveSheet
       title={T.closeTitle}
       hint={T.closeHint}
-      error={save.error}
+      error={props.tooBig ? T.tooBig : save.error}
       busy={save.busy}
       saveLabel={T.closeConfirm}
-      disabled={toCounted(counts).length === 0}
+      disabled={props.tooBig || toCounted(counts).length === 0}
       onClose={props.onClose}
       onSave={() => {
         save.run(() => props.onSave(toCounted(counts)));

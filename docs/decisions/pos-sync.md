@@ -1760,3 +1760,11 @@ Status (2026-12-08): `GET /v1/pos/snapshot`, `GET /v1/pos/sync/pull` and `POST /
 - DECISION (proposed): a strip that scrolls but has no button that can take focus (every check paid on a reopened table, every payment reversed, a person who may not reverse) is itself a tab stop (`tabindex="0"`) with the accessible name of its section, "Cuentas" or "Cobros de la cuenta" (existing text), so the arrow keys scroll it. A strip that does not scroll, or has a button, stays out of the tab order. It is never a tab stop just in case: an empty tab stop would be noise for a waiter.
 - DECISION (proposed): no new Spanish text.
 - Links: issue #986, `apps/app/src/modules/pos/order/useScrollStop.ts`, `apps/app/e2e/order-strips.spec.ts`.
+
+### 2026-12-15 · The corte's time keys and list ranking are exact on the tablet (#989, #991, proposed)
+
+- Status: proposed, recommended default (follows #966, #970).
+- DECISION (proposed): contract v0.54.7, no field changes (the shared vectors grow; the OpenAPI file differs only in its version). The year-2248 limit of a double is already out of reach: a push refuses every instant from the year 2200 on as `invalid` (`push_prepare.LATEST_INSTANT`, test `test_the_calendar_bounds`), so no new contract rule is added; a tablet test guards the microsecond at the last instant before 2200.
+- DECISION (proposed): the tablet reads only the three digits after the millisecond (the server cuts at the microsecond); a time it cannot read is "late" in the money rules and in the lists alike (`readMs`), except a close, which reads as before every change (as `afterClose` already did); a cash movement is sorted by `instantMs` like the server.
+- DECISION (proposed): the long lists rank by exact integers (bigint) on the tablet: stray payments by amount plus tip, the rows after the close by the counted cash, rows paid into a closed shift by amount; the 50 kept equal the server's near 2^53 - 1. Shared vectors `stray_payments_at_the_cap` and `after_close_refunds_at_the_cap`. No Spanish text is added.
+- Links: issues #989, #991.
