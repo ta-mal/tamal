@@ -267,6 +267,7 @@ def _address(request: Request, secrets: ServerSecrets) -> str:
     # #843: IPv6 per /48 (one site's: its 65,536 /64s are in it), so a caller cannot get a fresh
     # budget of wrong codes from each /64 it holds; an IPv4 address on its own, an IPv4-mapped
     # one as IPv4. Same key as the pairing connection share (`pairing_slots.network_key`).
+    # TODO: #949 a budget per /64 inside the /48's, and a pairing must not clear the /48's count
     # TODO: #947 show the manager which device paired with a code (the other half of #843)
     return secrets.pairing_address(pairing_slots.network_key(caller_address(request)))
 
