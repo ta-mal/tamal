@@ -189,9 +189,7 @@ test.describe('a revoked tablet keeps its unsent sales (#924)', () => {
       data: { check_id: checkId, tip: 0 },
     });
     const checkout = ((await started.json()) as { checkout: { id: string } }).checkout.id;
-    expect((await page.request.post(`/mock/qr-checkouts/${checkout}/captured`)).ok()).toBe(
-      true,
-    );
+    expect((await page.request.post(`/mock/qr-checkouts/${checkout}/captured`)).ok()).toBe(true);
     const payments = page.getByRole('region', { name: 'Cobros de la cuenta' });
     await expect(payments).toContainText('Pagado por QR · $40.00', WAIT);
 
