@@ -127,7 +127,7 @@
   /* Room for the ticket: a tighter panel while an order is open. */
   .panel:has(> .pos-order) {
     padding-top: 16px;
-    padding-bottom: 16px;
+    padding-bottom: max(16px, env(safe-area-inset-bottom));
   }
   .pos-order-body .pos-menu {
     min-height: 0;
@@ -602,6 +602,11 @@
   min-height: 0;
   overflow-y: auto;
 }
+.pos-ticket-totals {
+  display: grid;
+  gap: 2px;
+  flex: none;
+}
 .pos-ticket-actions {
   display: grid;
   gap: 2px;
@@ -611,8 +616,15 @@
    above, across both): the actions take less height, so the lines keep their room (#953). */
 @media (min-width: 961px) {
   .pos-ticket-actions {
-    grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
+    grid-template-columns: minmax(0, 1fr) minmax(0, 2fr);
     column-gap: 10px;
+  }
+  /* "Cobrar $12,345.50" must fit its half: no icon, a little less padding. */
+  .pos-ticket-actions > .pos-pay-button {
+    padding-inline: 12px;
+  }
+  .pos-ticket-actions > .pos-pay-button .icon {
+    display: none;
   }
   .pos-ticket-actions > .pos-send,
   .pos-ticket-actions > .pos-all-sent {

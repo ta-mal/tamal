@@ -31,7 +31,7 @@ async function tap(page: Page, name: string): Promise<void> {
 }
 
 /** A table of its own with an order that already has one dish, and the names of 7 more dishes. */
-async function seat(page: Page): Promise<string[]> {
+async function seat(page: Page, cents = 3500): Promise<string[]> {
   const label = await giveOwnTable(page);
   const categories = await page.request.get('/v1/menu/categories', { headers: OWNER });
   const [first] = ((await categories.json()) as { items: { id: string }[] }).items;
@@ -40,7 +40,7 @@ async function seat(page: Page): Promise<string[]> {
   for (const name of names) {
     const made = await page.request.post('/v1/menu/items', {
       headers: OWNER,
-      data: { name, category_id: first.id, price: 3500 },
+      data: { name, category_id: first.id, price: cents },
     });
     expect(made.ok()).toBe(true);
   }
@@ -50,7 +50,9 @@ async function seat(page: Page): Promise<string[]> {
   await table(page, label).click();
   await page.getByRole('button', { name: 'Abrir pedido' }).click();
   await tap(page, names[0] ?? '');
-  await expect(page.getByTestId('order-total')).toHaveText('$35.00');
+  await expect(page.getByTestId('order-total')).toHaveText(
+    `$${(cents / 100).toLocaleString('en-US', { minimumFractionDigits: 2 })}`,
+  );
   return names.slice(1);
 }
 
@@ -114,6 +116,21 @@ for (const screen of screens) {
       await expect(page.getByText('Todo enviado')).toBeVisible();
       expect(await inTicket()).toEqual(before);
       if (screen.name !== 'phone') await expect(pay(page)).toBeInViewport({ ratio: 1 });
+    });
+
+    test('a big amount stays inside Cobrar and the ticket', async ({ page }) => {
+      await seat(page, 1234550);
+      const button = await pay(page).boundingBox();
+      const amount = await pay(page).locator('span').boundingBox();
+      const card = await ticket(page).boundingBox();
+      expect(button === null || amount === null || card === null).toBe(false);
+      expect((amount?.x ?? 0) + (amount?.width ?? 0)).toBeLessThanOrEqual(
+        (button?.x ?? 0) + (button?.width ?? 0),
+      );
+      expect((button?.x ?? 0) + (button?.width ?? 0)).toBeLessThanOrEqual(
+        (card?.x ?? 0) + (card?.width ?? 0),
+      );
+      expect(await pay(page).evaluate((node) => node.scrollWidth <= node.clientWidth)).toBe(true);
     });
 
     test('a dish tap and then Cobrar at once opens the payment, every time', async ({ page }) => {

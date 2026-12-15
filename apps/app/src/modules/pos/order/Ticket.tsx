@@ -412,6 +412,9 @@ export function Ticket({
               </div>
             </dl>
           )}
+        </div>
+        {/* The total and what was paid never give way: only the notes above them scroll. */}
+        <div className="pos-ticket-totals">
           <p className="pos-ticket-total">
             <span>{S.pos.order.total}</span>
             <b data-testid="order-total">{formatCentavos(order?.totals.total ?? 0)}</b>
