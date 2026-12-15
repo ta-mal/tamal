@@ -65,7 +65,18 @@ select app.pairing_failed(pg_temp.h('v4-' || n)) from generate_series(1, 40) n, 
 select pg_temp.wrong('busy', 'o' || n, 1) from generate_series(1, 4) n;
 select is(app.pairing_wait(pg_temp.key('busy', 'fresh')), 0, 'a full ceiling still lets a clean caller of a site with four wrong codes try');
 select pg_temp.wrong('busy', 'o5', 1);
-select ok(app.pairing_wait(pg_temp.key('busy', 'fresh')) between 1 and 600, 'with five it waits: a /48 gets no more tries from the flood rule than one address');
+select ok(app.pairing_wait(pg_temp.key('busy', 'fresh')) between 1 and 600, 'with five it waits: a /48 gets at most five tries from the flood rule (one address gets one)');
+
+-- the waits under a full ceiling when a site has more than five wrong codes
+delete from public.device_pairing_failure;
+insert into public.device_pairing_failure (address, failed_at)
+  select pg_temp.h('v4-' || n), now() - interval '5 minutes' from generate_series(1, 40) n, generate_series(1, 5) m;
+insert into public.device_pairing_failure (address, site, failed_at)
+  select pg_temp.h('o' || n), pg_temp.h('bigsite'), now() - interval '9 minutes' from generate_series(1, 5) n;
+insert into public.device_pairing_failure (address, site, failed_at)
+  values (pg_temp.h('one'), pg_temp.h('bigsite'), now() - interval '1 minute');
+select ok(app.pairing_wait(pg_temp.key('bigsite', 'fresh')) between 58 and 60, 'a clean caller waits until the site is below five: its oldest leaves in a minute');
+select ok(app.pairing_wait(pg_temp.key('bigsite', 'one')) between 298 and 300, 'a caller with one wrong code waits for the ceiling to clear (five minutes), which comes before its own');
 select is(app.pairing_wait(pg_temp.key('quiet', 'fresh')), 0, 'a clean caller of a quiet site still may');
 
 -- a held-back caller waits for the later of its site's wait and its own

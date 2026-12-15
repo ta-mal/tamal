@@ -21,7 +21,8 @@
 -- The ceiling for all addresses together (`p_global_max`, 200) counts at most `p_max` wrong codes
 -- of each site, so one /48 weighs what one address did and filling it still takes about forty
 -- networks; while it is full, a clean caller of a site that already has `p_max` wrong codes waits
--- as the site would with one key, so a /48 gets no more guesses than before from the flood rule.
+-- as the site would with one key, so a /48 gets at most `p_max` guesses a window from the flood
+-- rule (one address gets one).
 -- A held-back caller waits for the later of its site's and its own wait.
 -- Wrong codes are never keyed by the code tried: a guesser sends a different code each time, and
 -- a reply that changed with the code would tell whether it exists.
@@ -115,14 +116,19 @@ begin
   if everyone < p_global_max then
     return 0;
   end if;
-  if mine = 0 then
-    -- the ceiling is full and this site already has p_max wrong codes: held to p_max like one key
+  -- the ceiling is full: a site with p_max wrong codes or more is held to fewer than p_max until
+  -- enough of its oldest leave the window (site_clears), or the ceiling clears (clears_at)
+  if at_site >= p_max then
     select f.failed_at into site_clears from public.device_pairing_failure f
     where coalesce(f.site, f.address) = k.site and f.failed_at > since
     order by f.failed_at offset at_site - p_max limit 1;
-    return greatest(1, ceil(extract(epoch from site_clears + p_window - now()))::int);
   end if;
-  return greatest(1, ceil(extract(epoch from least(my_newest, clears_at) + p_window - now()))::int);
+  if mine = 0 then
+    return greatest(1, ceil(extract(epoch from least(site_clears, clears_at) + p_window - now()))::int);
+  end if;
+  -- a caller with wrong codes of its own waits until they have left too, and the site is below p_max
+  return greatest(1, ceil(extract(epoch from
+    least(clears_at, greatest(my_newest, coalesce(site_clears, my_newest))) + p_window - now()))::int);
 end
 $$;
 revoke all on function app.pairing_wait(text, int, interval, int, int) from public;
