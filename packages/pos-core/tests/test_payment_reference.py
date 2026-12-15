@@ -71,12 +71,14 @@ def test_a_stray_number_next_to_a_card_number_does_not_hide_it(stray: str) -> No
     for text in (
         f"{stray} {spaced(CARD)}",
         f"{spaced(CARD)} {stray}",
-        f"{stray}{CARD}",
-        f"{CARD}{stray}",
         f"{stray}-{spaced(CARD)}-{stray}",
     ):
         out = masked(text)
         assert CARD[:12] not in out.replace(" ", "").replace("-", ""), text
+    # glued to the number it is one word of 18 digits: a transfer cannot tell it from a numeric
+    # key (#867, proposed), any other method masks every run of 16 digits or more
+    for text in (f"{stray}{CARD}", f"{CARD}{stray}"):
+        out = masked(text, "card")
         assert len([c for c in out if c.isdigit()]) <= 4, text
 
 
@@ -109,11 +111,17 @@ def test_a_clean_transfer_reference_is_left_alone(text: str) -> None:
     assert masked(text) == text
 
 
-def test_a_run_of_16_digits_or_more_is_masked_even_when_it_is_not_a_valid_number() -> None:
-    """The tablet refuses a transfer of only digits, 16 or more; the server masks any such run."""
-    out = masked(NOT_LUHN)
-    assert out == "************4241"
-    assert masked(spaced(NOT_LUHN)) == "**** **** **** 4241"
+def test_a_transfer_key_of_only_digits_is_kept_unless_it_is_a_valid_number() -> None:
+    """#867: numeric SPEI tracking keys exist; a transfer is masked only for a Luhn card number or
+    a CLABE (the tablet agrees: `transferReference`)."""
+    for text in (NOT_LUHN, spaced(NOT_LUHN), "1234567890123456789012", "12345678901234567890"):
+        assert masked(text) == text, text
+    assert masked(CARD) == "************4242"
+
+
+def test_any_other_method_masks_a_run_of_16_digits_valid_or_not() -> None:
+    assert masked(NOT_LUHN, "card") == "************4241"
+    assert masked(spaced(NOT_LUHN), "other") == "**** **** **** 4241"
 
 
 def test_other_and_card_references_hold_no_13_digits_at_all() -> None:

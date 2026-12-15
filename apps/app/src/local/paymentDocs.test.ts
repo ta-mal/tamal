@@ -175,6 +175,30 @@ describe('a transfer payment (#173)', () => {
     }
   });
 
+  it('keeps a key of only digits that is no card number or CLABE (#867, as the server does)', () => {
+    const order = orderOf90();
+    // 16 to 20 digits, none a Luhn number or a CLABE: numeric SPEI keys exist
+    for (const key of [
+      '1234567890123456',
+      '4242424242424241',
+      '4242 4242 4242 4241',
+      '12345678901234567890',
+    ]) {
+      expect(transfer(order, key).payments?.[0]?.reference).toBe(key);
+    }
+  });
+
+  it('finds a card number beside a stray number, like the server (#867)', () => {
+    const order = orderOf90();
+    for (const bad of [
+      '99 4242 4242 4242 4242',
+      '4242-4242-4242-4242 99',
+      '7 4242 4242 4242 4242 5',
+    ]) {
+      expect(refusal(() => transfer(order, bad))).toBe('transfer_reference_invalid');
+    }
+  });
+
   it('needs a tracking key: a transfer nobody can find could hide money that never came', () => {
     const order = orderOf90();
     for (const none of ['   ', '', null, undefined]) {
