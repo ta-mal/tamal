@@ -9,23 +9,36 @@ What is masked (digits are found after NFKC folding, so full-width ones count; a
 of letters and digits, and words are split by any other character; a "run" is neighbouring words
 made only of digits):
 
-1. A run of 16 digits or more, valid number or not (the tablet refuses a transfer of only digits,
-   16 or more): all but its last four digits. This is what a stray number glued to or next to a
-   card number meets: the tablet tested the whole run, so "99 4242 4242 4242 4242" slipped past.
+1. Any method but a transfer: a run of 16 digits or more, valid number or not: all but its last
+   four digits. (#867: a transfer is not masked for its length, numeric SPEI tracking keys exist;
+   it only meets rule 2. A stray number glued to a card number in a transfer is therefore one
+   long word that no rule can tell from a key, and stays.)
 2. A run of 13 to 15 digits, or any group of whole words of a run that adds up to 13 to 19 digits,
    that passes the Luhn check, or 18 digits with a right CLABE check digit: all but the last four.
    A word with a letter in it ("MBAN01002312140012": a tracking key) ends the run and is never
    tested, as on the tablet.
 3. Any method but a transfer: 13 digits or more in the whole text, wherever they are (the tablet
    refuses them in a card or other reference): all but the last four digits of the text.
+
+Free text (`redact_note`: notes of an order, its lines, discounts, voids, reversals and events, and
+of a cash movement) meets rule 2 only, like a transfer: a note is never refused, and a long number
+in one is not necessarily a card. Numbers broken up by letters are not looked for (#867, proposed).
 """
 
 import unicodedata
 from dataclasses import dataclass
 
-from tamal_contracts.pos import Order, Payment, PaymentMethod
+from pydantic import BaseModel
 
-# TODO: #867 numbers broken up by letters, and the other free-text fields (notes), are not scanned.
+from tamal_contracts.pos import (
+    CashMovement,
+    Order,
+    OrderEvent,
+    OrderLine,
+    Payment,
+    PaymentMethod,
+)
+
 MASK = "*"
 KEEP = 4
 _RUN_MASKED_FROM = 16
@@ -110,12 +123,14 @@ def _all_but_last(chars: list[_Char]) -> set[int]:
     return {c.at for c in chars[: max(len(chars) - KEEP, 0)]}
 
 
-def _positions_to_mask(method: PaymentMethod, text: str) -> set[int]:
+def _positions_to_mask(method: PaymentMethod | None, text: str) -> set[int]:
+    """`method` None: free text (a note), which meets rule 2 only, like a transfer."""
+    by_length = method is not None and method is not PaymentMethod.transfer
     chars = _folded(text)
     masked: set[int] = set()
     for run in _digit_runs(chars):
         digits = _flat(run)
-        if len(digits) >= _RUN_MASKED_FROM:
+        if by_length and len(digits) >= _RUN_MASKED_FROM:
             masked |= _all_but_last(digits)
             continue
         for start in range(len(run)):
@@ -125,7 +140,7 @@ def _positions_to_mask(method: PaymentMethod, text: str) -> set[int]:
                     break
                 if _is_number([_value(c) for c in window]):
                     masked |= _all_but_last(window)
-    if method is not PaymentMethod.transfer:
+    if by_length:
         every = [c for c in chars if c.char.isdecimal()]
         if len(every) > _TEXT_DIGITS_MAX:
             masked |= _all_but_last(every)
@@ -140,6 +155,27 @@ def redact_reference(method: PaymentMethod, text: str) -> str:
     if not at:
         return text
     return "".join(MASK if i in at else c for i, c in enumerate(text))
+
+
+def redact_note(text: str) -> str:
+    """A note as the server keeps it: card numbers and CLABEs in it masked, nothing else changed."""
+    at = _positions_to_mask(None, text)
+    if not at:
+        return text
+    return "".join(MASK if i in at else c for i, c in enumerate(text))
+
+
+def _note_of[T: BaseModel](item: T) -> tuple[T, bool]:
+    note = getattr(item, "note", None)
+    if note is None:
+        return item, False
+    clean = redact_note(note)
+    return (item, False) if clean == note else (item.model_copy(update={"note": clean}), True)
+
+
+def redact_cash_movement(movement: CashMovement) -> tuple[CashMovement, bool]:
+    """The movement with its note redacted, and whether it changed."""
+    return _note_of(movement)
 
 
 def redact_order_references(order: Order) -> tuple[Order, bool]:
@@ -157,3 +193,59 @@ def redact_order_references(order: Order) -> tuple[Order, bool]:
     if not hit:
         return order, False
     return order.model_copy(update={"payments": payments}), True
+
+
+def redact_order_texts(order: Order) -> tuple[Order, bool]:
+    """The order with every payment reference and every free-text note redacted (#862, #867), and
+    whether anything changed. Notes: the order's and its discount's, each line's with its discount
+    and void, each payment's reversal, each event's."""
+    out, hit = redact_order_references(order)
+    changes: dict[str, object] = {}
+    out, hit_note = _note_of(out)
+    if hit_note:
+        changes["note"] = out.note
+    if out.discount is not None:
+        discount, hit_discount = _note_of(out.discount)
+        if hit_discount:
+            changes["discount"] = discount
+    lines: list[OrderLine] = []
+    lines_hit = False
+    for line in out.lines:
+        updates: dict[str, object] = {}
+        noted, hit_line = _note_of(line)
+        if hit_line:
+            updates["note"] = noted.note
+        if line.discount is not None:
+            discount, hit_discount = _note_of(line.discount)
+            if hit_discount:
+                updates["discount"] = discount
+        if line.void is not None:
+            void, hit_void = _note_of(line.void)
+            if hit_void:
+                updates["void"] = void
+        lines.append(line.model_copy(update=updates) if updates else line)
+        lines_hit = lines_hit or bool(updates)
+    if lines_hit:
+        changes["lines"] = lines
+    payments: list[Payment] = []
+    payments_hit = False
+    for payment in out.payments:
+        if payment.reversal is not None:
+            reversal, hit_reversal = _note_of(payment.reversal)
+            if hit_reversal:
+                payment = payment.model_copy(update={"reversal": reversal})
+                payments_hit = True
+        payments.append(payment)
+    if payments_hit:
+        changes["payments"] = payments
+    events: list[OrderEvent] = []
+    events_hit = False
+    for event in out.events:
+        noted_event, hit_event = _note_of(event)
+        events.append(noted_event)
+        events_hit = events_hit or hit_event
+    if events_hit:
+        changes["events"] = events
+    if not changes:
+        return out, hit
+    return out.model_copy(update=changes), True

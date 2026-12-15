@@ -80,7 +80,7 @@ from tamal_pos_core.merge_copies import MergedIn, copied_lines
 from tamal_pos_core.merge_voids import MergeSight, moved_lines, moved_not_wasted
 from tamal_pos_core.prices import days_checked, rung_off_menu, with_verified_approvals
 from tamal_pos_core.qr import kept_from_a_device, made_by_a_device
-from tamal_pos_core.references import redact_order_references
+from tamal_pos_core.references import redact_cash_movement, redact_order_texts
 from tamal_pos_core.replaced import with_superseded
 from tamal_pos_core.shift_values import (
     floats_the_shift_had,
@@ -492,9 +492,9 @@ def merge_order(
     # `held` stays as stored: `_finish` compares the merge with it, so a document that held a
     # number is written again, masked.
     held = stored
-    pushed, redacted = redact_order_references(pushed)
+    pushed, redacted = redact_order_texts(pushed)
     if stored is not None:
-        stored, held_one = redact_order_references(stored)
+        stored, held_one = redact_order_texts(stored)
         redacted = redacted or held_one
     as_sent = pushed
     pushed, reset_clock = _without_facts_before_their_subject(stored, pushed, ctx)
@@ -707,6 +707,9 @@ def merge_cash_movement(
     raised = flags_of_cash_movement(pushed, ctx)
     if _unproven(acts_of_cash_movement(pushed), ctx):
         raised.add(SyncFlag.identity_unverified)
+    pushed, redacted = redact_cash_movement(pushed)  # #867: no card number in its note
+    if redacted:
+        raised.add(SyncFlag.reference_redacted)
     flags = in_contract_order(raised)
     document = pushed.model_copy(update={"flags": flags})
     result = PushResult(entity=entity, id=pushed.id, outcome=PushOutcome.applied, flags=flags)

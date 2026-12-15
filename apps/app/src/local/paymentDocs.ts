@@ -94,31 +94,42 @@ function holdsAccountNumber(text: string): boolean {
   // Tokens that are only digits, next to each other, make one number ("4242 4242", "3782-822463").
   // A token with letters in it ("MBAN01002312140012") is a key's shape and is not tested: a Luhn
   // test of every slice of it would refuse about 1 key in 10 that really came in.
-  let run = '';
+  // Any group of whole neighbouring digit tokens is tested (#867, as the server does), so a stray
+  // number beside a card number ("99 4242 4242 4242 4242") does not hide it.
+  let run: string[] = [];
   for (const token of [...text.split(/[ -]+/), '']) {
     if (/^\d+$/.test(token)) {
-      run += token;
+      run.push(token);
       continue;
     }
-    const whole = run.length >= 13 && run.length <= 19;
-    if (whole && (luhnValid(run) || (run.length === 18 && clabeValid(run)))) return true;
-    run = '';
+    for (let start = 0; start < run.length; start++) {
+      let digits = '';
+      for (let end = start; end < run.length; end++) {
+        digits += run[end] ?? '';
+        if (digits.length > 19) break;
+        if (
+          digits.length >= 13 &&
+          (luhnValid(digits) || (digits.length === 18 && clabeValid(digits)))
+        ) {
+          return true;
+        }
+      }
+    }
+    run = [];
   }
   return false;
 }
 
 /**
  * What a transfer keeps: its tracking key (clave de rastreo): ASCII letters, digits, spaces and
- * hyphens (full-width forms are folded first, NFKC), at most 30. Refused: a key of only digits,
- * 16 or more, and any text holding a card number or a CLABE (`holdsAccountNumber`), which the
- * tablet and the server must not hold.
+ * hyphens (full-width forms are folded first, NFKC), at most 30. Refused: any text holding a card
+ * number or a CLABE (`holdsAccountNumber`), which the tablet and the server must not hold. A key
+ * of only digits, 16 or more, is kept when it is neither (numeric SPEI keys exist, #867).
  */
 export function transferReference(text: string | null | undefined): string | null {
   const clean = (text ?? '').normalize('NFKC').trim();
   if (clean === '' || clean.length > TRANSFER_REFERENCE_MAX) return null;
   if (!/^[A-Za-z0-9][A-Za-z0-9 -]*$/.test(clean)) return null;
-  const joined = clean.replace(/[ -]/g, '');
-  if (/^\d+$/.test(joined) && joined.length >= 16) return null;
   if (holdsAccountNumber(clean)) return null;
   return clean;
 }

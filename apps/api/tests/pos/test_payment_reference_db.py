@@ -7,7 +7,7 @@ the order is flagged `reference_redacted`, and the sale still counts (the flag h
 import pytest
 from push_rig import Rig
 from review_rig import DAY, Review, review
-from sales_rig import admin, edited, gap, on, paid_order, ticket
+from sales_rig import edited, gap, on, paid_order, ticket
 
 from tamal_contracts import pos as p
 
@@ -15,7 +15,7 @@ pytestmark = [pytest.mark.db]
 __all__ = ["review"]
 
 RAW = "99 4242 4242 4242 4242"
-MASKED = "** **** **** **** 4242"
+MASKED = "99 **** **** **** 4242"  # the stray 99 is no card number (#867)
 
 
 def _sent(rig: Rig, reference: str) -> p.Order:
@@ -56,9 +56,14 @@ def test_a_number_stored_before_the_rule_is_masked_by_the_next_push(review: Revi
     rig = review.rig
     order = _sent(rig, "MBAN01002312140012")
     rig.push(rig.devices[-1], orders=[order])
-    admin(
-        rig, "update public.pos_payment set reference = %s where id = %s", RAW, order.payments[0].id
+    # a row written before the rule: only the owner, with the guard lifted, can leave a raw value
+    rig.conn.execute("set local role postgres")
+    rig.conn.execute("alter table public.pos_payment disable trigger guard_fact_update")
+    rig.conn.execute(
+        "update public.pos_payment set reference = %s where id = %s", (RAW, order.payments[0].id)
     )
+    rig.conn.execute("alter table public.pos_payment enable trigger guard_fact_update")
+    rig.conn.commit()
 
     answer = rig.push(rig.devices[-1], orders=[order])
 

@@ -425,8 +425,22 @@ select is(pg_temp.pay('{"location_id": "a2a2a2a2-0000-7000-8000-000000000002"}')
 select is(pg_temp.pay('{"reversal_at": "2026-12-01T20:00:00Z"}'), 'ERR 23514', 'a reversal says who and why');
 select is(pg_temp.pay('{"reversal_note": "x"}'), 'ERR 23514', 'reversal details without a reversal are refused');
 select throws_ok($$update public.pos_payment set amount = 1 where id = '9a1d0000-0000-7000-8000-000000000001'$$, '42501', 'pos_payment.amount cannot change once written', 'a payment is never edited');
--- TODO: #867 the trigger should allow only a mask here (same length, digits turned into `*`).
-select lives_ok($$update public.pos_payment set reference = '**** 4242' where id = '9a1d0000-0000-7000-8000-000000000001'$$, '#862: a reference may change once written (the push masks a card number or CLABE; #867 narrows it to a mask)');
+-- #867: a reference changes only to a mask of itself (same length, digits turned into `*`)
+select throws_ok($$update public.pos_payment set reference = '**** 4242' where id = '9a1d0000-0000-7000-8000-000000000001'$$, '42501', 'pos_payment.reference cannot change once written', 'a payment with no reference never gets one');
+savepoint masking;
+insert into public.pos_payment (id, tenant_id, location_id, order_id, check_id, shift_id, method, amount, reference, created_at_device, created_by, device_id)
+  values ('9a1d0000-0000-7000-8000-0000000000a1', :TA, :A1, :O1, :C1, :S1, 'transfer', 100, '4242 4242 4242 4242', now(), gen_random_uuid(), gen_random_uuid());
+select throws_ok($$update public.pos_payment set reference = '**** **** **** 424' where id = '9a1d0000-0000-7000-8000-0000000000a1'$$, '42501', 'pos_payment.reference cannot change once written', '#867: a shorter reference is no mask');
+select throws_ok($$update public.pos_payment set reference = '4242 4242 4242 4242 ' where id = '9a1d0000-0000-7000-8000-0000000000a1'$$, '42501', null, 'nor a longer one');
+select throws_ok($$update public.pos_payment set reference = '4242 4242 4242 9999' where id = '9a1d0000-0000-7000-8000-0000000000a1'$$, '42501', null, 'nor other digits');
+select throws_ok($$update public.pos_payment set reference = '4242*4242*4242*4242' where id = '9a1d0000-0000-7000-8000-0000000000a1'$$, '42501', null, 'nor a mask over a space');
+select throws_ok($$update public.pos_payment set reference = 'xxxx xxxx xxxx xxxx' where id = '9a1d0000-0000-7000-8000-0000000000a1'$$, '42501', null, 'nor other characters');
+select throws_ok($$update public.pos_payment set reference = null where id = '9a1d0000-0000-7000-8000-0000000000a1'$$, '42501', null, 'nor erasing it');
+select lives_ok($$update public.pos_payment set reference = '**** **** **** 4242' where id = '9a1d0000-0000-7000-8000-0000000000a1'$$, '#862: digits turned into * are a mask');
+select lives_ok($$update public.pos_payment set reference = '**** **** **** 4242' where id = '9a1d0000-0000-7000-8000-0000000000a1'$$, 'and masking again is a no-op');
+select throws_ok($$update public.pos_payment set reference = '4242 4242 4242 4242' where id = '9a1d0000-0000-7000-8000-0000000000a1'$$, '42501', null, 'a mask is never undone');
+select throws_ok($$update public.pos_payment set reference = '**** **** **** 9999' where id = '9a1d0000-0000-7000-8000-0000000000a1'$$, '42501', null, 'nor turned into other digits');
+rollback to savepoint masking;
 select throws_ok($$update public.pos_payment set method = 'card' where id = '9a1d0000-0000-7000-8000-000000000001'$$, '42501', null, 'not its method');
 -- #858 (proposed): the manager's approval of a big tip, both columns or neither, fixed once written
 select is(pg_temp.pay('{"tip_authorized_by": "57aff000-0000-7000-8000-000000000001", "tip_authorization_proof": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA="}'), 'OK', 'a payment carries the approval of its tip: who, and the proof');
