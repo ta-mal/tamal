@@ -47,8 +47,10 @@ paired tablets would then get `503`.
   connection. The ceiling is twice a caller's, not more, because it also sets how long a
   /48 may keep its one connection busy: 40 requests at 0.1 to 0.3 s is 7 to 20 % of the time,
   so filling the share takes about 10 to 30 /48s (20 to 60 with 20 a minute). A neighbour using
-  all 40 can keep the /48's one-at-a-time turn busy often enough that the restaurant's
-  requests get `429` and retry until the window moves (a known risk, in the decision log).
+  all 40 a minute, steadily, keeps the /48's ceiling spent for as long as it lasts: no tablet
+  of that /48 pairs meanwhile (one on another network still does). Below the ceiling its
+  requests keep the one-at-a-time turn busy 7 to 20 % of the time, so now and then a
+  restaurant's request gets `429` and retries (a known risk, in the decision log).
 - **The re-count after a first pairing is inside the share** (#599, `recount_after_pairing`).
   It takes one of the pairing connections once the pairing has answered, or none when all are
   in use: then the hourly job re-counts within the hour.
