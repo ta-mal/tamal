@@ -1,0 +1,181 @@
+import { expect, type Locator, type Page, test } from '@playwright/test';
+import { enter, giveOwnTable, keepSalesOnTablet, pairByLink } from './helpers';
+
+/**
+ * The ticket's action buttons stay where the waiter's finger is (#953). A dish lands a moment
+ * after its tap and the ticket grows; "Cobrar" used to slide down by a whole line under the
+ * next tap and the tap missed (measured: 184 px in Firefox). These taps use the spot the button
+ * had before, like a finger does, and never wait for the dish to land first.
+ */
+
+const OWNER = { Authorization: 'Bearer mock-owner' };
+const unique = (base: string) => `${base} ${Math.random().toString(36).slice(2, 7)}`;
+
+const screens = [
+  { name: 'tablet landscape', viewport: { width: 1180, height: 820 } },
+  { name: 'tablet portrait', viewport: { width: 820, height: 1180 } },
+  { name: 'phone', viewport: { width: 390, height: 844 } },
+];
+
+const table = (page: Page, label: string) =>
+  page.locator('.pos-table', { has: page.locator('.pos-table-label', { hasText: label }) });
+const menu = (page: Page) => page.getByRole('region', { name: 'Menú', exact: true });
+const ticket = (page: Page) => page.getByRole('region', { name: 'Pedido', exact: true });
+const pay = (page: Page) => ticket(page).getByRole('button', { name: /^Cobrar/ });
+const bill = (page: Page) => ticket(page).getByRole('button', { name: 'Cuenta', exact: true });
+
+/** A dish tap: each dish is a new line, so the ticket grows with every one. */
+async function tap(page: Page, name: string): Promise<void> {
+  await menu(page).getByRole('searchbox', { name: 'Buscar en el menú' }).fill(name);
+  await dishButton(page, name).click();
+}
+
+/** A table of its own with an order that already has one dish, and the names of 7 more dishes. */
+async function seat(page: Page, cents = 3500): Promise<string[]> {
+  const label = await giveOwnTable(page);
+  const categories = await page.request.get('/v1/menu/categories', { headers: OWNER });
+  const [first] = ((await categories.json()) as { items: { id: string }[] }).items;
+  if (first === undefined) throw new Error('The demo menu has no categories.');
+  const names = Array.from({ length: 8 }, (_, n) => unique(`Agua${n}`));
+  for (const name of names) {
+    const made = await page.request.post('/v1/menu/items', {
+      headers: OWNER,
+      data: { name, category_id: first.id, price: cents },
+    });
+    expect(made.ok()).toBe(true);
+  }
+  await keepSalesOnTablet(page);
+  await pairByLink(page);
+  await enter(page, 'Beto', '2222');
+  await table(page, label).click();
+  await page.getByRole('button', { name: 'Abrir pedido' }).click();
+  await tap(page, names[0] ?? '');
+  await expect(page.getByTestId('order-total')).toHaveText(
+    `$${(cents / 100).toLocaleString('en-US', { minimumFractionDigits: 2 })}`,
+  );
+  return names.slice(1);
+}
+
+const dishButton = (page: Page, name: string) =>
+  menu(page).getByRole('button', { name: new RegExp(name) });
+
+/** The middle of a button, in the page as it is now (a finger remembers the screen, not the DOM). */
+async function middle(button: Locator): Promise<{ x: number; y: number }> {
+  const box = await button.boundingBox();
+  if (box === null) throw new Error('The button is not on the screen.');
+  return { x: box.x + box.width / 2, y: box.y + box.height / 2 };
+}
+
+for (const screen of screens) {
+  test.describe(`the ticket's buttons stay put, ${screen.name} (#953)`, () => {
+    test.use({ viewport: screen.viewport });
+
+    test('Cobrar and Cuenta have the same place before and after a dish lands', async ({
+      page,
+    }) => {
+      const names = await seat(page);
+      const before = { pay: await pay(page).boundingBox(), bill: await bill(page).boundingBox() };
+      expect(before.pay).not.toBeNull();
+      // A tablet shows the whole button without scrolling: it is the waiter's first tap.
+      if (screen.name !== 'phone') await expect(pay(page)).toBeInViewport({ ratio: 1 });
+      for (const [index, name] of names.entries()) {
+        await tap(page, name);
+        await expect(page.getByTestId('order-total')).toHaveText(
+          `$${(35 * (index + 2)).toFixed(2)}`,
+        );
+        expect(await pay(page).boundingBox()).toEqual(before.pay);
+        expect(await bill(page).boundingBox()).toEqual(before.bill);
+      }
+      if (screen.name !== 'phone') await expect(pay(page)).toBeInViewport({ ratio: 1 });
+    });
+
+    test('sending the dishes does not move Cobrar either', async ({ page }) => {
+      // Enviar turns into "Todo enviado" and a note appears over the sums. A printer that
+      // answers, as the native shell's does.
+      await page.addInitScript(() => {
+        (window as unknown as { tamalPrinter: unknown }).tamalPrinter = {
+          print: () => Promise.resolve({ ok: true }),
+        };
+      });
+      const names = await seat(page);
+      await tap(page, names[0] ?? '');
+      await expect(page.getByTestId('order-total')).toHaveText('$70.00');
+      // Where Cobrar is inside the ticket: clicking Enviar may scroll a phone's page.
+      const inTicket = async () => {
+        const [button, card] = [await pay(page).boundingBox(), await ticket(page).boundingBox()];
+        // Whole pixels: a scrolled page differs by a hair of rounding, never by a line.
+        return {
+          x: Math.round((button?.x ?? 0) - (card?.x ?? 0)),
+          y: Math.round((button?.y ?? 0) - (card?.y ?? 0)),
+        };
+      };
+      const before = await inTicket();
+      await ticket(page)
+        .getByRole('button', { name: /^Enviar/ })
+        .click();
+      await expect(page.getByText('Todo enviado')).toBeVisible();
+      expect(await inTicket()).toEqual(before);
+      if (screen.name !== 'phone') await expect(pay(page)).toBeInViewport({ ratio: 1 });
+    });
+
+    test('a big amount stays inside Cobrar and the ticket', async ({ page }) => {
+      await seat(page, 1234550);
+      const button = await pay(page).boundingBox();
+      const amount = await pay(page).locator('span').boundingBox();
+      const card = await ticket(page).boundingBox();
+      expect(button === null || amount === null || card === null).toBe(false);
+      expect((amount?.x ?? 0) + (amount?.width ?? 0)).toBeLessThanOrEqual(
+        (button?.x ?? 0) + (button?.width ?? 0),
+      );
+      expect((button?.x ?? 0) + (button?.width ?? 0)).toBeLessThanOrEqual(
+        (card?.x ?? 0) + (card?.width ?? 0),
+      );
+      // Neither label may spill out of its button (Cuenta has the narrow column).
+      // scrollWidth can't show it in Chromium, so measure the content (icon and label) against the
+      // button's content box, in both browsers.
+      for (const button of [pay(page), bill(page)]) {
+        const fit = await button.evaluate((node) => {
+          const style = getComputedStyle(node);
+          const box = node.getBoundingClientRect();
+          // The union of every child's box (icon, label text, amount), hidden ones skipped.
+          const boxes = Array.from(node.childNodes).flatMap((child) => {
+            const range = document.createRange();
+            range.selectNode(child);
+            const rect = range.getBoundingClientRect();
+            return rect.width > 0 ? [rect] : [];
+          });
+          const content = {
+            left: Math.min(...boxes.map((rect) => rect.left)),
+            right: Math.max(...boxes.map((rect) => rect.right)),
+          };
+          const left = box.left + parseFloat(style.borderLeftWidth) + parseFloat(style.paddingLeft);
+          const right =
+            box.right - parseFloat(style.borderRightWidth) - parseFloat(style.paddingRight);
+          // A flex item that shrinks to fit hides the overflow (Firefox squeezes the icon): a shown
+          // icon must keep its 20 px.
+          const icon = node.querySelector('.icon')?.getBoundingClientRect().width ?? 0;
+          return { left: content.left - left, right: right - content.right, icon };
+        });
+        if (fit.icon > 0) expect(fit.icon).toBeGreaterThanOrEqual(19.5);
+        expect(fit.left).toBeGreaterThanOrEqual(-0.5);
+        expect(fit.right).toBeGreaterThanOrEqual(-0.5);
+      }
+    });
+
+    test('a dish tap and then Cobrar at once opens the payment, every time', async ({ page }) => {
+      // A phone stacks the ticket under the menu: the waiter scrolls between the two, so there
+      // is no one spot to tap twice. Its buttons are held by the position test above.
+      test.skip(screen.name === 'phone', 'the phone scrolls between the menu and the ticket');
+      const names = await seat(page);
+      for (const name of names.slice(0, 5)) {
+        const spot = await middle(pay(page));
+        await tap(page, name);
+        // No waiting for the total: the finger goes to where Cobrar was.
+        await page.mouse.click(spot.x, spot.y);
+        await expect(page.getByRole('dialog', { name: 'Cobrar' })).toBeVisible();
+        await page.keyboard.press('Escape');
+        await expect(page.getByRole('dialog', { name: 'Cobrar' })).toHaveCount(0);
+      }
+    });
+  });
+}

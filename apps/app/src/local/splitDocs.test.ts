@@ -250,6 +250,50 @@ describe('split by item', () => {
     expect(Object.values(placeDishes(ninety(), {}))).toEqual([1, 1]);
   });
 
+  it('with nothing chosen, a dish shows on the check the order holds it on (#838 item 8)', () => {
+    const order = ninety();
+    const [taco, gringa] = order.lines ?? [];
+    const split = splitByItem(
+      order,
+      2,
+      new Map([
+        [taco?.id ?? '', 1],
+        [gringa?.id ?? '', 2],
+      ]),
+      ana(10),
+    );
+    const changed = replaceLine(split, gringa?.id ?? '', { item: GRINGA, qty: 2 }, ana(20));
+    const next = changed.lines?.find((l) => l.replaces_line_id === gringa?.id);
+    const placed = placeDishes(changed, {});
+    expect(placed[next?.id ?? '']).toBe(2);
+    expect(placed[taco?.id ?? '']).toBe(1);
+  });
+
+  it('a choice on the first dish carries through a chain of changes (#838 item 7)', () => {
+    const order = ninety();
+    const [taco, gringa] = order.lines ?? [];
+    const split = splitByItem(
+      order,
+      2,
+      new Map([
+        [taco?.id ?? '', 1],
+        [gringa?.id ?? '', 2],
+      ]),
+      ana(10),
+    );
+    // The person moves the gringa (A) to check 1; then other tablets change A to B and B to C.
+    const b = replaceLine(split, gringa?.id ?? '', { item: GRINGA, qty: 2 }, ana(20));
+    const lineB = b.lines?.find((l) => l.replaces_line_id === gringa?.id);
+    const c = replaceLine(b, lineB?.id ?? '', { item: GRINGA, qty: 3 }, ana(30));
+    const lineC = c.lines?.find((l) => l.replaces_line_id === lineB?.id);
+    const placed = placeDishes(c, { [gringa?.id ?? '']: 1 });
+    expect(placed[lineC?.id ?? '']).toBe(1);
+    // A choice on the nearer dish wins over one further back.
+    expect(placeDishes(c, { [gringa?.id ?? '']: 1, [lineB?.id ?? '']: 2 })[lineC?.id ?? '']).toBe(
+      2,
+    );
+  });
+
   it('closes when the checks with something on them are paid, an emptied one included', () => {
     const order = ninety();
     const [taco, gringa] = order.lines ?? [];

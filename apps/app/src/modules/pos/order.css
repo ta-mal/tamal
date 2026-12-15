@@ -92,6 +92,51 @@
   }
 }
 
+/* The screen fits the window (#953), from a tablet up: the greeting gives its words back, the
+   order takes the room the panel has left, and the menu and the ticket each scroll on their
+   own, so what is under a finger never moves because something else grew. */
+@media (min-width: 721px) {
+  /* The page keeps its heading for screen readers (the order's own is a level 2). */
+  .panel:has(> .pos-order) .greeting .display {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+  .panel:has(> .pos-order) .greeting .lead {
+    display: none;
+  }
+  .panel > .pos-order {
+    flex: 1;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+  }
+  .panel > .pos-order > * {
+    flex: none;
+  }
+  .panel > .pos-order > .pos-order-body {
+    flex: 1 1 0;
+    /* Never so short that the foot leaves the lines no room: the panel scrolls then, and the
+       ticket is still the same size for every number of lines.
+       TODO: #960 a reopened check on a 1024x768 tablet scrolls here: slim the strips above. */
+    min-height: 400px;
+    align-items: stretch;
+  }
+  /* Room for the ticket: a tighter panel while an order is open. */
+  .panel:has(> .pos-order) {
+    padding-top: 16px;
+    padding-bottom: max(16px, env(safe-area-inset-bottom));
+  }
+  .pos-order-body .pos-menu {
+    min-height: 0;
+    overflow-y: auto;
+    align-content: start;
+  }
+}
+
 /* ---- the menu ----------------------------------------------------------------------------- */
 
 .pos-menu {
@@ -222,12 +267,14 @@
 /* ---- the ticket --------------------------------------------------------------------------- */
 
 .pos-ticket {
-  position: sticky;
-  top: 8px;
-  display: grid;
-  grid-template-rows: auto auto minmax(0, 1fr) auto;
+  /* A fixed size, never one that follows the lines: the ticket fills the room the screen gives
+     it (see "the screen fits the window" above), the lines scroll on their own and the foot
+     (Enviar, Cuenta, Cobrar) stays at the bottom, as in docs/tamal/pos-design/02-pedido.html,
+     so "Cobrar" does not move when a dish lands (#953). */
+  display: flex;
+  flex-direction: column;
   gap: 10px;
-  max-height: calc(100dvh - 24px);
+  min-height: 0;
   padding: 16px;
   border: 1px solid var(--border);
   border-radius: var(--radius-panel);
@@ -235,10 +282,22 @@
   box-shadow: var(--shadow-card);
 }
 @media (max-width: 720px) {
+  /* A phone stacks the menu and the ticket and the panel scrolls: the ticket is as tall as the
+     window, so its foot is in the same place for every number of lines. */
   .pos-ticket {
-    position: static;
-    max-height: none;
+    height: min(640px, calc(100dvh - 24px));
   }
+}
+.pos-ticket-head,
+.pos-ticket-error {
+  flex: none;
+}
+.pos-ticket-scroll {
+  flex: 1 1 0;
+  /* The lines always keep some room: what is under the lines gives way first. */
+  min-height: 96px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
 }
 .pos-ticket-head {
   display: flex;
@@ -273,7 +332,6 @@
   list-style: none;
   margin: 0;
   padding: 0;
-  overflow-y: auto;
   border-top: 1px solid var(--border);
 }
 .pos-tline {
@@ -528,11 +586,56 @@
   height: 20px;
 }
 
+/* The foot: the sums (notes, discount, total, what was paid) give way and scroll when the room
+   is short; the actions (Enviar, Cuenta, Cobrar) never do, so Cobrar stays at the bottom. */
 .pos-ticket-foot {
-  display: grid;
-  gap: 2px;
+  display: flex;
+  flex-direction: column;
+  flex: 0 1 auto;
+  min-height: 0;
   padding-top: 10px;
   border-top: 2px solid var(--foreground);
+}
+.pos-ticket-sums {
+  display: grid;
+  gap: 2px;
+  flex: 0 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+}
+.pos-ticket-totals {
+  display: grid;
+  gap: 2px;
+  flex: none;
+}
+.pos-ticket-actions {
+  display: grid;
+  gap: 2px;
+  flex: none;
+}
+/* A wide ticket puts Cuenta and Cobrar side by side, as the foot of the design does (Enviar
+   above, across both): the actions take less height, so the lines keep their room (#953). */
+@media (min-width: 961px) {
+  .pos-ticket-actions {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 2fr);
+    column-gap: 10px;
+  }
+  /* "Cobrar $12,345.50" and "Cuenta" must fit their halves: no icon, a little less padding. */
+  .pos-ticket-actions > .pos-pay-button,
+  .pos-ticket-actions > .pos-bill-button {
+    padding-inline: 12px;
+  }
+  .pos-ticket-actions > .pos-pay-button .icon,
+  .pos-ticket-actions > .pos-bill-button .icon {
+    display: none;
+  }
+  .pos-ticket-actions > .pos-send,
+  .pos-ticket-actions > .pos-all-sent {
+    grid-column: 1 / -1;
+  }
+  .pos-ticket-actions > .pos-pay-button:first-child {
+    grid-column: 1 / -1;
+  }
 }
 .pos-send {
   gap: 10px;

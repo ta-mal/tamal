@@ -859,6 +859,10 @@ class QrInReview(Model):
     tip: NonNegativeCents
     created_by: UUID = Field(description="Who entered it (named in `staff_names`).")
     created_at: AwareDatetime
+    device_id: UUID = Field(
+        description="Since v0.54.0 (#954, proposed): the device that wrote it, so a name a "
+        "device forged shows against the tablet it came from."
+    )
 
 
 class CourtesyItem(Model):
@@ -1035,6 +1039,11 @@ class ShiftReport(Model):
         default=0,
         description="Since v0.53.0 (#950): the `amount` (without tips) of every payment in "
         "review, listed or not.",
+    )
+    qr_in_review_tips: NonNegativeCents = Field(
+        default=0,
+        description="Since v0.54.0 (#954, proposed): the tips of every payment in review, "
+        "listed or not.",
     )
     stray_payments: list[StrayPayment] = Field(
         default=[],

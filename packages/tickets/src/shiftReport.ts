@@ -93,6 +93,9 @@ function qrInReviewBlocks(report: ShiftReport): TicketBlock[] {
   blocks.push(
     row(paper.shift.qrInReviewTotal, formatCentavos(report.qr_in_review_amount ?? centavos(0))),
   );
+  // the tips of every row, listed or not (#954)
+  const tips = report.qr_in_review_tips ?? centavos(0);
+  if (tips > 0) blocks.push(row(paper.shift.qrInReviewTips, formatCentavos(tips)));
   return blocks;
 }
 
