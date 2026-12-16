@@ -3,6 +3,7 @@ import { useEffect, useId, useRef, useState, useSyncExternalStore } from 'react'
 import { localDb, useSyncState } from '../../../local/store';
 import { localWrites } from '../../../local/writes';
 import {
+  type CashApproval as Approval,
   type CashDesk,
   readLastClosedShift,
   readRecountBlock,
@@ -10,7 +11,9 @@ import {
   useShiftCommands,
 } from '../../../local/shiftStore';
 import { mayRecount } from '../../../local/shiftRules';
+import type { Authority } from '../../../pin/authority';
 import { usePosContext } from '../PosContext';
+import { CashApproval } from './CashApproval';
 import { readCashReasons, readShiftReport, shiftReportLines } from '../../../local/shiftReport';
 import { P as PRINT } from '../../../print/printStrings';
 import { printQueue } from '../../../print/service';
@@ -154,6 +157,12 @@ export function CashScreen() {
     return (
       <OpenForm
         onOpen={(cents) => commands.open(cents)}
+        lastHeld={
+          last !== null &&
+          pos !== null &&
+          (last.flags ?? []).includes('sync_conflict') &&
+          mayRecount(last, pos.staffId, pos.permissions)
+        }
         {...(last !== null && recountable(last)
           ? {
               onRecountLast: () => {
@@ -168,6 +177,9 @@ export function CashScreen() {
   const close = () => {
     setPanel(null);
   };
+  // A person without the cash permission has a manager's PIN allow each movement (#1028)
+  const askManager =
+    pos !== null && !pos.permissions.includes('pos.cash_movement') ? pos.authority : null;
   const labelOf = (code: string) => reasons.find((r) => r.code === code)?.label ?? code;
   return (
     <section className="cash" aria-labelledby="cash-title">
@@ -223,6 +235,7 @@ export function CashScreen() {
         <MovementSheet
           type={panel.type}
           reasons={reasons}
+          authority={askManager}
           onSave={(input) => commands.record({ kind: panel.type, ...input })}
           onClose={close}
         />
@@ -231,6 +244,7 @@ export function CashScreen() {
         <CorrectSheet
           movement={panel.movement}
           reasons={reasons}
+          authority={askManager}
           onSave={(input) => commands.correct(panel.movement.id, input)}
           onClose={close}
         />
@@ -253,10 +267,13 @@ export function CashScreen() {
 function OpenForm({
   onOpen,
   onRecountLast,
+  lastHeld,
 }: {
   onOpen: (cents: number) => Promise<unknown>;
   /** Present when this tablet's last closed shift may be counted again by this person. */
   onRecountLast?: () => void;
+  /** The last closed shift is held: this person would count it again, but a manager clears it first (#1028). */
+  lastHeld: boolean;
 }) {
   const [text, setText] = useState('');
   const [error, setError] = useState<string | null>(null);
@@ -316,6 +333,11 @@ function OpenForm({
         <button type="button" className="btn btn-outline btn-pos" onClick={onRecountLast}>
           {T.recountLast}
         </button>
+      )}
+      {lastHeld && (
+        <p className="cash-note" role="status" data-testid="cash-last-held">
+          {T.lastHeld}
+        </p>
       )}
     </section>
   );
@@ -384,6 +406,8 @@ interface SaveSheetProps {
   saveLabel?: string;
   /** True while the form cannot be saved yet. */
   disabled?: boolean;
+  /** A manager's PIN saves it (#1028): there is no save button. */
+  noSave?: boolean;
   children: React.ReactNode;
 }
 
@@ -398,14 +422,16 @@ function SaveSheet(props: SaveSheetProps) {
           <button type="button" className="btn btn-outline btn-pos" onClick={props.onClose}>
             {T.cancel}
           </button>
-          <button
-            type="button"
-            className="btn btn-primary btn-pos pos-submit"
-            disabled={props.busy || props.disabled === true}
-            onClick={props.onSave}
-          >
-            {props.saveLabel ?? T.save}
-          </button>
+          {props.noSave !== true && (
+            <button
+              type="button"
+              className="btn btn-primary btn-pos pos-submit"
+              disabled={props.busy || props.disabled === true}
+              onClick={props.onSave}
+            >
+              {props.saveLabel ?? T.save}
+            </button>
+          )}
         </>
       }
     >
@@ -502,7 +528,14 @@ function AmountField(props: { label: string; value: string; onChange: (v: string
 function MovementSheet(props: {
   type: 'cash_in' | 'cash_out';
   reasons: Reason[];
-  onSave: (input: { amount: number; reasonCode: string; note: string }) => Promise<unknown>;
+  /** Set for a person without `pos.cash_movement`: a manager's PIN saves it (#1028). */
+  authority: Authority | null;
+  onSave: (input: {
+    amount: number;
+    reasonCode: string;
+    note: string;
+    approval?: Approval;
+  }) => Promise<unknown>;
   onClose: () => void;
 }) {
   const [amount, setAmount] = useState('');
@@ -510,11 +543,13 @@ function MovementSheet(props: {
   const [note, setNote] = useState('');
   const noteId = useId();
   const save = useSave(props.onClose);
+  const typed = parsePesos(amount);
   return (
     <SaveSheet
       title={props.type === 'cash_in' ? T.newIn : T.newOut}
       error={save.error}
       busy={save.busy}
+      noSave={props.authority !== null}
       onClose={props.onClose}
       onSave={() => {
         const cents = parsePesos(amount);
@@ -539,6 +574,22 @@ function MovementSheet(props: {
           setNote(event.target.value);
         }}
       />
+      {props.authority !== null && (
+        <CashApproval
+          authority={props.authority}
+          formReady={typed !== null && typed > 0 && reason !== ''}
+          onApproved={async (manager, keys) => {
+            if (typed === null) return;
+            await props.onSave({
+              amount: typed,
+              reasonCode: reason,
+              note,
+              approval: { staffId: manager.id, keys },
+            });
+            props.onClose();
+          }}
+        />
+      )}
     </SaveSheet>
   );
 }
@@ -546,18 +597,27 @@ function MovementSheet(props: {
 function CorrectSheet(props: {
   movement: CashMovement;
   reasons: Reason[];
-  onSave: (input: { rightAmount: number; reasonCode: string; note: string }) => Promise<unknown>;
+  /** Set for a person without `pos.cash_movement`: a manager's PIN saves it (#1028). */
+  authority: Authority | null;
+  onSave: (input: {
+    rightAmount: number;
+    reasonCode: string;
+    note: string;
+    approval?: Approval;
+  }) => Promise<unknown>;
   onClose: () => void;
 }) {
   const [amount, setAmount] = useState(pesosText(props.movement.amount));
   const [reason, setReason] = useState('');
   const save = useSave(props.onClose);
+  const typed = parsePesos(amount);
   return (
     <SaveSheet
       title={T.correctTitle}
       hint={T.correctHint(formatCentavos(props.movement.amount))}
       error={save.error}
       busy={save.busy}
+      noSave={props.authority !== null}
       onClose={props.onClose}
       onSave={() => {
         const cents = parsePesos(amount);
@@ -570,6 +630,22 @@ function CorrectSheet(props: {
     >
       <AmountField label={T.rightAmount} value={amount} onChange={setAmount} />
       <ReasonField reasons={props.reasons} value={reason} onChange={setReason} />
+      {props.authority !== null && (
+        <CashApproval
+          authority={props.authority}
+          formReady={typed !== null && reason !== ''}
+          onApproved={async (manager, keys) => {
+            if (typed === null) return;
+            await props.onSave({
+              rightAmount: typed,
+              reasonCode: reason,
+              note: '',
+              approval: { staffId: manager.id, keys },
+            });
+            props.onClose();
+          }}
+        />
+      )}
     </SaveSheet>
   );
 }

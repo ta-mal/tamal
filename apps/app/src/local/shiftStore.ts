@@ -11,6 +11,7 @@ import { MoneyError } from '@tamal/money';
 import { useEffect, useMemo, useState, useSyncExternalStore } from 'react';
 import type { LocalDb, SqlStatement } from '../db/types';
 import { type PosContextValue, usePosContext } from '../modules/pos/PosContext';
+import { type PinKeys, proveAuthorization } from '../pin/pinCrypto';
 import { type Actor, PosError } from './orderDocs';
 import { readState, serially, writable } from './orderStore';
 import {
@@ -21,7 +22,14 @@ import {
   recordMovement,
   recountShift,
 } from './shiftDocs';
-import { expectedCashOf, mayRecount, ordersTaken, shiftsById } from './shiftRules';
+import {
+  cashAfterClose,
+  expectedCashOf,
+  latestCounted,
+  mayRecount,
+  ordersTaken,
+  shiftsById,
+} from './shiftRules';
 import { redactCashMovement, redactShiftTexts } from './redactText';
 import { localDb, useSyncState } from './store';
 import { localWrites, notifyWrite } from './writes';
@@ -49,12 +57,29 @@ export interface CashDesk {
   expected: Centavos | null;
 }
 
+/**
+ * A manager's PIN typed on the spot for a person without `pos.cash_movement` (#1028): who, and
+ * the proof key the right PIN gave. The command makes its one proof and zeroes the key, whatever
+ * happens; a person who may needs no manager, and the key is zeroed unused.
+ */
+export interface CashApproval {
+  staffId: string;
+  keys: PinKeys;
+}
+
 export interface ShiftCommands {
   open(openingFloat: number): Promise<Shift>;
-  record(input: Omit<MovementInput, 'shiftId'>): Promise<CashMovement>;
+  record(
+    input: Omit<MovementInput, 'shiftId'> & { approval?: CashApproval },
+  ): Promise<CashMovement>;
   correct(
     movementId: string,
-    input: { rightAmount: number; reasonCode: string; note?: string | null },
+    input: {
+      rightAmount: number;
+      reasonCode: string;
+      note?: string | null;
+      approval?: CashApproval;
+    },
   ): Promise<CashMovement>;
   /** Closes this tablet's shift with the counted drawer. The difference is saved, not shown here. */
   close(input: { counted: readonly DenominationCount[]; note: string | null }): Promise<Shift>;
@@ -155,12 +180,24 @@ export async function heldShifts(db: LocalDb): Promise<Shift[]> {
  * the cash of the payments in its drawer, which includes cash taken after a closed shift's close.
  */
 async function expectedOf(db: LocalDb, shift: Shift, movements: CashMovement[]): Promise<Centavos> {
+  return (await sumOf(db, shift, movements)).expected;
+}
+
+/** The sum, and the newest instant of a payment in it: a close is stamped no earlier (#1028). */
+async function sumOf(
+  db: LocalDb,
+  shift: Shift,
+  movements: CashMovement[],
+): Promise<{ expected: Centavos; latest: number }> {
   const known = shiftsById([...(await heldShifts(db)), shift]);
   const location = await readState<Location>(db, 'location');
   const weekdays = location?.closed_weekdays ?? [];
   const ours = (await heldOrders(db)).filter((o) => o.location_id === shift.location_id);
   const taken = ordersTaken(shift, ours, known, weekdays);
-  return expectedCashOf(shift, taken, movements, known, weekdays);
+  return {
+    expected: expectedCashOf(shift, taken, movements, known, weekdays),
+    latest: latestCounted(shift, taken, known, weekdays),
+  };
 }
 
 /** The state of this tablet's drawer, or null when no shift is open on it. */
@@ -212,19 +249,60 @@ export function createShiftCommands(
 ): ShiftCommands {
   const actorAt = (now: number): Actor => ({ by: who.staffId, deviceId: who.deviceId, now });
 
-  /** A command on this tablet's open shift. */
+  /**
+   * A command on this tablet's open shift. With `approval`, a person who lacks `permission` is
+   * allowed by that manager (who must hold it): `work` then gets the approval to sign with.
+   */
   function onOpenShift<T>(
     permission: string,
-    work: (db: LocalDb, shift: Shift, actor: Actor) => Promise<T>,
+    work: (db: LocalDb, shift: Shift, actor: Actor, approval: CashApproval | null) => Promise<T>,
+    approval?: CashApproval,
   ): Promise<T> {
     return serially(async () => {
-      const db = await writable(database);
-      await can(db, who.staffId, permission);
-      const shift = await myShift(db, who.deviceId);
-      if (shift === null)
-        throw new PosError('no_open_shift', 'no cash shift is open on this tablet');
-      return work(db, shift, actorAt(clock()));
+      try {
+        const db = await writable(database);
+        let allowedBy: CashApproval | null = null;
+        try {
+          await can(db, who.staffId, permission);
+        } catch (refused) {
+          if (approval === undefined) throw refused;
+          // The sheet offers only the right people, but the PIN's owner is checked here too: the
+          // server flags `permission_missing` for a proof by someone who may not allow it.
+          await can(db, who.staffId, 'pos.shift'); // the asker is active staff of this tablet
+          try {
+            await can(db, approval.staffId, permission);
+          } catch {
+            throw new PosError('approver_not_allowed', 'that person may not allow this');
+          }
+          allowedBy = approval;
+        }
+        const shift = await myShift(db, who.deviceId);
+        if (shift === null)
+          throw new PosError('no_open_shift', 'no cash shift is open on this tablet');
+        return await work(db, shift, actorAt(clock()), allowedBy);
+      } finally {
+        // A proof key is for one proof: whatever happened, it ends here.
+        approval?.keys.proofKey.fill(0);
+      }
     });
+  }
+
+  /** The movement with the manager's name and proof on it, made once it is known to be valid. */
+  async function approved(
+    movement: CashMovement,
+    approval: CashApproval | null,
+    actor: Actor,
+  ): Promise<CashMovement> {
+    if (approval === null) return movement;
+    const proof = await proveAuthorization(
+      approval.keys,
+      approval.staffId,
+      actor.deviceId,
+      'cash_movement',
+      movement.id,
+      actor.now,
+    );
+    return { ...movement, authorized_by: approval.staffId, authorization_proof: proof };
   }
 
   return {
@@ -242,26 +320,40 @@ export function createShiftCommands(
         return shift;
       }),
 
-    record: (input) =>
-      onOpenShift('pos.cash_movement', async (db, shift, actor) => {
-        const movement = recordMovement({ ...input, shiftId: shift.id }, actor);
-        await db.batch(saveMovement(movement, actor.now));
-        notifyWrite();
-        return movement;
-      }),
+    record: ({ approval, ...input }) =>
+      onOpenShift(
+        'pos.cash_movement',
+        async (db, shift, actor, allowedBy) => {
+          // Validated first: no proof is made for a movement that will be refused
+          const valid = recordMovement({ ...input, shiftId: shift.id }, actor);
+          const movement = await approved(valid, allowedBy, actor);
+          await db.batch(saveMovement(movement, actor.now));
+          notifyWrite();
+          return movement;
+        },
+        approval,
+      ),
 
-    correct: (movementId, input) =>
-      onOpenShift('pos.cash_movement', async (db, shift, actor) => {
-        const all = await movementsOf(db, shift.id);
-        const original = all.find((m) => m.id === movementId);
-        if (original === undefined) {
-          throw new PosError('not_found', `movement ${movementId} is not on this shift`);
-        }
-        const fix = correctMovement(original, all, input, actor);
-        await db.batch(saveMovement(fix, actor.now));
-        notifyWrite();
-        return fix;
-      }),
+    correct: (movementId, { approval, ...input }) =>
+      onOpenShift(
+        'pos.cash_movement',
+        async (db, shift, actor, allowedBy) => {
+          const all = await movementsOf(db, shift.id);
+          const original = all.find((m) => m.id === movementId);
+          if (original === undefined) {
+            throw new PosError('not_found', `movement ${movementId} is not on this shift`);
+          }
+          const fix = await approved(
+            correctMovement(original, all, input, actor),
+            allowedBy,
+            actor,
+          );
+          await db.batch(saveMovement(fix, actor.now));
+          notifyWrite();
+          return fix;
+        },
+        approval,
+      ),
 
     recount: (shiftId, input) =>
       serially(async () => {
@@ -297,7 +389,22 @@ export function createShiftCommands(
           throw new PosError('permission_missing', 'only the closer or a manager counts again');
         }
         const now = clock();
-        const counted = recountShift(shift, input, actorAt(now));
+        // The cash taken into its drawer after the close that stands is in the sum, as the
+        // server's is (#1028); the tablet drops a closed shift's own orders, so it adds what it holds
+        const known = shiftsById([...(await heldShifts(db)), shift]);
+        const weekdays = here.closed_weekdays ?? [];
+        const ours = (await heldOrders(db)).filter((o) => o.location_id === shift.location_id);
+        const late = cashAfterClose(
+          shift,
+          ordersTaken(shift, ours, known, weekdays),
+          known,
+          weekdays,
+        );
+        const counted = recountShift(
+          shift,
+          { ...input, lateCash: late.cash, lateUntil: late.until },
+          actorAt(now),
+        );
         // The server must hold the close this one follows first: a recount that reached it alone
         // would be its first close and hide the count before it (contract 5.1 rule 6).
         const blocked = await readRecountBlock(db, shiftId);
@@ -318,8 +425,8 @@ export function createShiftCommands(
 
     close: (input) =>
       onOpenShift('pos.shift', async (db, shift, actor) => {
-        const expected = await expectedOf(db, shift, await movementsOf(db, shift.id));
-        const closed = closeShift(shift, { ...input, expected }, actor);
+        const { expected, latest } = await sumOf(db, shift, await movementsOf(db, shift.id));
+        const closed = closeShift(shift, { ...input, expected, notBefore: latest }, actor);
         await db.batch(saveShift(closed, actor.now));
         notifyWrite();
         return closed;

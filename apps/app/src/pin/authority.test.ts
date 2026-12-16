@@ -78,6 +78,20 @@ describe('asking a manager PIN (#168)', () => {
     expect(authority.priceApprovers.map((p) => p.id)).toEqual(['b']);
   });
 
+  it('lists who may allow a cash movement by pos.cash_movement, active and with a PIN (#1028)', () => {
+    const authority = createAuthority(
+      counter(),
+      [
+        person({ id: 'a', permissions: ['pos.void'] }),
+        person({ id: 'b', permissions: ['pos.cash_movement'] }),
+        person({ id: 'c', permissions: ['pos.cash_movement'], is_active: false }),
+        person({ id: 'd', permissions: ['pos.cash_movement'], pin: null }),
+      ],
+      c.verifier_key_b64,
+    );
+    expect(authority.cashApprovers.map((p) => p.id)).toEqual(['b']);
+  });
+
   it('lists who may reopen a closed check by pos.reopen, not by pos.void (#727)', () => {
     const authority = createAuthority(
       counter(),

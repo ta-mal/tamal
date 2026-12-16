@@ -6,7 +6,7 @@ import type {
   Payment,
   Shift,
 } from '@tamal/api-client';
-import { cashDifference, countedCash, sumCentavos } from '@tamal/money';
+import { cashDifference, countedCash, negateCentavos, sumCentavos } from '@tamal/money';
 import { type Actor, businessDate, PosError, uuidv7 } from './orderDocs';
 import { countedAgainst, movementEffect, standingFloat } from './shiftRules';
 
@@ -115,8 +115,8 @@ export function correctMovement(
     signedEffect(original) as Centavos,
     ...corrections.filter((c) => c.corrects_id === original.id).map((c) => c.amount),
   ]);
-  const rightEffect = original.kind === 'cash_in' ? right : (-Number(right) as Centavos);
-  const change = sumCentavos([rightEffect, -Number(standing) as Centavos]);
+  const rightEffect = original.kind === 'cash_in' ? right : negateCentavos(right);
+  const change = sumCentavos([rightEffect, negateCentavos(standing)]);
   if (change === 0)
     throw new PosError('nothing_to_correct', 'nothing to correct: the amount already stands');
   const note = cleanNote(input.note);
@@ -153,9 +153,29 @@ export function expectedCash(
   ]);
 }
 
+/** The clock tolerance of the server (`DEFAULT_CLOCK_SKEW_TOLERANCE`): further ahead is flagged. */
+const SKEW_MS = 5 * 60_000;
+
+/**
+ * Where a close or recount may be stamped to be no earlier than `wanted` (the newest payment
+ * its sum has, #1028): at most the clock tolerance ahead of this tablet's now, so a payment
+ * from a far-off clock cannot keep every later payment in this drawer. A payment time that
+ * cannot be read arrives here as Infinity (`readMs`) and moves the close the full tolerance
+ * (5 minutes) ahead; only a NaN `wanted` moves nothing. The server flags such a payment
+ * `clock_skew` for a person to check.
+ */
+function notAfterSkew(wanted: number, now: number): number {
+  if (Number.isNaN(wanted)) return Number.NEGATIVE_INFINITY;
+  return Math.min(Math.ceil(wanted), now + SKEW_MS);
+}
+
 export interface RecountInput {
   counted: readonly DenominationCount[];
   reason: string;
+  /** Cash taken into the drawer after the close that stands (`cashAfterClose`), added to what it was counted against. */
+  lateCash: Centavos;
+  /** The newest instant of that cash (`cashAfterClose`), in ms; the recount is stamped no earlier. */
+  lateUntil: number;
 }
 
 /**
@@ -165,7 +185,8 @@ export interface RecountInput {
  *
  * What the drawer should hold is what the close that stands was counted against
  * (`countedAgainst`), never summed again: the tablet drops a closed shift's orders after the
- * close, so a new sum would leave out the shift's cash sales.
+ * close, so a new sum would leave out the shift's cash sales. The cash taken into the drawer
+ * after that close (`input.lateCash`, from `cashAfterClose`) is added, as the server's is (#1028).
  */
 export function recountShift(shift: Shift, input: RecountInput, actor: Actor): Shift {
   if (shift.status !== 'closed' || shift.close == null) {
@@ -190,15 +211,20 @@ export function recountShift(shift: Shift, input: RecountInput, actor: Actor): S
     // The server would hold the shift (contract 5.1 rule 6): say so before, not after.
     throw new PosError('recount_by_other', 'another person counted this drawer again already');
   }
-  const expected = countedAgainst(shift);
-  if (expected === null)
+  const against = countedAgainst(shift);
+  if (against === null)
     throw new PosError('shift_not_closed', 'only a closed shift is counted again');
+  // MoneyError past the cap: a recount never saves a sum it cannot stand behind (#970)
+  const expected = sumCentavos([against, input.lateCash]);
   const counted = countedCash(input.counted);
   const latest = Math.max(
     Date.parse(shift.close.at),
     standing === null ? Number.NEGATIVE_INFINITY : Date.parse(standing.at),
   );
-  const at = iso(Math.max(actor.now, latest + 1));
+  // TODO: #1030 a late payment counted here and reversed later stays in the next recount
+  // Not before the late cash it counts (`lateUntil`): a payment stamped up to a close's `at` is
+  // taken by it, so the next recount does not add it again (#1028)
+  const at = iso(Math.max(actor.now, latest + 1, notAfterSkew(input.lateUntil, actor.now)));
   // The new close is the one that stands here: the old `recount` goes, or the corte would keep
   // reading it. A pull brings the server's own back.
   return {
@@ -222,6 +248,8 @@ export interface CloseInput {
   counted: readonly DenominationCount[];
   expected: number;
   note: string | null;
+  /** The newest instant of a payment `expected` has, in ms (`latestCounted`). */
+  notBefore?: number;
 }
 
 export function closeShift(shift: Shift, input: CloseInput, actor: Actor): Shift {
@@ -231,7 +259,9 @@ export function closeShift(shift: Shift, input: CloseInput, actor: Actor): Shift
     throw new PosError('count_required', 'nothing counted: count the drawer before closing');
   }
   const counted = countedCash(input.counted); // MoneyError when a count is out of range
-  const at = iso(actor.now);
+  // Not before the newest payment its sum has (#1028): a waiter tablet's clock may run ahead of
+  // this one, and the server reads a payment stamped up to the close as taken by it
+  const at = iso(Math.max(actor.now, notAfterSkew(input.notBefore ?? -Infinity, actor.now)));
   const note = cleanNote(input.note);
   return {
     ...shift,

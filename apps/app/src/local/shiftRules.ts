@@ -7,7 +7,7 @@ import type {
   Shift,
   ShiftClose,
 } from '@tamal/api-client';
-import { cappedSum, sumCentavos } from '@tamal/money';
+import { cappedSum, negateCentavos, sumCentavos } from '@tamal/money';
 
 /**
  * The rules that decide what a shift's corte counts, as the server has them
@@ -121,14 +121,13 @@ export function mayRecount(
  * the device summed when it closed, moved by the float that stands now less the float that sum
  * was from (`close.opening_float`, contract v0.43). Null: still open.
  */
-// TODO: #1028 add the cash taken into the shift after its close (contract 5.1: a recount has it).
 export function countedAgainst(shift: Shift): Centavos | null {
   const close = standingClose(shift);
   if (close === null) return null;
   return cappedSum([
     close.expected_cash,
     standingFloat(shift),
-    -Number(close.opening_float ?? floatBeforeV043(shift)) as Centavos,
+    negateCentavos(close.opening_float ?? floatBeforeV043(shift)),
   ]);
 }
 
@@ -139,6 +138,51 @@ export function countedAgainst(shift: Shift): Centavos | null {
  */
 function floatBeforeV043(shift: Shift): Centavos {
   return shift.resolution?.counted_cash == null ? standingFloat(shift) : shift.opening_float;
+}
+
+/**
+ * The cash (amount and tip) taken into a closed shift's drawer after the close that stands, and
+ * still live (#1028). A recount is counted against `countedAgainst` plus this, as the server's sum
+ * is (contract 03 section 5.1 rule 6): the close that stands already has what was taken before it,
+ * so a second recount adds only what came after the first. `taken` are the orders with a payment
+ * in the shift's name or drawer (`ordersTaken`). Throws `MoneyError` past the money cap.
+ */
+export function cashAfterClose(
+  shift: Shift,
+  taken: readonly Order[],
+  known: Shifts,
+  closedWeekdays: readonly number[],
+): { cash: Centavos; until: number } {
+  const close = standingClose(shift);
+  if (close === null) return { cash: ZERO, until: Number.NEGATIVE_INFINITY };
+  const after = closeMs(close.at);
+  const late = countedPayments(shift, taken, known, closedWeekdays).filter(
+    (p) => p.method === 'cash' && ms(p.created_at) > after,
+  );
+  return {
+    cash: sumCentavos(late.flatMap((p) => [p.amount, p.tip ?? ZERO])),
+    // The recount is stamped no earlier than the newest of them, so the next one is after all
+    // of them and does not add them again (the server reads a payment stamped up to a close's
+    // `at` as taken by it).
+    until: Math.max(Number.NEGATIVE_INFINITY, ...late.map((p) => ms(p.created_at))),
+  };
+}
+
+/**
+ * The newest instant of a payment in the shift's money: a close is stamped no earlier than it,
+ * so the payments its sum has (a waiter tablet's clock may run ahead of this one) are taken by
+ * the close, as the server reads them, and a recount never counts them as "after" it (#1028).
+ */
+export function latestCounted(
+  shift: Shift,
+  taken: readonly Order[],
+  known: Shifts,
+  closedWeekdays: readonly number[],
+): number {
+  return Math.max(
+    Number.NEGATIVE_INFINITY,
+    ...countedPayments(shift, taken, known, closedWeekdays).map((p) => ms(p.created_at)),
+  );
 }
 
 /** Whether a shift of business date `nextOn` may be the next drawer of one closed on `closedOn`. */
@@ -250,7 +294,7 @@ export function ordersTaken(
 /** What a movement does to the drawer: in is plus, out and withdrawal minus, a correction as typed. */
 export function movementEffect(movement: Pick<CashMovement, 'kind' | 'amount'>): Centavos {
   if (movement.kind === 'cash_in' || movement.kind === 'correction') return movement.amount;
-  return -Number(movement.amount) as Centavos;
+  return negateCentavos(movement.amount);
 }
 
 /**

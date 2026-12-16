@@ -1,5 +1,5 @@
 import { expect, type Page } from '@playwright/test';
-import { keepSalesOnTablet, pairByLink, enter } from './helpers';
+import { keepSalesOnTablet, pairByLink, enter, typePin } from './helpers';
 import { navigation } from './shell-helpers';
 import { test } from './scoped';
 
@@ -150,6 +150,50 @@ test.describe('cash shifts (#175)', () => {
     await expect(page.getByRole('heading', { name: 'No hay un turno abierto' })).toBeVisible();
     await openShift(page, '1000');
     await expect(page.getByRole('alert')).toHaveCount(0);
+  });
+
+  test('a person without the cash permission has a manager type a PIN for each movement (#1028)', async ({
+    page,
+  }) => {
+    await keepSalesOnTablet(page);
+    // The tablet's staff list says Beto may open a shift but not move cash.
+    await page.route('**/v1/pos/snapshot**', async (route) => {
+      const response = await route.fetch();
+      const body = (await response.json()) as {
+        staff: { display_name: string; permissions: string[] }[];
+      };
+      for (const person of body.staff) {
+        if (person.display_name === 'Beto') {
+          person.permissions = person.permissions.filter((p) => p !== 'pos.cash_movement');
+        }
+      }
+      await route.fulfill({ response, json: body });
+    });
+    // and so does the server's word on what he may do
+    await page.route('**/v1/me', async (route) => {
+      const response = await route.fetch();
+      const body = (await response.json()) as { permissions: string[] };
+      body.permissions = body.permissions.filter((p) => p !== 'pos.cash_movement');
+      await route.fulfill({ response, json: body });
+    });
+    await pairByLink(page);
+    await enter(page, 'Beto', '2222');
+    await expect(page.getByRole('heading', { name: 'Hola, Beto' })).toBeVisible();
+    await navigation(page).getByRole('button', { name: 'Caja' }).click();
+    await openShift(page, '1000');
+
+    await page.getByRole('button', { name: 'Salida de efectivo' }).click();
+    const move = page.getByRole('dialog', { name: 'Salida de efectivo' });
+    await expect(move.getByRole('button', { name: 'Guardar' })).toHaveCount(0);
+    await move.getByLabel('Monto').fill('45');
+    await move.getByLabel('Motivo').selectOption({ label: 'Pago a proveedor' });
+    await move.getByRole('radio', { name: 'Marisol' }).click();
+    await typePin(page, '9999');
+    await expect(move).toContainText('PIN incorrecto');
+    await expect(page.getByTestId('cash-row')).toHaveCount(0);
+    await typePin(page, '1111');
+    await expect(page.getByTestId('cash-row')).toHaveCount(1);
+    await expect(page.getByTestId('cash-row')).toContainText('$45.00');
   });
 
   test('an open shift is still there after the tablet reloads', async ({ page }) => {

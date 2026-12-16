@@ -7,6 +7,7 @@ import {
   countedCash,
   expectedCash,
   MoneyError,
+  negateCentavos,
   sumCentavos,
 } from './index';
 
@@ -58,6 +59,14 @@ describe('the sums of a cash drawer', () => {
     expect(() => countedCash([{ denomination: centavos(50000), count: -1 }])).toThrow(MoneyError);
     expect(() => countedCash([{ denomination: centavos(50000), count: 1.5 }])).toThrow(MoneyError);
     expect(() => countedCash([{ denomination: centavos(MAX), count: 2 }])).toThrow(MoneyError);
+  });
+
+  it('#1028: negates an amount exactly, never to -0, and refuses one that is not whole', () => {
+    expect(negateCentavos(centavos(500))).toBe(-500);
+    expect(negateCentavos(centavos(-500))).toBe(500);
+    expect(Object.is(negateCentavos(centavos(0)), 0)).toBe(true);
+    expect(() => negateCentavos(65.5 as never)).toThrow(MoneyError);
+    expect(() => negateCentavos((MAX + 1) as never)).toThrow(MoneyError);
   });
 
   it('says what is missing or left over: counted less expected', () => {
