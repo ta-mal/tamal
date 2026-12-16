@@ -1006,7 +1006,7 @@ export const S = {
       // DECISION (proposed, 2026-12-16, #1019): the close still going to the server, and a tablet
       // the server says is not paired to this location.
       shift_misplaced:
-        'El servidor dice que esta tablet no está emparejada con este local, y por eso no recibe el cierre. Pide a un gerente que la empareje otra vez.',
+        'El servidor dice que esta tablet no está vinculada a este local, y por eso no recibe el cierre. Pide a un gerente que la vincule otra vez.',
       shift_refused:
         'El servidor no aceptó el cierre de este turno. Pide a un gerente que lo revise.',
       shift_resolved:

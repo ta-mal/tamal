@@ -1830,7 +1830,7 @@ Status (2026-12-08): `GET /v1/pos/snapshot`, `GET /v1/pos/sync/pull` and `POST /
 ## 2026-12-16: recount of a closed shift, leftovers (#1019)
 
 - DECISION (proposed, recommended default): while the close is still going to the server, the corte shows "Volver a contar el cajón" disabled with the line "Enviando el cierre al servidor. En cuanto llegue podrás volver a contar." instead of failing on tap.
-- DECISION (proposed, recommended default): when the server answers a shift `wrong_device` or `wrong_location`, the shift keeps waiting for a pairing fix and the corte says "El servidor dice que esta tablet no está emparejada con este local, y por eso no recibe el cierre. Pide a un gerente que la empareje otra vez."
+- DECISION (proposed, recommended default): when the server answers a shift `wrong_device` or `wrong_location`, the shift keeps waiting for a pairing fix and the corte says "El servidor dice que esta tablet no está vinculada a este local, y por eso no recibe el cierre. Pide a un gerente que la vincule otra vez."
 - DECISION (proposed, recommended default): the original closer, after another person's recount replaced `close` on the tablet, gets the existing "Otra persona ya volvió a contar este cajón..." instead of "No tienes permiso".
 - Not done: cash taken into a closed shift after its close is not added to the tablet's recount expected cash (needs the after-close rows on the tablet and a shared vector with the server); it is in the follow-up issue.
 - Links: issue #1019, `apps/app/src/local/shiftStore.ts`, `apps/app/src/local/cashOutbox.ts`.
