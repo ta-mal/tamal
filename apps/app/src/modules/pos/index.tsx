@@ -51,7 +51,17 @@ export default function PosModule(props: ModuleScreenProps) {
     );
   }
   const built: Record<string, React.ReactNode> = {};
-  if (paired && floor) built.floor = <FloorScreen onOrder={setOrdering} />;
+  if (paired && floor) {
+    built.floor = (
+      <FloorScreen
+        onOrder={(target) => {
+          // Another order was opened: the toast's way back to the old one is gone.
+          setSentNotice(null);
+          setOrdering(target);
+        }}
+      />
+    );
+  }
   if (paired && cash) built.cash = <CashScreen />;
   return (
     <>

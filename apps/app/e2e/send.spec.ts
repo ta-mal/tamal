@@ -62,13 +62,19 @@ async function plugPrinter(page: Page): Promise<void> {
       printed: string[];
       printerDown: string | null;
       printerReason: string;
+      timeoutFor: string | null;
       tamalPrinter: unknown;
     };
     w.printed = [];
     w.printerDown = null;
     w.printerReason = 'offline';
+    w.timeoutFor = null;
     w.tamalPrinter = {
       print: (job: { stationName: string; ticket: { title: string } }) => {
+        // One station may time out while another is simply down.
+        if (w.timeoutFor !== null && job.stationName.startsWith(w.timeoutFor)) {
+          return Promise.resolve({ ok: false, reason: 'timeout' });
+        }
         if (w.printerDown !== null && job.stationName.startsWith(w.printerDown)) {
           return Promise.resolve({ ok: false, reason: w.printerReason });
         }
@@ -306,5 +312,50 @@ test.describe('send to kitchen and bar (#166)', () => {
     expect(await printed(page)).toEqual([]);
     await backToTable(page);
     await expect(ticket(page).getByText('Todo enviado')).toBeVisible();
+  });
+
+  test('one station down and another that may have printed: the order stays on screen (#1038)', async ({
+    page,
+  }) => {
+    const setup = await makeSetup(page);
+    await startOrder(page, setup);
+    await tap(page, setup.taco);
+    await tap(page, setup.agua);
+    await page.evaluate(
+      ([down, maybe]) => {
+        const w = window as unknown as { printerDown: string; timeoutFor: string };
+        w.printerDown = down ?? '';
+        w.timeoutFor = maybe ?? '';
+      },
+      [setup.barra, setup.cocina],
+    );
+    await ticket(page).getByRole('button', { name: 'Enviar (2)' }).click();
+    await page.getByTestId('print-unsure').getByRole('button', { name: 'Sí, salió' }).click();
+    // The bar did not answer: the waiter is not sent away, and the bar's dish is still unsent.
+    await expect(ticket(page)).toBeVisible();
+    await expect(ticket(page).getByRole('alert')).toContainText(
+      `No salió el ticket de ${setup.barra}`,
+    );
+    await expect(ticket(page).getByRole('button', { name: 'Enviar (1)' })).toBeVisible();
+  });
+
+  test('a hold on a dish that is the only one left unsent does not stop Enviar (#1038)', async ({
+    page,
+  }) => {
+    const setup = await makeSetup(page);
+    await startOrder(page, setup);
+    await tap(page, setup.taco);
+    await tap(page, setup.agua);
+    await ticket(page)
+      .getByRole('checkbox', { name: `No enviar ${setup.agua} todavía` })
+      .click();
+    await ticket(page)
+      .getByRole('button', { name: `Quitar ${setup.taco}` })
+      .click();
+    // One dish left: no circles, and it goes.
+    await expect(ticket(page).getByTestId('hold-line')).toHaveCount(0);
+    await ticket(page).getByRole('button', { name: 'Enviar (1)' }).click();
+    await expect(page.getByTestId('sent-toast')).toContainText(`enviado a ${setup.barra}`);
+    expect(await printed(page)).toHaveLength(1);
   });
 });

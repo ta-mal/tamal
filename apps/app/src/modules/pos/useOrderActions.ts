@@ -64,10 +64,10 @@ export interface OrderActions {
   replace: (rowKey: string, input: Omit<DishInput, 'menuItemId'>) => void;
   remove: (rowKey: string) => void;
   /**
-   * "Enviar": prints one ticket per station and marks what came out as sent. `only` are the ids
-   * of the lines to send (the others are held back); left out, every unsent line goes.
+   * "Enviar": prints one ticket per station and marks what came out as sent. `held` are the
+   * keys of the rows kept back; the lines to send are worked out from the saved order.
    */
-  send: (only?: readonly string[]) => void;
+  send: (held?: ReadonlySet<string>) => void;
   sending: boolean;
   /** #1038: the tickets that may have come out, the first one is being asked about. */
   unsure: readonly UnsureTicket[];
@@ -240,11 +240,12 @@ export function useOrderActions(
     setUnsureState(list);
   }, []);
   const sentRef = useRef<string[]>([]);
+  const failedRef = useRef(false);
   const onSentRef = useRef(onSent);
   onSentRef.current = onSent;
 
   const send = useCallback<OrderActions['send']>(
-    (only) => {
+    (held) => {
       if (commands === null || known.current.id === null) return;
       const orderId = known.current.id;
       setSending(true);
@@ -252,11 +253,26 @@ export function useOrderActions(
       // Behind any change still being saved: what was just tapped goes in this send.
       tail.current = tail.current.then(async () => {
         try {
+          // The lines to send are worked out from the order as saved by now: a dish tapped just
+          // before "Enviar" is in it. Holds only count while two or more dishes are unsent.
+          const saved = known.current.order;
+          const unsentNow = saved === null ? [] : unsentRows(ticketRows(saved, weightRef.current));
+          const stays =
+            held === undefined || unsentNow.length < 2
+              ? []
+              : unsentNow.filter((row) => held.has(row.key));
+          if (stays.length > 0 && stays.length === unsentNow.length) return;
+          const only =
+            stays.length === 0
+              ? undefined
+              : unsentNow.filter((row) => !held?.has(row.key)).map((row) => row.line.id);
           const result = await commands.sendOrder(orderId, only);
           sentRef.current = result.sent.map((s) => s.stationName);
           const maybe = result.failed.filter((f) => f.reason === 'timeout');
           if (maybe.length > 0) setUnsure(maybe);
           const failed = result.failed.filter((f) => f.reason !== 'timeout');
+          // A printer that did not answer keeps the order on screen, whatever else is asked.
+          failedRef.current = failed.length > 0;
           if (failed.length > 0) {
             // One sentence per station: each printer has its own reason.
             const text = failed
@@ -291,7 +307,8 @@ export function useOrderActions(
       const left = unsureRef.current.slice(1);
       unsureRef.current = left;
       setUnsure(left);
-      if (left.length === 0) onSentRef.current?.([...sentToo, stationName]);
+      // Back to Mesas only when nothing is left unsent by a printer that did not answer.
+      if (left.length === 0 && !failedRef.current) onSentRef.current?.([...sentToo, stationName]);
     },
     [setUnsure],
   );
@@ -326,8 +343,10 @@ export function useOrderActions(
         } else if (outcome.reason === 'timeout') {
           // Asked again: the copy may have come out too.
         } else {
-          // A plain failure: the lines are unsent and the red note says why.
-          setUnsure([]);
+          // A plain failure: the lines are unsent and the red note says why; the other
+          // stations that may have printed are still asked about.
+          failedRef.current = true;
+          setUnsure(unsureRef.current.slice(1));
           setSendNote({
             tone: 'bad',
             text: S.pos.ticket.sendFailed(ticket.stationName, printFailureText(outcome.reason)),

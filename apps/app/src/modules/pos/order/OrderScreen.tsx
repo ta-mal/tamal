@@ -177,14 +177,8 @@ export function OrderScreen({ target, headingLevel, onLeave, onSent }: OrderScre
   const unsentCount = useMemo(() => pieces(unsentRows(rows)), [rows]);
   // The lines this "Enviar" sends: all of them, or all but the ones held back.
   const sendNow = useCallback(() => {
-    const unsentList = unsentRows(rows);
-    const stays = unsentList.filter((row) => held.has(row.key));
-    actions.send(
-      stays.length === 0
-        ? undefined
-        : unsentList.filter((row) => !held.has(row.key)).map((row) => row.line.id),
-    );
-  }, [rows, held, actions]);
+    actions.send(held);
+  }, [held, actions]);
   const canSell = pos !== null && hasPermission(pos.permissions, 'pos.sell');
   const items = useMemo(
     () => new Map((catalog?.sections ?? []).flatMap((s) => s.items.map((item) => [item.id, item]))),
