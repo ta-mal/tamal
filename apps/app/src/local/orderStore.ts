@@ -22,6 +22,8 @@ import {
   addLine,
   type Actor,
   closeIfPaid,
+  cameToNothing,
+  cancelOrder,
   discountLine,
   type DiscountInput,
   discountOrder,
@@ -206,6 +208,13 @@ export interface OrderCommands {
    */
   voidDish(orderId: string, lineId: string, input: VoidDishInput): Promise<Order>;
   /**
+   * #168: cancels a whole open order. Once a station has a dish, or a payment was ever taken, a
+   * manager must allow it: `authorizer.keys` makes the one proof of this cancel and is zeroed
+   * whatever happens (`authorization_needed` without it). An order nothing came of needs nobody.
+   * A payment that stands is refused (`order_has_payments`): reverse it first.
+   */
+  cancelOrder(orderId: string, input: CancelOrderInput): Promise<Order>;
+  /**
    * #727: reopens a closed check. A manager typed their PIN: `authorizer.keys` makes the one
    * proof of this reopen and is zeroed whatever happens. The check stays open (paid, nothing
    * due) until `closeAgain`.
@@ -258,6 +267,12 @@ export interface ReopenOrderInput {
   reasonCode: string;
   note: string | null;
   authorizer: { staffId: string; keys: PinKeys };
+}
+
+export interface CancelOrderInput {
+  reasonCode: string;
+  note: string | null;
+  authorizer?: { staffId: string; keys: PinKeys };
 }
 
 export interface VoidDishInput {
@@ -827,7 +842,50 @@ export function createOrderCommands(
     printReceipt: (orderId) => printDocument(orderId, 'receipt'),
     reprintReceipt: (orderId) => printDocument(orderId, 'receipt', true),
 
-    // TODO: #168 print the void ticket at the station and void a whole order.
+    // TODO: #1036 print the void ticket at the station (needs the print driver of #167), and ask
+    // "was it made" for the dishes the kitchen had, so a cancel can record waste.
+    cancelOrder: async (orderId, input) => {
+      const authorizer = input.authorizer;
+      try {
+        requireSell(who);
+        return await onOrder(
+          orderId,
+          async (order, actor) => {
+            const eventId = uuidv7(actor.now);
+            const asked = {
+              eventId,
+              reasonCode: input.reasonCode,
+              note: input.note,
+              authorizedBy: authorizer?.staffId ?? '',
+            };
+            // Validated first (no proof is made for a cancel that will be refused).
+            cancelOrder(order, { ...asked, authorizationProof: 'checking' }, actor);
+            // Nothing came of it: no manager, no proof (contract 5.7). With no manager and
+            // something sent, the check above already refused.
+            if (cameToNothing(order) || authorizer === undefined) {
+              return cancelOrder(
+                order,
+                { ...asked, authorizedBy: '', authorizationProof: '' },
+                actor,
+              );
+            }
+            const proof = await proveAuthorization(
+              authorizer.keys,
+              asked.authorizedBy,
+              actor.deviceId,
+              'event',
+              eventId,
+              actor.now,
+            );
+            return cancelOrder(order, { ...asked, authorizationProof: proof }, actor);
+          },
+          false,
+        );
+      } finally {
+        authorizer?.keys.proofKey.fill(0);
+      }
+    },
+
     voidDish: async (orderId, lineId, input) => {
       const { staffId, keys } = input.authorizer;
       try {

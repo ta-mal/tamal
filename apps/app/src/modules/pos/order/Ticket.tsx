@@ -359,6 +359,11 @@ export function Ticket({
                       line.void?.was_prepared === true,
                     )}
                   </small>
+                  {line.void?.note != null && line.void.note !== '' && (
+                    <small className="pos-void-trail" data-void-note>
+                      {S.pos.ticket.voidedNote(line.void.note)}
+                    </small>
+                  )}
                 </li>
               ))}
             </ul>
@@ -376,6 +381,26 @@ export function Ticket({
               {sendNote.text}
             </p>
           )}
+          {/* Reprint sits with the notes, not in the action rows: this part scrolls when the
+              screen is short, so the copy never pushes Cobrar off screen (#960, #977). */}
+          {onReprint !== undefined &&
+            reprints.map((ticket) => (
+              <button
+                key={ticket.stationId}
+                type="button"
+                className="btn btn-outline btn-block pos-reprint-button"
+                data-testid="reprint-kitchen"
+                disabled={sending}
+                onClick={() => {
+                  onReprint(ticket.stationId, ticket.stationName);
+                }}
+              >
+                <Icon name="receipt" />
+                {reprints.length > 1
+                  ? S.pos.ticket.reprintStation(ticket.stationName)
+                  : S.pos.ticket.reprint}
+              </button>
+            ))}
           {rows.length > 0 && order !== null && order.status === 'open' && (
             <div className="pos-order-discount">
               {orderDiscount === null ? (
@@ -466,24 +491,6 @@ export function Ticket({
                 <Icon name="check" />
                 {S.pos.ticket.allSent}
               </p>
-            ))}
-          {onReprint !== undefined &&
-            reprints.map((ticket) => (
-              <button
-                key={ticket.stationId}
-                type="button"
-                className="btn btn-outline btn-pos btn-block pos-reprint-button"
-                data-testid="reprint-kitchen"
-                disabled={sending}
-                onClick={() => {
-                  onReprint(ticket.stationId, ticket.stationName);
-                }}
-              >
-                <Icon name="receipt" />
-                {reprints.length > 1
-                  ? S.pos.ticket.reprintStation(ticket.stationName)
-                  : S.pos.ticket.reprint}
-              </button>
             ))}
           {onBill !== undefined && order !== null && order.totals.due > 0 && rows.length > 0 && (
             <button

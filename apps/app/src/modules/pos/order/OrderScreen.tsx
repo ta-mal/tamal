@@ -6,7 +6,7 @@ import {
   type Payment,
 } from '@tamal/api-client';
 import { useCallback, useMemo, useRef, useState } from 'react';
-import { canCloseAgain, closedOnDevice, PosError } from '../../../local/orderDocs';
+import { cameToNothing, canCloseAgain, closedOnDevice, PosError } from '../../../local/orderDocs';
 import {
   useLocalCatalog,
   useLocalOrder,
@@ -21,6 +21,7 @@ import { ClosedNotice, PaySheet } from '../pay/PaySheet';
 import { usePosContext } from '../PosContext';
 import { PaymentsStrip, paymentLabel } from './PaymentsStrip';
 import { ChecksStrip, ChecksStripSpace } from './ChecksStrip';
+import { CancelOrderSheet } from './CancelOrderSheet';
 import { DiscountSheet } from './DiscountSheet';
 import { orderBase } from './discount';
 import { ReopenSheet } from './ReopenSheet';
@@ -88,6 +89,7 @@ export function OrderScreen({ target, headingLevel, onLeave }: OrderScreenProps)
   const [discounting, setDiscounting] = useState<{ line: OrderLine | null } | null>(null);
   const [reopening, setReopening] = useState(false);
   const [transferring, setTransferring] = useState(false);
+  const [cancelling, setCancelling] = useState(false);
   const { floor } = useLocalFloor();
   const [reversing, setReversing] = useState<Payment | null>(null);
   // #880: the QR payment a manager is refunding, and the ones whose refund was already asked.
@@ -202,6 +204,16 @@ export function OrderScreen({ target, headingLevel, onLeave }: OrderScreenProps)
         floor !== null
           ? () => {
               setTransferring(true);
+            }
+          : undefined
+      }
+      onCancel={
+        order?.status === 'open' &&
+        pos !== null &&
+        hasPermission(pos.permissions, 'pos.sell') &&
+        !(order.payments ?? []).some((p) => p.reversal == null)
+          ? () => {
+              setCancelling(true);
             }
           : undefined
       }
@@ -492,6 +504,23 @@ export function OrderScreen({ target, headingLevel, onLeave }: OrderScreenProps)
               ? actions.discountOrder(input)
               : actions.discountLine(discounting.line, input));
             setDiscounting(null);
+          }}
+        />
+      )}
+      {cancelling && order !== null && pos !== null && commands !== null && (
+        <CancelOrderSheet
+          folio={order.folio}
+          free={cameToNothing(order)}
+          authority={pos.authority}
+          reasons={voidInfo.reasons}
+          onClose={() => {
+            setCancelling(false);
+          }}
+          onConfirm={async (input) => {
+            await commands.cancelOrder(order.id, input);
+            setCancelling(false);
+            // The check is gone from the floor: back to the tables.
+            onLeave();
           }}
         />
       )}

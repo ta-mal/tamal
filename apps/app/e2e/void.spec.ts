@@ -69,7 +69,78 @@ async function fillChoices(page: Page, reason: string, prepared: string): Promis
   await sheet(page).getByRole('radio', { name: 'Marisol' }).click();
 }
 
+const tableButton = (page: Page, label: string) =>
+  page.locator('.pos-table', {
+    has: page.locator('.pos-table-label', { hasText: new RegExp(`\\s${label}$`) }),
+  });
+const cancelSheet = (page: Page) => page.getByRole('dialog', { name: /^Cancelar la cuenta / });
+
+/** An order with one dish on a table of this test's own; `send` also sends it to the kitchen. */
+async function ownOrder(page: Page, send: boolean): Promise<{ name: string; table: string }> {
+  const table = await giveOwnTable(page);
+  const name = await makeDish(page);
+  await plugPrinter(page);
+  await keepSalesOnTablet(page);
+  await pairByLink(page);
+  await enter(page, 'Ana', '3333');
+  await tableButton(page, table).click();
+  await page.getByRole('button', { name: 'Abrir pedido' }).click();
+  await expect(page.getByRole('heading', { name: `Mesa ${table}` })).toBeVisible();
+  const menu = page.getByRole('region', { name: 'Menú', exact: true });
+  await menu.getByRole('searchbox', { name: 'Buscar en el menú' }).fill(name);
+  await menu.getByRole('button', { name: new RegExp(name) }).click();
+  await expect(ticket(page).getByRole('button', { name: `Quitar ${name}` })).toBeVisible();
+  if (send) {
+    await ticket(page).getByRole('button', { name: 'Enviar (1)' }).click();
+    await expect(ticket(page).getByText('Todo enviado')).toBeVisible();
+  }
+  return { name, table };
+}
+
+test.describe('cancelling a whole order (#168)', () => {
+  test('an order nothing was sent for is cancelled with one confirmation and no PIN', async ({
+    page,
+  }) => {
+    const { table } = await ownOrder(page, false);
+    await page.getByRole('button', { name: 'Cancelar cuenta' }).click();
+    await expect(cancelSheet(page)).toContainText('Se cancela sin PIN');
+    await expect(cancelSheet(page).locator('.pin-key')).toHaveCount(0);
+    await cancelSheet(page).getByRole('button', { name: 'Sí, cancelar la cuenta' }).click();
+    await expect(cancelSheet(page)).toHaveCount(0);
+    await expect(page.getByRole('heading', { name: `Mesa ${table}` })).toHaveCount(0);
+    // The table is free again.
+    await tableButton(page, table).click();
+    await expect(page.getByRole('button', { name: 'Abrir pedido' })).toBeVisible();
+  });
+
+  test('an order the kitchen has needs a reason and a manager PIN, and a wrong PIN cancels nothing', async ({
+    page,
+  }) => {
+    const { table } = await ownOrder(page, true);
+    await page.getByRole('button', { name: 'Cancelar cuenta' }).click();
+    await expect(cancelSheet(page).locator('.pin-key').first()).toBeDisabled();
+    await cancelSheet(page).getByRole('radio', { name: 'Se acabó' }).click();
+    await cancelSheet(page).getByRole('radio', { name: 'Marisol' }).click();
+    await typePin(page, '9999');
+    await expect(cancelSheet(page)).toContainText('PIN incorrecto');
+    await typePin(page, '1111');
+    await expect(cancelSheet(page)).toHaveCount(0);
+    await expect(page.getByRole('heading', { name: `Mesa ${table}` })).toHaveCount(0);
+  });
+});
+
 test.describe('voids with a manager PIN (#168)', () => {
+  test('the note typed on a void shows under its trail', async ({ page }) => {
+    const name = await sentDish(page);
+    await ticket(page)
+      .getByRole('button', { name: `Anular ${name}` })
+      .click();
+    await sheet(page).getByLabel('Nota (opcional)').fill('Lo pidió sin cebolla');
+    await fillChoices(page, 'Se capturó mal', 'No, no se preparó');
+    await typePin(page, '1111');
+    await expect(ticket(page).locator('.is-voided')).toContainText('Nota: Lo pidió sin cebolla');
+  });
+
   test('a sent dish is voided with a manager PIN, stays crossed out and the total drops', async ({
     page,
   }) => {
