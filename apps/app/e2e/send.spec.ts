@@ -257,6 +257,9 @@ test.describe('send to kitchen and bar (#166)', () => {
     const setup = await makeSetup(page);
     await startOrder(page, setup);
     await tap(page, setup.taco);
+    // The dish must be on the ticket before leaving: on a slow runner Back was clicked before the
+    // line was saved, so there was nothing unsent to ask about.
+    await expect(ticket(page).getByRole('button', { name: 'Enviar (1)' })).toBeVisible();
     await page.getByRole('button', { name: 'Volver a las mesas' }).click();
     const ask = page.getByTestId('leave-unsent');
     await expect(ask).toBeVisible();
