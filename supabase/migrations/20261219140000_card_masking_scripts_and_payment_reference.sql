@@ -210,3 +210,12 @@ $$;
 
 create trigger mask_provider_ref before insert or update of provider_ref, method on public.payment
   for each row execute function app.mask_payment_provider_ref();
+
+-- The guard on pos_payment.reference (app.is_mask_of) and the trigger above run as whoever writes
+-- the row; service_role already may run is_mask_of (20261217110000) and must reach what it now
+-- calls, or its writes to public.payment and pos_payment fail with "permission denied".
+grant execute on function
+  app.card_word_set(), app.card_digit_zeros(), app.card_is_word_char(text),
+  app.card_digit_value(text), app.card_folds_to_digit(text), app.card_luhn(text),
+  app.card_clabe(text), app.redact_card_text(text, text), app.mask_payment_provider_ref()
+  to service_role;
