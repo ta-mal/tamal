@@ -303,12 +303,14 @@ export function useOrderActions(
 
   /** Takes the first ticket off the questions; the last answer sends the waiter back to Mesas. */
   const answered = useCallback(
-    (stationName: string, sentToo: string[]) => {
+    (stationName: string) => {
       const left = unsureRef.current.slice(1);
       unsureRef.current = left;
       setUnsure(left);
+      // Every station answered so far is named in the toast.
+      sentRef.current = [...sentRef.current, stationName];
       // Back to Mesas only when nothing is left unsent by a printer that did not answer.
-      if (left.length === 0 && !failedRef.current) onSentRef.current?.([...sentToo, stationName]);
+      if (left.length === 0 && !failedRef.current) onSentRef.current?.(sentRef.current);
     },
     [setUnsure],
   );
@@ -321,7 +323,7 @@ export function useOrderActions(
     tail.current = tail.current.then(async () => {
       try {
         await commands.confirmSent(orderId, ticket.stationId, ticket.lineIds);
-        answered(ticket.stationName, sentRef.current);
+        answered(ticket.stationName);
       } catch (failure) {
         setSendNote({ tone: 'bad', text: messageOf(failure) });
       } finally {
@@ -339,7 +341,7 @@ export function useOrderActions(
       try {
         const outcome = await commands.reprintUnsure(orderId, ticket.stationId, ticket.lineIds);
         if (outcome.ok) {
-          answered(ticket.stationName, sentRef.current);
+          answered(ticket.stationName);
         } else if (outcome.reason === 'timeout') {
           // Asked again: the copy may have come out too.
         } else {

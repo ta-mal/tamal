@@ -158,4 +158,27 @@ describe('a save that fails after the ticket came out', () => {
     const saved = await readOrder(db, order.id);
     expect(saved?.lines?.every((l) => l.sent_at != null)).toBe(true);
   });
+
+  it('a dish added before the retry goes alone: the one already on paper is not printed again', async () => {
+    const { jobs, driver } = printer();
+    const { db, commands, flaky } = await tablet(driver);
+    const order = await twoDishes(commands);
+    flaky.failNext = true;
+    await expect(commands.sendOrder(order.id)).rejects.toThrow();
+    jobs.length = 0;
+
+    // A second taco for the same station, then the retry.
+    await commands.addDish({ orderId: order.id, tableId: null }, { menuItemId: TACO.id });
+    const again = await commands.sendOrder(order.id);
+    expect(jobs.map((j) => j.stationName)).toEqual(['Cocina']);
+    // The job id is the order, the station and the line ids it prints: one line, no comma.
+    expect(jobs[0]?.id.split(':')[2]).not.toContain(',');
+    expect(again.failed).toEqual([]);
+    const saved = await readOrder(db, order.id);
+    expect(saved?.lines?.every((l) => l.sent_at != null)).toBe(true);
+    // The first taco was marked sent without a ticket: two `sent` events for Cocina.
+    expect(
+      saved?.events?.filter((e) => e.kind === 'sent' && e.data?.station_id === COCINA.id),
+    ).toHaveLength(2);
+  });
 });
