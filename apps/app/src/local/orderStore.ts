@@ -462,6 +462,36 @@ export function createOrderCommands(
   clock: () => number = Date.now,
   printer: () => PrintDriver = currentPrintDriver,
 ): OrderCommands {
+  /**
+   * #1038: dishes whose ticket came out but whose save failed are saved as sent before any
+   * other change touches the order. Otherwise a dish tapped again, edited or removed would get
+   * a new line id: it would print twice, or vanish with no cancellation ticket.
+   */
+  async function settlePrinted(db: LocalDb, orderId: string): Promise<void> {
+    const prefix = `${orderId}:`;
+    const keys = [...printedNotSaved].filter((key) => key.startsWith(prefix));
+    if (keys.length === 0) return;
+    let order = await readOrder(db, orderId);
+    if (order !== null) {
+      const now = clock();
+      const actor = { by: who.staffId, deviceId: who.deviceId, now };
+      const byStation = new Map<string, string[]>();
+      for (const key of keys) {
+        const [, stationId = '', lineId = ''] = key.split(':');
+        byStation.set(stationId, [...(byStation.get(stationId) ?? []), lineId]);
+      }
+      const before = order;
+      for (const [stationId, lineIds] of byStation) {
+        order = sendLines(order, lineIds, stationId, actor);
+      }
+      if (order !== before) {
+        await db.batch(saveOrder(order, now));
+        notifyWrite();
+      }
+    }
+    for (const key of keys) printedNotSaved.delete(key);
+  }
+
   /** A change to an order that exists. */
   function onOrder(
     orderId: string,
@@ -471,6 +501,7 @@ export function createOrderCommands(
   ): Promise<Order> {
     return serially(async () => {
       const db = await writable(database);
+      await settlePrinted(db, orderId);
       const before = await readOrder(db, orderId);
       if (before === null)
         throw new PosError('not_found', `order ${orderId} is not on this device`);
@@ -816,6 +847,7 @@ export function createOrderCommands(
                   target.tableId,
                 ]);
           if (open !== undefined) {
+            await settlePrinted(db, String(open.id));
             const before = await readOrder(db, String(open.id));
             if (before !== null) {
               // The waiter's guests are not lost: they go onto the joined order if it has none.

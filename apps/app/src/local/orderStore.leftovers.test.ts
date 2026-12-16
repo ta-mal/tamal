@@ -181,4 +181,58 @@ describe('a save that fails after the ticket came out', () => {
       saved?.events?.filter((e) => e.kind === 'sent' && e.data?.station_id === COCINA.id),
     ).toHaveLength(2);
   });
+
+  async function printedNotSaved() {
+    const { jobs, driver } = printer();
+    const t = await tablet(driver);
+    const order = await twoDishes(t.commands);
+    t.flaky.failNext = true;
+    await expect(t.commands.sendOrder(order.id)).rejects.toThrow();
+    jobs.length = 0;
+    const taco = order.lines?.find((l) => l.station_id === COCINA.id);
+    return { ...t, jobs, order, taco };
+  }
+
+  it('the same dish tapped again (merge) does not swallow the one on paper: only the new one prints', async () => {
+    const { db, commands, jobs, order, taco } = await printedNotSaved();
+    await commands.addDish(
+      { orderId: order.id, tableId: null },
+      { menuItemId: TACO.id },
+      { merge: true },
+    );
+    await commands.sendOrder(order.id);
+    expect(jobs.map((j) => j.stationName)).toEqual(['Cocina']);
+    const printed = jobs[0]?.id.split(':')[2] ?? '';
+    expect(printed).not.toContain(',');
+    expect(printed).not.toBe(taco?.id);
+    const saved = await readOrder(db, order.id);
+    const first = saved?.lines?.find((l) => l.id === taco?.id);
+    expect(first?.sent_at).toBeTruthy();
+    expect(first?.void).toBeFalsy();
+    expect(saved?.lines?.every((l) => l.sent_at != null)).toBe(true);
+  });
+
+  it('editing the dish on paper is refused as already sent: it needs a void, which prints a cancellation', async () => {
+    const { db, commands, jobs, order, taco } = await printedNotSaved();
+    await expect(
+      commands.replaceDish(order.id, taco?.id ?? '', { menuItemId: TACO.id, qty: 3 }),
+    ).rejects.toMatchObject({ code: 'line_sent' });
+    await commands.sendOrder(order.id);
+    expect(jobs).toHaveLength(0);
+    const saved = await readOrder(db, order.id);
+    expect(saved?.lines?.find((l) => l.id === taco?.id)?.sent_at).toBeTruthy();
+  });
+
+  it('removing the dish on paper is refused as already sent: it does not vanish with no cancellation', async () => {
+    const { db, commands, jobs, order, taco } = await printedNotSaved();
+    await expect(commands.removeDish(order.id, taco?.id ?? '')).rejects.toMatchObject({
+      code: 'line_sent',
+    });
+    await commands.sendOrder(order.id);
+    expect(jobs).toHaveLength(0);
+    const saved = await readOrder(db, order.id);
+    const line = saved?.lines?.find((l) => l.id === taco?.id);
+    expect(line?.sent_at).toBeTruthy();
+    expect(line?.void).toBeFalsy();
+  });
 });
