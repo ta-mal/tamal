@@ -7,6 +7,7 @@ for its clock"). A document that is over the limit for any other reason is still
 import datetime as dt
 import json
 
+import pytest
 from pos_documents import CTX
 from pydantic import JsonValue
 from test_far_clock_size_1016 import _near_the_limit
@@ -28,16 +29,27 @@ SHORT = "2200-01-01T00:00:00Z"
 LONG = "2200-01-01T00:00:00.123456Z"
 
 
-def _written_long(doc: p.Order) -> dict[str, JsonValue]:
+def _written_long(doc: p.Order, long: str = LONG) -> dict[str, JsonValue]:
     """The document as a device sends it that writes every far-off instant to the microsecond."""
-    text = json.dumps(doc.model_dump(mode="json")).replace(SHORT, LONG)
+    text = json.dumps(doc.model_dump(mode="json")).replace(SHORT, long)
     sent: dict[str, JsonValue] = json.loads(text)
     return sent
 
 
-def test_a_document_over_the_limit_only_for_its_far_off_clock_is_accepted() -> None:
+@pytest.mark.parametrize(
+    "long",
+    [
+        LONG,
+        "2200-01-01 00:00:00.123456Z",  # a space for the T
+        "2200-01-01t00:00:00.123456z",  # lower case
+        "2200-01-01T00:00:00,123456Z",  # a comma for the point
+        "2200-01-01T00:00:00.123456+00:00",  # an offset for the Z
+        "7258118400.123456789012",  # seconds since 1970, as text
+    ],
+)
+def test_a_document_over_the_limit_only_for_its_far_off_clock_is_accepted(long: str) -> None:
     near = _near_the_limit(YEAR_2200, 0)
-    sent = _written_long(near)
+    sent = _written_long(near, long)
     assert len(json.dumps(sent)) > MAX_DOCUMENT_BYTES  # over as sent...
 
     result = check_document(p.Order, PushEntity.order, sent)

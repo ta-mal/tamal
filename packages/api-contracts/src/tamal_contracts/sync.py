@@ -52,7 +52,10 @@ FLAGS_ROOM_BYTES = 1_024
 EARLIEST_INSTANT = dt.datetime(1970, 1, 1, tzinfo=dt.UTC)
 LAST_INSTANT = dt.datetime(2199, 12, 31, 23, 59, 59, tzinfo=dt.UTC)
 _EDGE_LENGTH = 20
-_INSTANT_TEXT = re.compile(r"^[+-]?\d{4,}-\d\d-\d\dT[\d:.]+(Z|[+-]\d\d:?\d\d)$")
+# Every way the models read an instant from text: `T`, `t`, a space or `_` after the date, and
+# seconds since 1970 as digits. Loose on purpose: a string it takes for an instant only makes the
+# unread check more lenient, and the exact check follows the read.
+_INSTANT_TEXT = re.compile(r"^[+-]?(\d{4,}-\d\d-\d\d[Tt _]|\d+([.,]\d*)?$)")
 
 
 def _held_in_calendar(value: Any) -> Any:
