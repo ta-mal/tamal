@@ -1067,7 +1067,10 @@ export function createOrderCommands(
         if (first === null) {
           throw new PosError('not_found', `order ${orderId} is not on this device`);
         }
-        const station = (await readStations(db)).find((s) => s.id === stationId);
+        const stations = await readStations(db);
+        const station = stations.find((s) => s.id === stationId);
+        // A dish with no station is cooked where "enviar" sends it: the first kitchen station.
+        const fallback = stations.find((s) => s.kind === 'kitchen') ?? stations[0];
         const sent = [...(first.events ?? [])]
           .filter((e) => e.kind === 'sent' && e.data?.station_id === stationId)
           .sort((a, b) => a.at.localeCompare(b.at))
@@ -1102,7 +1105,9 @@ export function createOrderCommands(
               // An addition when this station had another ticket before this one.
               addition: (first.lines ?? []).some(
                 (line) =>
-                  line.station_id === stationId &&
+                  (stations.some((s) => s.id === line.station_id)
+                    ? line.station_id
+                    : fallback?.id) === stationId &&
                   line.sent_at != null &&
                   line.sent_at < sent.at &&
                   !wanted.has(line.id),

@@ -5,7 +5,7 @@ import { openTestDb } from '../db/drivers/node.testing';
 import { migrate } from '../db/schema';
 import type { PrintDriver, PrintJob, PrintOutcome } from '../print/queue';
 import { applySnapshot } from './apply';
-import { AGUA, ANA, id, LOCATION_ID, PASTOR, snapshotOf } from './fixtures.testing';
+import { AGUA, ANA, id, item, LOCATION_ID, PASTOR, snapshotOf } from './fixtures.testing';
 import { createOrderCommands } from './orderStore';
 import { readOrder } from './queries';
 
@@ -24,6 +24,7 @@ const COCINA = station(700, 'Cocina', 'kitchen');
 const BARRA = station(701, 'Barra', 'bar');
 const TACO = { ...PASTOR, station_id: COCINA.id };
 const BEBIDA = { ...AGUA, station_id: BARRA.id };
+const SIN_ESTACION = item(203, 'Elote', 2000);
 
 function printer(answer: PrintOutcome = { ok: true }) {
   const jobs: PrintJob[] = [];
@@ -43,7 +44,11 @@ async function tablet(driver: PrintDriver, permissions: Permission[] = ['pos.sel
   await migrate(db);
   await applySnapshot(
     db,
-    snapshotOf({ stations: [COCINA, BARRA], menu_items: [TACO, BEBIDA], staff: [ANA] }),
+    snapshotOf({
+      stations: [COCINA, BARRA],
+      menu_items: [TACO, BEBIDA, SIN_ESTACION],
+      staff: [ANA],
+    }),
   );
   let clock = Date.parse('2026-12-16T18:00:00Z');
   const commands = createOrderCommands(
@@ -108,6 +113,23 @@ describe('reprint a kitchen ticket', () => {
     expect(text(jobs[0])).toContain('3 x');
     expect(text(jobs[0])).toContain(paper.kitchen.addition.toLowerCase());
     expect(jobs[0]?.id).not.toBe(jobs[1]?.id);
+  });
+
+  it('a copy is an addition when the earlier ticket was a dish with no station (cooked in Cocina)', async () => {
+    const { jobs, driver } = printer();
+    const { commands } = await tablet(driver);
+    const first = await commands.addDish(
+      { orderId: null, tableId: TABLE_ID },
+      { menuItemId: SIN_ESTACION.id },
+    );
+    await commands.sendOrder(first.id);
+    await commands.addDish({ orderId: first.id, tableId: null }, { menuItemId: TACO.id });
+    await commands.sendOrder(first.id);
+    jobs.length = 0;
+
+    await commands.reprintKitchen(first.id, COCINA.id);
+
+    expect(text(jobs[0])).toContain(paper.kitchen.addition.toLowerCase());
   });
 
   it('a copy that does not come out is recorded as `print_failed` and nothing else', async () => {
