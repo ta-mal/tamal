@@ -1,10 +1,12 @@
 import type { CashMovement, DenominationCount, Shift } from '@tamal/api-client';
-import { useEffect, useId, useRef, useState } from 'react';
+import { useEffect, useId, useRef, useState, useSyncExternalStore } from 'react';
 import { localDb, useSyncState } from '../../../local/store';
+import { localWrites } from '../../../local/writes';
 import {
   type CashApproval as Approval,
   type CashDesk,
   readLastClosedShift,
+  readRecountBlock,
   useCashDesk,
   useShiftCommands,
 } from '../../../local/shiftStore';
@@ -28,6 +30,8 @@ import './cash.css';
 
 const T = S.pos.cash;
 const PT = PRINT.shiftReport;
+
+type RecountBlock = NonNullable<Awaited<ReturnType<typeof readRecountBlock>>>;
 
 interface Reason {
   code: string;
@@ -74,6 +78,29 @@ export function CashScreen() {
       stopped = true;
     };
   }, [deviceId, changes, desk, finished]);
+  // Why a recount cannot go yet (#1019): read again when a sync, a push or a write moved the data.
+  const { outbox } = useSyncState();
+  const writes = useSyncExternalStore(localWrites.subscribe, localWrites.getCount);
+  // undefined: not read yet, so the button stays off without a line.
+  const [block, setBlock] = useState<RecountBlock | null | undefined>(undefined);
+  useEffect(() => {
+    setBlock(undefined);
+  }, [finished]);
+  useEffect(() => {
+    if (finished === null) return;
+    let stopped = false;
+    void localDb()
+      .then((db) => readRecountBlock(db, finished))
+      .then(
+        (found) => {
+          if (!stopped) setBlock(found);
+        },
+        () => undefined,
+      );
+    return () => {
+      stopped = true;
+    };
+  }, [finished, changes, outbox, writes]);
   const recountable = (shift: Shift | null) =>
     shift !== null &&
     pos !== null &&
@@ -117,6 +144,8 @@ export function CashScreen() {
       <Closed
         shiftId={finished}
         canRecount={recountable(last?.id === finished ? last : null)}
+        block={block}
+        version={changes}
         onRecount={(counted, reason) => commands.recount(finished, { counted, reason })}
         onDone={() => {
           setFinished(null);
@@ -697,12 +726,18 @@ function CloseSheet(props: {
 function Closed({
   shiftId,
   canRecount,
+  block,
+  version,
   onRecount,
   onDone,
 }: {
   shiftId: string;
   /** This person may count the drawer again (#175): the closer, or one who may reopen. */
   canRecount: boolean;
+  /** Why the recount cannot go yet; null when the server holds the close (#1019). */
+  block: RecountBlock | null | undefined;
+  /** Moves when a sync changed the local data: the corte is read again, since the server's copy may hold a recount (#1019). */
+  version: number;
   onRecount: (counted: DenominationCount[], reason: string) => Promise<unknown>;
   onDone: () => void;
 }) {
@@ -730,7 +765,7 @@ function Closed({
           difference: report.difference ?? 0,
         });
       });
-  }, [shiftId, recounts]);
+  }, [shiftId, recounts, version]);
   if (view === null) return null;
   const verdict = view.difference > 0 ? T.over : view.difference < 0 ? T.short : T.exact;
   return (
@@ -776,12 +811,18 @@ function Closed({
         <button
           type="button"
           className="btn btn-outline btn-pos"
+          disabled={block !== null}
           onClick={() => {
             setRecounting(true);
           }}
         >
           {T.recount}
         </button>
+      )}
+      {canRecount && block != null && (
+        <p role="status" className="cash-note" data-testid="recount-blocked">
+          {block === 'shift_unsent' ? T.recountSending : S.pos.errors[block]}
+        </p>
       )}
       <button type="button" className="btn btn-primary btn-pos pos-submit" onClick={onDone}>
         {T.reportClose}

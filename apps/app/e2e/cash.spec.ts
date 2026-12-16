@@ -102,16 +102,16 @@ test.describe('cash shifts (#175)', () => {
     const open = page.getByRole('button', { name: 'Volver a contar el cajón' });
     const again = page.getByRole('dialog', { name: 'Contar el cajón otra vez' });
     const save = again.getByRole('button', { name: 'Guardar el nuevo conteo' });
+    // Until the server confirms the close the button is off and says why (#1019); then it opens.
+    await expect(open).toBeEnabled({ timeout: 40_000 });
+    await expect(page.getByTestId('recount-blocked')).toBeHidden();
     await open.click();
     await again.getByLabel('Cuántos $500.00').fill('2');
     // Why is needed: the save waits for it.
     await expect(save).toBeDisabled();
     await again.getByLabel('Por qué lo cuentas otra vez').fill('Faltó un billete de $500');
-    // Until the server confirms the close the sheet says to wait; it then goes through.
-    await expect(async () => {
-      if (await again.isVisible()) await save.click();
-      await expect(page.getByTestId('result-counted')).toHaveText('$1,000.00', { timeout: 1500 });
-    }).toPass({ timeout: 40_000 });
+    await save.click();
+    await expect(page.getByTestId('result-counted')).toHaveText('$1,000.00');
     await expect(page.getByText('Cuadra', { exact: true })).toBeVisible();
 
     // With no shift open, Caja offers the last closed shift again.

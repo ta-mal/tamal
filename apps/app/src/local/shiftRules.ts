@@ -121,6 +121,7 @@ export function mayRecount(
  * the device summed when it closed, moved by the float that stands now less the float that sum
  * was from (`close.opening_float`, contract v0.43). Null: still open.
  */
+// TODO: #1028 add the cash taken into the shift after its close (contract 5.1: a recount has it).
 export function countedAgainst(shift: Shift): Centavos | null {
   const close = standingClose(shift);
   if (close === null) return null;

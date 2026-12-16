@@ -121,8 +121,20 @@ describe('the cash outbox', () => {
     expect(String(mark?.refused)).toContain('invalid');
     const [waiting] = await db.query(`SELECT refused FROM cash_pending`);
     expect(waiting?.refused).toBeNull();
-    // A refused shift is not sent again until it changes.
-    expect((await nextCashBatch(db, LOCATION_ID, NOW))?.shifts).toHaveLength(0);
+    // A misplaced shift waits, and says why, so a recount does not say "wait" for ever (#1019).
+    await queueShift(db, shift(701));
+    const second = await nextCashBatch(db, LOCATION_ID, NOW);
+    if (second === null) throw new Error('no batch');
+    await settleCash(db, second, [
+      { entity: 'shift', id: id(701), outcome: 'rejected', code: 'wrong_location' },
+    ]);
+    const [placed] = await db.query(
+      `SELECT refused, misplaced FROM shift_pending WHERE shift_id = ?`,
+      [id(701)],
+    );
+    expect(placed).toMatchObject({ refused: null, misplaced: 'wrong_location' });
+    // A refused shift is not sent again until it changes; the misplaced one is.
+    expect((await nextCashBatch(db, LOCATION_ID, NOW))?.shifts.map((s) => s.id)).toEqual([id(701)]);
   });
 });
 
