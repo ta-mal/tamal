@@ -133,9 +133,10 @@ test.describe('cancelling a whole order (#168)', () => {
     await expect(cancelSheet(page)).toContainText('PIN incorrecto');
     await typePin(page, '1111');
     await expect(cancelSheet(page)).toHaveCount(0);
-    // The station that had the dish got a cancellation ticket.
-    const jobs = await page.evaluate(() => (window as unknown as { jobs: string[] }).jobs);
-    expect(jobs.at(-1)).toContain('CANCELACIÓN');
+    // The station that had the dish got a cancellation ticket (printed just after the save).
+    await expect
+      .poll(() => page.evaluate(() => (window as unknown as { jobs: string[] }).jobs.at(-1) ?? ''))
+      .toContain('CANCELACIÓN');
     await expect(page.getByRole('heading', { name: `Mesa ${table}` })).toHaveCount(0);
   });
 });
@@ -192,12 +193,15 @@ test.describe('voids with a manager PIN (#168)', () => {
     await typePin(page, '1111');
     await expect(ticket(page).locator('.is-voided')).toContainText('No se preparó');
     // The station got a cancellation ticket, and can print a copy.
-    const jobs = await page.evaluate(() => (window as unknown as { jobs: string[] }).jobs);
-    expect(jobs.at(-1)).toContain('CANCELACIÓN');
+    // The ticket prints just after the save, so the page can show the void a moment before.
+    await expect
+      .poll(() => page.evaluate(() => (window as unknown as { jobs: string[] }).jobs.at(-1) ?? ''))
+      .toContain('CANCELACIÓN');
+    const count = await page.evaluate(() => (window as unknown as { jobs: string[] }).jobs.length);
     await ticket(page).getByTestId('reprint-void').click();
     await expect
       .poll(() => page.evaluate(() => (window as unknown as { jobs: string[] }).jobs.length))
-      .toBe(jobs.length + 1);
+      .toBe(count + 1);
   });
 
   test('a dish nobody sent is only taken off: no Anular button', async ({ page }) => {
