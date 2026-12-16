@@ -351,6 +351,11 @@ export function Ticket({
                       line.void?.was_prepared === true,
                     )}
                   </small>
+                  {line.void?.note != null && line.void.note !== '' && (
+                    <small className="pos-void-trail" data-void-note>
+                      {S.pos.ticket.voidedNote(line.void.note)}
+                    </small>
+                  )}
                 </li>
               ))}
             </ul>

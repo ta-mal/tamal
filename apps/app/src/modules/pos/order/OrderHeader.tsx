@@ -12,6 +12,8 @@ interface OrderHeaderProps {
   headingLevel: 1 | 2;
   /** Move the order, join it into another or hand it to another waiter (#170); left out: no button. */
   onTransfer?: (() => void) | undefined;
+  /** Cancel the whole check (#168); left out: no button. */
+  onCancel?: (() => void) | undefined;
 }
 
 /** The bar at the top of an order: the way back to the floor, which order it is, its folio. */
@@ -21,6 +23,7 @@ export function OrderHeader({
   onBack,
   headingLevel,
   onTransfer,
+  onCancel,
 }: OrderHeaderProps) {
   const Title = headingLevel === 1 ? 'h1' : 'h2';
   return (
@@ -35,6 +38,17 @@ export function OrderHeader({
         <button type="button" className="pos-transfer-button" onClick={onTransfer}>
           <Icon name="edit" />
           <span>{S.pos.transferSheet.open}</span>
+        </button>
+      )}
+      {onCancel !== undefined && (
+        <button
+          type="button"
+          className="pos-transfer-button pos-cancel-button"
+          aria-label={S.pos.cancelSheet.open}
+          title={S.pos.cancelSheet.open}
+          onClick={onCancel}
+        >
+          <Icon name="trash" />
         </button>
       )}
     </header>

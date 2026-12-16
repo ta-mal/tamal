@@ -66,6 +66,17 @@
   font-weight: 600;
   cursor: pointer;
 }
+/* Two buttons at the end of the bar: only the first pushes itself to the right (#168). */
+.pos-transfer-button + .pos-cancel-button {
+  margin-left: 0;
+}
+/* Cancelar cuenta is an icon only (its name is the aria-label): a 44 px circle keeps the bar,
+   and so Cobrar, in view on a 1024x768 tablet and a phone (#168). */
+.pos-cancel-button {
+  justify-content: center;
+  width: 44px;
+  padding: 0;
+}
 .pos-transfer-button .icon {
   width: 20px;
   height: 20px;
