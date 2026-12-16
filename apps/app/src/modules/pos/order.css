@@ -787,6 +787,7 @@
     display: none;
   }
   .pos-ticket-actions > .pos-send,
+  .pos-ticket-actions > .pos-reprint-button,
   .pos-ticket-actions > .pos-all-sent {
     grid-column: 1 / -1;
   }

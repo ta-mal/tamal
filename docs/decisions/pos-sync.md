@@ -1859,3 +1859,17 @@ Status (2026-12-08): `GET /v1/pos/snapshot`, `GET /v1/pos/sync/pull` and `POST /
 - DECISION (proposed): a movement whose `device_id` is not the pushing device's is stored and flagged `identity_unverified`, never refused (the flag every unproven act gets).
 - Not done: the `recount_by_other` wording for a person who never closed the shift is in a follow-up issue.
 - Links: issue #1032, `packages/api-contracts/src/tamal_contracts/pin.py`, `packages/pos-core/src/tamal_pos_core/identity.py`.
+
+### 2026-12-16 · "Reimprimir comanda": a copy of a station's last kitchen ticket (#166, proposed)
+
+- Status: proposed, the recommended default. Neither ERMO nor Arturo has answered it.
+- Recorded by: the TM-166 reprint PR (part of #166), author campolloram (Guillermo's agent). Arturo has not reviewed it.
+- Why: a ticket that is lost, torn or unreadable at the pass must not make the waiter walk to the kitchen or send the dishes again (which would print a second, unmarked ticket). Design 5.8 asks for it.
+- What it means: no contract change (`reprinted` and its `ticket`, `station_id`, `line_ids` keys exist since contract 5.6), no migration.
+  1. After an "enviar", the order screen shows one button per station that got a ticket: "Reimprimir comanda" (one station) or "Reimprimir comanda · {estación}" (several). One tap, not the two of design 5.8 (a sent group has no header yet).
+  2. The copy is the station's latest `sent` event, only its lines that still count (a voided line is left out), marked REIMPRESIÓN at the top and bottom, with the time of the original send, and "adición" when the station had an earlier ticket for the order.
+  3. A copy that came out adds a `reprinted` event; one that did not adds `print_failed` (nothing else changes). Neither marks a line sent. Each copy has its own job id, so a driver that drops a repeated job id does not drop it.
+  4. It needs `pos.sell`; a station with nothing sent refuses (`nothing_sent`).
+- DECISION (proposed): the words are `Reimprimir comanda`, `Reimprimir comanda · {estación}`, `Copia de la comanda de {estación} impresa.` and `No salió la copia de la comanda de {estación}: {motivo} Revisa la impresora y toca Reimprimir comanda otra vez.`
+- Not done (one follow-up issue): the "¿Salió la comanda?" sheet for a ticket that may have printed, `print_rerouted`, printing outside the shared command chain, a save that fails after a ticket printed, rush and courses, the sent time in the location's time zone. The cancellation ticket for a voided sent line is #1036.
+- Links: issue #166, `apps/app/src/local/orderStore.ts` (`reprintKitchen`), `apps/app/src/modules/pos/order/lastTickets.ts`, `apps/app/e2e/send.spec.ts`.

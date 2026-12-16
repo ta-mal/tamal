@@ -1,0 +1,34 @@
+import type { Order, Station } from '@tamal/api-client';
+
+/** The last kitchen ticket a station got for an order: what "Reimprimir comanda" copies. */
+export interface LastTicket {
+  stationId: string;
+  stationName: string;
+}
+
+/**
+ * One entry per station that got a ticket whose lines still count (not voided, not replaced),
+ * from the order's `sent` events, kitchen first. A station the device no longer knows is left
+ * out: there is no printer to name.
+ */
+export function lastTickets(order: Order | null, stations: readonly Station[]): LastTicket[] {
+  if (order === null) return [];
+  const live = new Set(
+    (order.lines ?? [])
+      .filter((line) => line.void == null && line.superseded_by == null)
+      .map((line) => line.id),
+  );
+  const rank = { kitchen: 0, bar: 1, other: 2 };
+  const found: Station[] = [];
+  for (const station of stations) {
+    const last = [...(order.events ?? [])]
+      .filter((e) => e.kind === 'sent' && e.data?.station_id === station.id)
+      .sort((a, b) => a.at.localeCompare(b.at))
+      .at(-1);
+    const ids = last?.data?.line_ids;
+    if (Array.isArray(ids) && ids.some((lineId) => live.has(String(lineId)))) found.push(station);
+  }
+  return found
+    .sort((a, b) => rank[a.kind] - rank[b.kind])
+    .map((station) => ({ stationId: station.id, stationName: station.name }));
+}

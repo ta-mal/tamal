@@ -227,6 +227,9 @@ interface TicketProps extends TicketHandlers, DiscountHandlers {
   onSend: () => void;
   /** #174: prints the bill before payment. */
   onBill?: () => void;
+  /** #166: the stations that got a ticket; each can print a copy of its last one. */
+  reprints?: readonly { stationId: string; stationName: string }[];
+  onReprint?: (stationId: string, stationName: string) => void;
   /** A line the kitchen has, to void (#168). */
   onVoid: (line: OrderLine) => void;
   /** Lines voided after they were sent: shown crossed out, with who, why and when. */
@@ -253,6 +256,8 @@ export function Ticket({
   sendNote,
   onSend,
   onBill,
+  reprints = [],
+  onReprint,
   onVoid,
   voided,
   weightItems,
@@ -458,6 +463,24 @@ export function Ticket({
                 <Icon name="check" />
                 {S.pos.ticket.allSent}
               </p>
+            ))}
+          {onReprint !== undefined &&
+            reprints.map((ticket) => (
+              <button
+                key={ticket.stationId}
+                type="button"
+                className="btn btn-outline btn-pos btn-block pos-reprint-button"
+                data-testid="reprint-kitchen"
+                disabled={sending}
+                onClick={() => {
+                  onReprint(ticket.stationId, ticket.stationName);
+                }}
+              >
+                <Icon name="receipt" />
+                {reprints.length > 1
+                  ? S.pos.ticket.reprintStation(ticket.stationName)
+                  : S.pos.ticket.reprint}
+              </button>
             ))}
           {onBill !== undefined && order !== null && order.totals.due > 0 && rows.length > 0 && (
             <button

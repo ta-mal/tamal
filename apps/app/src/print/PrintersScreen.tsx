@@ -1,7 +1,6 @@
-import type { Station } from '@tamal/api-client';
-import { useEffect, useState } from 'react';
-import { localDb, useSyncState } from '../local/store';
-import { readStations } from '../local/queries';
+import { useState } from 'react';
+import { useStations } from '../local/useStations';
+import { useSyncState } from '../local/store';
 import type { PrinterConfig } from './config';
 import type { PrintOutcome } from './queue';
 import { PrinterForm } from './PrinterForm';
@@ -17,27 +16,6 @@ const TEST_TIMEOUT_MS = 20_000;
 
 /** Why a test or a job did not print, in words. */
 type Result = { printerId: string; ok: boolean; text: string } | null;
-
-/** The stations of this tablet's location, read again when a sync changed the local data. */
-function useStations(): readonly Station[] {
-  const { changes } = useSyncState();
-  const [stations, setStations] = useState<readonly Station[]>([]);
-  useEffect(() => {
-    let stopped = false;
-    void localDb()
-      .then(readStations)
-      .then(
-        (found) => {
-          if (!stopped) setStations(found);
-        },
-        () => undefined,
-      );
-    return () => {
-      stopped = true;
-    };
-  }, [changes]);
-  return stations;
-}
 
 /**
  * The printers of this tablet (#167): add one by its address, test-print it, and say which
