@@ -29,6 +29,7 @@ from tamal_pos_core.references import (
     _number_text,
     redact_note,
     redact_order_texts,
+    redact_reference,
     redact_shift_texts,
 )
 
@@ -41,6 +42,16 @@ VECTORS = Path(__file__).parent / "vectors" / "note_redaction.json"
 def test_the_shared_vectors_are_what_redact_note_gives() -> None:
     for text, expected in json.loads(VECTORS.read_text(encoding="utf-8"))["cases"]:
         assert redact_note(text) == expected, text
+
+
+def test_the_shared_script_vectors_are_what_the_python_rules_give() -> None:
+    for method, text, expected in json.loads(VECTORS.read_text(encoding="utf-8"))["script_cases"]:
+        got = (
+            redact_note(text)
+            if method == "note"
+            else redact_reference(p.PaymentMethod(method), text)
+        )
+        assert got == expected, (method, text)
 
 
 def test_the_shared_data_vectors_are_what_the_event_data_rule_gives() -> None:

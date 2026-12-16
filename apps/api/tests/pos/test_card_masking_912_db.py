@@ -30,6 +30,7 @@ GUARDS = (
     ("pos_order_event", "no_row_mutation"),
     ("pos_check", "guard_fixed_columns"),
     ("pos_order_line", "guard_fact_update"),
+    ("payment", "mask_provider_ref"),  # #912: it would mask the raw copy these tests plant
 )
 AUDIT_DIGEST = """select md5(string_agg(a::text, ',' order by a.id)) from public.audit_log a
                   where tenant_id = %s"""
