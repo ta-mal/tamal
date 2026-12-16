@@ -1927,3 +1927,9 @@ Status (2026-12-08): `GET /v1/pos/snapshot`, `GET /v1/pos/sync/pull` and `POST /
 - DECISION (proposed, recommended default): when a void stored as prepared later turns out not prepared (the earliest void wins), the job undoes the waste: it writes a positive `waste` movement per original one (same cost and business day, so the income statement's waste falls back) and deletes the waste entry and its cost; the `sale_return` the void wrote already makes the dish net zero. If the void becomes prepared again, a new entry is written. The ledger's sign rule now allows a positive `waste` for this.
 - #609 item 1 (a cancelled order counted as a sale): left open, see the note on #609.
 - Links: issues #609, #615; migration `20261219120000_depletion_parks_failures_and_undoes_waste.sql`.
+
+## 2026-12-16: "Enviar" prints outside the command chain (#1038 item 3)
+
+- DECISION (proposed, recommended default): no contract change, no new wording. A kitchen or bar ticket is printed outside the tablet's one-command-at-a-time chain: a stalled printer (up to 15 s) no longer holds adds, edits or sends on other tables. Tickets of one station still go out in the order they were sent (one lane per station), and a send reads the order again at its station's turn.
+- DECISION (proposed, recommended default): while a ticket of an order is at the printer, only that order's own commands (add, void, pay, merge, reprint) wait for it, so a dish is never changed under its ticket and prints once; lines are marked sent after the ticket prints, as before ("¿Salió?" and the `printedNotSaved` memory unchanged).
+- Not done (TODO in `orderStore.ts`): bills, receipts, reprints and void tickets still print inside the chain.
