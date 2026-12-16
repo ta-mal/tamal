@@ -74,6 +74,7 @@ describe('a cash movement allowed by a manager on the spot (#1028)', () => {
         kind: 'cash_out',
         amount: 4500,
         shiftId: saved.shift_id,
+        createdBy: saved.created_by,
         reasonCode: 'supplies',
         correctsId: null,
         expenseCategoryId: null,

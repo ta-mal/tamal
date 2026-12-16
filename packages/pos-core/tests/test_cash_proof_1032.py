@@ -8,7 +8,7 @@ from typing import Any
 from uuid import UUID
 
 import pytest
-from pos_documents import CASHIER, CTX, MANAGER, authorization, cash, pin_session, uid
+from pos_documents import CASHIER, CTX, MANAGER, WAITER, authorization, cash, pin_session, uid
 from test_flags_shifts_and_push import CHECKED
 
 from tamal_contracts import pos as p
@@ -48,6 +48,18 @@ def test_a_manager_approved_correction_is_clean_and_signs_what_it_points_at() ->
     assert _flags(pointed_elsewhere) == [SyncFlag.identity_unverified]
     another_amount = signed.model_copy(update={"amount": 300})  # sign flipped
     assert _flags(another_amount) == [SyncFlag.identity_unverified]
+
+
+def test_a_proof_allows_no_other_asker() -> None:
+    """The movement cannot be moved onto another person who has a session on the tablet."""
+    movement, proof = _approved()
+    signed = movement.model_copy(update={"authorization_proof": proof})
+    other = pin_session(2, WAITER, t=0)
+    ctx = replace(CTX_WITH_SESSION, pin_sessions=[*CTX_WITH_SESSION.pin_sessions, other])
+    assert _flags(signed, ctx) == []
+    assert _flags(signed.model_copy(update={"created_by": WAITER}), ctx) == [
+        SyncFlag.identity_unverified
+    ]
 
 
 @pytest.mark.parametrize(

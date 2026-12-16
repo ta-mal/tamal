@@ -217,6 +217,8 @@ export type CashMovementSigned = {
   /** Centavos as stored: a correction's is signed. */
   amount: number;
   shiftId: string;
+  /** The person who asked (`created_by`). */
+  createdBy: string;
   reasonCode: string;
   correctsId: string | null;
   expenseCategoryId: string | null;
@@ -227,7 +229,7 @@ export type CashMovementSigned = {
  * What a manager's PIN allows for a cash movement, or its correction, to a person without
  * `pos.cash_movement` (#1028, #1030, #1032, proposed, contract v0.54.14): the movement's id,
  * its kind and its amount in centavos as stored (a correction's is signed), its shift, the
- * movement it corrects, its reason, its expense category and its note (`-` for none; the note
+ * person who asked, the movement it corrects, its reason, its expense category and its note (`-` for none; the note
  * as the base64 of its UTF-8), the device that made it and its `created_at`.
  */
 export function cashMovementAuthorizationMessage(
@@ -253,6 +255,7 @@ export function cashMovementAuthorizationMessage(
     moved.kind,
     String(moved.amount),
     moved.shiftId.toLowerCase(),
+    moved.createdBy.toLowerCase(),
     moved.correctsId === null ? '-' : moved.correctsId.toLowerCase(),
     moved.reasonCode,
     moved.expenseCategoryId === null ? '-' : moved.expenseCategoryId.toLowerCase(),

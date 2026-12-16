@@ -189,20 +189,21 @@ def cash_movement_authorization_message(
     amount: int,
     *,
     shift_id: UUID,
+    created_by: UUID,
     reason_code: str,
     corrects_id: UUID | None = None,
     expense_category_id: UUID | None = None,
     note: str | None = None,
 ) -> bytes:
     """#1030, #1032 (proposed, v0.54.14): what the proof of a manager's allowing a cash movement
-    signs: this person allowed this kind of movement for this amount, in this shift, for this
-    reason, on the device that made it, at the movement's `created_at`. `amount` is in whole
-    centavos as stored (a correction's is signed). A correction also signs the movement it
-    corrects (`-` for none), and the expense category and the note are signed too (`-` for none;
-    the note as the base64 of its UTF-8, so no character of it passes for a line feed). So the
-    proof is for that movement and no other. The message stays `v2`: no tablet had shipped the
-    one of v0.54.13 (#1030), which signed only the kind and the amount; the old `v1` message
-    (`authorization_message`) signed neither."""
+    signs: this person allowed this kind of movement for this amount, in this shift, asked by
+    `created_by`, for this reason, on the device that made it, at the movement's `created_at`.
+    `amount` is in whole centavos as stored (a correction's is signed). A correction also signs
+    the movement it corrects (`-` for none), and the expense category and the note are signed
+    too (`-` for none; the note as the base64 of its UTF-8, so no character of it passes for a
+    line feed). So the proof is for that movement and no other. The message stays `v2`: no
+    tablet had shipped the one of v0.54.13 (#1030), which signed only the kind and the amount;
+    the old `v1` message (`authorization_message`) signed neither."""
     if not re.fullmatch(r"[a-z_]{1,30}", kind):
         raise ValueError("a cash movement kind is 1 to 30 of a-z and _")
     if not _REASON.fullmatch(reason_code):
@@ -217,6 +218,7 @@ def cash_movement_authorization_message(
         kind,
         amount,
         shift_id,
+        created_by,
         "-" if corrects_id is None else corrects_id,
         reason_code,
         "-" if expense_category_id is None else expense_category_id,

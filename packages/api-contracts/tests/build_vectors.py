@@ -406,6 +406,7 @@ def build_pin() -> str:
         ):
             fields = {
                 "shift_id": _id(9, n),
+                "created_by": _id(10, n),
                 "corrects_id": corrects,
                 "reason_code": "supplies" if corrects is None else "counted_wrong",
                 "expense_category_id": category,

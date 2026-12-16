@@ -304,6 +304,7 @@ export function createShiftCommands(
         kind: movement.kind,
         amount: movement.amount,
         shiftId: movement.shift_id,
+        createdBy: movement.created_by,
         reasonCode: movement.reason_code,
         correctsId: movement.corrects_id ?? null,
         expenseCategoryId: movement.expense_category_id ?? null,

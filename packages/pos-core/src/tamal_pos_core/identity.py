@@ -348,6 +348,7 @@ def all_proven(
                 moved.kind.value,
                 moved.amount,
                 shift_id=moved.shift_id,
+                created_by=moved.created_by,
                 reason_code=moved.reason_code,
                 corrects_id=moved.corrects_id,
                 expense_category_id=moved.expense_category_id,

@@ -199,10 +199,14 @@ def test_a_tip_has_no_tip_free_message() -> None:
 
 def test_a_cash_movement_authorization_signs_the_kind_and_the_amount() -> None:
     """#1030 (proposed): the manager's PIN allowed this kind and amount, not any other."""
-    shift, other = UUID(int=5), UUID(int=6)
+    shift, other, asker = UUID(int=5), UUID(int=6), UUID(int=7)
 
     def message(kind: str = "cash_out", amount: int = 4500, **fields: Any) -> bytes:
-        given: dict[str, Any] = {"shift_id": shift, "reason_code": "supplies"} | fields
+        given: dict[str, Any] = {
+            "shift_id": shift,
+            "created_by": asker,
+            "reason_code": "supplies",
+        } | fields
         return pin.cash_movement_authorization_message(
             STAFF, DEVICE, LINE, T0, kind, amount, **given
         )
@@ -218,6 +222,7 @@ def test_a_cash_movement_authorization_signs_the_kind_and_the_amount() -> None:
         "cash_out",
         "4500",
         str(shift),
+        str(asker),
         "-",
         "supplies",
         "-",
@@ -227,6 +232,7 @@ def test_a_cash_movement_authorization_signs_the_kind_and_the_amount() -> None:
     assert one != message("withdrawal")
     # #1032: the shift, the movement it corrects, the reason, the category and the note too
     assert one != message(shift_id=other)
+    assert one != message(created_by=other)
     assert one != message(reason_code="theft")
     assert one != message(corrects_id=other)
     assert one != message(expense_category_id=other)
@@ -234,7 +240,7 @@ def test_a_cash_movement_authorization_signs_the_kind_and_the_amount() -> None:
     assert message(note="a\nb").decode("ascii").endswith("\nYQpi")  # no line feed of its own
     # a correction's amount is signed: its sign is signed too
     negative = message("correction", -300, corrects_id=other)
-    assert f"\ncorrection\n-300\n{shift}\n{other}\nsupplies" in negative.decode("ascii")
+    assert f"\ncorrection\n-300\n{shift}\n{asker}\n{other}\nsupplies" in negative.decode("ascii")
     proofs = pin.proof_key(KEY, pin.pin_key("4821", SALT, 100_000))
     assert not pin.verify(proofs, message(shift_id=other), pin.prove(proofs, one))
 
@@ -247,11 +253,27 @@ def test_a_cash_movement_has_no_amount_free_message() -> None:
 def test_a_cash_movement_message_needs_a_kind_a_line_cannot_break() -> None:
     with pytest.raises(ValueError, match="kind"):
         pin.cash_movement_authorization_message(
-            STAFF, DEVICE, LINE, T0, "cash_out\n1", 1, shift_id=LINE, reason_code="supplies"
+            STAFF,
+            DEVICE,
+            LINE,
+            T0,
+            "cash_out\n1",
+            1,
+            shift_id=LINE,
+            created_by=STAFF,
+            reason_code="supplies",
         )
     with pytest.raises(ValueError, match="reason_code"):
         pin.cash_movement_authorization_message(
-            STAFF, DEVICE, LINE, T0, "cash_out", 1, shift_id=LINE, reason_code="a\nb"
+            STAFF,
+            DEVICE,
+            LINE,
+            T0,
+            "cash_out",
+            1,
+            shift_id=LINE,
+            created_by=STAFF,
+            reason_code="a\nb",
         )
 
 

@@ -376,6 +376,7 @@ def authorization(
             movement.kind.value,
             movement.amount,
             shift_id=movement.shift_id,
+            created_by=movement.created_by,
             reason_code=movement.reason_code,
             corrects_id=movement.corrects_id,
             expense_category_id=movement.expense_category_id,

@@ -105,6 +105,7 @@ def test_the_manager_proof_of_a_far_off_cash_movement_is_checked_as_sent(
                 "cash_out",
                 5000,
                 shift_id=held.id,
+                created_by=CASHIER,
                 reason_code="supplies",
             ),
         ),

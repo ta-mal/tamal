@@ -76,6 +76,7 @@ interface Case {
     kind: string;
     amount: number;
     shift_id: string;
+    created_by: string;
     corrects_id: string | null;
     reason_code: string;
     expense_category_id: string | null;
@@ -168,6 +169,7 @@ describe('the PIN sums agree with the contract vectors (03 section 5.7)', () => 
           kind: a.kind,
           amount: a.amount,
           shiftId: a.shift_id,
+          createdBy: a.created_by,
           reasonCode: a.reason_code,
           correctsId: a.corrects_id,
           expenseCategoryId: a.expense_category_id,
