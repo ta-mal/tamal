@@ -975,15 +975,18 @@ export function createOrderCommands(
             }
           }
           const joined = mergeOrders(source, target, actor, input);
-          // Both orders are queued at the same instant, and the outbox keeps orders joined by
+          // Both orders are queued at the same time (the older one), and the outbox keeps orders joined by
           // `merged_into_order_id` together in one push (`outbox.nextBatch`, TM-850).
           await db.batch([
             ...saveOrder(joined.source, now),
             ...saveOrder(joined.target, now),
-            // An order that was already waiting keeps its place in the queue: queue both as one.
+            // Queue both as one, at the older waiting time of the two: joining must not clear the
+            // "more than a day without uploading" warning for a sale that is still unsent (#1014).
             {
-              sql: `UPDATE order_pending SET queued_at = ? WHERE order_id IN (?, ?)`,
-              params: [now, joined.source.id, joined.target.id],
+              sql: `UPDATE order_pending SET queued_at = (
+                      SELECT MIN(queued_at) FROM order_pending WHERE order_id IN (?, ?)
+                    ) WHERE order_id IN (?, ?)`,
+              params: [joined.source.id, joined.target.id, joined.source.id, joined.target.id],
             },
           ]);
           notifyWrite();
