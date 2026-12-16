@@ -63,6 +63,12 @@ def run_job(
     failed, no_recipe = result["failed_ids"], result["no_recipe"]
     if failed:
         log.warning("sale depletion: %d lines skipped, ids %s", len(failed), failed)
+    if result["parked"]:
+        # parked lines leave the batch for an hour; the reason is in sale_depletion_failure
+        log.warning(
+            "sale depletion: %d lines parked after failing (see sale_depletion_failure)",
+            result["parked"],
+        )
     if result["busy_tenants"]:
         log.info("sale depletion: %d tenants busy, left for the next run", result["busy_tenants"])
     busy = any(result[k] for k in ("sold", "returned", "wasted"))

@@ -350,6 +350,152 @@ def test_a_recipe_with_no_yield_skips_that_line_and_invents_nothing(kitchen: Kit
     assert kitchen.moves(order.lines[0].id) == []
 
 
+def test_lines_that_always_fail_are_set_aside_and_do_not_hold_the_batch(
+    kitchen: Kitchen, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """#609: three lines of a recipe with a yield of 0 fail every run. With a batch of 2 they
+    held back a good line sent after them for good; now each failure is parked with its reason."""
+    monkeypatch.setattr(depletion, "BATCH", 2)
+    kitchen.admin(
+        "update public.recipe_line set yield_override_pct = 0 where ingredient_id = %s", kitchen.a
+    )
+    kitchen.admin(
+        "update public.recipe set effective_from = '2000-01-01' where menu_item_id = %s",
+        kitchen.bare,
+    )
+    kitchen.admin(
+        "insert into public.recipe_line (tenant_id, recipe_id, ingredient_id, qty_base)"
+        " select tenant_id, id, %s, 10 from public.recipe where menu_item_id = %s",
+        kitchen.b,
+        kitchen.bare,
+    )
+    bad = [kitchen.sold().lines[0].id for _ in range(3)]
+    good = kitchen.sold(item=kitchen.bare).lines[0].id
+    kitchen.admin(
+        "update public.pos_order_line set sent_at = sent_at - interval '1 hour' where id = any(%s)",
+        bad,
+    )  # the failing lines come first in line
+    first = kitchen.run()
+    assert first["sold"] == 0 and len(first["failed_ids"]) == 2  # type: ignore[arg-type]
+    second = kitchen.run()
+    assert second["sold"] == 1 and len(second["failed_ids"]) == 1  # type: ignore[arg-type]
+    assert len(kitchen.moves(good)) == 2  # the recipe's B and the option's A
+    parked = kitchen.rig.conn.execute(
+        "select line_id, reason, attempts from public.sale_depletion_failure"
+        " where line_id = any(%s) order by line_id",
+        (bad,),
+    ).fetchall()
+    kitchen.rig.conn.rollback()
+    assert sorted(r[0] for r in parked) == sorted(bad)
+    assert all("no yield" in r[1] and r[2] == 1 for r in parked)
+    third = kitchen.run()  # all three parked: nothing is tried, nothing is lost
+    assert third["sold"] == 0 and third["failed_ids"] == [] and third["parked"] == 3
+
+
+def test_a_parked_line_is_tried_again_later_and_forgotten_once_it_works(
+    kitchen: Kitchen,
+) -> None:
+    kitchen.admin(
+        "update public.recipe_line set yield_override_pct = 0 where ingredient_id = %s", kitchen.a
+    )
+    line = kitchen.sold().lines[0].id
+    assert kitchen.run()["failed_ids"] == [str(line)]
+    kitchen.admin("update public.recipe_line set yield_override_pct = null")
+    assert kitchen.run()["sold"] == 0  # parked: not tried yet, an hour has not passed
+    kitchen.admin(
+        "update public.sale_depletion_failure set failed_at = now() - interval '2 hours'"
+        " where line_id = %s",
+        line,
+    )
+    assert kitchen.run()["sold"] == 1
+    left = kitchen.rig.count(
+        "select count(*) from public.sale_depletion_failure where line_id = %s", line
+    )
+    assert left == 0 and len(kitchen.moves(line)) == 2
+
+
+def test_a_waste_entry_is_reversed_when_the_void_turns_out_not_prepared(
+    kitchen: Kitchen,
+) -> None:
+    """#615: the stored void was prepared (waste) and the server later keeps an earlier, not
+    prepared one: the dish was never made, so the waste is undone and on-hand is back to zero."""
+    order = kitchen.sold()
+    line = order.lines[0].id
+    kitchen.run()
+    kitchen.void(order, prepared=True)
+    assert kitchen.run()["wasted"] == 1
+    assert kitchen.on_hand(kitchen.a) == Decimal("-260")
+    kitchen.admin("update public.pos_order_line set void_was_prepared = false where id = %s", line)
+    out = kitchen.run()
+    assert out["unwasted"] == 1 and out["wasted"] == 0
+    assert kitchen.on_hand(kitchen.a) == 0 and kitchen.on_hand(kitchen.prep) == 0
+    entries = kitchen.rig.count(
+        "select count(*) from public.waste_entry where order_line_id = %s", line
+    )
+    waste_value = kitchen.rig.count(
+        "select coalesce(sum(value), 0) from public.stock_movement"
+        " where kind = 'waste' and ingredient_id = any(%s)",
+        [kitchen.a, kitchen.prep],
+    )
+    assert entries == 0 and waste_value == 0  # the income statement's waste_value is back to 0
+    assert kitchen.run()["unwasted"] == 0  # once
+    # and if the earliest void is prepared again, the dish is waste again, once
+    kitchen.admin("update public.pos_order_line set void_was_prepared = true where id = %s", line)
+    assert kitchen.run()["wasted"] == 1
+    assert kitchen.on_hand(kitchen.a) == Decimal("-260")
+    assert kitchen.run()["wasted"] == 0
+    # flipping again undoes the second entry too: no waste is left in the ledger without an entry
+    kitchen.admin("update public.pos_order_line set void_was_prepared = false where id = %s", line)
+    assert kitchen.run()["unwasted"] == 1
+    assert kitchen.on_hand(kitchen.a) == 0 and kitchen.on_hand(kitchen.prep) == 0
+    assert (
+        kitchen.rig.count("select count(*) from public.waste_entry where order_line_id = %s", line)
+        == 0
+    )
+
+
+def test_unwaste_only_touches_the_callers_own_tenant(kitchen: Kitchen) -> None:
+    """TM-615 review: the undo is given the tenant and finds the entry only inside it, so a foreign
+    tenant id (or a foreign line id) changes nothing: no entry deleted, no movement written."""
+    order = kitchen.sold()
+    line = order.lines[0].id
+    kitchen.run()
+    kitchen.void(order, prepared=True)
+    assert kitchen.run()["wasted"] == 1
+    moves = "select count(*) from public.stock_movement where ingredient_id = any(%s)"
+    ings = [kitchen.a, kitchen.b, kitchen.prep]
+    before = kitchen.rig.count(moves, ings)
+    entry = "select count(*) from public.waste_entry where order_line_id = %s"
+    with psycopg.connect(kitchen.rig.db_url, autocommit=True) as a:
+        got = a.execute("select app.unwaste_sale_line(%s, %s)", (uuid4(), line)).fetchone()
+    assert got is not None and got[0] is None
+    assert kitchen.rig.count(entry, line) == 1 and kitchen.rig.count(moves, ings) == before
+    # the right tenant does undo it
+    with psycopg.connect(kitchen.rig.db_url, autocommit=True) as a:
+        got = a.execute(
+            "select app.unwaste_sale_line(%s, %s)", (kitchen.rig.tenant, line)
+        ).fetchone()
+    assert got is not None and got[0] == "unwasted"
+    assert kitchen.rig.count(entry, line) == 0
+
+
+def test_a_positive_waste_row_must_name_the_movement_it_undoes(kitchen: Kitchen) -> None:
+    """TM-615 review: a positive 'waste' with no source_line_id is refused."""
+    base = (
+        "insert into public.stock_movement (tenant_id, location_id, ingredient_id, kind, qty_delta,"
+        " occurred_at, business_date, source_type, source_id, source_line_id)"
+        " values (%s, %s, %s, 'waste', %s, now(), current_date, 'waste', %s, %s)"
+    )
+    for own in (False, True):
+        sid = uuid4()
+        args = (kitchen.rig.tenant, kitchen.rig.here, kitchen.a, "5", sid, sid if own else None)
+        with (
+            psycopg.connect(kitchen.rig.db_url, autocommit=True) as a,
+            pytest.raises(psycopg.errors.CheckViolation),
+        ):
+            a.execute(base, args)
+
+
 def test_the_window_is_the_servers_clock_not_the_devices(kitchen: Kitchen) -> None:
     """The line says it was sent on 3 December (a tablet offline for days) but arrived just now."""
     kitchen.sold()
