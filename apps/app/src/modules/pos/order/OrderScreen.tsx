@@ -14,6 +14,8 @@ import {
   useVoidInfo,
 } from '../../../local/orderStore';
 import { useLocalFloor } from '../../../local/store';
+import { useStations } from '../../../local/useStations';
+import { lastTickets } from './lastTickets';
 import { S } from '../../../strings';
 import { ClosedNotice, PaySheet } from '../pay/PaySheet';
 import { usePosContext } from '../PosContext';
@@ -131,6 +133,8 @@ export function OrderScreen({ target, headingLevel, onLeave }: OrderScreenProps)
   // Archived dishes are in the set too. Only an old line (no `sold_by_weight`) still asks it (#760).
   const weightItems = catalog?.weightItems;
   const actions = useOrderActions(target, order, setOrderId, weightItems);
+  const stations = useStations();
+  const reprints = useMemo(() => lastTickets(order, stations), [order, stations]);
   const rows = useMemo(
     () => (order === null ? [] : ticketRows(order, weightItems)),
     [order, weightItems],
@@ -381,6 +385,10 @@ export function OrderScreen({ target, headingLevel, onLeave }: OrderScreenProps)
           sending={actions.sending}
           sendNote={actions.sendNote}
           onSend={actions.send}
+          // TODO: #1038 send and return to Mesas, send only some, and ask before leaving with
+          // unsent lines (design 5.3); rush lines.
+          reprints={reprints}
+          onReprint={actions.reprintKitchen}
           onBill={() => {
             actions.printBill();
           }}

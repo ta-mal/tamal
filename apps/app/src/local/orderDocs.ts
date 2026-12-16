@@ -855,6 +855,19 @@ export function recordPrint(
 }
 
 /**
+ * A copy of a kitchen ticket came out on request (#166, `reprinted`, contract 5.6): the station
+ * and lines it was for. No line is marked sent by it.
+ */
+export function recordKitchenReprint(
+  order: Order,
+  ticket: { station_id: string; line_ids: string[] },
+  actor: Actor,
+): Order {
+  const at = instantOf(actor.now);
+  return saved(order, at, {}, [eventOf('reprinted', actor, at, { ticket: 'kitchen', ...ticket })]);
+}
+
+/**
  * A ticket that did not come out is part of the order's trail (`print_failed`, contract 5.6),
  * on an order in any status. `ticket` says which one; a kitchen ticket also says its station
  * and lines. The order is otherwise untouched: a failed print never changes a sale or a close.

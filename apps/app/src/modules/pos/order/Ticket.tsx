@@ -14,7 +14,10 @@ import {
   wholeQty,
 } from './lines';
 
-/** The hour and minute a line was sent, on the tablet's clock. */
+/**
+ * The hour and minute a line was sent, on the tablet's clock.
+ * TODO: #1038 the printed ticket uses the location's time zone; so should this.
+ */
 function clockOf(instant: string | null | undefined): string {
   if (instant == null) return '';
   return new Intl.DateTimeFormat('es-MX', {
@@ -227,6 +230,9 @@ interface TicketProps extends TicketHandlers, DiscountHandlers {
   onSend: () => void;
   /** #174: prints the bill before payment. */
   onBill?: () => void;
+  /** #166: the stations that got a ticket; each can print a copy of its last one. */
+  reprints?: readonly { stationId: string; stationName: string }[];
+  onReprint?: (stationId: string, stationName: string) => void;
   /** A line the kitchen has, to void (#168). */
   onVoid: (line: OrderLine) => void;
   /** Lines voided after they were sent: shown crossed out, with who, why and when. */
@@ -253,6 +259,8 @@ export function Ticket({
   sendNote,
   onSend,
   onBill,
+  reprints = [],
+  onReprint,
   onVoid,
   voided,
   weightItems,
@@ -373,6 +381,26 @@ export function Ticket({
               {sendNote.text}
             </p>
           )}
+          {/* Reprint sits with the notes, not in the action rows: this part scrolls when the
+              screen is short, so the copy never pushes Cobrar off screen (#960, #977). */}
+          {onReprint !== undefined &&
+            reprints.map((ticket) => (
+              <button
+                key={ticket.stationId}
+                type="button"
+                className="btn btn-outline btn-block pos-reprint-button"
+                data-testid="reprint-kitchen"
+                disabled={sending}
+                onClick={() => {
+                  onReprint(ticket.stationId, ticket.stationName);
+                }}
+              >
+                <Icon name="receipt" />
+                {reprints.length > 1
+                  ? S.pos.ticket.reprintStation(ticket.stationName)
+                  : S.pos.ticket.reprint}
+              </button>
+            ))}
           {rows.length > 0 && order !== null && order.status === 'open' && (
             <div className="pos-order-discount">
               {orderDiscount === null ? (

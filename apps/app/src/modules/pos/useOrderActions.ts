@@ -53,6 +53,8 @@ export interface OrderActions {
   sending: boolean;
   /** What the last send did, in words: where it went, or which printer did not answer. */
   sendNote: { tone: 'ok' | 'bad'; text: string } | null;
+  /** #166: a copy of the last ticket of a station ("Reimprimir comanda"); said in `sendNote`. */
+  reprintKitchen: (stationId: string, stationName: string) => void;
   /** #174: prints the bill ("Cuenta"); its result is said in `sendNote`. The order stays open. */
   printBill: (check?: { id: string; seq: number }) => void;
   /** #168: voids a sent line with a manager's PIN proof; rejects with a `PosError`. */
@@ -232,6 +234,33 @@ export function useOrderActions(
     });
   }, [commands]);
 
+  const reprintKitchen = useCallback<OrderActions['reprintKitchen']>(
+    (stationId, stationName) => {
+      if (commands === null || known.current.id === null) return;
+      const orderId = known.current.id;
+      setSending(true);
+      setSendNote(null);
+      tail.current = tail.current.then(async () => {
+        try {
+          const outcome = await commands.reprintKitchen(orderId, stationId);
+          setSendNote(
+            outcome.ok
+              ? { tone: 'ok', text: S.pos.ticket.reprinted(stationName) }
+              : {
+                  tone: 'bad',
+                  text: S.pos.ticket.reprintFailed(stationName, printFailureText(outcome.reason)),
+                },
+          );
+        } catch (failure) {
+          setSendNote({ tone: 'bad', text: messageOf(failure) });
+        } finally {
+          setSending(false);
+        }
+      });
+    },
+    [commands],
+  );
+
   const printBill = useCallback<OrderActions['printBill']>(
     (check) => {
       if (commands === null || known.current.id === null) return;
@@ -350,6 +379,7 @@ export function useOrderActions(
     send,
     sending,
     sendNote,
+    reprintKitchen,
     printBill,
     voidSent,
     discountLine,

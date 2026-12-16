@@ -809,6 +809,12 @@
   gap: 10px;
   margin-bottom: 8px;
 }
+.pos-reprint-button {
+  min-height: 44px;
+  gap: 8px;
+  margin-bottom: 6px;
+  flex: none;
+}
 .pos-send .icon {
   width: 20px;
   height: 20px;

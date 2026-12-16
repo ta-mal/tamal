@@ -160,6 +160,41 @@ test.describe('send to kitchen and bar (#166)', () => {
     expect(await printed(page)).toHaveLength(1);
   });
 
+  test('a sent ticket can be copied: one tap per station, marked as a copy, nothing sent twice', async ({
+    page,
+  }) => {
+    const setup = await makeSetup(page);
+    await startOrder(page, setup);
+    await tap(page, setup.taco);
+    await tap(page, setup.agua);
+    // Nothing was sent yet: there is no ticket to copy.
+    await expect(ticket(page).getByTestId('reprint-kitchen')).toHaveCount(0);
+    await ticket(page).getByRole('button', { name: 'Enviar (2)' }).click();
+    await expect(ticket(page).getByText('Todo enviado')).toBeVisible();
+
+    const copy = ticket(page).getByRole('button', { name: `Reimprimir comanda · ${setup.cocina}` });
+    await copy.click();
+    await expect(ticket(page).getByRole('status')).toContainText(
+      `Copia de la comanda de ${setup.cocina} impresa.`,
+    );
+    const all = await printed(page);
+    expect(all).toHaveLength(3);
+    expect(all[2]?.startsWith(setup.cocina)).toBe(true);
+    await expect(ticket(page).getByText(/^Enviado \d\d:\d\d$/)).toHaveCount(2);
+
+    // A printer that does not answer is said, and the order stays as it was.
+    await page.evaluate((name) => {
+      (window as unknown as { printerDown: string }).printerDown = name;
+    }, setup.barra);
+    await ticket(page)
+      .getByRole('button', { name: `Reimprimir comanda · ${setup.barra}` })
+      .click();
+    await expect(ticket(page).getByRole('alert')).toContainText(
+      `No salió la copia de la comanda de ${setup.barra}`,
+    );
+    await expect(ticket(page).getByText('Todo enviado')).toBeVisible();
+  });
+
   test('a tablet with no printer says so and sends nothing', async ({ page }) => {
     const setup = await makeSetup(page);
     await startOrder(page, setup, false);

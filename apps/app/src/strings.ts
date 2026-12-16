@@ -581,6 +581,13 @@ export const S = {
         `${time} · Anuló ${by} · Autorizó ${allowed}`,
       voidedWhy: (reason: string, prepared: boolean) =>
         prepared ? `${reason} · Ya estaba preparado (merma)` : `${reason} · No se preparó`,
+      // DECISION (proposed, 2026-12-16, #166): the copy of a kitchen ticket (design 5.8). With
+      // more than one station the button names it. The copy prints REIMPRESIÓN at the station.
+      reprint: 'Reimprimir comanda',
+      reprintStation: (station: string) => `Reimprimir comanda · ${station}`,
+      reprinted: (station: string) => `Copia de la comanda de ${station} impresa.`,
+      reprintFailed: (station: string, why: string) =>
+        `No salió la copia de la comanda de ${station}: ${why} Revisa la impresora y toca Reimprimir comanda otra vez.`,
       // DECISION (proposed, 2026-12-16, #168): the note typed on a void, under its trail.
       voidedNote: (note: string) => `Nota: ${note}`,
       sentTo: (stations: string) => `Enviado a ${stations}.`,
