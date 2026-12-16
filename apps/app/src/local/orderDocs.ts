@@ -880,15 +880,29 @@ export function failedVoidStations(order: Order, lineIds: readonly string[]): st
   const voidAt = new Map(
     (order.lines ?? []).filter((l) => l.void != null).map((l) => [l.id, l.void?.at ?? ''] as const),
   );
-  const found = new Set<string>();
+  // The latest copy of each station decides: a good copy after a failure clears it.
+  const latest = new Map<string, { at: string; failed: boolean }>();
   for (const event of order.events ?? []) {
-    if (event.kind !== 'print_failed' || typeof event.data?.station_id !== 'string') continue;
+    const failed = event.kind === 'print_failed';
+    const copy = event.kind === 'reprinted' && event.data?.void === true;
+    if (!failed && !copy) continue;
+    if (typeof event.data?.station_id !== 'string') continue;
     const ids = Array.isArray(event.data.line_ids) ? (event.data.line_ids as string[]) : [];
-    if (ids.some((lineId) => wanted.has(lineId) && event.at >= (voidAt.get(lineId) ?? '￿'))) {
-      found.add(event.data.station_id);
+    if (!ids.some((lineId) => wanted.has(lineId) && event.at >= (voidAt.get(lineId) ?? '￿'))) {
+      continue;
+    }
+    const seen = latest.get(event.data.station_id);
+    if (seen === undefined || event.at >= seen.at) {
+      latest.set(event.data.station_id, { at: event.at, failed });
     }
   }
-  return [...found];
+  return [...latest].filter(([, v]) => v.failed).map(([stationId]) => stationId);
+}
+
+/** The lines that were voided between two saves of an order (a cancel's own dishes, #1036). */
+export function newlyVoidedLineIds(before: Order, after: Order): string[] {
+  const was = new Set((before.lines ?? []).filter((l) => l.void != null).map((l) => l.id));
+  return (after.lines ?? []).filter((l) => l.void != null && !was.has(l.id)).map((l) => l.id);
 }
 
 /**
