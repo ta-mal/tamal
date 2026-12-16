@@ -149,7 +149,9 @@ describe('merging tables saved on the tablet (#170)', () => {
     const { db, commands, open } = await tablet();
     const a = await open(id(401));
     const b = await open(id(402));
-    const old = Date.now() - 3 * 24 * 60 * 60 * 1000;
+    // Three days before the injected clock's start (tablet() begins at 2026-12-13T18:00Z), so it
+    // is older than both orders however late the real date is.
+    const old = Date.parse('2026-12-10T18:00:00Z');
     await db.batch([
       { sql: `UPDATE order_pending SET queued_at = ? WHERE order_id = ?`, params: [old, b.id] },
     ]);
