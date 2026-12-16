@@ -962,6 +962,8 @@ export const S = {
       newShift: 'Abrir otro turno',
       // DECISION (proposed, 2026-12-15, #175): counting a closed shift's drawer again.
       recount: 'Volver a contar el cajón',
+      // DECISION (proposed, 2026-12-16, #1019): shown while the close is still going to the server.
+      recountSending: 'Enviando el cierre al servidor. En cuanto llegue podrás volver a contar.',
       recountLast: 'Volver a contar el último turno cerrado',
       recountTitle: 'Contar el cajón otra vez',
       recountHint:
@@ -1001,6 +1003,10 @@ export const S = {
       // DECISION (proposed, 2026-12-15, #175): a recount waits until the server has the close it follows.
       shift_unsent:
         'Este turno todavía no llega al servidor. Espera a que la tablet se conecte y vuelve a intentarlo.',
+      // DECISION (proposed, 2026-12-16, #1019): the close still going to the server, and a tablet
+      // the server says is not paired to this location.
+      shift_misplaced:
+        'El servidor dice que esta tablet no está vinculada a este local, y por eso no recibe el cierre. Pide a un gerente que la vincule otra vez.',
       shift_refused:
         'El servidor no aceptó el cierre de este turno. Pide a un gerente que lo revise.',
       shift_resolved:

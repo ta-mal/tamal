@@ -7,6 +7,7 @@ import {
 import type { LocalDb, SqlStatement } from '../db/types';
 import { pruneStaleShifts } from './apply';
 import { digestOf } from './outbox';
+import { notifyWrite } from './writes';
 import { askAgain, dropRefetchFrom, unpin, WAITING_SHIFTS } from './refetch';
 
 /**
@@ -160,7 +161,15 @@ export async function settleCash(
     const rev = shiftRev.get(result.id) ?? 0;
     if (result.outcome === 'rejected' && MISPLACED.has(result.code ?? '')) {
       report.misplaced += 1;
-      if (isShift) statements.push(unpin(WAITING_SHIFTS, result.id));
+      if (isShift) {
+        statements.push(
+          {
+            sql: `UPDATE shift_pending SET misplaced = ? WHERE shift_id = ? AND rev = ?`,
+            params: [result.code ?? 'wrong_device', result.id, rev],
+          },
+          unpin(WAITING_SHIFTS, result.id),
+        );
+      }
     } else if (result.outcome === 'rejected') {
       report.refused += 1;
       const words = `${result.code ?? 'rejected'}: ${result.message ?? ''}`
@@ -210,6 +219,8 @@ export async function settleCash(
   // A stale shift (#755) goes once its last waiting movement is confirmed (#763).
   statements.push(...pruneStaleShifts());
   await db.batch(statements);
+  // A mark of its own changes no count: the corte reads again to say why a recount waits (#1019).
+  if (report.misplaced > 0) notifyWrite();
   return report;
 }
 

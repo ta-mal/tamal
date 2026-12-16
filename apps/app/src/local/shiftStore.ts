@@ -111,6 +111,24 @@ export async function readLastClosedShift(db: LocalDb, deviceId: string): Promis
   return closed[0] ?? null;
 }
 
+/**
+ * Why a recount of this shift cannot go yet (#1019): its close is still going to the server
+ * (`shift_unsent`), the server refused it (`shift_refused`), or the server says this tablet is not
+ * paired to the shift's location (`shift_misplaced`, it keeps waiting for a pairing fix). Null:
+ * the server holds it.
+ */
+export async function readRecountBlock(
+  db: LocalDb,
+  shiftId: string,
+): Promise<'shift_unsent' | 'shift_refused' | 'shift_misplaced' | null> {
+  const [row] = await db.query(`SELECT refused, misplaced FROM shift_pending WHERE shift_id = ?`, [
+    shiftId,
+  ]);
+  if (row === undefined) return null;
+  if (row.refused != null) return 'shift_refused';
+  return row.misplaced == null ? 'shift_unsent' : 'shift_misplaced';
+}
+
 async function movementsOf(db: LocalDb, shiftId: string): Promise<CashMovement[]> {
   const rows = await db.query(`SELECT doc FROM pos_cash_movement WHERE shift_id = ?`, [shiftId]);
   return rows
@@ -168,7 +186,7 @@ function saveShift(shift: Shift, nowMs: number): SqlStatement[] {
     },
     {
       sql: `INSERT INTO shift_pending (shift_id, rev, queued_at) VALUES (?, 1, ?)
-            ON CONFLICT (shift_id) DO UPDATE SET rev = rev + 1, refused = NULL`,
+            ON CONFLICT (shift_id) DO UPDATE SET rev = rev + 1, refused = NULL, misplaced = NULL`,
       params: [shift.id, nowMs],
     },
   ];
@@ -261,6 +279,20 @@ export function createShiftCommands(
           staff !== null &&
           staff.is_active &&
           (shift.close == null || mayRecount(shift, staff.id, staff.permissions));
+        // After another person's recount replaced `close` here, the tablet no longer knows who
+        // closed the shift: a person who could close says what happened, not "no permission" (#1019).
+        const countedByOther = shift.close?.recount_reason != null && shift.close.by !== staff?.id;
+        if (
+          !may &&
+          staff?.is_active === true &&
+          countedByOther &&
+          staff.permissions.includes('pos.shift')
+        ) {
+          throw new PosError(
+            'recount_by_other',
+            'another person counted this drawer again already',
+          );
+        }
         if (!may) {
           throw new PosError('permission_missing', 'only the closer or a manager counts again');
         }
@@ -268,14 +300,16 @@ export function createShiftCommands(
         const counted = recountShift(shift, input, actorAt(now));
         // The server must hold the close this one follows first: a recount that reached it alone
         // would be its first close and hide the count before it (contract 5.1 rule 6).
-        const [waiting] = await db.query(`SELECT refused FROM shift_pending WHERE shift_id = ?`, [
-          shiftId,
-        ]);
-        if (waiting !== undefined) {
+        const blocked = await readRecountBlock(db, shiftId);
+        if (blocked === 'shift_refused') {
           // A refused row is never sent again: waiting would not help.
-          throw waiting.refused == null
-            ? new PosError('shift_unsent', 'the shift has not reached the server yet')
-            : new PosError('shift_refused', 'the server refused this shift');
+          throw new PosError('shift_refused', 'the server refused this shift');
+        }
+        if (blocked === 'shift_misplaced') {
+          throw new PosError('shift_misplaced', 'the server says this tablet is not paired here');
+        }
+        if (blocked !== null) {
+          throw new PosError('shift_unsent', 'the shift has not reached the server yet');
         }
         await db.batch(saveShift(counted, now));
         notifyWrite();
