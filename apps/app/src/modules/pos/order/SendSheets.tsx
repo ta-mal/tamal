@@ -1,0 +1,61 @@
+import { S } from '../../../strings';
+import { Sheet } from '../floor/FloorSheet';
+import '../orderSheet.css';
+
+/** "¿Salió la comanda de Cocina?" (design 5.3): a ticket that may have come out (#1038). */
+export function UnsureSheet({
+  station,
+  busy,
+  onYes,
+  onAgain,
+  onClose,
+}: {
+  station: string;
+  busy: boolean;
+  /** "Sí, salió": the lines are marked sent. */
+  onYes: () => void;
+  /** "Reimprimir": a copy is printed and the lines are marked sent once it comes out. */
+  onAgain: () => void;
+  onClose: () => void;
+}) {
+  const T = S.pos.ticket;
+  return (
+    <Sheet onClose={onClose} title={T.printUnsure(station)}>
+      <div className="pos-item-form" data-testid="print-unsure">
+        <button type="button" className="btn btn-primary btn-pos" disabled={busy} onClick={onYes}>
+          {T.printUnsureYes}
+        </button>
+        <button type="button" className="btn btn-outline btn-pos" disabled={busy} onClick={onAgain}>
+          {T.printUnsureAgain}
+        </button>
+      </div>
+    </Sheet>
+  );
+}
+
+/** "Hay 3 platillos sin enviar" (design 5.3): asked once when the waiter leaves the order. */
+export function LeaveSheet({
+  unsent,
+  onSend,
+  onLeave,
+  onClose,
+}: {
+  unsent: number;
+  onSend: () => void;
+  onLeave: () => void;
+  onClose: () => void;
+}) {
+  const T = S.pos.ticket;
+  return (
+    <Sheet onClose={onClose} title={T.leaveUnsent(unsent)}>
+      <div className="pos-item-form" data-testid="leave-unsent">
+        <button type="button" className="btn btn-primary btn-pos" onClick={onSend}>
+          {T.leaveSend}
+        </button>
+        <button type="button" className="btn btn-outline btn-pos" onClick={onLeave}>
+          {T.leaveKeep}
+        </button>
+      </div>
+    </Sheet>
+  );
+}

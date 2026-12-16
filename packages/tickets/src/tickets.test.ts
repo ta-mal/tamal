@@ -243,6 +243,22 @@ describe('kitchenTicket', () => {
     expect(text(ticket)).not.toContain(paper.kitchen.addition);
   });
 
+  it('a copy of a ticket that may never have come out says to prepare it (#1038)', () => {
+    const [first] = lines;
+    if (!first) throw new Error('no sample line');
+    const base = {
+      order: SAMPLE_OPEN_ORDER,
+      station: SAMPLE_KITCHEN,
+      lines: [first],
+      sentAt: '2026-12-01T13:40:00-06:00',
+      context: SAMPLE_CONTEXT,
+    };
+    expect(text(kitchenTicket({ ...base, firstMayBeMissing: true }))).toContain(
+      paper.kitchen.firstMayBeMissing,
+    );
+    expect(text(kitchenTicket(base))).not.toContain(paper.kitchen.firstMayBeMissing);
+  });
+
   it('prints a cancellation with the reason and no line to prepare', () => {
     const out = text(SAMPLE_TICKETS.kitchenVoid());
     expect(out).toContain(paper.kitchen.voidTitle);

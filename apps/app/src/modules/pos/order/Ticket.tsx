@@ -3,6 +3,7 @@ import { memo } from 'react';
 import { formatCentavos, S } from '../../../strings';
 import { Icon } from '../../../ui/Icon';
 import { isSent } from '../orders';
+import { clockOf } from './clock';
 import { tagOf } from './discount';
 import {
   isWeightLine,
@@ -13,19 +14,6 @@ import {
   unsentRows,
   wholeQty,
 } from './lines';
-
-/**
- * The hour and minute a line was sent, on the tablet's clock.
- * TODO: #1038 the printed ticket uses the location's time zone; so should this.
- */
-function clockOf(instant: string | null | undefined): string {
-  if (instant == null) return '';
-  return new Intl.DateTimeFormat('es-MX', {
-    hour: '2-digit',
-    minute: '2-digit',
-    hourCycle: 'h23',
-  }).format(new Date(instant));
-}
 
 export interface TicketHandlers {
   onStep: (rowKey: string, by: 1 | -1) => void;
@@ -139,6 +127,8 @@ function DiscountButton({
 type RowProps = {
   row: TicketRow;
   discountNote: string | null;
+  /** The circle of "send only some" (design 5.3): null when there is only one line to send. */
+  hold: { held: boolean; onToggle: (rowKey: string) => void } | null;
 } & TicketHandlers &
   DiscountHandlers;
 
@@ -146,6 +136,7 @@ type RowProps = {
 const UnsentRow = memo(function UnsentRow({
   row,
   discountNote,
+  hold,
   onStep,
   onEdit,
   onRemove,
@@ -155,7 +146,24 @@ const UnsentRow = memo(function UnsentRow({
   const { key, line } = row;
   const count = steppable(row) ? wholeQty(line.qty) : null;
   return (
-    <li className="pos-tline" data-line-key={key}>
+    <li className={`pos-tline${hold?.held === true ? ' is-held' : ''}`} data-line-key={key}>
+      {hold !== null && (
+        <button
+          type="button"
+          role="checkbox"
+          aria-checked={!hold.held}
+          className="pos-hold"
+          data-testid="hold-line"
+          aria-label={
+            hold.held ? S.pos.ticket.release(line.name) : S.pos.ticket.holdBack(line.name)
+          }
+          onClick={() => {
+            hold.onToggle(key);
+          }}
+        >
+          {!hold.held && <Icon name="check" />}
+        </button>
+      )}
       <LineBody line={line} weight={row.weight} discountNote={discountNote} />
       <div className="pos-tline-controls">
         {count !== null && (
@@ -228,6 +236,11 @@ interface TicketProps extends TicketHandlers, DiscountHandlers {
   /** What the last "enviar" did: where it went, or which printer did not answer. */
   sendNote: { tone: 'ok' | 'bad'; text: string } | null;
   onSend: () => void;
+  /** The rows the waiter holds back from this send (design 5.3, "send only some"). */
+  held?: ReadonlySet<string>;
+  onToggleHold?: (rowKey: string) => void;
+  /** The location's time zone: "Enviado 13:42" reads as on the printed ticket (#1038). */
+  timeZone?: string | null;
   /** #174: prints the bill before payment. */
   onBill?: () => void;
   /** #166: the stations that got a ticket; each can print a copy of its last one. */
@@ -261,6 +274,9 @@ export function Ticket({
   sending,
   sendNote,
   onSend,
+  held,
+  onToggleHold,
+  timeZone = null,
   onBill,
   reprints = [],
   onReprint,
@@ -276,7 +292,12 @@ export function Ticket({
   onRemoveDiscount,
   ...handlers
 }: TicketProps) {
-  const unsent = pieces(unsentRows(rows));
+  const unsentList = unsentRows(rows);
+  const unsent = pieces(unsentList);
+  const heldList = unsentList.filter((row) => held?.has(row.key) === true);
+  const staying = pieces(heldList);
+  const toggle = unsentList.length > 1 ? onToggleHold : undefined;
+  const holdable = toggle !== undefined;
   const noteOf = (line: OrderLine): string | null =>
     line.discount == null ? null : discountWords(line.discount, names, discountReasons);
   const orderDiscount = order?.discount ?? null;
@@ -311,7 +332,7 @@ export function Ticket({
                   <LineBody line={row.line} weight={row.weight} discountNote={noteOf(row.line)} />
                   <span className="pos-sent-mark">
                     <Icon name="check" />
-                    {S.pos.ticket.sentAt(clockOf(row.line.sent_at))}
+                    {S.pos.ticket.sentAt(clockOf(row.line.sent_at, timeZone))}
                   </span>
                   <DiscountButton
                     line={row.line}
@@ -334,6 +355,11 @@ export function Ticket({
                   key={row.key}
                   row={row}
                   discountNote={noteOf(row.line)}
+                  hold={
+                    toggle === undefined
+                      ? null
+                      : { held: held?.has(row.key) === true, onToggle: toggle }
+                  }
                   onDiscount={onDiscount}
                   onRemoveDiscount={onRemoveDiscount}
                   {...handlers}
@@ -355,7 +381,7 @@ export function Ticket({
                     {S.pos.ticket.voidedBy(
                       names[line.void?.by ?? ''] ?? '',
                       names[line.void?.authorized_by ?? ''] ?? '',
-                      clockOf(line.void?.at),
+                      clockOf(line.void?.at, timeZone),
                     )}
                   </small>
                   <small className="pos-void-trail">
@@ -503,11 +529,15 @@ export function Ticket({
               <button
                 type="button"
                 className="btn btn-primary btn-pos btn-block pos-send"
-                disabled={sending}
+                disabled={sending || (holdable && staying >= unsent)}
                 onClick={onSend}
               >
                 <Icon name="send" />
-                {sending ? S.pos.ticket.sending : S.pos.ticket.send(unsent)}
+                {sending
+                  ? S.pos.ticket.sending
+                  : holdable && staying > 0
+                    ? S.pos.ticket.sendSome(unsent - staying, staying)
+                    : S.pos.ticket.send(unsent)}
               </button>
             ) : (
               <p className="pos-all-sent">

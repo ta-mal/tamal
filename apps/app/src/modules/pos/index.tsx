@@ -1,4 +1,6 @@
-import { useState } from 'react';
+import { useCallback, useState } from 'react';
+import { S } from '../../strings';
+import { SentToast, type SentNotice } from './SentToast';
 import { ModulePlaceholder } from '../ModulePlaceholder';
 import type { ModuleScreenProps } from '../types';
 import { useSyncState } from '../../local/store';
@@ -18,6 +20,11 @@ export default function PosModule(props: ModuleScreenProps) {
   const paired = useSyncState().active;
   // The order being taken: it replaces the floor until the person goes back to the tables.
   const [ordering, setOrdering] = useState<OrderTarget | null>(null);
+  // #1038: after "Enviar" the waiter is back on Mesas for 5 s with a way back to the table.
+  const [sentNotice, setSentNotice] = useState<SentNotice | null>(null);
+  const noticeGone = useCallback(() => {
+    setSentNotice(null);
+  }, []);
   if (floor && paired && ordering !== null) {
     return (
       <>
@@ -27,18 +34,49 @@ export default function PosModule(props: ModuleScreenProps) {
           onLeave={() => {
             setOrdering(null);
           }}
+          onSent={({ orderId, title, stations }) => {
+            const where =
+              stations.length > 1
+                ? `${stations.slice(0, -1).join(', ')} y ${stations.at(-1) ?? ''}`
+                : (stations[0] ?? '');
+            setSentNotice({
+              target: { ...ordering, orderId },
+              text: S.pos.ticket.sentToast(title, where),
+            });
+            setOrdering(null);
+          }}
         />
         <QrToast />
       </>
     );
   }
   const built: Record<string, React.ReactNode> = {};
-  if (paired && floor) built.floor = <FloorScreen onOrder={setOrdering} />;
+  if (paired && floor) {
+    built.floor = (
+      <FloorScreen
+        onOrder={(target) => {
+          // Another order was opened: the toast's way back to the old one is gone.
+          setSentNotice(null);
+          setOrdering(target);
+        }}
+      />
+    );
+  }
   if (paired && cash) built.cash = <CashScreen />;
   return (
     <>
       <ModulePlaceholder {...props} built={built} />
       {paired && floor && <QrToast />}
+      {paired && floor && (
+        <SentToast
+          notice={sentNotice}
+          onGone={noticeGone}
+          onBack={(target) => {
+            setSentNotice(null);
+            setOrdering(target);
+          }}
+        />
+      )}
     </>
   );
 }

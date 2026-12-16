@@ -598,6 +598,25 @@ export const S = {
       // DECISION (proposed, 2026-12-16, #168): the note typed on a void, under its trail.
       voidedNote: (note: string) => `Nota: ${note}`,
       sentTo: (stations: string) => `Enviado a ${stations}.`,
+      // DECISION (proposed, 2026-12-16, #1038; design 5.3): after "Enviar" the waiter is back on
+      // Mesas, a toast says where it went for 5 s with a way back to the table.
+      sentToast: (table: string, stations: string) => `${table}: enviado a ${stations}`,
+      backToTable: 'Volver a la mesa',
+      // DECISION (proposed, 2026-12-16, #1038; design 5.3): a circle holds a dish back from the
+      // send, and the button says how many stay.
+      sendSome: (sending: number, staying: number) => `Enviar ${sending} · ${staying} se quedan`,
+      holdBack: (name: string) => `No enviar ${name} todavía`,
+      release: (name: string) => `Enviar ${name}`,
+      // DECISION (proposed, 2026-12-16, #1038; design 5.3 and 10): leaving with dishes unsent.
+      leaveUnsent: (n: number) =>
+        n === 1 ? 'Hay 1 platillo sin enviar' : `Hay ${n} platillos sin enviar`,
+      leaveSend: 'Enviar',
+      leaveKeep: 'Dejar sin enviar',
+      // DECISION (proposed, 2026-12-16, #1038; design 5.3 and 10): a ticket that may have come out.
+      printUnsure: (station: string) =>
+        `¿Salió la comanda de ${station}? No sabemos si se imprimió.`,
+      printUnsureYes: 'Sí, salió',
+      printUnsureAgain: 'Reimprimir',
       sendFailed: (station: string, why: string) =>
         `No salió el ticket de ${station}: ${why} Esos artículos siguen sin enviar. Revisa la impresora y toca Enviar otra vez.`,
       printFailure: {

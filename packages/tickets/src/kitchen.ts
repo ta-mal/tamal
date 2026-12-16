@@ -26,6 +26,8 @@ export interface KitchenTicketInput {
    * from the order: some other line of this station has a `sent_at`.
    */
   addition?: boolean;
+  /** A copy sent because nobody knows whether the first came out: it says to prepare it (#1038). */
+  firstMayBeMissing?: boolean;
   /** When the lines were sent (ISO): the time printed on the ticket. */
   sentAt: string;
   context: TicketContext;
@@ -98,6 +100,9 @@ export function kitchenTicket(input: KitchenTicketInput): Ticket {
     blocks.push(center(paper.kitchen.voidTitle, { bold: true, size: 'tall', invert: true }));
   } else if (isAddition(input)) {
     blocks.push(center(paper.kitchen.addition, { bold: true, size: 'tall', invert: true }));
+  }
+  if (input.firstMayBeMissing === true) {
+    blocks.push(center(paper.kitchen.firstMayBeMissing, { bold: true }));
   }
   blocks.push(
     center(destination, { bold: true, size: 'big' }),

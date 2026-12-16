@@ -180,9 +180,12 @@ export interface VoidInfo {
   /** The reasons a discount or courtesy can give (#169). */
   discountReasons: { code: string; label: string }[];
   names: Record<string, string>;
+  /** The location's time zone: the hour a line was sent reads the same as on the printed ticket. */
+  timeZone: string | null;
 }
 
 export async function readVoidInfo(db: LocalDb): Promise<VoidInfo> {
+  const location = await readState<Location>(db, 'location');
   const settings = await readState<{
     void_reasons?: { code: string; label_es: string }[];
     discount_reasons?: { code: string; label_es: string }[];
@@ -198,6 +201,7 @@ export async function readVoidInfo(db: LocalDb): Promise<VoidInfo> {
       label: r.label_es,
     })),
     names,
+    timeZone: location?.timezone ?? null,
   };
 }
 

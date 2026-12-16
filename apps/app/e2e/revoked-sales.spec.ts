@@ -1,4 +1,4 @@
-import { enter, giveOwnTable, pairByLink, typePin } from './helpers';
+import { enter, giveOwnTable, leaveOrder, pairByLink, typePin } from './helpers';
 import { expect, type Page, test } from './scoped';
 import { navigation } from './shell-helpers';
 
@@ -107,7 +107,7 @@ test.describe('a revoked tablet keeps its unsent sales (#924)', () => {
     await enter(page, 'Marisol', '1111');
     await expect(page.getByRole('heading', { name: 'Hola, Marisol' })).toBeVisible();
     await sellOn(page, label, dish);
-    await page.getByRole('button', { name: 'Volver a las mesas' }).click();
+    await leaveOrder(page);
 
     await navigation(page).getByRole('button', { name: 'Inventario' }).click();
     await page.getByRole('button', { name: 'Existencias', exact: true }).click();
@@ -134,7 +134,7 @@ test.describe('a revoked tablet keeps its unsent sales (#924)', () => {
     await enter(page, 'Marisol', '1111');
     await expect(page.getByRole('heading', { name: 'Hola, Marisol' })).toBeVisible();
     await sellOn(page, label, dish);
-    await page.getByRole('button', { name: 'Volver a las mesas' }).click();
+    await leaveOrder(page);
     await revoke(page, deviceId);
     // The PIN screen comes back (a restart); the session asks who it is, with the dead token.
     await page.reload();
@@ -195,9 +195,9 @@ test.describe('a revoked tablet keeps its unsent sales (#924)', () => {
 
     pullHeld = true;
     await pushOpen(page, false);
-    await page.getByRole('button', { name: 'Volver a las mesas' }).click();
+    await leaveOrder(page);
     await sellOn(page, waitingLabel, waitingDish);
-    await page.getByRole('button', { name: 'Volver a las mesas' }).click();
+    await leaveOrder(page);
     // The paid order is open (its refund read answered) when the manager un-pairs the tablet:
     // the ask for the refund is what finds out.
     await table(page, paidLabel).click();

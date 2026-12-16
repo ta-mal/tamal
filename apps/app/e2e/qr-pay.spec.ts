@@ -1,5 +1,5 @@
 import { expect, type Page, test } from '@playwright/test';
-import { enter, giveOwnTable, pairByLink, typePin } from './helpers';
+import { enter, giveOwnTable, leaveOrder, pairByLink, typePin } from './helpers';
 
 /**
  * Pay at the table by QR on the waiter's tablet (#880), against the mock API: the guest's side is
@@ -108,7 +108,7 @@ test.describe('pay at the table by QR (#880)', () => {
     await expect(page.getByTestId('qr-paying')).toHaveCount(0);
     await expect(page.getByTestId('qr-settled')).toBeVisible();
 
-    await page.getByRole('button', { name: 'Volver a las mesas' }).click();
+    await leaveOrder(page);
     await expect(table(page, label)).toContainText('Pagada · por cerrar');
 
     // One tap closes it: the server never does.

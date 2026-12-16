@@ -1,6 +1,6 @@
 import AxeBuilder from '@axe-core/playwright';
 import { expect, type Locator, type Page, test } from '@playwright/test';
-import { enter, giveOwnTable, keepSalesOnTablet, pairByLink } from './helpers';
+import { enter, giveOwnTable, keepSalesOnTablet, leaveOrder, pairByLink } from './helpers';
 
 /**
  * The order screen (#165), against the mock API: a free table's order is opened by its first
@@ -139,7 +139,7 @@ test.describe('orders with no table (#164)', () => {
       // This order's own folio: other tests' orders on the floor do not matter.
       const folio = (await page.locator('.pos-folio').first().textContent()) ?? '';
       expect(folio).not.toBe('');
-      await page.getByRole('button', { name: 'Volver a las mesas' }).click();
+      await leaveOrder(page);
       const mine = page
         .getByRole('region', { name: 'Sin mesa' })
         .locator('[data-order-id]', { has: page.locator('.pos-folio', { hasText: folio }) });
@@ -155,7 +155,7 @@ test.describe('the order screen (#165)', () => {
     const { label } = await startOrder(page);
     await expect(ticket(page)).toContainText('El pedido está vacío');
     await expect(total(page)).toHaveText('$0.00');
-    await page.getByRole('button', { name: 'Volver a las mesas' }).click();
+    await leaveOrder(page);
     await expect(table(page, label)).toContainText('Libre');
   });
 
@@ -178,7 +178,7 @@ test.describe('the order screen (#165)', () => {
     await page.getByRole('button', { name: 'Abrir pedido' }).click();
     await (await dish(page, water)).click();
     await expect(total(page)).toHaveText('$35.00');
-    await page.getByRole('button', { name: 'Volver a las mesas' }).click();
+    await leaveOrder(page);
     await expect(table(page, label)).not.toContainText('Libre');
     await expect(table(page, label)).toContainText('4 pers.');
   });
@@ -202,7 +202,7 @@ test.describe('the order screen (#165)', () => {
   test('a table opened with no guests said is occupied without them (#164)', async ({ page }) => {
     const { water, label } = await startOrder(page);
     await (await dish(page, water)).click();
-    await page.getByRole('button', { name: 'Volver a las mesas' }).click();
+    await leaveOrder(page);
     await expect(table(page, label)).not.toContainText('Libre');
     await expect(table(page, label)).not.toContainText('pers.');
   });
@@ -220,7 +220,7 @@ test.describe('the order screen (#165)', () => {
     await expect(total(page)).toHaveText('$70.00');
     await expect(button).toContainText('2');
 
-    await page.getByRole('button', { name: 'Volver a las mesas' }).click();
+    await leaveOrder(page);
     await expect(table(page, label)).not.toContainText('Libre');
     await table(page, label).click();
     await page.getByRole('button', { name: 'Seguir pedido' }).click();

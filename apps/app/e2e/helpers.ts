@@ -119,3 +119,21 @@ export async function enter(page: Page, name: string, pin: string): Promise<void
   await expect(page.getByText(`Hola, ${name}. Escribe tu PIN.`)).toBeVisible();
   await typePin(page, pin);
 }
+
+/**
+ * Back to Mesas from an order. With dishes nobody sent the screen asks once (design 5.3,
+ * #1038): this answers "Dejar sin enviar", so the dishes stay as they were.
+ */
+export async function leaveOrder(page: Page): Promise<void> {
+  await page.getByRole('button', { name: 'Volver a las mesas' }).first().click();
+  const keep = page.getByRole('button', { name: 'Dejar sin enviar' });
+  if (await keep.isVisible()) await keep.click();
+}
+
+/**
+ * "Enviar" sends the waiter back to Mesas (design 5.3, #1038): this goes back to the same
+ * order through the toast's "Volver a la mesa", for a test that goes on with the order.
+ */
+export async function backToTable(page: Page): Promise<void> {
+  await page.getByTestId('sent-toast').getByRole('button', { name: 'Volver a la mesa' }).click();
+}

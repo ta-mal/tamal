@@ -28,6 +28,9 @@ export const paper = {
     title: (station: string, destination: string, folio: string) =>
       `Comanda ${station} · ${destination} · ${folio}`,
     addition: 'ADICIÓN',
+    // DECISION (proposed, 2026-12-16, #1038): the header of a copy sent because nobody knew
+    // whether the first came out (design 5.3).
+    firstMayBeMissing: 'Si no llegó la primera, prepárala',
     voidTitle: 'CANCELACIÓN',
     voidSection: 'NO PREPARAR',
     waiter: (name: string) => `Mesero: ${name}`,

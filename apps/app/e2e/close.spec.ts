@@ -1,5 +1,12 @@
 import { expect, type Page, test } from '@playwright/test';
-import { enter, giveOwnTable, keepSalesOnTablet, pairByLink, typePin } from './helpers';
+import {
+  backToTable,
+  enter,
+  giveOwnTable,
+  keepSalesOnTablet,
+  pairByLink,
+  typePin,
+} from './helpers';
 
 /**
  * Closing a check and printing (#174), against the mock API: the bill before paying, the close
@@ -145,6 +152,7 @@ test.describe('close and print the receipt (#174)', () => {
     const second = unique('Tripa');
     const own = await sit(page, unique('Gaonera'), 10000, { name: second, price: 20000 });
     await page.getByRole('button', { name: /^Enviar/ }).click();
+    await backToTable(page);
     await expect(page.getByText('Todo enviado')).toBeVisible();
     await page.getByRole('button', { name: /^Cobrar/ }).click();
     const pay = page.getByRole('dialog', { name: 'Cobrar' });
@@ -177,6 +185,7 @@ test.describe('close and print the receipt (#174)', () => {
     const third = unique('Flautas');
     const own = await sit(page, first, 10000, { name: second, price: 20000 });
     await page.getByRole('button', { name: /^Enviar/ }).click();
+    await backToTable(page);
     await expect(page.getByText('Todo enviado')).toBeVisible();
     // A third dish nobody has sent yet.
     const categories = await page.request.get('/v1/menu/categories', { headers: OWNER });
