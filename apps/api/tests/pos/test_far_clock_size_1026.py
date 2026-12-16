@@ -45,6 +45,7 @@ def _written_long(doc: p.Order, long: str = LONG) -> dict[str, JsonValue]:
         "2200-01-01T00:00:00,123456Z",  # a comma for the point
         "2200-01-01T00:00:00.123456+00:00",  # an offset for the Z
         "7258118400.123456789012",  # seconds since 1970, as text
+        "7.2581184000000000000000000000e9",  # an exponent
     ],
 )
 def test_a_document_over_the_limit_only_for_its_far_off_clock_is_accepted(long: str) -> None:

@@ -52,10 +52,10 @@ FLAGS_ROOM_BYTES = 1_024
 EARLIEST_INSTANT = dt.datetime(1970, 1, 1, tzinfo=dt.UTC)
 LAST_INSTANT = dt.datetime(2199, 12, 31, 23, 59, 59, tzinfo=dt.UTC)
 _EDGE_LENGTH = 20
-# Every way the models read an instant from text: `T`, `t`, a space or `_` after the date, and
-# seconds since 1970 as digits. Loose on purpose: a string it takes for an instant only makes the
-# unread check more lenient, and the exact check follows the read.
-_INSTANT_TEXT = re.compile(r"^[+-]?(\d{4,}-\d\d-\d\d[Tt _]|\d+([.,]\d*)?$)")
+# Any text the models read as an instant starts with a digit or a sign (after any spaces). The
+# guard does not know the many forms, so it takes every such string and every number for one:
+# that only makes the unread check more lenient, and the exact check follows the read.
+_INSTANT_TEXT = re.compile(r"^\s*[+-]?\d")
 
 
 def _held_in_calendar(value: Any) -> Any:
@@ -77,11 +77,14 @@ def held_document_size(doc: BaseModel) -> int:
 
 def _most_a_clock_could_save(value: Any) -> int:
     """An upper bound of the bytes holding far-off instants could take off an unread document:
-    every string that looks like an instant is counted at its length beyond 20 characters."""
+    every string that starts like an instant and every number is counted at its length beyond
+    what the edge takes (20 characters and their quotes)."""
     if isinstance(value, str):
         if len(value) > _EDGE_LENGTH and _INSTANT_TEXT.match(value):
             return len(value) - _EDGE_LENGTH
         return 0
+    if isinstance(value, (int, float)) and not isinstance(value, bool):
+        return max(0, len(json.dumps(value)) - (_EDGE_LENGTH + 2))
     if isinstance(value, dict):
         return sum(_most_a_clock_could_save(item) for item in value.values())
     if isinstance(value, list):
