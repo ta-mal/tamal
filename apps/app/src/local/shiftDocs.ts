@@ -159,8 +159,10 @@ const SKEW_MS = 5 * 60_000;
 /**
  * Where a close or recount may be stamped to be no earlier than `wanted` (the newest payment
  * its sum has, #1028): at most the clock tolerance ahead of this tablet's now, so a payment
- * from a far-off clock cannot keep every later payment in this drawer, and an unreadable stamp
- * (NaN) moves nothing. The server flags such a payment `clock_skew` for a person to check.
+ * from a far-off clock cannot keep every later payment in this drawer. A payment time that
+ * cannot be read arrives here as Infinity (`readMs`) and moves the close the full tolerance
+ * (5 minutes) ahead; only a NaN `wanted` moves nothing. The server flags such a payment
+ * `clock_skew` for a person to check.
  */
 function notAfterSkew(wanted: number, now: number): number {
   if (Number.isNaN(wanted)) return Number.NEGATIVE_INFINITY;
