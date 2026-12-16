@@ -204,4 +204,49 @@ describe('printing outside the command chain (#1038)', () => {
     expect(saved?.lines?.every((l) => l.sent_at == null)).toBe(true);
     expect(saved?.events?.some((e) => e.kind === 'print_failed')).toBe(true);
   });
+
+  it('a dish added while the kitchen ticket is out waits for the next Enviar', async () => {
+    const { jobs, waiting, driver } = stalledPrinter((job) => job.stationName === 'Cocina');
+    const { db, commands } = await tablet(driver);
+    const a = await commands.addDish({ orderId: null, tableId: TABLE_A }, { menuItemId: TACO.id });
+    const sending = commands.sendOrder(a.id);
+    await until(() => waiting.length === 1);
+    const adding = commands.addDish({ orderId: a.id, tableId: null }, { menuItemId: BEBIDA.id });
+    waiting[0]?.release();
+    await sending;
+    await adding;
+    expect(jobs.map((j) => j.stationName)).toEqual(['Cocina']);
+    const saved = await readOrder(db, a.id);
+    expect(saved?.lines?.filter((l) => l.sent_at == null)).toHaveLength(1);
+  });
+
+  it('a database error right after the ticket came out does not print it again', async () => {
+    const trouble = { armed: false };
+    const jobs: PrintJob[] = [];
+    const driver: PrintDriver = {
+      print: (job) => {
+        jobs.push(job);
+        trouble.armed = true;
+        return Promise.resolve({ ok: true });
+      },
+    };
+    const { db, commands } = await tablet(driver);
+    const real = db.query.bind(db);
+    Object.defineProperty(db, 'query', {
+      value: (...args: Parameters<typeof real>) => {
+        if (trouble.armed) {
+          trouble.armed = false;
+          return Promise.reject(new Error('disk error'));
+        }
+        return real(...args);
+      },
+    });
+    const a = await commands.addDish({ orderId: null, tableId: TABLE_A }, { menuItemId: TACO.id });
+    await expect(commands.sendOrder(a.id)).rejects.toThrow('disk error');
+    const again = await commands.sendOrder(a.id);
+    expect(jobs).toHaveLength(1);
+    expect(again.sent).toEqual([{ stationName: 'Cocina', lines: 1 }]);
+    const saved = await readOrder(db, a.id);
+    expect(saved?.lines?.every((l) => l.sent_at != null)).toBe(true);
+  });
 });

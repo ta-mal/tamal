@@ -1607,10 +1607,13 @@ export function createOrderCommands(
             stations.some((s) => s.id === line.station_id) ? line.station_id : fallback.id,
           ),
         );
-        return { stations, fallback, context, wanted };
+        // And only the lines unsent at the tap: a dish added while a ticket is out waits for the
+        // next Enviar.
+        const tapped = new Set(unsentOf(first).map((line) => line.id));
+        return { stations, fallback, context, wanted, tapped };
       });
       if (setup === null) return { sent: [], failed: [] };
-      const { stations, fallback, context, wanted } = setup;
+      const { stations, fallback, context, wanted, tapped } = setup;
       {
         const result: SendResult = { sent: [], failed: [] };
         let saveFailure: Error | undefined;
@@ -1636,6 +1639,7 @@ export function createOrderCommands(
               }
               const stationLines = unsentOf(first).filter(
                 (line) =>
+                  tapped.has(line.id) &&
                   (stations.some((s) => s.id === line.station_id)
                     ? line.station_id
                     : fallback.id) === station.id,
@@ -1704,56 +1708,60 @@ export function createOrderCommands(
               const { job, lines, current: planned } = plan;
               const outcome: PrintOutcome = await driver.print(job);
               await serially(async () => {
-                const db = await writable(database);
-                const current = (await readOrder(db, orderId)) ?? planned;
-                const now = clock();
-                if (!outcome.ok) {
-                  // TODO: #1038 offer another printer (`print_rerouted`, contract 5.6; needs #167).
-                  // A database error recording this station's failure must not stop the others:
-                  // its lines stay unsent and the failure is still told to the person.
-                  try {
-                    await recordFailure(
-                      db,
-                      orderId,
-                      {
-                        ticket: 'kitchen',
-                        station_id: station.id,
-                        line_ids: lines.map((line) => line.id),
-                      },
-                      outcome.reason,
-                      current,
-                    );
-                  } catch {
-                    // Nothing to add: the lines are unsent, so the next send tries this station again.
-                  }
-                  result.failed.push({
-                    stationId: station.id,
-                    stationName: station.name,
-                    reason: outcome.reason,
-                    lineIds: lines.map((line) => line.id),
-                  });
-                  return;
+                // The ticket is on paper: from here on, whatever fails below (even reading the
+                // order) leaves the next send to save these lines without printing them again.
+                if (outcome.ok) {
+                  for (const line of lines)
+                    printedNotSaved.add(printedKey(orderId, station.id, line.id));
                 }
-                const after = sendLines(
-                  current,
-                  lines.map((line) => line.id),
-                  station.id,
-                  { by: who.staffId, deviceId: who.deviceId, now },
-                );
-                if (after !== current) {
-                  try {
-                    await db.batch(saveOrder(after, now));
-                    notifyWrite();
-                  } catch (failure) {
-                    // The ticket is on paper: remember it so the next send saves without printing
-                    // again, and go on with the other stations.
-                    for (const line of lines)
-                      printedNotSaved.add(printedKey(orderId, station.id, line.id));
-                    saveFailure ??= failure instanceof Error ? failure : new Error(String(failure));
+                try {
+                  const db = await writable(database);
+                  const current = (await readOrder(db, orderId)) ?? planned;
+                  const now = clock();
+                  if (!outcome.ok) {
+                    // TODO: #1038 offer another printer (`print_rerouted`, contract 5.6; needs #167).
+                    // A database error recording this station's failure must not stop the others:
+                    // its lines stay unsent and the failure is still told to the person.
+                    try {
+                      await recordFailure(
+                        db,
+                        orderId,
+                        {
+                          ticket: 'kitchen',
+                          station_id: station.id,
+                          line_ids: lines.map((line) => line.id),
+                        },
+                        outcome.reason,
+                        current,
+                      );
+                    } catch {
+                      // Nothing to add: the lines are unsent, so the next send tries this station again.
+                    }
+                    result.failed.push({
+                      stationId: station.id,
+                      stationName: station.name,
+                      reason: outcome.reason,
+                      lineIds: lines.map((line) => line.id),
+                    });
                     return;
                   }
+                  const after = sendLines(
+                    current,
+                    lines.map((line) => line.id),
+                    station.id,
+                    { by: who.staffId, deviceId: who.deviceId, now },
+                  );
+                  if (after !== current) {
+                    await db.batch(saveOrder(after, now));
+                    notifyWrite();
+                  }
+                  for (const line of lines)
+                    printedNotSaved.delete(printedKey(orderId, station.id, line.id));
+                  result.sent.push({ stationName: station.name, lines: lines.length });
+                } catch (failure) {
+                  // Go on with the other stations; the failure is told at the end.
+                  saveFailure ??= failure instanceof Error ? failure : new Error(String(failure));
                 }
-                result.sent.push({ stationName: station.name, lines: lines.length });
               });
             } finally {
               release();
