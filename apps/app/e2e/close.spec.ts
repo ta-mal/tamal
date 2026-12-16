@@ -217,10 +217,11 @@ test.describe('close and print the receipt (#174)', () => {
 
     const notice = page.getByTestId('closed-notice');
     await expect(notice).toContainText('Cuenta cerrada. La mesa quedó libre.');
-    // The kitchen still got the third dish; nobody printed a receipt or offers to.
+    // The kitchen still got the third dish, and (#1036) a cancellation ticket for the voided sent
+    // dish: two station documents. Nobody printed a receipt or offers to.
     await expect
       .poll(async () => (await printed(page)).filter((p) => p.startsWith('station|')).length)
-      .toBe(stationsBefore + 1);
+      .toBe(stationsBefore + 2);
     expect((await printed(page)).filter((p) => p.startsWith('receipt|'))).toHaveLength(0);
     await expect(notice).not.toContainText(/recibo/i);
     await expect(notice.getByRole('button', { name: 'Intentar otra vez' })).toHaveCount(0);

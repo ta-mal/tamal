@@ -7,6 +7,8 @@ import {
   useOrderCommands,
   type VoidDishInput,
 } from '../../local/orderStore';
+import { failedVoidStations } from '../../local/orderDocs';
+import { useStations } from '../../local/useStations';
 import type { PinKeys } from '../../pin/pinCrypto';
 import { S } from '../../strings';
 import { inputOf, kilosText, steppable, ticketRows, unsentRows, wholeQty } from './order/lines';
@@ -36,6 +38,12 @@ export function printFailureText(reason: string): string {
   return S.pos.ticket.printFailure[reason] ?? S.pos.ticket.printFailure.offline ?? '';
 }
 
+/** Why the order's latest ticket did not come out, from its `print_failed` trail. */
+function lastFailure(order: Order): string {
+  const failed = (order.events ?? []).filter((e) => e.kind === 'print_failed').at(-1);
+  return typeof failed?.data?.reason === 'string' ? failed.data.reason : 'offline';
+}
+
 export interface OrderActions {
   /** The last refusal, in words; null when the last change was saved. */
   error: string | null;
@@ -55,6 +63,8 @@ export interface OrderActions {
   sendNote: { tone: 'ok' | 'bad'; text: string } | null;
   /** #166: a copy of the last ticket of a station ("Reimprimir comanda"); said in `sendNote`. */
   reprintKitchen: (stationId: string, stationName: string) => void;
+  /** #1036: a copy of the last cancellation ticket of a station; said in `sendNote`. */
+  reprintVoid: (stationId: string, stationName: string) => void;
   /** #174: prints the bill ("Cuenta"); its result is said in `sendNote`. The order stays open. */
   printBill: (check?: { id: string; seq: number }) => void;
   /** #168: voids a sent line with a manager's PIN proof; rejects with a `PosError`. */
@@ -83,6 +93,7 @@ export function useOrderActions(
   weightItems?: ReadonlySet<string>,
 ): OrderActions {
   const commands = useOrderCommands();
+  const stations = useStations();
   const weightRef = useRef(weightItems);
   weightRef.current = weightItems;
   const [error, setError] = useState<string | null>(null);
@@ -261,6 +272,36 @@ export function useOrderActions(
     [commands],
   );
 
+  const reprintVoid = useCallback<OrderActions['reprintVoid']>(
+    (stationId, stationName) => {
+      if (commands === null || known.current.id === null) return;
+      const orderId = known.current.id;
+      setSending(true);
+      setSendNote(null);
+      tail.current = tail.current.then(async () => {
+        try {
+          const outcome = await commands.reprintVoid(orderId, stationId);
+          setSendNote(
+            outcome.ok
+              ? { tone: 'ok', text: S.pos.ticket.reprintedVoid(stationName) }
+              : {
+                  tone: 'bad',
+                  text: S.pos.ticket.voidTicketFailed(
+                    stationName,
+                    printFailureText(outcome.reason),
+                  ),
+                },
+          );
+        } catch (failure) {
+          setSendNote({ tone: 'bad', text: messageOf(failure) });
+        } finally {
+          setSending(false);
+        }
+      });
+    },
+    [commands],
+  );
+
   const printBill = useCallback<OrderActions['printBill']>(
     (check) => {
       if (commands === null || known.current.id === null) return;
@@ -304,9 +345,20 @@ export function useOrderActions(
       return run.then((saved) => {
         known.current = { id: saved.id, order: saved };
         setSaid(S.pos.voidSheet.voidedToast(line.name));
+        // The void stands; a cancellation ticket that did not come out is said where sends are.
+        const failed = failedVoidStations(saved, [line.id])
+          .map((stationId) => stations.find((s) => s.id === stationId)?.name)
+          .filter((name): name is string => name !== undefined);
+        const [first] = failed;
+        if (first !== undefined) {
+          setSendNote({
+            tone: 'bad',
+            text: S.pos.ticket.voidTicketFailed(first, printFailureText(lastFailure(saved))),
+          });
+        }
       });
     },
-    [commands],
+    [commands, stations],
   );
 
   // One change of an order that exists, behind any change still being saved (#169).
@@ -380,6 +432,7 @@ export function useOrderActions(
     sending,
     sendNote,
     reprintKitchen,
+    reprintVoid,
     printBill,
     voidSent,
     discountLine,

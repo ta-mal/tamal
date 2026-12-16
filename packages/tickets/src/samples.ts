@@ -129,7 +129,15 @@ function line(
     ...(options.modifiers === undefined ? {} : { modifiers: options.modifiers }),
     ...(options.discount === undefined ? {} : { discount: options.discount }),
     ...(options.voided === true
-      ? { void: { at: at('13:52'), by: ANA, reason_code: 'wrong_item', was_prepared: false } }
+      ? {
+          void: {
+            at: at('13:52'),
+            by: ANA,
+            reason_code: 'wrong_item',
+            note: 'El cliente ya no lo quiere',
+            was_prepared: false,
+          },
+        }
       : {}),
   };
 }

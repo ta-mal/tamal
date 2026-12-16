@@ -202,6 +202,12 @@ export interface OrderCommands {
    */
   reprintKitchen(orderId: string, stationId: string): Promise<PrintOutcome>;
   /**
+   * #1036: a copy, marked as a copy, of the last cancellation ticket a station got for this
+   * order. Records `reprinted`, or `print_failed`. Refuses (`nothing_voided`) a station whose
+   * dishes were never cancelled.
+   */
+  reprintVoid(orderId: string, stationId: string): Promise<PrintOutcome>;
+  /**
    * #168: voids a line the kitchen received. A manager typed their PIN: `authorizer.keys` is
    * what that PIN gave, used for the one proof of this void and zeroed whatever happens. The
    * void, the manager and the proof are saved on the order and wait to be pushed.
@@ -272,6 +278,12 @@ export interface ReopenOrderInput {
 export interface CancelOrderInput {
   reasonCode: string;
   note: string | null;
+  /**
+   * #1036: asked once for the whole check when the kitchen has dishes: true when they were
+   * already made (waste), false when not (stock goes back). Every sent dish is voided with it.
+   * Needed whenever a manager's PIN is; left out for a check nothing came of.
+   */
+  wasPrepared?: boolean;
   authorizer?: { staffId: string; keys: PinKeys };
 }
 
@@ -477,6 +489,105 @@ export function createOrderCommands(
       ),
     );
     notifyWrite();
+  }
+
+  /**
+   * #1036: the cancellation ticket of voided dishes the kitchen had, one per station. A dish
+   * with no station goes where "enviar" sent it (the first kitchen station). With `station`
+   * only that station's last cancellation prints, marked as a copy and recorded `reprinted`.
+   * A failure is `print_failed` on the order and never undoes a void. Returns each station's
+   * outcome; a tablet with no printer (`no_printer`) records nothing.
+   */
+  async function printVoided(
+    db: LocalDb,
+    orderId: string,
+    lineIds: readonly string[] | null,
+    copyOf: string | null,
+  ): Promise<{ stationId: string; outcome: PrintOutcome }[]> {
+    const order = await readOrder(db, orderId);
+    const stations = await readStations(db);
+    const context = await readTicketContext(db);
+    if (order === null || context === null || stations.length === 0) return [];
+    const fallback = stations.find((s) => s.kind === 'kitchen') ?? stations[0];
+    const stationOf = (line: { station_id?: string | null }) =>
+      stations.find((s) => s.id === line.station_id)?.id ?? fallback?.id;
+    const cancelled = (order.lines ?? []).filter(
+      (l) => l.void != null && l.sent_at != null && l.void.reason_code !== 'not_sent',
+    );
+    const wanted = lineIds === null ? cancelled : cancelled.filter((l) => lineIds.includes(l.id));
+    const byStation = new Map<string, typeof cancelled>();
+    for (const line of wanted) {
+      const key = stationOf(line);
+      if (key === undefined) continue;
+      if (copyOf !== null && key !== copyOf) continue;
+      byStation.set(key, [...(byStation.get(key) ?? []), line]);
+    }
+    const results: { stationId: string; outcome: PrintOutcome }[] = [];
+    for (const [stationId, all] of byStation) {
+      const station = stations.find((s) => s.id === stationId);
+      if (station === undefined) continue;
+      // A copy is of the station's last cancellation: the dishes voided at its latest instant.
+      const last = all.reduce((a, l) => (l.void && l.void.at > a ? l.void.at : a), '');
+      const lines = copyOf === null ? all : all.filter((l) => l.void?.at === last);
+      const ids = lines.map((l) => l.id);
+      const copies = (order.events ?? []).filter(
+        (e) => e.kind === 'reprinted' && e.data?.station_id === stationId && e.data.void === true,
+      ).length;
+      const outcome = await printer().print({
+        id: `${orderId}:${stationId}:void:${ids.join(',')}${copyOf === null ? '' : `:copy:${String(copies)}`}`,
+        stationId,
+        stationName: station.name,
+        ticket: {
+          ...kitchenTicket({
+            order,
+            station,
+            lines: [],
+            voided: lines,
+            sentAt: last,
+            context,
+          }),
+          ...(copyOf === null ? {} : { copy: true }),
+        },
+      });
+      results.push({ stationId, outcome });
+      if (!outcome.ok) {
+        await recordFailure(
+          db,
+          orderId,
+          { ticket: 'kitchen', station_id: stationId, line_ids: ids },
+          outcome.reason,
+          order,
+        );
+      } else if (copyOf !== null) {
+        const current = (await readOrder(db, orderId)) ?? order;
+        const now = clock();
+        await db.batch(
+          saveOrder(
+            recordKitchenReprint(
+              current,
+              { station_id: stationId, line_ids: ids, void: true },
+              { by: who.staffId, deviceId: who.deviceId, now },
+            ),
+            now,
+          ),
+        );
+        notifyWrite();
+      }
+    }
+    return results;
+  }
+
+  // TODO: #1041 the back-office void trail (who voided or cancelled what, who allowed it) is an
+  // ERP screen with no owner; it reads the lines' `void` and the `cancelled` events written here.
+  /** Prints after a void was saved; whatever goes wrong here, the void stands. */
+  function printVoidsQuietly(orderId: string, lineIds: readonly string[]): Promise<void> {
+    return serially(async () => {
+      try {
+        await printVoided(await writable(database), orderId, lineIds, null);
+      } catch {
+        // The void is saved and the order says nothing came out only when the driver said so.
+      }
+    });
   }
 
   /**
@@ -842,13 +953,15 @@ export function createOrderCommands(
     printReceipt: (orderId) => printDocument(orderId, 'receipt'),
     reprintReceipt: (orderId) => printDocument(orderId, 'receipt', true),
 
-    // TODO: #1036 print the void ticket at the station (needs the print driver of #167), and ask
-    // "was it made" for the dishes the kitchen had, so a cancel can record waste.
+    // #1036: the sent dishes are voided with the one answer to "was it made" (waste or stock
+    // back), each with its own proof, then the check is cancelled; each station that had dishes
+    // prints a cancellation ticket.
     cancelOrder: async (orderId, input) => {
       const authorizer = input.authorizer;
+      const voidedNow: string[] = [];
       try {
         requireSell(who);
-        return await onOrder(
+        const done = await onOrder(
           orderId,
           async (order, actor) => {
             const eventId = uuidv7(actor.now);
@@ -869,27 +982,84 @@ export function createOrderCommands(
                 actor,
               );
             }
-            const proof = await proveAuthorization(
-              authorizer.keys,
-              asked.authorizedBy,
-              actor.deviceId,
-              'event',
-              eventId,
-              actor.now,
+            const hasSent = (order.lines ?? []).some(
+              (l) => l.sent_at != null && l.void == null && l.superseded_by == null,
             );
-            return cancelOrder(order, { ...asked, authorizationProof: proof }, actor);
+            if (hasSent && input.wasPrepared === undefined) {
+              throw new PosError('prepared_needed', 'say whether the dishes were already made');
+            }
+            let current = order;
+            // Each proof zeroes the key it is given: every dish and the event get their own copy.
+            const secret = Uint8Array.from(authorizer.keys.proofKey);
+            const copy = (): PinKeys => ({ proofKey: Uint8Array.from(secret) });
+            try {
+              for (const line of order.lines ?? []) {
+                if (line.sent_at == null || line.void != null || line.superseded_by != null)
+                  continue;
+                const lineProof = await proveAuthorization(
+                  copy(),
+                  asked.authorizedBy,
+                  actor.deviceId,
+                  'void',
+                  line.id,
+                  actor.now,
+                );
+                current = voidLine(
+                  current,
+                  line.id,
+                  {
+                    reasonCode: input.reasonCode,
+                    note: input.note,
+                    wasPrepared: input.wasPrepared ?? false,
+                    authorizedBy: asked.authorizedBy,
+                    authorizationProof: lineProof,
+                  },
+                  actor,
+                );
+                voidedNow.push(line.id);
+              }
+              const proof = await proveAuthorization(
+                copy(),
+                asked.authorizedBy,
+                actor.deviceId,
+                'event',
+                eventId,
+                actor.now,
+              );
+              return cancelOrder(current, { ...asked, authorizationProof: proof }, actor);
+            } finally {
+              secret.fill(0);
+            }
           },
           false,
         );
+        if (voidedNow.length > 0) await printVoidsQuietly(orderId, voidedNow);
+        return (await readOrder(await writable(database), orderId)) ?? done;
       } finally {
         authorizer?.keys.proofKey.fill(0);
       }
     },
 
+    reprintVoid: (orderId, stationId) =>
+      serially(async () => {
+        requireSell(who);
+        const db = await writable(database);
+        const first = await readOrder(db, orderId);
+        if (first === null) {
+          throw new PosError('not_found', `order ${orderId} is not on this device`);
+        }
+        const result = await printVoided(db, orderId, null, stationId);
+        const [one] = result;
+        if (one === undefined) {
+          throw new PosError('nothing_voided', `station ${stationId} has no cancelled dish`);
+        }
+        return one.outcome;
+      }),
+
     voidDish: async (orderId, lineId, input) => {
       const { staffId, keys } = input.authorizer;
       try {
-        return await onOrder(orderId, async (order, actor) => {
+        const done = await onOrder(orderId, async (order, actor) => {
           // Validated first (no proof is made for a void that will be refused).
           voidLine(
             order,
@@ -912,6 +1082,8 @@ export function createOrderCommands(
             actor,
           );
         });
+        await printVoidsQuietly(orderId, [lineId]);
+        return (await readOrder(await writable(database), orderId)) ?? done;
       } finally {
         keys.proofKey.fill(0);
       }

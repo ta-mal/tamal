@@ -7,5 +7,7 @@ Mesero: Ana                              3 pers.
                   NO PREPARAR
 2 x Taco de asada
    Motivo: Se capturó mal
+   Canceló: Ana
+   Nota: El cliente ya no lo quiere
 ------------------------------------------------
 

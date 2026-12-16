@@ -35,6 +35,7 @@ export const paper = {
     seat: (seat: number) => `Comensal ${seat}`,
     reason: (label: string) => `Motivo: ${label}`,
     wasPrepared: 'Ya estaba preparado',
+    voidedBy: (name: string) => `Canceló: ${name}`,
     sentAt: (time: string) => `Enviado ${time}`,
   },
 
