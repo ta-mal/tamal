@@ -15,11 +15,13 @@ from typing import Any
 from pydantic import BaseModel
 from pydantic_core import to_jsonable_python
 
-EARLIEST_INSTANT = dt.datetime(1970, 1, 1, tzinfo=dt.UTC)
-LAST_INSTANT = dt.datetime(2199, 12, 31, 23, 59, 59, tzinfo=dt.UTC)
-"""Whole seconds, so that both edges are written as 20 characters (`1970-01-01T00:00:00Z`), the
-shortest the server ever writes one: holding an instant at the edge never makes a document
-longer, so it can never push one past `MAX_DOCUMENT_BYTES` (#1016)."""
+from tamal_contracts.sync import EARLIEST_INSTANT, LAST_INSTANT
+
+# The edges are whole seconds, so both are written as 20 characters (`1970-01-01T00:00:00Z`),
+# the shortest the server ever writes an instant: holding an instant at the edge never makes a
+# document longer, so it can never push one past `MAX_DOCUMENT_BYTES` (#1016). They live in the
+# contract (`tamal_contracts.sync`) so the size check on arrival measures the held form (#1026).
+__all__ = ["EARLIEST_INSTANT", "LAST_INSTANT", "in_calendar"]
 
 
 def _clamp_unchecked(value: Any) -> Any:
