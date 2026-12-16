@@ -72,6 +72,7 @@ from tamal_pos_core.identity import (
     Act,
     acts_of_cash_movement,
     all_proven,
+    at_an_edge,
     new_acts_of_order,
     new_acts_of_shift,
     removed_without_a_trail,
@@ -440,6 +441,7 @@ def _unproven(
             replace(a, signed_at=signed[(a.subject, a.subject_id)])
             if a.authorized_by is not None
             and a.subject_id is not None
+            and at_an_edge(a.at)
             and (a.subject, a.subject_id) in signed
             else a
             for a in acts

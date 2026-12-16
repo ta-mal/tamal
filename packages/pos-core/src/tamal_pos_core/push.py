@@ -225,7 +225,8 @@ def merge_push(request: PushRequest, stored: StoredDocuments, ctx: PushContext) 
             sessions[session.id] = changed_sessions[session.id] = merged_session.document
     keys = None if ctx.proof_keys is UNCHECKED else ctx.proof_keys
     # Only a session this push stored is proven by the time as sent; a stored one never was.
-    # A stored one at an edge stands as it was proven then (`identity._held_at_the_edge`, #1023).
+    # A later push's work behind a far-off session is held, never refused (#1023): a manager
+    # clears the hold.
     proofs = {id: signed[id] for id in changed_sessions if id in signed}
     ctx = replace(
         ctx, pin_sessions=proven_sessions([*ctx.pin_sessions, *sessions.values()], keys, proofs)

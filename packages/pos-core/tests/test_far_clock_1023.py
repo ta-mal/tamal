@@ -1,16 +1,14 @@
 """#1023 (from #1016): a far-off device clock never costs a sale its manager's approval. A proof
 signs the instant the device wrote, so it is checked against the document as sent, not as held at
-the calendar's edge; and a far-off PIN session that was proven when it was stored stands behind
-the work of a later push too."""
+the calendar's edge. Work behind a far-off session stored by an earlier push is held, never
+refused."""
 
 import datetime as dt
-from dataclasses import replace
 from uuid import UUID
 
 import pytest
 from pos_documents import (
     CASHIER,
-    CTX,
     DEVICE0,
     MANAGER,
     PROOF_KEYS,
@@ -26,7 +24,9 @@ from test_flags_shifts_and_push import CHECKED, push, push_with
 from tamal_contracts import pin
 from tamal_contracts import pos as p
 from tamal_contracts.pos import SyncFlag
+from tamal_contracts.sync import PushOutcome
 from tamal_pos_core import StoredDocuments, merge_push
+from tamal_pos_core.identity import Act, signed_times
 
 FAR = [YEAR_1, YEAR_2200]
 
@@ -107,37 +107,26 @@ def test_the_manager_proof_of_a_far_off_cash_movement_is_checked_as_sent(
 
 
 @pytest.mark.parametrize("at", FAR)
-def test_a_later_push_stands_on_a_far_off_session_stored_proven(at: dt.datetime) -> None:
+def test_work_behind_a_far_off_session_stored_by_an_earlier_push_is_held_not_refused(
+    at: dt.datetime,
+) -> None:
+    """The proof of that session signed a time the server does not keep, and trusting it again
+    would outlive a new pairing or a changed PIN (contract 5.8): the sale is stored, flagged
+    `identity_unverified`, and a manager clears the hold."""
     first = merge_push(push_with([_far_session(at)], _far_order(at)), StoredDocuments(), CHECKED)
     stored = {s.id: s for s in first.pin_sessions}
     other = _far_order(at).model_copy(update={"id": uid(9, 2), "folio": "A-0002"})
 
     later = merge_push(push_with([], other), StoredDocuments(pin_sessions=stored), CHECKED)
 
-    assert SyncFlag.identity_unverified not in later.results[0].flags
-
-
-def test_a_far_off_session_stored_unverified_stands_behind_nothing_later() -> None:
-    wrong = _far_session(YEAR_2200).model_copy(update={"proof": "A" * 42 + "A="})
-    first = merge_push(push_with([wrong], _far_order(YEAR_2200)), StoredDocuments(), CHECKED)
-    stored = {s.id: s for s in first.pin_sessions}
-    other = _far_order(YEAR_2200).model_copy(update={"id": uid(9, 2), "folio": "A-0002"})
-
-    later = merge_push(push_with([], other), StoredDocuments(pin_sessions=stored), CHECKED)
-
+    assert later.results[0].outcome is PushOutcome.applied
     assert SyncFlag.identity_unverified in later.results[0].flags
 
 
-def test_a_session_that_is_only_near_the_edge_is_proved_again() -> None:
-    """Only a session held at an edge was proven against a time the server no longer has."""
-    near = dt.datetime(2199, 12, 31, 23, 0, tzinfo=dt.UTC)
-    good = _far_session(near)
-    stored = good.model_copy(update={"proof": "A" * 42 + "A="})
-    mine = _far_order(near).model_copy(update={"id": uid(9, 2)})
+def test_a_thing_named_twice_has_no_signed_time() -> None:
+    """A device repeating an id must not move one proof to another act."""
+    once = Act(WAITER, YEAR_2200, MANAGER, "p", "void", uid(2, 1))
+    again = Act(WAITER, YEAR_1, MANAGER, "q", "void", uid(2, 1))
+    other = Act(WAITER, YEAR_1, MANAGER, "r", "void", uid(2, 2))
 
-    later = merge_push(
-        push_with([], mine), StoredDocuments(pin_sessions={stored.id: stored}), CHECKED
-    )
-
-    assert SyncFlag.identity_unverified in later.results[0].flags
-    assert replace(CTX).device_id == DEVICE0
+    assert signed_times([once, again, other]) == {("void", uid(2, 2)): YEAR_1}

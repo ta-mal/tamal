@@ -63,12 +63,23 @@ class Act:
 
 def signed_times(acts: Iterable[Act]) -> dict[tuple[str, UUID], dt.datetime]:
     """The instants of the acts that carry an authorization, as one document tells them, by what
-    they allow: a proof of the document as sent is looked up here (#1023)."""
-    return {
-        (a.subject, a.subject_id): a.at
-        for a in acts
-        if a.authorized_by is not None and a.subject_id is not None
-    }
+    they allow: a proof of the document as sent is looked up here (#1023). A thing named twice
+    (a modified device repeating an id) has no entry, so no proof is moved to another act."""
+    seen: dict[tuple[str, UUID], dt.datetime] = {}
+    twice: set[tuple[str, UUID]] = set()
+    for a in acts:
+        if a.authorized_by is None or a.subject_id is None:
+            continue
+        key = (a.subject, a.subject_id)
+        if key in seen:
+            twice.add(key)
+        seen[key] = a.at
+    return {key: at for key, at in seen.items() if key not in twice}
+
+
+def at_an_edge(instant: dt.datetime) -> bool:
+    """Whether an instant is one the calendar holds a far-off instant at (`calendar.py`)."""
+    return instant in (EARLIEST_INSTANT, LAST_INSTANT)
 
 
 def _discount(
@@ -275,23 +286,8 @@ def proven_sessions(
         s
         for s in sessions
         if SyncFlag.identity_unverified not in s.flags
-        and (
-            proof_keys is None
-            or (s.id not in signed and _held_at_the_edge(s))
-            or session_is_proven(as_signed(s), proof_keys)
-        )
+        and (proof_keys is None or session_is_proven(as_signed(s), proof_keys))
     ]
-
-
-def _held_at_the_edge(session: PinSession) -> bool:
-    """#1023: a stored session at the calendar's edge, flagged `clock_skew` and not
-    `identity_unverified`, was proven against the time the device sent when it was stored; that
-    time is gone, so a later push cannot prove it again and it stands as it was proven then.
-    Only work held at the same edge falls inside its hours."""
-    return SyncFlag.clock_skew in session.flags and session.started_at in (
-        EARLIEST_INSTANT,
-        LAST_INSTANT,
-    )
 
 
 def all_proven(
