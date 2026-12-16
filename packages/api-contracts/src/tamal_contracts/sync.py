@@ -313,6 +313,7 @@ def check_document[T: Model](
         # #1023: the limit is of the document as the server writes it, the same basis as the
         # merge's: a device that writes instants shorter (`2300-01-01T00:00Z`) is answered here,
         # whole, never stored and then refused after the server wrote it back longer.
+        # TODO: #1026 measure after far-off instants are held at the edge (20 characters).
         if document_size(checked.model_dump(mode="json")) > MAX_DOCUMENT_BYTES:
             if doc_id is None:
                 raise ValueError("every document needs a readable `id`")

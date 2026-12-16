@@ -227,6 +227,7 @@ def merge_push(request: PushRequest, stored: StoredDocuments, ctx: PushContext) 
     # Only a session this push stored is proven by the time as sent; a stored one never was.
     # A later push's work behind a far-off session is held, never refused (#1023): a manager
     # clears the hold.
+    # TODO: #1026 keep the sent time to prove it again, if far-off clocks are common.
     proofs = {id: signed[id] for id in changed_sessions if id in signed}
     ctx = replace(
         ctx, pin_sessions=proven_sessions([*ctx.pin_sessions, *sessions.values()], keys, proofs)

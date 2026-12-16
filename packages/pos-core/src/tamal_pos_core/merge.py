@@ -597,6 +597,7 @@ def merge_order(
     # A void the server holds changes only with a proven void of this push (#620). Not asked
     # when the server checks no PIN proofs, like every act.
     if ctx.proof_keys is not UNCHECKED:
+        # TODO: #1026 a replacing void's far-off approval gets no sent time here, so it is held.
         merged, held_back = held_voids_kept(
             stored, pushed, merged, partial(_proven, ctx=ctx, signed=signed_at), ctx.staff
         )
