@@ -5,7 +5,12 @@ import { migrate } from '../db/schema';
 import { applySnapshot } from './apply';
 import { ANA, id, PASTOR, snapshotOf } from './fixtures.testing';
 import { createOrderCommands } from './orderStore';
-import { createShiftCommands, readCashDesk, readLastClosedShift } from './shiftStore';
+import {
+  createShiftCommands,
+  readCashDesk,
+  readLastClosedShift,
+  readRecountBlock,
+} from './shiftStore';
 import { mayRecount, standingCount } from './shiftRules';
 
 // #175: a closed shift's drawer counted again. The closer, or a person who may reopen, says why.
@@ -158,10 +163,11 @@ describe('counting a closed shift again (#175)', () => {
     const { db, as, closed } = await closedWith();
     const byMaya = await as(MAYA).recount(closed.id, { counted: COUNT, reason: 'Revisión' });
     await confirmed(db, closed.id);
-    // Before the server's copy is back, the tablet's `close` is Maya's: Beto is no closer to it.
+    // Before the server's copy is back, the tablet's `close` is Maya's: the tablet no longer knows
+    // Beto closed it, but a recount by another person stands, and that is what it says (#1019).
     await expect(
       as(BETO).recount(byMaya.id, { counted: COUNT, reason: 'Yo sé' }),
-    ).rejects.toMatchObject({ code: 'permission_missing' });
+    ).rejects.toMatchObject({ code: 'recount_by_other' });
     // The server's copy came back with the recount apart: Beto closed it, Maya's recount stands.
     const pulled = {
       ...closed,
@@ -287,6 +293,34 @@ describe('counting a closed shift again (#175)', () => {
       },
     );
     expect((await readCashDesk(db, DEVICE))?.shift.id).toBe(open.id); // still open, untouched
+  });
+
+  it('a person with no right to the shift gets "no permission" after a recount too, not "someone counted"', async () => {
+    const { db, as, closed } = await closedWith();
+    const byMaya = await as(MAYA).recount(closed.id, { counted: COUNT, reason: 'Revisión' });
+    await confirmed(db, closed.id);
+    // Ana has no `pos.shift`: she never could count it, whoever counted it since.
+    await expect(
+      as(ANA).recount(byMaya.id, { counted: COUNT, reason: 'Yo' }),
+    ).rejects.toMatchObject({ code: 'permission_missing' });
+  });
+
+  it('says why a recount cannot go yet: sending, refused, or the tablet is not paired right (#1019)', async () => {
+    const { db, as, closed } = await closedWith();
+    expect(await readRecountBlock(db, closed.id)).toBeNull();
+    await db.query(`INSERT INTO shift_pending (shift_id, rev, queued_at) VALUES (?, 1, 0)`, [
+      closed.id,
+    ]);
+    expect(await readRecountBlock(db, closed.id)).toBe('shift_unsent');
+    await db.query(`UPDATE shift_pending SET misplaced = 'wrong_device' WHERE shift_id = ?`, [
+      closed.id,
+    ]);
+    expect(await readRecountBlock(db, closed.id)).toBe('shift_misplaced');
+    await expect(
+      as(BETO).recount(closed.id, { counted: COUNT, reason: 'Otra vez' }),
+    ).rejects.toMatchObject({ code: 'shift_misplaced' });
+    await db.query(`UPDATE shift_pending SET refused = 'invalid: x'`);
+    expect(await readRecountBlock(db, closed.id)).toBe('shift_refused');
   });
 
   it('finds the last shift this tablet closed, and who may count it again', async () => {

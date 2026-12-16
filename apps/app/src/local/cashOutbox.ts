@@ -160,7 +160,15 @@ export async function settleCash(
     const rev = shiftRev.get(result.id) ?? 0;
     if (result.outcome === 'rejected' && MISPLACED.has(result.code ?? '')) {
       report.misplaced += 1;
-      if (isShift) statements.push(unpin(WAITING_SHIFTS, result.id));
+      if (isShift) {
+        statements.push(
+          {
+            sql: `UPDATE shift_pending SET misplaced = ? WHERE shift_id = ? AND rev = ?`,
+            params: [result.code ?? 'wrong_device', result.id, rev],
+          },
+          unpin(WAITING_SHIFTS, result.id),
+        );
+      }
     } else if (result.outcome === 'rejected') {
       report.refused += 1;
       const words = `${result.code ?? 'rejected'}: ${result.message ?? ''}`

@@ -127,6 +127,9 @@ const MIGRATIONS: readonly (readonly string[])[] = [
        id TEXT PRIMARY KEY, doc TEXT NOT NULL, queued_at INTEGER NOT NULL, refused TEXT
      ) STRICT, WITHOUT ROWID`,
   ],
+  // 8. #1019: a shift the server answered `wrong_device` or `wrong_location` keeps waiting for a
+  // pairing fix; `misplaced` holds that code so a recount can say so instead of "wait".
+  [`ALTER TABLE shift_pending ADD COLUMN misplaced TEXT`],
 ];
 
 /** The newest schema: what a device has after `migrate`. */
