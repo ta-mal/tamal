@@ -22,7 +22,14 @@ import {
   recordMovement,
   recountShift,
 } from './shiftDocs';
-import { cashAfterClose, expectedCashOf, mayRecount, ordersTaken, shiftsById } from './shiftRules';
+import {
+  cashAfterClose,
+  expectedCashOf,
+  latestCounted,
+  mayRecount,
+  ordersTaken,
+  shiftsById,
+} from './shiftRules';
 import { redactCashMovement, redactShiftTexts } from './redactText';
 import { localDb, useSyncState } from './store';
 import { localWrites, notifyWrite } from './writes';
@@ -173,12 +180,24 @@ export async function heldShifts(db: LocalDb): Promise<Shift[]> {
  * the cash of the payments in its drawer, which includes cash taken after a closed shift's close.
  */
 async function expectedOf(db: LocalDb, shift: Shift, movements: CashMovement[]): Promise<Centavos> {
+  return (await sumOf(db, shift, movements)).expected;
+}
+
+/** The sum, and the newest instant of a payment in it: a close is stamped no earlier (#1028). */
+async function sumOf(
+  db: LocalDb,
+  shift: Shift,
+  movements: CashMovement[],
+): Promise<{ expected: Centavos; latest: number }> {
   const known = shiftsById([...(await heldShifts(db)), shift]);
   const location = await readState<Location>(db, 'location');
   const weekdays = location?.closed_weekdays ?? [];
   const ours = (await heldOrders(db)).filter((o) => o.location_id === shift.location_id);
   const taken = ordersTaken(shift, ours, known, weekdays);
-  return expectedCashOf(shift, taken, movements, known, weekdays);
+  return {
+    expected: expectedCashOf(shift, taken, movements, known, weekdays),
+    latest: latestCounted(shift, taken, known, weekdays),
+  };
 }
 
 /** The state of this tablet's drawer, or null when no shift is open on it. */
@@ -375,13 +394,17 @@ export function createShiftCommands(
         const known = shiftsById([...(await heldShifts(db)), shift]);
         const weekdays = here.closed_weekdays ?? [];
         const ours = (await heldOrders(db)).filter((o) => o.location_id === shift.location_id);
-        const lateCash = cashAfterClose(
+        const late = cashAfterClose(
           shift,
           ordersTaken(shift, ours, known, weekdays),
           known,
           weekdays,
         );
-        const counted = recountShift(shift, { ...input, lateCash }, actorAt(now));
+        const counted = recountShift(
+          shift,
+          { ...input, lateCash: late.cash, lateUntil: late.until },
+          actorAt(now),
+        );
         // The server must hold the close this one follows first: a recount that reached it alone
         // would be its first close and hide the count before it (contract 5.1 rule 6).
         const blocked = await readRecountBlock(db, shiftId);
@@ -402,8 +425,8 @@ export function createShiftCommands(
 
     close: (input) =>
       onOpenShift('pos.shift', async (db, shift, actor) => {
-        const expected = await expectedOf(db, shift, await movementsOf(db, shift.id));
-        const closed = closeShift(shift, { ...input, expected }, actor);
+        const { expected, latest } = await sumOf(db, shift, await movementsOf(db, shift.id));
+        const closed = closeShift(shift, { ...input, expected, notBefore: latest }, actor);
         await db.batch(saveShift(closed, actor.now));
         notifyWrite();
         return closed;

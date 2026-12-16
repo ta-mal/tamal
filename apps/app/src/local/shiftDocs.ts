@@ -158,6 +158,8 @@ export interface RecountInput {
   reason: string;
   /** Cash taken into the drawer after the close that stands (`cashAfterClose`), added to what it was counted against. */
   lateCash: Centavos;
+  /** The newest instant of that cash (`cashAfterClose`), in ms; the recount is stamped no earlier. */
+  lateUntil: number;
 }
 
 /**
@@ -203,7 +205,9 @@ export function recountShift(shift: Shift, input: RecountInput, actor: Actor): S
     Date.parse(shift.close.at),
     standing === null ? Number.NEGATIVE_INFINITY : Date.parse(standing.at),
   );
-  const at = iso(Math.max(actor.now, latest + 1));
+  // Not before the late cash it counts (`lateUntil`): a payment stamped up to a close's `at` is
+  // taken by it, so the next recount does not add it again (#1028)
+  const at = iso(Math.max(actor.now, latest + 1, Math.ceil(input.lateUntil)));
   // The new close is the one that stands here: the old `recount` goes, or the corte would keep
   // reading it. A pull brings the server's own back.
   return {
@@ -227,6 +231,8 @@ export interface CloseInput {
   counted: readonly DenominationCount[];
   expected: number;
   note: string | null;
+  /** The newest instant of a payment `expected` has, in ms (`latestCounted`). */
+  notBefore?: number;
 }
 
 export function closeShift(shift: Shift, input: CloseInput, actor: Actor): Shift {
@@ -236,7 +242,9 @@ export function closeShift(shift: Shift, input: CloseInput, actor: Actor): Shift
     throw new PosError('count_required', 'nothing counted: count the drawer before closing');
   }
   const counted = countedCash(input.counted); // MoneyError when a count is out of range
-  const at = iso(actor.now);
+  // Not before the newest payment its sum has (#1028): a waiter tablet's clock may run ahead of
+  // this one, and the server reads a payment stamped up to the close as taken by it
+  const at = iso(Math.max(actor.now, Math.ceil(input.notBefore ?? Number.NEGATIVE_INFINITY)));
   const note = cleanNote(input.note);
   return {
     ...shift,

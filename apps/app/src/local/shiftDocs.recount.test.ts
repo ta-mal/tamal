@@ -36,15 +36,19 @@ describe('a recount is counted against the server sum (vectors/shift_recount.jso
     if (shift?.close == null) throw new Error(`${each.name}: the shift is not closed`);
     const known = shiftsById(each.shifts);
     const taken = ordersTaken(shift, each.orders, known, each.closed_weekdays);
-    const lateCash = cashAfterClose(shift, taken, known, each.closed_weekdays);
+    const late = cashAfterClose(shift, taken, known, each.closed_weekdays);
     const counted = [{ denomination: centavos(100), count: 1 }];
-    const now = Date.parse(shift.close.at) + 3_600_000;
+    // the tablet's clock is behind the late payments it counts: the recount is stamped no
+    // earlier than they are, so a second recount does not add them again
+    const now = Date.parse(shift.close.at) + 1;
     const next = recountShift(
       shift,
-      { counted, reason: 'Conté mal', lateCash },
+      { counted, reason: 'Conté mal', lateCash: late.cash, lateUntil: late.until },
       { by: shift.close.by, deviceId: shift.device_id, now },
     );
     expect(next.close?.expected_cash).toBe(each.expected_cash);
     expect(next.close?.difference).toBe(100 - each.expected_cash);
+    expect(Date.parse(next.close?.at ?? '')).toBeGreaterThanOrEqual(late.until);
+    expect(cashAfterClose(next, taken, known, each.closed_weekdays).cash).toBe(0);
   });
 });

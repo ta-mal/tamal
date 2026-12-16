@@ -182,6 +182,41 @@ describe('counting a closed shift again (#175)', () => {
     expect(again.close).toMatchObject({ expected_cash: 108200, difference: -8200 });
   });
 
+  it('#1028: a payment stamped after the close time that the close already summed is not added again', async () => {
+    const t = await tablet(stepping());
+    const orders = createOrderCommands(
+      () => Promise.resolve(t.db),
+      { staffId: BETO.id, deviceId: DEVICE, folioPrefix: 'A', permissions: BETO.permissions },
+      stepping(),
+    );
+    await t.as(BETO).open(100000);
+    const order = await orders.addDish(
+      { orderId: null, tableId: id(401) },
+      { menuItemId: PASTOR.id, qty: 2 },
+    );
+    const paid = await orders.pay(order.id, {
+      checkId: order.checks[0]?.id ?? '',
+      method: 'cash',
+      amount: 5000,
+      tip: 0,
+      tendered: 5000,
+    });
+    // a waiter tablet whose clock runs ahead took it: stamped a minute after this tablet's now
+    const [first] = paid.payments ?? [];
+    if (first === undefined) throw new Error('the order has no payment');
+    const ahead = new Date(Date.parse(first.created_at) + 60_000).toISOString();
+    await t.db.query(`UPDATE pos_order SET doc = ? WHERE id = ?`, [
+      JSON.stringify({ ...paid, payments: [{ ...first, created_at: ahead }] }),
+      paid.id,
+    ]);
+    const closed = await t.as(BETO).close({ counted: COUNT, note: null });
+    expect(closed.close?.expected_cash).toBe(105000); // the close summed it
+    expect(Date.parse(closed.close?.at ?? '')).toBeGreaterThanOrEqual(Date.parse(ahead));
+    await confirmed(t.db, closed.id);
+    const again = await t.as(BETO).recount(closed.id, { counted: COUNT, reason: 'Ya' });
+    expect(again.close?.expected_cash).toBe(105000); // counted once, not twice
+  });
+
   it('the new count is the one that stands: a recount the server sent back is dropped from the tablet copy', async () => {
     const { db, as, closed } = await closedWith();
     const old = { ...(closed.close ?? failed()), at: '2026-12-13T19:30:00Z', counted_cash: 70000 };
