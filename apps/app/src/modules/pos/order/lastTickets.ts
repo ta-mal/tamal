@@ -7,6 +7,27 @@ export interface LastTicket {
 }
 
 /**
+ * One entry per station that had a dish cancelled after it was sent (#1036): "Reimprimir
+ * cancelación" copies its last cancellation ticket. A dish with no station was cooked where
+ * "enviar" sent it: the first kitchen station, else the first.
+ */
+export function lastVoidTickets(order: Order | null, stations: readonly Station[]): LastTicket[] {
+  if (order === null) return [];
+  const fallback = stations.find((s) => s.kind === 'kitchen') ?? stations[0];
+  const found = new Set<string>();
+  for (const line of order.lines ?? []) {
+    if (line.void == null || line.sent_at == null || line.void.reason_code === 'not_sent') continue;
+    const id = stations.find((s) => s.id === line.station_id)?.id ?? fallback?.id;
+    if (id !== undefined) found.add(id);
+  }
+  const rank = { kitchen: 0, bar: 1, other: 2 };
+  return stations
+    .filter((s) => found.has(s.id))
+    .sort((a, b) => rank[a.kind] - rank[b.kind])
+    .map((s) => ({ stationId: s.id, stationName: s.name }));
+}
+
+/**
  * One entry per station that got a ticket whose lines still count (not voided, not replaced),
  * from the order's `sent` events, kitchen first. A station the device no longer knows is left
  * out: there is no printer to name.

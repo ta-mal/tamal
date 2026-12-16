@@ -81,6 +81,7 @@ describe('cancelling a whole order (#168)', () => {
     const after = await commands.cancelOrder(order.id, {
       reasonCode: 'guest_left',
       note: 'se fueron sin pedir',
+      wasPrepared: false,
       authorizer: { staffId: MANAGER, keys },
     });
 
@@ -102,8 +103,8 @@ describe('cancelling a whole order (#168)', () => {
     );
     expect(event?.authorization_proof).toBe(await hmac(secret, message));
     expect(keys.proofKey.every((b) => b === 0)).toBe(true);
-    // The dishes stay on the order, as they were.
-    expect(after.lines?.[0]?.void ?? null).toBeNull();
+    // The sent dishes are voided with the answer to "was it made" (#1036): here, not made.
+    expect(after.lines?.[0]?.void).toMatchObject({ was_prepared: false, authorized_by: MANAGER });
     // On the disk and waiting to be pushed.
     expect((await readOrder(db, order.id))?.status).toBe('cancelled');
     const [pending] = await db.query(`SELECT rev FROM order_pending WHERE order_id = ?`, [

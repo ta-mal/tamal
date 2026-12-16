@@ -233,6 +233,9 @@ interface TicketProps extends TicketHandlers, DiscountHandlers {
   /** #166: the stations that got a ticket; each can print a copy of its last one. */
   reprints?: readonly { stationId: string; stationName: string }[];
   onReprint?: (stationId: string, stationName: string) => void;
+  /** #1036: the stations with a cancelled dish; each can print a copy of its last cancellation. */
+  voidReprints?: readonly { stationId: string; stationName: string }[];
+  onReprintVoid?: (stationId: string, stationName: string) => void;
   /** A line the kitchen has, to void (#168). */
   onVoid: (line: OrderLine) => void;
   /** Lines voided after they were sent: shown crossed out, with who, why and when. */
@@ -261,6 +264,8 @@ export function Ticket({
   onBill,
   reprints = [],
   onReprint,
+  voidReprints = [],
+  onReprintVoid,
   onVoid,
   voided,
   weightItems,
@@ -399,6 +404,24 @@ export function Ticket({
                 {reprints.length > 1
                   ? S.pos.ticket.reprintStation(ticket.stationName)
                   : S.pos.ticket.reprint}
+              </button>
+            ))}
+          {onReprintVoid !== undefined &&
+            voidReprints.map((ticket) => (
+              <button
+                key={ticket.stationId}
+                type="button"
+                className="btn btn-outline btn-block pos-reprint-button"
+                data-testid="reprint-void"
+                disabled={sending}
+                onClick={() => {
+                  onReprintVoid(ticket.stationId, ticket.stationName);
+                }}
+              >
+                <Icon name="receipt" />
+                {voidReprints.length > 1
+                  ? S.pos.ticket.reprintVoidStation(ticket.stationName)
+                  : S.pos.ticket.reprintVoid}
               </button>
             ))}
           {rows.length > 0 && order !== null && order.status === 'open' && (

@@ -1,6 +1,6 @@
 import type { Order, Station } from '@tamal/api-client';
 import { describe, expect, it } from 'vitest';
-import { lastTickets } from './lastTickets';
+import { lastTickets, lastVoidTickets } from './lastTickets';
 
 const station = (id: string, name: string, kind: Station['kind']): Station => ({
   id,
@@ -22,6 +22,26 @@ const sent = (stationId: string, lineIds: string[], at: string) => ({
 function order(lines: object[], events: object[]): Order {
   return { lines, events } as unknown as Order;
 }
+
+describe('lastVoidTickets (#1036)', () => {
+  it('lists the stations with a dish cancelled after it was sent; a dish nobody sent does not count', () => {
+    const o = order(
+      [
+        { id: '1', station_id: 'b', sent_at: 'x', void: { reason_code: 'wrong_item' } },
+        { id: '2', station_id: 'c', void: { reason_code: 'not_sent' } },
+        { id: '3', station_id: 'c', sent_at: 'x' },
+      ],
+      [],
+    );
+    expect(lastVoidTickets(o, [BARRA, COCINA]).map((t) => t.stationName)).toEqual(['Barra']);
+    expect(lastVoidTickets(null, [COCINA])).toEqual([]);
+  });
+
+  it('counts a dish with no station for the first kitchen station', () => {
+    const o = order([{ id: '1', sent_at: 'x', void: { reason_code: 'wrong_item' } }], []);
+    expect(lastVoidTickets(o, [BARRA, COCINA]).map((t) => t.stationName)).toEqual(['Cocina']);
+  });
+});
 
 describe('lastTickets', () => {
   it('lists the stations that got a ticket, kitchen first', () => {

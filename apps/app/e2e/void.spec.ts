@@ -30,8 +30,13 @@ async function makeDish(page: Page): Promise<string> {
 
 async function plugPrinter(page: Page): Promise<void> {
   await page.addInitScript(() => {
-    (window as unknown as { tamalPrinter: unknown }).tamalPrinter = {
-      print: () => Promise.resolve({ ok: true }),
+    const w = window as unknown as { tamalPrinter: unknown; jobs: string[] };
+    w.jobs = [];
+    w.tamalPrinter = {
+      print: (job: { ticket: { blocks: unknown } }) => {
+        w.jobs.push(JSON.stringify(job.ticket.blocks));
+        return Promise.resolve({ ok: true });
+      },
     };
   });
 }
@@ -120,11 +125,17 @@ test.describe('cancelling a whole order (#168)', () => {
     await page.getByRole('button', { name: 'Cancelar cuenta' }).click();
     await expect(cancelSheet(page).locator('.pin-key').first()).toBeDisabled();
     await cancelSheet(page).getByRole('radio', { name: 'Se acabó' }).click();
+    // "Was it made" is asked once for the whole check (#1036); the pad waits for the answer.
     await cancelSheet(page).getByRole('radio', { name: 'Marisol' }).click();
+    await expect(cancelSheet(page).locator('.pin-key').first()).toBeDisabled();
+    await cancelSheet(page).getByRole('radio', { name: 'No se prepararon' }).click();
     await typePin(page, '9999');
     await expect(cancelSheet(page)).toContainText('PIN incorrecto');
     await typePin(page, '1111');
     await expect(cancelSheet(page)).toHaveCount(0);
+    // The station that had the dish got a cancellation ticket.
+    const jobs = await page.evaluate(() => (window as unknown as { jobs: string[] }).jobs);
+    expect(jobs.at(-1)).toContain('CANCELACIÓN');
     await expect(page.getByRole('heading', { name: `Mesa ${table}` })).toHaveCount(0);
   });
 });
@@ -180,6 +191,13 @@ test.describe('voids with a manager PIN (#168)', () => {
     // The right one still goes through.
     await typePin(page, '1111');
     await expect(ticket(page).locator('.is-voided')).toContainText('No se preparó');
+    // The station got a cancellation ticket, and can print a copy.
+    const jobs = await page.evaluate(() => (window as unknown as { jobs: string[] }).jobs);
+    expect(jobs.at(-1)).toContain('CANCELACIÓN');
+    await ticket(page).getByTestId('reprint-void').click();
+    await expect
+      .poll(() => page.evaluate(() => (window as unknown as { jobs: string[] }).jobs.length))
+      .toBe(jobs.length + 1);
   });
 
   test('a dish nobody sent is only taken off: no Anular button', async ({ page }) => {

@@ -6,7 +6,13 @@ import {
   type Payment,
 } from '@tamal/api-client';
 import { useCallback, useMemo, useRef, useState } from 'react';
-import { cameToNothing, canCloseAgain, closedOnDevice, PosError } from '../../../local/orderDocs';
+import {
+  cameToNothing,
+  canCloseAgain,
+  closedOnDevice,
+  failedVoidStations,
+  PosError,
+} from '../../../local/orderDocs';
 import {
   useLocalCatalog,
   useLocalOrder,
@@ -15,7 +21,7 @@ import {
 } from '../../../local/orderStore';
 import { useLocalFloor } from '../../../local/store';
 import { useStations } from '../../../local/useStations';
-import { lastTickets } from './lastTickets';
+import { lastTickets, lastVoidTickets } from './lastTickets';
 import { S } from '../../../strings';
 import { ClosedNotice, PaySheet } from '../pay/PaySheet';
 import { usePosContext } from '../PosContext';
@@ -135,6 +141,9 @@ export function OrderScreen({ target, headingLevel, onLeave }: OrderScreenProps)
   const actions = useOrderActions(target, order, setOrderId, weightItems);
   const stations = useStations();
   const reprints = useMemo(() => lastTickets(order, stations), [order, stations]);
+  const voidReprints = useMemo(() => lastVoidTickets(order, stations), [order, stations]);
+  // #1036: stations whose cancellation ticket of a whole-check cancel did not come out.
+  const [cancelUnprinted, setCancelUnprinted] = useState<string | null>(null);
   const rows = useMemo(
     () => (order === null ? [] : ticketRows(order, weightItems)),
     [order, weightItems],
@@ -258,6 +267,14 @@ export function OrderScreen({ target, headingLevel, onLeave }: OrderScreenProps)
           <div className="pos-empty" role="status">
             <b>{order?.status === 'closed' ? S.pos.reopen.closedTitle : unavailable.title}</b>
             <span>{order?.status === 'closed' ? S.pos.reopen.closedBody : unavailable.body}</span>
+            {cancelUnprinted !== null && (
+              <>
+                <span role="alert">{cancelUnprinted}</span>
+                <button type="button" className="btn btn-primary btn-pos" onClick={onLeave}>
+                  {S.pos.cancelSheet.done}
+                </button>
+              </>
+            )}
             {order?.status === 'closed' && pos !== null && (
               <button
                 type="button"
@@ -389,6 +406,8 @@ export function OrderScreen({ target, headingLevel, onLeave }: OrderScreenProps)
           // unsent lines (design 5.3); rush lines.
           reprints={reprints}
           onReprint={actions.reprintKitchen}
+          voidReprints={voidReprints}
+          onReprintVoid={actions.reprintVoid}
           onBill={() => {
             actions.printBill();
           }}
@@ -511,14 +530,28 @@ export function OrderScreen({ target, headingLevel, onLeave }: OrderScreenProps)
         <CancelOrderSheet
           folio={order.folio}
           free={cameToNothing(order)}
+          dishesSent={(order.lines ?? []).some(
+            (l) => l.sent_at != null && l.void == null && l.superseded_by == null,
+          )}
           authority={pos.authority}
           reasons={voidInfo.reasons}
           onClose={() => {
             setCancelling(false);
           }}
           onConfirm={async (input) => {
-            await commands.cancelOrder(order.id, input);
+            const cancelled = await commands.cancelOrder(order.id, input);
             setCancelling(false);
+            const names = failedVoidStations(
+              cancelled,
+              (cancelled.lines ?? []).map((l) => l.id),
+            )
+              .map((stationId) => stations.find((s) => s.id === stationId)?.name)
+              .filter((name): name is string => name !== undefined);
+            if (names.length > 0) {
+              // The check is cancelled; say which station got no ticket before leaving.
+              setCancelUnprinted(S.pos.cancelSheet.printFailed(names.join(', ')));
+              return;
+            }
             // The check is gone from the floor: back to the tables.
             onLeave();
           }}

@@ -860,11 +860,35 @@ export function recordPrint(
  */
 export function recordKitchenReprint(
   order: Order,
-  ticket: { station_id: string; line_ids: string[] },
+  ticket: {
+    station_id: string;
+    line_ids: string[];
+    /** #1036: a cancellation ticket. */ void?: true;
+  },
   actor: Actor,
 ): Order {
   const at = instantOf(actor.now);
   return saved(order, at, {}, [eventOf('reprinted', actor, at, { ticket: 'kitchen', ...ticket })]);
+}
+
+/**
+ * The stations whose cancellation ticket did not come out for these voided lines (#1036): the
+ * `print_failed` events that name one of the lines and came after its void.
+ */
+export function failedVoidStations(order: Order, lineIds: readonly string[]): string[] {
+  const wanted = new Set(lineIds);
+  const voidAt = new Map(
+    (order.lines ?? []).filter((l) => l.void != null).map((l) => [l.id, l.void?.at ?? ''] as const),
+  );
+  const found = new Set<string>();
+  for (const event of order.events ?? []) {
+    if (event.kind !== 'print_failed' || typeof event.data?.station_id !== 'string') continue;
+    const ids = Array.isArray(event.data.line_ids) ? (event.data.line_ids as string[]) : [];
+    if (ids.some((lineId) => wanted.has(lineId) && event.at >= (voidAt.get(lineId) ?? '￿'))) {
+      found.add(event.data.station_id);
+    }
+  }
+  return [...found];
 }
 
 /**

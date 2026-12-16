@@ -13,6 +13,8 @@ interface Props {
   folio: string;
   /** True when no station got a dish and nobody paid: one tap, no PIN (contract 5.7). */
   free: boolean;
+  /** True when a station has a dish of the check: "was it made" is asked once (#1036). */
+  dishesSent: boolean;
   authority: Authority;
   reasons: VoidInfo['reasons'];
   /** Saves the cancel; rejects with what the person is told. The PIN is already spent by then. */
@@ -32,24 +34,40 @@ const MISTAKE = 'opened_by_mistake';
  * pad, checked on the tablet and turned into one proof; the digits are zeroed right after and
  * never shown or kept.
  */
-export function CancelOrderSheet({ folio, free, authority, reasons, onConfirm, onClose }: Props) {
+export function CancelOrderSheet({
+  folio,
+  free,
+  dishesSent,
+  authority,
+  reasons,
+  onConfirm,
+  onClose,
+}: Props) {
   const [reason, setReason] = useState<string | null>(null);
   const [note, setNote] = useState('');
+  // #1036: asked once for the whole check, like a single void asks it for its dish.
+  const [prepared, setPrepared] = useState<boolean | null>(null);
   const [failure, setFailure] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
 
   const confirm = useCallback(
     async (who: { id: string }, keys: NonNullable<CancelOrderInput['authorizer']>['keys']) => {
-      if (reason === null) return;
+      if (reason === null || (dishesSent && prepared === null)) return;
       await onConfirm({
         reasonCode: reason,
         note: note.trim() === '' ? null : note.trim(),
+        ...(dishesSent && prepared !== null ? { wasPrepared: prepared } : {}),
         authorizer: { staffId: who.id, keys },
       });
     },
-    [onConfirm, reason, note],
+    [onConfirm, reason, note, prepared, dishesSent],
   );
-  const pin = useManagerPin(authority, authority.managers, !free && reason !== null, confirm);
+  const pin = useManagerPin(
+    authority,
+    authority.managers,
+    !free && reason !== null && (!dishesSent || prepared !== null),
+    confirm,
+  );
   const { manager, ready, waitMs } = pin;
 
   if (free) {
@@ -120,6 +138,29 @@ export function CancelOrderSheet({ folio, free, authority, reasons, onConfirm, o
                 ))}
               </div>
             </div>
+            {dishesSent && (
+              <div className="pos-group" role="radiogroup" aria-labelledby="cancel-prepared">
+                <span className="pos-label" id="cancel-prepared">
+                  {T.prepared}
+                </span>
+                <div className="pos-quick pos-void-prepared">
+                  {([true, false] as const).map((yes) => (
+                    <button
+                      key={String(yes)}
+                      type="button"
+                      role="radio"
+                      aria-checked={prepared === yes}
+                      className="pos-chip"
+                      onClick={() => {
+                        setPrepared(yes);
+                      }}
+                    >
+                      {yes ? T.preparedYes : T.preparedNo}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            )}
             <div className="pos-group">
               <label className="pos-label" htmlFor="cancel-note">
                 {T.note}

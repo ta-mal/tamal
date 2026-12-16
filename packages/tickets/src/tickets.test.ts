@@ -250,6 +250,12 @@ describe('kitchenTicket', () => {
     expect(out).toContain('Motivo: Se capturó mal');
   });
 
+  it('a cancellation says who cancelled it and the note they typed', () => {
+    const out = text(SAMPLE_TICKETS.kitchenVoid());
+    expect(out).toContain('Canceló: Ana');
+    expect(out).toContain('Nota: El cliente ya no lo quiere');
+  });
+
   it('prints the note in capitals and every modifier, free or not', () => {
     const out = text(SAMPLE_TICKETS.kitchen());
     expect(out).toContain('** BIEN DORADOS **');

@@ -588,6 +588,13 @@ export const S = {
       reprinted: (station: string) => `Copia de la comanda de ${station} impresa.`,
       reprintFailed: (station: string, why: string) =>
         `No salió la copia de la comanda de ${station}: ${why} Revisa la impresora y toca Reimprimir comanda otra vez.`,
+      // DECISION (proposed, 2026-12-16, #1036): the cancellation ticket of a void at its station
+      // (CANCELACIÓN, the dish, who, the note) and its copy.
+      reprintVoid: 'Reimprimir cancelación',
+      reprintVoidStation: (station: string) => `Reimprimir cancelación · ${station}`,
+      reprintedVoid: (station: string) => `Copia de la cancelación de ${station} impresa.`,
+      voidTicketFailed: (station: string, why: string) =>
+        `No salió la cancelación en ${station}: ${why} Avisa a cocina y toca Reimprimir cancelación.`,
       // DECISION (proposed, 2026-12-16, #168): the note typed on a void, under its trail.
       voidedNote: (note: string) => `Nota: ${note}`,
       sentTo: (stations: string) => `Enviado a ${stations}.`,
@@ -768,7 +775,15 @@ export const S = {
       note: 'Nota (opcional)',
       notePlaceholder: 'Qué pasó',
       who: 'Gerente que autoriza',
-      choose: 'Elige el motivo y quién autoriza para escribir el PIN.',
+      // DECISION (proposed, 2026-12-16, #1036): "was it made" is asked once for the whole check.
+      prepared: '¿Ya se prepararon los platillos?',
+      preparedYes: 'Sí, ya se prepararon (merma)',
+      preparedNo: 'No se prepararon',
+      choose: 'Elige el motivo, si ya se prepararon y quién autoriza para escribir el PIN.',
+      // DECISION (proposed, 2026-12-16, #1036): the check was cancelled but a station's ticket did not print.
+      printFailed: (stations: string) =>
+        `La cuenta se canceló, pero no salió la cancelación en ${stations}. Avisa a cocina.`,
+      done: 'Listo',
       typePin: (name: string) => `${name}, escribe tu PIN para cancelar la cuenta.`,
       noManagers:
         'Nadie con permiso para anular tiene PIN en esta sucursal. Pide al dueño que lo configure.',
@@ -1016,6 +1031,8 @@ export const S = {
       noNetwork: 'Se guarda en esta tablet.',
     },
     errors: {
+      prepared_needed: 'Di si los platillos ya se prepararon.',
+      nothing_voided: 'Esa estación no tiene platillos cancelados.',
       table_taken: 'Esa mesa ya tiene una cuenta abierta. Elige una mesa libre o une las cuentas.',
       not_dine_in: 'Esta cuenta no tiene mesa que cambiar.',
       waiter_not_allowed: 'Esa persona no puede tomar cuentas.',

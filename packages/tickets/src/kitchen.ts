@@ -74,6 +74,12 @@ function lineBlocks(input: KitchenTicketInput, line: OrderLine, voided: boolean)
       text(`   ${paper.kitchen.reason(reasonLabel(input.context, line.void.reason_code))}`),
     );
     if (line.void.was_prepared) blocks.push(text(`   ${paper.kitchen.wasPrepared}`));
+    const who = staffName(input.context, line.void.by);
+    if (who !== null) blocks.push(text(`   ${paper.kitchen.voidedBy(who)}`));
+    const voidNote = line.void.note?.trim();
+    if (voidNote !== undefined && voidNote !== '') {
+      blocks.push(text(`   ${paper.kitchen.orderNote(voidNote)}`));
+    }
   }
   return blocks;
 }
