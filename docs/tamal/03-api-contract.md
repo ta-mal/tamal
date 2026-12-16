@@ -1881,8 +1881,10 @@ is signed), joined by new lines (`cash_movement_authorization_message`; shared v
 and no other. The server accepts only a v2 proof that matches the movement it stores. A v1
 proof (the message without kind and amount, from a tablet not yet updated) does not check: the
 movement is stored and flagged `identity_unverified`, never refused. Deploy order: the tablet
-and the API may update in either order; until a tablet signs v2, its manager-approved
-movements are held for a person to clear.
+and the API may update in either order, but either mismatch holds every manager-approved
+movement `identity_unverified` for a person to clear: a tablet still signing v1 against the new
+API, or an updated tablet against an API not yet updated (it still builds v1). Update the API
+first.
 
 A line's price under the floor (`price_approval`, #750) is the exception, since v0.39.0 (#791,
 proposed): its message is `tamal/pin-authorization/v2`, the manager's staff id, the device id,
