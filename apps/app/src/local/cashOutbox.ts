@@ -7,6 +7,7 @@ import {
 import type { LocalDb, SqlStatement } from '../db/types';
 import { pruneStaleShifts } from './apply';
 import { digestOf } from './outbox';
+import { notifyWrite } from './writes';
 import { askAgain, dropRefetchFrom, unpin, WAITING_SHIFTS } from './refetch';
 
 /**
@@ -218,6 +219,8 @@ export async function settleCash(
   // A stale shift (#755) goes once its last waiting movement is confirmed (#763).
   statements.push(...pruneStaleShifts());
   await db.batch(statements);
+  // A mark of its own changes no count: the corte reads again to say why a recount waits (#1019).
+  if (report.misplaced > 0) notifyWrite();
   return report;
 }
 
