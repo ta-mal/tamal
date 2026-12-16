@@ -454,6 +454,48 @@ def test_a_waste_entry_is_reversed_when_the_void_turns_out_not_prepared(
     )
 
 
+def test_unwaste_only_touches_the_callers_own_tenant(kitchen: Kitchen) -> None:
+    """TM-615 review: the undo is given the tenant and finds the entry only inside it, so a foreign
+    tenant id (or a foreign line id) changes nothing: no entry deleted, no movement written."""
+    order = kitchen.sold()
+    line = order.lines[0].id
+    kitchen.run()
+    kitchen.void(order, prepared=True)
+    assert kitchen.run()["wasted"] == 1
+    moves = "select count(*) from public.stock_movement where ingredient_id = any(%s)"
+    ings = [kitchen.a, kitchen.b, kitchen.prep]
+    before = kitchen.rig.count(moves, ings)
+    entry = "select count(*) from public.waste_entry where order_line_id = %s"
+    with psycopg.connect(kitchen.rig.db_url, autocommit=True) as a:
+        got = a.execute("select app.unwaste_sale_line(%s, %s)", (uuid4(), line)).fetchone()
+    assert got is not None and got[0] is None
+    assert kitchen.rig.count(entry, line) == 1 and kitchen.rig.count(moves, ings) == before
+    # the right tenant does undo it
+    with psycopg.connect(kitchen.rig.db_url, autocommit=True) as a:
+        got = a.execute(
+            "select app.unwaste_sale_line(%s, %s)", (kitchen.rig.tenant, line)
+        ).fetchone()
+    assert got is not None and got[0] == "unwasted"
+    assert kitchen.rig.count(entry, line) == 0
+
+
+def test_a_positive_waste_row_must_name_the_movement_it_undoes(kitchen: Kitchen) -> None:
+    """TM-615 review: a positive 'waste' with no source_line_id is refused."""
+    base = (
+        "insert into public.stock_movement (tenant_id, location_id, ingredient_id, kind, qty_delta,"
+        " occurred_at, business_date, source_type, source_id, source_line_id)"
+        " values (%s, %s, %s, 'waste', %s, now(), current_date, 'waste', %s, %s)"
+    )
+    for own in (False, True):
+        sid = uuid4()
+        args = (kitchen.rig.tenant, kitchen.rig.here, kitchen.a, "5", sid, sid if own else None)
+        with (
+            psycopg.connect(kitchen.rig.db_url, autocommit=True) as a,
+            pytest.raises(psycopg.errors.CheckViolation),
+        ):
+            a.execute(base, args)
+
+
 def test_the_window_is_the_servers_clock_not_the_devices(kitchen: Kitchen) -> None:
     """The line says it was sent on 3 December (a tablet offline for days) but arrived just now."""
     kitchen.sold()

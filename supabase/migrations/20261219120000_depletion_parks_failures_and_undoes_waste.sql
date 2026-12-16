@@ -34,19 +34,20 @@ alter table public.stock_movement add constraint stock_movement_sign check (case
   when kind in ('opening_balance', 'purchase', 'sale_return', 'production_in') then qty_delta > 0
   when kind in ('purchase_reversal', 'sale', 'production_out') then qty_delta < 0
   -- 'waste' is negative; only the undo of a void's waste (source_line_id is the undone movement, never the entry) is positive
-  when kind = 'waste' then qty_delta < 0 or (qty_delta > 0 and source_line_id <> source_id)
+  when kind = 'waste' then qty_delta < 0 or (qty_delta > 0 and source_line_id is not null and source_line_id <> source_id)
   else qty_delta <> 0 end) not valid;
 alter table public.stock_movement validate constraint stock_movement_sign;
 
 -- 'unwasted' when it undid a waste entry, null when there was none.
-create function app.unwaste_sale_line(p_line uuid) returns text
+-- The tenant is an argument: the entry is found only inside it (a foreign line id finds nothing), and the index starts with tenant_id.
+create function app.unwaste_sale_line(p_tenant uuid, p_line uuid) returns text
 language plpgsql security definer set search_path = ''
 as $$
 declare
   w uuid;
-  t uuid;
+  t uuid := p_tenant;
 begin
-  select e.id, e.tenant_id into w, t from public.waste_entry e where e.order_line_id = p_line and e.source = 'void';
+  select e.id into w from public.waste_entry e where e.tenant_id = t and e.order_line_id = p_line and e.source = 'void';
   if w is null then
     return null;
   end if;
@@ -157,7 +158,7 @@ begin
         if l.void_was_prepared then
           what := app.void_sale_line(l.id);
         else
-          what := app.unwaste_sale_line(l.id);
+          what := app.unwaste_sale_line(t, l.id);
           if what is null then
             what := app.void_sale_line(l.id);
           end if;
@@ -189,4 +190,4 @@ begin
 end
 $$;
 
-revoke all on function app.unwaste_sale_line(uuid) from public, anon, authenticated, service_role;
+revoke all on function app.unwaste_sale_line(uuid, uuid) from public, anon, authenticated, service_role;

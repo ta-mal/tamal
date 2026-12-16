@@ -97,7 +97,9 @@ select ok(has_function_privilege('service_role', 'app.deplete_sales(int, uuid, t
           and not has_function_privilege('authenticated', 'app.deplete_sales(int, uuid, timestamptz)', 'execute')
           and not has_function_privilege('anon', 'app.deplete_sales(int, uuid, timestamptz)', 'execute')
           and not has_function_privilege('service_role', 'app.deplete_sale_line(uuid, uuid, date)', 'execute')
-          and not has_function_privilege('service_role', 'app.void_sale_line(uuid)', 'execute'),
+          and not has_function_privilege('service_role', 'app.void_sale_line(uuid)', 'execute')
+          and not has_function_privilege('service_role', 'app.unwaste_sale_line(uuid, uuid)', 'execute')
+          and not has_function_privilege('authenticated', 'app.unwaste_sale_line(uuid, uuid)', 'execute'),
           'only service_role runs app.deplete_sales; its helpers are not executable by any role');
 select ok(has_schema_privilege('authenticated', 'app', 'usage'), 'authenticated has usage on app');
 select ok(has_schema_privilege('service_role', 'app', 'usage'), 'service_role has usage on app');
