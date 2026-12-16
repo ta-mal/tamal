@@ -208,14 +208,17 @@ describe('printing outside the command chain (#1038)', () => {
   it('a dish added while the kitchen ticket is out waits for the next Enviar', async () => {
     const { jobs, waiting, driver } = stalledPrinter((job) => job.stationName === 'Cocina');
     const { db, commands } = await tablet(driver);
-    const a = await commands.addDish({ orderId: null, tableId: TABLE_A }, { menuItemId: TACO.id });
+    let a = await commands.addDish({ orderId: null, tableId: TABLE_A }, { menuItemId: TACO.id });
+    a = await commands.addDish({ orderId: a.id, tableId: null }, { menuItemId: BEBIDA.id });
     const sending = commands.sendOrder(a.id);
     await until(() => waiting.length === 1);
     const adding = commands.addDish({ orderId: a.id, tableId: null }, { menuItemId: BEBIDA.id });
     waiting[0]?.release();
     await sending;
     await adding;
-    expect(jobs.map((j) => j.stationName)).toEqual(['Cocina']);
+    expect(jobs.map((j) => j.stationName)).toEqual(['Cocina', 'Barra']);
+    // The bar ticket carries the one drink that was there at the tap, not the later one.
+    expect(jobs[1]?.id.split(':')[2]?.split(',')).toHaveLength(1);
     const saved = await readOrder(db, a.id);
     expect(saved?.lines?.filter((l) => l.sent_at == null)).toHaveLength(1);
   });
