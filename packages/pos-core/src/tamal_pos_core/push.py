@@ -122,6 +122,10 @@ def _skewed[T: Model](
     doc = merged.document
     if doc is None or (entity, doc.id) not in skewed:  # type: ignore[attr-defined]
         return merged
+    if entity is PushEntity.pin_session and merged.result.outcome is PushOutcome.unchanged:
+        # #1026: the first copy of a session is the one kept and never changes; a far-off copy
+        # pushed again is not a new fact, so the stored row gets no mark.
+        return merged
     flags = getattr(doc, "flags", [])
     had = SyncFlag.clock_skew in flags
     outcome = merged.result.outcome

@@ -94,7 +94,11 @@ def sort_out(request: PushRequest) -> Sorted:
         for n, doc in enumerate(documents):
             if isinstance(doc, PushResult):
                 continue  # the merge answers it `invalid` itself
-            # TODO: #1026 these times are held before the merge, so a far-off approval is held.
+            # #1026 (decision): the merge reads a document as the device sent it (far-off
+            # approvals checked as written) unless `own_new_facts` rewrites it, and then it
+            # reads this held form. That is wanted: a new fact that names another device is
+            # itself suspicious, so its far-off approval stays held `identity_unverified`
+            # (stored, never refused) for a manager to clear.
             kept[n] = in_calendar(doc)[0]
     return out
 

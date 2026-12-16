@@ -13,6 +13,7 @@ from pydantic import JsonValue
 from test_far_clock_size_1016 import _near_the_limit
 from test_flags_shifts_and_push import push
 
+from mermia_api.pos import push_apply
 from tamal_contracts import pos as p
 from tamal_contracts.sync import (
     MAX_DOCUMENT_BYTES,
@@ -56,8 +57,11 @@ def test_a_document_over_the_limit_only_for_its_far_off_clock_is_accepted(long: 
     result = check_document(p.Order, PushEntity.order, sent)
 
     assert not hasattr(result, "outcome")  # ...but not once the far-off clocks are held
-    merged = merge_push(push(near), StoredDocuments(), CTX)
+    # the merge reads the long form the device sent, and what it stores is not too big
+    request = push(near).model_copy(update={"orders": [sent]})
+    merged = merge_push(request, StoredDocuments(), CTX)
     assert merged.results[0].outcome is PushOutcome.applied
+    assert not push_apply._too_big(merged.orders[0])
 
 
 def test_a_document_over_the_limit_for_real_is_still_answered_invalid() -> None:
