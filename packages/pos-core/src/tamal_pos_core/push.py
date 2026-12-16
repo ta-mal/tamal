@@ -181,6 +181,15 @@ def merge_push(request: PushRequest, stored: StoredDocuments, ctx: PushContext) 
     for sent in checked.pin_sessions:  # an id named twice: the first copy is the one kept
         if isinstance(sent, PinSession) and sent.device_id == ctx.device_id:
             signed.setdefault(sent.id, sent)
+    # #1023: the orders and cash movements as sent, for the managers' proofs on them
+    sent_orders: dict[UUID, Order] = {}
+    for sent_order in checked.orders:
+        if isinstance(sent_order, Order):
+            sent_orders.setdefault(sent_order.id, sent_order)
+    sent_cash: dict[UUID, CashMovement] = {}
+    for sent_movement in checked.cash_movements:
+        if isinstance(sent_movement, CashMovement):
+            sent_cash.setdefault(sent_movement.id, sent_movement)
     # #1009: documents with an instant at or past the calendar's edge
     skewed: set[tuple[PushEntity, UUID]] = set()
     checked = CheckedPush(
@@ -216,7 +225,7 @@ def merge_push(request: PushRequest, stored: StoredDocuments, ctx: PushContext) 
             sessions[session.id] = changed_sessions[session.id] = merged_session.document
     keys = None if ctx.proof_keys is UNCHECKED else ctx.proof_keys
     # Only a session this push stored is proven by the time as sent; a stored one never was.
-    # TODO: #1023 the same for the approval proofs of a far-off document, and for later pushes.
+    # A stored one at an edge stands as it was proven then (`identity._held_at_the_edge`, #1023).
     proofs = {id: signed[id] for id in changed_sessions if id in signed}
     ctx = replace(
         ctx, pin_sessions=proven_sessions([*ctx.pin_sessions, *sessions.values()], keys, proofs)
@@ -248,7 +257,14 @@ def merge_push(request: PushRequest, stored: StoredDocuments, ctx: PushContext) 
         merged_in = sources_of(order.id, stored.orders.values(), merging)
         merged_order = _skewed(
             PushEntity.order,
-            merge_order(orders.get(order.id), order, ctx, merged_in=merged_in, sight=in_sight),
+            merge_order(
+                orders.get(order.id),
+                order,
+                ctx,
+                merged_in=merged_in,
+                sight=in_sight,
+                signed=sent_orders.get(order.id),
+            ),
             skewed,
         )
         results.append(merged_order.result)
@@ -263,7 +279,11 @@ def merge_push(request: PushRequest, stored: StoredDocuments, ctx: PushContext) 
         merged_cash = _skewed(
             PushEntity.cash_movement,
             merge_cash_movement(
-                cash.get(movement.id), movement, ctx, shifts.get(movement.shift_id)
+                cash.get(movement.id),
+                movement,
+                ctx,
+                shifts.get(movement.shift_id),
+                signed=sent_cash.get(movement.id),
             ),
             skewed,
         )

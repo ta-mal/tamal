@@ -1809,6 +1809,14 @@ Status (2026-12-08): `GET /v1/pos/snapshot`, `GET /v1/pos/sync/pull` and `POST /
 - DECISION (proposed): the order between two far-off facts held at the same edge is not kept: both carry `clock_skew`, so a manager reads them as untrusted, and the merge settles a tie the same way on every device. Not fixed, since keeping it would need the original instants.
 - Links: issue #1016, `packages/pos-core/src/tamal_pos_core/calendar.py`, `packages/api-contracts/src/tamal_contracts/sync.py`, `packages/pos-core/tests/test_far_clock_1016.py`, `apps/api/tests/pos/test_far_clock_size_1016.py`.
 
+### 2026-12-16 · Far-off clock follow-ups: approvals checked as sent, one size basis, later PIN session proofs (#1023, proposed)
+
+- Status: proposed, recommended default (follows #1016).
+- DECISION (proposed): contract v0.54.11, no field changes, no migration. A manager's approval proof (void, discount, tip, price, reversal, cash movement) of a far-off document is checked against the instants the device wrote, not the edge they were held at; the PIN session window still uses the held instants. Example: a void at the year 2300 allowed by a manager is stored `clock_skew` only, no longer also `identity_unverified`. A proof of another time still fails.
+- DECISION (proposed): the 256 KiB limit is measured on the document as the server writes it, on arrival too (`check_document`), the same basis as the write's check. A document a device wrote under the limit with short instants (`2300-01-01T00:00Z`) that is over it once written is answered on arrival `rejected` / `invalid`, whole, like any document over the limit; it is no longer stored and then refused `out_of_range`. The limit itself stays: a stored document is pulled whole by every device and must be pushable back. Chosen over storing an over-limit document.
+- DECISION (proposed): a PIN session stored held at an edge (`clock_skew`, not `identity_unverified`) was proven against the time the device sent, which the server does not keep; a later push counts it as proven (its hours are only the edge's, so only work held at the same edge falls inside them). Residual risk: such a session of an earlier pairing of a device still stands for far-off work after a new pairing (contract 5.8); chosen over refusing the work or keeping the sent time in a column (a migration).
+- Links: issue #1023, `packages/pos-core/tests/test_far_clock_1023.py`, `apps/api/tests/pos/test_far_clock_size_1023.py`.
+
 ### 2026-12-15 · A reopened check says who reopened it, who allowed it and why (#174, proposed)
 
 - Status: proposed, recommended default (#174 "a reopened order shows who, when and why, in the app").

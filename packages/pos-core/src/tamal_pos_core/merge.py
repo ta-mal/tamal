@@ -76,6 +76,7 @@ from tamal_pos_core.identity import (
     new_acts_of_shift,
     removed_without_a_trail,
     session_is_proven,
+    signed_times,
 )
 from tamal_pos_core.merge_copies import MergedIn, copied_lines
 from tamal_pos_core.merge_voids import MergeSight, moved_lines, moved_not_wasted
@@ -423,11 +424,26 @@ def _rejected(entity: PushEntity, id: UUID, code: PushRejection, message: str) -
     )
 
 
-def _unproven(acts: list[Act], ctx: PushContext) -> bool:
+def _unproven(
+    acts: list[Act],
+    ctx: PushContext,
+    signed: Mapping[tuple[str, UUID], dt.datetime] | None = None,
+) -> bool:
     """Someone the pushed document names has no PIN session or no authorization proof behind
-    them on the device that is pushing. Not asked when the server checks no PIN proofs."""
+    them on the device that is pushing. Not asked when the server checks no PIN proofs.
+    `signed` (#1023): the instants of the authorizations as the device wrote them, for a
+    document whose far-off instants were held at the calendar's edge: a proof signs these."""
     if ctx.proof_keys is UNCHECKED:
         return False
+    if signed:
+        acts = [
+            replace(a, signed_at=signed[(a.subject, a.subject_id)])
+            if a.authorized_by is not None
+            and a.subject_id is not None
+            and (a.subject, a.subject_id) in signed
+            else a
+            for a in acts
+        ]
     return not all_proven(
         acts,
         device_id=ctx.device_id,
@@ -437,8 +453,13 @@ def _unproven(acts: list[Act], ctx: PushContext) -> bool:
     )
 
 
-def _proven(act: Act, *, ctx: PushContext) -> bool:
-    return not _unproven([act], ctx)
+def _proven(
+    act: Act,
+    *,
+    ctx: PushContext,
+    signed: Mapping[tuple[str, UUID], dt.datetime] | None = None,
+) -> bool:
+    return not _unproven([act], ctx, signed)
 
 
 def _same_id(stored: _HasId | None, pushed: _HasId) -> None:
@@ -483,8 +504,11 @@ def merge_order(
     *,
     merged_in: Sequence[MergedIn] = (),
     sight: MergeSight | None = None,
+    signed: Order | None = None,
 ) -> Merged[Order]:
     """Merge a pushed order into the stored one (None when the server never saw this id).
+    `signed` (#1023): `pushed` before its far-off instants were held at the calendar's edge;
+    the managers' proofs on it sign the instants as the device wrote them.
     `merged_in`: the orders merged into it, whose lines back the copies a table merge made
     (#481, `merge_copies`). `sight`: what the whole push brings (`push.merge_push` works it
     out), where a merge's copies are looked for (#626, `merge_voids.moved_lines`); None: no
@@ -542,7 +566,11 @@ def merge_order(
         flags.add(SyncFlag.shift_closed)
     # A void or reversal is dropped only when the server already holds one, so it is no new
     # act either way: `as_sent` and `pushed` give the same acts here (#493).
-    if _unproven(new_acts_of_order(stored, as_sent, typed=typed), ctx):
+    signed_at: dict[tuple[str, UUID], dt.datetime] = {}
+    if signed is not None:
+        sent_masked, _ = redact_order_texts(signed)
+        signed_at = signed_times(new_acts_of_order(stored, sent_masked, typed=signed))
+    if _unproven(new_acts_of_order(stored, as_sent, typed=typed), ctx, signed_at):
         flags.add(SyncFlag.identity_unverified)
     # #920: a discount that is gone with no `discount_removed` event of its own names nobody.
     # Like every act check, asked only where the server checks PIN proofs.
@@ -552,7 +580,7 @@ def merge_order(
     # when the server checks no PIN proofs, like every act.
     if ctx.proof_keys is not UNCHECKED:
         merged, held_back = held_voids_kept(
-            stored, pushed, merged, partial(_proven, ctx=ctx), ctx.staff
+            stored, pushed, merged, partial(_proven, ctx=ctx, signed=signed_at), ctx.staff
         )
         if held_back:
             flags.add(SyncFlag.identity_unverified)
@@ -721,10 +749,12 @@ def merge_cash_movement(
     pushed: CashMovement,
     ctx: PushContext,
     shift: Shift | None = None,
+    signed: CashMovement | None = None,
 ) -> Merged[CashMovement]:
     """Append-only: the first version of an id wins, and so do the flags it got when it
-    arrived. `shift` is the movement's shift when the server has it; it is how a movement of
-    another location is recognized."""
+    arrived. `signed` (#1023): `pushed` before its far-off instants were held at the edge; the
+    manager's proof signs the time as the device wrote it. `shift` is the movement's shift when
+    the server has it; it is how a movement of another location is recognized."""
     _same_id(stored, pushed)
     entity = PushEntity.cash_movement
     if shift is not None and shift.location_id != ctx.location_id:
@@ -735,7 +765,8 @@ def merge_cash_movement(
         )
         return Merged(document=stored, result=result)
     raised = flags_of_cash_movement(pushed, ctx)
-    if _unproven(acts_of_cash_movement(pushed), ctx):
+    sent_times = signed_times(acts_of_cash_movement(signed)) if signed is not None else None
+    if _unproven(acts_of_cash_movement(pushed), ctx, sent_times):
         raised.add(SyncFlag.identity_unverified)
     pushed, redacted = redact_cash_movement(pushed)  # #867: no card number in its note
     if redacted:

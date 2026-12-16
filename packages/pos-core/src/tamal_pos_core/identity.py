@@ -35,6 +35,7 @@ from tamal_contracts.pos import (
     Shift,
     SyncFlag,
 )
+from tamal_pos_core.calendar import EARLIEST_INSTANT, LAST_INSTANT
 from tamal_pos_core.qr import QR_REFUND_REASON
 
 
@@ -55,6 +56,19 @@ class Act:
     discount: Discount | None = None
     """A `line_discount` or `order_discount` authorization signs the discount's kind and value
     (#847), read from here."""
+    signed_at: dt.datetime | None = None
+    """#1023: the instant the device wrote when `at` was held at the calendar's edge. The proof
+    signs this one; the session window is looked up with `at`."""
+
+
+def signed_times(acts: Iterable[Act]) -> dict[tuple[str, UUID], dt.datetime]:
+    """The instants of the acts that carry an authorization, as one document tells them, by what
+    they allow: a proof of the document as sent is looked up here (#1023)."""
+    return {
+        (a.subject, a.subject_id): a.at
+        for a in acts
+        if a.authorized_by is not None and a.subject_id is not None
+    }
 
 
 def _discount(
@@ -261,8 +275,23 @@ def proven_sessions(
         s
         for s in sessions
         if SyncFlag.identity_unverified not in s.flags
-        and (proof_keys is None or session_is_proven(as_signed(s), proof_keys))
+        and (
+            proof_keys is None
+            or (s.id not in signed and _held_at_the_edge(s))
+            or session_is_proven(as_signed(s), proof_keys)
+        )
     ]
+
+
+def _held_at_the_edge(session: PinSession) -> bool:
+    """#1023: a stored session at the calendar's edge, flagged `clock_skew` and not
+    `identity_unverified`, was proven against the time the device sent when it was stored; that
+    time is gone, so a later push cannot prove it again and it stands as it was proven then.
+    Only work held at the same edge falls inside its hours."""
+    return SyncFlag.clock_skew in session.flags and session.started_at in (
+        EARLIEST_INSTANT,
+        LAST_INSTANT,
+    )
 
 
 def all_proven(
@@ -289,6 +318,7 @@ def all_proven(
         key = proof_keys.get(act.authorized_by)
         if key is None or act.subject_id is None:
             return False
+        signed_at = act.signed_at or act.at
         if act.subject in pin.DISCOUNT_SUBJECTS:
             if act.discount is None:
                 return False
@@ -297,7 +327,7 @@ def all_proven(
                 device_id,
                 act.subject,
                 act.subject_id,
-                act.at,
+                signed_at,
                 act.discount.kind.value,
                 percent=act.discount.percent,
                 amount=act.discount.amount,
@@ -312,10 +342,10 @@ def all_proven(
                 if act.subject == "tip"
                 else pin.price_authorization_message
             )
-            message = sign(act.authorized_by, device_id, act.subject_id, act.at, act.price)
+            message = sign(act.authorized_by, device_id, act.subject_id, signed_at, act.price)
         else:
             message = pin.authorization_message(
-                act.authorized_by, device_id, act.subject, act.subject_id, act.at
+                act.authorized_by, device_id, act.subject, act.subject_id, signed_at
             )
         if not pin.verify(key, message, act.proof):
             return False
