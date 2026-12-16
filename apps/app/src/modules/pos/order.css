@@ -66,6 +66,10 @@
   font-weight: 600;
   cursor: pointer;
 }
+/* Two buttons at the end of the bar: only the first pushes itself to the right (#168). */
+.pos-transfer-button + .pos-cancel-button {
+  margin-left: 0;
+}
 .pos-transfer-button .icon {
   width: 20px;
   height: 20px;

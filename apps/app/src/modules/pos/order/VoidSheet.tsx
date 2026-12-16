@@ -18,6 +18,9 @@ interface Props {
   onClose: () => void;
 }
 
+// DECISION (proposed, 2026-12-16, #168): a void note is at most 200 characters, like a reopen's.
+const NOTE_MAX = 200;
+
 /**
  * Voiding a dish the kitchen already has (#168): why, whether it was made (waste), and a
  * manager's PIN. The PIN is typed on the pad, checked on the tablet and turned into one proof
@@ -26,18 +29,19 @@ interface Props {
 export function VoidSheet({ line, authority, reasons, onConfirm, onClose }: Props) {
   const [reason, setReason] = useState<string | null>(null);
   const [prepared, setPrepared] = useState<boolean | null>(null);
+  const [note, setNote] = useState('');
 
   const confirm = useCallback(
     async (who: { id: string }, keys: VoidDishInput['authorizer']['keys']) => {
       if (reason === null || prepared === null) return;
       await onConfirm({
         reasonCode: reason,
-        note: null,
+        note: note.trim() === '' ? null : note.trim(),
         wasPrepared: prepared,
         authorizer: { staffId: who.id, keys },
       });
     },
-    [onConfirm, prepared, reason],
+    [onConfirm, prepared, reason, note],
   );
   const pin = useManagerPin(
     authority,
@@ -108,6 +112,25 @@ export function VoidSheet({ line, authority, reasons, onConfirm, onClose }: Prop
                   </button>
                 ))}
               </div>
+            </div>
+            <div className="pos-group">
+              <label className="pos-label" htmlFor="void-note">
+                {S.pos.voidSheet.note}
+              </label>
+              <input
+                id="void-note"
+                className="pos-input"
+                type="text"
+                value={note}
+                maxLength={NOTE_MAX}
+                placeholder={S.pos.voidSheet.notePlaceholder}
+                autoComplete="off"
+                enterKeyHint="done"
+                disabled={pin.busy}
+                onChange={(event) => {
+                  setNote(event.target.value);
+                }}
+              />
             </div>
             <div className="pos-group" role="radiogroup" aria-labelledby="void-who">
               <span className="pos-label" id="void-who">

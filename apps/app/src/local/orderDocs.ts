@@ -770,6 +770,61 @@ export function reopenOrder(order: Order, input: ReopenInput, actor: Actor): Ord
   return saved(order, at, { status: 'open', reopen_count: (order.reopen_count ?? 0) + 1 }, [event]);
 }
 
+/** What cancelling a whole order records (#168). The manager is left out when nothing came of it. */
+export interface CancelInput {
+  /** The id of the `cancelled` event: a manager's proof is made for exactly this event. */
+  eventId: string;
+  reasonCode: string;
+  note?: string | null;
+  authorizedBy: string;
+  authorizationProof: string;
+}
+
+/**
+ * True when no station got a dish of the order and nobody paid (a payment later reversed
+ * counts): cancelling it takes nothing back and needs no manager (contract 5.7).
+ */
+export function cameToNothing(order: Order): boolean {
+  return (order.payments ?? []).length === 0 && (order.lines ?? []).every((l) => l.sent_at == null);
+}
+
+/**
+ * Cancels a whole open order (#168). The dishes and payments stay on it as they were; the
+ * order is cancelled, with a `cancelled` event that names who, the manager, the reason and
+ * the proof. An order with a payment that stands is refused: reverse the payment first.
+ */
+export function cancelOrder(order: Order, input: CancelInput, actor: Actor): Order {
+  requireOpen(order);
+  if ((order.payments ?? []).some((p) => p.reversal == null)) {
+    throw new PosError(
+      'order_has_payments',
+      `order ${order.folio} has a payment: reverse it first`,
+    );
+  }
+  if (activeQrCheckouts(order, actor.now).length > 0) {
+    throw new PosError('order_has_payments', `order ${order.folio} has a QR payment going`);
+  }
+  const needsManager = !cameToNothing(order);
+  if (needsManager && (input.authorizedBy === '' || input.authorizationProof === '')) {
+    throw new PosError(
+      'authorization_needed',
+      'authorization needed: a manager must allow this cancel with their PIN',
+    );
+  }
+  if (input.reasonCode === '') throw new PosError('reason_needed', 'a cancel needs a reason');
+  const at = instantOf(actor.now);
+  const event: OrderEvent = {
+    ...eventOf('cancelled', actor, at),
+    id: input.eventId,
+    ...(needsManager
+      ? { authorized_by: input.authorizedBy, authorization_proof: input.authorizationProof }
+      : {}),
+    reason_code: input.reasonCode,
+    note: textOrNull(input.note),
+  };
+  return saved(order, at, { status: 'cancelled', cancelled_at: at }, [event]);
+}
+
 /**
  * Records that a customer document came out: the bill of an open order (`precheck_printed`), the
  * receipt of a closed one (`receipt_printed` the first time, `reprinted` for each copy after).

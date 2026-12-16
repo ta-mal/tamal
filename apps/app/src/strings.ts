@@ -581,6 +581,8 @@ export const S = {
         `${time} · Anuló ${by} · Autorizó ${allowed}`,
       voidedWhy: (reason: string, prepared: boolean) =>
         prepared ? `${reason} · Ya estaba preparado (merma)` : `${reason} · No se preparó`,
+      // DECISION (proposed, 2026-12-16, #168): the note typed on a void, under its trail.
+      voidedNote: (note: string) => `Nota: ${note}`,
       sentTo: (stations: string) => `Enviado a ${stations}.`,
       sendFailed: (station: string, why: string) =>
         `No salió el ticket de ${station}: ${why} Esos artículos siguen sin enviar. Revisa la impresora y toca Enviar otra vez.`,
@@ -734,6 +736,9 @@ export const S = {
       prepared: '¿Ya se preparó?',
       preparedYes: 'Sí, ya se preparó (merma)',
       preparedNo: 'No, no se preparó',
+      // DECISION (proposed, 2026-12-16, #168): the optional note on a void, like a reopen's.
+      note: 'Nota (opcional)',
+      notePlaceholder: 'Qué pasó',
       who: 'Gerente que autoriza',
       choose: 'Elige el motivo, si ya se preparó y quién autoriza para escribir el PIN.',
       typePin: (name: string) => `${name}, escribe tu PIN para anular.`,
@@ -741,6 +746,25 @@ export const S = {
         'Nadie con permiso para anular tiene PIN en esta sucursal. Pide al dueño que lo configure.',
       noReasons: 'No hay motivos de anulación. Pide a un gerente que los agregue en Ajustes.',
       voidedToast: (name: string) => `${name} anulado.`,
+    },
+    // DECISION (proposed, 2026-12-16, #168): cancelling a whole check. One tap when nothing was
+    // sent or paid; otherwise a reason, an optional note and a manager's PIN. It stays on the trail.
+    cancelSheet: {
+      open: 'Cancelar cuenta',
+      title: (folio: string) => `Cancelar la cuenta ${folio}`,
+      freeBody: 'No se ha enviado nada a cocina ni se ha cobrado. Se cancela sin PIN.',
+      confirmFree: 'Sí, cancelar la cuenta',
+      keep: 'No, volver a la cuenta',
+      subtitle:
+        'Ya hay platillos en cocina. Un gerente debe autorizarlo con su PIN. Queda en el historial.',
+      reason: 'Motivo',
+      note: 'Nota (opcional)',
+      notePlaceholder: 'Qué pasó',
+      who: 'Gerente que autoriza',
+      choose: 'Elige el motivo y quién autoriza para escribir el PIN.',
+      typePin: (name: string) => `${name}, escribe tu PIN para cancelar la cuenta.`,
+      noManagers:
+        'Nadie con permiso para anular tiene PIN en esta sucursal. Pide al dueño que lo configure.',
     },
     // DECISION (proposed, 2026-12-14, #170): moving an order to a free table, joining it into
     // another open order and handing it to another waiter. Anyone who may sell does the first
@@ -1053,6 +1077,9 @@ export const S = {
       sell_permission_missing:
         'Tu puesto no puede tomar pedidos. Pide a un mesero, cajero o gerente que lo haga.',
       order_not_open: 'Este pedido ya no está abierto.',
+      // DECISION (proposed, 2026-12-16, #168): a check with a payment that stands is not cancelled.
+      order_has_payments:
+        'Esta cuenta tiene un cobro. Revierte el cobro primero y luego cancela la cuenta.',
       order_not_closed: 'Este pedido todavía no está cerrado.',
       payment_not_found: 'No encontramos ese cobro en el pedido.',
       already_reversed: 'Ese cobro ya se revirtió.',
