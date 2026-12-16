@@ -1904,3 +1904,11 @@ Status (2026-12-08): `GET /v1/pos/snapshot`, `GET /v1/pos/sync/pull` and `POST /
 - What it means: a waiter's void of a taco after it was sent prints at Cocina "CANCELACIÓN · 2 x Taco · Motivo: Se capturó mal · Canceló: Ana · Nota: ...". A cancelled check does not show its tickets again: if a station's ticket failed, the screen says so with "Listo", and the trail has `print_failed` (a copy is only offered on an open check).
 - Not done: the back-office void trail (issue #1041); a table merge's voids print nothing (the dish moves, it is not cancelled).
 - Links: issue #1036, `apps/app/src/local/orderStore.ts` (`cancelOrder`, `voidDish`, `reprintVoid`), `packages/tickets/src/kitchen.ts`, `apps/app/src/local/orderStore.voidticket.test.ts`, `apps/app/e2e/void.spec.ts`.
+
+### 2026-12-16 · Recount wording that names no one, and the cancel notice (#1034, #1036, proposed)
+
+- Status: proposed, recommended default. Nobody was asked; #1034 itself proposed the neutral wording.
+- Recorded by: the TM-1034 PR, author campolloram (Guillermo's agent). Arturo has not reviewed it.
+- DECISION (proposed, recommended default): `recount_by_other` names no one, because a tablet whose shift was recounted by another person no longer knows who closed it, so the old text could reach someone who never closed it. It now reads: "Este cajón ya se contó otra vez. Un gerente debe revisar el turno antes de contarlo de nuevo." The closer's own second recount reads right too. No contract change (the original closer's id is not kept on the tablet).
+- The cancel screen says a station got no cancellation ticket only for the dishes that cancel voided, and only when the station's latest cancellation ticket failed: a good copy after a failure clears it. Contract v0.54.16 documents `void: true` in a `reprinted` event's data (text only, no field changes).
+- Links: issues #1034, #1036, `apps/app/src/strings.ts`, `apps/app/src/local/orderDocs.ts` (`failedVoidStations`, `newlyVoidedLineIds`), `docs/tamal/03-api-contract.md`.

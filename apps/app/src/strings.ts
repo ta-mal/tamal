@@ -1088,10 +1088,10 @@ export const S = {
         'El servidor no aceptó el cierre de este turno. Pide a un gerente que lo revise.',
       shift_resolved:
         'Un gerente ya fijó el conteo de este turno. Pídele que lo revise si hay que cambiarlo.',
-      // TODO: #1034 the tablet no longer knows the original closer, so this can reach someone
-      // who did not close the shift
+      // DECISION (proposed, 2026-12-16, #1034): names no one, because the tablet no longer knows
+      // who closed the shift, so this reaches the closer and anyone else who may close alike.
       recount_by_other:
-        'Otra persona ya volvió a contar este cajón. Un gerente debe revisar el turno antes de contarlo otra vez.',
+        'Este cajón ya se contó otra vez. Un gerente debe revisar el turno antes de contarlo de nuevo.',
       shift_held:
         'Este turno está detenido: un gerente debe revisarlo antes de poder contarlo otra vez.',
       item_unavailable: 'Ese platillo está agotado.',

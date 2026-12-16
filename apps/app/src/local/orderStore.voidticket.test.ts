@@ -3,12 +3,13 @@ import { paper } from '@tamal/tickets';
 import { describe, expect, it } from 'vitest';
 import { openTestDb } from '../db/drivers/node.testing';
 import { migrate } from '../db/schema';
-import type { PinKeys } from '../pin/pinCrypto';
+import { toBase64, utf8 } from '../lib/bytes';
+import { authorizationMessage, type PinKeys } from '../pin/pinCrypto';
 import type { PrintDriver, PrintJob, PrintOutcome } from '../print/queue';
 import { applySnapshot } from './apply';
 import { AGUA, ANA, id, LOCATION_ID, PASTOR, snapshotOf } from './fixtures.testing';
 import { createOrderCommands } from './orderStore';
-import { failedVoidStations } from './orderDocs';
+import { failedVoidStations, newlyVoidedLineIds } from './orderDocs';
 import { readOrder } from './queries';
 
 // A dish the kitchen already has was voided (or the whole check cancelled): the station that
@@ -65,6 +66,12 @@ async function tablet(driver: PrintDriver) {
 }
 
 const keys = (): PinKeys => ({ proofKey: crypto.getRandomValues(new Uint8Array(32)) });
+async function hmac(key: Uint8Array<ArrayBuffer>, message: string): Promise<string> {
+  const k = await crypto.subtle.importKey('raw', key, { name: 'HMAC', hash: 'SHA-256' }, false, [
+    'sign',
+  ]);
+  return toBase64(new Uint8Array(await crypto.subtle.sign('HMAC', k, utf8(message))));
+}
 const text = (job: PrintJob | undefined) => JSON.stringify(job?.ticket.blocks ?? []).toLowerCase();
 
 async function sentTable(commands: Awaited<ReturnType<typeof tablet>>['commands']) {
@@ -137,12 +144,14 @@ describe('the cancellation ticket of a void', () => {
     const { db, commands } = await tablet(driver);
     const order = await sentTable(commands);
     jobs.length = 0;
+    const managerKeys = keys();
+    const secret = Uint8Array.from(managerKeys.proofKey);
 
     const after = await commands.cancelOrder(order.id, {
       reasonCode: 'guest_left',
       note: 'se fueron',
       wasPrepared: true,
-      authorizer: { staffId: MANAGER, keys: keys() },
+      authorizer: { staffId: MANAGER, keys: managerKeys },
     });
 
     expect(after.status).toBe('cancelled');
@@ -156,9 +165,19 @@ describe('the cancellation ticket of a void', () => {
       });
       expect(line.void?.authorization_proof).toBeTruthy();
     }
-    // One proof per dish: each is made for its own line.
+    // One proof per dish: each is the HMAC of the manager's key over its own line (#1036).
     const proofs = new Set((after.lines ?? []).map((l) => l.void?.authorization_proof));
     expect(proofs.size).toBe(2);
+    for (const line of after.lines ?? []) {
+      const message = authorizationMessage(
+        MANAGER,
+        WHO.deviceId,
+        'void',
+        line.id,
+        Date.parse(line.void?.at ?? ''),
+      );
+      expect(line.void?.authorization_proof).toBe(await hmac(secret, message));
+    }
     expect((await readOrder(db, order.id))?.status).toBe('cancelled');
   });
 
@@ -227,6 +246,99 @@ describe('the cancellation ticket of a void', () => {
         (after.lines ?? []).map((l) => l.id),
       ).sort(),
     ).toEqual([BARRA.id, COCINA.id].sort());
+  });
+});
+
+describe('which stations the cancel screen says got no ticket (#1036)', () => {
+  const asked = {
+    reasonCode: 'wrong_item',
+    note: null,
+    wasPrepared: false,
+    authorizer: { staffId: MANAGER, keys: keys() },
+  };
+
+  it('a copy that came out after a failed cancellation ticket clears the notice', async () => {
+    const { driver, state } = printer();
+    const { db, commands } = await tablet(driver);
+    const order = await sentTable(commands);
+    const taco = order.lines?.find((l) => l.station_id === COCINA.id);
+    state.answer = { ok: false, reason: 'offline' };
+    await commands.voidDish(order.id, taco?.id ?? '', {
+      ...asked,
+      authorizer: { staffId: MANAGER, keys: keys() },
+    });
+    state.answer = { ok: true };
+    await commands.reprintVoid(order.id, COCINA.id);
+
+    const saved = await readOrder(db, order.id);
+    expect(failedVoidStations(saved ?? order, [taco?.id ?? ''])).toEqual([]);
+  });
+
+  it('a later failure after a good copy shows again', async () => {
+    const { driver, state } = printer();
+    const { db, commands } = await tablet(driver);
+    const order = await sentTable(commands);
+    const taco = order.lines?.find((l) => l.station_id === COCINA.id);
+    state.answer = { ok: false, reason: 'offline' };
+    await commands.voidDish(order.id, taco?.id ?? '', {
+      ...asked,
+      authorizer: { staffId: MANAGER, keys: keys() },
+    });
+    state.answer = { ok: true };
+    await commands.reprintVoid(order.id, COCINA.id);
+    state.answer = { ok: false, reason: 'paper_out' };
+    await commands.reprintVoid(order.id, COCINA.id);
+
+    const saved = await readOrder(db, order.id);
+    expect(failedVoidStations(saved ?? order, [taco?.id ?? ''])).toEqual([COCINA.id]);
+  });
+
+  it('a cancel is only judged on the dishes it voided, not on one voided and failed before', async () => {
+    const { driver, state } = printer();
+    const { db, commands } = await tablet(driver);
+    const order = await sentTable(commands);
+    const taco = order.lines?.find((l) => l.station_id === COCINA.id);
+    state.answer = { ok: false, reason: 'offline' };
+    const before = await commands.voidDish(order.id, taco?.id ?? '', {
+      ...asked,
+      authorizer: { staffId: MANAGER, keys: keys() },
+    });
+    state.answer = { ok: true };
+    const afterCancel = await commands.cancelOrder(order.id, {
+      ...asked,
+      authorizer: { staffId: MANAGER, keys: keys() },
+    });
+
+    const saved = (await readOrder(db, order.id)) ?? afterCancel;
+    const ids = newlyVoidedLineIds(before, saved);
+    expect(ids).not.toContain(taco?.id);
+    expect(ids).toHaveLength(1);
+    expect(failedVoidStations(saved, ids)).toEqual([]);
+  });
+
+  it('a printer that throws during a whole-order cancel leaves the check cancelled', async () => {
+    let broken = false;
+    let tried = 0;
+    const driver: PrintDriver = {
+      print: () => {
+        if (!broken) return Promise.resolve({ ok: true });
+        tried += 1;
+        return Promise.reject(new Error('socket closed'));
+      },
+    };
+    const { db, commands } = await tablet(driver);
+    const order = await sentTable(commands);
+    broken = true;
+
+    const after = await commands.cancelOrder(order.id, {
+      ...asked,
+      authorizer: { staffId: MANAGER, keys: keys() },
+    });
+
+    expect(tried).toBeGreaterThan(0);
+    expect(after.status).toBe('cancelled');
+    expect((after.lines ?? []).every((l) => l.void != null)).toBe(true);
+    expect((await readOrder(db, order.id))?.status).toBe('cancelled');
   });
 });
 
