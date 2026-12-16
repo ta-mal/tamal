@@ -1184,6 +1184,8 @@ export function createOrderCommands(
         requireSell(who);
         return await serially(async () => {
           const db = await writable(database);
+          await settlePrinted(db, sourceId);
+          await settlePrinted(db, targetId);
           const source = await readOrder(db, sourceId);
           const target = await readOrder(db, targetId);
           if (source === null || target === null) {

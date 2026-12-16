@@ -212,6 +212,39 @@ describe('a save that fails after the ticket came out', () => {
     expect(saved?.lines?.every((l) => l.sent_at != null)).toBe(true);
   });
 
+  it('the same dish tapped on the table (no order id) also goes alone', async () => {
+    const { db, commands, jobs, order, taco } = await printedNotSaved();
+    await commands.addDish(
+      { orderId: null, tableId: TABLE_ID },
+      { menuItemId: TACO.id },
+      { merge: true },
+    );
+    await commands.sendOrder(order.id);
+    expect(jobs.map((j) => j.stationName)).toEqual(['Cocina']);
+    expect(jobs[0]?.id.split(':')[2]).not.toBe(taco?.id);
+    const saved = await readOrder(db, order.id);
+    expect(saved?.lines?.find((l) => l.id === taco?.id)?.sent_at).toBeTruthy();
+  });
+
+  it('joining the table into another counts the dish on paper as sent: a manager must allow it', async () => {
+    const { driver } = printer();
+    const { commands, flaky } = await tablet(driver);
+    // Only the taco: the one dish whose ticket came out and whose save failed.
+    const order = await commands.addDish(
+      { orderId: null, tableId: TABLE_ID },
+      { menuItemId: TACO.id },
+    );
+    flaky.failNext = true;
+    await expect(commands.sendOrder(order.id)).rejects.toThrow();
+    const other = await commands.addDish(
+      { orderId: null, tableId: null },
+      { menuItemId: BEBIDA.id },
+    );
+    await expect(commands.mergeOrders(order.id, other.id)).rejects.toMatchObject({
+      code: 'authorization_needed',
+    });
+  });
+
   it('editing the dish on paper is refused as already sent: it needs a void, which prints a cancellation', async () => {
     const { db, commands, jobs, order, taco } = await printedNotSaved();
     await expect(
