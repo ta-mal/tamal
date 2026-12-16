@@ -46,6 +46,7 @@ from tamal_contracts.money import round_half_up
 from tamal_contracts.permissions import Permission
 from tamal_contracts.pos import Order, OrderLine, SyncFlag
 from tamal_pos_core.context import UNCHECKED, MenuPrices, PushContext
+from tamal_pos_core.identity import at_an_edge
 
 OPEN_PRICE_FLOOR = 100
 """#746 (proposed, the recommended default): the least an open-price line's `price` may be, in
@@ -78,8 +79,10 @@ def price_approved(line: OrderLine, ctx: PushContext, *, proven: bool = False) -
     if key is None:
         return False
     # #791 (proposed): the proof signs the price the line was rung at.
+    # #1023: a far-off approval is held at the calendar's edge; the proof signs the time sent.
+    typed_at = ctx.signed_price_at.get(line.id) if at_an_edge(approval.at) else None
     message = pin.price_authorization_message(
-        approval.authorized_by, ctx.device_id, line.id, approval.at, line.price
+        approval.authorized_by, ctx.device_id, line.id, typed_at or approval.at, line.price
     )
     return pin.verify(key, message, approval.authorization_proof)
 

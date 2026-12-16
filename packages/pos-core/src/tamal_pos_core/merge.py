@@ -464,6 +464,20 @@ def _proven(
     return not _unproven([act], ctx, signed)
 
 
+def _price_times(sent: Order) -> dict[UUID, dt.datetime]:
+    """#1023: the instants of the price approvals as the device wrote them, by line id; a line
+    id named twice has none, so no proof is moved to another line."""
+    times: dict[UUID, dt.datetime] = {}
+    twice: set[UUID] = set()
+    for line in sent.lines:
+        if line.price_approval is None:
+            continue
+        if line.id in times:
+            twice.add(line.id)
+        times[line.id] = line.price_approval.at
+    return {id: at for id, at in times.items() if id not in twice}
+
+
 def _same_id(stored: _HasId | None, pushed: _HasId) -> None:
     """A mistake of the caller, not of a device: it loaded the wrong stored document."""
     if stored is not None and stored.id != pushed.id:
@@ -524,6 +538,8 @@ def merge_order(
     # `held` stays as stored: `_finish` compares the merge with it, so a document that held a
     # number is written again, masked.
     held = stored
+    if signed is not None:
+        ctx = replace(ctx, signed_price_at=_price_times(signed))
     typed = pushed  # a manager's proof of a discount signs the words they saw (#920)
     pushed, redacted = redact_order_texts(pushed)
     if stored is not None:

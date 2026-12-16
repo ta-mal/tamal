@@ -4,6 +4,7 @@ the calendar's edge. Work behind a far-off session stored by an earlier push is 
 refused."""
 
 import datetime as dt
+from dataclasses import replace
 from uuid import UUID
 
 import pytest
@@ -19,6 +20,7 @@ from pos_documents import (
     uid,
 )
 from test_far_clock_1016 import YEAR_1, YEAR_2200, _far_order, _far_session
+from test_flags_price import FISH, PRICES
 from test_flags_shifts_and_push import CHECKED, push, push_with
 
 from tamal_contracts import pin
@@ -104,6 +106,32 @@ def test_the_manager_proof_of_a_far_off_cash_movement_is_checked_as_sent(
 
     assert SyncFlag.clock_skew in merged.results[1].flags
     assert SyncFlag.identity_unverified not in merged.results[1].flags
+
+
+@pytest.mark.parametrize("at", FAR)
+def test_the_manager_proof_of_a_far_off_open_price_is_checked_as_sent(at: dt.datetime) -> None:
+    ctx = replace(
+        CHECKED, menu_item_ids=[FISH], menu_prices=replace(PRICES, min_price={FISH: 15000})
+    )
+    base = line(1, 10000, item=1).model_copy(update={"created_at": at})
+    message = pin.price_authorization_message(MANAGER, DEVICE0, base.id, at, 10000)
+    approval = p.LinePriceApproval(
+        at=at,
+        authorized_by=MANAGER,
+        authorization_proof=pin.prove(PROOF_KEYS[MANAGER], message),
+    )
+    mine = order(
+        [base.model_copy(update={"price_approval": approval})], opened_at=at, updated_at=at
+    )
+
+    merged = merge_push(push_with([_far_session(at)], mine), StoredDocuments(), ctx)
+
+    flags = merged.results[1].flags
+    assert SyncFlag.price_changed not in flags
+    assert SyncFlag.identity_unverified not in flags
+    [held] = merged.orders
+    assert held.lines[0].price_approval is not None
+    assert held.lines[0].price_approval.server_verified
 
 
 @pytest.mark.parametrize("at", FAR)

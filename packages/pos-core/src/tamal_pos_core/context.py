@@ -98,6 +98,11 @@ class PushContext:
     sent_at: dt.datetime | None = None
     """`PushRequest.sent_at`, the device's clock. `merge_push` fills it in."""
 
+    signed_price_at: Mapping[UUID, dt.datetime] = field(default_factory=dict)
+    """#1023: a far-off price approval's instant as the device wrote it, by line id, for the
+    order being merged (`merge_order` sets it): the proof signs it, the document holds the
+    calendar's edge. Used only for an approval held at an edge."""
+
     clock_skew_tolerance: dt.timedelta = DEFAULT_CLOCK_SKEW_TOLERANCE
 
     menu_item_ids: Collection[UUID] | None = None
