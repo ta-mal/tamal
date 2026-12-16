@@ -14,7 +14,10 @@ import {
   wholeQty,
 } from './lines';
 
-/** The hour and minute a line was sent, on the tablet's clock. */
+/**
+ * The hour and minute a line was sent, on the tablet's clock.
+ * TODO: #1038 the printed ticket uses the location's time zone; so should this.
+ */
 function clockOf(instant: string | null | undefined): string {
   if (instant == null) return '';
   return new Intl.DateTimeFormat('es-MX', {

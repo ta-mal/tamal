@@ -373,6 +373,8 @@ export function OrderScreen({ target, headingLevel, onLeave }: OrderScreenProps)
           sending={actions.sending}
           sendNote={actions.sendNote}
           onSend={actions.send}
+          // TODO: #1038 send and return to Mesas, send only some, and ask before leaving with
+          // unsent lines (design 5.3); rush lines.
           reprints={reprints}
           onReprint={actions.reprintKitchen}
           onBill={() => {

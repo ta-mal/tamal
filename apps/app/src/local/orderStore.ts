@@ -1201,7 +1201,8 @@ export function createOrderCommands(
             }),
           });
           if (!outcome.ok) {
-            // TODO: #166 offer another printer (`print_rerouted`).
+            // TODO: #1038 offer another printer (`print_rerouted`), and for a `timeout` ask
+            // "¿Salió la comanda?" (design 5.3) instead of only a red note.
             // A database error recording this station's failure must not stop the others:
             // its lines stay unsent and the failure is still told to the person.
             try {
@@ -1229,6 +1230,8 @@ export function createOrderCommands(
             { by: who.staffId, deviceId: who.deviceId, now },
           );
           if (after !== current) {
+            // TODO: #1038 a save that fails here ends the loop and the next send prints this
+            // ticket again; and the printing above holds the command chain for every table.
             await db.batch(saveOrder(after, now));
             notifyWrite();
           }
