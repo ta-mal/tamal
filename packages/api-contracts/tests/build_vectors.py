@@ -397,16 +397,36 @@ def build_pin() -> str:
         priced = pin.price_authorization_message(staff, device, voided_line, started, 10_000 + n)
         tipped = pin.tip_authorization_message(staff, device, voided_line, started, 5_000 + n)
         # #1030 (proposed, v0.54.13): a cash movement signs its kind and signed amount
-        moved = [
-            (
+        # #1032 (proposed, v0.54.14): and its shift, the movement it corrects, its reason, its
+        # expense category and its note
+        moved = []
+        for kind, amount, corrects, category, note in (
+            ("cash_out", 4_500 + n, None, _id(6, n), "Tortillas\nde Ana: 50 % 🌮"),
+            ("correction", -300 - n, _id(5, n), None, None),
+        ):
+            fields = {
+                "shift_id": _id(9, n),
+                "created_by": _id(10, n),
+                "corrects_id": corrects,
+                "reason_code": "supplies" if corrects is None else "counted_wrong",
+                "expense_category_id": category,
+                "note": note,
+            }
+            message = pin.cash_movement_authorization_message(
+                staff,
+                device,
+                voided_line,
+                started,
                 kind,
                 amount,
-                pin.cash_movement_authorization_message(
-                    staff, device, voided_line, started, kind, amount
-                ),
+                shift_id=_id(9, n),
+                created_by=_id(10, n),
+                reason_code="supplies" if corrects is None else "counted_wrong",
+                corrects_id=corrects,
+                expense_category_id=category,
+                note=note,
             )
-            for kind, amount in (("cash_out", 4_500 + n), ("correction", -300 - n))
-        ]
+            moved.append((kind, amount, fields, message))
         # #920: the percent as a person may type it, and the same value in its shortest form
         typed = ["5.0000", "012.50", "100"][n - 1]
         percent = ["5", "12.5", "100"][n - 1]
@@ -492,8 +512,10 @@ def build_pin() -> str:
                     "message": tipped.decode("ascii"),
                     "proof": pin.prove(proofs, tipped),
                 },
-                # #1030 (proposed, v0.54.13): a cash movement signs its kind and its amount in
-                # centavos as stored (a correction's is signed: `-303`), message v2.
+                # #1030 (proposed, v0.54.13), #1032 (proposed, v0.54.14): a cash movement signs
+                # its kind, its amount in centavos as stored (a correction's is signed: `-303`),
+                # its shift, the movement it corrects, its reason, its expense category and its
+                # note (`-` for none; the note as base64 of its UTF-8), message v2.
                 "cash_movement_authorizations": [
                     {
                         "staff_id": str(staff),
@@ -501,11 +523,12 @@ def build_pin() -> str:
                         "movement_id": str(voided_line),
                         "kind": kind,
                         "amount": amount,
+                        **{k: None if v is None else str(v) for k, v in fields.items()},
                         "at": started.isoformat(),
                         "message": message.decode("ascii"),
                         "proof": pin.prove(proofs, message),
                     }
-                    for kind, amount, message in moved
+                    for kind, amount, fields, message in moved
                 ],
                 # #847 (v0.49.0), #920 (proposed, v0.51.0): a discount signs its kind, value,
                 # reason and note (message v3). `value` is a percent in its shortest form, an

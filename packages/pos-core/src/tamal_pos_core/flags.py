@@ -373,8 +373,12 @@ def state_flags_of_shift(shift: Shift, ctx: PushContext) -> set[SyncFlag]:
 
 def flags_of_cash_movement(movement: CashMovement, ctx: PushContext) -> set[SyncFlag]:
     """Raised once, when the movement arrives (it is append-only). Its maker or its authorizer
-    needs `pos.cash_movement`."""
+    needs `pos.cash_movement`. One that names another device than the one pushing it is held
+    `identity_unverified` (#1032): its manager proof is of the pushing device's, and the drawer
+    it says it came from is not vouched for. Stored, never refused."""
     flags: set[SyncFlag] = set()
+    if movement.device_id != ctx.device_id:
+        flags.add(SyncFlag.identity_unverified)
     if ctx.staff is not None:
         if not _known([movement.created_by, movement.authorized_by], ctx.staff):
             flags.add(SyncFlag.unknown_staff)

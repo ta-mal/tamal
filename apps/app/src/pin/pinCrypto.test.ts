@@ -75,6 +75,12 @@ interface Case {
     movement_id: string;
     kind: string;
     amount: number;
+    shift_id: string;
+    created_by: string;
+    corrects_id: string | null;
+    reason_code: string;
+    expense_category_id: string | null;
+    note: string | null;
     at: string;
     message: string;
     proof: string;
@@ -159,15 +165,18 @@ describe('the PIN sums agree with the contract vectors (03 section 5.7)', () => 
         const keys = await checkPin(digits(c.pin), c.verifier, fromBase64(c.verifier_key_b64));
         if (keys === null) throw new Error('The right PIN was refused.');
         const atMs = Date.parse(a.at);
+        const moved = {
+          kind: a.kind,
+          amount: a.amount,
+          shiftId: a.shift_id,
+          createdBy: a.created_by,
+          reasonCode: a.reason_code,
+          correctsId: a.corrects_id,
+          expenseCategoryId: a.expense_category_id,
+          note: a.note,
+        };
         expect(
-          cashMovementAuthorizationMessage(
-            a.staff_id,
-            a.device_id,
-            a.movement_id,
-            atMs,
-            a.kind,
-            a.amount,
-          ),
+          cashMovementAuthorizationMessage(a.staff_id, a.device_id, a.movement_id, atMs, moved),
         ).toBe(a.message);
         expect(
           await proveCashMovementAuthorization(
@@ -176,8 +185,7 @@ describe('the PIN sums agree with the contract vectors (03 section 5.7)', () => 
             a.device_id,
             a.movement_id,
             atMs,
-            a.kind,
-            a.amount,
+            moved,
           ),
         ).toBe(a.proof);
         expect(keys.proofKey.every((byte) => byte === 0)).toBe(true);
