@@ -41,9 +41,14 @@ export function OrderHeader({
         </button>
       )}
       {onCancel !== undefined && (
-        <button type="button" className="pos-transfer-button pos-cancel-button" onClick={onCancel}>
+        <button
+          type="button"
+          className="pos-transfer-button pos-cancel-button"
+          aria-label={S.pos.cancelSheet.open}
+          title={S.pos.cancelSheet.open}
+          onClick={onCancel}
+        >
           <Icon name="trash" />
-          <span>{S.pos.cancelSheet.open}</span>
         </button>
       )}
     </header>
