@@ -7,7 +7,7 @@ import { authorizationMessage, type PinKeys } from '../pin/pinCrypto';
 import type { PrintDriver } from '../print/queue';
 import { applySnapshot } from './apply';
 import { ANA, id, LOCATION_ID, PASTOR, snapshotOf } from './fixtures.testing';
-import { nextBatch } from './outbox';
+import { nextBatch, readOutbox } from './outbox';
 import { createOrderCommands } from './orderStore';
 import { readOrder } from './queries';
 
@@ -143,6 +143,24 @@ describe('merging tables saved on the tablet (#170)', () => {
     expect(onTable).toBeUndefined();
     const batch = await nextBatch(db, LOCATION_ID, Date.now());
     expect(batch?.orders.map((o) => o.id).sort()).toEqual([a.id, b.id].sort());
+  });
+
+  it('keeps the older waiting time, so the day-old warning stays (#1014)', async () => {
+    const { db, commands, open } = await tablet();
+    const a = await open(id(401));
+    const b = await open(id(402));
+    const old = Date.now() - 3 * 24 * 60 * 60 * 1000;
+    await db.batch([
+      { sql: `UPDATE order_pending SET queued_at = ? WHERE order_id = ?`, params: [old, b.id] },
+    ]);
+    await commands.mergeOrders(a.id, b.id);
+    const counts = await readOutbox(db, LOCATION_ID);
+    expect(counts.oldestQueuedAt).toBe(old);
+    const rows = await db.query(
+      `SELECT DISTINCT queued_at FROM order_pending WHERE order_id IN (?, ?)`,
+      [a.id, b.id],
+    );
+    expect(rows.map((r) => Number(r.queued_at))).toEqual([old]);
   });
 
   it('a waiter without pos.void needs a manager for sent dishes; one who may void does not', async () => {
