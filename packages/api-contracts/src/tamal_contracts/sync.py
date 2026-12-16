@@ -309,7 +309,22 @@ def check_document[T: Model](
         )
     try:
         # JSON mode, exactly as the wire would have been checked (strict centavos, no floats).
-        return model.model_validate_json(text)
+        checked = model.model_validate_json(text)
+        # #1023: the limit is of the document as the server writes it, the same basis as the
+        # merge's: a device that writes instants shorter (`2300-01-01T00:00Z`) is answered here,
+        # whole, never stored and then refused after the server wrote it back longer.
+        # TODO: #1026 measure after far-off instants are held at the edge (20 characters).
+        if document_size(checked.model_dump(mode="json")) > MAX_DOCUMENT_BYTES:
+            if doc_id is None:
+                raise ValueError("every document needs a readable `id`")
+            return PushResult(
+                entity=entity,
+                id=doc_id,
+                outcome=PushOutcome.rejected,
+                code=PushRejection.invalid,
+                message=f"(document): larger than {MAX_DOCUMENT_BYTES} bytes once written",
+            )
+        return checked
     except ValidationError as exc:
         if doc_id is None:  # PushRequest only lets through documents with one
             raise

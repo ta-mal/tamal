@@ -94,6 +94,7 @@ def sort_out(request: PushRequest) -> Sorted:
         for n, doc in enumerate(documents):
             if isinstance(doc, PushResult):
                 continue  # the merge answers it `invalid` itself
+            # TODO: #1026 these times are held before the merge, so a far-off approval is held.
             kept[n] = in_calendar(doc)[0]
     return out
 

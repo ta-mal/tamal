@@ -35,6 +35,7 @@ from tamal_contracts.pos import (
     Shift,
     SyncFlag,
 )
+from tamal_pos_core.calendar import EARLIEST_INSTANT, LAST_INSTANT
 from tamal_pos_core.qr import QR_REFUND_REASON
 
 
@@ -55,6 +56,30 @@ class Act:
     discount: Discount | None = None
     """A `line_discount` or `order_discount` authorization signs the discount's kind and value
     (#847), read from here."""
+    signed_at: dt.datetime | None = None
+    """#1023: the instant the device wrote when `at` was held at the calendar's edge. The proof
+    signs this one; the session window is looked up with `at`."""
+
+
+def signed_times(acts: Iterable[Act]) -> dict[tuple[str, UUID], dt.datetime]:
+    """The instants of the acts that carry an authorization, as one document tells them, by what
+    they allow: a proof of the document as sent is looked up here (#1023). A thing named twice
+    (a modified device repeating an id) has no entry, so no proof is moved to another act."""
+    seen: dict[tuple[str, UUID], dt.datetime] = {}
+    twice: set[tuple[str, UUID]] = set()
+    for a in acts:
+        if a.authorized_by is None or a.subject_id is None:
+            continue
+        key = (a.subject, a.subject_id)
+        if key in seen:
+            twice.add(key)
+        seen[key] = a.at
+    return {key: at for key, at in seen.items() if key not in twice}
+
+
+def at_an_edge(instant: dt.datetime) -> bool:
+    """Whether an instant is one the calendar holds a far-off instant at (`calendar.py`)."""
+    return instant in (EARLIEST_INSTANT, LAST_INSTANT)
 
 
 def _discount(
@@ -289,6 +314,7 @@ def all_proven(
         key = proof_keys.get(act.authorized_by)
         if key is None or act.subject_id is None:
             return False
+        signed_at = act.signed_at or act.at
         if act.subject in pin.DISCOUNT_SUBJECTS:
             if act.discount is None:
                 return False
@@ -297,7 +323,7 @@ def all_proven(
                 device_id,
                 act.subject,
                 act.subject_id,
-                act.at,
+                signed_at,
                 act.discount.kind.value,
                 percent=act.discount.percent,
                 amount=act.discount.amount,
@@ -312,10 +338,10 @@ def all_proven(
                 if act.subject == "tip"
                 else pin.price_authorization_message
             )
-            message = sign(act.authorized_by, device_id, act.subject_id, act.at, act.price)
+            message = sign(act.authorized_by, device_id, act.subject_id, signed_at, act.price)
         else:
             message = pin.authorization_message(
-                act.authorized_by, device_id, act.subject, act.subject_id, act.at
+                act.authorized_by, device_id, act.subject, act.subject_id, signed_at
             )
         if not pin.verify(key, message, act.proof):
             return False
