@@ -70,8 +70,16 @@ describe('a cash movement allowed by a manager on the spot (#1028)', () => {
       DEVICE,
       saved.id,
       Date.parse(saved.created_at),
-      'cash_out',
-      4500,
+      {
+        kind: 'cash_out',
+        amount: 4500,
+        shiftId: saved.shift_id,
+        createdBy: saved.created_by,
+        reasonCode: 'supplies',
+        correctsId: null,
+        expenseCategoryId: null,
+        note: null,
+      },
     );
     expect(saved.authorization_proof).toBe(await hmac(key, message));
     expect(keys.proofKey.every((byte) => byte === 0)).toBe(true);
@@ -105,6 +113,7 @@ describe('a cash movement allowed by a manager on the spot (#1028)', () => {
     const { as } = await tablet();
     const first = await as(MANAGER).record(OUT);
     const keys = keysOf();
+    const key = keys.proofKey.slice();
     const fixed = await as(OPENER).correct(first.id, {
       rightAmount: 450,
       reasonCode: 'typo',
@@ -112,6 +121,25 @@ describe('a cash movement allowed by a manager on the spot (#1028)', () => {
     });
     expect(fixed).toMatchObject({ corrects_id: first.id, authorized_by: MANAGER.id });
     expect(fixed.authorization_proof).toHaveLength(44);
+    // #1032: the proof signs the movement it corrects, its shift, its reason and its asker
+    const message = cashMovementAuthorizationMessage(
+      MANAGER.id,
+      DEVICE,
+      fixed.id,
+      Date.parse(fixed.created_at),
+      {
+        kind: 'correction',
+        amount: fixed.amount,
+        shiftId: fixed.shift_id,
+        createdBy: OPENER.id,
+        reasonCode: 'typo',
+        correctsId: first.id,
+        expenseCategoryId: fixed.expense_category_id ?? null,
+        note: fixed.note ?? null,
+      },
+    );
+    expect(fixed.amount).toBe(4050); // the signed effect on the drawer
+    expect(fixed.authorization_proof).toBe(await hmac(key, message));
     const again = keysOf();
     await expect(
       as(OPENER).correct(first.id, {

@@ -369,7 +369,18 @@ def authorization(
     elif subject == "cash_movement" and not v1:
         assert movement is not None
         message = pin.cash_movement_authorization_message(
-            who, device_id, subject_id, at(t), movement.kind.value, movement.amount
+            who,
+            device_id,
+            subject_id,
+            at(t),
+            movement.kind.value,
+            movement.amount,
+            shift_id=movement.shift_id,
+            created_by=movement.created_by,
+            reason_code=movement.reason_code,
+            corrects_id=movement.corrects_id,
+            expense_category_id=movement.expense_category_id,
+            note=movement.note,
         )
     elif subject == "cash_movement":
         message = "\n".join(

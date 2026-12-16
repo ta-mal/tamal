@@ -300,8 +300,16 @@ export function createShiftCommands(
       actor.deviceId,
       movement.id,
       actor.now,
-      movement.kind,
-      movement.amount,
+      {
+        kind: movement.kind,
+        amount: movement.amount,
+        shiftId: movement.shift_id,
+        createdBy: movement.created_by,
+        reasonCode: movement.reason_code,
+        correctsId: movement.corrects_id ?? null,
+        expenseCategoryId: movement.expense_category_id ?? null,
+        note: movement.note ?? null,
+      },
     );
     return { ...movement, authorized_by: approval.staffId, authorization_proof: proof };
   }

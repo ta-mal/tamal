@@ -211,21 +211,40 @@ export async function proveTipAuthorization(
   }
 }
 
+/** What a cash movement proof signs besides its id, kind and amount (#1032). */
+export interface CashMovementSigned {
+  kind: string;
+  /** Centavos as stored: a correction's is signed. */
+  amount: number;
+  shiftId: string;
+  /** The person who asked (`created_by`). */
+  createdBy: string;
+  reasonCode: string;
+  correctsId: string | null;
+  expenseCategoryId: string | null;
+  note: string | null;
+}
+
 /**
  * What a manager's PIN allows for a cash movement, or its correction, to a person without
- * `pos.cash_movement` (#1028, #1030, proposed, contract v0.54.13): the movement's id, its kind
- * and its amount in centavos as stored (a correction's is signed), the device that made it and
- * its `created_at`.
+ * `pos.cash_movement` (#1028, #1030, #1032, proposed, contract v0.54.14): the movement's id,
+ * its kind and its amount in centavos as stored (a correction's is signed), its shift, the
+ * person who asked, the movement it corrects, its reason, its expense category and its note (`-` for none; the note
+ * as the base64 of its UTF-8), the device that made it and its `created_at`.
  */
 export function cashMovementAuthorizationMessage(
   staffId: string,
   deviceId: string,
   movementId: string,
   atMs: number,
-  kind: string,
-  amount: number,
+  moved: CashMovementSigned,
 ): string {
-  if (!/^[a-z_]{1,30}$/.test(kind)) throw new Error('a cash movement kind is 1 to 30 of a-z and _');
+  if (!/^[a-z_]{1,30}$/.test(moved.kind)) {
+    throw new Error('a cash movement kind is 1 to 30 of a-z and _');
+  }
+  if (!/^[a-z0-9_]{1,60}$/.test(moved.reasonCode)) {
+    throw new Error("a cash movement's reason is 1 to 60 of a-z, 0-9 and _");
+  }
   return [
     'tamal/pin-authorization/v2',
     staffId.toLowerCase(),
@@ -233,8 +252,14 @@ export function cashMovementAuthorizationMessage(
     'cash_movement',
     movementId.toLowerCase(),
     String(Math.floor(atMs)),
-    kind,
-    String(amount),
+    moved.kind,
+    String(moved.amount),
+    moved.shiftId.toLowerCase(),
+    moved.createdBy.toLowerCase(),
+    moved.correctsId === null ? '-' : moved.correctsId.toLowerCase(),
+    moved.reasonCode,
+    moved.expenseCategoryId === null ? '-' : moved.expenseCategoryId.toLowerCase(),
+    moved.note === null ? '-' : toBase64(utf8(moved.note)),
   ].join('\n');
 }
 
@@ -245,14 +270,13 @@ export async function proveCashMovementAuthorization(
   deviceId: string,
   movementId: string,
   atMs: number,
-  kind: string,
-  amount: number,
+  moved: CashMovementSigned,
 ): Promise<string> {
   try {
     return toBase64(
       await hmac(
         keys.proofKey,
-        utf8(cashMovementAuthorizationMessage(staffId, deviceId, movementId, atMs, kind, amount)),
+        utf8(cashMovementAuthorizationMessage(staffId, deviceId, movementId, atMs, moved)),
       ),
     );
   } finally {
