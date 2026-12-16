@@ -4,9 +4,9 @@ device's id is held, never trusted for its far-off approval."""
 
 import datetime as dt
 
-from pos_documents import DEVICE0, WAITER, at, line, order, pin_session
+from pos_documents import DEVICE0, MANAGER, WAITER, at, line, order, pin_session
 from test_far_clock_1016 import YEAR_1, _far_session
-from test_far_clock_1023 import _far_void_order
+from test_far_clock_1023 import _far_void_order, _signed
 from test_flags_shifts_and_push import CHECKED, push_with
 
 from tamal_contracts import pos as p
@@ -45,6 +45,33 @@ def test_a_far_off_replacement_void_is_proven_with_the_time_as_sent() -> None:
     assert SyncFlag.identity_unverified not in merged.results[1].flags
     [held] = merged.orders
     assert held.lines[0].void is not None and held.lines[0].void.authorized_by is not None
+
+
+def test_a_second_copy_of_an_order_borrows_no_proof_time_from_the_first() -> None:
+    """Copy A sends a held, manager-approved void back as it is; copy B voids the same line at
+    a far-off time with the same proof and flips `was_prepared`. B's proof is of another time,
+    so it never replaces the held void."""
+    held = _held_void_order()
+    manager_void = held.lines[0].void.model_copy(  # type: ignore[union-attr]
+        update={
+            "authorized_by": MANAGER,
+            "authorization_proof": _signed(MANAGER, "void", held.lines[0].id, at(10)),
+            "was_prepared": True,
+        }
+    )
+    stored = held.model_copy(
+        update={"lines": [held.lines[0].model_copy(update={"void": manager_void})]}
+    )
+    copy_b = _far_void_order(YEAR_1, at(10))
+
+    merged = merge_push(
+        push_with([_far_session(YEAR_1)], stored, copy_b),
+        StoredDocuments(orders={stored.id: stored}),
+        CHECKED,
+    )
+
+    assert SyncFlag.identity_unverified in merged.results[2].flags
+    assert all(o.lines[0].void == manager_void for o in merged.orders)
 
 
 def test_a_stored_session_pushed_again_with_a_far_off_copy_stays_as_it_is() -> None:

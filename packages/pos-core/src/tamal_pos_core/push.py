@@ -269,7 +269,9 @@ def merge_push(request: PushRequest, stored: StoredDocuments, ctx: PushContext) 
                 ctx,
                 merged_in=merged_in,
                 sight=in_sight,
-                signed=sent_orders.get(order.id),
+                # #1026: only the first copy of an id has its sent form; a later copy is held
+                # (never refused), so it cannot borrow the first copy's proof times.
+                signed=sent_orders.pop(order.id, None),
             ),
             skewed,
         )
@@ -289,7 +291,7 @@ def merge_push(request: PushRequest, stored: StoredDocuments, ctx: PushContext) 
                 movement,
                 ctx,
                 shifts.get(movement.shift_id),
-                signed=sent_cash.get(movement.id),
+                signed=sent_cash.pop(movement.id, None),  # #1026: first copy only, as orders
             ),
             skewed,
         )
