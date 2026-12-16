@@ -1,5 +1,5 @@
 import { expect, type Locator, type Page, test } from '@playwright/test';
-import { enter, keepSalesOnTablet, pairByLink } from './helpers';
+import { enter, keepSalesOnTablet, leaveOrder, pairByLink } from './helpers';
 
 /**
  * Dishes sold by weight and at an open price, and the seat chooser (#720), against the mock.
@@ -100,7 +100,7 @@ test.describe('weight, open price and seat (#720)', () => {
     await expect(ticket(page)).toContainText('2 kg');
     // The folio tells this order from the ones other tests leave on the floor.
     const folio = (await page.locator('.pos-folio').first().innerText()).trim();
-    await page.getByRole('button', { name: 'Volver a las mesas' }).click();
+    await leaveOrder(page);
     await page.getByRole('button', { name: new RegExp(`Venta rápida.*${folio}`) }).click();
     const card = page.getByRole('dialog');
     await expect(card).toContainText(kilo);

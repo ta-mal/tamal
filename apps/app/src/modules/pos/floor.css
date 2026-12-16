@@ -208,6 +208,21 @@
   gap: 8px;
   pointer-events: none;
 }
+/* "Enviado a Cocina" (#1038): at the left, where QR payments do not land. */
+.pos-toasts.is-sent {
+  inset: auto auto 16px 16px;
+}
+.pos-toast-action {
+  pointer-events: auto;
+  margin-inline-start: 16px;
+  min-block-size: 44px;
+  padding: 0 14px;
+  border: 1px solid #fff;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: inherit;
+  font: inherit;
+}
 .pos-toast {
   margin: 0;
   padding: 12px 18px;

@@ -1,5 +1,5 @@
 import { expect, type Page, test } from '@playwright/test';
-import { enter, pairByLink } from './helpers';
+import { enter, leaveOrder, pairByLink } from './helpers';
 
 /**
  * The tablet's local database (#142), against the mock API: SQLite in WebAssembly, stored in
@@ -49,7 +49,7 @@ test.describe('the menu on the tablet (#142)', () => {
     await openMenu(page);
     await find(page, item);
     await expect(row(page, item)).toContainText(item.name);
-    await page.getByRole('button', { name: 'Volver a las mesas' }).click();
+    await leaveOrder(page);
     await expect(page.getByText('Al día', { exact: true })).toBeVisible({ timeout: 15_000 });
 
     await page.route('**/v1/**', (route) => route.abort('internetdisconnected'));

@@ -44,6 +44,13 @@ function lastFailure(order: Order): string {
   return typeof failed?.data?.reason === 'string' ? failed.data.reason : 'offline';
 }
 
+/** A ticket nobody can tell came out (`timeout`): the station and the lines it was for. */
+export interface UnsureTicket {
+  stationId: string;
+  stationName: string;
+  lineIds: string[];
+}
+
 export interface OrderActions {
   /** The last refusal, in words; null when the last change was saved. */
   error: string | null;
@@ -56,9 +63,20 @@ export interface OrderActions {
   /** Another quantity, options or note for a row not sent yet. */
   replace: (rowKey: string, input: Omit<DishInput, 'menuItemId'>) => void;
   remove: (rowKey: string) => void;
-  /** "Enviar": prints one ticket per station and marks what came out as sent. */
-  send: () => void;
+  /**
+   * "Enviar": prints one ticket per station and marks what came out as sent. `only` are the ids
+   * of the lines to send (the others are held back); left out, every unsent line goes.
+   */
+  send: (only?: readonly string[]) => void;
   sending: boolean;
+  /** #1038: the tickets that may have come out, the first one is being asked about. */
+  unsure: readonly UnsureTicket[];
+  /** "Sí, salió": the first unsure ticket's lines are marked sent. */
+  confirmUnsure: () => void;
+  /** "Reimprimir": a copy of the first unsure ticket; its lines are marked sent when it prints. */
+  reprintUnsure: () => void;
+  /** Closes the question without answering: the lines stay unsent. */
+  dismissUnsure: () => void;
   /** What the last send did, in words: where it went, or which printer did not answer. */
   sendNote: { tone: 'ok' | 'bad'; text: string } | null;
   /** #166: a copy of the last ticket of a station ("Reimprimir comanda"); said in `sendNote`. */
@@ -91,6 +109,8 @@ export function useOrderActions(
   onOrderId: (orderId: string) => void,
   /** The ids of the dishes sold by weight: their lines have kilos, not a count. */
   weightItems?: ReadonlySet<string>,
+  /** Called with the stations when an "Enviar" went out whole (#1038). */
+  onSent?: (stationNames: string[]) => void,
 ): OrderActions {
   const commands = useOrderCommands();
   const stations = useStations();
@@ -212,30 +232,106 @@ export function useOrderActions(
   const [sending, setSending] = useState(false);
   const [sendNote, setSendNote] = useState<OrderActions['sendNote']>(null);
 
-  const send = useCallback(() => {
-    if (commands === null || known.current.id === null) return;
+  // #1038: tickets that may or may not have come out (a `timeout`), asked about one at a time.
+  const [unsure, setUnsureState] = useState<UnsureTicket[]>([]);
+  const unsureRef = useRef<UnsureTicket[]>([]);
+  const setUnsure = useCallback((list: UnsureTicket[]) => {
+    unsureRef.current = list;
+    setUnsureState(list);
+  }, []);
+  const sentRef = useRef<string[]>([]);
+  const onSentRef = useRef(onSent);
+  onSentRef.current = onSent;
+
+  const send = useCallback<OrderActions['send']>(
+    (only) => {
+      if (commands === null || known.current.id === null) return;
+      const orderId = known.current.id;
+      setSending(true);
+      setSendNote(null);
+      // Behind any change still being saved: what was just tapped goes in this send.
+      tail.current = tail.current.then(async () => {
+        try {
+          const result = await commands.sendOrder(orderId, only);
+          sentRef.current = result.sent.map((s) => s.stationName);
+          const maybe = result.failed.filter((f) => f.reason === 'timeout');
+          if (maybe.length > 0) setUnsure(maybe);
+          const failed = result.failed.filter((f) => f.reason !== 'timeout');
+          if (failed.length > 0) {
+            // One sentence per station: each printer has its own reason.
+            const text = failed
+              .map((f) =>
+                S.pos.ticket.sendFailed(
+                  f.stationName,
+                  S.pos.ticket.printFailure[f.reason] ?? S.pos.ticket.printFailure.offline ?? '',
+                ),
+              )
+              .join(' ');
+            setSendNote({ tone: 'bad', text });
+          } else if (maybe.length === 0 && result.sent.length > 0) {
+            const text = S.pos.ticket.sentTo(result.sent.map((s) => s.stationName).join(', '));
+            // The note is a live region: it is what a screen reader hears.
+            setSendNote({ tone: 'ok', text });
+            // Everything went: the waiter is done with this table (design 5.3).
+            onSentRef.current?.(result.sent.map((s) => s.stationName));
+          }
+        } catch (failure) {
+          setSendNote({ tone: 'bad', text: messageOf(failure) });
+        } finally {
+          setSending(false);
+        }
+      });
+    },
+    [commands],
+  );
+
+  /** Takes the first ticket off the questions; the last answer sends the waiter back to Mesas. */
+  const answered = useCallback(
+    (stationName: string, sentToo: string[]) => {
+      const left = unsureRef.current.slice(1);
+      unsureRef.current = left;
+      setUnsure(left);
+      if (left.length === 0) onSentRef.current?.([...sentToo, stationName]);
+    },
+    [setUnsure],
+  );
+
+  const confirmUnsure = useCallback<OrderActions['confirmUnsure']>(() => {
+    const ticket = unsure[0];
+    if (commands === null || known.current.id === null || ticket === undefined) return;
     const orderId = known.current.id;
     setSending(true);
-    setSendNote(null);
-    // Behind any change still being saved: what was just tapped goes in this send.
     tail.current = tail.current.then(async () => {
       try {
-        const result = await commands.sendOrder(orderId);
-        if (result.failed.length > 0) {
-          // One sentence per station: each printer has its own reason.
-          const text = result.failed
-            .map((f) =>
-              S.pos.ticket.sendFailed(
-                f.stationName,
-                S.pos.ticket.printFailure[f.reason] ?? S.pos.ticket.printFailure.offline ?? '',
-              ),
-            )
-            .join(' ');
-          setSendNote({ tone: 'bad', text });
-        } else if (result.sent.length > 0) {
-          const text = S.pos.ticket.sentTo(result.sent.map((s) => s.stationName).join(', '));
-          // The note is a live region: it is what a screen reader hears.
-          setSendNote({ tone: 'ok', text });
+        await commands.confirmSent(orderId, ticket.stationId, ticket.lineIds);
+        answered(ticket.stationName, sentRef.current);
+      } catch (failure) {
+        setSendNote({ tone: 'bad', text: messageOf(failure) });
+      } finally {
+        setSending(false);
+      }
+    });
+  }, [commands, unsure, answered]);
+
+  const reprintUnsure = useCallback<OrderActions['reprintUnsure']>(() => {
+    const ticket = unsure[0];
+    if (commands === null || known.current.id === null || ticket === undefined) return;
+    const orderId = known.current.id;
+    setSending(true);
+    tail.current = tail.current.then(async () => {
+      try {
+        const outcome = await commands.reprintUnsure(orderId, ticket.stationId, ticket.lineIds);
+        if (outcome.ok) {
+          answered(ticket.stationName, sentRef.current);
+        } else if (outcome.reason === 'timeout') {
+          // Asked again: the copy may have come out too.
+        } else {
+          // A plain failure: the lines are unsent and the red note says why.
+          setUnsure([]);
+          setSendNote({
+            tone: 'bad',
+            text: S.pos.ticket.sendFailed(ticket.stationName, printFailureText(outcome.reason)),
+          });
         }
       } catch (failure) {
         setSendNote({ tone: 'bad', text: messageOf(failure) });
@@ -243,7 +339,16 @@ export function useOrderActions(
         setSending(false);
       }
     });
-  }, [commands]);
+  }, [commands, unsure, answered, setUnsure]);
+
+  const dismissUnsure = useCallback(() => {
+    // Left unanswered: the lines stay unsent and the red note says so, as for any failure.
+    const text = unsureRef.current
+      .map((t) => S.pos.ticket.sendFailed(t.stationName, printFailureText('timeout')))
+      .join(' ');
+    setUnsure([]);
+    if (text !== '') setSendNote({ tone: 'bad', text });
+  }, [setUnsure]);
 
   const reprintKitchen = useCallback<OrderActions['reprintKitchen']>(
     (stationId, stationName) => {
@@ -430,6 +535,10 @@ export function useOrderActions(
     remove,
     send,
     sending,
+    unsure,
+    confirmUnsure,
+    reprintUnsure,
+    dismissUnsure,
     sendNote,
     reprintKitchen,
     reprintVoid,

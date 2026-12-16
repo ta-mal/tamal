@@ -1,5 +1,12 @@
 import { expect, type Locator, type Page, test } from '@playwright/test';
-import { enter, giveOwnTable, keepSalesOnTablet, pairByLink, typePin } from './helpers';
+import {
+  backToTable,
+  enter,
+  giveOwnTable,
+  keepSalesOnTablet,
+  pairByLink,
+  typePin,
+} from './helpers';
 
 /**
  * The ticket's action buttons stay where the waiter's finger is (#953). A dish lands a moment
@@ -252,6 +259,8 @@ for (const screen of screens) {
       await ticket(page)
         .getByRole('button', { name: /^Enviar/ })
         .click();
+      // Enviar returns to Mesas (design 5.3); the way back brings the same ticket.
+      await backToTable(page);
       await expect(page.getByText('Todo enviado')).toBeVisible();
       expect(await inTicket()).toEqual(before);
       if (screen.name !== 'phone') await expect(pay(page)).toBeInViewport({ ratio: 1 });

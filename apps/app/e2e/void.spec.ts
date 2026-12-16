@@ -1,6 +1,13 @@
 import AxeBuilder from '@axe-core/playwright';
 import { expect, type Page, test } from '@playwright/test';
-import { enter, giveOwnTable, keepSalesOnTablet, pairByLink, typePin } from './helpers';
+import {
+  backToTable,
+  enter,
+  giveOwnTable,
+  keepSalesOnTablet,
+  pairByLink,
+  typePin,
+} from './helpers';
 
 /**
  * Voiding a dish the kitchen already has (#168), against the mock API: a waiter asks, a manager
@@ -63,6 +70,7 @@ async function sentDish(page: Page, push = false): Promise<string> {
   await menu.getByRole('searchbox', { name: 'Buscar en el menú' }).fill(name);
   await menu.getByRole('button', { name: new RegExp(name) }).click();
   await ticket(page).getByRole('button', { name: 'Enviar (1)' }).click();
+  await backToTable(page);
   // TODO: #774 this wait and the void's PIN check pass 5 s under heavy load
   await expect(ticket(page).getByText('Todo enviado')).toBeVisible();
   return name;
@@ -97,6 +105,7 @@ async function ownOrder(page: Page, send: boolean): Promise<{ name: string; tabl
   await expect(ticket(page).getByRole('button', { name: `Quitar ${name}` })).toBeVisible();
   if (send) {
     await ticket(page).getByRole('button', { name: 'Enviar (1)' }).click();
+    await backToTable(page);
     await expect(ticket(page).getByText('Todo enviado')).toBeVisible();
   }
   return { name, table };

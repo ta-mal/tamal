@@ -194,7 +194,21 @@ export interface OrderCommands {
    * send tries it again; a line that was sent is never printed again. A dish with no station goes
    * to the first kitchen station (else the first station). Refuses (`no_stations`) when the device knows no station.
    */
-  sendOrder(orderId: string): Promise<SendResult>;
+  sendOrder(orderId: string, only?: readonly string[]): Promise<SendResult>;
+  /**
+   * #1038 "Sí, salió": the person saw the ticket of `stationId` come out after a `timeout`, so
+   * its lines are marked sent without printing anything.
+   */
+  confirmSent(orderId: string, stationId: string, lineIds: readonly string[]): Promise<void>;
+  /**
+   * #1038 "Reimprimir" after a `timeout`: a copy that says to prepare it if the first never
+   * came out. The lines are marked sent once it comes out; a failure marks nothing.
+   */
+  reprintUnsure(
+    orderId: string,
+    stationId: string,
+    lineIds: readonly string[],
+  ): Promise<PrintOutcome>;
   /**
    * "Reimprimir comanda" (#166): a copy, marked as a copy, of the last ticket a station got for
    * this order (its lines that still count). Records `reprinted`, or `print_failed` when it did
@@ -299,7 +313,7 @@ export interface SendResult {
   /** Stations whose ticket came out and whose lines are now marked sent. */
   sent: { stationName: string; lines: number }[];
   /** Stations whose ticket did not come out: their lines are still unsent. */
-  failed: { stationName: string; reason: PrintFailure }[];
+  failed: { stationId: string; stationName: string; reason: PrintFailure; lineIds: string[] }[];
 }
 
 export type Who = Pick<PosContextValue, 'staffId' | 'deviceId' | 'folioPrefix' | 'permissions'>;
@@ -320,6 +334,12 @@ function requireSell(who: Who): void {
 
 /** Receipt jobs whose first try timed out: the drawer may already have pulsed (#727, #167). */
 const drawerMaybePulsed = new Set<string>();
+
+/**
+ * #1038: kitchen jobs whose ticket came out but whose save failed. The next send marks their
+ * lines sent without printing the ticket again.
+ */
+const printedNotSaved = new Set<string>();
 
 let chain: Promise<unknown> = Promise.resolve();
 
@@ -1374,7 +1394,98 @@ export function createOrderCommands(
         return { ok: true };
       }),
 
-    sendOrder: (orderId) =>
+    confirmSent: (orderId, stationId, lineIds) =>
+      serially(async () => {
+        requireSell(who);
+        const db = await writable(database);
+        const current = await readOrder(db, orderId);
+        if (current === null) {
+          throw new PosError('not_found', `order ${orderId} is not on this device`);
+        }
+        const now = clock();
+        const after = sendLines(current, lineIds, stationId, {
+          by: who.staffId,
+          deviceId: who.deviceId,
+          now,
+        });
+        if (after !== current) {
+          await db.batch(saveOrder(after, now));
+          notifyWrite();
+        }
+      }),
+
+    reprintUnsure: (orderId, stationId, lineIds) =>
+      serially(async () => {
+        requireSell(who);
+        const db = await writable(database);
+        const first = await readOrder(db, orderId);
+        if (first === null) {
+          throw new PosError('not_found', `order ${orderId} is not on this device`);
+        }
+        const stations = await readStations(db);
+        const station = stations.find((s) => s.id === stationId);
+        const wanted = new Set(lineIds);
+        const lines = (first.lines ?? []).filter(
+          (line) => wanted.has(line.id) && line.sent_at == null && line.void == null,
+        );
+        if (station === undefined || lines.length === 0) {
+          throw new PosError('nothing_sent', `station ${stationId} has nothing to copy`);
+        }
+        const context = await readTicketContext(db);
+        if (context === null) {
+          throw new PosError('device_not_ready', 'the device has no snapshot yet');
+        }
+        const now = clock();
+        const copies = (first.events ?? []).filter(
+          (e) => e.kind === 'reprinted' && e.data?.station_id === stationId,
+        ).length;
+        const outcome = await printer().print({
+          id: `${orderId}:${station.id}:${lines.map((l) => l.id).join(',')}:unsure:${String(now)}:${String(copies)}`,
+          stationId: station.id,
+          stationName: station.name,
+          ticket: {
+            ...kitchenTicket({
+              order: first,
+              station,
+              lines,
+              addition: (first.lines ?? []).some(
+                (line) => line.sent_at != null && line.station_id === stationId,
+              ),
+              firstMayBeMissing: true,
+              sentAt: new Date(now).toISOString(),
+              context,
+            }),
+            copy: true,
+          },
+        });
+        if (!outcome.ok) {
+          await recordFailure(
+            db,
+            orderId,
+            { ticket: 'kitchen', station_id: stationId, line_ids: lines.map((l) => l.id) },
+            outcome.reason,
+            first,
+          );
+          return outcome;
+        }
+        const current = (await readOrder(db, orderId)) ?? first;
+        const at = clock();
+        await db.batch(
+          saveOrder(
+            sendLines(
+              current,
+              lines.map((l) => l.id),
+              stationId,
+              { by: who.staffId, deviceId: who.deviceId, now: at },
+            ),
+            at,
+          ),
+        );
+        notifyWrite();
+        return { ok: true };
+      }),
+
+    sendOrder: (orderId, only) =>
       serially(async () => {
         requireSell(who);
         const db = await writable(database);
@@ -1387,7 +1498,7 @@ export function createOrderCommands(
         }
         const unsent = ticketRows(first)
           .map((row) => row.line)
-          .filter((line) => line.sent_at == null);
+          .filter((line) => line.sent_at == null && (only === undefined || only.includes(line.id)));
         if (unsent.length === 0) return { sent: [], failed: [] };
         const stations = await readStations(db);
         // A dish with no station is cooked: the first kitchen station, else the first one.
@@ -1398,6 +1509,7 @@ export function createOrderCommands(
           throw new PosError('device_not_ready', 'the device has no snapshot yet');
         }
         const result: SendResult = { sent: [], failed: [] };
+        let saveFailure: Error | undefined;
         const driver = printer();
         // The kitchen first: it is the slow one.
         const rank = { kitchen: 0, bar: 1, other: 2 };
@@ -1412,32 +1524,35 @@ export function createOrderCommands(
           // Read again: the order moves on after each station's ticket.
           const current = (await readOrder(db, orderId)) ?? first;
           const now = clock();
-          const outcome = await driver.print({
-            // The same lines for the same station are the same job, so a driver that already
-            // printed it (and answered late) can tell a retry from a new ticket.
-            id: `${orderId}:${station.id}:${lines.map((line) => line.id).join(',')}`,
-            stationId: station.id,
-            stationName: station.name,
-            ticket: kitchenTicket({
-              order: current,
-              station,
-              lines,
-              // A dish with no station is cooked where the fallback is: it counts there too.
-              addition: (current.lines ?? []).some(
-                (line) =>
-                  line.sent_at != null &&
-                  !lines.some((l) => l.id === line.id) &&
-                  (stations.some((s) => s.id === line.station_id)
-                    ? line.station_id
-                    : fallback.id) === station.id,
-              ),
-              sentAt: new Date(now).toISOString(),
-              context,
-            }),
-          });
+          // The same lines for the same station are the same job, so a driver that already
+          // printed it (and answered late) can tell a retry from a new ticket.
+          const jobId = `${orderId}:${station.id}:${lines.map((line) => line.id).join(',')}`;
+          // The ticket came out last time and only the save failed: do not print it twice (#1038).
+          const outcome: PrintOutcome = printedNotSaved.has(jobId)
+            ? { ok: true }
+            : await driver.print({
+                id: jobId,
+                stationId: station.id,
+                stationName: station.name,
+                ticket: kitchenTicket({
+                  order: current,
+                  station,
+                  lines,
+                  // A dish with no station is cooked where the fallback is: it counts there too.
+                  addition: (current.lines ?? []).some(
+                    (line) =>
+                      line.sent_at != null &&
+                      !lines.some((l) => l.id === line.id) &&
+                      (stations.some((s) => s.id === line.station_id)
+                        ? line.station_id
+                        : fallback.id) === station.id,
+                  ),
+                  sentAt: new Date(now).toISOString(),
+                  context,
+                }),
+              });
           if (!outcome.ok) {
-            // TODO: #1038 offer another printer (`print_rerouted`), and for a `timeout` ask
-            // "¿Salió la comanda?" (design 5.3) instead of only a red note.
+            // TODO: #1038 offer another printer (`print_rerouted`, contract 5.6; needs #167).
             // A database error recording this station's failure must not stop the others:
             // its lines stay unsent and the failure is still told to the person.
             try {
@@ -1455,7 +1570,12 @@ export function createOrderCommands(
             } catch {
               // Nothing to add: the lines are unsent, so the next send tries this station again.
             }
-            result.failed.push({ stationName: station.name, reason: outcome.reason });
+            result.failed.push({
+              stationId: station.id,
+              stationName: station.name,
+              reason: outcome.reason,
+              lineIds: lines.map((line) => line.id),
+            });
             continue;
           }
           const after = sendLines(
@@ -1465,13 +1585,22 @@ export function createOrderCommands(
             { by: who.staffId, deviceId: who.deviceId, now },
           );
           if (after !== current) {
-            // TODO: #1038 a save that fails here ends the loop and the next send prints this
-            // ticket again; and the printing above holds the command chain for every table.
-            await db.batch(saveOrder(after, now));
-            notifyWrite();
+            // TODO: #1038 the printing above holds the command chain for every table.
+            try {
+              await db.batch(saveOrder(after, now));
+              notifyWrite();
+            } catch (failure) {
+              // The ticket is on paper: remember it so the next send saves without printing
+              // again, and go on with the other stations.
+              printedNotSaved.add(jobId);
+              saveFailure ??= failure instanceof Error ? failure : new Error(String(failure));
+              continue;
+            }
           }
+          printedNotSaved.delete(jobId);
           result.sent.push({ stationName: station.name, lines: lines.length });
         }
+        if (saveFailure !== undefined) throw saveFailure;
         return result;
       }),
   };
@@ -1521,7 +1650,7 @@ export function useLocalCatalog(): { catalog: Catalog | null } {
   return { catalog };
 }
 
-const NO_VOID_INFO: VoidInfo = { reasons: [], discountReasons: [], names: {} };
+const NO_VOID_INFO: VoidInfo = { reasons: [], discountReasons: [], names: {}, timeZone: null };
 
 /** The void reasons of the settings and the names of the staff, from the local database. */
 export function useVoidInfo(): VoidInfo {

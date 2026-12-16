@@ -1,6 +1,14 @@
 import AxeBuilder from '@axe-core/playwright';
 import { expect, type Page, test } from '@playwright/test';
-import { enter, giveOwnTable, keepSalesOnTablet, pairByLink, typePin } from './helpers';
+import {
+  backToTable,
+  enter,
+  giveOwnTable,
+  keepSalesOnTablet,
+  leaveOrder,
+  pairByLink,
+  typePin,
+} from './helpers';
 
 /**
  * Moving an order to another table, joining two orders and handing one to another waiter (#170),
@@ -62,6 +70,7 @@ async function sell(page: Page, label: string, dish: string, send = false): Prom
   await menu.getByRole('button', { name: new RegExp(dish) }).click();
   if (send) {
     await ticket(page).getByRole('button', { name: 'Enviar (1)' }).click();
+    await backToTable(page);
     await expect(ticket(page).getByText('Todo enviado')).toBeVisible();
   }
 }
@@ -86,7 +95,7 @@ test.describe('move, join and hand over (#170)', () => {
     await expect(sheet(page)).toHaveCount(0);
     await expect(page.getByRole('heading', { name: `Mesa ${third}` })).toBeVisible();
     await expect(page.getByTestId('order-total')).toHaveText('$40.00');
-    await page.getByRole('button', { name: 'Volver a las mesas' }).first().click();
+    await leaveOrder(page);
     await expect(tile(page, first)).toContainText('Libre');
     await expect(tile(page, third)).not.toContainText('Libre');
   });
@@ -110,7 +119,7 @@ test.describe('move, join and hand over (#170)', () => {
     const { labels, dish } = await tablet(page);
     const [first, second] = labels as [string, string, string];
     await sell(page, first, dish);
-    await page.getByRole('button', { name: 'Volver a las mesas' }).first().click();
+    await leaveOrder(page);
     await sell(page, second, dish);
     await openSheet(page);
     await sheet(page).getByRole('button', { name: 'Unir cuentas' }).click();
@@ -123,7 +132,7 @@ test.describe('move, join and hand over (#170)', () => {
     await expect(sheet(page)).toHaveCount(0);
     await expect(page.getByRole('heading', { name: `Mesa ${first}` })).toBeVisible();
     await expect(page.getByTestId('order-total')).toHaveText('$80.00');
-    await page.getByRole('button', { name: 'Volver a las mesas' }).first().click();
+    await leaveOrder(page);
     await expect(tile(page, second)).toContainText('Libre');
   });
 
@@ -133,7 +142,7 @@ test.describe('move, join and hand over (#170)', () => {
     const { labels, dish } = await tablet(page);
     const [first, second] = labels as [string, string, string];
     await sell(page, first, dish);
-    await page.getByRole('button', { name: 'Volver a las mesas' }).first().click();
+    await leaveOrder(page);
     // The order on the screen is the one that joins into the one picked: it has the discount.
     await sell(page, second, dish);
     await ticket(page)
@@ -164,7 +173,7 @@ test.describe('move, join and hand over (#170)', () => {
     const { labels, dish } = await tablet(page);
     const [first, second] = labels as [string, string, string];
     await sell(page, first, dish);
-    await page.getByRole('button', { name: 'Volver a las mesas' }).first().click();
+    await leaveOrder(page);
     await sell(page, second, dish, true);
     await openSheet(page);
     await sheet(page).getByRole('button', { name: 'Unir cuentas' }).click();

@@ -1,5 +1,12 @@
 import { expect, type Page } from '@playwright/test';
-import { enter, giveOwnTable, keepSalesOnTablet, pairByLink, typePin } from './helpers';
+import {
+  backToTable,
+  enter,
+  giveOwnTable,
+  keepSalesOnTablet,
+  pairByLink,
+  typePin,
+} from './helpers';
 import { test } from './scoped';
 
 /**
@@ -52,6 +59,7 @@ test('a staff refresh while a manager types the void PIN keeps the digits typed'
   await menu.getByRole('searchbox', { name: 'Buscar en el menú' }).fill(name);
   await menu.getByRole('button', { name: new RegExp(name) }).click();
   await ticket(page).getByRole('button', { name: 'Enviar (1)' }).click();
+  await backToTable(page);
   await expect(ticket(page).getByText('Todo enviado')).toBeVisible();
 
   // Under the 3 minutes of idle lock; every tap below starts that count again.

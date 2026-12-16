@@ -1,4 +1,4 @@
-import { enter, giveOwnTable, keepSalesOnTablet, pairByLink } from './helpers';
+import { enter, giveOwnTable, keepSalesOnTablet, leaveOrder, pairByLink } from './helpers';
 import { expect, test } from './scoped';
 
 /**
@@ -39,7 +39,7 @@ test('a sale the server has not confirmed shows as waiting, and no red badge whi
   await menu.getByRole('searchbox', { name: 'Buscar en el menú' }).fill(dish);
   await menu.getByRole('button', { name: new RegExp(dish) }).click();
   await expect(page.getByRole('region', { name: 'Pedido' })).toContainText(dish);
-  await page.getByRole('button', { name: 'Volver a las mesas' }).click();
+  await leaveOrder(page);
 
   await expect(page.getByTestId('outbox-count')).toHaveText('1 sin subir', { timeout: 25_000 });
   await expect(page.getByTestId('outbox-late')).toHaveCount(0);
@@ -74,7 +74,7 @@ test('a sale made with no network at all is counted at once', async ({ page }) =
   await page.context().setOffline(true);
   await menu.getByRole('button', { name: new RegExp(dish) }).click();
   await expect(page.getByRole('region', { name: 'Pedido' })).toContainText(dish);
-  await page.getByRole('button', { name: 'Volver a las mesas' }).click();
+  await leaveOrder(page);
 
   await expect(page.getByText('Sin internet: la tablet sigue funcionando.')).toBeVisible();
   // No cycle can run offline: the count comes from the write itself.

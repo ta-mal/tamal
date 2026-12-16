@@ -40,7 +40,8 @@ import { SplitSheet } from './SplitSheet';
 import { VoidSheet } from './VoidSheet';
 import { messageOf, type OrderTarget, useOrderActions } from '../useOrderActions';
 import { ItemSheet, type ItemSheetTarget } from './ItemSheet';
-import { counts, ticketRows, unsentByItem, unsentRows, voidedRows } from './lines';
+import { counts, pieces, ticketRows, unsentByItem, unsentRows, voidedRows } from './lines';
+import { LeaveSheet, UnsureSheet } from './SendSheets';
 import { MenuPane } from './MenuPane';
 import { isAvailable } from './menu';
 import { rulesOf } from './modifiers';
@@ -57,6 +58,11 @@ interface OrderScreenProps {
   target: OrderTarget;
   headingLevel: 1 | 2;
   onLeave: () => void;
+  /**
+   * An "Enviar" went out whole (design 5.3): back to Mesas, with a toast saying where it went
+   * and a way back to this order. Left out, the order stays on screen.
+   */
+  onSent?: (done: { orderId: string; title: string; stations: string[] }) => void;
 }
 
 /**
@@ -82,7 +88,7 @@ function seatsOf(
  *
  * "Enviar" (#166) sends what nobody sent to its stations; payment has no buttons yet.
  */
-export function OrderScreen({ target, headingLevel, onLeave }: OrderScreenProps) {
+export function OrderScreen({ target, headingLevel, onLeave, onSent }: OrderScreenProps) {
   const [orderId, setOrderId] = useState(target.orderId);
   const { order, loaded } = useLocalOrder(orderId);
   const { catalog } = useLocalCatalog();
@@ -138,8 +144,26 @@ export function OrderScreen({ target, headingLevel, onLeave }: OrderScreenProps)
   // A weight comes back from the server as "2", not "2.000": the dish says it is kilos.
   // Archived dishes are in the set too. Only an old line (no `sold_by_weight`) still asks it (#760).
   const weightItems = catalog?.weightItems;
-  const actions = useOrderActions(target, order, setOrderId, weightItems);
+  // Said once the send went out whole; the title is "Mesa 7" (design 5.3).
+  const titleRef = useRef('');
+  const orderIdRef = useRef<string | null>(null);
+  orderIdRef.current = orderId;
+  const actions = useOrderActions(target, order, setOrderId, weightItems, (names) => {
+    if (onSent === undefined || orderIdRef.current === null) return;
+    onSent({ orderId: orderIdRef.current, title: titleRef.current, stations: names });
+  });
   const stations = useStations();
+  // Send only some (design 5.3): the dishes the waiter holds back stay unsent.
+  const [held, setHeld] = useState<ReadonlySet<string>>(new Set());
+  const toggleHold = useCallback((rowKey: string) => {
+    setHeld((before) => {
+      const next = new Set(before);
+      if (!next.delete(rowKey)) next.add(rowKey);
+      return next;
+    });
+  }, []);
+  // Leaving with dishes unsent asks once (design 5.3).
+  const [leaving, setLeaving] = useState(false);
   const reprints = useMemo(() => lastTickets(order, stations), [order, stations]);
   const voidReprints = useMemo(() => lastVoidTickets(order, stations), [order, stations]);
   // #1036: stations whose cancellation ticket of a whole-check cancel did not come out.
@@ -150,6 +174,18 @@ export function OrderScreen({ target, headingLevel, onLeave }: OrderScreenProps)
   );
   const voided = useMemo(() => (order === null ? [] : voidedRows(order)), [order]);
   const unsent = useMemo(() => unsentByItem(rows), [rows]);
+  const unsentCount = useMemo(() => pieces(unsentRows(rows)), [rows]);
+  // The lines this "Enviar" sends: all of them, or all but the ones held back.
+  const sendNow = useCallback(() => {
+    const unsentList = unsentRows(rows);
+    const stays = unsentList.filter((row) => held.has(row.key));
+    actions.send(
+      stays.length === 0
+        ? undefined
+        : unsentList.filter((row) => !held.has(row.key)).map((row) => row.line.id),
+    );
+  }, [rows, held, actions]);
+  const canSell = pos !== null && hasPermission(pos.permissions, 'pos.sell');
   const items = useMemo(
     () => new Map((catalog?.sections ?? []).flatMap((s) => s.items.map((item) => [item.id, item]))),
     [catalog],
@@ -200,11 +236,16 @@ export function OrderScreen({ target, headingLevel, onLeave }: OrderScreenProps)
         : target.channel === 'takeout'
           ? S.pos.orderTitle.takeout
           : S.pos.orderTitle.noTable;
+  titleRef.current = fallbackTitle;
   const header = (
     <OrderHeader
       order={order}
       fallbackTitle={fallbackTitle}
-      onBack={onLeave}
+      onBack={() => {
+        // Dishes nobody sent: ask once, so a forgotten comanda is one tap (design 5.3).
+        if (order?.status === 'open' && canSell && unsentCount > 0) setLeaving(true);
+        else onLeave();
+      }}
       headingLevel={headingLevel}
       onTransfer={
         order?.status === 'open' &&
@@ -401,9 +442,11 @@ export function OrderScreen({ target, headingLevel, onLeave }: OrderScreenProps)
           }
           sending={actions.sending}
           sendNote={actions.sendNote}
-          onSend={actions.send}
-          // TODO: #1038 send and return to Mesas, send only some, and ask before leaving with
-          // unsent lines (design 5.3); rush lines.
+          onSend={sendNow}
+          held={held}
+          onToggleHold={toggleHold}
+          timeZone={voidInfo.timeZone}
+          // TODO: #1038 rush lines; leaving by the rail's Mesas also asks about unsent dishes.
           reprints={reprints}
           onReprint={actions.reprintKitchen}
           voidReprints={voidReprints}
@@ -435,6 +478,28 @@ export function OrderScreen({ target, headingLevel, onLeave }: OrderScreenProps)
           onClose={() => {
             setPaying(false);
           }}
+        />
+      )}
+      {leaving && (
+        <LeaveSheet
+          unsent={unsentCount}
+          onClose={() => {
+            setLeaving(false);
+          }}
+          onLeave={onLeave}
+          onSend={() => {
+            setLeaving(false);
+            sendNow();
+          }}
+        />
+      )}
+      {actions.unsure[0] !== undefined && (
+        <UnsureSheet
+          station={actions.unsure[0].stationName}
+          busy={actions.sending}
+          onYes={actions.confirmUnsure}
+          onAgain={actions.reprintUnsure}
+          onClose={actions.dismissUnsure}
         />
       )}
       {splitting && order !== null && commands !== null && (

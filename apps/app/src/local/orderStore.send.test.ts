@@ -139,7 +139,7 @@ describe('send to kitchen and bar', () => {
     order = await commands.addDish({ orderId: order.id, tableId: null }, { menuItemId: BEBIDA.id });
     const result = await commands.sendOrder(order.id);
 
-    expect(result.failed).toEqual([{ stationName: 'Barra', reason: 'offline' }]);
+    expect(result.failed).toMatchObject([{ stationName: 'Barra', reason: 'offline' }]);
     expect(result.sent.map((s) => s.stationName)).toEqual(['Cocina']);
     const saved = await readOrder(db, order.id);
     const bySent = Object.fromEntries((saved?.lines ?? []).map((l) => [l.name, l.sent_at != null]));
@@ -166,7 +166,7 @@ describe('send to kitchen and bar', () => {
       { menuItemId: TACO.id },
     );
     const result = await commands.sendOrder(order.id);
-    expect(result.failed).toEqual([{ stationName: 'Cocina', reason: 'no_printer' }]);
+    expect(result.failed).toMatchObject([{ stationName: 'Cocina', reason: 'no_printer' }]);
     expect((await readOrder(db, order.id))?.lines?.[0]?.sent_at).toBeNull();
   });
 
@@ -213,7 +213,7 @@ describe('send to kitchen and bar', () => {
       return realBatch(...args);
     };
     const result = await commands.sendOrder(order.id);
-    expect(result.failed).toEqual([{ stationName: 'Cocina', reason: 'offline' }]);
+    expect(result.failed).toMatchObject([{ stationName: 'Cocina', reason: 'offline' }]);
     expect(result.sent.map((s) => s.stationName)).toEqual(['Barra']);
     const saved = await readOrder(db, order.id);
     const bySent = Object.fromEntries((saved?.lines ?? []).map((l) => [l.name, l.sent_at != null]));

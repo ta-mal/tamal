@@ -1,6 +1,6 @@
 import AxeBuilder from '@axe-core/playwright';
 import { expect, type Page, test } from '@playwright/test';
-import { enter, giveOwnTable, keepSalesOnTablet, pairByLink } from './helpers';
+import { backToTable, enter, giveOwnTable, keepSalesOnTablet, pairByLink } from './helpers';
 
 /**
  * "Enviar" (#166), against the mock API: the lines nobody sent go to their stations, one ticket
@@ -61,14 +61,16 @@ async function plugPrinter(page: Page): Promise<void> {
     const w = window as unknown as {
       printed: string[];
       printerDown: string | null;
+      printerReason: string;
       tamalPrinter: unknown;
     };
     w.printed = [];
     w.printerDown = null;
+    w.printerReason = 'offline';
     w.tamalPrinter = {
       print: (job: { stationName: string; ticket: { title: string } }) => {
         if (w.printerDown !== null && job.stationName.startsWith(w.printerDown)) {
-          return Promise.resolve({ ok: false, reason: 'offline' });
+          return Promise.resolve({ ok: false, reason: w.printerReason });
         }
         w.printed.push(`${job.stationName}|${job.ticket.title}`);
         return Promise.resolve({ ok: true });
@@ -112,11 +114,14 @@ test.describe('send to kitchen and bar (#166)', () => {
     await tap(page, setup.agua);
     await ticket(page).getByRole('button', { name: 'Enviar (2)' }).click();
 
-    await expect(ticket(page).getByRole('status')).toContainText(
-      `Enviado a ${setup.cocina}, ${setup.barra}.`,
+    // Back on Mesas, with the toast and a way back to the table (design 5.3).
+    await expect(page.getByTestId('sent-toast')).toContainText(
+      `Mesa ${setup.table}: enviado a ${setup.cocina} y ${setup.barra}`,
     );
+    await expect(ticket(page)).toHaveCount(0);
     const first = await printed(page);
     expect(first.map((p) => p.split('|')[0]).sort()).toEqual([setup.barra, setup.cocina].sort());
+    await backToTable(page);
     await expect(ticket(page).getByText(/^Enviado \d\d:\d\d$/)).toHaveCount(2);
     await expect(ticket(page).getByText('Todo enviado')).toBeVisible();
     await expect(ticket(page).getByRole('button', { name: /^Enviar/ })).toHaveCount(0);
@@ -124,6 +129,7 @@ test.describe('send to kitchen and bar (#166)', () => {
     // A new dish: the button counts only it, and only its station prints again.
     await tap(page, setup.agua);
     await ticket(page).getByRole('button', { name: 'Enviar (1)' }).click();
+    await backToTable(page);
     await expect(ticket(page).getByText('Todo enviado')).toBeVisible();
     const all = await printed(page);
     expect(all).toHaveLength(3);
@@ -156,6 +162,7 @@ test.describe('send to kitchen and bar (#166)', () => {
       (window as unknown as { printerDown: null }).printerDown = null;
     });
     await ticket(page).getByRole('button', { name: 'Enviar (1)' }).click();
+    await backToTable(page);
     await expect(ticket(page).getByText('Todo enviado')).toBeVisible();
     expect(await printed(page)).toHaveLength(1);
   });
@@ -170,6 +177,7 @@ test.describe('send to kitchen and bar (#166)', () => {
     // Nothing was sent yet: there is no ticket to copy.
     await expect(ticket(page).getByTestId('reprint-kitchen')).toHaveCount(0);
     await ticket(page).getByRole('button', { name: 'Enviar (2)' }).click();
+    await backToTable(page);
     await expect(ticket(page).getByText('Todo enviado')).toBeVisible();
 
     const copy = ticket(page).getByRole('button', { name: `Reimprimir comanda · ${setup.cocina}` });
@@ -211,8 +219,92 @@ test.describe('send to kitchen and bar (#166)', () => {
     await startOrder(page, setup);
     await tap(page, setup.taco);
     await ticket(page).getByRole('button', { name: 'Enviar (1)' }).click();
+    await backToTable(page);
     await expect(ticket(page).getByText('Todo enviado')).toBeVisible();
     const result = await new AxeBuilder({ page }).analyze();
     expect(result.violations).toEqual([]);
+  });
+
+  test('send only some: a held dish stays unsent, and Mesas says so (#1038)', async ({ page }) => {
+    const setup = await makeSetup(page);
+    await startOrder(page, setup);
+    await tap(page, setup.taco);
+    await tap(page, setup.agua);
+    const hold = ticket(page).getByRole('checkbox', { name: `No enviar ${setup.agua} todavía` });
+    await hold.click();
+    await expect(
+      ticket(page).getByRole('button', { name: 'Enviar 1 · 1 se quedan' }),
+    ).toBeVisible();
+    await ticket(page).getByRole('button', { name: 'Enviar 1 · 1 se quedan' }).click();
+
+    await expect(page.getByTestId('sent-toast')).toContainText(`enviado a ${setup.cocina}`);
+    await expect.poll(() => printed(page)).toHaveLength(1);
+    await backToTable(page);
+    // The held dish is still to send; the sent one is marked.
+    await expect(ticket(page).getByText(/^Enviado \d\d:\d\d$/)).toHaveCount(1);
+    await expect(ticket(page).getByRole('button', { name: 'Enviar (1)' })).toBeVisible();
+  });
+
+  test('leaving with dishes unsent asks once: Enviar sends, Dejar sin enviar leaves (#1038)', async ({
+    page,
+  }) => {
+    const setup = await makeSetup(page);
+    await startOrder(page, setup);
+    await tap(page, setup.taco);
+    await page.getByRole('button', { name: 'Volver a las mesas' }).click();
+    const ask = page.getByTestId('leave-unsent');
+    await expect(ask).toBeVisible();
+    await expect(page.getByRole('dialog')).toContainText('Hay 1 platillo sin enviar');
+    await ask.getByRole('button', { name: 'Enviar', exact: true }).click();
+    await expect(page.getByTestId('sent-toast')).toContainText(`enviado a ${setup.cocina}`);
+    expect(await printed(page)).toHaveLength(1);
+  });
+
+  test('a ticket that may have come out asks "¿Salió la comanda?" (#1038)', async ({ page }) => {
+    const setup = await makeSetup(page);
+    await startOrder(page, setup);
+    await tap(page, setup.taco);
+    await page.evaluate((name) => {
+      const w = window as unknown as { printerDown: string; printerReason: string };
+      w.printerDown = name;
+      w.printerReason = 'timeout';
+    }, setup.cocina);
+    await ticket(page).getByRole('button', { name: 'Enviar (1)' }).click();
+    const ask = page.getByTestId('print-unsure');
+    await expect(page.getByRole('dialog')).toContainText(
+      `¿Salió la comanda de ${setup.cocina}? No sabemos si se imprimió.`,
+    );
+
+    // A copy that does not come out either: asked again, still unsent.
+    await ask.getByRole('button', { name: 'Reimprimir' }).click();
+    await expect(ask).toBeVisible();
+    // Wait for that copy to finish (the buttons are off while it prints).
+    await expect(ask.getByRole('button', { name: 'Reimprimir' })).toBeEnabled();
+    // The printer is back: the copy comes out and the lines are marked sent.
+    await page.evaluate(() => {
+      (window as unknown as { printerDown: null }).printerDown = null;
+    });
+    await ask.getByRole('button', { name: 'Reimprimir' }).click();
+    await expect(page.getByTestId('sent-toast')).toContainText(`enviado a ${setup.cocina}`);
+    await expect.poll(() => printed(page)).toHaveLength(1);
+    await backToTable(page);
+    await expect(ticket(page).getByText('Todo enviado')).toBeVisible();
+  });
+
+  test('"Sí, salió" marks the lines sent without printing again (#1038)', async ({ page }) => {
+    const setup = await makeSetup(page);
+    await startOrder(page, setup);
+    await tap(page, setup.taco);
+    await page.evaluate((name) => {
+      const w = window as unknown as { printerDown: string; printerReason: string };
+      w.printerDown = name;
+      w.printerReason = 'timeout';
+    }, setup.cocina);
+    await ticket(page).getByRole('button', { name: 'Enviar (1)' }).click();
+    await page.getByTestId('print-unsure').getByRole('button', { name: 'Sí, salió' }).click();
+    await expect(page.getByTestId('sent-toast')).toContainText(`enviado a ${setup.cocina}`);
+    expect(await printed(page)).toEqual([]);
+    await backToTable(page);
+    await expect(ticket(page).getByText('Todo enviado')).toBeVisible();
   });
 });
