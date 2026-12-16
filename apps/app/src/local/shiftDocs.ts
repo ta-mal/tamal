@@ -205,6 +205,7 @@ export function recountShift(shift: Shift, input: RecountInput, actor: Actor): S
     Date.parse(shift.close.at),
     standing === null ? Number.NEGATIVE_INFINITY : Date.parse(standing.at),
   );
+  // TODO: #1030 a late payment counted here and reversed later stays in the next recount
   // Not before the late cash it counts (`lateUntil`): a payment stamped up to a close's `at` is
   // taken by it, so the next recount does not add it again (#1028)
   const at = iso(Math.max(actor.now, latest + 1, Math.ceil(input.lateUntil)));
