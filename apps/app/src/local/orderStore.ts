@@ -577,6 +577,8 @@ export function createOrderCommands(
     return results;
   }
 
+  // TODO: #1041 the back-office void trail (who voided or cancelled what, who allowed it) is an
+  // ERP screen with no owner; it reads the lines' `void` and the `cancelled` events written here.
   /** Prints after a void was saved; whatever goes wrong here, the void stands. */
   function printVoidsQuietly(orderId: string, lineIds: readonly string[]): Promise<void> {
     return serially(async () => {
