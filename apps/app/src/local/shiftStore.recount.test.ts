@@ -217,6 +217,44 @@ describe('counting a closed shift again (#175)', () => {
     expect(again.close?.expected_cash).toBe(105000); // counted once, not twice
   });
 
+  it('#1028: a payment hours ahead moves the close by the clock tolerance at most, and an unreadable stamp still closes', async () => {
+    for (const stamp of ['hours', 'garbled']) {
+      const t = await tablet(stepping());
+      const orders = createOrderCommands(
+        () => Promise.resolve(t.db),
+        { staffId: BETO.id, deviceId: DEVICE, folioPrefix: 'A', permissions: BETO.permissions },
+        stepping(),
+      );
+      await t.as(BETO).open(100000);
+      const order = await orders.addDish(
+        { orderId: null, tableId: id(401) },
+        { menuItemId: PASTOR.id, qty: 2 },
+      );
+      const paid = await orders.pay(order.id, {
+        checkId: order.checks[0]?.id ?? '',
+        method: 'cash',
+        amount: 5000,
+        tip: 0,
+        tendered: 5000,
+      });
+      const [first] = paid.payments ?? [];
+      if (first === undefined) throw new Error('the order has no payment');
+      const created_at =
+        stamp === 'hours'
+          ? new Date(Date.parse(first.created_at) + 5 * 3_600_000).toISOString()
+          : 'not a time';
+      await t.db.query(`UPDATE pos_order SET doc = ? WHERE id = ?`, [
+        JSON.stringify({ ...paid, payments: [{ ...first, created_at }] }),
+        paid.id,
+      ]);
+      const before = Date.parse(first.created_at);
+      const closed = await t.as(BETO).close({ counted: COUNT, note: null });
+      const at = Date.parse(closed.close?.at ?? '');
+      expect(at).toBeLessThanOrEqual(before + 10_000 + 5 * 60_000); // the clock tolerance, no more
+      expect(at).toBeGreaterThanOrEqual(before);
+    }
+  });
+
   it('the new count is the one that stands: a recount the server sent back is dropped from the tablet copy', async () => {
     const { db, as, closed } = await closedWith();
     const old = { ...(closed.close ?? failed()), at: '2026-12-13T19:30:00Z', counted_cash: 70000 };

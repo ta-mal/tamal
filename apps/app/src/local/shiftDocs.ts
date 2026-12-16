@@ -153,6 +153,20 @@ export function expectedCash(
   ]);
 }
 
+/** The clock tolerance of the server (`DEFAULT_CLOCK_SKEW_TOLERANCE`): further ahead is flagged. */
+const SKEW_MS = 5 * 60_000;
+
+/**
+ * Where a close or recount may be stamped to be no earlier than `wanted` (the newest payment
+ * its sum has, #1028): at most the clock tolerance ahead of this tablet's now, so a payment
+ * from a far-off clock cannot keep every later payment in this drawer, and an unreadable stamp
+ * (NaN) moves nothing. The server flags such a payment `clock_skew` for a person to check.
+ */
+function notAfterSkew(wanted: number, now: number): number {
+  if (Number.isNaN(wanted)) return Number.NEGATIVE_INFINITY;
+  return Math.min(Math.ceil(wanted), now + SKEW_MS);
+}
+
 export interface RecountInput {
   counted: readonly DenominationCount[];
   reason: string;
@@ -208,7 +222,7 @@ export function recountShift(shift: Shift, input: RecountInput, actor: Actor): S
   // TODO: #1030 a late payment counted here and reversed later stays in the next recount
   // Not before the late cash it counts (`lateUntil`): a payment stamped up to a close's `at` is
   // taken by it, so the next recount does not add it again (#1028)
-  const at = iso(Math.max(actor.now, latest + 1, Math.ceil(input.lateUntil)));
+  const at = iso(Math.max(actor.now, latest + 1, notAfterSkew(input.lateUntil, actor.now)));
   // The new close is the one that stands here: the old `recount` goes, or the corte would keep
   // reading it. A pull brings the server's own back.
   return {
@@ -245,7 +259,7 @@ export function closeShift(shift: Shift, input: CloseInput, actor: Actor): Shift
   const counted = countedCash(input.counted); // MoneyError when a count is out of range
   // Not before the newest payment its sum has (#1028): a waiter tablet's clock may run ahead of
   // this one, and the server reads a payment stamped up to the close as taken by it
-  const at = iso(Math.max(actor.now, Math.ceil(input.notBefore ?? Number.NEGATIVE_INFINITY)));
+  const at = iso(Math.max(actor.now, notAfterSkew(input.notBefore ?? -Infinity, actor.now)));
   const note = cleanNote(input.note);
   return {
     ...shift,
