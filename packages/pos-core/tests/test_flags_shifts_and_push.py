@@ -944,7 +944,11 @@ def test_every_kind_of_authorization_has_its_own_subject() -> None:
         ], subject
     movement = cash(1, t=9, authorized_by=MANAGER)
     proven = movement.model_copy(
-        update={"authorization_proof": authorization(MANAGER, "cash_movement", movement.id, t=9)}
+        update={
+            "authorization_proof": authorization(
+                MANAGER, "cash_movement", movement.id, t=9, movement=movement
+            )
+        }
     )
     assert merge_cash_movement(
         None, movement, replace(CHECKED, pin_sessions=[beto])
@@ -952,6 +956,29 @@ def test_every_kind_of_authorization_has_its_own_subject() -> None:
     assert (
         merge_cash_movement(None, proven, replace(CHECKED, pin_sessions=[beto])).result.flags == []
     )
+
+
+def test_a_cash_movement_proof_signs_its_kind_and_amount_1030() -> None:
+    """#1030 (proposed): a proof for one amount or kind allows no other, and the old v1 proof
+    (signing neither) from a tablet not yet updated is kept but held, never refused."""
+    beto = pin_session(1, CASHIER, t=0)
+    ctx = replace(CHECKED, pin_sessions=[beto])
+    movement = cash(1, t=9, authorized_by=MANAGER)
+
+    def flags(sent: p.CashMovement, proof: str) -> list[SyncFlag]:
+        sent = sent.model_copy(update={"authorization_proof": proof})
+        merged = merge_cash_movement(None, sent, ctx)
+        assert merged.document is not None  # stored, never refused
+        return merged.result.flags
+
+    good = authorization(MANAGER, "cash_movement", movement.id, t=9, movement=movement)
+    assert flags(movement, good) == []
+    v1 = authorization(MANAGER, "cash_movement", movement.id, t=9, v1=True)
+    assert flags(movement, v1) == [SyncFlag.identity_unverified]
+    bigger = movement.model_copy(update={"amount": 450_000})
+    assert flags(bigger, good) == [SyncFlag.identity_unverified]
+    other_kind = movement.model_copy(update={"kind": p.CashMovementKind.withdrawal})
+    assert flags(other_kind, good) == [SyncFlag.identity_unverified]
 
 
 def test_only_what_is_new_to_the_server_is_asked_for() -> None:

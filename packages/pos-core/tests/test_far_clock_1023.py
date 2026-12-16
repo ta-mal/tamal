@@ -95,7 +95,12 @@ def test_the_manager_proof_of_a_far_off_cash_movement_is_checked_as_sent(
         created_by=CASHIER,
         device_id=UUID(int=20),
         authorized_by=MANAGER,
-        authorization_proof=_signed(MANAGER, "cash_movement", uid(5, 1), at),
+        authorization_proof=pin.prove(
+            PROOF_KEYS[MANAGER],
+            pin.cash_movement_authorization_message(
+                MANAGER, DEVICE0, uid(5, 1), at, "cash_out", 5000
+            ),
+        ),
     )
 
     merged = merge_push(

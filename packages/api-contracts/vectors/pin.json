@@ -51,6 +51,28 @@
     "message": "tamal/pin-authorization/v2\n00000000-0000-0000-0000-000000001b59\n00000000-0000-0000-0000-000000001f41\ntip\n00000000-0000-0000-0000-0000000007d1\n1796155260123\n5001",
     "proof": "o0V+MZAcM8MiHTUu4vA0RJN2UJ6Nd1fFf2GXJTYQBf4="
    },
+   "cash_movement_authorizations": [
+    {
+     "staff_id": "00000000-0000-0000-0000-000000001b59",
+     "device_id": "00000000-0000-0000-0000-000000001f41",
+     "movement_id": "00000000-0000-0000-0000-0000000007d1",
+     "kind": "cash_out",
+     "amount": 4501,
+     "at": "2026-12-01T14:01:00.123000-06:00",
+     "message": "tamal/pin-authorization/v2\n00000000-0000-0000-0000-000000001b59\n00000000-0000-0000-0000-000000001f41\ncash_movement\n00000000-0000-0000-0000-0000000007d1\n1796155260123\ncash_out\n4501",
+     "proof": "psaRP0ICUkznhdJ83xcn+hJpZlWWilifHtNiDVq9vJw="
+    },
+    {
+     "staff_id": "00000000-0000-0000-0000-000000001b59",
+     "device_id": "00000000-0000-0000-0000-000000001f41",
+     "movement_id": "00000000-0000-0000-0000-0000000007d1",
+     "kind": "correction",
+     "amount": -301,
+     "at": "2026-12-01T14:01:00.123000-06:00",
+     "message": "tamal/pin-authorization/v2\n00000000-0000-0000-0000-000000001b59\n00000000-0000-0000-0000-000000001f41\ncash_movement\n00000000-0000-0000-0000-0000000007d1\n1796155260123\ncorrection\n-301",
+     "proof": "1Cwa2ygPazGvkJcBXvK7X9oDtcCrzAbNr5FfzrCs6CE="
+    }
+   ],
    "discount_authorizations": [
     {
      "staff_id": "00000000-0000-0000-0000-000000001b59",
@@ -146,6 +168,28 @@
     "message": "tamal/pin-authorization/v2\n00000000-0000-0000-0000-000000001b5a\n00000000-0000-0000-0000-000000001f42\ntip\n00000000-0000-0000-0000-0000000007d2\n1796155320246\n5002",
     "proof": "5s2BitHFSYkYkzJuVnY2FrkymygaW086gbHhoWp5phc="
    },
+   "cash_movement_authorizations": [
+    {
+     "staff_id": "00000000-0000-0000-0000-000000001b5a",
+     "device_id": "00000000-0000-0000-0000-000000001f42",
+     "movement_id": "00000000-0000-0000-0000-0000000007d2",
+     "kind": "cash_out",
+     "amount": 4502,
+     "at": "2026-12-01T14:02:00.246000-06:00",
+     "message": "tamal/pin-authorization/v2\n00000000-0000-0000-0000-000000001b5a\n00000000-0000-0000-0000-000000001f42\ncash_movement\n00000000-0000-0000-0000-0000000007d2\n1796155320246\ncash_out\n4502",
+     "proof": "IsPlaG5RTWf6RF1zYsjWNOpxhq+e+89UudKng2oQdV4="
+    },
+    {
+     "staff_id": "00000000-0000-0000-0000-000000001b5a",
+     "device_id": "00000000-0000-0000-0000-000000001f42",
+     "movement_id": "00000000-0000-0000-0000-0000000007d2",
+     "kind": "correction",
+     "amount": -302,
+     "at": "2026-12-01T14:02:00.246000-06:00",
+     "message": "tamal/pin-authorization/v2\n00000000-0000-0000-0000-000000001b5a\n00000000-0000-0000-0000-000000001f42\ncash_movement\n00000000-0000-0000-0000-0000000007d2\n1796155320246\ncorrection\n-302",
+     "proof": "56EbCzYcjMgRENsj/PRnmrf8EQ2zcCI5a/bQrSYXLFo="
+    }
+   ],
    "discount_authorizations": [
     {
      "staff_id": "00000000-0000-0000-0000-000000001b5a",
@@ -241,6 +285,28 @@
     "message": "tamal/pin-authorization/v2\n00000000-0000-0000-0000-000000001b5b\n00000000-0000-0000-0000-000000001f43\ntip\n00000000-0000-0000-0000-0000000007d3\n1796155380369\n5003",
     "proof": "c+AzbVoxkuLRZdMecr46H3jTTI7t66BXcHe5N/wd93M="
    },
+   "cash_movement_authorizations": [
+    {
+     "staff_id": "00000000-0000-0000-0000-000000001b5b",
+     "device_id": "00000000-0000-0000-0000-000000001f43",
+     "movement_id": "00000000-0000-0000-0000-0000000007d3",
+     "kind": "cash_out",
+     "amount": 4503,
+     "at": "2026-12-01T14:03:00.369000-06:00",
+     "message": "tamal/pin-authorization/v2\n00000000-0000-0000-0000-000000001b5b\n00000000-0000-0000-0000-000000001f43\ncash_movement\n00000000-0000-0000-0000-0000000007d3\n1796155380369\ncash_out\n4503",
+     "proof": "vcqjqmUBC5G5ER0Va6e1UzTgkrw0VB+AmnAajq6N8oo="
+    },
+    {
+     "staff_id": "00000000-0000-0000-0000-000000001b5b",
+     "device_id": "00000000-0000-0000-0000-000000001f43",
+     "movement_id": "00000000-0000-0000-0000-0000000007d3",
+     "kind": "correction",
+     "amount": -303,
+     "at": "2026-12-01T14:03:00.369000-06:00",
+     "message": "tamal/pin-authorization/v2\n00000000-0000-0000-0000-000000001b5b\n00000000-0000-0000-0000-000000001f43\ncash_movement\n00000000-0000-0000-0000-0000000007d3\n1796155380369\ncorrection\n-303",
+     "proof": "3HHUmQjiR7K1MZfC+bjfPcEl1PPg9Ia5mAXb0JlK3Yc="
+    }
+   ],
    "discount_authorizations": [
     {
      "staff_id": "00000000-0000-0000-0000-000000001b5b",

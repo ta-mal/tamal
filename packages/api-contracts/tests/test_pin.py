@@ -197,6 +197,44 @@ def test_a_tip_has_no_tip_free_message() -> None:
         pin.authorization_message(STAFF, DEVICE, "tip", LINE, T0)
 
 
+def test_a_cash_movement_authorization_signs_the_kind_and_the_amount() -> None:
+    """#1030 (proposed): the manager's PIN allowed this kind and amount, not any other."""
+    one = pin.cash_movement_authorization_message(STAFF, DEVICE, LINE, T0, "cash_out", 4500)
+    assert one.decode("ascii").split("\n") == [
+        "tamal/pin-authorization/v2",
+        str(STAFF),
+        str(DEVICE),
+        "cash_movement",
+        str(LINE),
+        str(pin.instant_ms(T0)),
+        "cash_out",
+        "4500",
+    ]
+    assert one != pin.cash_movement_authorization_message(STAFF, DEVICE, LINE, T0, "cash_out", 1)
+    assert one != pin.cash_movement_authorization_message(
+        STAFF, DEVICE, LINE, T0, "withdrawal", 4500
+    )
+    # a correction's amount is signed: its sign is signed too
+    negative = pin.cash_movement_authorization_message(STAFF, DEVICE, LINE, T0, "correction", -300)
+    assert negative.decode("ascii").endswith("\ncorrection\n-300")
+    proofs = pin.proof_key(KEY, pin.pin_key("4821", SALT, 100_000))
+    assert not pin.verify(
+        proofs,
+        pin.cash_movement_authorization_message(STAFF, DEVICE, LINE, T0, "cash_out", 1),
+        pin.prove(proofs, one),
+    )
+
+
+def test_a_cash_movement_has_no_amount_free_message() -> None:
+    with pytest.raises(ValueError, match="cash_movement"):
+        pin.authorization_message(STAFF, DEVICE, "cash_movement", LINE, T0)
+
+
+def test_a_cash_movement_message_needs_a_kind_a_line_cannot_break() -> None:
+    with pytest.raises(ValueError, match="kind"):
+        pin.cash_movement_authorization_message(STAFF, DEVICE, LINE, T0, "cash_out\n1", 1)
+
+
 def test_a_discount_authorization_signs_the_kind_and_the_value() -> None:
     """#847 (proposed): the manager's PIN allowed this discount on this line, not any other.
     #920 (proposed, v3): and for this reason and this note."""

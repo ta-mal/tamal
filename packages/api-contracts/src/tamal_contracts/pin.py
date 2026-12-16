@@ -123,6 +123,11 @@ def authorization_message(
         raise ValueError("a line_price proof signs the price: use price_authorization_message")
     if subject == "tip":
         raise ValueError("a tip proof signs the tip: use tip_authorization_message")
+    if subject == "cash_movement":
+        raise ValueError(
+            "a cash_movement proof signs its kind and amount: "
+            "use cash_movement_authorization_message"
+        )
     if subject in DISCOUNT_SUBJECTS:
         raise ValueError(
             "a discount proof signs its kind and value: use discount_authorization_message"
@@ -171,6 +176,29 @@ def tip_authorization_message(
         payment_id,
         instant_ms(at),
         tip,
+    )
+    return "\n".join(str(part) for part in parts).encode("ascii")
+
+
+def cash_movement_authorization_message(
+    staff_id: UUID, device_id: UUID, movement_id: UUID, at: dt.datetime, kind: str, amount: int
+) -> bytes:
+    """#1030 (proposed, v0.54.13): what the proof of a manager's allowing a cash movement signs:
+    this person allowed this kind of movement for this amount, on the device that made it, at
+    the movement's `created_at`. `amount` is the movement's `amount` in whole centavos as
+    stored (a correction's is signed), so the proof is for that kind and amount and no other.
+    The old `v1` message (`authorization_message`) signed neither."""
+    if not re.fullmatch(r"[a-z_]{1,30}", kind):
+        raise ValueError("a cash movement kind is 1 to 30 of a-z and _")
+    parts = (
+        "tamal/pin-authorization/v2",
+        staff_id,
+        device_id,
+        "cash_movement",
+        movement_id,
+        instant_ms(at),
+        kind,
+        amount,
     )
     return "\n".join(str(part) for part in parts).encode("ascii")
 

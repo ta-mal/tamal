@@ -11,7 +11,7 @@ import { MoneyError } from '@tamal/money';
 import { useEffect, useMemo, useState, useSyncExternalStore } from 'react';
 import type { LocalDb, SqlStatement } from '../db/types';
 import { type PosContextValue, usePosContext } from '../modules/pos/PosContext';
-import { type PinKeys, proveAuthorization } from '../pin/pinCrypto';
+import { type PinKeys, proveCashMovementAuthorization } from '../pin/pinCrypto';
 import { type Actor, PosError } from './orderDocs';
 import { readState, serially, writable } from './orderStore';
 import {
@@ -294,13 +294,14 @@ export function createShiftCommands(
     actor: Actor,
   ): Promise<CashMovement> {
     if (approval === null) return movement;
-    const proof = await proveAuthorization(
+    const proof = await proveCashMovementAuthorization(
       approval.keys,
       approval.staffId,
       actor.deviceId,
-      'cash_movement',
       movement.id,
       actor.now,
+      movement.kind,
+      movement.amount,
     );
     return { ...movement, authorized_by: approval.staffId, authorization_proof: proof };
   }

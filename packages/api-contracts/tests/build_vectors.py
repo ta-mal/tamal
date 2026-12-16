@@ -396,6 +396,17 @@ def build_pin() -> str:
         allowed = pin.authorization_message(staff, device, "void", voided_line, started)
         priced = pin.price_authorization_message(staff, device, voided_line, started, 10_000 + n)
         tipped = pin.tip_authorization_message(staff, device, voided_line, started, 5_000 + n)
+        # #1030 (proposed, v0.54.13): a cash movement signs its kind and signed amount
+        moved = [
+            (
+                kind,
+                amount,
+                pin.cash_movement_authorization_message(
+                    staff, device, voided_line, started, kind, amount
+                ),
+            )
+            for kind, amount in (("cash_out", 4_500 + n), ("correction", -300 - n))
+        ]
         # #920: the percent as a person may type it, and the same value in its shortest form
         typed = ["5.0000", "012.50", "100"][n - 1]
         percent = ["5", "12.5", "100"][n - 1]
@@ -481,6 +492,21 @@ def build_pin() -> str:
                     "message": tipped.decode("ascii"),
                     "proof": pin.prove(proofs, tipped),
                 },
+                # #1030 (proposed, v0.54.13): a cash movement signs its kind and its amount in
+                # centavos as stored (a correction's is signed: `-303`), message v2.
+                "cash_movement_authorizations": [
+                    {
+                        "staff_id": str(staff),
+                        "device_id": str(device),
+                        "movement_id": str(voided_line),
+                        "kind": kind,
+                        "amount": amount,
+                        "at": started.isoformat(),
+                        "message": message.decode("ascii"),
+                        "proof": pin.prove(proofs, message),
+                    }
+                    for kind, amount, message in moved
+                ],
                 # #847 (v0.49.0), #920 (proposed, v0.51.0): a discount signs its kind, value,
                 # reason and note (message v3). `value` is a percent in its shortest form, an
                 # amount in centavos, `-` for a courtesy; `percent` is the percent as typed

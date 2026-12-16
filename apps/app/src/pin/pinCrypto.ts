@@ -122,10 +122,6 @@ export type AuthorizedThing =
   | 'void'
   | 'event'
   | 'reversal'
-  // A manager's PIN allowing a cash movement or its correction to a person without
-  // `pos.cash_movement` (#1028): the movement's id.
-  // TODO: #1030 the proof signs no amount or kind (a v2 message, like the tip's)
-  | 'cash_movement'
   // A manager's refund of a QR payment, online (#880): its own subject, never a reversal's.
   | 'qr_refund';
 
@@ -208,6 +204,55 @@ export async function proveTipAuthorization(
       await hmac(
         keys.proofKey,
         utf8(tipAuthorizationMessage(staffId, deviceId, paymentId, atMs, tip)),
+      ),
+    );
+  } finally {
+    keys.proofKey.fill(0);
+  }
+}
+
+/**
+ * What a manager's PIN allows for a cash movement, or its correction, to a person without
+ * `pos.cash_movement` (#1028, #1030, proposed, contract v0.54.13): the movement's id, its kind
+ * and its amount in centavos as stored (a correction's is signed), the device that made it and
+ * its `created_at`.
+ */
+export function cashMovementAuthorizationMessage(
+  staffId: string,
+  deviceId: string,
+  movementId: string,
+  atMs: number,
+  kind: string,
+  amount: number,
+): string {
+  if (!/^[a-z_]{1,30}$/.test(kind)) throw new Error('a cash movement kind is 1 to 30 of a-z and _');
+  return [
+    'tamal/pin-authorization/v2',
+    staffId.toLowerCase(),
+    deviceId.toLowerCase(),
+    'cash_movement',
+    movementId.toLowerCase(),
+    String(Math.floor(atMs)),
+    kind,
+    String(amount),
+  ].join('\n');
+}
+
+/** The proof of `cashMovementAuthorizationMessage`; zeroes `keys` when done, also on failure. */
+export async function proveCashMovementAuthorization(
+  keys: PinKeys,
+  staffId: string,
+  deviceId: string,
+  movementId: string,
+  atMs: number,
+  kind: string,
+  amount: number,
+): Promise<string> {
+  try {
+    return toBase64(
+      await hmac(
+        keys.proofKey,
+        utf8(cashMovementAuthorizationMessage(staffId, deviceId, movementId, atMs, kind, amount)),
       ),
     );
   } finally {

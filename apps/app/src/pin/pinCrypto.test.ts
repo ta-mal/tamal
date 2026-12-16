@@ -6,7 +6,9 @@ import { newPinSession } from './pinSession';
 import {
   assertCheckable,
   authorizationMessage,
+  cashMovementAuthorizationMessage,
   checkPin,
+  proveCashMovementAuthorization,
   discountAuthorizationMessage,
   discountValue,
   proveDiscountAuthorization,
@@ -63,6 +65,16 @@ interface Case {
     value: string;
     reason_code: string;
     note: string | null;
+    at: string;
+    message: string;
+    proof: string;
+  }[];
+  cash_movement_authorizations: {
+    staff_id: string;
+    device_id: string;
+    movement_id: string;
+    kind: string;
+    amount: number;
     at: string;
     message: string;
     proof: string;
@@ -141,6 +153,36 @@ describe('the PIN sums agree with the contract vectors (03 section 5.7)', () => 
       ).toBe(a.proof);
       expect(keys.proofKey.every((byte) => byte === 0)).toBe(true);
     });
+
+    for (const [n, a] of c.cash_movement_authorizations.entries()) {
+      it(`makes the cash movement authorization proof (#1030, message v2) ${n} for ${c.pin}`, async () => {
+        const keys = await checkPin(digits(c.pin), c.verifier, fromBase64(c.verifier_key_b64));
+        if (keys === null) throw new Error('The right PIN was refused.');
+        const atMs = Date.parse(a.at);
+        expect(
+          cashMovementAuthorizationMessage(
+            a.staff_id,
+            a.device_id,
+            a.movement_id,
+            atMs,
+            a.kind,
+            a.amount,
+          ),
+        ).toBe(a.message);
+        expect(
+          await proveCashMovementAuthorization(
+            keys,
+            a.staff_id,
+            a.device_id,
+            a.movement_id,
+            atMs,
+            a.kind,
+            a.amount,
+          ),
+        ).toBe(a.proof);
+        expect(keys.proofKey.every((byte) => byte === 0)).toBe(true);
+      });
+    }
 
     for (const [n, a] of c.discount_authorizations.entries()) {
       it(`makes the discount authorization proof (#847, #920, message v3) ${n} for ${c.pin}`, async () => {
