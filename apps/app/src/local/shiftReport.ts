@@ -10,7 +10,7 @@ import type {
   Shift,
   ShiftReport,
 } from '@tamal/api-client';
-import { cappedSum } from '@tamal/money';
+import { cappedSum, negateCentavos } from '@tamal/money';
 import { composeTicket, previewProfile, ticketToText } from '@tamal/escpos';
 import { type TicketContext, shiftReportTicket } from '@tamal/tickets';
 import type { LocalDb } from '../db/types';
@@ -150,7 +150,7 @@ export function localShiftReport(input: LocalReportInput): ShiftReport {
     opening_float: standingFloat(shift),
     expected_cash: expected,
     counted_cash: count,
-    difference: count === null ? null : cappedSum([count, -Number(expected) as Centavos]),
+    difference: count === null ? null : cappedSum([count, negateCentavos(expected)]),
     paid_not_in_sales: cappedSum(
       taken
         .filter((o) => !inSales.has(o.id))

@@ -122,6 +122,9 @@ export type AuthorizedThing =
   | 'void'
   | 'event'
   | 'reversal'
+  // A manager's PIN allowing a cash movement or its correction to a person without
+  // `pos.cash_movement` (#1028): the movement's id.
+  | 'cash_movement'
   // A manager's refund of a QR payment, online (#880): its own subject, never a reversal's.
   | 'qr_refund';
 

@@ -939,6 +939,13 @@ export const S = {
       correctHint: (amount: string) => `Se capturó ${amount}. Escribe el monto correcto.`,
       rightAmount: 'Monto correcto',
       correctionOf: 'Corrige un movimiento anterior',
+      // #1028 (proposed): a person without the cash permission asks a manager's PIN on the spot
+      approvalWho: 'Gerente que autoriza',
+      approvalChoose:
+        'Escribe el monto, elige el motivo y elige quién autoriza para escribir el PIN.',
+      approvalTypePin: (name: string) => `${name}, escribe tu PIN para autorizar este movimiento.`,
+      noApprovers:
+        'Tú no puedes registrar movimientos de caja y ningún gerente con PIN puede autorizarlo desde esta tablet. Pide a un gerente que lo registre.',
       close: 'Cerrar turno',
       // #994, #1000: the drawer sum is too big to add up (the float, the cash payments or the
       // movements); the close waits for a manager to look at it
@@ -963,6 +970,9 @@ export const S = {
       // DECISION (proposed, 2026-12-15, #175): counting a closed shift's drawer again.
       recount: 'Volver a contar el cajón',
       recountLast: 'Volver a contar el último turno cerrado',
+      // #1028 (proposed): why the button above is missing while the last shift is held
+      lastHeld:
+        'El último turno cerrado está detenido: un gerente debe revisarlo antes de poder contarlo otra vez.',
       recountTitle: 'Contar el cajón otra vez',
       recountHint:
         'Cuenta billetes y monedas de nuevo y di por qué. El conteo anterior queda en el historial.',

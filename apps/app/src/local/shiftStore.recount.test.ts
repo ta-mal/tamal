@@ -138,6 +138,45 @@ describe('counting a closed shift again (#175)', () => {
     });
   });
 
+  it('#1028: cash taken into the drawer after the close is in what the recount is counted against', async () => {
+    const t = await tablet(stepping());
+    const orders = createOrderCommands(
+      () => Promise.resolve(t.db),
+      { staffId: BETO.id, deviceId: DEVICE, folioPrefix: 'A', permissions: BETO.permissions },
+      stepping(),
+    );
+    await t.as(BETO).open(100000);
+    const order = await orders.addDish(
+      { orderId: null, tableId: id(401) },
+      { menuItemId: PASTOR.id, qty: 2 },
+    );
+    const paid = await orders.pay(order.id, {
+      checkId: order.checks[0]?.id ?? '',
+      method: 'cash',
+      amount: 5000,
+      tip: 0,
+      tendered: 5000,
+    });
+    const closed = await t.as(BETO).close({ counted: COUNT, note: null }); // sum: 105000
+    await confirmed(t.db, closed.id);
+    // The sale was paid on the close's sum; a second payment of 30.00 and 2.00 tip came after it
+    const first = paid.payments?.[0];
+    if (first === undefined) throw new Error('the order has no payment');
+    const late = {
+      ...first,
+      id: id(777),
+      amount: centavos(3000),
+      tip: centavos(200),
+      created_at: new Date(Date.parse(closed.close?.at ?? '') + 5000).toISOString(),
+    };
+    await t.db.query(`UPDATE pos_order SET doc = ? WHERE id = ?`, [
+      JSON.stringify({ ...paid, payments: [first, late] }),
+      paid.id,
+    ]);
+    const again = await t.as(BETO).recount(closed.id, { counted: COUNT, reason: 'Faltaba' });
+    expect(again.close).toMatchObject({ expected_cash: 108200, difference: -8200 });
+  });
+
   it('the new count is the one that stands: a recount the server sent back is dropped from the tablet copy', async () => {
     const { db, as, closed } = await closedWith();
     const old = { ...(closed.close ?? failed()), at: '2026-12-13T19:30:00Z', counted_cash: 70000 };

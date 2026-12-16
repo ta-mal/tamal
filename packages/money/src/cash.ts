@@ -17,6 +17,11 @@ export function sumCentavos(amounts: Iterable<Centavos>): Centavos {
   return carried(sum(exact), 'the sum') as Centavos;
 }
 
+/** #1028: an amount with its sign turned (0 stays 0, never -0), exact like the sums. */
+export function negateCentavos(amount: Centavos): Centavos {
+  return carried(-integer(amount, 'amount'), 'the amount') as Centavos;
+}
+
 /**
  * #970: the sum of some amounts that stops at the contract's limit, above and below, like the
  * server's corte (`MAX_CENTS`): a value at the limit reads "at least this much". For a report

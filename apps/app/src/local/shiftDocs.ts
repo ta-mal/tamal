@@ -6,7 +6,7 @@ import type {
   Payment,
   Shift,
 } from '@tamal/api-client';
-import { cashDifference, countedCash, sumCentavos } from '@tamal/money';
+import { cashDifference, countedCash, negateCentavos, sumCentavos } from '@tamal/money';
 import { type Actor, businessDate, PosError, uuidv7 } from './orderDocs';
 import { countedAgainst, movementEffect, standingFloat } from './shiftRules';
 
@@ -115,8 +115,8 @@ export function correctMovement(
     signedEffect(original) as Centavos,
     ...corrections.filter((c) => c.corrects_id === original.id).map((c) => c.amount),
   ]);
-  const rightEffect = original.kind === 'cash_in' ? right : (-Number(right) as Centavos);
-  const change = sumCentavos([rightEffect, -Number(standing) as Centavos]);
+  const rightEffect = original.kind === 'cash_in' ? right : negateCentavos(right);
+  const change = sumCentavos([rightEffect, negateCentavos(standing)]);
   if (change === 0)
     throw new PosError('nothing_to_correct', 'nothing to correct: the amount already stands');
   const note = cleanNote(input.note);
@@ -156,6 +156,8 @@ export function expectedCash(
 export interface RecountInput {
   counted: readonly DenominationCount[];
   reason: string;
+  /** Cash taken into the drawer after the close that stands (`cashAfterClose`), added to what it was counted against. */
+  lateCash: Centavos;
 }
 
 /**
@@ -165,7 +167,8 @@ export interface RecountInput {
  *
  * What the drawer should hold is what the close that stands was counted against
  * (`countedAgainst`), never summed again: the tablet drops a closed shift's orders after the
- * close, so a new sum would leave out the shift's cash sales.
+ * close, so a new sum would leave out the shift's cash sales. The cash taken into the drawer
+ * after that close (`input.lateCash`, from `cashAfterClose`) is added, as the server's is (#1028).
  */
 export function recountShift(shift: Shift, input: RecountInput, actor: Actor): Shift {
   if (shift.status !== 'closed' || shift.close == null) {
@@ -190,9 +193,11 @@ export function recountShift(shift: Shift, input: RecountInput, actor: Actor): S
     // The server would hold the shift (contract 5.1 rule 6): say so before, not after.
     throw new PosError('recount_by_other', 'another person counted this drawer again already');
   }
-  const expected = countedAgainst(shift);
-  if (expected === null)
+  const against = countedAgainst(shift);
+  if (against === null)
     throw new PosError('shift_not_closed', 'only a closed shift is counted again');
+  // MoneyError past the cap: a recount never saves a sum it cannot stand behind (#970)
+  const expected = sumCentavos([against, input.lateCash]);
   const counted = countedCash(input.counted);
   const latest = Math.max(
     Date.parse(shift.close.at),

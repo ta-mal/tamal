@@ -7,7 +7,7 @@ import type {
   Shift,
   ShiftClose,
 } from '@tamal/api-client';
-import { cappedSum, sumCentavos } from '@tamal/money';
+import { cappedSum, negateCentavos, sumCentavos } from '@tamal/money';
 
 /**
  * The rules that decide what a shift's corte counts, as the server has them
@@ -127,7 +127,7 @@ export function countedAgainst(shift: Shift): Centavos | null {
   return cappedSum([
     close.expected_cash,
     standingFloat(shift),
-    -Number(close.opening_float ?? floatBeforeV043(shift)) as Centavos,
+    negateCentavos(close.opening_float ?? floatBeforeV043(shift)),
   ]);
 }
 
@@ -138,6 +138,29 @@ export function countedAgainst(shift: Shift): Centavos | null {
  */
 function floatBeforeV043(shift: Shift): Centavos {
   return shift.resolution?.counted_cash == null ? standingFloat(shift) : shift.opening_float;
+}
+
+/**
+ * The cash (amount and tip) taken into a closed shift's drawer after the close that stands, and
+ * still live (#1028). A recount is counted against `countedAgainst` plus this, as the server's sum
+ * is (contract 03 section 5.1 rule 6): the close that stands already has what was taken before it,
+ * so a second recount adds only what came after the first. `taken` are the orders with a payment
+ * in the shift's name or drawer (`ordersTaken`). Throws `MoneyError` past the money cap.
+ */
+export function cashAfterClose(
+  shift: Shift,
+  taken: readonly Order[],
+  known: Shifts,
+  closedWeekdays: readonly number[],
+): Centavos {
+  const close = standingClose(shift);
+  if (close === null) return ZERO;
+  const after = closeMs(close.at);
+  return sumCentavos(
+    countedPayments(shift, taken, known, closedWeekdays)
+      .filter((p) => p.method === 'cash' && ms(p.created_at) > after)
+      .flatMap((p) => [p.amount, p.tip ?? ZERO]),
+  );
 }
 
 /** Whether a shift of business date `nextOn` may be the next drawer of one closed on `closedOn`. */
@@ -249,7 +272,7 @@ export function ordersTaken(
 /** What a movement does to the drawer: in is plus, out and withdrawal minus, a correction as typed. */
 export function movementEffect(movement: Pick<CashMovement, 'kind' | 'amount'>): Centavos {
   if (movement.kind === 'cash_in' || movement.kind === 'correction') return movement.amount;
-  return -Number(movement.amount) as Centavos;
+  return negateCentavos(movement.amount);
 }
 
 /**

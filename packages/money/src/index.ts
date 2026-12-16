@@ -29,6 +29,7 @@ export {
   type CashTendered,
   changeDue,
   countedCash,
+  negateCentavos,
   sumCentavos,
 } from './cash';
 export { type DecimalLimits, MONEY_LIMITS, MoneyError } from './exact';
