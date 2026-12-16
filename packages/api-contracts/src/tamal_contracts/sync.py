@@ -8,7 +8,9 @@ A push is checked one document at a time (`check_document`): a document that doe
 models comes back `rejected` with code `invalid`, and the rest of the push is merged as usual.
 """
 
+import datetime as dt
 import json
+import re
 from collections.abc import Iterable
 from enum import StrEnum
 from typing import Annotated, Any, Literal
@@ -23,6 +25,7 @@ from pydantic import (
     TypeAdapter,
     ValidationError,
 )
+from pydantic_core import to_jsonable_python
 
 from tamal_contracts.catalog import Area, MenuCategory, MenuItem, ModifierGroup, Station, Table
 from tamal_contracts.common import Model, Pct, Rate
@@ -42,6 +45,45 @@ MAX_DOCUMENT_BYTES = 262_144
 # first 1 KiB of them is outside the limit, so a mark never gets a sale refused (#1016). All
 # the flags together are a few hundred bytes; what a device pads beyond the room counts.
 FLAGS_ROOM_BYTES = 1_024
+
+# The calendar a pushed instant may have (#1009): outside it the server holds the instant at
+# the edge. Whole seconds, so both edges are written as 20 characters, the shortest the server
+# ever writes an instant (#1016). `tamal_pos_core.calendar` holds documents to these.
+EARLIEST_INSTANT = dt.datetime(1970, 1, 1, tzinfo=dt.UTC)
+LAST_INSTANT = dt.datetime(2199, 12, 31, 23, 59, 59, tzinfo=dt.UTC)
+_EDGE_LENGTH = 20
+_INSTANT_TEXT = re.compile(r"^[+-]?\d{4,}-\d\d-\d\dT[\d:.]+(Z|[+-]\d\d:?\d\d)$")
+
+
+def _held_in_calendar(value: Any) -> Any:
+    if isinstance(value, dt.datetime):
+        return min(max(value, EARLIEST_INSTANT), LAST_INSTANT)
+    if isinstance(value, dict):
+        return {key: _held_in_calendar(item) for key, item in value.items()}
+    if isinstance(value, list):
+        return [_held_in_calendar(item) for item in value]
+    return value
+
+
+def held_document_size(doc: BaseModel) -> int:
+    """`document_size` of the document as the server stores it: as the server writes it, with
+    every instant before 1970 or from 2200 on held at its 20-character edge (#1026)."""
+    held = _held_in_calendar(doc.model_dump())
+    return document_size(json.loads(json.dumps(held, default=to_jsonable_python)))
+
+
+def _most_a_clock_could_save(value: Any) -> int:
+    """An upper bound of the bytes holding far-off instants could take off an unread document:
+    every string that looks like an instant is counted at its length beyond 20 characters."""
+    if isinstance(value, str):
+        if len(value) > _EDGE_LENGTH and _INSTANT_TEXT.match(value):
+            return len(value) - _EDGE_LENGTH
+        return 0
+    if isinstance(value, dict):
+        return sum(_most_a_clock_could_save(item) for item in value.values())
+    if isinstance(value, list):
+        return sum(_most_a_clock_could_save(item) for item in value)
+    return 0
 
 
 def document_size(document: dict[str, Any]) -> int:
@@ -297,7 +339,9 @@ def check_document[T: Model](
     `MAX_DOCUMENT_BYTES` is rejected the same way, unread."""
     text = json.dumps(raw)  # ASCII only, so its length is its size in bytes
     doc_id = document_id(raw)
-    if document_size(raw) > MAX_DOCUMENT_BYTES:
+    # Unread, but not past what a far-off clock written long could account for (#1026): the
+    # exact measure, after those instants are held at the edge, follows the read.
+    if document_size(raw) - _most_a_clock_could_save(raw) > MAX_DOCUMENT_BYTES:
         if doc_id is None:  # PushRequest only lets through documents with one
             raise ValueError("every document needs a readable `id`")
         return PushResult(
@@ -313,8 +357,9 @@ def check_document[T: Model](
         # #1023: the limit is of the document as the server writes it, the same basis as the
         # merge's: a device that writes instants shorter (`2300-01-01T00:00Z`) is answered here,
         # whole, never stored and then refused after the server wrote it back longer.
-        # TODO: #1026 measure after far-off instants are held at the edge (20 characters).
-        if document_size(checked.model_dump(mode="json")) > MAX_DOCUMENT_BYTES:
+        # #1026: and after far-off instants are held at the edge (20 characters), as the merge
+        # holds them, so a document is never refused only for its clock.
+        if held_document_size(checked) > MAX_DOCUMENT_BYTES:
             if doc_id is None:
                 raise ValueError("every document needs a readable `id`")
             return PushResult(
