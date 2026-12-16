@@ -11,6 +11,7 @@ import {
   canCloseAgain,
   closedOnDevice,
   failedVoidStations,
+  newlyVoidedLineIds,
   PosError,
 } from '../../../local/orderDocs';
 import {
@@ -600,10 +601,8 @@ export function OrderScreen({ target, headingLevel, onLeave, onSent }: OrderScre
           onConfirm={async (input) => {
             const cancelled = await commands.cancelOrder(order.id, input);
             setCancelling(false);
-            const names = failedVoidStations(
-              cancelled,
-              (cancelled.lines ?? []).map((l) => l.id),
-            )
+            // Only the dishes this cancel voided: an earlier void's ticket is its own business.
+            const names = failedVoidStations(cancelled, newlyVoidedLineIds(order, cancelled))
               .map((stationId) => stations.find((s) => s.id === stationId)?.name)
               .filter((name): name is string => name !== undefined);
             if (names.length > 0) {
