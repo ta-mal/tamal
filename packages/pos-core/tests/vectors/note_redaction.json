@@ -51,5 +51,18 @@
     [{"n": 0.495767366219541}, {"n": "*.***********9541"}],
     [{"n": 33.333333333333336}, {"n": "**.***********3336"}],
     [{"n": 12.5, "m": 1234.5678, "k": 0.123456789012}, {"n": 12.5, "m": 1234.5678, "k": 0.123456789012}]
+  ],
+  "script_why": "#912 item 4: digits of other scripts (Arabic-Indic, Devanagari) are digits, and letters of other scripts end a word, in Python and in SQL (app.redact_card_text), whatever the database locale. Each case is [method or 'note', text, expected]; `redact_reference` for a method, `redact_note` for 'note'.",
+  "script_cases": [
+    ["note", "pagó ٤٢٤٢ ٤٢٤٢ ٤٢٤٢ ٤٢٤٢ ok", "pagó **** **** **** ٤٢٤٢ ok"],
+    ["card", "४२४२४२४२४२४२४२४२", "************४२४२"],
+    ["note", "४२४२४२४२४२४२४२४२", "************४२४२"],
+    ["note", "4242 4242 4242 ٤٢٤٢", "**** **** **** ٤٢٤٢"],
+    ["note", "४२४२ 4242 4242 4242 क", "**** **** **** 4242 क"],
+    ["note", "4242 4242 4242 4242é", "4242 4242 4242 4242é"],
+    ["card", "٤٢٤٢٤٢٤٢٤٢٤٢٤٢٤١", "************٤٢٤١"],
+    ["transfer", "٤٢٤٢٤٢٤٢٤٢٤٢٤٢٤١", "٤٢٤٢٤٢٤٢٤٢٤٢٤٢٤١"],
+    ["transfer", "٤٢٤٢٤٢٤٢٤٢٤٢٤٢٤٢", "************٤٢٤٢"],
+    ["card", "tel ٣٣١٢٣٤٥٦٧٨ mesa 4", "tel ٣٣١٢٣٤٥٦٧٨ mesa 4"]
   ]
 }

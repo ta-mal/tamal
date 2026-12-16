@@ -118,6 +118,7 @@ GUARDS = (
     ("pos_order_line", "guard_fact_update"),
     ("pos_order_event", "no_row_mutation"),
     ("pos_cash_movement", "no_row_mutation"),
+    ("payment", "mask_provider_ref"),  # #912: it would mask the raw copy these tests plant
 )
 
 
