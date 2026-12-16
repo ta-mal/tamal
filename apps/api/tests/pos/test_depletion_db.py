@@ -444,6 +444,14 @@ def test_a_waste_entry_is_reversed_when_the_void_turns_out_not_prepared(
     assert kitchen.run()["wasted"] == 1
     assert kitchen.on_hand(kitchen.a) == Decimal("-260")
     assert kitchen.run()["wasted"] == 0
+    # flipping again undoes the second entry too: no waste is left in the ledger without an entry
+    kitchen.admin("update public.pos_order_line set void_was_prepared = false where id = %s", line)
+    assert kitchen.run()["unwasted"] == 1
+    assert kitchen.on_hand(kitchen.a) == 0 and kitchen.on_hand(kitchen.prep) == 0
+    assert (
+        kitchen.rig.count("select count(*) from public.waste_entry where order_line_id = %s", line)
+        == 0
+    )
 
 
 def test_the_window_is_the_servers_clock_not_the_devices(kitchen: Kitchen) -> None:

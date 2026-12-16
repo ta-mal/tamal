@@ -33,7 +33,10 @@ alter table public.stock_movement drop constraint stock_movement_sign;
 alter table public.stock_movement add constraint stock_movement_sign check (case
   when kind in ('opening_balance', 'purchase', 'sale_return', 'production_in') then qty_delta > 0
   when kind in ('purchase_reversal', 'sale', 'production_out') then qty_delta < 0
-  else qty_delta <> 0 end);  -- 'waste' is negative; a reversal of it (a void that turned out not prepared) is positive
+  -- 'waste' is negative; only the undo of a void's waste (source_line_id is the undone movement, never the entry) is positive
+  when kind = 'waste' then qty_delta < 0 or (qty_delta > 0 and source_line_id <> source_id)
+  else qty_delta <> 0 end) not valid;
+alter table public.stock_movement validate constraint stock_movement_sign;
 
 -- 'unwasted' when it undid a waste entry, null when there was none.
 create function app.unwaste_sale_line(p_line uuid) returns text
@@ -41,20 +44,22 @@ language plpgsql security definer set search_path = ''
 as $$
 declare
   w uuid;
+  t uuid;
 begin
-  select e.id into w from public.waste_entry e where e.order_line_id = p_line and e.source = 'void';
+  select e.id, e.tenant_id into w, t from public.waste_entry e where e.order_line_id = p_line and e.source = 'void';
   if w is null then
     return null;
   end if;
+  -- source_line_id is the undone movement's id: unique per movement, so a second undo of a later entry never meets the first's rows;
+  -- no `on conflict`: a clash would leave waste in the ledger with no entry behind it, so it raises (the line is parked)
   insert into public.stock_movement (tenant_id, location_id, ingredient_id, kind, qty_delta, unit_cost, value, occurred_at,
                                      business_date, source_type, source_id, source_line_id)
   select m.tenant_id, m.location_id, m.ingredient_id, 'waste', - m.qty_delta, m.unit_cost, - m.value,
-         m.occurred_at, m.business_date, 'waste', w, p_line
+         m.occurred_at, m.business_date, 'waste', w, m.id
   from public.stock_movement m
-  where m.source_type = 'waste' and m.source_id = w and m.kind = 'waste' and m.qty_delta < 0
-  on conflict (tenant_id, source_type, source_line_id, kind, ingredient_id) do nothing;
-  delete from public.waste_entry_cost where waste_entry_id = w;
-  delete from public.waste_entry where id = w;
+  where m.tenant_id = t and m.source_type = 'waste' and m.source_id = w and m.kind = 'waste' and m.qty_delta < 0;
+  delete from public.waste_entry_cost where tenant_id = t and waste_entry_id = w;
+  delete from public.waste_entry where tenant_id = t and id = w;
   return 'unwasted';
 end
 $$;
@@ -170,10 +175,13 @@ begin
           set reason = excluded.reason, attempts = f.attempts + 1, failed_at = now(), updated_at = now();
       end;
     end loop;
+    -- a marker of a line that left the window is forgotten; `parked` counts those now waiting out their hour
+    delete from public.sale_depletion_failure f using public.pos_order_line p
+    where f.tenant_id = t and p.tenant_id = f.tenant_id and p.id = f.line_id and p.updated_at < cutoff;
     select parked + count(*) into parked
     from public.sale_depletion_failure f
     join public.pos_order_line p on p.tenant_id = f.tenant_id and p.id = f.line_id
-    where f.tenant_id = t and p.updated_at >= cutoff;
+    where f.tenant_id = t and f.failed_at >= now() - interval '1 hour' and f.failed_at >= p.updated_at;
   end loop;
   return jsonb_build_object('sold', sold, 'returned', returned - wasted, 'wasted', wasted, 'unwasted', unwasted, 'parked', parked,
                             'no_recipe', none, 'no_recipe_ids', to_jsonb(none_ids), 'failed_ids', to_jsonb(failed),
