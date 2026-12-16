@@ -342,7 +342,9 @@ def check_document[T: Model](
     `rejected` result with code `invalid`. The message lists the failing fields and the rule
     each broke. It may name ids and field names the device sent (a line's id, an unknown
     field), never free-text values such as names or notes. A document over
-    `MAX_DOCUMENT_BYTES` is rejected the same way, unread."""
+    `MAX_DOCUMENT_BYTES` is rejected the same way, unread, unless far-off instants written long
+    could account for the excess: then it is read, and measured as the server writes it, with
+    those instants held at the calendar's edge (#1026)."""
     text = json.dumps(raw)  # ASCII only, so its length is its size in bytes
     doc_id = document_id(raw)
     # Unread, but not past what a far-off clock written long could account for (#1026): the

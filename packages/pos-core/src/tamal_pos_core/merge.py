@@ -26,6 +26,7 @@ None) and the pushed one, and returns what to store and what to answer.
 
 import datetime as dt
 import json
+from collections import Counter
 from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass, replace
 from functools import partial
@@ -78,6 +79,7 @@ from tamal_pos_core.identity import (
     removed_without_a_trail,
     session_is_proven,
     signed_times,
+    void_act,
 )
 from tamal_pos_core.merge_copies import MergedIn, copied_lines
 from tamal_pos_core.merge_voids import MergeSight, moved_lines, moved_not_wasted
@@ -588,6 +590,16 @@ def merge_order(
     if signed is not None:
         sent_masked, _ = redact_order_texts(signed)
         signed_at = signed_times(new_acts_of_order(stored, sent_masked, typed=signed))
+        # #1026: a void that replaces one the server holds is no new act, but its manager's
+        # proof signs the instant the device wrote too. A line named twice has no entry.
+        held_void = {x.id for x in stored.lines if x.void is not None} if stored else set()
+        named = Counter(x.id for x in sent_masked.lines)
+        replacing = [
+            void_act(x.id, x.void)
+            for x in sent_masked.lines
+            if x.id in held_void and named[x.id] == 1 and x.void is not None
+        ]
+        signed_at = {**signed_times(replacing), **signed_at}
     if _unproven(new_acts_of_order(stored, as_sent, typed=typed), ctx, signed_at):
         flags.add(SyncFlag.identity_unverified)
     # #920: a discount that is gone with no `discount_removed` event of its own names nobody.
@@ -597,7 +609,6 @@ def merge_order(
     # A void the server holds changes only with a proven void of this push (#620). Not asked
     # when the server checks no PIN proofs, like every act.
     if ctx.proof_keys is not UNCHECKED:
-        # TODO: #1026 a replacing void's far-off approval gets no sent time here, so it is held.
         merged, held_back = held_voids_kept(
             stored, pushed, merged, partial(_proven, ctx=ctx, signed=signed_at), ctx.staff
         )

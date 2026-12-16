@@ -122,6 +122,10 @@ def _skewed[T: Model](
     doc = merged.document
     if doc is None or (entity, doc.id) not in skewed:  # type: ignore[attr-defined]
         return merged
+    if entity is PushEntity.pin_session and merged.result.outcome is PushOutcome.unchanged:
+        # #1026: the first copy of a session is the one kept and never changes; a far-off copy
+        # pushed again is not a new fact, so the stored row gets no mark.
+        return merged
     flags = getattr(doc, "flags", [])
     had = SyncFlag.clock_skew in flags
     outcome = merged.result.outcome
@@ -265,7 +269,9 @@ def merge_push(request: PushRequest, stored: StoredDocuments, ctx: PushContext) 
                 ctx,
                 merged_in=merged_in,
                 sight=in_sight,
-                signed=sent_orders.get(order.id),
+                # #1026: only the first copy of an id has its sent form; a later copy is held
+                # (never refused), so it cannot borrow the first copy's proof times.
+                signed=sent_orders.pop(order.id, None),
             ),
             skewed,
         )
@@ -285,7 +291,7 @@ def merge_push(request: PushRequest, stored: StoredDocuments, ctx: PushContext) 
                 movement,
                 ctx,
                 shifts.get(movement.shift_id),
-                signed=sent_cash.get(movement.id),
+                signed=sent_cash.pop(movement.id, None),  # #1026: first copy only, as orders
             ),
             skewed,
         )
