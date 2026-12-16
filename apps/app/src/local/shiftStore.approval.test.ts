@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { openTestDb } from '../db/drivers/node.testing';
 import { migrate } from '../db/schema';
 import { toBase64, utf8 } from '../lib/bytes';
-import { authorizationMessage, type PinKeys } from '../pin/pinCrypto';
+import { cashMovementAuthorizationMessage, type PinKeys } from '../pin/pinCrypto';
 import { applySnapshot } from './apply';
 import { ANA, id, snapshotOf } from './fixtures.testing';
 import { createShiftCommands } from './shiftStore';
@@ -64,12 +64,14 @@ describe('a cash movement allowed by a manager on the spot (#1028)', () => {
     const key = keys.proofKey.slice();
     const saved = await as(OPENER).record({ ...OUT, approval: { staffId: MANAGER.id, keys } });
     expect(saved).toMatchObject({ created_by: OPENER.id, authorized_by: MANAGER.id });
-    const message = authorizationMessage(
+    // #1030: the proof signs the kind and the amount (message v2)
+    const message = cashMovementAuthorizationMessage(
       MANAGER.id,
       DEVICE,
-      'cash_movement',
       saved.id,
       Date.parse(saved.created_at),
+      'cash_out',
+      4500,
     );
     expect(saved.authorization_proof).toBe(await hmac(key, message));
     expect(keys.proofKey.every((byte) => byte === 0)).toBe(true);

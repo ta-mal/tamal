@@ -345,10 +345,13 @@ def authorization(
     device_id: UUID = DEVICE0,
     price: int | None = None,
     allowed: p.Discount | None = None,
+    movement: p.CashMovement | None = None,
+    v1: bool = False,
 ) -> str:
     """The proof that `who` typed their PIN to allow this one thing at second `t`; a
     `line_price` proof also signs the `price` (#791), a `tip` proof the tip (`price`, #858), a
-    discount proof the kind and value of `allowed` (#847)."""
+    discount proof the kind and value of `allowed` (#847), a `cash_movement` one the kind and
+    amount of `movement` (#1030); `v1` makes the old cash movement proof that signs neither."""
     if subject in ("line_discount", "order_discount"):
         assert allowed is not None
         message = pin.discount_authorization_message(
@@ -363,6 +366,22 @@ def authorization(
             reason_code=allowed.reason_code,
             note=allowed.note,
         )
+    elif subject == "cash_movement" and not v1:
+        assert movement is not None
+        message = pin.cash_movement_authorization_message(
+            who, device_id, subject_id, at(t), movement.kind.value, movement.amount
+        )
+    elif subject == "cash_movement":
+        message = "\n".join(
+            [
+                "tamal/pin-authorization/v1",
+                str(who),
+                str(device_id),
+                subject,
+                str(subject_id),
+                str(pin.instant_ms(at(t))),
+            ]
+        ).encode("ascii")
     elif subject == "tip":
         assert price is not None
         message = pin.tip_authorization_message(who, device_id, subject_id, at(t), price)

@@ -53,6 +53,9 @@ class Act:
     price: int | None = None
     """A `line_price` authorization signs the line's price too, and a `tip` one (#858) the
     payment's tip, also here."""
+    kind: str | None = None
+    """A `cash_movement` authorization (#1030) signs the movement's kind, and its amount in
+    `price`."""
     discount: Discount | None = None
     """A `line_discount` or `order_discount` authorization signs the discount's kind and value
     (#847), read from here."""
@@ -247,6 +250,8 @@ def acts_of_cash_movement(movement: CashMovement) -> list[Act]:
             movement.authorization_proof,
             "cash_movement",
             movement.id,
+            price=movement.amount,
+            kind=movement.kind.value,
         )
     ]
 
@@ -329,6 +334,14 @@ def all_proven(
                 amount=act.discount.amount,
                 reason_code=act.discount.reason_code,
                 note=act.discount.note,
+            )
+        elif act.subject == "cash_movement":
+            # #1030: only the v2 message, which signs the kind and amount. An old v1 proof (a
+            # tablet not yet updated) does not check: the movement is kept, held, never refused.
+            if act.kind is None or act.price is None:
+                return False
+            message = pin.cash_movement_authorization_message(
+                act.authorized_by, device_id, act.subject_id, signed_at, act.kind, act.price
             )
         elif act.subject in ("line_price", "tip"):
             if act.price is None:
