@@ -212,7 +212,7 @@ export async function proveTipAuthorization(
 }
 
 /** What a cash movement proof signs besides its id, kind and amount (#1032). */
-export type CashMovementSigned = {
+export interface CashMovementSigned {
   kind: string;
   /** Centavos as stored: a correction's is signed. */
   amount: number;
@@ -223,7 +223,7 @@ export type CashMovementSigned = {
   correctsId: string | null;
   expenseCategoryId: string | null;
   note: string | null;
-};
+}
 
 /**
  * What a manager's PIN allows for a cash movement, or its correction, to a person without

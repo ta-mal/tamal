@@ -412,16 +412,21 @@ def build_pin() -> str:
                 "expense_category_id": category,
                 "note": note,
             }
-            moved.append(
-                (
-                    kind,
-                    amount,
-                    fields,
-                    pin.cash_movement_authorization_message(
-                        staff, device, voided_line, started, kind, amount, **fields
-                    ),
-                )
+            message = pin.cash_movement_authorization_message(
+                staff,
+                device,
+                voided_line,
+                started,
+                kind,
+                amount,
+                shift_id=_id(9, n),
+                created_by=_id(10, n),
+                reason_code="supplies" if corrects is None else "counted_wrong",
+                corrects_id=corrects,
+                expense_category_id=category,
+                note=note,
             )
+            moved.append((kind, amount, fields, message))
         # #920: the percent as a person may type it, and the same value in its shortest form
         typed = ["5.0000", "012.50", "100"][n - 1]
         percent = ["5", "12.5", "100"][n - 1]
