@@ -1851,3 +1851,11 @@ Status (2026-12-08): `GET /v1/pos/snapshot`, `GET /v1/pos/sync/pull` and `POST /
 - DECISION (proposed): a person without `pos.cash_movement` records or corrects a cash movement with a manager's PIN on the spot, as a reversal is allowed: the sheet shows no Guardar button, asks "Gerente que autoriza" and the PIN, and the movement is saved as the asker's with `authorized_by` and a proof (subject `cash_movement`, the movement's id). With no manager who could: "Tú no puedes registrar movimientos de caja y ningún gerente con PIN puede autorizarlo desde esta tablet. Pide a un gerente que lo registre." Other new text: "Escribe el monto, elige el motivo y elige quién autoriza para escribir el PIN." and "{nombre}, escribe tu PIN para autorizar este movimiento."
 - DECISION (proposed): when the last closed shift is held (`sync_conflict`) and this person would count it again, Caja without an open shift says why the recount button is missing: "El último turno cerrado está detenido: un gerente debe revisarlo antes de poder contarlo otra vez."
 - Links: issue #1028, `apps/app/src/local/shiftRules.ts`, `apps/app/src/local/shiftStore.ts`, `apps/app/src/modules/pos/cash/CashApproval.tsx`, `apps/app/e2e/cash.spec.ts`.
+
+### 2026-12-16 · The cash movement proof signs the whole movement; another device's movement is held (#1032, proposed)
+
+- Status: proposed, recommended default. Nobody was asked; it closes the security review of #1030.
+- DECISION (proposed): the manager's proof (message `tamal/pin-authorization/v2`) also signs `shift_id`, `corrects_id`, `reason_code`, `expense_category_id` and `note` (`-` for none, the note as base64), so an approved correction cannot be pointed at another movement or shift. Changed in place, not v3: the v0.54.13 message was only hours old and no tablet had shipped it. A proof that does not match is stored and held `identity_unverified`, never refused.
+- DECISION (proposed): a movement whose `device_id` is not the pushing device's is stored and flagged `identity_unverified`, never refused (the flag every unproven act gets).
+- Not done: the `recount_by_other` wording for a person who never closed the shift is in a follow-up issue.
+- Links: issue #1032, `packages/api-contracts/src/tamal_contracts/pin.py`, `packages/pos-core/src/tamal_pos_core/identity.py`.

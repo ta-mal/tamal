@@ -70,8 +70,15 @@ describe('a cash movement allowed by a manager on the spot (#1028)', () => {
       DEVICE,
       saved.id,
       Date.parse(saved.created_at),
-      'cash_out',
-      4500,
+      {
+        kind: 'cash_out',
+        amount: 4500,
+        shiftId: saved.shift_id,
+        reasonCode: 'supplies',
+        correctsId: null,
+        expenseCategoryId: null,
+        note: null,
+      },
     );
     expect(saved.authorization_proof).toBe(await hmac(key, message));
     expect(keys.proofKey.every((byte) => byte === 0)).toBe(true);

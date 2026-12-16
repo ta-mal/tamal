@@ -58,9 +58,14 @@
      "movement_id": "00000000-0000-0000-0000-0000000007d1",
      "kind": "cash_out",
      "amount": 4501,
+     "shift_id": "00000000-0000-0000-0000-000000002329",
+     "corrects_id": null,
+     "reason_code": "supplies",
+     "expense_category_id": "00000000-0000-0000-0000-000000001771",
+     "note": "Tortillas\nde Ana: 50 % 🌮",
      "at": "2026-12-01T14:01:00.123000-06:00",
-     "message": "tamal/pin-authorization/v2\n00000000-0000-0000-0000-000000001b59\n00000000-0000-0000-0000-000000001f41\ncash_movement\n00000000-0000-0000-0000-0000000007d1\n1796155260123\ncash_out\n4501",
-     "proof": "psaRP0ICUkznhdJ83xcn+hJpZlWWilifHtNiDVq9vJw="
+     "message": "tamal/pin-authorization/v2\n00000000-0000-0000-0000-000000001b59\n00000000-0000-0000-0000-000000001f41\ncash_movement\n00000000-0000-0000-0000-0000000007d1\n1796155260123\ncash_out\n4501\n00000000-0000-0000-0000-000000002329\n-\nsupplies\n00000000-0000-0000-0000-000000001771\nVG9ydGlsbGFzCmRlIEFuYTogNTAgJSDwn4yu",
+     "proof": "Qp7NwTDiyVwyiw1GR/PrEqLJMwZeneeYcqYDMGV31og="
     },
     {
      "staff_id": "00000000-0000-0000-0000-000000001b59",
@@ -68,9 +73,14 @@
      "movement_id": "00000000-0000-0000-0000-0000000007d1",
      "kind": "correction",
      "amount": -301,
+     "shift_id": "00000000-0000-0000-0000-000000002329",
+     "corrects_id": "00000000-0000-0000-0000-000000001389",
+     "reason_code": "counted_wrong",
+     "expense_category_id": null,
+     "note": null,
      "at": "2026-12-01T14:01:00.123000-06:00",
-     "message": "tamal/pin-authorization/v2\n00000000-0000-0000-0000-000000001b59\n00000000-0000-0000-0000-000000001f41\ncash_movement\n00000000-0000-0000-0000-0000000007d1\n1796155260123\ncorrection\n-301",
-     "proof": "1Cwa2ygPazGvkJcBXvK7X9oDtcCrzAbNr5FfzrCs6CE="
+     "message": "tamal/pin-authorization/v2\n00000000-0000-0000-0000-000000001b59\n00000000-0000-0000-0000-000000001f41\ncash_movement\n00000000-0000-0000-0000-0000000007d1\n1796155260123\ncorrection\n-301\n00000000-0000-0000-0000-000000002329\n00000000-0000-0000-0000-000000001389\ncounted_wrong\n-\n-",
+     "proof": "k01DP3jl+cx7I1qNxjamLlAr+aEZ+3FfOEFB4ofkzRo="
     }
    ],
    "discount_authorizations": [
@@ -175,9 +185,14 @@
      "movement_id": "00000000-0000-0000-0000-0000000007d2",
      "kind": "cash_out",
      "amount": 4502,
+     "shift_id": "00000000-0000-0000-0000-00000000232a",
+     "corrects_id": null,
+     "reason_code": "supplies",
+     "expense_category_id": "00000000-0000-0000-0000-000000001772",
+     "note": "Tortillas\nde Ana: 50 % 🌮",
      "at": "2026-12-01T14:02:00.246000-06:00",
-     "message": "tamal/pin-authorization/v2\n00000000-0000-0000-0000-000000001b5a\n00000000-0000-0000-0000-000000001f42\ncash_movement\n00000000-0000-0000-0000-0000000007d2\n1796155320246\ncash_out\n4502",
-     "proof": "IsPlaG5RTWf6RF1zYsjWNOpxhq+e+89UudKng2oQdV4="
+     "message": "tamal/pin-authorization/v2\n00000000-0000-0000-0000-000000001b5a\n00000000-0000-0000-0000-000000001f42\ncash_movement\n00000000-0000-0000-0000-0000000007d2\n1796155320246\ncash_out\n4502\n00000000-0000-0000-0000-00000000232a\n-\nsupplies\n00000000-0000-0000-0000-000000001772\nVG9ydGlsbGFzCmRlIEFuYTogNTAgJSDwn4yu",
+     "proof": "2uTzUJevLhW5J5q/yuz+EViIuzsOPPb08r2cV9wzXCA="
     },
     {
      "staff_id": "00000000-0000-0000-0000-000000001b5a",
@@ -185,9 +200,14 @@
      "movement_id": "00000000-0000-0000-0000-0000000007d2",
      "kind": "correction",
      "amount": -302,
+     "shift_id": "00000000-0000-0000-0000-00000000232a",
+     "corrects_id": "00000000-0000-0000-0000-00000000138a",
+     "reason_code": "counted_wrong",
+     "expense_category_id": null,
+     "note": null,
      "at": "2026-12-01T14:02:00.246000-06:00",
-     "message": "tamal/pin-authorization/v2\n00000000-0000-0000-0000-000000001b5a\n00000000-0000-0000-0000-000000001f42\ncash_movement\n00000000-0000-0000-0000-0000000007d2\n1796155320246\ncorrection\n-302",
-     "proof": "56EbCzYcjMgRENsj/PRnmrf8EQ2zcCI5a/bQrSYXLFo="
+     "message": "tamal/pin-authorization/v2\n00000000-0000-0000-0000-000000001b5a\n00000000-0000-0000-0000-000000001f42\ncash_movement\n00000000-0000-0000-0000-0000000007d2\n1796155320246\ncorrection\n-302\n00000000-0000-0000-0000-00000000232a\n00000000-0000-0000-0000-00000000138a\ncounted_wrong\n-\n-",
+     "proof": "pCPDaqtC6GfFOoPgX6jL4/yHx+2fmIKz1Y0rnkJa3Gk="
     }
    ],
    "discount_authorizations": [
@@ -292,9 +312,14 @@
      "movement_id": "00000000-0000-0000-0000-0000000007d3",
      "kind": "cash_out",
      "amount": 4503,
+     "shift_id": "00000000-0000-0000-0000-00000000232b",
+     "corrects_id": null,
+     "reason_code": "supplies",
+     "expense_category_id": "00000000-0000-0000-0000-000000001773",
+     "note": "Tortillas\nde Ana: 50 % 🌮",
      "at": "2026-12-01T14:03:00.369000-06:00",
-     "message": "tamal/pin-authorization/v2\n00000000-0000-0000-0000-000000001b5b\n00000000-0000-0000-0000-000000001f43\ncash_movement\n00000000-0000-0000-0000-0000000007d3\n1796155380369\ncash_out\n4503",
-     "proof": "vcqjqmUBC5G5ER0Va6e1UzTgkrw0VB+AmnAajq6N8oo="
+     "message": "tamal/pin-authorization/v2\n00000000-0000-0000-0000-000000001b5b\n00000000-0000-0000-0000-000000001f43\ncash_movement\n00000000-0000-0000-0000-0000000007d3\n1796155380369\ncash_out\n4503\n00000000-0000-0000-0000-00000000232b\n-\nsupplies\n00000000-0000-0000-0000-000000001773\nVG9ydGlsbGFzCmRlIEFuYTogNTAgJSDwn4yu",
+     "proof": "A6qxe2TUsbZgOPcYxM5hW4MqZa0RnqGgfgVzcBfirdI="
     },
     {
      "staff_id": "00000000-0000-0000-0000-000000001b5b",
@@ -302,9 +327,14 @@
      "movement_id": "00000000-0000-0000-0000-0000000007d3",
      "kind": "correction",
      "amount": -303,
+     "shift_id": "00000000-0000-0000-0000-00000000232b",
+     "corrects_id": "00000000-0000-0000-0000-00000000138b",
+     "reason_code": "counted_wrong",
+     "expense_category_id": null,
+     "note": null,
      "at": "2026-12-01T14:03:00.369000-06:00",
-     "message": "tamal/pin-authorization/v2\n00000000-0000-0000-0000-000000001b5b\n00000000-0000-0000-0000-000000001f43\ncash_movement\n00000000-0000-0000-0000-0000000007d3\n1796155380369\ncorrection\n-303",
-     "proof": "3HHUmQjiR7K1MZfC+bjfPcEl1PPg9Ia5mAXb0JlK3Yc="
+     "message": "tamal/pin-authorization/v2\n00000000-0000-0000-0000-000000001b5b\n00000000-0000-0000-0000-000000001f43\ncash_movement\n00000000-0000-0000-0000-0000000007d3\n1796155380369\ncorrection\n-303\n00000000-0000-0000-0000-00000000232b\n00000000-0000-0000-0000-00000000138b\ncounted_wrong\n-\n-",
+     "proof": "/M2TSB5y2GsBaKhX2K6qs8ttlRRnFxfcIRTnbIZDMns="
     }
    ],
    "discount_authorizations": [

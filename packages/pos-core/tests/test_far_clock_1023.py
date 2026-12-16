@@ -98,7 +98,14 @@ def test_the_manager_proof_of_a_far_off_cash_movement_is_checked_as_sent(
         authorization_proof=pin.prove(
             PROOF_KEYS[MANAGER],
             pin.cash_movement_authorization_message(
-                MANAGER, DEVICE0, uid(5, 1), at, "cash_out", 5000
+                MANAGER,
+                DEVICE0,
+                uid(5, 1),
+                at,
+                "cash_out",
+                5000,
+                shift_id=held.id,
+                reason_code="supplies",
             ),
         ),
     )
