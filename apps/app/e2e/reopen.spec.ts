@@ -1,6 +1,7 @@
 import AxeBuilder from '@axe-core/playwright';
 import { expect, type Locator, type Page, test } from '@playwright/test';
 import { enter, keepSalesOnTablet, pairByLink, typePin } from './helpers';
+import { listOrderIds } from './server-orders';
 
 /**
  * Reopening a closed check with a manager PIN (#727), against the mock API. Every test sells a
@@ -304,11 +305,7 @@ test.describe('reopen a closed check (#727)', () => {
     await expect
       .poll(
         async () => {
-          const list = await page.request.get('/v1/orders?status=open&limit=200', {
-            headers: OWNER,
-          });
-          const { items } = (await list.json()) as { items: { id: string }[] };
-          for (const { id } of items) {
+          for (const id of await listOrderIds(page.request, OWNER, 'status=open')) {
             const answer = await page.request.get(`/v1/orders/${id}`, { headers: OWNER });
             const body = (await answer.json()) as {
               flags?: string[];
@@ -420,11 +417,7 @@ test.describe('reverse a payment (#803)', () => {
     await expect
       .poll(
         async () => {
-          const list = await page.request.get('/v1/orders?status=closed&limit=200', {
-            headers: OWNER,
-          });
-          const { items } = (await list.json()) as { items: { id: string }[] };
-          for (const { id } of items) {
+          for (const id of await listOrderIds(page.request, OWNER, 'status=closed')) {
             const answer = await page.request.get(`/v1/orders/${id}`, { headers: OWNER });
             const body = (await answer.json()) as {
               flags?: string[];

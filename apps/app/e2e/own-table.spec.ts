@@ -1,5 +1,6 @@
 import { expect, type Page, test } from '@playwright/test';
 import { enter, giveOwnTable, keepSalesOnTablet, pairByLink } from './helpers';
+import { listOrderIds } from './server-orders';
 
 /**
  * A table of a test's own (#775). The mock is shared and never reset: an order that reaches it
@@ -49,16 +50,12 @@ test('an order that reaches the mock takes only its own tablet’s table', async
   await enter(page, 'Ana', '3333');
   await sellOn(page, first, dish);
   const sold: { id: string | null } = { id: null };
-  // TODO: #787 this poll reads only the first 200 open orders of the mock (same in order, void)
   await expect
     .poll(
       async () => {
-        const list = await page.request.get('/v1/orders?status=open&limit=200', {
-          headers: OWNER,
-        });
-        const { items } = (await list.json()) as { items: { id: string }[] };
+        const ids = await listOrderIds(page.request, OWNER, 'status=open');
         const lines = await Promise.all(
-          items.map(async ({ id }) => {
+          ids.map(async (id) => {
             const body = (await (
               await page.request.get(`/v1/orders/${id}`, { headers: OWNER })
             ).json()) as {
