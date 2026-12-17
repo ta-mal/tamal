@@ -1933,3 +1933,9 @@ Status (2026-12-08): `GET /v1/pos/snapshot`, `GET /v1/pos/sync/pull` and `POST /
 - DECISION (proposed, recommended default): no contract change, no new wording. A kitchen or bar ticket is printed outside the tablet's one-command-at-a-time chain: a stalled printer (up to 15 s) no longer holds adds, edits or sends on other tables. Tickets of one station still go out in the order they were sent (one lane per station), and a send reads the order again at its station's turn.
 - DECISION (proposed, recommended default): while a ticket of an order is at the printer, only that order's own commands (add, void, pay, merge, reprint) wait for it, so a dish is never changed under its ticket and prints once; lines are marked sent after the ticket prints, as before ("¿Salió?" and the `printedNotSaved` memory unchanged).
 - Not done (TODO in `orderStore.ts`): bills, receipts, reprints and void tickets still print inside the chain.
+
+## 2026-12-17: bills, receipts, reprints and void tickets print outside the command chain (#1038 item 3, rest)
+
+- DECISION (proposed, recommended default): no contract change, no new wording. Bills, receipts and their copies (cash-desk lane "cashier"), kitchen reprints, "Reimprimir" copies and cancellation tickets (the station's lane) now print like station tickets: the order is read and the job built in the chain, the driver is called outside it, and the result is saved in the chain again. A stalled printer holds its own paper, not other tables. Supersedes the "Not done" line of the 2026-12-16 entry above.
+- DECISION (proposed, recommended default): while one of these tickets of an order is at the printer, only that order's own commands wait for it (as with "Enviar"), so a payment or an add never lands under a bill that is printing. Bills of two tables still come out one after the other at the same printer.
+- Still open on #1038: item 2 (rerouting, needs #167), item 5 (rush) and item 9 (native drivers, H2).
