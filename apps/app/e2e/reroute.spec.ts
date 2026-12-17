@@ -18,12 +18,18 @@ async function plugTransport(page: Page): Promise<void> {
     const w = window as unknown as {
       sent: { host: string; text: string }[];
       downHosts: string[];
+      silentHosts: string[];
       tamalPrinterTransport: unknown;
     };
     w.sent = [];
     w.downHosts = [];
+    // A printer that took the bytes but never said whether the paper came out.
+    w.silentHosts = [];
     w.tamalPrinterTransport = {
       send: (r: { host: string; bytes: Uint8Array }) => {
+        if (w.silentHosts.includes(r.host)) {
+          return Promise.resolve({ ok: false, reason: 'timeout' });
+        }
         if (w.downHosts.includes(r.host)) return Promise.resolve({ ok: false, reason: 'offline' });
         w.sent.push({ host: r.host, text: new TextDecoder('latin1').decode(r.bytes) });
         return Promise.resolve({ ok: true });
@@ -130,6 +136,21 @@ test.describe('send a failed kitchen ticket to another printer (#1038)', () => {
     await expect(page.getByTestId('sent-toast')).toContainText(`Mesa ${table}: enviado a Cocina`);
     await page.getByTestId('sent-toast').getByRole('button', { name: 'Volver a la mesa' }).click();
     await expect(order.getByText('Todo enviado')).toBeVisible();
+  });
+
+  test('a reroute that times out asks "¿Salió?" and never offers a second reroute', async ({
+    page,
+  }) => {
+    const { order } = await failedKitchen(page);
+    await page.evaluate((host) => {
+      (window as unknown as { silentHosts: string[] }).silentHosts.push(host);
+    }, BAR_HOST);
+    await toBar(order).click();
+
+    // The ticket may be on paper at the bar: the question comes, not another button to tap.
+    await expect(page.getByTestId('print-unsure')).toBeVisible();
+    await expect(toBar(order)).toHaveCount(0);
+    expect(await sent(page)).toEqual([]);
   });
 
   test('a dish taken off after the failure is no longer offered, and the buttons fit at 1024x768', async ({

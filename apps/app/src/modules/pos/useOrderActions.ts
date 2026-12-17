@@ -433,6 +433,14 @@ export function useOrderActions(
             if (left.length === 0 && unsureRef.current.length === 0) {
               onSentRef.current?.(sentRef.current);
             }
+          } else if (outcome.reason === 'timeout') {
+            // The ticket may be on paper at that printer: ask, and offer no second reroute (it
+            // would be a double). "Sí, salió" marks the lines sent.
+            const left = failuresRef.current.filter((f) => f.stationId !== ticket.stationId);
+            setFailures(left);
+            failedRef.current = left.length > 0;
+            setSendNote(null);
+            setUnsure([...unsureRef.current, ticket]);
           } else {
             setSendNote({
               tone: 'bad',
@@ -446,7 +454,7 @@ export function useOrderActions(
         }
       });
     },
-    [commands, setFailures],
+    [commands, setFailures, setUnsure],
   );
 
   const reprintKitchen = useCallback<OrderActions['reprintKitchen']>(
