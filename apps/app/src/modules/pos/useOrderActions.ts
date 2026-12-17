@@ -4,6 +4,7 @@ import {
   type DiscountCommandInput,
   type DishInput,
   PosError,
+  type RerouteTarget,
   useOrderCommands,
   type VoidDishInput,
 } from '../../local/orderStore';
@@ -49,6 +50,11 @@ export interface UnsureTicket {
   stationId: string;
   stationName: string;
   lineIds: string[];
+  /**
+   * #1038: the other printer the ticket was sent to (a reroute that timed out): the question
+   * names it and "Reimprimir" prints there. Left out: the station's own printer.
+   */
+  printer?: RerouteTarget;
 }
 
 export interface OrderActions {
@@ -80,10 +86,7 @@ export interface OrderActions {
   /** #1038: the tickets whose printer did not answer; each can be sent to another printer. */
   failures: readonly UnsureTicket[];
   /** #1038: prints a failed ticket on another printer; said in `sendNote`. */
-  reroute: (
-    ticket: UnsureTicket,
-    to: { printerId: string; name: string; fromName: string | null },
-  ) => void;
+  reroute: (ticket: UnsureTicket, to: RerouteTarget) => void;
   /** What the last send did, in words: where it went, or which printer did not answer. */
   sendNote: { tone: 'ok' | 'bad'; text: string } | null;
   /** #166: a copy of the last ticket of a station ("Reimprimir comanda"); said in `sendNote`. */
@@ -355,7 +358,7 @@ export function useOrderActions(
     setSending(true);
     tail.current = tail.current.then(async () => {
       try {
-        await commands.confirmSent(orderId, ticket.stationId, ticket.lineIds);
+        await commands.confirmSent(orderId, ticket.stationId, ticket.lineIds, ticket.printer);
         answered(ticket.stationName);
       } catch (failure) {
         setSendNote({ tone: 'bad', text: messageOf(failure) });
@@ -372,16 +375,21 @@ export function useOrderActions(
     setSending(true);
     tail.current = tail.current.then(async () => {
       try {
-        const outcome = await commands.reprintUnsure(orderId, ticket.stationId, ticket.lineIds);
+        const outcome = await commands.reprintUnsure(
+          orderId,
+          ticket.stationId,
+          ticket.lineIds,
+          ticket.printer,
+        );
         if (outcome.ok) {
           answered(ticket.stationName);
         } else if (outcome.reason === 'timeout') {
           // Asked again: the copy may have come out too.
         } else {
           // A plain failure: the lines are unsent and the red note says why; the other
-          // stations that may have printed are still asked about.
+          // stations that may have printed are still asked about. No other printer is offered:
+          // the first ticket may be on paper already, and a second one would be a double.
           failedRef.current = true;
-          setFailures([...failuresRef.current, ticket]);
           setUnsure(unsureRef.current.slice(1));
           setSendNote({
             tone: 'bad',
@@ -394,7 +402,7 @@ export function useOrderActions(
         setSending(false);
       }
     });
-  }, [commands, unsure, answered, setUnsure, setFailures]);
+  }, [commands, unsure, answered, setUnsure]);
 
   const dismissUnsure = useCallback(() => {
     // Left unanswered: the lines stay unsent and the red note says so, as for any failure.
@@ -434,13 +442,14 @@ export function useOrderActions(
               onSentRef.current?.(sentRef.current);
             }
           } else if (outcome.reason === 'timeout') {
-            // The ticket may be on paper at that printer: ask, and offer no second reroute (it
-            // would be a double). "Sí, salió" marks the lines sent.
+            // The ticket may be on paper at that printer: ask about that printer, and offer no
+            // second reroute (it would be a double). "Sí, salió" marks the lines sent;
+            // "Reimprimir" prints the copy at that printer.
             const left = failuresRef.current.filter((f) => f.stationId !== ticket.stationId);
             setFailures(left);
             failedRef.current = left.length > 0;
             setSendNote(null);
-            setUnsure([...unsureRef.current, ticket]);
+            setUnsure([...unsureRef.current, { ...ticket, printer: to }]);
           } else {
             setSendNote({
               tone: 'bad',

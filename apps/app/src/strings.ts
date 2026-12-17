@@ -615,6 +615,10 @@ export const S = {
       // DECISION (proposed, 2026-12-16, #1038; design 5.3 and 10): a ticket that may have come out.
       printUnsure: (station: string) =>
         `¿Salió la comanda de ${station}? No sabemos si se imprimió.`,
+      // DECISION (proposed, 2026-12-17, #1038): the same question after it was sent to another
+      // printer names that printer; "Reimprimir" prints there.
+      printUnsureAt: (station: string, printer: string) =>
+        `¿Salió la comanda de ${station} en ${printer}? No sabemos si se imprimió.`,
       printUnsureYes: 'Sí, salió',
       printUnsureAgain: 'Reimprimir',
       // DECISION (proposed, 2026-12-17, #1038): when a ticket did not come out, one tap sends it to

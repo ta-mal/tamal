@@ -147,8 +147,54 @@ test.describe('send a failed kitchen ticket to another printer (#1038)', () => {
     }, BAR_HOST);
     await toBar(order).click();
 
-    // The ticket may be on paper at the bar: the question comes, not another button to tap.
+    // The ticket may be on paper at the bar: the question names the bar's printer, and no other
+    // button to tap comes.
     await expect(page.getByTestId('print-unsure')).toBeVisible();
+    await expect(
+      page.getByRole('dialog', {
+        name: '¿Salió la comanda de Cocina en Impresora Barra? No sabemos si se imprimió.',
+      }),
+    ).toBeVisible();
+    await expect(toBar(order)).toHaveCount(0);
+    expect(await sent(page)).toEqual([]);
+  });
+
+  /** The reroute to the bar timed out: "¿Salió?" is up, and the bar answers again. */
+  async function barTimedOut(page: Page) {
+    const setup = await failedKitchen(page);
+    await page.evaluate((host) => {
+      (window as unknown as { silentHosts: string[] }).silentHosts.push(host);
+    }, BAR_HOST);
+    await toBar(setup.order).click();
+    const sheet = page.getByTestId('print-unsure');
+    await expect(sheet).toBeVisible();
+    await page.evaluate(() => {
+      (window as unknown as { silentHosts: string[] }).silentHosts.length = 0;
+    });
+    return { ...setup, sheet };
+  }
+
+  test('after a reroute times out, "Reimprimir" prints the copy at the bar, not the dead kitchen printer', async ({
+    page,
+  }) => {
+    const { table, sheet } = await barTimedOut(page);
+    await sheet.getByRole('button', { name: 'Reimprimir' }).click();
+
+    await expect.poll(async () => (await sent(page)).map((s) => s.host)).toEqual([BAR_HOST]);
+    await expect(page.getByTestId('sent-toast')).toContainText(`Mesa ${table}: enviado a Cocina`);
+  });
+
+  test('after a reroute times out, a failed copy never offers another reroute', async ({
+    page,
+  }) => {
+    const { order, sheet } = await barTimedOut(page);
+    // The bar is now down too: the copy fails, and the first ticket may still be on paper there.
+    await page.evaluate((host) => {
+      (window as unknown as { downHosts: string[] }).downHosts.push(host);
+    }, BAR_HOST);
+    await sheet.getByRole('button', { name: 'Reimprimir' }).click();
+    await expect(order.getByRole('alert')).toContainText('No salió el ticket de Cocina');
+    await expect(page.getByTestId('print-unsure')).toHaveCount(0);
     await expect(toBar(order)).toHaveCount(0);
     expect(await sent(page)).toEqual([]);
   });

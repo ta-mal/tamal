@@ -201,3 +201,51 @@ describe('send a failed kitchen ticket to another printer', () => {
     ).rejects.toMatchObject({ code: 'sell_permission_missing' });
   });
 });
+
+describe('a rerouted ticket that timed out', () => {
+  async function timedOut() {
+    const setup = await failedKitchen();
+    const lineIds = setup.result.failed[0]?.lineIds ?? [];
+    setup.state.byPrinter = { ok: false, reason: 'timeout' };
+    expect(await setup.commands.rerouteKitchen(setup.order.id, COCINA.id, lineIds, TO)).toEqual({
+      ok: false,
+      reason: 'timeout',
+    });
+    setup.jobs.length = 0;
+    return { ...setup, lineIds };
+  }
+
+  it('"Reimprimir" prints the copy at the printer it was sent to and records `print_rerouted`', async () => {
+    const { jobs, state, db, commands, order, lineIds } = await timedOut();
+    state.byPrinter = { ok: true };
+
+    const outcome = await commands.reprintUnsure(order.id, COCINA.id, lineIds, TO);
+
+    expect(outcome).toEqual({ ok: true });
+    expect(jobs).toHaveLength(1);
+    expect(jobs[0]?.printerId).toBe('p-barra');
+    expect(jobs[0]?.ticket.copy).toBe(true);
+    const saved = await readOrder(db, order.id);
+    const taco = (saved?.lines ?? []).filter((l) => l.menu_item_id === TACO.id);
+    expect(taco.every((l) => l.sent_at != null)).toBe(true);
+    const events = (saved?.events ?? []).filter((e) => e.kind === 'print_rerouted');
+    expect(events.map((e) => e.data)).toMatchObject([
+      { station_id: COCINA.id, line_ids: lineIds, printer: 'Barra', from_printer: 'Cocina' },
+    ]);
+  });
+
+  it('"Sí, salió" marks the lines sent and records `print_rerouted`', async () => {
+    const { jobs, db, commands, order, lineIds } = await timedOut();
+
+    await commands.confirmSent(order.id, COCINA.id, lineIds, TO);
+
+    expect(jobs).toHaveLength(0);
+    const saved = await readOrder(db, order.id);
+    const taco = (saved?.lines ?? []).filter((l) => l.menu_item_id === TACO.id);
+    expect(taco.every((l) => l.sent_at != null)).toBe(true);
+    const events = (saved?.events ?? []).filter((e) => e.kind === 'print_rerouted');
+    expect(events.map((e) => e.data)).toMatchObject([
+      { station_id: COCINA.id, line_ids: lineIds, printer: 'Barra', from_printer: 'Cocina' },
+    ]);
+  });
+});

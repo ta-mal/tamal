@@ -503,6 +503,7 @@ export function OrderScreen({ target, headingLevel, onLeave, onSent }: OrderScre
       {actions.unsure[0] !== undefined && (
         <UnsureSheet
           station={actions.unsure[0].stationName}
+          printer={actions.unsure[0].printer?.name}
           busy={actions.sending}
           onYes={actions.confirmUnsure}
           onAgain={actions.reprintUnsure}
