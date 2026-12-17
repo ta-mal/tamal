@@ -42,6 +42,8 @@ import { VoidSheet } from './VoidSheet';
 import { messageOf, type OrderTarget, useOrderActions } from '../useOrderActions';
 import { ItemSheet, type ItemSheetTarget } from './ItemSheet';
 import { counts, pieces, ticketRows, unsentByItem, unsentRows, voidedRows } from './lines';
+import { usePrintConfig } from '../../../print/service';
+import { RerouteOffer } from './RerouteOffer';
 import { LeaveSheet, UnsureSheet } from './SendSheets';
 import { MenuPane } from './MenuPane';
 import { isAvailable } from './menu';
@@ -141,6 +143,8 @@ export function OrderScreen({ target, headingLevel, onLeave, onSent }: OrderScre
     () => Object.fromEntries(voidInfo.discountReasons.map((r) => [r.code, r.label])),
     [voidInfo.discountReasons],
   );
+
+  const printing = usePrintConfig();
 
   // A weight comes back from the server as "2", not "2.000": the dish says it is kilos.
   // Archived dishes are in the set too. Only an old line (no `sold_by_weight`) still asks it (#760).
@@ -437,6 +441,14 @@ export function OrderScreen({ target, headingLevel, onLeave, onSent }: OrderScre
           }
           sending={actions.sending}
           sendNote={actions.sendNote}
+          offer={
+            <RerouteOffer
+              failures={actions.failures}
+              config={printing}
+              busy={actions.sending}
+              onReroute={actions.reroute}
+            />
+          }
           onSend={sendNow}
           held={held}
           onToggleHold={toggleHold}

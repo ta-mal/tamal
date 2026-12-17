@@ -77,6 +77,13 @@ export interface OrderActions {
   reprintUnsure: () => void;
   /** Closes the question without answering: the lines stay unsent. */
   dismissUnsure: () => void;
+  /** #1038: the tickets whose printer did not answer; each can be sent to another printer. */
+  failures: readonly UnsureTicket[];
+  /** #1038: prints a failed ticket on another printer; said in `sendNote`. */
+  reroute: (
+    ticket: UnsureTicket,
+    to: { printerId: string; name: string; fromName: string | null },
+  ) => void;
   /** What the last send did, in words: where it went, or which printer did not answer. */
   sendNote: { tone: 'ok' | 'bad'; text: string } | null;
   /** #166: a copy of the last ticket of a station ("Reimprimir comanda"); said in `sendNote`. */
@@ -239,6 +246,8 @@ export function useOrderActions(
     unsureRef.current = list;
     setUnsureState(list);
   }, []);
+  // #1038: tickets that definitely did not come out, offered another printer.
+  const [failures, setFailures] = useState<UnsureTicket[]>([]);
   const sentRef = useRef<string[]>([]);
   const failedRef = useRef(false);
   const onSentRef = useRef(onSent);
@@ -250,6 +259,7 @@ export function useOrderActions(
       const orderId = known.current.id;
       setSending(true);
       setSendNote(null);
+      setFailures([]);
       // Behind any change still being saved: what was just tapped goes in this send.
       tail.current = tail.current.then(async () => {
         try {
@@ -273,6 +283,7 @@ export function useOrderActions(
           const failed = result.failed.filter((f) => f.reason !== 'timeout');
           // A printer that did not answer keeps the order on screen, whatever else is asked.
           failedRef.current = failed.length > 0;
+          setFailures(failed);
           if (failed.length > 0) {
             // One sentence per station: each printer has its own reason.
             const text = failed
@@ -348,6 +359,7 @@ export function useOrderActions(
           // A plain failure: the lines are unsent and the red note says why; the other
           // stations that may have printed are still asked about.
           failedRef.current = true;
+          setFailures((list) => [...list, ticket]);
           setUnsure(unsureRef.current.slice(1));
           setSendNote({
             tone: 'bad',
@@ -367,9 +379,53 @@ export function useOrderActions(
     const text = unsureRef.current
       .map((t) => S.pos.ticket.sendFailed(t.stationName, printFailureText('timeout')))
       .join(' ');
+    const dismissed = unsureRef.current;
+    setFailures((list) => [...list, ...dismissed]);
     setUnsure([]);
     if (text !== '') setSendNote({ tone: 'bad', text });
   }, [setUnsure]);
+
+  const reroute = useCallback<OrderActions['reroute']>(
+    (ticket, to) => {
+      if (commands === null || known.current.id === null) return;
+      const orderId = known.current.id;
+      setSending(true);
+      tail.current = tail.current.then(async () => {
+        try {
+          const outcome = await commands.rerouteKitchen(
+            orderId,
+            ticket.stationId,
+            ticket.lineIds,
+            to,
+          );
+          if (outcome.ok) {
+            const left = failures.filter((f) => f.stationId !== ticket.stationId);
+            setFailures(left);
+            sentRef.current = [...sentRef.current, ticket.stationName];
+            failedRef.current = left.length > 0;
+            setSendNote({
+              tone: 'ok',
+              text: S.pos.ticket.rerouted(ticket.stationName, to.name),
+            });
+            // Nothing is left unsent by a printer that did not answer: the table is done.
+            if (left.length === 0 && unsureRef.current.length === 0) {
+              onSentRef.current?.(sentRef.current);
+            }
+          } else {
+            setSendNote({
+              tone: 'bad',
+              text: S.pos.ticket.sendFailed(ticket.stationName, printFailureText(outcome.reason)),
+            });
+          }
+        } catch (failure) {
+          setSendNote({ tone: 'bad', text: messageOf(failure) });
+        } finally {
+          setSending(false);
+        }
+      });
+    },
+    [commands, failures],
+  );
 
   const reprintKitchen = useCallback<OrderActions['reprintKitchen']>(
     (stationId, stationName) => {
@@ -560,6 +616,8 @@ export function useOrderActions(
     confirmUnsure,
     reprintUnsure,
     dismissUnsure,
+    failures,
+    reroute,
     sendNote,
     reprintKitchen,
     reprintVoid,

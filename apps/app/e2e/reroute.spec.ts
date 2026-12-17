@@ -1,0 +1,123 @@
+import { expect, type Page, test } from '@playwright/test';
+import { enter, giveOwnTable, keepSalesOnTablet, pairByLink } from './helpers';
+
+/**
+ * A kitchen ticket that did not come out goes to another printer on one tap (#1038), against the
+ * mock API. The tablet has two printers set up (Cocina behind the kitchen station, Barra behind
+ * nothing); the test plugs in what the native shell will (`window.tamalPrinterTransport`), a
+ * program that records what each address was sent and can be told which address is down. The mock
+ * is shared, so the test makes its own dish and table, and its sale stays on its tablet.
+ */
+
+const OWNER = { Authorization: 'Bearer mock-owner' };
+const KITCHEN_HOST = '10.0.0.11';
+const BAR_HOST = '10.0.0.12';
+
+async function plugTransport(page: Page): Promise<void> {
+  await page.addInitScript(() => {
+    const w = window as unknown as {
+      sent: { host: string; text: string }[];
+      downHosts: string[];
+      tamalPrinterTransport: unknown;
+    };
+    w.sent = [];
+    w.downHosts = [];
+    w.tamalPrinterTransport = {
+      send: (r: { host: string; bytes: Uint8Array }) => {
+        if (w.downHosts.includes(r.host)) return Promise.resolve({ ok: false, reason: 'offline' });
+        w.sent.push({ host: r.host, text: new TextDecoder('latin1').decode(r.bytes) });
+        return Promise.resolve({ ok: true });
+      },
+    };
+  });
+}
+
+const sent = (page: Page) =>
+  page.evaluate(() => (window as unknown as { sent: { host: string; text: string }[] }).sent);
+
+test.describe('send a failed kitchen ticket to another printer (#1038)', () => {
+  test('one tap on the red note prints it on the other printer and the table is done', async ({
+    page,
+  }) => {
+    const table = await giveOwnTable(page);
+    const stations = await page.request.get('/v1/stations', { headers: OWNER });
+    const kitchen = (
+      (await stations.json()) as { items: { id: string; name: string }[] }
+    ).items.find((s) => s.name === 'Cocina');
+    const categories = await page.request.get('/v1/menu/categories', { headers: OWNER });
+    const [category] = ((await categories.json()) as { items: { id: string }[] }).items;
+    if (kitchen === undefined || category === undefined) throw new Error('The demo has no Cocina.');
+    const taco = `Taco ${Math.random().toString(36).slice(2, 7)}`;
+    const made = await page.request.post('/v1/menu/items', {
+      headers: OWNER,
+      data: { name: taco, category_id: category.id, price: 4000, station_id: kitchen.id },
+    });
+    expect(made.ok()).toBe(true);
+
+    await keepSalesOnTablet(page);
+    await plugTransport(page);
+    await pairByLink(page);
+    await enter(page, 'Ana', '3333');
+    // The tablet's printers live on the tablet: seeded once its first download is stored.
+    await expect(page.getByText('Al día', { exact: true })).toBeVisible({ timeout: 15_000 });
+    await page.evaluate(
+      ({ stationId, kitchenHost, barHost }) => {
+        const printer = (id: string, name: string, host: string) => ({
+          id,
+          name,
+          host,
+          port: 9100,
+          settings: { model: 'epson', paper: 80 },
+        });
+        window.localStorage.setItem(
+          'tamal.print.config',
+          JSON.stringify({
+            version: 1,
+            printers: [
+              printer('p-cocina', 'Impresora Cocina', kitchenHost),
+              printer('p-barra', 'Impresora Barra', barHost),
+            ],
+            stations: { [stationId]: 'p-cocina' },
+            receipts: null,
+          }),
+        );
+      },
+      { stationId: kitchen.id, kitchenHost: KITCHEN_HOST, barHost: BAR_HOST },
+    );
+    await page.reload();
+    await enter(page, 'Ana', '3333');
+    await page
+      .locator('.pos-table', {
+        has: page.locator('.pos-table-label', { hasText: new RegExp(`\\s${table}$`) }),
+      })
+      .click();
+    await page.getByRole('button', { name: 'Abrir pedido' }).click();
+    await expect(page.getByRole('heading', { name: `Mesa ${table}` })).toBeVisible();
+
+    const order = page.getByRole('region', { name: 'Pedido', exact: true });
+    const menu = page.getByRole('region', { name: 'Menú', exact: true });
+    await menu.getByRole('searchbox', { name: 'Buscar en el menú' }).fill(taco);
+    await menu.getByRole('button', { name: new RegExp(taco) }).click();
+
+    // The kitchen's printer is down: the red note says so and offers the other printer.
+    await page.evaluate((host) => {
+      (window as unknown as { downHosts: string[] }).downHosts.push(host);
+    }, KITCHEN_HOST);
+    await order.getByRole('button', { name: 'Enviar (1)' }).click();
+    await expect(order.getByRole('alert')).toContainText('No salió el ticket de Cocina');
+    // Its own printer is not offered as "another" one.
+    await expect(order.getByRole('button', { name: /a Impresora Cocina$/ })).toHaveCount(0);
+    expect(await sent(page)).toEqual([]);
+
+    await order
+      .getByRole('button', { name: 'Enviar la comanda de Cocina a Impresora Barra' })
+      .click();
+
+    // It came out on the bar's printer, and the table is done (back on Mesas with the toast).
+    await expect.poll(async () => (await sent(page)).map((s) => s.host)).toEqual([BAR_HOST]);
+    expect((await sent(page))[0]?.text.toLowerCase()).toContain(taco.toLowerCase());
+    await expect(page.getByTestId('sent-toast')).toContainText(`Mesa ${table}: enviado a Cocina`);
+    await page.getByTestId('sent-toast').getByRole('button', { name: 'Volver a la mesa' }).click();
+    await expect(order.getByText('Todo enviado')).toBeVisible();
+  });
+});

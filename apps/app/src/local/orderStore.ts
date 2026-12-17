@@ -34,6 +34,7 @@ import {
   openOrder,
   PosError,
   recordKitchenReprint,
+  recordKitchenReroute,
   recordPrint,
   recordPrintFailed,
   removeLine,
@@ -210,6 +211,18 @@ export interface OrderCommands {
     orderId: string,
     stationId: string,
     lineIds: readonly string[],
+  ): Promise<PrintOutcome>;
+  /**
+   * #1038 "Enviar a <impresora>": the ticket of `stationId` for these unsent lines did not come
+   * out, so it is printed (as the ticket, not a copy) on the device's other printer `to`. When it
+   * comes out the lines are marked sent and the order records `print_rerouted` (contract 5.6); a
+   * failure marks nothing and is `print_failed`. Refuses (`nothing_to_send`) lines already sent.
+   */
+  rerouteKitchen(
+    orderId: string,
+    stationId: string,
+    lineIds: readonly string[],
+    to: { printerId: string; name: string; fromName: string | null },
   ): Promise<PrintOutcome>;
   /**
    * "Reimprimir comanda" (#166): a copy, marked as a copy, of the last ticket a station got for
@@ -1598,6 +1611,90 @@ export function createOrderCommands(
         }
       }, [orderId]),
 
+    rerouteKitchen: async (orderId, stationId, lineIds, to) => {
+      requireSell(who);
+      return printOne(
+        orderId,
+        async () => {
+          const db = await writable(database);
+          const first = await readOrder(db, orderId);
+          if (first === null) {
+            throw new PosError('not_found', `order ${orderId} is not on this device`);
+          }
+          const stations = await readStations(db);
+          const station = stations.find((s) => s.id === stationId);
+          const wanted = new Set(lineIds);
+          const lines = (first.lines ?? []).filter(
+            (line) =>
+              wanted.has(line.id) &&
+              line.sent_at == null &&
+              line.void == null &&
+              line.superseded_by == null,
+          );
+          if (station === undefined || lines.length === 0) {
+            throw new PosError('nothing_to_send', `station ${stationId} has nothing to send`);
+          }
+          const context = await readTicketContext(db);
+          if (context === null) {
+            throw new PosError('device_not_ready', 'the device has no snapshot yet');
+          }
+          const now = clock();
+          const ids = lines.map((line) => line.id);
+          const job: PrintJob = {
+            id: `${orderId}:${station.id}:${ids.join(',')}:reroute:${to.printerId}`,
+            stationId: station.id,
+            stationName: station.name,
+            printerId: to.printerId,
+            ticket: kitchenTicket({
+              order: first,
+              station,
+              lines,
+              addition: (first.lines ?? []).some(
+                (line) => line.sent_at != null && line.station_id === stationId,
+              ),
+              sentAt: new Date(now).toISOString(),
+              context,
+            }),
+          };
+          return { job, keep: { first, ids } };
+        },
+        async ({ first, ids }, outcome) => {
+          const db = await writable(database);
+          if (!outcome.ok) {
+            await recordFailure(
+              db,
+              orderId,
+              { ticket: 'kitchen', station_id: stationId, line_ids: ids },
+              outcome.reason,
+              first,
+            );
+            return outcome;
+          }
+          const current = (await readOrder(db, orderId)) ?? first;
+          const at = clock();
+          const actor = { by: who.staffId, deviceId: who.deviceId, now: at };
+          const marked = sendLines(current, ids, stationId, actor);
+          await db.batch(
+            saveOrder(
+              recordKitchenReroute(
+                marked,
+                {
+                  station_id: stationId,
+                  line_ids: ids,
+                  printer: to.name,
+                  ...(to.fromName === null ? {} : { from_printer: to.fromName }),
+                },
+                actor,
+              ),
+              at,
+            ),
+          );
+          notifyWrite();
+          return { ok: true };
+        },
+      );
+    },
+
     reprintUnsure: async (orderId, stationId, lineIds) => {
       requireSell(who);
       return printOne(
@@ -1818,7 +1915,7 @@ export function createOrderCommands(
                   const current = (await readOrder(db, orderId)) ?? planned;
                   const now = clock();
                   if (!outcome.ok) {
-                    // TODO: #1038 offer another printer (`print_rerouted`, contract 5.6; needs #167).
+                    // Another printer is offered by the screen (`rerouteKitchen`, #1038).
                     // A database error recording this station's failure must not stop the others:
                     // its lines stay unsent and the failure is still told to the person.
                     try {

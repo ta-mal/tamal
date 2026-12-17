@@ -877,6 +877,22 @@ export function recordKitchenReprint(
 }
 
 /**
+ * A kitchen ticket that did not come out at its own printer was printed on another one (#1038,
+ * `print_rerouted`, contract 5.6): the station, its lines, the printer it went to and the one it
+ * should have gone to (a printer's name is the device's own text).
+ */
+export function recordKitchenReroute(
+  order: Order,
+  ticket: { station_id: string; line_ids: string[]; printer: string; from_printer?: string },
+  actor: Actor,
+): Order {
+  const at = instantOf(actor.now);
+  return saved(order, at, {}, [
+    eventOf('print_rerouted', actor, at, { ticket: 'kitchen', ...ticket }),
+  ]);
+}
+
+/**
  * The stations whose cancellation ticket did not come out for these voided lines (#1036): the
  * `print_failed` events that name one of the lines and came after its void.
  */

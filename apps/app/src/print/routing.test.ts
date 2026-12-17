@@ -58,6 +58,17 @@ describe('the routing driver', () => {
     expect(transport.sent[0]?.bytes.length).toBeGreaterThan(50);
   });
 
+  it('sends a job that names a printer (#1038) there, and says no_printer for one it does not know', async () => {
+    const { driver, transport } = driverWith();
+    expect(await driver.print(job({ id: 'x', printerId: 'p-bar' }))).toEqual({ ok: true });
+    expect(transport.sent[0]).toMatchObject({ host: '192.168.1.51', jobId: 'x' });
+    expect(await driver.print(job({ id: 'y', printerId: 'gone' }))).toEqual({
+      ok: false,
+      reason: 'no_printer',
+    });
+    expect(transport.sent).toHaveLength(1);
+  });
+
   it('sends the bill and the receipt to the receipts printer, whatever the station', async () => {
     const { driver, transport } = driverWith();
     await driver.print(job({ id: 'b', stationId: 'cashier', document: 'bill' }));

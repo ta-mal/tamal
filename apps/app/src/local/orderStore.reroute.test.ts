@@ -1,0 +1,151 @@
+import type { Permission, Station } from '@tamal/api-client';
+import { describe, expect, it } from 'vitest';
+import { openTestDb } from '../db/drivers/node.testing';
+import { migrate } from '../db/schema';
+import type { PrintDriver, PrintJob, PrintOutcome } from '../print/queue';
+import { applySnapshot } from './apply';
+import { AGUA, ANA, id, LOCATION_ID, PASTOR, snapshotOf } from './fixtures.testing';
+import { createOrderCommands } from './orderStore';
+import { readOrder } from './queries';
+
+// #1038: a kitchen ticket that did not come out goes to another printer of the location, on the
+// waiter's tap. The lines are marked sent, and the order's trail says `print_rerouted` (contract
+// 5.6) with the printer it went to and the one it should have gone to.
+
+const TABLE_ID = id(401);
+const station = (n: number, name: string, kind: Station['kind']): Station => ({
+  id: id(n),
+  name,
+  kind,
+  location_id: LOCATION_ID,
+  version: 1,
+});
+const COCINA = station(700, 'Cocina', 'kitchen');
+const BARRA = station(701, 'Barra', 'bar');
+const TACO = { ...PASTOR, station_id: COCINA.id };
+const BEBIDA = { ...AGUA, station_id: BARRA.id };
+const TO = { printerId: 'p-barra', name: 'Barra', fromName: 'Cocina' };
+
+function printer() {
+  const jobs: PrintJob[] = [];
+  // The printer of a station that is down answers offline; a job sent to another printer by id
+  // answers what `byPrinter` says (ok unless told otherwise).
+  const state = {
+    down: new Set<string>(),
+    byPrinter: { ok: true } as PrintOutcome,
+  };
+  const driver: PrintDriver = {
+    print: (job) => {
+      jobs.push(job);
+      if (job.printerId !== undefined) return Promise.resolve(state.byPrinter);
+      const own: PrintOutcome = state.down.has(job.stationName)
+        ? { ok: false, reason: 'offline' }
+        : { ok: true };
+      return Promise.resolve(own);
+    },
+  };
+  return { jobs, driver, state };
+}
+
+async function tablet(driver: PrintDriver, permissions: Permission[] = ['pos.sell']) {
+  const memory = openTestDb();
+  const db = Object.create(memory, { persistent: { value: true } }) as typeof memory;
+  await migrate(db);
+  await applySnapshot(
+    db,
+    snapshotOf({ stations: [COCINA, BARRA], menu_items: [TACO, BEBIDA], staff: [ANA] }),
+  );
+  let clock = Date.parse('2026-12-17T18:00:00Z');
+  const commands = createOrderCommands(
+    () => Promise.resolve(db),
+    { staffId: ANA.id, deviceId: id(900), folioPrefix: 'A', permissions },
+    () => (clock += 1000),
+    () => driver,
+  );
+  return { db, commands };
+}
+
+async function failedKitchen() {
+  const fake = printer();
+  const { db, commands } = await tablet(fake.driver);
+  let order = await commands.addDish(
+    { orderId: null, tableId: TABLE_ID },
+    { menuItemId: TACO.id, qty: 2 },
+  );
+  order = await commands.addDish({ orderId: order.id, tableId: null }, { menuItemId: BEBIDA.id });
+  fake.state.down.add('Cocina');
+  const result = await commands.sendOrder(order.id);
+  fake.jobs.length = 0;
+  return { ...fake, db, commands, order, result };
+}
+
+describe('send a failed kitchen ticket to another printer', () => {
+  it('prints it there, marks its lines sent and records `print_rerouted`', async () => {
+    const { jobs, db, commands, order, result } = await failedKitchen();
+    const failure = result.failed[0];
+    expect(failure?.stationId).toBe(COCINA.id);
+
+    const outcome = await commands.rerouteKitchen(order.id, COCINA.id, failure?.lineIds ?? [], TO);
+
+    expect(outcome).toEqual({ ok: true });
+    expect(jobs).toHaveLength(1);
+    expect(jobs[0]?.printerId).toBe('p-barra');
+    expect(jobs[0]?.stationName).toBe('Cocina');
+    expect(jobs[0]?.ticket.copy).not.toBe(true);
+    expect(JSON.stringify(jobs[0]?.ticket.blocks).toLowerCase()).toContain('taco');
+    const saved = await readOrder(db, order.id);
+    const taco = (saved?.lines ?? []).filter((l) => l.menu_item_id === TACO.id);
+    expect(taco.every((l) => l.sent_at != null)).toBe(true);
+    const events = (saved?.events ?? []).filter((e) => e.kind === 'print_rerouted');
+    expect(events).toHaveLength(1);
+    expect(events[0]?.data).toMatchObject({
+      ticket: 'kitchen',
+      station_id: COCINA.id,
+      line_ids: failure?.lineIds,
+      printer: 'Barra',
+      from_printer: 'Cocina',
+    });
+    // The next send prints nothing for Cocina again: its lines are sent.
+    jobs.length = 0;
+    await commands.sendOrder(order.id);
+    expect(jobs.filter((j) => j.stationName === 'Cocina')).toHaveLength(0);
+  });
+
+  it('leaves the lines unsent and records the failure when the other printer fails too', async () => {
+    const { jobs, state, db, commands, order, result } = await failedKitchen();
+    state.byPrinter = { ok: false, reason: 'paper_out' };
+
+    const outcome = await commands.rerouteKitchen(
+      order.id,
+      COCINA.id,
+      result.failed[0]?.lineIds ?? [],
+      TO,
+    );
+
+    expect(outcome).toEqual({ ok: false, reason: 'paper_out' });
+    expect(jobs).toHaveLength(1);
+    const saved = await readOrder(db, order.id);
+    const taco = (saved?.lines ?? []).filter((l) => l.menu_item_id === TACO.id);
+    expect(taco.every((l) => l.sent_at == null)).toBe(true);
+    expect((saved?.events ?? []).filter((e) => e.kind === 'print_rerouted')).toHaveLength(0);
+    const failures = (saved?.events ?? []).filter((e) => e.kind === 'print_failed');
+    expect(failures.at(-1)?.data).toMatchObject({ station_id: COCINA.id, reason: 'paper_out' });
+  });
+
+  it('refuses lines that already went out and a device that may not sell', async () => {
+    const { jobs, commands, order, result } = await failedKitchen();
+    const lineIds = result.failed[0]?.lineIds ?? [];
+    await commands.rerouteKitchen(order.id, COCINA.id, lineIds, TO);
+    jobs.length = 0;
+
+    await expect(commands.rerouteKitchen(order.id, COCINA.id, lineIds, TO)).rejects.toMatchObject({
+      code: 'nothing_to_send',
+    });
+    expect(jobs).toHaveLength(0);
+
+    const other = await tablet(printer().driver, []);
+    await expect(
+      other.commands.rerouteKitchen(order.id, COCINA.id, lineIds, TO),
+    ).rejects.toMatchObject({ code: 'sell_permission_missing' });
+  });
+});
