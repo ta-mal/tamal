@@ -122,6 +122,47 @@ describe('by dish: a dropped check already holds $65.00 of the $90.00', () => {
   });
 });
 
+describe('a check of the split paid past its own total (a dish moved to another check)', () => {
+  /** Everything on one check and paid $90.00; another tablet then moved the gringa to check 2. */
+  function gringaMoved(): Order {
+    const paid = pay(table(), 1, 9000, 4);
+    const first = checkOf(paid, 1);
+    const gringa = (paid.lines ?? []).find((line) => line.name === GRINGA.name);
+    return computeOrder({
+      ...paid,
+      split_mode: 'by_item',
+      checks: [...paid.checks, { ...first, id: id(777), seq: 2, label: null }],
+      lines: (paid.lines ?? []).map((line) =>
+        line.id === gringa?.id ? { ...line, check_id: id(777) } : line,
+      ),
+    });
+  }
+
+  it('check 2 owes $65.00 on paper but Cobrar asks nothing: the table already paid $90.00', () => {
+    const order = gringaMoved();
+    expect(checkOf(order, 2).totals.due).toBe(6500);
+    expect(order.totals.due).toBe(0);
+    expect(payableChecks(order)).toEqual([]);
+    expect(isOverpaid(order)).toBe(false);
+    expect(closeIfPaid(order, ana(12)).status).toBe('closed');
+  });
+});
+
+describe('two dropped checks', () => {
+  it('Cobrar asks in all what the order owes, never more', () => {
+    const paid = pay(splitEqual(table(), 4, ana(3)), 4, 2250, 4);
+    const order = computeOrder({
+      ...paid,
+      checks: paid.checks.map((check) =>
+        check.seq === 2 || check.seq === 3 ? { ...check, in_split: false } : check,
+      ),
+    });
+    const asked = payableChecks(order).reduce((sum, check) => sum + check.totals.due, 0);
+    expect(payableChecks(order)).toHaveLength(3);
+    expect(asked).toBe(order.totals.due);
+  });
+});
+
 describe('equal split: the dropped check still owes its $30.00 share', () => {
   it('Cobrar offers the dropped check as "Cuenta anterior" besides check 1', () => {
     const order = equalSecondDropped();

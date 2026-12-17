@@ -14,25 +14,23 @@ export function leftoverChecks(order: Order): Check[] {
 }
 
 /**
- * #1054 (proposed): what a dropped check was paid above what it owes is a credit for the
- * table. It is taken off the checks of the split, first check first, so Cobrar never asks a
- * guest for money a dropped check already holds. Whole centavos only, nothing is divided.
+ * #1054 (proposed): what any check was paid above what it owes is a credit for the table. It is
+ * taken off the checks that still owe, the checks of the split first (first check first), then
+ * the dropped ones, so what Cobrar asks in all is never more than the order owes. Whole
+ * centavos only, nothing is divided.
  */
-export function creditOfDropped(order: Order): number {
-  return leftoverChecks(order).reduce(
-    (sum, check) => sum + Math.max(0, check.totals.paid - check.totals.total),
-    0,
-  );
+export function creditOfTable(order: Order): number {
+  return order.checks.reduce((sum, check) => sum + Math.max(0, 0 - check.totals.due), 0);
 }
 
-/** What each check of the split still asks Cobrar to take: its due, less the credit (#1054). */
+/** What each check still asks Cobrar to take: its due, less its part of the credit (#1054). */
 export function netDues(order: Order): Map<string, number> {
-  let credit = creditOfDropped(order);
+  let credit = creditOfTable(order);
   const net = new Map<string, number>();
-  const inSplit = order.checks
-    .filter((check) => check.in_split !== false)
-    .sort((a, b) => a.seq - b.seq);
-  for (const check of inSplit) {
+  const ordered = [...order.checks].sort(
+    (a, b) => Number(a.in_split === false) - Number(b.in_split === false) || a.seq - b.seq,
+  );
+  for (const check of ordered) {
     const due = Math.max(0, check.totals.due);
     const take = Math.min(due, credit);
     credit -= take;
@@ -55,7 +53,10 @@ export function payableChecks(order: Order): Check[] {
       const due = net.get(check.id) ?? 0;
       return due > 0 ? [{ ...check, totals: { ...check.totals, due: due as Centavos } }] : [];
     });
-  const dropped = leftoverChecks(order).filter((check) => check.totals.due > 0);
+  const dropped = leftoverChecks(order).flatMap((check) => {
+    const due = net.get(check.id) ?? 0;
+    return due > 0 ? [{ ...check, totals: { ...check.totals, due: due as Centavos } }] : [];
+  });
   return [...split, ...dropped];
 }
 
