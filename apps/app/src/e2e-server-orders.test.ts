@@ -6,7 +6,7 @@ function serverWith(total: number): OrderReader & { calls: string[] } {
   const calls: string[] = [];
   return {
     calls,
-    async get(url) {
+    get(url) {
       calls.push(url);
       const params = new URL(url, 'http://mock').searchParams;
       const limit = Math.min(Number(params.get('limit') ?? 50), 200);
@@ -14,7 +14,7 @@ function serverWith(total: number): OrderReader & { calls: string[] } {
       const end = Math.min(start + limit, total);
       const items = Array.from({ length: end - start }, (_, i) => ({ id: `order-${start + i}` }));
       const next_cursor = end < total ? String(end) : null;
-      return { json: async () => ({ items, next_cursor }) };
+      return Promise.resolve({ json: () => Promise.resolve({ items, next_cursor }) });
     },
   };
 }
