@@ -104,9 +104,13 @@ export function activeQrCheckouts(order: Order, nowMs: number): QrCheckout[] {
 
 /** "Cobrado dos veces": a check of the split paid more than it owes. */
 export function isOverpaid(order: Order): boolean {
-  // #1054: the order paid past what it owes. A check paid past its own total while another still
-  // owes is a credit Cobrar takes off that one (`netDues`), not a double charge.
-  return order.totals.due < 0;
+  // #1054: also the whole order paid past what it owes (money a dropped check holds). A check of
+  // the split paid past its own total still counts even when another owes: Cobrar takes that
+  // credit off the other (`netDues`), but a person must see it and refund before the table closes.
+  return (
+    order.totals.due < 0 ||
+    order.checks.some((check) => check.in_split !== false && check.totals.paid > check.totals.total)
+  );
 }
 
 /**

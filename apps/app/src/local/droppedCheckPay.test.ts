@@ -138,13 +138,33 @@ describe('a check of the split paid past its own total (a dish moved to another 
     });
   }
 
-  it('check 2 owes $65.00 on paper but Cobrar asks nothing: the table already paid $90.00', () => {
+  it('check 2 owes $65.00 on paper but Cobrar asks nothing; a person sees the overpaid check before it closes', () => {
     const order = gringaMoved();
     expect(checkOf(order, 2).totals.due).toBe(6500);
     expect(order.totals.due).toBe(0);
     expect(payableChecks(order)).toEqual([]);
-    expect(isOverpaid(order)).toBe(false);
-    expect(closeIfPaid(order, ana(12)).status).toBe('closed');
+    expect(isOverpaid(order)).toBe(true);
+    expect(closeIfPaid(order, ana(12)).status).toBe('open');
+  });
+
+  it('a guest charged twice never hides a check nobody paid: the warning shows and the table stays open', () => {
+    const base = table();
+    const split = splitByItem(
+      base,
+      2,
+      new Map((base.lines ?? []).map((line, index) => [line.id, index + 1])),
+      ana(3),
+    );
+    const first = pay(split, 1, 2500, 4);
+    const payment = (first.payments ?? [])[0];
+    if (payment === undefined) throw new Error('no payment');
+    // Another tablet that had not synced took check 1's $25.00 again.
+    const twice = computeOrder({
+      ...first,
+      payments: [...(first.payments ?? []), { ...payment, id: id(556) }],
+    });
+    expect(isOverpaid(twice)).toBe(true);
+    expect(closeIfPaid(twice, ana(12)).status).toBe('open');
   });
 });
 

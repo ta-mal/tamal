@@ -58,6 +58,7 @@ export function ChecksStrip({ order, onPrint, onSplit, busy }: Props) {
                       ? T.checkOf(check.seq, checks.length)
                       : T.checkAlone(check.seq)}
                   {' · '}
+                  {/* TODO: #1058 show what is still owed when a dropped check holds credit. */}
                   {formatCentavos(check.totals.total)}
                   {' · '}
                   {check.status === 'paid' ? T.paid : T.open}

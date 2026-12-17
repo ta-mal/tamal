@@ -218,6 +218,7 @@ function build(input: BillInput, paid: boolean): Ticket {
         blocks.push(row(paper.bill.tips, formatCentavos(totals.tip), { bold: true }));
       }
     }
+    // TODO: #1058 a check whose credit sits on a dropped check prints its gross due here.
     if (totals.due > 0) {
       blocks.push(
         row(paper.bill.paid, formatCentavos(totals.paid)),
