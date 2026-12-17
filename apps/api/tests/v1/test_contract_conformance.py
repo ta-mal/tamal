@@ -42,6 +42,8 @@ NOT_BUILT: set[Op] = {
     ("POST", "/v1/locations/{id}/tables/{table_id}/pay-token"),
     ("POST", "/v1/pos/qr-payments/{payment_id}/refund"),
     ("POST", "/v1/webhooks/payments/{provider}"),
+    # TODO: #905 build the one-time pay link of a check (pre-check QR) on the real API.
+    ("POST", "/v1/pos/orders/{order_id}/checks/{check_id}/pay-link"),
     ("DELETE", "/v1/suppliers/{id}"),
     ("GET", "/v1/alerts"),
     ("GET", "/v1/files/{id}"),

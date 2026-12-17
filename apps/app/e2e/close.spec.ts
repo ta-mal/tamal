@@ -154,7 +154,9 @@ test.describe('close and print the receipt (#174)', () => {
     expect(second).not.toContain('"type":"qr"');
     expect(second).toContain('Sin QR por ahora: pide a tu mesero que te cobre.');
     // Nothing of the link stays on the tablet's page storage.
-    const stored = await page.evaluate(() => JSON.stringify({ ...localStorage }));
+    const stored = await page.evaluate(() =>
+      JSON.stringify(Object.keys(localStorage).map((k) => [k, localStorage.getItem(k)])),
+    );
     expect(stored).not.toContain('q2sVb0mEYp9xK3TzA1cHfQ');
   });
 
