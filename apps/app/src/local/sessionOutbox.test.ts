@@ -136,6 +136,8 @@ describe('a push cycle carries the PIN sessions first', () => {
     // Any other failure must not stop every sale from leaving the tablet: the orders go, the
     // cycle still ends with the error, and the session stays for the next one.
     { code: 'internal', status: 500, sent: 1 },
+    // A plain-text 500 from a crashed server reads as `bad_response`: the sales still leave.
+    { code: 'bad_response', status: 500, sent: 1 },
   ] as const)('a sessions push failing with $status sends $sent orders', async (failure) => {
     const db = await fresh();
     await saveSession(db, session(1), NOW);
