@@ -13,6 +13,7 @@ import type { LocalDb, SqlStatement } from '../db/types';
 import { type PosContextValue, usePosContext } from '../modules/pos/PosContext';
 import { billTicket, kitchenTicket, receiptTicket } from '@tamal/tickets';
 import { ticketRows } from '../modules/pos/order/lines';
+import { type PayLinkCall, requestPayLink } from './payLink';
 import {
   currentPrintDriver,
   type PrintDriver,
@@ -569,12 +570,36 @@ export function createOrderCommands(
   who: Who,
   clock: () => number = Date.now,
   printer: () => PrintDriver = currentPrintDriver,
+  /** #905: asks the server for a check's one-time pay link when the pre-check prints. */
+  payLink?: PayLinkCall,
 ): OrderCommands {
   /**
    * #1038: dishes whose ticket came out but whose save failed are saved as sent before any
    * other change touches the order. Otherwise a dish tapped again, edited or removed would get
    * a new line id: it would print twice, or vanish with no cancellation ticket.
    */
+  /**
+   * #905: what the pre-check prints of pay at the table. Where it is on, the server is asked
+   * for the one-time pay link of the check (the order's only check, or the one asked for); the
+   * answer goes into this one ticket and is never saved. A whole bill of a split table has no
+   * one check to pay, so nothing is asked.
+   */
+  async function payOf(
+    db: LocalDb,
+    order: Order,
+    checkId: string | undefined,
+  ): Promise<{ payUrl?: string; payUnavailable?: boolean }> {
+    if (payLink === undefined) return {};
+    const settings = await readState<{ qr_pay_enabled?: boolean }>(db, 'settings');
+    if (settings?.qr_pay_enabled !== true) return {};
+    const inSplit = order.checks.filter((check) => check.in_split !== false);
+    const target = checkId ?? (inSplit.length === 1 ? inSplit[0]?.id : undefined);
+    if (target === undefined) return {};
+    const answer = await requestPayLink(payLink, order.id, target);
+    if (answer.kind === 'link') return { payUrl: answer.url };
+    return answer.kind === 'unavailable' ? { payUnavailable: true } : {};
+  }
+
   async function settlePrinted(db: LocalDb, orderId: string): Promise<void> {
     const prefix = `${orderId}:`;
     const keys = [...printedNotSaved].filter((key) => key.startsWith(prefix));
@@ -866,6 +891,7 @@ export function createOrderCommands(
         const context = await readTicketContext(db);
         if (context === null)
           throw new PosError('device_not_ready', 'the device has no snapshot yet');
+        const pay = document === 'bill' ? await payOf(db, first, checkId) : {};
         const printedAt = new Date(clock()).toISOString();
         // The same document of the same order is the same job: a driver that printed it and
         // answered late can tell a retry from a new one.
@@ -896,6 +922,7 @@ export function createOrderCommands(
                 printedAt,
                 context,
                 ...(checkId === undefined ? {} : { checkId }),
+                ...pay,
               })
             : receiptTicket({ order: first, printedAt, context, openDrawer });
         const job: PrintJob = {
@@ -2001,7 +2028,10 @@ export function createOrderCommands(
 export function useOrderCommands(): OrderCommands | null {
   const context = usePosContext();
   return useMemo(
-    () => (context === null ? null : createOrderCommands(localDb, context)),
+    () =>
+      context === null
+        ? null
+        : createOrderCommands(localDb, context, Date.now, currentPrintDriver, context.payLink),
     [context],
   );
 }

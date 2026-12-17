@@ -83,6 +83,7 @@ describe('permissions', () => {
       .filter(([, access]) => access.auth === 'deviceAuth')
       .map(([name]) => name);
     expect(device.sort()).toEqual([
+      'createCheckPayLink',
       'getPosShiftReport',
       'getPosSnapshot',
       'getQrRefund',

@@ -66,6 +66,10 @@ export const paper = {
     tax: 'IVA incluido',
     taxAt: (rate: string) => `IVA ${rate} incluido`,
     tipSuggested: 'Propina sugerida (no incluida)',
+    // DECISION (proposed, 2026-12-17, #905): the pre-check's one-time pay link, and the line
+    // printed instead when it could not be made.
+    payQr: 'Escanea para pagar',
+    payQrOff: 'Sin QR por ahora: pide a tu mesero que te cobre.',
     method: {
       cash: 'Efectivo',
       card: 'Tarjeta',
