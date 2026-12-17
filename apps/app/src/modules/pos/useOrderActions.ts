@@ -1,5 +1,5 @@
 import type { MenuItem, Order, OrderLine } from '@tamal/api-client';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   type DiscountCommandInput,
   type DishInput,
@@ -247,7 +247,29 @@ export function useOrderActions(
     setUnsureState(list);
   }, []);
   // #1038: tickets that definitely did not come out, offered another printer.
-  const [failures, setFailures] = useState<UnsureTicket[]>([]);
+  const [failures, setFailuresState] = useState<UnsureTicket[]>([]);
+  const failuresRef = useRef<UnsureTicket[]>([]);
+  const setFailures = useCallback((list: UnsureTicket[]) => {
+    failuresRef.current = list;
+    setFailuresState(list);
+  }, []);
+  // Only a failed ticket whose dishes are all still unsent on the screen can be rerouted: a dish
+  // edited, voided or sent since then is a different line, and the offer would print the old one.
+  const offered = useMemo(
+    () =>
+      failures.filter((ticket) =>
+        ticket.lineIds.every((lineId) =>
+          (order?.lines ?? []).some(
+            (line) =>
+              line.id === lineId &&
+              line.sent_at == null &&
+              line.void == null &&
+              line.superseded_by == null,
+          ),
+        ),
+      ),
+    [failures, order],
+  );
   const sentRef = useRef<string[]>([]);
   const failedRef = useRef(false);
   const onSentRef = useRef(onSent);
@@ -309,7 +331,7 @@ export function useOrderActions(
         }
       });
     },
-    [commands],
+    [commands, setFailures],
   );
 
   /** Takes the first ticket off the questions; the last answer sends the waiter back to Mesas. */
@@ -359,7 +381,7 @@ export function useOrderActions(
           // A plain failure: the lines are unsent and the red note says why; the other
           // stations that may have printed are still asked about.
           failedRef.current = true;
-          setFailures((list) => [...list, ticket]);
+          setFailures([...failuresRef.current, ticket]);
           setUnsure(unsureRef.current.slice(1));
           setSendNote({
             tone: 'bad',
@@ -372,15 +394,15 @@ export function useOrderActions(
         setSending(false);
       }
     });
-  }, [commands, unsure, answered, setUnsure]);
+  }, [commands, unsure, answered, setUnsure, setFailures]);
 
   const dismissUnsure = useCallback(() => {
     // Left unanswered: the lines stay unsent and the red note says so, as for any failure.
     const text = unsureRef.current
       .map((t) => S.pos.ticket.sendFailed(t.stationName, printFailureText('timeout')))
       .join(' ');
-    const dismissed = unsureRef.current;
-    setFailures((list) => [...list, ...dismissed]);
+    // Not offered another printer: that ticket may be on paper already, and a second one at
+    // another printer would be a double.
     setUnsure([]);
     if (text !== '') setSendNote({ tone: 'bad', text });
   }, [setUnsure]);
@@ -399,7 +421,7 @@ export function useOrderActions(
             to,
           );
           if (outcome.ok) {
-            const left = failures.filter((f) => f.stationId !== ticket.stationId);
+            const left = failuresRef.current.filter((f) => f.stationId !== ticket.stationId);
             setFailures(left);
             sentRef.current = [...sentRef.current, ticket.stationName];
             failedRef.current = left.length > 0;
@@ -424,7 +446,7 @@ export function useOrderActions(
         }
       });
     },
-    [commands, failures],
+    [commands, setFailures],
   );
 
   const reprintKitchen = useCallback<OrderActions['reprintKitchen']>(
@@ -616,7 +638,7 @@ export function useOrderActions(
     confirmUnsure,
     reprintUnsure,
     dismissUnsure,
-    failures,
+    failures: offered,
     reroute,
     sendNote,
     reprintKitchen,

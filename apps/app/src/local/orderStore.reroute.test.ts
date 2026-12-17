@@ -132,6 +132,33 @@ describe('send a failed kitchen ticket to another printer', () => {
     expect(failures.at(-1)?.data).toMatchObject({ station_id: COCINA.id, reason: 'paper_out' });
   });
 
+  it('does not print lines whose ticket already came out but whose save failed', async () => {
+    const fake = printer();
+    const { db, commands } = await tablet(fake.driver);
+    const order = await commands.addDish(
+      { orderId: null, tableId: TABLE_ID },
+      { menuItemId: TACO.id },
+    );
+    const lineIds = (order.lines ?? []).map((l) => l.id);
+    // The ticket comes out, then the save of "sent" fails.
+    const realBatch = db.batch.bind(db);
+    let broken = true;
+    db.batch = (...args: Parameters<typeof realBatch>) => {
+      if (broken) {
+        broken = false;
+        return Promise.reject(new Error('disk full'));
+      }
+      return realBatch(...args);
+    };
+    await expect(commands.sendOrder(order.id)).rejects.toThrow('disk full');
+    fake.jobs.length = 0;
+
+    await expect(commands.rerouteKitchen(order.id, COCINA.id, lineIds, TO)).rejects.toMatchObject({
+      code: 'nothing_to_send',
+    });
+    expect(fake.jobs).toHaveLength(0);
+  });
+
   it('refuses lines that already went out and a device that may not sell', async () => {
     const { jobs, commands, order, result } = await failedKitchen();
     const lineIds = result.failed[0]?.lineIds ?? [];

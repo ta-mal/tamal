@@ -1,4 +1,4 @@
-import { expect, type Page, test } from '@playwright/test';
+import { expect, type Locator, type Page, test } from '@playwright/test';
 import { enter, giveOwnTable, keepSalesOnTablet, pairByLink } from './helpers';
 
 /**
@@ -35,10 +35,12 @@ async function plugTransport(page: Page): Promise<void> {
 const sent = (page: Page) =>
   page.evaluate(() => (window as unknown as { sent: { host: string; text: string }[] }).sent);
 
-test.describe('send a failed kitchen ticket to another printer (#1038)', () => {
-  test('one tap on the red note prints it on the other printer and the table is done', async ({
-    page,
-  }) => {
+/**
+ * A tablet with two printers, a table with one taco of this test's own, and the kitchen's
+ * printer down: "Enviar" was tapped, so the red note is on screen with the other printer offered.
+ */
+async function failedKitchen(page: Page) {
+  {
     const table = await giveOwnTable(page);
     const stations = await page.request.get('/v1/stations', { headers: OWNER });
     const kitchen = (
@@ -108,10 +110,19 @@ test.describe('send a failed kitchen ticket to another printer (#1038)', () => {
     // Its own printer is not offered as "another" one.
     await expect(order.getByRole('button', { name: /a Impresora Cocina$/ })).toHaveCount(0);
     expect(await sent(page)).toEqual([]);
+    return { table, taco, order };
+  }
+}
 
-    await order
-      .getByRole('button', { name: 'Enviar la comanda de Cocina a Impresora Barra' })
-      .click();
+const toBar = (order: Locator) =>
+  order.getByRole('button', { name: 'Enviar la comanda de Cocina a Impresora Barra' });
+
+test.describe('send a failed kitchen ticket to another printer (#1038)', () => {
+  test('one tap on the red note prints it on the other printer and the table is done', async ({
+    page,
+  }) => {
+    const { table, taco, order } = await failedKitchen(page);
+    await toBar(order).click();
 
     // It came out on the bar's printer, and the table is done (back on Mesas with the toast).
     await expect.poll(async () => (await sent(page)).map((s) => s.host)).toEqual([BAR_HOST]);
@@ -119,5 +130,20 @@ test.describe('send a failed kitchen ticket to another printer (#1038)', () => {
     await expect(page.getByTestId('sent-toast')).toContainText(`Mesa ${table}: enviado a Cocina`);
     await page.getByTestId('sent-toast').getByRole('button', { name: 'Volver a la mesa' }).click();
     await expect(order.getByText('Todo enviado')).toBeVisible();
+  });
+
+  test('a dish taken off after the failure is no longer offered, and the buttons fit at 1024x768', async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 1024, height: 768 });
+    const { taco, order } = await failedKitchen(page);
+    await expect(toBar(order)).toBeVisible();
+    await expect(order.getByRole('button', { name: 'Enviar (1)' })).toBeInViewport();
+    await expect(toBar(order)).toBeInViewport();
+
+    // The old ticket is not the order any more: nothing is offered that would print it.
+    await order.getByRole('button', { name: `Quitar ${taco}` }).click();
+    await expect(toBar(order)).toHaveCount(0);
+    expect(await sent(page)).toEqual([]);
   });
 });

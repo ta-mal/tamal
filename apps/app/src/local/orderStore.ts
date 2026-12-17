@@ -1629,7 +1629,9 @@ export function createOrderCommands(
               wanted.has(line.id) &&
               line.sent_at == null &&
               line.void == null &&
-              line.superseded_by == null,
+              line.superseded_by == null &&
+              // A ticket that came out whose save failed: the next send marks it, never reprints.
+              !printedNotSaved.has(printedKey(orderId, stationId, line.id)),
           );
           if (station === undefined || lines.length === 0) {
             throw new PosError('nothing_to_send', `station ${stationId} has nothing to send`);
