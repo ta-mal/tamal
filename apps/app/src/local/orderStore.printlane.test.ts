@@ -253,3 +253,83 @@ describe('bills, receipts, reprints and void tickets print outside the command c
     await adding;
   });
 });
+
+// #1056: the paths the lane tests above leave out. Each guards behaviour already on main, so none
+// of them can fail before a change.
+describe('print-lane failure paths (#1056)', () => {
+  it('reprintVoid on a station with no cancelled dish refuses, and a later print still works', async () => {
+    const { jobs, driver } = stalledPrinter(() => false);
+    const { commands } = await tablet(driver);
+    const a = await commands.addDish({ orderId: null, tableId: TABLE_A }, { menuItemId: TACO.id });
+    await commands.sendOrder(a.id);
+    await expect(commands.reprintVoid(a.id, COCINA.id)).rejects.toMatchObject({
+      code: 'nothing_voided',
+    });
+    expect(jobs).toHaveLength(1);
+    expect(await commands.printBill(a.id)).toEqual({ ok: true });
+  });
+
+  it('reprintVoid at a printer that answers offline reports it, records the failure and the void stands', async () => {
+    const outcomes: PrintOutcome[] = [{ ok: true }, { ok: true }, { ok: false, reason: 'offline' }];
+    const driver: PrintDriver = {
+      print: () => Promise.resolve(outcomes.shift() ?? { ok: true }),
+    };
+    const { db, commands } = await tablet(driver);
+    const a = await commands.addDish({ orderId: null, tableId: TABLE_A }, { menuItemId: TACO.id });
+    await commands.sendOrder(a.id);
+    await commands.voidDish(a.id, a.lines?.[0]?.id ?? '', {
+      reasonCode: 'wrong_item',
+      note: 'se equivocó',
+      wasPrepared: false,
+      authorizer: { staffId: MANAGER, keys: keys() },
+    });
+    expect(await commands.reprintVoid(a.id, COCINA.id)).toEqual({ ok: false, reason: 'offline' });
+    const saved = await readOrder(db, a.id);
+    expect(saved?.lines?.[0]?.void).toBeTruthy();
+    expect(saved?.events?.filter((e) => e.kind === 'print_failed').length).toBeGreaterThan(0);
+    expect(saved?.events?.some((e) => e.kind === 'reprinted')).toBe(false);
+  });
+
+  it('a driver that throws rejects that one print, and neither the order nor the printer lane stays stuck', async () => {
+    let calls = 0;
+    const driver: PrintDriver = {
+      print: () => {
+        calls += 1;
+        if (calls === 1) throw new Error('the shell crashed');
+        return Promise.resolve({ ok: true });
+      },
+    };
+    const { commands } = await tablet(driver);
+    const a = await commands.addDish({ orderId: null, tableId: TABLE_A }, { menuItemId: TACO.id });
+    await expect(commands.printBill(a.id)).rejects.toThrow('the shell crashed');
+    const adding = commands.addDish({ orderId: a.id, tableId: null }, { menuItemId: AGUA.id });
+    expect(await settledWithin(adding)).toBe(true);
+    const again = commands.printBill(a.id);
+    expect(await settledWithin(again)).toBe(true);
+    expect(await again).toEqual({ ok: true });
+    expect(calls).toBe(2);
+  });
+
+  it('the cash drawer opens on the first receipt, not on the retry after a timeout, and not again after the retry', async () => {
+    const outcomes: PrintOutcome[] = [{ ok: false, reason: 'timeout' }, { ok: true }];
+    const jobs: PrintJob[] = [];
+    const driver: PrintDriver = {
+      print: (job) => {
+        jobs.push(job);
+        return Promise.resolve(outcomes.shift() ?? { ok: true });
+      },
+    };
+    const { commands } = await tablet(driver);
+    const a = await commands.addDish(
+      { orderId: null, tableId: TABLE_A },
+      { menuItemId: TACO.id, qty: 2 },
+    );
+    await commands.pay(a.id, cash(a, 5000));
+    expect(await commands.printReceipt(a.id)).toEqual({ ok: false, reason: 'timeout' });
+    expect(await commands.printReceipt(a.id)).toEqual({ ok: true });
+    expect(jobs).toHaveLength(2);
+    expect(jobs[0]?.ticket.openDrawer).toBe(true);
+    expect(jobs[1]?.id).toBe(jobs[0]?.id);
+    expect(jobs[1]?.ticket.openDrawer).toBeFalsy();
+  });
+});
