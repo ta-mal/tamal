@@ -634,6 +634,8 @@ export const S = {
     split: {
       button: 'Dividir cuenta',
       change: 'Cambiar división',
+      // #1054: the split is fixed once a payment exists; the button only shows it.
+      view: 'Ver división',
       title: 'Dividir cuenta',
       subtitle: 'Cada cuenta se imprime y se cobra por separado.',
       list: 'Cuentas',
@@ -646,6 +648,8 @@ export const S = {
       addCheck: 'Agregar cuenta',
       checkOf: (seq: number, count: number) => `Cuenta ${seq} de ${count}`,
       partOf: (part: number, parts: number) => `Parte ${part} de ${parts}`,
+      // #1054: one check left in the split (another one was dropped): no "de 1".
+      checkAlone: (seq: number) => `Cuenta ${seq}`,
       // #838: a check another tablet's split dropped while a payment or a dish was on it.
       leftover: (paid: string | null, owed: string | null) =>
         [
@@ -684,6 +688,8 @@ export const S = {
       tipLabel: 'Propina',
       check: 'Cuenta',
       checkName: (seq: number) => `Cuenta ${seq}`,
+      // #1054: a check another tablet's split dropped that still owes, charged from Cobrar.
+      previousCheck: 'Cuenta anterior',
       method: 'Forma de pago',
       cash: 'Efectivo',
       card: 'Tarjeta',

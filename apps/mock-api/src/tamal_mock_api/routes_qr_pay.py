@@ -400,6 +400,7 @@ def start_guest_checkout(
             details=[ErrorDetail(field="tip", message=f"at most {_max_tip(check)}")],
         )
     checkout_id = uuid4()
+    # TODO: #1058 the amount is the check's whole due; net what a dropped check already holds.
     hold = now + dt.timedelta(seconds=STATE.pos_settings().qr_pay_hold_seconds)
     view = GuestCheckout(
         id=checkout_id,

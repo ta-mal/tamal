@@ -81,7 +81,7 @@ export default defineConfig(({ command }) => ({
   optimizeDeps: { exclude: ['@sqlite.org/sqlite-wasm'] },
   worker: { format: 'es' },
   test: {
-    include: ['src/**/*.test.ts', 'hosted/**/*.test.ts'],
+    include: ['src/**/*.test.ts', 'src/**/*.test.tsx', 'hosted/**/*.test.ts'],
     environment: 'node',
   },
 }));
