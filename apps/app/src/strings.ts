@@ -646,6 +646,14 @@ export const S = {
       addCheck: 'Agregar cuenta',
       checkOf: (seq: number, count: number) => `Cuenta ${seq} de ${count}`,
       partOf: (part: number, parts: number) => `Parte ${part} de ${parts}`,
+      // #838: a check another tablet's split dropped while a payment or a dish was on it.
+      leftover: (paid: string | null, owed: string | null) =>
+        [
+          'Cuenta anterior',
+          ...(paid === null ? [] : [`cobrado ${paid}`]),
+          ...(owed === null ? [] : [`por cobrar ${owed}`]),
+          'el gerente lo revisa',
+        ].join(' · '),
       pickCheck: (name: string) => `Cuenta de ${name}`,
       confirm: 'Dividir',
       saving: 'Guardando…',

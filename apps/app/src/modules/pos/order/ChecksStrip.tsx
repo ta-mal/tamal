@@ -1,4 +1,5 @@
 import type { Order } from '@tamal/api-client';
+import { leftoverChecks } from '../../../local/leftoverChecks';
 import { formatCentavos, S } from '../../../strings';
 import { useScrollStop } from './useScrollStop';
 
@@ -34,7 +35,8 @@ export function ChecksStripSpace() {
  */
 export function ChecksStrip({ order, onPrint, onSplit, busy }: Props) {
   const checks = order.checks.filter((c) => c.in_split !== false).sort((a, b) => a.seq - b.seq);
-  const split = checks.length > 1;
+  const leftover = leftoverChecks(order);
+  const split = checks.length > 1 || leftover.length > 0;
   const scroll = useScrollStop<HTMLUListElement>();
   return (
     <section className="pos-payments pos-checks" aria-label={T.list}>
@@ -69,6 +71,16 @@ export function ChecksStrip({ order, onPrint, onSplit, busy }: Props) {
                     {T.print}
                   </button>
                 )}
+              </li>
+            ))}
+            {leftover.map((check) => (
+              <li key={check.id} data-leftover="true">
+                <span>
+                  {T.leftover(
+                    check.totals.paid > 0 ? formatCentavos(check.totals.paid) : null,
+                    check.totals.due > 0 ? formatCentavos(check.totals.due) : null,
+                  )}
+                </span>
               </li>
             ))}
           </ul>

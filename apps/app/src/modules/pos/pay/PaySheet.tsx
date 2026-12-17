@@ -27,6 +27,7 @@ interface PaySheetProps {
   onClose: () => void;
 }
 
+// TODO: #1054 Cobrar ignores a check a later split dropped (its payment is not netted off, its dishes cannot be charged).
 /** The checks that can still be paid: in the split, with something due. */
 export function payableChecks(order: Order) {
   return order.checks.filter((check) => check.in_split !== false && check.totals.due > 0);
