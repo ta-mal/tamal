@@ -227,6 +227,50 @@ def test_an_ipv6_caller_counts_per_64(rig: Rig) -> None:
     _unknown(push(_client("2001:db8:1:3::1"), _token()))
 
 
+SITE_TOTAL = 40  # a /48's ceiling: twice one /64's 20 (#583)
+
+
+def _site(n: int, last: int = 1) -> str:
+    """An address in /64 number `n` of the /48 `2001:db8:a`."""
+    return f"2001:db8:a:{n:x}::{last:x}"
+
+
+def test_a_neighbour_going_through_the_64s_of_one_48_is_held_back_as_a_whole(rig: Rig) -> None:
+    """#583: one IPv6 /48 has 65,536 /64s; each gets 20 lookups a minute, so the /48 as a whole
+    gets 40, however many /64s it goes through."""
+    for n in range(SITE_TOTAL):
+        _unknown(push(_client(_site(n // 20)), _token()))  # two /64s, 20 each: at the ceiling
+    lookups = rig.lookups
+    for n in range(2, 12):  # a /64 that never sent one
+        _limited(push(_client(_site(n)), _token()))
+    assert rig.lookups == lookups, "no lookup for a /64 inside a /48 that is at its ceiling"
+    _unknown(push(_client("2001:db8:b::1"), _token()))  # another /48 is looked up as before
+
+
+def test_a_48_is_looked_up_again_once_its_window_has_passed(rig: Rig, clock: Clock) -> None:
+    for n in range(SITE_TOTAL):
+        _unknown(push(_client(_site(n // 20)), _token()))
+    wait = _limited(push(_client(_site(5)), _token()))
+    assert wait <= pos_strangers.WINDOW_S
+    clock.wait(pos_strangers.WINDOW_S + 1)
+    _unknown(push(_client(_site(5)), _token()))
+
+
+def test_a_tablet_the_server_knows_is_not_held_back_by_its_48(rig: Rig) -> None:
+    tablet = rig.pair()
+    for n in range(SITE_TOTAL):
+        _unknown(push(_client(_site(n // 20)), _token()))
+    _limited(push(_client(_site(7)), _token()))
+    _passes(push, push(_client(_site(7)), tablet))  # paired before a restart: found by the load
+
+
+def test_an_ipv4_address_has_no_ceiling_beyond_its_own(rig: Rig) -> None:
+    """Nothing groups IPv4 addresses: a caller's own 20 is all it gets, as before."""
+    for n in range(SITE_TOTAL):
+        _unknown(push(_client(f"198.51.100.{n + 1}"), _token()))
+    _unknown(push(_client("198.51.100.200"), _token()))
+
+
 # Known tablets are never held back --------------------------------------------------------------
 
 
