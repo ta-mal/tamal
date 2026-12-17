@@ -1,5 +1,5 @@
-import type { Order } from '@tamal/api-client';
-import { leftoverChecks } from '../../../local/leftoverChecks';
+import type { Check, Order } from '@tamal/api-client';
+import { leftoverChecks, netDues } from '../../../local/leftoverChecks';
 import { splitLocked } from '../../../local/splitDocs';
 import { formatCentavos, S } from '../../../strings';
 import { useScrollStop } from './useScrollStop';
@@ -31,13 +31,25 @@ export function ChecksStripSpace() {
 }
 
 /**
+ * What an open check says it is: "Por cobrar", with the amount still owed when a payment on
+ * another check covers part of it (#1058), or "Cubierta" when that covers all of it.
+ */
+function stillOwed(check: Check, net: Map<string, number>): string {
+  const owed = net.get(check.id) ?? check.totals.due;
+  if (owed === check.totals.due) return T.open;
+  return owed > 0 ? T.owed(formatCentavos(owed)) : T.covered;
+}
+
+/**
  * The checks of a split table (#172), each with what it adds up to, whether it is paid and its
- * own "Imprimir"; with "Dividir cuenta" before the split. The amounts are the checks' own totals.
+ * own "Imprimir"; with "Dividir cuenta" before the split. The amounts are the checks' own totals;
+ what is still owed comes after the credit of a dropped check (#1058).
  */
 export function ChecksStrip({ order, onPrint, onSplit, busy }: Props) {
   const checks = order.checks.filter((c) => c.in_split !== false).sort((a, b) => a.seq - b.seq);
   const leftover = leftoverChecks(order);
   const split = checks.length > 1 || leftover.length > 0;
+  const net = netDues(order);
   const scroll = useScrollStop<HTMLUListElement>();
   return (
     <section className="pos-payments pos-checks" aria-label={T.list}>
@@ -58,10 +70,9 @@ export function ChecksStrip({ order, onPrint, onSplit, busy }: Props) {
                       ? T.checkOf(check.seq, checks.length)
                       : T.checkAlone(check.seq)}
                   {' · '}
-                  {/* TODO: #1058 show what is still owed when a dropped check holds credit. */}
                   {formatCentavos(check.totals.total)}
                   {' · '}
-                  {check.status === 'paid' ? T.paid : T.open}
+                  {check.status === 'paid' ? T.paid : stillOwed(check, net)}
                 </span>
                 {check.status !== 'paid' && check.totals.total > 0 && (
                   <button

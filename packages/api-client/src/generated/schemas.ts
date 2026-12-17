@@ -1,5 +1,5 @@
 /**
- * Generated from packages/api-contracts/openapi/tamal.v1.json (contract 0.54.17).
+ * Generated from packages/api-contracts/openapi/tamal.v1.json (contract 0.54.18).
  * Do not edit: run `pnpm generate:api`.
  */
 export type AdjustmentKind = 'opening_balance' | 'manual_adjustment';
@@ -1038,7 +1038,7 @@ export interface GuestCheck {
   checkout_active_until?: string | null;
   /** Centavos, >= 0. */
   discount: Centavos;
-  /** total - paid; below 0 when paid more than it owes. */
+  /** What the check still owes: total - paid, less the credit of a check of the table paid above its own due; 0 when that covers it. */
   due: Centavos;
   id: string;
   label?: string | null;
@@ -1178,8 +1178,8 @@ export interface GuestCheckout {
 }
 
 /**
- * `POST /v1/guest/checkouts`. The amount is not sent: the server charges the check's
- * `due` on its own copy.
+ * `POST /v1/guest/checkouts`. The amount is not sent: the server charges what the check
+ * still owes on its own copy (its `due` less the table's credit, #1058).
  */
 export interface GuestCheckoutStart {
   check_id: string;

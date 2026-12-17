@@ -3224,7 +3224,7 @@
             "type": "integer"
           },
           "due": {
-            "description": "total - paid; below 0 when paid more than it owes.",
+            "description": "What the check still owes: total - paid, less the credit of a check of the table paid above its own due; 0 when that covers it.",
             "maximum": 9007199254740991.0,
             "minimum": -9007199254740991.0,
             "title": "Due",
@@ -3392,7 +3392,7 @@
       },
       "GuestCheckoutStart": {
         "additionalProperties": false,
-        "description": "`POST /v1/guest/checkouts`. The amount is not sent: the server charges the check's\n`due` on its own copy.",
+        "description": "`POST /v1/guest/checkouts`. The amount is not sent: the server charges what the check\nstill owes on its own copy (its `due` less the table's credit, #1058).",
         "properties": {
           "check_id": {
             "format": "uuid",
@@ -15229,7 +15229,7 @@
   "info": {
     "description": "\nOne API for the Tamal app: the POS and the ERP are two modules over the same data.\n\n**Conventions** (full text in `docs/tamal/03-api-contract.md`):\n- Money is an integer number of **centavos**. Quantities, unit prices, percentages and rates\n  are **decimal strings** (`\"1.5\"`). Instants carry a UTC offset.\n- Every error has the same body: `{\"error\": {\"code\", \"message\", \"message_es\", ...}}`.\n- Lists are paged: `{\"items\": [...], \"next_cursor\": \"...\"}`.\n- `x-permission` on an operation is the permission the caller needs, and `x-role-permissions`\n  at the top of this document is what each role may do (`tamal_contracts.permissions`).\n- `userAuth` is a person's session (their account, or a PIN typed on a paired device);\n  `deviceAuth` is a paired POS device.\n",
     "title": "Tamal API",
-    "version": "0.54.17"
+    "version": "0.54.18"
   },
   "openapi": "3.1.0",
   "paths": {

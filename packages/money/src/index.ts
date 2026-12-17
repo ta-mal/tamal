@@ -32,4 +32,5 @@ export {
   negateCentavos,
   sumCentavos,
 } from './cash';
+export { creditOfChecks, type CreditShare, creditShares, netDuesOf } from './credit';
 export { type DecimalLimits, MONEY_LIMITS, MoneyError } from './exact';

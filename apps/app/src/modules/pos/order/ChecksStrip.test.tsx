@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { renderToStaticMarkup } from 'react-dom/server';
-import type { Order } from '@tamal/api-client';
-import { computeOrder } from '@tamal/money';
+import type { Centavos, Order } from '@tamal/api-client';
+import { computeOrder, netDuesOf } from '@tamal/money';
 import { GRINGA, id, LOCATION_ID, PASTOR } from '../../../local/fixtures.testing';
 import { type Actor, addLine, openOrder } from '../../../local/orderDocs';
 import { addPayment } from '../../../local/paymentDocs';
@@ -51,6 +51,61 @@ const html = (order: Order) =>
   renderToStaticMarkup(
     <ChecksStrip order={order} onPrint={() => undefined} onSplit={() => undefined} busy={false} />,
   );
+
+/** `dropped()` with both dishes on check 1: check 2 holds $45.00 it no longer owes (a credit). */
+function credited(): Order {
+  const order = dropped();
+  const first = order.checks.find((check) => check.seq === 1);
+  if (first === undefined) throw new Error('no first check');
+  return computeOrder({
+    ...order,
+    lines: (order.lines ?? []).map((line) => ({ ...line, check_id: first.id })),
+  });
+}
+
+describe('the checks strip shows what a check still owes (#1058)', () => {
+  it('says what is left after the credit of a dropped check, and keeps the check total', () => {
+    const order = credited();
+    const first = order.checks.find((check) => check.seq === 1);
+    const owed = first === undefined ? undefined : netDuesOf(order.checks).get(first.id);
+    expect(first?.totals.due).toBe(9000);
+    expect(owed).toBe(4500);
+    const markup = html(order);
+    expect(markup).toContain('$90.00');
+    expect(markup).toContain('Por cobrar $45.00');
+  });
+
+  it('says "Cubierta" when the credit covers the whole check', () => {
+    const order = credited();
+    const bigger = computeOrder({
+      ...order,
+      payments: (order.payments ?? []).map((payment) => ({
+        ...payment,
+        amount: 9000 as Centavos,
+        tendered: 9000 as Centavos,
+      })),
+    });
+    const markup = html(bigger);
+    expect(markup).toContain('Cubierta');
+    expect(markup).not.toContain('Por cobrar $90.00');
+  });
+
+  it('shows no amount when nothing is credited', () => {
+    const empty = openOrder(
+      { location: LOCATION, folio: 'A-0004', table: { id: id(404), label: '4' } },
+      ana(),
+    );
+    const plain = splitEqual(
+      addLine(addLine(empty, { item: PASTOR }, ana(1)), { item: GRINGA }, ana(2)),
+      2,
+      ana(3),
+    );
+    const markup = html(plain);
+    expect(markup).toContain('Parte 1 de 2');
+    expect(markup).toContain('Por cobrar');
+    expect(markup).not.toContain('Por cobrar $');
+  });
+});
 
 describe('the checks strip with a check a later split dropped', () => {
   it('lists the leftover line, never "Cuenta 1 de 1", and never offers to change a locked split', () => {

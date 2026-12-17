@@ -49,6 +49,7 @@ from tamal_mock_api import demo
 from tamal_mock_api.kit import ApiError, IdempotencyKey, not_found
 from tamal_mock_api.state import QR_ACTOR, QR_DEVICE, STATE
 from tamal_pos_core import UNCHECKED
+from tamal_pos_core.credit import net_dues
 
 table_token = APIKeyHeader(
     name=TABLE_TOKEN_HEADER,
@@ -239,12 +240,13 @@ def _max_tip(check: p.Check) -> int:
     return max(check.totals.total * BIG_TIP_PCT // 100 - check.totals.tip, 0)
 
 
-def _block(check: p.Check, fresh: bool, now: dt.datetime) -> GuestPayBlock | None:
+def _block(check: p.Check, owed: int, fresh: bool, now: dt.datetime) -> GuestPayBlock | None:
+    """`owed` is what the check still owes after the table's credit (#1058, `net_dues`)."""
     if not STATE.qr_pay_enabled:
         return GuestPayBlock.disabled
     if not fresh:
         return GuestPayBlock.stale
-    if check.totals.due <= 0:
+    if owed <= 0:
         return GuestPayBlock.nothing_due
     if _active(check.id, now) is not None:
         return GuestPayBlock.checkout_active
@@ -253,12 +255,12 @@ def _block(check: p.Check, fresh: bool, now: dt.datetime) -> GuestPayBlock | Non
     return None
 
 
-def _guest_check(check: p.Check, fresh: bool, now: dt.datetime) -> GuestCheck:
+def _guest_check(check: p.Check, owed: int, fresh: bool, now: dt.datetime) -> GuestCheck:
     t = check.totals
     most = _max_tip(check)
     presets = STATE.pos_settings().tip_presets_pct
     tips = tip_suggestions(t.total, presets)
-    why = _block(check, fresh, now)
+    why = _block(check, owed, fresh, now)
     active = _active(check.id, now)
     return GuestCheck(
         id=check.id,
@@ -269,7 +271,7 @@ def _guest_check(check: p.Check, fresh: bool, now: dt.datetime) -> GuestCheck:
         tax=t.tax,
         total=t.total,
         paid=t.paid,
-        due=t.due,
+        due=owed,
         tip_options=[
             GuestTipOption(pct=pct, amount=tip)
             for pct, tip in zip(presets, tips, strict=True)
@@ -301,6 +303,7 @@ def guest_bill(table_id: UUID, now: dt.datetime) -> GuestBill:
     if order is None:
         return GuestBill(state=GuestBillState.none, **head)  # type: ignore[arg-type]
     equal = order.split_mode is p.SplitMode.equal
+    owed = net_dues(order.checks)
     t = order.totals
     return GuestBill(
         state=GuestBillState.open,
@@ -322,7 +325,11 @@ def guest_bill(table_id: UUID, now: dt.datetime) -> GuestBill:
         total=t.total,
         paid=t.paid,
         due=t.due,
-        checks=[_guest_check(c, bool(head["fresh"]), now) for c in order.checks if c.in_split],
+        checks=[
+            _guest_check(c, owed[c.id], bool(head["fresh"]), now)
+            for c in order.checks
+            if c.in_split
+        ],
         **head,  # type: ignore[arg-type]
     )
 
@@ -387,7 +394,8 @@ def start_guest_checkout(
     )
     if order is None or check is None:
         raise not_found("check")
-    why = _block(check, _fresh(now), now)
+    owed = net_dues(order.checks)[check.id]
+    why = _block(check, owed, _fresh(now), now)
     if why is not None:
         code, words = _BLOCKED[why]
         raise _refused(409, code, why.value, words)
@@ -400,13 +408,14 @@ def start_guest_checkout(
             details=[ErrorDetail(field="tip", message=f"at most {_max_tip(check)}")],
         )
     checkout_id = uuid4()
-    # TODO: #1058 the amount is the check's whole due; net what a dropped check already holds.
+    # What the check still owes after the credit of a dropped check (#1058, proposed).
+    # TODO: #1058 the real route (#868 epic, Arturo) must charge `net_dues` too, not `totals.due`.
     hold = now + dt.timedelta(seconds=STATE.pos_settings().qr_pay_hold_seconds)
     view = GuestCheckout(
         id=checkout_id,
         check_id=check.id,
         state=QrCheckoutState.open,
-        amount=check.totals.due,
+        amount=owed,
         tip=body.tip,
         hold_until=hold,
         checkout_url=f"https://checkout.stripe.com/c/pay/cs_mock_{checkout_id.hex}",
