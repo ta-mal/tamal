@@ -5,6 +5,7 @@ import {
   type ModifierGroup,
   type Order,
   type PosStaff,
+  type Station,
   type Table,
 } from '@tamal/api-client';
 import { useEffect, useMemo, useState, useSyncExternalStore } from 'react';
@@ -600,22 +601,55 @@ export function createOrderCommands(
   }
 
   /**
-   * #1036: the cancellation ticket of voided dishes the kitchen had, one per station. A dish
-   * with no station goes where "enviar" sent it (the first kitchen station). With `station`
-   * only that station's last cancellation prints, marked as a copy and recorded `reprinted`.
-   * A failure is `print_failed` on the order and never undoes a void. Returns each station's
-   * outcome; a tablet with no printer (`no_printer`) records nothing.
+   * #1038: one ticket, outside the command chain. `plan` runs in the chain (after any ticket on
+   * its way for the same order) and builds the job, or answers null when there is nothing to
+   * print; the driver is called in the lane of the job's station, so a printer that stalls holds
+   * its own paper and not other tables; `finish` runs in the chain again to save what happened.
+   * Other commands on this order wait from `plan` until `finish` is done.
    */
-  async function printVoided(
-    db: LocalDb,
+  async function printOutside<K, R>(
     orderId: string,
+    plan: () => Promise<{ job: PrintJob; keep: K } | null>,
+    finish: (keep: K, outcome: PrintOutcome) => Promise<R>,
+  ): Promise<R | null> {
+    let release: () => void = () => undefined;
+    const planned = await serially(async () => {
+      const made = await plan();
+      if (made !== null) release = startPrinting(orderId);
+      return made;
+    }, [orderId]);
+    if (planned === null) return null;
+    try {
+      // The lane keeps the order in which tickets of one station were asked for: it is entered
+      // before the driver is called, and left when the driver answers.
+      const outcome = await inStationLane(planned.job.stationId, () =>
+        printer().print(planned.job),
+      );
+      // No `orders` here: this order's own gate is still up until `release`.
+      return await serially(() => finish(planned.keep, outcome));
+    } finally {
+      release();
+    }
+  }
+
+  /** `printOutside` for a plan that always has a ticket (it throws when there is none to print). */
+  async function printOne<K, R>(
+    orderId: string,
+    plan: () => Promise<{ job: PrintJob; keep: K }>,
+    finish: (keep: K, outcome: PrintOutcome) => Promise<R>,
+  ): Promise<R> {
+    const done = await printOutside(orderId, plan, finish);
+    if (done === null) throw new PosError('not_found', `nothing to print for order ${orderId}`);
+    return done;
+  }
+
+  /** The stations that have a cancellation (or its copy) to print, in the order they are listed. */
+  function voidedByStation(
+    order: Order,
+    stations: readonly Station[],
     lineIds: readonly string[] | null,
     copyOf: string | null,
-  ): Promise<{ stationId: string; outcome: PrintOutcome }[]> {
-    const order = await readOrder(db, orderId);
-    const stations = await readStations(db);
-    const context = await readTicketContext(db);
-    if (order === null || context === null || stations.length === 0) return [];
+  ): Map<string, NonNullable<Order['lines']>> {
     const fallback = stations.find((s) => s.kind === 'kitchen') ?? stations[0];
     const stationOf = (line: { station_id?: string | null }) =>
       stations.find((s) => s.id === line.station_id)?.id ?? fallback?.id;
@@ -630,57 +664,104 @@ export function createOrderCommands(
       if (copyOf !== null && key !== copyOf) continue;
       byStation.set(key, [...(byStation.get(key) ?? []), line]);
     }
+    return byStation;
+  }
+
+  /**
+   * #1036: the cancellation ticket of voided dishes the kitchen had, one per station. A dish
+   * with no station goes where "enviar" sent it (the first kitchen station). With `station`
+   * only that station's last cancellation prints, marked as a copy and recorded `reprinted`.
+   * A failure is `print_failed` on the order and never undoes a void. Returns each station's
+   * outcome; a tablet with no printer (`no_printer`) records nothing. Each station's ticket is
+   * read at its own turn and printed outside the command chain (#1038).
+   */
+  async function printVoided(
+    orderId: string,
+    lineIds: readonly string[] | null,
+    copyOf: string | null,
+  ): Promise<{ stationId: string; outcome: PrintOutcome }[]> {
+    const stationIds = await serially(async () => {
+      const db = await writable(database);
+      const order = await readOrder(db, orderId);
+      if (order === null) throw new PosError('not_found', `order ${orderId} is not on this device`);
+      const stations = await readStations(db);
+      if (stations.length === 0 || (await readTicketContext(db)) === null) return [];
+      return [...voidedByStation(order, stations, lineIds, copyOf).keys()];
+    }, [orderId]);
     const results: { stationId: string; outcome: PrintOutcome }[] = [];
-    for (const [stationId, all] of byStation) {
-      const station = stations.find((s) => s.id === stationId);
-      if (station === undefined) continue;
-      // A copy is of the station's last cancellation: the dishes voided at its latest instant.
-      const last = all.reduce((a, l) => (l.void && l.void.at > a ? l.void.at : a), '');
-      const lines = copyOf === null ? all : all.filter((l) => l.void?.at === last);
-      const ids = lines.map((l) => l.id);
-      const copies = (order.events ?? []).filter(
-        (e) => e.kind === 'reprinted' && e.data?.station_id === stationId && e.data.void === true,
-      ).length;
-      const outcome = await printer().print({
-        id: `${orderId}:${stationId}:void:${ids.join(',')}${copyOf === null ? '' : `:copy:${String(copies)}`}`,
-        stationId,
-        stationName: station.name,
-        ticket: {
-          ...kitchenTicket({
-            order,
-            station,
-            lines: [],
-            voided: lines,
-            sentAt: last,
-            context,
-          }),
-          ...(copyOf === null ? {} : { copy: true }),
+    for (const stationId of stationIds) {
+      const done = await printOutside(
+        orderId,
+        async () => {
+          const db = await writable(database);
+          const order = await readOrder(db, orderId);
+          const stations = await readStations(db);
+          const context = await readTicketContext(db);
+          const station = stations.find((s) => s.id === stationId);
+          const all =
+            order === null
+              ? undefined
+              : voidedByStation(order, stations, lineIds, copyOf).get(stationId);
+          if (order === null || context === null || station === undefined || all === undefined) {
+            return null;
+          }
+          // A copy is of the station's last cancellation: the dishes voided at its latest instant.
+          const last = all.reduce((a, l) => (l.void && l.void.at > a ? l.void.at : a), '');
+          const lines = copyOf === null ? all : all.filter((l) => l.void?.at === last);
+          const ids = lines.map((l) => l.id);
+          const copies = (order.events ?? []).filter(
+            (e) =>
+              e.kind === 'reprinted' && e.data?.station_id === stationId && e.data.void === true,
+          ).length;
+          return {
+            job: {
+              id: `${orderId}:${stationId}:void:${ids.join(',')}${copyOf === null ? '' : `:copy:${String(copies)}`}`,
+              stationId,
+              stationName: station.name,
+              ticket: {
+                ...kitchenTicket({
+                  order,
+                  station,
+                  lines: [],
+                  voided: lines,
+                  sentAt: last,
+                  context,
+                }),
+                ...(copyOf === null ? {} : { copy: true }),
+              },
+            },
+            keep: { order, ids },
+          };
         },
-      });
-      results.push({ stationId, outcome });
-      if (!outcome.ok) {
-        await recordFailure(
-          db,
-          orderId,
-          { ticket: 'kitchen', station_id: stationId, line_ids: ids },
-          outcome.reason,
-          order,
-        );
-      } else if (copyOf !== null) {
-        const current = (await readOrder(db, orderId)) ?? order;
-        const now = clock();
-        await db.batch(
-          saveOrder(
-            recordKitchenReprint(
-              current,
-              { station_id: stationId, line_ids: ids, void: true },
-              { by: who.staffId, deviceId: who.deviceId, now },
-            ),
-            now,
-          ),
-        );
-        notifyWrite();
-      }
+        async ({ order, ids }, outcome) => {
+          const db = await writable(database);
+          if (!outcome.ok) {
+            await recordFailure(
+              db,
+              orderId,
+              { ticket: 'kitchen', station_id: stationId, line_ids: ids },
+              outcome.reason,
+              order,
+            );
+          } else if (copyOf !== null) {
+            const current = (await readOrder(db, orderId)) ?? order;
+            const now = clock();
+            await db.batch(
+              saveOrder(
+                recordKitchenReprint(
+                  current,
+                  { station_id: stationId, line_ids: ids, void: true },
+                  { by: who.staffId, deviceId: who.deviceId, now },
+                ),
+                now,
+              ),
+            );
+            notifyWrite();
+          }
+          return outcome;
+        },
+      );
+      if (done !== null) results.push({ stationId, outcome: done });
     }
     return results;
   }
@@ -688,14 +769,12 @@ export function createOrderCommands(
   // TODO: #1041 the back-office void trail (who voided or cancelled what, who allowed it) is an
   // ERP screen with no owner; it reads the lines' `void` and the `cancelled` events written here.
   /** Prints after a void was saved; whatever goes wrong here, the void stands. */
-  function printVoidsQuietly(orderId: string, lineIds: readonly string[]): Promise<void> {
-    return serially(async () => {
-      try {
-        await printVoided(await writable(database), orderId, lineIds, null);
-      } catch {
-        // The void is saved and the order says nothing came out only when the driver said so.
-      }
-    }, [orderId]);
+  async function printVoidsQuietly(orderId: string, lineIds: readonly string[]): Promise<void> {
+    try {
+      await printVoided(orderId, lineIds, null);
+    } catch {
+      // The void is saved and the order says nothing came out only when the driver said so.
+    }
   }
 
   /**
@@ -704,99 +783,111 @@ export function createOrderCommands(
    * paper came out, and with `print_failed` when it did not; a printer that fails changes
    * nothing else, least of all a close. `copy` (a reprint from the floor) never opens the drawer.
    */
-  // TODO: #1038 bills, receipts, reprints and void tickets still print inside the command chain.
   function printDocument(
     orderId: string,
     document: 'bill' | 'receipt',
     copy = false,
     checkId?: string,
   ): Promise<PrintOutcome> {
-    return serially(async () => {
-      const db = await writable(database);
-      const first = await readOrder(db, orderId);
-      if (first === null) throw new PosError('not_found', `order ${orderId} is not on this device`);
-      if (document === 'bill') {
-        if (first.status !== 'open') {
-          throw new PosError('order_not_open', `order ${first.folio} is ${first.status}`);
+    return printOne(
+      orderId,
+      async () => {
+        const db = await writable(database);
+        const first = await readOrder(db, orderId);
+        if (first === null)
+          throw new PosError('not_found', `order ${orderId} is not on this device`);
+        if (document === 'bill') {
+          if (first.status !== 'open') {
+            throw new PosError('order_not_open', `order ${first.folio} is ${first.status}`);
+          }
+          if (
+            checkId !== undefined &&
+            !first.checks.some((check) => check.id === checkId && check.in_split !== false)
+          ) {
+            throw new PosError('check_not_found', `check ${checkId} is not in the order`);
+          }
+        } else {
+          requirePay(who);
+          requireClosed(first);
         }
-        if (
-          checkId !== undefined &&
-          !first.checks.some((check) => check.id === checkId && check.in_split !== false)
-        ) {
-          throw new PosError('check_not_found', `check ${checkId} is not in the order`);
-        }
-      } else {
-        requirePay(who);
-        requireClosed(first);
-      }
-      const context = await readTicketContext(db);
-      if (context === null)
-        throw new PosError('device_not_ready', 'the device has no snapshot yet');
-      const printedAt = new Date(clock()).toISOString();
-      // The same document of the same order is the same job: a driver that printed it and
-      // answered late can tell a retry from a new one.
-      // A copy is its own job (":copy"), even when the receipt it copies never printed, so a
-      // driver that skips ids it already saw (#167) cannot skip it; and never opens the drawer.
-      const jobId = `${orderId}:${document}${checkId === undefined ? '' : `:${checkId}`}${copy ? ':copy' : ''}:${String(
-        (first.events ?? []).filter((e) =>
+        const context = await readTicketContext(db);
+        if (context === null)
+          throw new PosError('device_not_ready', 'the device has no snapshot yet');
+        const printedAt = new Date(clock()).toISOString();
+        // The same document of the same order is the same job: a driver that printed it and
+        // answered late can tell a retry from a new one.
+        // A copy is its own job (":copy"), even when the receipt it copies never printed, so a
+        // driver that skips ids it already saw (#167) cannot skip it; and never opens the drawer.
+        const jobId = `${orderId}:${document}${checkId === undefined ? '' : `:${checkId}`}${copy ? ':copy' : ''}:${String(
+          (first.events ?? []).filter((e) =>
+            document === 'bill'
+              ? e.kind === 'precheck_printed'
+              : e.kind === 'receipt_printed' || e.kind === 'reprinted',
+          ).length,
+        )}`;
+        // The drawer opens once, with the first receipt: a retry or a copy never opens it again.
+        // It opens only on the tablet that took the cash: that is the drawer holding it (#727).
+        const firstCopy = !(first.events ?? []).some((event) => event.kind === 'receipt_printed');
+        const hadCash =
+          firstCopy &&
+          (first.payments ?? []).some(
+            (p) => p.method === 'cash' && p.reversal == null && p.device_id === who.deviceId,
+          );
+        // A printer that timed out may have pulsed the drawer: the retry prints without it.
+        // TODO: #803 the native driver must also skip a job id it already printed (#167).
+        const openDrawer = hadCash && !copy && !drawerMaybePulsed.has(jobId);
+        const ticket =
           document === 'bill'
-            ? e.kind === 'precheck_printed'
-            : e.kind === 'receipt_printed' || e.kind === 'reprinted',
-        ).length,
-      )}`;
-      // The drawer opens once, with the first receipt: a retry or a copy never opens it again.
-      // It opens only on the tablet that took the cash: that is the drawer holding it (#727).
-      const firstCopy = !(first.events ?? []).some((event) => event.kind === 'receipt_printed');
-      const hadCash =
-        firstCopy &&
-        (first.payments ?? []).some(
-          (p) => p.method === 'cash' && p.reversal == null && p.device_id === who.deviceId,
+            ? billTicket({
+                order: first,
+                printedAt,
+                context,
+                ...(checkId === undefined ? {} : { checkId }),
+              })
+            : receiptTicket({ order: first, printedAt, context, openDrawer });
+        const job: PrintJob = {
+          id: jobId,
+          stationId: 'cashier',
+          stationName: 'Caja',
+          document,
+          ticket,
+        };
+        return { job, keep: { first, jobId, openDrawer } };
+      },
+      async ({ first, jobId, openDrawer }, outcome) => {
+        const db = await writable(database);
+        if (openDrawer) {
+          if (!outcome.ok && outcome.reason === 'timeout') drawerMaybePulsed.add(jobId);
+          else drawerMaybePulsed.delete(jobId);
+        }
+        if (!outcome.ok) {
+          await recordFailure(
+            db,
+            orderId,
+            { ticket: document === 'bill' ? 'precheck' : 'receipt' },
+            outcome.reason,
+            first,
+          );
+          return outcome;
+        }
+        // Read again: the order may have moved while the printer worked.
+        const current = (await readOrder(db, orderId)) ?? first;
+        const now = clock();
+        await db.batch(
+          saveOrder(
+            recordPrint(
+              current,
+              document,
+              { by: who.staffId, deviceId: who.deviceId, now },
+              checkId,
+            ),
+            now,
+          ),
         );
-      // A printer that timed out may have pulsed the drawer: the retry prints without it.
-      // TODO: #803 the native driver must also skip a job id it already printed (#167).
-      const openDrawer = hadCash && !copy && !drawerMaybePulsed.has(jobId);
-      const ticket =
-        document === 'bill'
-          ? billTicket({
-              order: first,
-              printedAt,
-              context,
-              ...(checkId === undefined ? {} : { checkId }),
-            })
-          : receiptTicket({ order: first, printedAt, context, openDrawer });
-      const outcome = await printer().print({
-        id: jobId,
-        stationId: 'cashier',
-        stationName: 'Caja',
-        document,
-        ticket,
-      });
-      if (openDrawer) {
-        if (!outcome.ok && outcome.reason === 'timeout') drawerMaybePulsed.add(jobId);
-        else drawerMaybePulsed.delete(jobId);
-      }
-      if (!outcome.ok) {
-        await recordFailure(
-          db,
-          orderId,
-          { ticket: document === 'bill' ? 'precheck' : 'receipt' },
-          outcome.reason,
-          first,
-        );
-        return outcome;
-      }
-      // Read again: the order may have moved while the printer worked.
-      const current = (await readOrder(db, orderId)) ?? first;
-      const now = clock();
-      await db.batch(
-        saveOrder(
-          recordPrint(current, document, { by: who.staffId, deviceId: who.deviceId, now }, checkId),
-          now,
-        ),
-      );
-      notifyWrite();
-      return { ok: true };
-    }, [orderId]);
+        notifyWrite();
+        return { ok: true };
+      },
+    );
   }
 
   /** Refuses (as a rejected promise) before anything is read or saved. */
@@ -1150,21 +1241,14 @@ export function createOrderCommands(
       }
     },
 
-    reprintVoid: (orderId, stationId) =>
-      serially(async () => {
-        requireSell(who);
-        const db = await writable(database);
-        const first = await readOrder(db, orderId);
-        if (first === null) {
-          throw new PosError('not_found', `order ${orderId} is not on this device`);
-        }
-        const result = await printVoided(db, orderId, null, stationId);
-        const [one] = result;
-        if (one === undefined) {
-          throw new PosError('nothing_voided', `station ${stationId} has no cancelled dish`);
-        }
-        return one.outcome;
-      }, [orderId]),
+    reprintVoid: async (orderId, stationId) => {
+      requireSell(who);
+      const [one] = await printVoided(orderId, null, stationId);
+      if (one === undefined) {
+        throw new PosError('nothing_voided', `station ${stationId} has no cancelled dish`);
+      }
+      return one.outcome;
+    },
 
     voidDish: async (orderId, lineId, input) => {
       const { staffId, keys } = input.authorizer;
@@ -1401,90 +1485,98 @@ export function createOrderCommands(
     // Anyone may close a check again once it is paid: `onOrder` closes what is paid in full.
     closeAgain: (orderId) => onOrder(orderId, (order) => order),
 
-    reprintKitchen: (orderId, stationId) =>
-      serially(async () => {
-        requireSell(who);
-        const db = await writable(database);
-        const first = await readOrder(db, orderId);
-        if (first === null) {
-          throw new PosError('not_found', `order ${orderId} is not on this device`);
-        }
-        const stations = await readStations(db);
-        const station = stations.find((s) => s.id === stationId);
-        // A dish with no station is cooked where "enviar" sends it: the first kitchen station.
-        const fallback = stations.find((s) => s.kind === 'kitchen') ?? stations[0];
-        const sent = [...(first.events ?? [])]
-          .filter((e) => e.kind === 'sent' && e.data?.station_id === stationId)
-          .sort((a, b) => a.at.localeCompare(b.at))
-          .at(-1);
-        const wanted = new Set(
-          Array.isArray(sent?.data?.line_ids) ? (sent.data.line_ids as string[]) : [],
-        );
-        const lines = (first.lines ?? []).filter(
-          (line) => wanted.has(line.id) && line.void == null && line.superseded_by == null,
-        );
-        if (station === undefined || sent === undefined || lines.length === 0) {
-          throw new PosError('nothing_sent', `station ${stationId} has no ticket to copy`);
-        }
-        const context = await readTicketContext(db);
-        if (context === null) {
-          throw new PosError('device_not_ready', 'the device has no snapshot yet');
-        }
-        const lineIds = lines.map((line) => line.id);
-        const copies = (first.events ?? []).filter(
-          (e) => e.kind === 'reprinted' && e.data?.station_id === stationId,
-        ).length;
-        const outcome = await printer().print({
-          // Each copy is its own job: a driver that skips ids it already printed must not skip it.
-          id: `${orderId}:${station.id}:${lineIds.join(',')}:copy:${String(copies)}`,
-          stationId: station.id,
-          stationName: station.name,
-          ticket: {
-            ...kitchenTicket({
-              order: first,
-              station,
-              lines,
-              // An addition when this station had another ticket before this one.
-              addition: (first.lines ?? []).some(
-                (line) =>
-                  (stations.some((s) => s.id === line.station_id)
-                    ? line.station_id
-                    : fallback?.id) === stationId &&
-                  line.sent_at != null &&
-                  line.sent_at < sent.at &&
-                  !wanted.has(line.id),
-              ),
-              sentAt: sent.at,
-              context,
-            }),
-            copy: true,
-          },
-        });
-        if (!outcome.ok) {
-          await recordFailure(
-            db,
-            orderId,
-            { ticket: 'kitchen', station_id: stationId, line_ids: lineIds },
-            outcome.reason,
-            first,
+    reprintKitchen: async (orderId, stationId) => {
+      requireSell(who);
+      return printOne(
+        orderId,
+        async () => {
+          const db = await writable(database);
+          const first = await readOrder(db, orderId);
+          if (first === null) {
+            throw new PosError('not_found', `order ${orderId} is not on this device`);
+          }
+          const stations = await readStations(db);
+          const station = stations.find((s) => s.id === stationId);
+          // A dish with no station is cooked where "enviar" sends it: the first kitchen station.
+          const fallback = stations.find((s) => s.kind === 'kitchen') ?? stations[0];
+          const sent = [...(first.events ?? [])]
+            .filter((e) => e.kind === 'sent' && e.data?.station_id === stationId)
+            .sort((a, b) => a.at.localeCompare(b.at))
+            .at(-1);
+          const wanted = new Set(
+            Array.isArray(sent?.data?.line_ids) ? (sent.data.line_ids as string[]) : [],
           );
-          return outcome;
-        }
-        const current = (await readOrder(db, orderId)) ?? first;
-        const now = clock();
-        await db.batch(
-          saveOrder(
-            recordKitchenReprint(
-              current,
-              { station_id: stationId, line_ids: lineIds },
-              { by: who.staffId, deviceId: who.deviceId, now },
+          const lines = (first.lines ?? []).filter(
+            (line) => wanted.has(line.id) && line.void == null && line.superseded_by == null,
+          );
+          if (station === undefined || sent === undefined || lines.length === 0) {
+            throw new PosError('nothing_sent', `station ${stationId} has no ticket to copy`);
+          }
+          const context = await readTicketContext(db);
+          if (context === null) {
+            throw new PosError('device_not_ready', 'the device has no snapshot yet');
+          }
+          const lineIds = lines.map((line) => line.id);
+          const copies = (first.events ?? []).filter(
+            (e) => e.kind === 'reprinted' && e.data?.station_id === stationId,
+          ).length;
+          const job: PrintJob = {
+            // Each copy is its own job: a driver that skips ids it already printed must not skip it.
+            id: `${orderId}:${station.id}:${lineIds.join(',')}:copy:${String(copies)}`,
+            stationId: station.id,
+            stationName: station.name,
+            ticket: {
+              ...kitchenTicket({
+                order: first,
+                station,
+                lines,
+                // An addition when this station had another ticket before this one.
+                addition: (first.lines ?? []).some(
+                  (line) =>
+                    (stations.some((s) => s.id === line.station_id)
+                      ? line.station_id
+                      : fallback?.id) === stationId &&
+                    line.sent_at != null &&
+                    line.sent_at < sent.at &&
+                    !wanted.has(line.id),
+                ),
+                sentAt: sent.at,
+                context,
+              }),
+              copy: true,
+            },
+          };
+          return { job, keep: { first, lineIds } };
+        },
+        async ({ first, lineIds }, outcome) => {
+          const db = await writable(database);
+          if (!outcome.ok) {
+            await recordFailure(
+              db,
+              orderId,
+              { ticket: 'kitchen', station_id: stationId, line_ids: lineIds },
+              outcome.reason,
+              first,
+            );
+            return outcome;
+          }
+          const current = (await readOrder(db, orderId)) ?? first;
+          const now = clock();
+          await db.batch(
+            saveOrder(
+              recordKitchenReprint(
+                current,
+                { station_id: stationId, line_ids: lineIds },
+                { by: who.staffId, deviceId: who.deviceId, now },
+              ),
+              now,
             ),
-            now,
-          ),
-        );
-        notifyWrite();
-        return { ok: true };
-      }, [orderId]),
+          );
+          notifyWrite();
+          return { ok: true };
+        },
+      );
+    },
 
     confirmSent: (orderId, stationId, lineIds) =>
       serially(async () => {
@@ -1506,76 +1598,83 @@ export function createOrderCommands(
         }
       }, [orderId]),
 
-    reprintUnsure: (orderId, stationId, lineIds) =>
-      serially(async () => {
-        requireSell(who);
-        const db = await writable(database);
-        const first = await readOrder(db, orderId);
-        if (first === null) {
-          throw new PosError('not_found', `order ${orderId} is not on this device`);
-        }
-        const stations = await readStations(db);
-        const station = stations.find((s) => s.id === stationId);
-        const wanted = new Set(lineIds);
-        const lines = (first.lines ?? []).filter(
-          (line) => wanted.has(line.id) && line.sent_at == null && line.void == null,
-        );
-        if (station === undefined || lines.length === 0) {
-          throw new PosError('nothing_sent', `station ${stationId} has nothing to copy`);
-        }
-        const context = await readTicketContext(db);
-        if (context === null) {
-          throw new PosError('device_not_ready', 'the device has no snapshot yet');
-        }
-        const now = clock();
-        const copies = (first.events ?? []).filter(
-          (e) => e.kind === 'reprinted' && e.data?.station_id === stationId,
-        ).length;
-        const outcome = await printer().print({
-          id: `${orderId}:${station.id}:${lines.map((l) => l.id).join(',')}:unsure:${String(now)}:${String(copies)}`,
-          stationId: station.id,
-          stationName: station.name,
-          ticket: {
-            ...kitchenTicket({
-              order: first,
-              station,
-              lines,
-              addition: (first.lines ?? []).some(
-                (line) => line.sent_at != null && line.station_id === stationId,
-              ),
-              firstMayBeMissing: true,
-              sentAt: new Date(now).toISOString(),
-              context,
-            }),
-            copy: true,
-          },
-        });
-        if (!outcome.ok) {
-          await recordFailure(
-            db,
-            orderId,
-            { ticket: 'kitchen', station_id: stationId, line_ids: lines.map((l) => l.id) },
-            outcome.reason,
-            first,
+    reprintUnsure: async (orderId, stationId, lineIds) => {
+      requireSell(who);
+      return printOne(
+        orderId,
+        async () => {
+          const db = await writable(database);
+          const first = await readOrder(db, orderId);
+          if (first === null) {
+            throw new PosError('not_found', `order ${orderId} is not on this device`);
+          }
+          const stations = await readStations(db);
+          const station = stations.find((s) => s.id === stationId);
+          const wanted = new Set(lineIds);
+          const lines = (first.lines ?? []).filter(
+            (line) => wanted.has(line.id) && line.sent_at == null && line.void == null,
           );
-          return outcome;
-        }
-        const current = (await readOrder(db, orderId)) ?? first;
-        const at = clock();
-        await db.batch(
-          saveOrder(
-            sendLines(
-              current,
-              lines.map((l) => l.id),
-              stationId,
-              { by: who.staffId, deviceId: who.deviceId, now: at },
+          if (station === undefined || lines.length === 0) {
+            throw new PosError('nothing_sent', `station ${stationId} has nothing to copy`);
+          }
+          const context = await readTicketContext(db);
+          if (context === null) {
+            throw new PosError('device_not_ready', 'the device has no snapshot yet');
+          }
+          const now = clock();
+          const copies = (first.events ?? []).filter(
+            (e) => e.kind === 'reprinted' && e.data?.station_id === stationId,
+          ).length;
+          const job: PrintJob = {
+            id: `${orderId}:${station.id}:${lines.map((l) => l.id).join(',')}:unsure:${String(now)}:${String(copies)}`,
+            stationId: station.id,
+            stationName: station.name,
+            ticket: {
+              ...kitchenTicket({
+                order: first,
+                station,
+                lines,
+                addition: (first.lines ?? []).some(
+                  (line) => line.sent_at != null && line.station_id === stationId,
+                ),
+                firstMayBeMissing: true,
+                sentAt: new Date(now).toISOString(),
+                context,
+              }),
+              copy: true,
+            },
+          };
+          return { job, keep: { first, ids: lines.map((l) => l.id) } };
+        },
+        async ({ first, ids }, outcome) => {
+          const db = await writable(database);
+          if (!outcome.ok) {
+            await recordFailure(
+              db,
+              orderId,
+              { ticket: 'kitchen', station_id: stationId, line_ids: ids },
+              outcome.reason,
+              first,
+            );
+            return outcome;
+          }
+          const current = (await readOrder(db, orderId)) ?? first;
+          const at = clock();
+          await db.batch(
+            saveOrder(
+              sendLines(current, ids, stationId, {
+                by: who.staffId,
+                deviceId: who.deviceId,
+                now: at,
+              }),
+              at,
             ),
-            at,
-          ),
-        );
-        notifyWrite();
-        return { ok: true };
-      }, [orderId]),
+          );
+          notifyWrite();
+          return { ok: true };
+        },
+      );
+    },
 
     sendOrder: async (orderId, only) => {
       requireSell(who);

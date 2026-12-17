@@ -1934,6 +1934,12 @@ Status (2026-12-08): `GET /v1/pos/snapshot`, `GET /v1/pos/sync/pull` and `POST /
 - DECISION (proposed, recommended default): while a ticket of an order is at the printer, only that order's own commands (add, void, pay, merge, reprint) wait for it, so a dish is never changed under its ticket and prints once; lines are marked sent after the ticket prints, as before ("¿Salió?" and the `printedNotSaved` memory unchanged).
 - Not done (TODO in `orderStore.ts`): bills, receipts, reprints and void tickets still print inside the chain.
 
+## 2026-12-17: bills, receipts, reprints and void tickets print outside the command chain (#1038 item 3, rest)
+
+- DECISION (proposed, recommended default): no contract change, no new wording. Bills, receipts and their copies (cash-desk lane "cashier"), kitchen reprints, "Reimprimir" copies and cancellation tickets (the station's lane) now print like station tickets: the order is read and the job built in the chain, the driver is called outside it, and the result is saved in the chain again. A stalled printer holds its own paper, not other tables. Supersedes the "Not done" line of the 2026-12-16 entry above.
+- DECISION (proposed, recommended default): while one of these tickets of an order is at the printer, only that order's own commands wait for it (as with "Enviar"), so a payment or an add never lands under a bill that is printing. Bills of two tables still come out one after the other at the same printer.
+- Still open on #1038: item 2 (rerouting, needs #167), item 5 (rush) and item 9 (native drivers, H2).
+
 ## 2026-12-17: a payment on a check a later split dropped stays in view (#838 item 3)
 
 - Already so on the server (`merge_push`, contract 5.3.5; tests `test_a_check_with_a_payment_survives_another_devices_split`): the payment keeps its check, the check stays with `in_split: false`, the order is flagged `sync_conflict`, the money adds up. Only the tablet hid it: the checks strip listed split checks only, so the payment showed in the payments list but not among the checks.
