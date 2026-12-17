@@ -415,12 +415,18 @@ def refuse_stranger(request: Request, token: str) -> None:
     if refusal is None:
         return
     if refusal.first:
-        try:  # the keyed /64 this limit counts, never the address itself
-            address = server_secrets().pairing_address(pos_strangers.address_key(host))
+        try:  # the keyed /64 and /48 these limits count, never the address itself
+            keys = server_secrets()
+            address = keys.pairing_address(pos_strangers.address_key(host))
+            site = keys.pairing_address(refusal.site) if refusal.site else "-"
         except RuntimeError:
-            address = "?"
+            address = site = "?"
         log.warning(
-            "pos.token_unknown_held_back address=%s retry_after=%d", address, refusal.seconds
+            "pos.token_unknown_held_back limit=%s address=%s site=%s retry_after=%d",
+            refusal.limit,
+            address,
+            site,
+            refusal.seconds,
         )
     raise pos_strangers.rate_limited(refusal.seconds)
 

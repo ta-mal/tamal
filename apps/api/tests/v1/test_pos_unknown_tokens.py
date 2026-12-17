@@ -14,6 +14,7 @@ device's location is not the one asked for), a push gets through to a stand-in `
 """
 
 import datetime as dt
+import logging
 import secrets
 from collections.abc import Iterator
 from typing import Any
@@ -25,8 +26,8 @@ from fastapi.testclient import TestClient
 from mermia_api.main import app
 from mermia_api.pos import push_apply
 from mermia_api.server_secret import ServerSecrets
-from mermia_api.v1 import pos_device, pos_limits, pos_strangers
-from mermia_api.v1.errors import unauthenticated
+from mermia_api.v1 import pin_tokens, pos_device, pos_limits, pos_strangers
+from mermia_api.v1.errors import ApiError, unauthenticated
 from mermia_api.v1.pos_device import (
     TOKEN_PREFIX,
     PosDevice,
@@ -36,6 +37,7 @@ from mermia_api.v1.pos_device import (
     pos_secrets,
     token_hash,
 )
+from tamal_contracts.common import ErrorCode
 from tamal_contracts.sync import PushResponse
 
 ELSEWHERE = uuid4()
@@ -269,6 +271,122 @@ def test_an_ipv4_address_has_no_ceiling_beyond_its_own(rig: Rig) -> None:
     for n in range(SITE_TOTAL):
         _unknown(push(_client(f"198.51.100.{n + 1}"), _token()))
     _unknown(push(_client("198.51.100.200"), _token()))
+
+
+# The warning names the limit that fired (#1055) -------------------------------------------------
+
+
+def _held_back_lines(caplog: pytest.LogCaptureFixture) -> list[str]:
+    return [
+        r.getMessage()
+        for r in caplog.records
+        if r.getMessage().startswith("pos.token_unknown_held_back")
+    ]
+
+
+def test_the_warning_names_the_48_when_the_48_total_fired(
+    rig: Rig, caplog: pytest.LogCaptureFixture, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    keys = ServerSecrets({1: secrets.token_bytes(32)})
+    monkeypatch.setattr(pos_device, "server_secrets", lambda: keys)
+    for n in range(SITE_TOTAL):
+        _unknown(push(_client(_site(n // 20)), _token()))
+    with caplog.at_level(logging.WARNING, logger=pos_device.__name__):
+        token = _token()
+        _limited(push(_client(_site(5, 0xBEEF)), token))  # a /64 that never sent one
+    (line,) = _held_back_lines(caplog)
+    assert "limit=48" in line
+    assert f"site={keys.pairing_address('2001:db8:a::/48')}" in line
+    assert "address=" + keys.pairing_address(pos_strangers.address_key(_site(5))) in line
+    for secret in (token, "2001:db8", "::beef"):  # a colon: a hex digest never holds one
+        assert secret not in caplog.text, "never the token nor the address itself"
+
+
+def test_the_warning_names_the_64_when_the_64_fired(
+    rig: Rig, caplog: pytest.LogCaptureFixture, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    keys = ServerSecrets({1: secrets.token_bytes(32)})
+    monkeypatch.setattr(pos_device, "server_secrets", lambda: keys)
+    for _ in range(pos_strangers.MOST):
+        _unknown(push(_client(_site(1)), _token()))
+    with caplog.at_level(logging.WARNING, logger=pos_device.__name__):
+        _limited(push(_client(_site(1)), _token()))
+    (line,) = _held_back_lines(caplog)
+    assert "limit=64" in line
+    assert f"site={keys.pairing_address('2001:db8:a::/48')}" in line
+
+
+def test_the_warning_for_an_ipv4_address_has_its_own_limit_and_no_site(
+    rig: Rig, caplog: pytest.LogCaptureFixture, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(
+        pos_device, "server_secrets", lambda: ServerSecrets({1: secrets.token_bytes(32)})
+    )
+    _flood(_client())
+    with caplog.at_level(logging.WARNING, logger=pos_device.__name__):
+        _limited(push(_client(), _token()))
+    (line,) = _held_back_lines(caplog)
+    assert "limit=address" in line
+    assert "site=-" in line
+
+
+# PIN session tokens go through the /48 total too (#590, #583) -----------------------------------
+
+
+class _Conn:
+    """A stand-in connection: the lookup is `pin_tokens._find`, patched below."""
+
+    def __enter__(self) -> "_Conn":
+        return self
+
+    def __exit__(self, *_: object) -> None:
+        return None
+
+    def transaction(self) -> "_Conn":
+        return self
+
+    def execute(self, *_: object) -> None:
+        return None
+
+
+def _pin_token() -> str:
+    return pin_tokens.TOKEN_PREFIX + secrets.token_urlsafe(32)
+
+
+def _pin(host: str, token: str | None = None) -> int:
+    """`pin_tokens.holder_of` from `host`: 401 for a token no row has, else the 429's wait."""
+    try:
+        pin_tokens.holder_of("postgresql://stand-in", token or _pin_token(), host)
+    except ApiError as e:
+        if e.body.code is ErrorCode.rate_limited:
+            return int(e.headers["Retry-After"])
+        assert e.status == 401
+        return 0
+    raise AssertionError("no row: the lookup must refuse")
+
+
+@pytest.fixture
+def pin_rig(monkeypatch: pytest.MonkeyPatch, clock: Clock) -> Iterator[None]:
+    def nobody(_conn: object, _token: str) -> None:
+        raise unauthenticated()
+
+    monkeypatch.setattr(pin_tokens, "_connect", lambda _url: _Conn())
+    monkeypatch.setattr(pin_tokens, "_find", nobody)
+    monkeypatch.setattr(pin_tokens, "_live_hashes", lambda _url: [])
+    try:
+        yield
+    finally:
+        pos_strangers.reset()
+
+
+def test_pin_tokens_of_one_48_are_held_back_as_a_whole(pin_rig: None) -> None:
+    """Two /64s, 20 unknown PIN tokens each, are the /48's 40: a third /64 that never sent one is
+    refused with `429`, while another /48 and the device-token limiter are untouched."""
+    for n in range(SITE_TOTAL):
+        assert _pin(_site(n // 20)) == 0
+    for n in range(2, 7):
+        assert _pin(_site(n)) >= 1, "a /64 inside a /48 at its ceiling"
+    assert _pin("2001:db8:b::1") == 0, "another /48 is looked up as before"
 
 
 # Known tablets are never held back --------------------------------------------------------------
