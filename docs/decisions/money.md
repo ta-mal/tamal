@@ -232,3 +232,11 @@ Status (2026-12-08): integer centavos; prices include IVA; one totals engine; PO
 - Why: the old line said "ERMO's agent in the PR of #994", which names no PR number, author, merger or review state.
 - What it means: read the #994 entry as recorded by PR #997 as above; its text is unchanged (the log is append-only), only this entry corrects it. The notice's wording of #994 is replaced by the one in the entry above.
 - Links: issue #1000, PR #997, PR #1003.
+
+### 2026-12-17 · The held-shift line no longer says "Tu conteo": #1067
+
+- Status: proposed
+- Recorded by: the leftovers batch lane (issue #1067, ERMO's agent, 2026-12-17). Nothing here was answered by a founder: this is the recommended default; ERMO can overrule it.
+- Why: the held-shift line of the #175 entry above shows to whoever opens the corte, a manager included, and "Tu conteo" reads off for a manager who did not count.
+- DECISION (copy, proposed, recommended default): "Este turno quedó detenido: un gerente debe revisarlo. El conteo queda guardado." (before: "... Tu conteo queda guardado."). The #175 entry's text is unchanged (append-only); this entry replaces its wording.
+- Links: issue #1067, PR #1065 (the #175 held-shift notice), `apps/app/src/strings.ts` `closedHeld`.

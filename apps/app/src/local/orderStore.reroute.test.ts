@@ -234,6 +234,20 @@ describe('a rerouted ticket that timed out', () => {
     ]);
   });
 
+  it('"Sí, salió" records `print_rerouted` only for the lines it marked, not ones already sent (#1070)', async () => {
+    const { db, commands, order, lineIds } = await timedOut();
+    const before = await readOrder(db, order.id);
+    const drink = (before?.lines ?? []).find((l) => l.menu_item_id === BEBIDA.id);
+    expect(drink?.sent_at).toBeTruthy();
+
+    await commands.confirmSent(order.id, COCINA.id, [...lineIds, drink?.id ?? ''], TO);
+
+    const saved = await readOrder(db, order.id);
+    const events = (saved?.events ?? []).filter((e) => e.kind === 'print_rerouted');
+    expect(events).toHaveLength(1);
+    expect(events[0]?.data?.line_ids).toEqual(lineIds);
+  });
+
   it('"Sí, salió" marks the lines sent and records `print_rerouted`', async () => {
     const { jobs, db, commands, order, lineIds } = await timedOut();
 

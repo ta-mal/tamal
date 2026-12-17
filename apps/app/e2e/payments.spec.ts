@@ -1,6 +1,7 @@
 import AxeBuilder from '@axe-core/playwright';
 import { expect, type Page, test } from '@playwright/test';
 import { enter, giveOwnTable, keepSalesOnTablet, pairByLink } from './helpers';
+import { listOrderIds } from './server-orders';
 
 /**
  * Paying an order (#173), against the mock API: cash with its change, a bill paid in parts and
@@ -214,10 +215,8 @@ test.describe('payments (#173)', () => {
     await expect
       .poll(
         async () => {
-          const list = await page.request.get('/v1/orders?limit=200', { headers: OWNER });
-          const { items } = (await list.json()) as { items: { id: string }[] };
           const found: unknown[] = [];
-          for (const { id } of items) {
+          for (const id of await listOrderIds(page.request, OWNER, 'status=closed')) {
             const answer = await page.request.get(`/v1/orders/${id}`, { headers: OWNER });
             const order = (await answer.json()) as {
               status?: string;
