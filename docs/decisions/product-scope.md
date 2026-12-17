@@ -368,3 +368,11 @@ Status (2026-12-07): Tamal is a POS and an ERP in one app; milestones M0, M1, M2
 - Copy (proposed): DECISION: toast "Mesa 7: enviado a Cocina y Barra" with "Volver a la mesa"; button "Enviar 2 · 1 se quedan" (sending, staying); circle names "No enviar {dish} todavía" / "Enviar {dish}"; leave sheet "Hay 3 platillos sin enviar" (one: "Hay 1 platillo sin enviar") with "Enviar" / "Dejar sin enviar"; sheet "¿Salió la comanda de Cocina? No sabemos si se imprimió." with "Sí, salió" / "Reimprimir"; copy header "Si no llegó la primera, prepárala".
 - Not done (stay in #1038): leaving by the rail's Mesas does not ask; a "send only some" tile pill "2 sin enviar" on Mesas is the existing unsent pill; printing outside the shared command chain; rerouting to another printer (#167); rush; native drivers (H2).
 - Links: issue #1038, `apps/app/src/local/orderStore.ts` (`sendOrder`, `confirmSent`, `reprintUnsure`), `apps/app/src/modules/pos/order/OrderScreen.tsx`, `apps/app/src/modules/pos/SentToast.tsx`, `apps/app/e2e/send.spec.ts`.
+
+### 2026-12-17 · The pay link works until the check is paid: one payment, not one try (#905)
+
+- Status: active
+- Decided by: ERMO 2026-12-17, in chat (his answer "Works until paid (Recommended)"); not yet confirmed by Arturo
+- Why: a guest whose card is declined, or who cancels or lets the checkout time out, should be able to try again with the same printed QR instead of asking the waiter for a new pre-check.
+- What it means: the link printed on the pre-check means one payment. A checkout that ends unpaid (declined, cancelled or timed out) gives the link back, so the guest can retry with the same QR. Once any checkout on the link is paid, even late (after an earlier try timed out and another try started), the link stays spent for good: no later unpaid checkout gives it back. This replaces the "proposed" note on "one payment, not one try" in the 2026-12-17 entry above.
+- Links: issue #905, PR #1072, `docs/tamal/03-api-contract.md` section 9, `packages/api-contracts/src/tamal_contracts/qr_pay.py` (`CheckPayLink`), `apps/mock-api/src/tamal_mock_api/routes_qr_pay.py` (`_Link.paid`, `_end`).

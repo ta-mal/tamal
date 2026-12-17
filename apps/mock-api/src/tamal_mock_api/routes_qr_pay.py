@@ -113,6 +113,7 @@ class _Link:
     expires_at: dt.datetime
     token_hash: str
     spent: bool = False
+    paid: bool = False  # a checkout on it was captured: spent for good, nothing gives it back
 
 
 class _QrMemory:
@@ -310,10 +311,13 @@ def _end(record: _Checkout, outcome: QrCheckoutOutcome, payment: p.Payment | Non
     server_write(order, (ended,), (payment,) if payment else ())
     link = record.link
     if link is not None and outcome is QrCheckoutOutcome.captured:
-        link.spent = True  # a payment that lands after the link was given back spends it again
-    elif link is not None and QR.link_of.get(link.check_id) == link.token_hash:
+        # Paid, even late (after the link was given back and another checkout started on it):
+        # the link is spent for good, whatever its other checkouts do later.
+        link.paid = link.spent = True
+    elif link is not None and not link.paid and QR.link_of.get(link.check_id) == link.token_hash:
         # A checkout that ended with no payment (declined, expired, cancelled) gives the printed
-        # QR back, if it is still the check's live link: "one-time" is one payment, not one try.
+        # QR back, if it is still the check's live link and no checkout on it was ever paid:
+        # "one-time" is one payment, not one try (decided by ERMO 2026-12-17).
         link.spent = False
 
 
@@ -547,7 +551,10 @@ def start_guest_checkout(
     if link is not None:
         # TODO: #905 the real route spends the link in the same transaction that creates the
         # checkout (two phones scanning one printed QR must start one checkout), and compares
-        # the token hash in constant time.
+        # the token hash in constant time. A checkout that ends unpaid gives the link back in
+        # the same transaction that ends it, but never once any checkout on the link was
+        # captured, even late: a paid link never comes back (store a `paid` mark, not only
+        # `spent`).
         link.spent = True
     QR.starts.setdefault(check.id, []).append(now)
     data = QrCheckoutStartedData(

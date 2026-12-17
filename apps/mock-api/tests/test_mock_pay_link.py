@@ -200,6 +200,33 @@ def test_a_payment_that_lands_after_the_link_was_given_back_spends_it_again() ->
     assert link_start(token, check.id).status_code == 401
 
 
+def test_a_late_payment_keeps_the_link_spent_when_a_newer_checkout_ends_unpaid(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    order, _ = open_table()
+    check = order.checks[0]
+    _, token = made(order.id, check.id)
+    a = GuestCheckoutStarted.model_validate(link_start(token, check.id).json())
+    later = dt.datetime.now(dt.UTC) + dt.timedelta(hours=1)  # A's hold runs out
+    monkeypatch.setattr(routes_qr_pay, "_now", lambda: later)
+    b = GuestCheckoutStarted.model_validate(link_start(token, check.id).json())
+    settle(str(a.checkout.id), "captured")  # A is paid after all, late
+    settle(str(b.checkout.id), "failed")  # B ends unpaid: it must not give a paid link back
+    assert link_start(token, check.id).status_code == 401  # one payment: spent for good
+
+
+def test_a_late_payment_after_a_cancel_keeps_the_link_spent_when_the_retry_is_cancelled() -> None:
+    order, _ = open_table()
+    check = order.checks[0]
+    _, token = made(order.id, check.id)
+    a = GuestCheckoutStarted.model_validate(link_start(token, check.id).json())
+    settle(str(a.checkout.id), "cancelled")  # the link comes back
+    b = GuestCheckoutStarted.model_validate(link_start(token, check.id).json())
+    settle(str(a.checkout.id), "captured")  # A is paid after all
+    settle(str(b.checkout.id), "cancelled")
+    assert link_start(token, check.id).status_code == 401
+
+
 def test_both_credentials_at_once_get_the_one_same_401() -> None:
     order, table_token = open_table()
     _, token = made(order.id, order.checks[0].id)

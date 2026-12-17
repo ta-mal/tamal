@@ -318,7 +318,9 @@ class CheckPayLink(Model):
     checkout (the one same `401`) but still reads its check's bill and its own checkout (so the
     page follows it) until `expires_at`. A checkout that ends with no payment (declined,
     cancelled, expired) gives the link back if it is still the check's newest link, so one-time
-    means one payment, not one try; a captured payment keeps it spent. An unknown, expired,
+    means one payment, not one try (decided by ERMO 2026-12-17). A paid link never comes back:
+    once any checkout on it is captured, even late (after another checkout started on the
+    link), no unpaid checkout gives it back. An unknown, expired,
     replaced (and unspent) or malformed link gets the one same `401` everywhere, and so does a
     request that sends both a link and a table token.
     The link finds its order by the order's id, never by the table, so a moved table or a second
