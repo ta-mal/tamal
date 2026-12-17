@@ -16,6 +16,7 @@ section 9; the plan and its reasons: docs/tamal/09-pay-at-table.md).
 """
 
 import datetime as dt
+import re
 from enum import StrEnum
 from typing import Annotated, Literal, Self
 from uuid import UUID
@@ -69,6 +70,24 @@ ReceiptKey = Annotated[
     ),
 ]
 HttpsUrl = Annotated[str, Field(max_length=2048, pattern=r"^https://[^\s]+$")]
+
+# The one-time pay link of a check (TM-905, v0.55.0; decided by ERMO 2026-12-17) ----------------
+PAY_LINK_HEADER = "Tamal-Pay-Link"
+"""The header the guest page sends a pay link's token in, instead of the table's token, on
+`GET /v1/guest/bill`, `POST /v1/guest/checkouts` and `GET /v1/guest/checkouts/{id}`."""
+PAY_LINK_PAGE = "https://tamal.app/p#"
+"""The pre-check's QR holds this plus the token (in the fragment, like the table's)."""
+PAY_LINK_TTL = dt.timedelta(hours=3)
+"""A link stops working this long after the server made it."""
+PayLinkToken = TableToken
+
+
+def pay_link_token(url: str) -> str | None:
+    """The token of a pay link's URL, or None when the text is not one."""
+    if not url.startswith(PAY_LINK_PAGE):
+        return None
+    token = url[len(PAY_LINK_PAGE) :]
+    return token if re.fullmatch(_BASE64URL_128, token) else None
 
 
 class PaymentProvider(StrEnum):
@@ -286,6 +305,35 @@ class TablePayToken(Model):
     token: TableToken
     url: HttpsUrl = Field(description="What the QR holds: `https://tamal.app/m#<token>`.")
     created_at: AwareDatetime
+
+
+class CheckPayLink(Model):
+    """`POST /v1/pos/orders/{order_id}/checks/{check_id}/pay-link` (TM-905): a one-time link to
+    pay one check, made by the server when a tablet prints the pre-check; the tablet prints
+    `url` as the QR. Shown once: the server keeps only the token's hash, and no table secret
+    is ever stored on a tablet. A new link for the same check ends the earlier one at once.
+    The link is spent when the guest starts a checkout with it, and stops working at
+    `expires_at`; an unknown, expired, spent or malformed one gets the one same `401`.
+    `amount` is what the check owed on the server's copy (its net due, #1058) when the link
+    was made, for the tablet to show; the guest page charges what is owed when the guest
+    starts, never a number from a tablet or from this field."""
+
+    order_id: UUID
+    check_id: UUID
+    url: str = Field(
+        max_length=2048,
+        pattern=r"^https://tamal\.app/p#[A-Za-z0-9_-]{21}[AQgw]$",
+        description="What the QR holds: `https://tamal.app/p#<token>`.",
+    )
+    amount: PositiveCents
+    created_at: AwareDatetime
+    expires_at: AwareDatetime
+
+    @model_validator(mode="after")
+    def _expires_later(self) -> Self:
+        if self.expires_at <= self.created_at:
+            raise ValueError("a link expires after it is made")
+        return self
 
 
 class TablePayTokenStatus(Model):

@@ -1,12 +1,12 @@
 /**
- * Generated from packages/api-contracts/openapi/tamal.v1.json (contract 0.54.18).
+ * Generated from packages/api-contracts/openapi/tamal.v1.json (contract 0.55.0).
  * Do not edit: run `pnpm generate:api`.
  */
 import type { OperationName } from './operations';
 import type { Permission, Role } from './schemas';
 
 /** The version of the contract these files were generated from. */
-export const API_VERSION = '0.54.18';
+export const API_VERSION = '0.55.0';
 
 /** The two bearer tokens of the API: a person's session, and a paired POS device. */
 export type AuthScheme = 'userAuth' | 'deviceAuth';
@@ -42,6 +42,7 @@ export const OPERATION_ACCESS = {
   confirmPurchase: { auth: 'userAuth', permission: 'purchasing.write', idempotencyKey: false },
   connectPaymentAccount: { auth: 'userAuth', permission: 'settings.manage', idempotencyKey: false },
   createArea: { auth: 'userAuth', permission: 'catalog.write', idempotencyKey: true },
+  createCheckPayLink: { auth: 'deviceAuth', permission: null, idempotencyKey: false },
   createExpense: { auth: 'userAuth', permission: 'finance.write', idempotencyKey: true },
   createExpenseCategory: { auth: 'userAuth', permission: 'finance.write', idempotencyKey: true },
   createIngredient: { auth: 'userAuth', permission: 'inventory.write', idempotencyKey: true },

@@ -1,5 +1,5 @@
 /**
- * Generated from packages/api-contracts/openapi/tamal.v1.json (contract 0.54.18).
+ * Generated from packages/api-contracts/openapi/tamal.v1.json (contract 0.55.0).
  * Do not edit: run `pnpm generate:api`.
  */
 export type AdjustmentKind = 'opening_balance' | 'manual_adjustment';
@@ -540,6 +540,32 @@ export interface Check {
   /** Computed like the amounts: paid when it has a payment and nothing is due. */
   status: CheckStatus;
   totals: Totals;
+}
+
+/**
+ * `POST /v1/pos/orders/{order_id}/checks/{check_id}/pay-link` (TM-905): a one-time link to
+ * pay one check, made by the server when a tablet prints the pre-check; the tablet prints
+ * `url` as the QR. Shown once: the server keeps only the token's hash, and no table secret
+ * is ever stored on a tablet. A new link for the same check ends the earlier one at once.
+ * The link is spent when the guest starts a checkout with it, and stops working at
+ * `expires_at`; an unknown, expired, spent or malformed one gets the one same `401`.
+ * `amount` is what the check owed on the server's copy (its net due, #1058) when the link
+ * was made, for the tablet to show; the guest page charges what is owed when the guest
+ * starts, never a number from a tablet or from this field.
+ */
+export interface CheckPayLink {
+  /** Centavos, > 0. */
+  amount: Centavos;
+  check_id: string;
+  created_at: string;
+  expires_at: string;
+  order_id: string;
+  /**
+   * What the QR holds: `https://tamal.app/p#<token>`.
+   * @maxLength 2048
+   * @pattern ^https://tamal\.app/p#[A-Za-z0-9_-]{21}[AQgw]$
+   */
+  url: string;
 }
 
 export type CogsBasis = 'theoretical' | 'actual';
