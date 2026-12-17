@@ -41,9 +41,11 @@ export function createRoutingDriver(deps: RoutingDeps): PrintDriver {
       }
       const printer = printerFor(
         config,
-        job.document === undefined
-          ? { to: 'station', stationId: job.stationId }
-          : { to: 'receipts' },
+        job.printerId !== undefined
+          ? { to: 'printer', printerId: job.printerId }
+          : job.document === undefined
+            ? { to: 'station', stationId: job.stationId }
+            : { to: 'receipts' },
       );
       const transport = deps.transport();
       if (printer === null || transport === null) return NO_PRINTER;

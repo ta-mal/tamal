@@ -1,5 +1,5 @@
 import type { Order, OrderLine } from '@tamal/api-client';
-import { memo } from 'react';
+import { memo, type ReactNode } from 'react';
 import { formatCentavos, S } from '../../../strings';
 import { Icon } from '../../../ui/Icon';
 import { isSent } from '../orders';
@@ -235,6 +235,8 @@ interface TicketProps extends TicketHandlers, DiscountHandlers {
   sending: boolean;
   /** What the last "enviar" did: where it went, or which printer did not answer. */
   sendNote: { tone: 'ok' | 'bad'; text: string } | null;
+  /** #1038: under the note, the buttons that send a failed ticket to another printer. */
+  offer?: ReactNode;
   onSend: () => void;
   /** The rows the waiter holds back from this send (design 5.3, "send only some"). */
   held?: ReadonlySet<string>;
@@ -273,6 +275,7 @@ export function Ticket({
   onPay,
   sending,
   sendNote,
+  offer,
   onSend,
   held,
   onToggleHold,
@@ -412,6 +415,7 @@ export function Ticket({
               {sendNote.text}
             </p>
           )}
+          {offer}
           {/* Reprint sits with the notes, not in the action rows: this part scrolls when the
               screen is short, so the copy never pushes Cobrar off screen (#960, #977). */}
           {onReprint !== undefined &&

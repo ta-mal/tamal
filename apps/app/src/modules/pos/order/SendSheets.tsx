@@ -5,12 +5,15 @@ import '../orderSheet.css';
 /** "¿Salió la comanda de Cocina?" (design 5.3): a ticket that may have come out (#1038). */
 export function UnsureSheet({
   station,
+  printer,
   busy,
   onYes,
   onAgain,
   onClose,
 }: {
   station: string;
+  /** #1038: the other printer the ticket was sent to; left out, the station's own. */
+  printer?: string | undefined;
   busy: boolean;
   /** "Sí, salió": the lines are marked sent. */
   onYes: () => void;
@@ -20,7 +23,10 @@ export function UnsureSheet({
 }) {
   const T = S.pos.ticket;
   return (
-    <Sheet onClose={onClose} title={T.printUnsure(station)}>
+    <Sheet
+      onClose={onClose}
+      title={printer === undefined ? T.printUnsure(station) : T.printUnsureAt(station, printer)}
+    >
       <div className="pos-item-form" data-testid="print-unsure">
         <button type="button" className="btn btn-primary btn-pos" disabled={busy} onClick={onYes}>
           {T.printUnsureYes}
