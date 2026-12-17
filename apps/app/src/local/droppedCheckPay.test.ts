@@ -193,6 +193,20 @@ describe('equal split: the dropped check still owes its $30.00 share', () => {
     ]);
   });
 
+  it('a dropped check charged twice shows the warning and does not close the table', () => {
+    const order = pay(equalSecondDropped(), 2, 3000, 10);
+    const payment = (order.payments ?? []).find((p) => p.check_id === checkOf(order, 2).id);
+    if (payment === undefined) throw new Error('no payment');
+    // Another tablet that had not synced took the same $30.00 again.
+    const twice = computeOrder({
+      ...order,
+      payments: [...(order.payments ?? []), { ...payment, id: id(557) }],
+    });
+    expect(payableChecks(twice)).toEqual([]);
+    expect(isOverpaid(twice)).toBe(true);
+    expect(closeIfPaid(twice, ana(13)).status).toBe('open');
+  });
+
   it('takes both and the table closes; more than the share is refused', () => {
     const order = equalSecondDropped();
     expect(() => pay(order, 2, 3001, 10)).toThrow(/over_due|more than/);

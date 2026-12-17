@@ -109,7 +109,12 @@ export function isOverpaid(order: Order): boolean {
   // credit off the other (`netDues`), but a person must see it and refund before the table closes.
   return (
     order.totals.due < 0 ||
-    order.checks.some((check) => check.in_split !== false && check.totals.paid > check.totals.total)
+    // A dropped check with nothing left on it holds credit; one that still owes does not.
+    order.checks.some(
+      (check) =>
+        (check.in_split !== false || check.totals.total > 0) &&
+        check.totals.paid > check.totals.total,
+    )
   );
 }
 
