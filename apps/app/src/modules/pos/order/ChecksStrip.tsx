@@ -1,5 +1,6 @@
 import type { Order } from '@tamal/api-client';
 import { leftoverChecks } from '../../../local/leftoverChecks';
+import { splitLocked } from '../../../local/splitDocs';
 import { formatCentavos, S } from '../../../strings';
 import { useScrollStop } from './useScrollStop';
 
@@ -53,7 +54,9 @@ export function ChecksStrip({ order, onPrint, onSplit, busy }: Props) {
                 <span>
                   {check.equal_part
                     ? T.partOf(check.equal_part.part, check.equal_part.parts)
-                    : T.checkOf(check.seq, checks.length)}
+                    : checks.length > 1
+                      ? T.checkOf(check.seq, checks.length)
+                      : T.checkAlone(check.seq)}
                   {' · '}
                   {formatCentavos(check.totals.total)}
                   {' · '}
@@ -87,7 +90,7 @@ export function ChecksStrip({ order, onPrint, onSplit, busy }: Props) {
         </>
       )}
       <button type="button" className="btn btn-outline btn-pos pos-split-open" onClick={onSplit}>
-        {split ? T.change : T.button}
+        {split ? (splitLocked(order) ? T.view : T.change) : T.button}
       </button>
     </section>
   );

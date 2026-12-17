@@ -84,8 +84,9 @@ test.describe('split the bill (#172)', () => {
       /Parte 2 de 3 · \$333\.33 · Por cobrar/,
       /Parte 3 de 3 · \$333\.33 · Por cobrar/,
     ]);
-    // A payment exists: the split can no longer change.
-    await page.getByRole('button', { name: 'Cambiar división' }).click();
+    // A payment exists: the split can no longer change, and the button says so (#1054).
+    await expect(page.getByRole('button', { name: 'Cambiar división' })).toHaveCount(0);
+    await page.getByRole('button', { name: 'Ver división' }).click();
     await expect(splitSheet(page)).toContainText('Ya hay un cobro en esta mesa');
   });
 

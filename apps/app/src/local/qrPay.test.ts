@@ -49,6 +49,10 @@ function orderOf(
     table_label: '4',
     events,
     payments,
+    totals: {
+      paid: checks.reduce((sum, c) => sum + c.paid, 0),
+      due: checks.reduce((sum, c) => sum + c.total - c.paid, 0),
+    },
     checks: checks.map((c) => ({
       id: c.id,
       seq: 1,

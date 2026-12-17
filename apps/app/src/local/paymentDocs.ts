@@ -1,5 +1,6 @@
 import type { Centavos, Order, Payment } from '@tamal/api-client';
 import { changeDue, isBigTip, MoneyError } from '@tamal/money';
+import { chargeableDue, leftoverChecks } from './leftoverChecks';
 import { type Actor, instantOf, PosError, saved, textOrNull, uuidv7 } from './orderDocs';
 
 /**
@@ -169,8 +170,13 @@ export function addPayment(
   if (order.status !== 'open') {
     throw new PosError('order_not_open', `order ${order.folio} is ${order.status}`);
   }
-  const check = order.checks.find((each) => each.id === input.checkId && each.in_split !== false);
-  if (check === undefined) {
+  // #1054: a check of the split, or a dropped one that still owes (Cuenta anterior).
+  const check = order.checks.find(
+    (each) =>
+      each.id === input.checkId &&
+      (each.in_split !== false || leftoverChecks(order).includes(each)),
+  );
+  if (check === undefined || (check.in_split === false && check.totals.due <= 0)) {
     throw new PosError('check_not_found', `check ${input.checkId} is not in the order`);
   }
   if (!whole(input.amount, 1)) throw new PosError('amount_invalid', 'the amount is not centavos');
@@ -182,8 +188,10 @@ export function addPayment(
   if (input.tip > 0 && input.tip > check.totals.total - check.totals.tip) {
     throw new PosError('tip_invalid', 'the tip is more than the check');
   }
-  if (input.amount > check.totals.due) {
-    throw new PosError('over_due', `${input.amount} is more than the ${check.totals.due} due`);
+  // #1054: what a dropped check already holds is taken off, so no guest pays it twice.
+  const due = chargeableDue(order, check.id);
+  if (input.amount > due) {
+    throw new PosError('over_due', `${input.amount} is more than the ${due} due`);
   }
   // #858 (proposed): a tip over 30 % of the check needs a person who may discount, or a
   // manager's PIN. The server never refuses it: it stores it and flags `permission_missing`.

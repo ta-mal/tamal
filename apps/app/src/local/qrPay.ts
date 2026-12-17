@@ -104,8 +104,10 @@ export function activeQrCheckouts(order: Order, nowMs: number): QrCheckout[] {
 
 /** "Cobrado dos veces": a check of the split paid more than it owes. */
 export function isOverpaid(order: Order): boolean {
-  return order.checks.some(
-    (check) => check.in_split !== false && check.totals.paid > check.totals.total,
+  // #1054: the whole order paid past what it owes also counts (money a dropped check holds).
+  return (
+    order.totals.due < 0 ||
+    order.checks.some((check) => check.in_split !== false && check.totals.paid > check.totals.total)
   );
 }
 

@@ -5,6 +5,7 @@ import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import { localDb } from '../../../local/store';
 import { readTipPresets } from '../../../local/queries';
 import { type OrderCommands, useOrderCommands } from '../../../local/orderStore';
+import { payableChecks } from '../../../local/leftoverChecks';
 import { isBigTipOn } from '../../../local/paymentDocs';
 import { activeQrCheckout, activeQrCheckouts } from '../../../local/qrPay';
 import type { PinKeys } from '../../../pin/pinCrypto';
@@ -25,12 +26,6 @@ const BILLS = [50, 100, 200, 500, 1000];
 interface PaySheetProps {
   order: Order;
   onClose: () => void;
-}
-
-// TODO: #1054 Cobrar ignores a check a later split dropped (its payment is not netted off, its dishes cannot be charged).
-/** The checks that can still be paid: in the split, with something due. */
-export function payableChecks(order: Order) {
-  return order.checks.filter((check) => check.in_split !== false && check.totals.due > 0);
 }
 
 /**
@@ -389,7 +384,7 @@ function PayForm({ order, commands, onClose, onDone }: PayFormProps) {
                     set({ amountText: pesosText(each.totals.due), tip: 'none', tenderedText: '' });
                   }}
                 >
-                  {T.checkName(each.seq)}
+                  {each.in_split === false ? T.previousCheck : T.checkName(each.seq)}
                   <small>{formatCentavos(each.totals.due)}</small>
                 </button>
               ))}

@@ -457,7 +457,16 @@ describe('what is refused', () => {
     const order = orderOf90();
     const out = {
       ...order,
-      checks: order.checks.map((check) => ({ ...check, in_split: false })),
+      // #1054: a dropped check that owes something can be charged; one with nothing on it cannot.
+      checks: order.checks.map((check) => ({
+        ...check,
+        in_split: false,
+        totals: {
+          ...check.totals,
+          total: 0 as typeof check.totals.total,
+          due: 0 as typeof check.totals.due,
+        },
+      })),
     };
     expect(refusal(() => addPayment(out, cash(out, {}), ana(10), SHIFT))).toBe('check_not_found');
   });

@@ -11,6 +11,7 @@ import type {
   Totals,
 } from '@tamal/api-client';
 import { computeOrder, lineGross, MONEY_LIMITS } from '@tamal/money';
+import { netDues } from './leftoverChecks';
 import { activeQrCheckouts, isOverpaid } from './qrPay';
 
 /**
@@ -697,11 +698,15 @@ const emptyCheck = (check: Order['checks'][number]): boolean =>
 export function isPaidInFull(order: Order): boolean {
   if (order.status !== 'open') return false;
   const checks = order.checks.filter((check) => check.in_split !== false);
+  const net = netDues(order);
   const standing = (order.payments ?? []).some((p) => p.reversal == null);
   if (
     !standing ||
     checks.length === 0 ||
-    checks.some((check) => check.status !== 'paid' && !emptyCheck(check))
+    // #1054: a check the credit of a dropped check covers needs no payment of its own.
+    checks.some(
+      (check) => check.status !== 'paid' && !emptyCheck(check) && (net.get(check.id) ?? 0) > 0,
+    )
   ) {
     return false;
   }
