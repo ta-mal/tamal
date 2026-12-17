@@ -6,8 +6,10 @@ section 9; the plan and its reasons: docs/tamal/09-pay-at-table.md).
   provider's hosted page. Tamal keeps provider ids, amounts and states.
 - What a guest sees carries no staff names, notes, voided lines, device ids, phone numbers, RFCs
   or other payers' methods and references.
-- The amount a guest pays is the check's `due` on the server's copy of the order. The guest picks
-  only the check and the tip.
+- The amount a guest pays is what the check still owes on the server's copy of the order: its
+  `due` less what any other check of the table was paid above its own due (#1058; the credit goes
+  to the checks of the split first, first check first, then to the dropped ones: the rule of
+  `net_dues` in `tamal_pos_core`). The guest picks only the check and the tip.
 - The payment the server records is a normal `Payment` (`method: qr`) made by the location's
   system actor on its system device, merged into the order like a push (contract section 5.10):
   by id, the earliest set-once fact standing, never refused.
@@ -100,7 +102,9 @@ class QrCheckoutStartedData(Model):
 
     checkout_id: UUID
     check_id: UUID
-    amount: PositiveCents = Field(description="The check's `due` when it started.")
+    amount: PositiveCents = Field(
+        description="What the check still owed when it started: its `due` less the table's credit."
+    )
     tip: NonNegativeCents
     hold_until: AwareDatetime = Field(description="After this the checkout no longer holds.")
 
@@ -165,7 +169,10 @@ class GuestCheck(Model):
     tax: NonNegativeCents
     total: NonNegativeCents
     paid: NonNegativeCents
-    due: Cents = Field(description="total - paid; below 0 when paid more than it owes.")
+    due: Cents = Field(
+        description="What the check still owes: total - paid, less the credit of a check of the "
+        "table paid above its own due; 0 when that covers it."
+    )
     tip_options: list[GuestTipOption] = Field(
         description="The restaurant's presets on this check's total, those within `max_tip`."
     )
@@ -219,8 +226,8 @@ class GuestBill(Model):
 
 
 class GuestCheckoutStart(Model):
-    """`POST /v1/guest/checkouts`. The amount is not sent: the server charges the check's
-    `due` on its own copy."""
+    """`POST /v1/guest/checkouts`. The amount is not sent: the server charges what the check
+    still owes on its own copy (its `due` less the table's credit, #1058)."""
 
     check_id: UUID
     tip: NonNegativeCents = 0

@@ -81,6 +81,9 @@ export const paper = {
     tips: 'Propinas',
     paid: 'Pagado',
     due: 'Por pagar',
+    // DECISION (proposed, 2026-12-17, #1058): what another check of the table was paid above its
+    // own due, taken off this check.
+    credit: 'Abonado en otra cuenta',
     fiscal: {
       none: 'Este ticket no es un comprobante fiscal.',
       requested: 'Factura solicitada. Este ticket no es un comprobante fiscal.',

@@ -8,6 +8,7 @@ import type {
   Totals,
 } from '@tamal/api-client';
 import { blank, center, row, rule, type Ticket, type TicketBlock } from '@tamal/escpos';
+import { type CreditShare, creditShares } from '@tamal/money';
 import { destinationOf, staffName, type TicketContext } from './context';
 import {
   formatCentavos,
@@ -26,7 +27,8 @@ import { paper } from './strings';
  * Every amount printed is one the order already carries (`amounts` of a line, `totals` of a
  * check or of the order, the fields of a payment), computed once by `@tamal/money`. Nothing
  * is added, subtracted or multiplied here: a number that is not on the document is not
- * printed.
+ * printed. The one exception is what a payment on another check covers of a check (#1058),
+ * which `@tamal/money` computes (`creditShares`).
  */
 export interface BillInput {
   /** The order as `computeOrder` left it. */
@@ -137,6 +139,21 @@ function totalsBlocks(totals: Totals, lines: readonly OrderLine[]): TicketBlock[
   return blocks;
 }
 
+/**
+ * #1058 (proposed): when what another check of the table was paid above its own due covers part
+ * of this check, the credit and what is still owed. The amounts come from `creditShares`
+ * (`@tamal/money`), the same rule Cobrar and the QR checkout use. A bill ("precuenta") also
+ * prints what is left when it is nothing; a receipt prints it only when something is owed.
+ */
+function creditBlocks(share: CreditShare | undefined, receipt: boolean): TicketBlock[] {
+  if (share === undefined || share.taken <= 0) return [];
+  const blocks = [row(paper.bill.credit, formatDeduction(share.taken as Centavos))];
+  if (!receipt) {
+    blocks.push(row(paper.bill.due, formatCentavos(share.net as Centavos), { bold: true }));
+  }
+  return blocks;
+}
+
 function paymentBlocks(payment: Payment, check: Check | undefined): TicketBlock[] {
   const reference = payment.reference?.trim();
   const label = [
@@ -175,6 +192,9 @@ function build(input: BillInput, paid: boolean): Ticket {
   const lines =
     check === undefined || equal ? allLines : allLines.filter((line) => line.check_id === check.id);
   const totals = check === undefined ? order.totals : check.totals;
+  // What a payment on another check of the table covers of this one (#1058).
+  const shares = creditShares(order.checks);
+  const share = check === undefined ? undefined : shares.get(check.id);
   const when = paid && order.closed_at ? order.closed_at : input.printedAt;
 
   const blocks = header(input, paid ? paper.bill.receipt : paper.bill.bill, when);
@@ -190,6 +210,7 @@ function build(input: BillInput, paid: boolean): Ticket {
     blocks.push(row(paper.bill.tableTotal, formatCentavos(order.totals.total)));
   }
   blocks.push(...totalsBlocks(totals, lines));
+  if (!paid) blocks.push(...creditBlocks(share, false));
 
   if (check === undefined && checks.length > 1) {
     blocks.push(rule());
@@ -198,6 +219,10 @@ function build(input: BillInput, paid: boolean): Ticket {
         ? paper.bill.checkPart(each.equal_part.part, each.equal_part.parts)
         : paper.bill.check(each.seq);
       blocks.push(row(label, formatCentavos(each.totals.total)));
+      const left = shares.get(each.id);
+      if (left !== undefined && left.taken > 0) {
+        blocks.push(row(`   ${paper.bill.due}`, formatCentavos(left.net as Centavos)));
+      }
     }
   }
 
@@ -218,12 +243,14 @@ function build(input: BillInput, paid: boolean): Ticket {
         blocks.push(row(paper.bill.tips, formatCentavos(totals.tip), { bold: true }));
       }
     }
-    // TODO: #1058 a check whose credit sits on a dropped check prints its gross due here.
     if (totals.due > 0) {
-      blocks.push(
-        row(paper.bill.paid, formatCentavos(totals.paid)),
-        row(paper.bill.due, formatCentavos(totals.due), { bold: true }),
-      );
+      blocks.push(row(paper.bill.paid, formatCentavos(totals.paid)));
+      blocks.push(...creditBlocks(share, true));
+      // A check whose due another check's payment covers prints what is left, not its gross due.
+      const owed = share === undefined ? totals.due : share.net;
+      if (owed > 0) {
+        blocks.push(row(paper.bill.due, formatCentavos(owed as Centavos), { bold: true }));
+      }
     }
   } else if (input.tipSuggestions !== undefined && input.tipSuggestions.length > 0) {
     blocks.push(rule(), center(paper.bill.tipSuggested));

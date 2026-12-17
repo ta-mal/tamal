@@ -1,4 +1,5 @@
 import type { Centavos, Check, Order } from '@tamal/api-client';
+import { netDuesOf } from '@tamal/money';
 
 /**
  * The checks the last split dropped (`in_split: false`) that a payment or a dish still points
@@ -14,29 +15,12 @@ export function leftoverChecks(order: Order): Check[] {
 }
 
 /**
- * #1054 (proposed): what any check was paid above what it owes is a credit for the table. It is
- * taken off the checks that still owe, the checks of the split first (first check first), then
- * the dropped ones, so what Cobrar asks in all is never more than the order owes. Whole
- * centavos only, nothing is divided.
+ * What each check still asks Cobrar to take: its due, less its part of the credit of the table
+ * (#1054; the rule is `netDuesOf` in `@tamal/money`, shared with the printed bill and, on the
+ * server side, with the QR checkout, #1058).
  */
-export function creditOfTable(order: Order): number {
-  return order.checks.reduce((sum, check) => sum + Math.max(0, 0 - check.totals.due), 0);
-}
-
-/** What each check still asks Cobrar to take: its due, less its part of the credit (#1054). */
 export function netDues(order: Order): Map<string, number> {
-  let credit = creditOfTable(order);
-  const net = new Map<string, number>();
-  const ordered = [...order.checks].sort(
-    (a, b) => Number(a.in_split === false) - Number(b.in_split === false) || a.seq - b.seq,
-  );
-  for (const check of ordered) {
-    const due = Math.max(0, check.totals.due);
-    const take = Math.min(due, credit);
-    credit -= take;
-    net.set(check.id, due - take);
-  }
-  return net;
+  return netDuesOf(order.checks);
 }
 
 /**

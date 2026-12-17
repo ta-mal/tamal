@@ -666,6 +666,9 @@ export const S = {
       emptyCheck: (seq: number) => `La cuenta ${seq} no tiene ningún platillo.`,
       paid: 'Pagada',
       open: 'Por cobrar',
+      // #1058 (proposed): a check that another check's payment covers in part or in full.
+      owed: (amount: string) => `Por cobrar ${amount}`,
+      covered: 'Cubierta',
       print: 'Imprimir',
       printing: 'Imprimiendo…',
       billPrinted: (seq: number) => `Cuenta ${seq} impresa.`,

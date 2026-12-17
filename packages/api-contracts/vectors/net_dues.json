@@ -1,0 +1,55 @@
+{
+  "about": "#1058: what each check still owes after the credit of checks paid above their own due (money in centavos). Credit is taken off the checks of the split first (first check first), then the dropped ones (in_split false). A check with a negative due owes 0 and gives its overpayment as credit. Read by packages/money (TypeScript) and packages/pos-core (Python); nothing is divided, so whole centavos only.",
+  "cases": [
+    {
+      "name": "no credit",
+      "checks": [
+        { "seq": 1, "in_split": true, "due": 2500 },
+        { "seq": 2, "in_split": true, "due": 6500 }
+      ],
+      "net": [2500, 6500]
+    },
+    {
+      "name": "a dropped check paid above its due takes its credit off the first check",
+      "checks": [
+        { "seq": 1, "in_split": true, "due": 9000 },
+        { "seq": 2, "in_split": false, "due": -6500 }
+      ],
+      "net": [2500, 0]
+    },
+    {
+      "name": "credit past the first check goes on to the next",
+      "checks": [
+        { "seq": 1, "in_split": true, "due": 2500 },
+        { "seq": 2, "in_split": true, "due": 6000 },
+        { "seq": 3, "in_split": false, "due": -4000 }
+      ],
+      "net": [0, 4500, 0]
+    },
+    {
+      "name": "credit covers everything",
+      "checks": [
+        { "seq": 1, "in_split": true, "due": 2500 },
+        { "seq": 2, "in_split": false, "due": -9000 }
+      ],
+      "net": [0, 0]
+    },
+    {
+      "name": "split checks before dropped ones, whatever the seq",
+      "checks": [
+        { "seq": 1, "in_split": false, "due": 3000 },
+        { "seq": 2, "in_split": true, "due": 1000 },
+        { "seq": 3, "in_split": false, "due": -2500 }
+      ],
+      "net": [1500, 0, 0]
+    },
+    {
+      "name": "an overpaid split check gives credit to the others",
+      "checks": [
+        { "seq": 1, "in_split": true, "due": -1000 },
+        { "seq": 2, "in_split": true, "due": 4000 }
+      ],
+      "net": [0, 3000]
+    }
+  ]
+}
