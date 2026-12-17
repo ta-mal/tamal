@@ -1057,6 +1057,8 @@ export const S = {
       // #1028 (proposed): why the button above is missing while the last shift is held
       lastHeld:
         'El último turno cerrado está detenido: un gerente debe revisarlo antes de poder contarlo otra vez.',
+      // DECISION (proposed, 2026-12-17, #175): shown on the closed shift's corte while it is held.
+      closedHeld: 'Este turno quedó detenido: un gerente debe revisarlo. Tu conteo queda guardado.',
       recountTitle: 'Contar el cajón otra vez',
       recountHint:
         'Cuenta billetes y monedas de nuevo y di por qué. El conteo anterior queda en el historial.',
