@@ -133,8 +133,6 @@ describe('a push cycle carries the PIN sessions first', () => {
     // No answer at all (flaky wifi): the same, or the sales would be held for good.
     { code: 'network_error', status: 0, sent: 0 },
     { code: 'timeout', status: 0, sent: 0 },
-    // A proxy's error page in the server's place (the connectivity check calls it down too).
-    { code: 'bad_response', status: 500, sent: 0 },
     // Any other failure must not stop every sale from leaving the tablet: the orders go, the
     // cycle still ends with the error, and the session stays for the next one.
     { code: 'internal', status: 500, sent: 1 },
@@ -288,6 +286,55 @@ describe('a push cycle carries the PIN sessions first', () => {
     };
     await pushOutbox(db, api, LOCATION_ID, () => NOW);
     expect(sessionPushes).toBe(1);
+    expect(await sessionsWaiting(db)).toBe(1);
+  });
+
+  it('still sends a session typed after the server could not take the others', async () => {
+    const db = await fresh();
+    await saveSession(db, session(1), NOW);
+    for (let n = 1; n <= 101; n += 1) {
+      const doc = order(n);
+      await db.batch([
+        {
+          sql: `INSERT INTO pos_order (id, status, table_id, doc) VALUES (?, ?, NULL, ?)`,
+          params: [doc.id, doc.status, JSON.stringify(doc)],
+        },
+        {
+          sql: `INSERT INTO order_pending (order_id, rev, queued_at) VALUES (?, 1, ?)`,
+          params: [doc.id, NOW + n],
+        },
+      ]);
+    }
+    const calls: string[] = [];
+    const api: PushApi = {
+      pushSessions: (_location, sessions) => {
+        calls.push(`sessions:${sessions.map((s) => s.id).join()}`);
+        return Promise.resolve<PushResponse>({
+          results: sessions.map((s) =>
+            s.id === id(1) ? answer(s.id, 'rejected', 'wrong_location') : answer(s.id, 'applied'),
+          ),
+          server_time: '2026-12-15T18:00:00Z',
+        });
+      },
+      pushCash: () => Promise.reject(new Error('no cash here')),
+      push: async (_location, orders) => {
+        calls.push(`orders:${String(orders.length)}`);
+        if (calls.filter((c) => c.startsWith('orders')).length === 1) {
+          await saveSession(db, session(7), NOW + 1);
+        }
+        return {
+          results: orders.map((o) => ({ entity: 'order', id: o.id, outcome: 'applied' })),
+          server_time: '2026-12-15T18:00:00Z',
+        };
+      },
+    };
+    await pushOutbox(db, api, LOCATION_ID, () => NOW);
+    expect(calls).toEqual([
+      `sessions:${id(1)}`,
+      'orders:100',
+      `sessions:${id(1)},${id(7)}`,
+      'orders:1',
+    ]);
     expect(await sessionsWaiting(db)).toBe(1);
   });
 

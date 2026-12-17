@@ -7,7 +7,6 @@ import {
   type PushResponse,
   type Shift,
 } from '@tamal/api-client';
-import { serverDown } from '../connectivity/connectivity';
 import type { LocalDb } from '../db/types';
 import { forgetCashBatch, nextCashBatch, settleCash } from './cashOutbox';
 import { forgetBatch, MAX_ORDERS_IN_A_PUSH, nextBatch, settle, unpinOrders } from './outbox';
@@ -79,7 +78,8 @@ export class StalledPushError extends Error {
 /** A failure that is likely to pass by itself: no network, a busy or restarting server. */
 function passingFailure(error: ApiError): boolean {
   return (
-    serverDown(error) || // the same test the connection badge uses
+    error.unreachable ||
+    error.code === 'unavailable' ||
     error.status === 429 ||
     error.status === 502 ||
     error.status === 503 ||
