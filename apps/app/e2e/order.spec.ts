@@ -1,6 +1,7 @@
 import AxeBuilder from '@axe-core/playwright';
 import { expect, type Locator, type Page, test } from '@playwright/test';
 import { enter, giveOwnTable, keepSalesOnTablet, leaveOrder, pairByLink } from './helpers';
+import { listOrderIds } from './server-orders';
 
 /**
  * The order screen (#165), against the mock API: a free table's order is opened by its first
@@ -99,10 +100,8 @@ interface ServerLine {
 
 /** The quantity of `name` in each of the server's open orders that has it (back office read). */
 async function serverQuantities(page: Page, name: string): Promise<number[]> {
-  const list = await page.request.get('/v1/orders?status=open&limit=200', { headers: OWNER });
-  const { items } = (await list.json()) as { items: { id: string }[] };
   const found: number[] = [];
-  for (const { id } of items) {
+  for (const id of await listOrderIds(page.request, OWNER, 'status=open')) {
     const answer = await page.request.get(`/v1/orders/${id}`, { headers: OWNER });
     const { lines } = (await answer.json()) as { lines?: ServerLine[] };
     const live = (lines ?? []).filter(

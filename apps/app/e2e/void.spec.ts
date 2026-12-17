@@ -8,6 +8,7 @@ import {
   pairByLink,
   typePin,
 } from './helpers';
+import { listOrderIds } from './server-orders';
 
 /**
  * Voiding a dish the kitchen already has (#168), against the mock API: a waiter asks, a manager
@@ -257,11 +258,7 @@ test.describe('voids with a manager PIN (#168)', () => {
     await expect
       .poll(
         async () => {
-          const list = await page.request.get('/v1/orders?status=open&limit=200', {
-            headers: OWNER,
-          });
-          const { items } = (await list.json()) as { items: { id: string }[] };
-          for (const { id } of items) {
+          for (const id of await listOrderIds(page.request, OWNER, 'status=open')) {
             const answer = await page.request.get(`/v1/orders/${id}`, { headers: OWNER });
             const body = (await answer.json()) as {
               lines?: {
