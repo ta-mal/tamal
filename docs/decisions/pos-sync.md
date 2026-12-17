@@ -1969,3 +1969,11 @@ Status (2026-12-08): `GET /v1/pos/snapshot`, `GET /v1/pos/sync/pull` and `POST /
 - Rejected options: (a) refuse QR while a dropped check holds money (the guest cannot pay and a waiter must come); (b) show the gross total with a warning (the guest still pays twice); (c) print only the net amount on the bill with no credit line (the customer cannot see why the total differs from what is asked).
 - Not done: the real `/v1/guest/*` routes (epic #868, Arturo's) are not built; they must use `net_dues`.
 - Links: issue #1058, `packages/pos-core/src/tamal_pos_core/credit.py`, `packages/money/src/credit.ts`, `packages/api-contracts/vectors/net_dues.json`, `apps/mock-api/tests/test_mock_qr_credit.py`, `packages/tickets/src/credit.test.ts`.
+
+### 2026-12-17 · A whole-push `wrong_device` no longer refuses the PIN sessions for good (#143, proposed)
+
+- DECISION (proposed, recommended default): no contract change, no new Spanish text. A PIN session the server answers `wrong_device` stays waiting (like an order or a shift) when it was written under this tablet's own device id: the push as a whole was refused (the token is another device's), and the session is good once the pairing is fixed. Only a session written under another device id (an earlier pairing of this tablet) is marked refused, since it can never be accepted. Example: a restored tablet whose token is another device's keeps its waiters' sessions; once re-paired they reach the server and the waiters' sales are no longer held `identity_unverified`.
+- DECISION (proposed, recommended default): sessions the server could not take (`wrong_location`, `wrong_device`) are asked about once per cycle, again only when a new session is typed, not before every batch of cash and orders.
+- DECISION (proposed, recommended default): a proxy's error page (`bad_response`, 5xx) counts as a passing failure for sessions, as it does for the connection badge: the sales wait for their sessions.
+- Rejected option: keep marking every `wrong_device` session refused (the sessions of a copied or restored tablet are lost for good and the sales behind them are held).
+- Links: issue #143, `apps/app/src/local/sessionOutbox.ts`, `apps/app/src/local/push.ts`, `apps/app/src/local/sessionOutbox.test.ts`.

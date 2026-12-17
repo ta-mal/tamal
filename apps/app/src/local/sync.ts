@@ -36,6 +36,7 @@ export interface SyncApi extends PushApi {
 /** The app's client, with the tablet's device token, as the engine calls it. */
 export function syncApiOf(api: ApiClient, deviceId: string): SyncApi {
   return {
+    deviceId,
     snapshot: (locationId) =>
       api.call('getPosSnapshot', { query: { location_id: locationId }, timeoutMs: 30_000 }),
     pull: async (locationId, cursor, limit) => {
