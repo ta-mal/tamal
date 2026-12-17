@@ -143,6 +143,39 @@ def test_a_link_is_refused_where_nothing_can_be_paid(monkeypatch: pytest.MonkeyP
     assert owed.status_code == 409 and owed.json()["error"]["code"] == "nothing_due"
 
 
+def test_a_reprint_keeps_the_started_checkout_readable_through_its_old_link() -> None:
+    order, _ = open_table()
+    check = order.checks[0]
+    _, first = made(order.id, check.id)
+    started = GuestCheckoutStarted.model_validate(link_start(first, check.id).json())
+    _, second = made(order.id, check.id)  # the waiter prints the pre-check again
+    read = client.get(
+        f"/v1/guest/checkouts/{started.checkout.id}",
+        headers={**by_link(first), "Tamal-Receipt-Key": started.receipt_key},
+    )
+    assert read.status_code == 200, read.text  # the guest's page and receipt do not vanish
+    assert link_start(first, check.id).status_code == 401  # and it starts nothing else
+    # The older link, spent and replaced, is not given back when its checkout ends unpaid.
+    settle(str(started.checkout.id), "cancelled")
+    assert link_start(first, check.id).status_code == 401
+    assert link_start(second, check.id).status_code == 201
+
+
+def test_a_checkout_that_ends_unpaid_gives_the_link_back_and_a_payment_keeps_it_spent() -> None:
+    order, _ = open_table()
+    check = order.checks[0]
+    _, token = made(order.id, check.id)
+    for outcome in ("cancelled", "failed"):  # a check takes three starts in 30 minutes
+        started = GuestCheckoutStarted.model_validate(link_start(token, check.id).json())
+        assert link_start(token, check.id).status_code == 401  # in use
+        settle(str(started.checkout.id), outcome)
+        assert link_bill(token).status_code == 200
+    last = link_start(token, check.id)
+    assert last.status_code == 201, last.text  # two unpaid tries and it still works
+    settle(str(GuestCheckoutStarted.model_validate(last.json()).checkout.id), "captured")
+    assert link_start(token, check.id).status_code == 401  # paid: spent for good
+
+
 def test_both_credentials_at_once_get_the_one_same_401() -> None:
     order, table_token = open_table()
     _, token = made(order.id, order.checks[0].id)

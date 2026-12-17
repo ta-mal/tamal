@@ -280,8 +280,10 @@ no Google Pay found, sellers need KYC level 6. The interface does not change.
   proxies and the provider's `Referer` never see it; `Referrer-Policy: no-referrer` anyway, the
   headers `Tamal-Table-Token` and `Tamal-Pay-Link` are redacted from logs, strict CSP and HSTS.
 - **QR sticker swap** (a fake sticker sends guests to a phishing page). The domain is printed
-  under the QR, stickers are tamper-evident, and the pre-check ticket carries a one-time pay link of its own (section 1), which dies once used,
-  after 3 hours, or when a newer pre-check of the check prints.
+  under the QR, stickers are tamper-evident, and the pre-check ticket carries a one-time pay link of its own (section 1), which starts one
+  payment (a checkout that ends unpaid gives it back), stops starting anything once a payment is
+  captured, expires after 3 hours, and is ended by a newer pre-check of the check unless it already
+  started a checkout (that checkout stays readable until the link expires).
 - **Paying someone else's bill** with a photographed QR moves money in, not out; a manager
   refunds on request. The token can be rotated at any time.
 

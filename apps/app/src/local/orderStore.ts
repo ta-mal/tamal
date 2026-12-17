@@ -902,7 +902,11 @@ export function createOrderCommands(
         // answered late can tell a retry from a new one.
         // A copy is its own job (":copy"), even when the receipt it copies never printed, so a
         // driver that skips ids it already saw (#167) cannot skip it; and never opens the drawer.
-        const jobId = `${orderId}:${document}${checkId === undefined ? '' : `:${checkId}`}${copy ? ':copy' : ''}:${String(
+        // A bill with a pay link is a new paper every time it is asked for: each ask makes a new
+        // link that ends the one a timed-out attempt may have printed, so a driver that skips ids it
+        // already printed must not skip it (#905). The suffix is the clock, never part of the link.
+        const linkMark = pay.payUrl === undefined ? '' : `:qr${String(clock())}`;
+        const jobId = `${orderId}:${document}${checkId === undefined ? '' : `:${checkId}`}${copy ? ':copy' : ''}${linkMark}:${String(
           (first.events ?? []).filter((e) =>
             document === 'bill'
               ? e.kind === 'precheck_printed'

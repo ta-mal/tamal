@@ -97,6 +97,7 @@ class _Checkout:
     order_id: UUID
     payment_id: UUID
     receipt_key: str
+    link: "_Link | None" = None  # the pay link it was started with (TM-905)
 
 
 @dataclass(slots=True)
@@ -110,6 +111,7 @@ class _Link:
     order_id: UUID
     check_id: UUID
     expires_at: dt.datetime
+    token_hash: str
     spent: bool = False
 
 
@@ -134,10 +136,12 @@ class _QrMemory:
         return TablePayToken(table_id=table_id, token=token, url=GUEST_PAGE + token, created_at=now)
 
     def issue_link(self, order: p.Order, check_id: UUID, amount: int) -> CheckPayLink:
-        """A new link for the check; its earlier one dies at once (one live link per check)."""
+        """A new link for the check; its earlier one dies at once (one live link per check),
+        unless that one already started a checkout: it then keeps reading that checkout (so the
+        guest's page and receipt do not vanish) until it expires, and starts no other."""
         assert order.table_id is not None
         old = self.link_of.pop(check_id, None)
-        if old is not None:
+        if old is not None and not self.links[old].spent:
             self.links.pop(old, None)
         token = secrets.token_urlsafe(16)
         now = _now()
@@ -148,6 +152,7 @@ class _QrMemory:
             order.id,
             check_id,
             now + PAY_LINK_TTL,
+            _hash(token),
         )
         self.links[_hash(token)] = link
         self.link_of[check_id] = _hash(token)
@@ -236,7 +241,11 @@ def _order_for(table_id: UUID, link: _Link | None) -> p.Order | None:
         return _open_order(table_id)
     held = STATE.orders.get(link.order_id)
     order = held[1] if held is not None else None
-    return order if order is not None and order.status is p.OrderStatus.open else None
+    if order is None or order.status is not p.OrderStatus.open:
+        return None
+    # Open, and of the link's own location (the mock holds one restaurant; the real server looks
+    # the order up inside the link's restaurant and location, never by id alone).
+    return order if order.location_id == link.location_id else None
 
 
 def _event_id(checkout_id: UUID, what: str) -> UUID:
@@ -299,6 +308,15 @@ def _end(record: _Checkout, outcome: QrCheckoutOutcome, payment: p.Payment | Non
         record.view.id, "ended", p.OrderEventKind.qr_checkout_ended, data.model_dump(mode="json")
     )
     server_write(order, (ended,), (payment,) if payment else ())
+    link = record.link
+    if (
+        link is not None
+        and outcome is not QrCheckoutOutcome.captured
+        and QR.link_of.get(link.check_id) == link.token_hash
+    ):
+        # A checkout that ended with no payment (declined, expired, cancelled) gives the printed
+        # QR back, if it is still the check's live link: "one-time" is one payment, not one try.
+        link.spent = False
 
 
 def _expire_holds(now: dt.datetime) -> None:
@@ -526,7 +544,7 @@ def start_guest_checkout(
         checkout_url=f"https://checkout.stripe.com/c/pay/cs_mock_{checkout_id.hex}",
         receipt=None,
     )
-    record = _Checkout(view, table, order.id, uuid4(), secrets.token_urlsafe(16))
+    record = _Checkout(view, table, order.id, uuid4(), secrets.token_urlsafe(16), link)
     QR.checkouts[checkout_id] = record
     if link is not None:
         # TODO: #905 the real route spends the link in the same transaction that creates the

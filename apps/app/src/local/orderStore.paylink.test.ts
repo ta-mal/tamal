@@ -10,7 +10,7 @@ import {
 import { describe, expect, it } from 'vitest';
 import { openTestDb } from '../db/drivers/node.testing';
 import { migrate } from '../db/schema';
-import type { PrintDriver, PrintJob } from '../print/queue';
+import type { PrintDriver, PrintJob, PrintOutcome } from '../print/queue';
 import { applySnapshot } from './apply';
 import { ANA, id, LOCATION_ID, PASTOR, snapshotOf, T0 } from './fixtures.testing';
 import { createOrderCommands } from './orderStore';
@@ -59,10 +59,11 @@ const link = (checkId: string): CheckPayLink => ({
 
 async function tablet(settings: PosSnapshot['settings'], answer: PayLinkCall) {
   const jobs: PrintJob[] = [];
+  const paper = { answer: { ok: true } as PrintOutcome };
   const driver: PrintDriver = {
     print: (job) => {
       jobs.push(job);
-      return Promise.resolve({ ok: true });
+      return Promise.resolve(paper.answer);
     },
   };
   const memory = openTestDb();
@@ -95,7 +96,7 @@ async function tablet(settings: PosSnapshot['settings'], answer: PayLinkCall) {
     { orderId: null, tableId: id(401) },
     { menuItemId: PASTOR.id, qty: 2 },
   );
-  return { commands, order, jobs, asked, db };
+  return { commands, order, jobs, asked, db, paper };
 }
 
 const qrs = (job: PrintJob | undefined) =>
@@ -144,6 +145,19 @@ describe('the pay link on the pre-check', () => {
     await commands.printBill(order.id);
     expect(asked).toEqual([]);
     expect(qrs(jobs[0])).toEqual([]);
+  });
+
+  it('a retry after a timed-out print is a new job, because its new link ended the first paper’s', async () => {
+    const { commands, order, jobs, paper } = await tablet(QR_ON, (_, a) =>
+      Promise.resolve(link(a.path.checkId)),
+    );
+    paper.answer = { ok: false, reason: 'timeout' };
+    await commands.printBill(order.id);
+    paper.answer = { ok: true };
+    await commands.printBill(order.id);
+    expect(jobs).toHaveLength(2);
+    expect(jobs[0]?.id).not.toBe(jobs[1]?.id);
+    expect(jobs.map((j) => j.id).join()).not.toContain('q2sVb0mEYp9xK3TzA1cHfQ');
   });
 
   it('does not ask for a takeout or counter order: no guest sits at a table to scan it', async () => {

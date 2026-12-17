@@ -44,8 +44,14 @@ describe('asking the server for a check’s pay link (#905)', () => {
       const call: PayLinkCall = () => Promise.reject(reason);
       expect(await requestPayLink(call, 'o', 'c')).toEqual({ kind: 'unavailable' });
     }
-    const odd: PayLinkCall = () => Promise.resolve({ ...LINK, url: 'https://evil.example/p#x' });
-    expect(await requestPayLink(odd, 'o', 'c')).toEqual({ kind: 'unavailable' });
+    for (const url of [
+      'https://evil.example/p#x',
+      'https://tamal.app/p#short',
+      'https://tamal.app/p#q2sVb0mEYp9xK3TzA1cHfQ é',
+    ]) {
+      const odd: PayLinkCall = () => Promise.resolve({ ...LINK, url });
+      expect(await requestPayLink(odd, 'o', 'c')).toEqual({ kind: 'unavailable' });
+    }
   });
 
   it('gives up after the wait, so a dead network never holds the printer', async () => {

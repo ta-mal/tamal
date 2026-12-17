@@ -17,7 +17,8 @@ export type PayLinkAnswer =
 
 /** How long a pre-check waits for the server: a dead network must not hold the printer. */
 export const PAY_LINK_WAIT_MS = 4000;
-const PAGE = 'https://tamal.app/p#';
+/** The contract's link: the product's page and a 22-character token (128 bits, base64url). */
+const LINK = /^https:\/\/tamal\.app\/p#[A-Za-z0-9_-]{21}[AQgw]$/;
 
 /**
  * Asks the server for the one-time pay link of a check, as the pre-check prints. The tablet
@@ -43,9 +44,8 @@ export async function requestPayLink(
     ]);
     if (answer === 'late') return { kind: 'unavailable' };
     // The server's own page only: a link anywhere else is never printed as a QR.
-    return answer.url.startsWith(PAGE)
-      ? { kind: 'link', url: answer.url }
-      : { kind: 'unavailable' };
+    // The whole format, so a bad answer can never make the QR encoder refuse the pre-check.
+    return LINK.test(answer.url) ? { kind: 'link', url: answer.url } : { kind: 'unavailable' };
   } catch (error) {
     return isApiError(error) && error.status === 409 ? { kind: 'none' } : { kind: 'unavailable' };
   } finally {

@@ -311,11 +311,16 @@ class CheckPayLink(Model):
     """`POST /v1/pos/orders/{order_id}/checks/{check_id}/pay-link` (TM-905): a one-time link to
     pay one check, made by the server when a tablet prints the pre-check; the tablet prints
     `url` as the QR. Shown once: the server keeps only the token's hash, and no table secret
-    is ever stored on a tablet. A new link for the same check ends the earlier one at once.
+    is ever stored on a tablet. A new link for the same check ends the earlier one at once,
+    except one that already started a checkout: that one keeps reading its own checkout (the
+    guest's page and receipt stay) until `expires_at`, and starts no other.
     The link is spent when the guest starts a checkout with it: a spent link starts no second
     checkout (the one same `401`) but still reads its check's bill and its own checkout (so the
-    page follows it) until `expires_at`. An unknown, expired, replaced or malformed link gets the
-    one same `401` everywhere, and so does a request that sends both a link and a table token.
+    page follows it) until `expires_at`. A checkout that ends with no payment (declined,
+    cancelled, expired) gives the link back if it is still the check's newest link, so one-time
+    means one payment, not one try; a captured payment keeps it spent. An unknown, expired,
+    replaced (and unspent) or malformed link gets the one same `401` everywhere, and so does a
+    request that sends both a link and a table token.
     The link finds its order by the order's id, never by the table, so a moved table or a second
     order on the table cannot send it to another bill.
     `amount` is what the check owed on the server's copy (its net due, #1058) when the link
