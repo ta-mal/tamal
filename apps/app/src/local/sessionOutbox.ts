@@ -75,8 +75,10 @@ export async function settleSessions(
   db: LocalDb,
   batch: SessionBatch,
   results: readonly PushResult[],
+  deviceId?: string,
 ): Promise<SessionSettleReport> {
   const sent = new Set(batch.sessions.map((s) => s.id));
+  const deviceOf = new Map(batch.sessions.map((s) => [s.id, s.device_id]));
   const answered = new Set<string>();
   const report: SessionSettleReport = { confirmed: 0, refused: 0, misplaced: 0, unanswered: 0 };
   const statements: SqlStatement[] = [];
@@ -84,13 +86,22 @@ export async function settleSessions(
     if (result.entity !== 'pin_session' || !sent.has(result.id) || answered.has(result.id))
       continue;
     answered.add(result.id);
-    if (result.outcome === 'rejected' && result.code === 'wrong_location') {
-      // The push was of a place this tablet is not paired to (a pairing problem, the same for the
-      // orders that wait): the session is still good once the pairing is fixed, so it waits.
+    const otherPairing =
+      result.code === 'wrong_device' &&
+      deviceId !== undefined &&
+      deviceOf.get(result.id) !== deviceId;
+    if (
+      result.outcome === 'rejected' &&
+      (result.code === 'wrong_location' || (result.code === 'wrong_device' && !otherPairing))
+    ) {
+      // The push was of a place or a device this tablet is not paired to (a pairing problem, the
+      // same for the orders that wait; a `wrong_device` of the whole push shows as this on every
+      // session): the session is still good once the pairing is fixed, so it waits.
       report.misplaced += 1;
     } else if (result.outcome === 'rejected') {
-      // Also `wrong_device` (a session of a pairing this tablet no longer has): it can never be
-      // accepted, and left waiting it would crowd newer sessions out of the 200 of a push.
+      // Also a `wrong_device` for a session written under another device id (an earlier pairing
+      // of this tablet): it can never be accepted, and left waiting it would crowd newer
+      // sessions out of the 200 of a push.
       report.refused += 1;
       const words = `${result.code ?? 'rejected'}: ${result.message ?? ''}`
         .trim()

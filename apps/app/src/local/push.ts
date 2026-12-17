@@ -10,7 +10,7 @@ import {
 import type { LocalDb } from '../db/types';
 import { forgetCashBatch, nextCashBatch, settleCash } from './cashOutbox';
 import { forgetBatch, MAX_ORDERS_IN_A_PUSH, nextBatch, settle, unpinOrders } from './outbox';
-import { nextSessionBatch, settleSessions } from './sessionOutbox';
+import { nextSessionBatch, sessionsWaiting, settleSessions } from './sessionOutbox';
 
 /**
  * One push cycle: sends what waits in the outbox, batch after batch (contract 5.3, rule 9). The
@@ -26,6 +26,8 @@ import { nextSessionBatch, settleSessions } from './sessionOutbox';
 export interface PushApi {
   push: (locationId: string, orders: Order[], key: string) => Promise<PushResponse>;
   /** The PIN sessions (#168), in a push of their own, before the cash and the orders. */
+  /** The device id this api pushes as: a session written under another one can never be taken. */
+  deviceId?: string;
   pushSessions?: (locationId: string, sessions: PinSession[], key: string) => Promise<PushResponse>;
   /** The cash shifts and movements (#175), in a push of their own, before the orders. */
   pushCash: (
@@ -95,17 +97,21 @@ async function pushSessionDocs(
   api: PushApi,
   locationId: string,
   stopped: () => boolean,
-): Promise<void> {
+): Promise<{ stalled: boolean }> {
   const send = api.pushSessions; // the app's own api always has it; a test double may not
-  if (send === undefined) return;
+  if (send === undefined) return { stalled: false };
   let progress = true;
   for (let round = 0; round < MOST_BATCHES && progress && !stopped(); round += 1) {
     const batch = await nextSessionBatch(db);
-    if (batch === null) return;
+    if (batch === null) return { stalled: false };
     const answer = await send(locationId, batch.sessions, batch.key);
-    const report = await settleSessions(db, batch, answer.results);
-    progress = report.confirmed + report.refused > 0 && batch.more;
+    const report = await settleSessions(db, batch, answer.results, api.deviceId);
+    // Nothing confirmed or marked: what waits is refused for the place or the device (a pairing
+    // problem), so asking again within this cycle would only repeat the answer.
+    if (report.confirmed + report.refused === 0) return { stalled: true };
+    progress = batch.more;
   }
+  return { stalled: false };
 }
 
 /**
@@ -186,10 +192,15 @@ export async function pushOutbox(
   // go, and the cycle ends with that error.
   let sessionsFailure: unknown = null;
   let sessionsGaveUp: unknown = null;
+  let stalledAt: number | null = null; // sessions that waited when the server last took none
   const sessionsFirst = async (): Promise<void> => {
     if (sessionsGaveUp !== null) return;
     try {
-      await pushSessionDocs(db, api, locationId, stopped);
+      // Only a session typed since then is worth asking about again this cycle.
+      if (stalledAt !== null && stalledAt === (await sessionsWaiting(db))) return;
+      stalledAt = null;
+      const { stalled } = await pushSessionDocs(db, api, locationId, stopped);
+      if (stalled) stalledAt = await sessionsWaiting(db);
     } catch (error) {
       if (!isApiError(error) || passingFailure(error)) {
         sessionsFailure = error; // the cash push below must not take it for its own failure
