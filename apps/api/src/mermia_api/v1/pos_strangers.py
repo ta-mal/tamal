@@ -141,7 +141,7 @@ class Refusal:
     limit: str = "address"
     """Which limit refused: `"64"` (the caller's IPv6 /64), `"address"` (an IPv4 caller's own) or
     `"48"` (its /48's total, #1055)."""
-    site: str | None = None
+    site: str | None = field(default=None, repr=False)
     """The caller's IPv6 /48 (`None` for IPv4), for the log (hash it first)."""
 
 

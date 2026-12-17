@@ -298,7 +298,7 @@ def test_the_warning_names_the_48_when_the_48_total_fired(
     assert "limit=48" in line
     assert f"site={keys.pairing_address('2001:db8:a::/48')}" in line
     assert "address=" + keys.pairing_address(pos_strangers.address_key(_site(5))) in line
-    for secret in (token, "2001:db8", "beef"):
+    for secret in (token, "2001:db8", "::beef"):  # a colon: a hex digest never holds one
         assert secret not in caplog.text, "never the token nor the address itself"
 
 
