@@ -30,8 +30,10 @@ A well-formed token the server does not know costs a connection slot and a looku
   (`pos_device.stranger_slot`); the rest stay for tablets it knows. When they are all in use,
   such a token is checked against every paired token hash first (the same load, at most once
   every `RELOAD_S`), so a tablet paired before a restart gets through; anything else gets `503`
-  with `Retry-After`, as when every connection is in use. No per-/48 count: on the token routes
-  this share already bounds what any number of addresses can take. The pairing routes, which
+  with `Retry-After`, as when every connection is in use. On top of that an IPv6 /48 has a total
+  of `MOST_SITE` lookups a minute over all its /64s (#583), so a neighbour rotating through them
+  gets 40 a minute, not 20 each; its /64s are refused with `429` like any over the limit. A
+  tablet the server knows is never held back by it. The pairing routes, which
   take no token, have a share of their own (`pairing_slots`, #594).
 - **In this process.** As `pos_limits`: one Render instance runs the API with one worker
   (`scripts/tests/test_deploy_config.py` keeps `--workers 1`). With more, each keeps its own
@@ -66,6 +68,10 @@ MOST = 20
 """Unknown tokens one address may have looked up in any `WINDOW_S` seconds. A whole restaurant
 of tablets with stale tokens (a database reset) sends a few each before they go back to pairing;
 a flood gets 20 lookups a minute per address."""
+MOST_SITE = 40
+"""Unknown tokens all the /64s of one IPv6 /48 together may have looked up in any `WINDOW_S`
+seconds (#583): twice one /64's, so a neighbour needs two /64s to hold the /48 back, and rotating
+through its 65,536 /64s gets 40 lookups a minute, not 20 each. IPv4 has no such total."""
 WINDOW_S = 60
 RELOAD_S = 2
 """At most one load of every token hash per this many seconds, however long a flood lasts."""
@@ -115,6 +121,18 @@ def address_key(host: str) -> str:
     return str(ip)
 
 
+def _site_key(host: str) -> str | None:
+    """The IPv6 /48 of `host`, or `None` for an IPv4 address (an IPv4-mapped one too) and for
+    text that is no address."""
+    try:
+        ip = ipaddress.ip_address(host.partition("%")[0])
+    except ValueError:
+        return None
+    if not isinstance(ip, ipaddress.IPv6Address) or ip.ipv4_mapped is not None:
+        return None
+    return str(ipaddress.IPv6Network((int(ip) >> 80 << 80, 48)))
+
+
 @dataclass(frozen=True, slots=True)
 class Refusal:
     seconds: int
@@ -135,6 +153,8 @@ class Strangers:
         self._keep_loaded = keep_loaded
         """False: a load replaces what the last one found (tokens that expire, #590)."""
         self._addresses: dict[str, _Address] = {}
+        self._sites: dict[str, _Address] = {}
+        """IPv6 /48 -> its lookups in the window, all its /64s together (#583)."""
         self._known: set[str] = set()
         self._minted: OrderedDict[str, str | None] = OrderedDict()
         """Minted token hash -> the device it was minted for, oldest first."""
@@ -146,12 +166,12 @@ class Strangers:
         self._last_load_ok = False
         self._next_sweep = 0.0
 
-    def _wait(self, entry: _Address, at: float) -> int:
+    def _wait(self, entry: _Address, at: float, most: int = MOST) -> int:
         """0 if the address is under the limit, else seconds until its oldest leaves."""
         times = entry.times
         while times and times[0] <= at - WINDOW_S:
             times.popleft()
-        if len(times) < MOST:
+        if len(times) < most:
             return 0
         return max(1, math.ceil(times[0] + WINDOW_S - at))
 
@@ -195,9 +215,15 @@ class Strangers:
                     self._forget_minted(token_hash, self._minted.pop(token_hash))
             self._sweep(at)
             entry = self._addresses.setdefault(address_key(host), _Address())
-            if not self._wait(entry, at):  # lookups that raced past the limit are not kept
+            site_key = _site_key(host)
+            site = self._sites.setdefault(site_key, _Address()) if site_key else None
+            # lookups that raced past either limit are not kept
+            if not self._wait(entry, at) and not (site and self._wait(site, at, MOST_SITE)):
                 entry.times.append(at)
                 entry.warned = False
+                if site:
+                    site.times.append(at)
+                    site.warned = False
 
     def check(
         self, host: str, token_hash: str, load: Callable[[], Iterable[str] | None]
@@ -207,11 +233,15 @@ class Strangers:
         with self._lock:
             if self._knows(token_hash):
                 return None
+            # the /64's own limit, and its /48's total (#583): the one that waits longer binds
             entry = self._addresses.get(address_key(host))
-            if entry is None:
-                return None
-            seconds = self._wait(entry, at)
-            if not seconds:
+            site_key = _site_key(host)
+            site = self._sites.get(site_key) if site_key else None
+            seconds = self._wait(entry, at) if entry else 0
+            site_seconds = self._wait(site, at, MOST_SITE) if site else 0
+            if site and site_seconds > seconds:
+                entry, seconds = site, site_seconds
+            if entry is None or not seconds:
                 return None
             load_now = self._load_due(at)
         if load_now:
@@ -267,10 +297,11 @@ class Strangers:
         if at < self._next_sweep:
             return
         self._next_sweep = at + WINDOW_S
-        for key, entry in list(self._addresses.items()):
-            self._wait(entry, at)
-            if not entry.times:
-                del self._addresses[key]
+        for table in (self._addresses, self._sites):
+            for key, entry in list(table.items()):
+                self._wait(entry, at, MOST_SITE)  # only drops what left the window
+                if not entry.times:
+                    del table[key]
 
     def tracked(self) -> int:
         with self._lock:
