@@ -309,11 +309,9 @@ def _end(record: _Checkout, outcome: QrCheckoutOutcome, payment: p.Payment | Non
     )
     server_write(order, (ended,), (payment,) if payment else ())
     link = record.link
-    if (
-        link is not None
-        and outcome is not QrCheckoutOutcome.captured
-        and QR.link_of.get(link.check_id) == link.token_hash
-    ):
+    if link is not None and outcome is QrCheckoutOutcome.captured:
+        link.spent = True  # a payment that lands after the link was given back spends it again
+    elif link is not None and QR.link_of.get(link.check_id) == link.token_hash:
         # A checkout that ended with no payment (declined, expired, cancelled) gives the printed
         # QR back, if it is still the check's live link: "one-time" is one payment, not one try.
         link.spent = False
@@ -498,13 +496,13 @@ def start_guest_checkout(
         if sent != body.model_dump_json():
             raise _refused(409, ErrorCode.idempotency_conflict, "key reused", "Intenta de nuevo.")
         return answer
+    now = _now()
+    _expire_holds(now)  # first: a hold that ran out gives the link back before it is asked
     if link is not None:
         if link.spent:
             _table_of(None)  # the one same 401
         if body.check_id != link.check_id:
             raise not_found("check")
-    now = _now()
-    _expire_holds(now)
     order = _order_for(table, link)
     check = (
         next((c for c in order.checks if c.id == body.check_id and c.in_split), None)

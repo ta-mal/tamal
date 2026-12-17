@@ -176,6 +176,30 @@ def test_a_checkout_that_ends_unpaid_gives_the_link_back_and_a_payment_keeps_it_
     assert link_start(token, check.id).status_code == 401  # paid: spent for good
 
 
+def test_a_hold_that_ran_out_gives_the_link_back_at_the_very_next_start(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    order, _ = open_table()
+    check = order.checks[0]
+    _, token = made(order.id, check.id)
+    assert link_start(token, check.id).status_code == 201
+    assert link_start(token, check.id).status_code == 401  # held by its checkout
+    later = dt.datetime.now(dt.UTC) + dt.timedelta(hours=1)  # past the 10-minute hold
+    monkeypatch.setattr(routes_qr_pay, "_now", lambda: later)
+    again = link_start(token, check.id)  # no bill read in between
+    assert again.status_code == 201, again.text
+
+
+def test_a_payment_that_lands_after_the_link_was_given_back_spends_it_again() -> None:
+    order, _ = open_table()
+    check = order.checks[0]
+    _, token = made(order.id, check.id)
+    first = GuestCheckoutStarted.model_validate(link_start(token, check.id).json())
+    settle(str(first.checkout.id), "cancelled")  # the link comes back
+    settle(str(first.checkout.id), "captured")  # then the provider says it was paid after all
+    assert link_start(token, check.id).status_code == 401
+
+
 def test_both_credentials_at_once_get_the_one_same_401() -> None:
     order, table_token = open_table()
     _, token = made(order.id, order.checks[0].id)
