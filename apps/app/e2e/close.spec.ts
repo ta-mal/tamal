@@ -22,15 +22,18 @@ async function plugPrinter(page: Page): Promise<void> {
   await page.addInitScript(() => {
     const w = window as unknown as {
       printed: string[];
+      blocks: string[];
       printerDown: string | null;
       tamalPrinter: unknown;
     };
     w.printed = [];
+    w.blocks = [];
     w.printerDown = null;
     w.tamalPrinter = {
-      print: (job: { document?: string; ticket: { title: string } }) => {
+      print: (job: { document?: string; ticket: { title: string; blocks: unknown[] } }) => {
         if (w.printerDown !== null) return Promise.resolve({ ok: false, reason: w.printerDown });
         w.printed.push(`${job.document ?? 'station'}|${job.ticket.title}`);
+        if (job.document === 'bill') w.blocks.push(JSON.stringify(job.ticket.blocks));
         return Promise.resolve({ ok: true });
       },
     };
@@ -106,6 +109,53 @@ test.describe('close and print the receipt (#174)', () => {
     expect((await printed(page)).filter((p) => p.startsWith('station|'))).toHaveLength(1);
     await page.getByRole('button', { name: 'Listo' }).click();
     await expect(table(page, own)).toContainText('Libre');
+  });
+
+  test('Cuenta prints the check’s one-time pay link as a QR, and a short line when the server is down (#905)', async ({
+    page,
+  }) => {
+    const url = 'https://tamal.app/p#q2sVb0mEYp9xK3TzA1cHfQ';
+    let asked: string | null = null;
+    let down = false;
+    await page.route('**/v1/pos/orders/*/checks/*/pay-link', async (route) => {
+      asked = route.request().url();
+      if (down) {
+        await route.fulfill({ status: 503, json: { error: { code: 'unavailable' } } });
+        return;
+      }
+      const [, order = '', check = ''] =
+        /orders\/([^/]+)\/checks\/([^/]+)\/pay-link/.exec(asked) ?? [];
+      await route.fulfill({
+        status: 201,
+        json: {
+          order_id: order,
+          check_id: check,
+          url,
+          amount: 25000,
+          created_at: '2026-12-17T14:00:00Z',
+          expires_at: '2026-12-17T17:00:00Z',
+        },
+      });
+    });
+    await sit(page, unique('Pozole'), 25000);
+    const blocks = () => page.evaluate(() => (window as unknown as { blocks: string[] }).blocks);
+    await page.getByRole('button', { name: 'Cuenta', exact: true }).click();
+    await expect(page.getByRole('status').filter({ hasText: 'Cuenta impresa.' })).toBeVisible();
+    expect(asked).toMatch(/\/v1\/pos\/orders\/[^/]+\/checks\/[^/]+\/pay-link$/);
+    const [first = ''] = await blocks();
+    expect(first).toContain(`{"type":"qr","data":"${url}"}`);
+    expect(first).toContain('Escanea para pagar');
+    expect(first).toContain('tamal.app');
+    // The server is down: the bill still prints, with one short line instead of the QR.
+    down = true;
+    await page.getByRole('button', { name: 'Cuenta', exact: true }).click();
+    await expect.poll(async () => (await blocks()).length).toBe(2);
+    const second = (await blocks())[1] ?? '';
+    expect(second).not.toContain('"type":"qr"');
+    expect(second).toContain('Sin QR por ahora: pide a tu mesero que te cobre.');
+    // Nothing of the link stays on the tablet's page storage.
+    const stored = await page.evaluate(() => JSON.stringify({ ...localStorage }));
+    expect(stored).not.toContain('q2sVb0mEYp9xK3TzA1cHfQ');
   });
 
   test('a part payment does not close the check', async ({ page }) => {
