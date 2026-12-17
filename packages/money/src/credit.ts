@@ -1,4 +1,5 @@
-import type { Check } from '@tamal/api-client';
+import type { Centavos, Check } from '@tamal/api-client';
+import { cappedSum } from './cash';
 
 /**
  * #1054 (proposed): what any check was paid above what it owes is a credit for the table. The
@@ -7,7 +8,8 @@ import type { Check } from '@tamal/api-client';
  * the order owes. Whole centavos only, nothing is divided.
  */
 export function creditOfChecks(checks: readonly Check[]): number {
-  return checks.reduce((sum, check) => sum + Math.max(0, 0 - check.totals.due), 0);
+  // #1061: stops at the money cap, so near it the sum never loses precision.
+  return cappedSum(checks.map((check) => Math.max(0, 0 - check.totals.due) as Centavos));
 }
 
 export interface CreditShare {

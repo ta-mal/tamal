@@ -145,9 +145,18 @@ function totalsBlocks(totals: Totals, lines: readonly OrderLine[]): TicketBlock[
  * (`@tamal/money`), the same rule Cobrar and the QR checkout use. A bill ("precuenta") also
  * prints what is left when it is nothing; a receipt prints it only when something is owed.
  */
-function creditBlocks(share: CreditShare | undefined, receipt: boolean): TicketBlock[] {
+function creditBlocks(
+  share: CreditShare | undefined,
+  receipt: boolean,
+  paidOnCheck: number,
+): TicketBlock[] {
   if (share === undefined || share.taken <= 0) return [];
-  const blocks = [row(paper.bill.credit, formatDeduction(share.taken as Centavos))];
+  const blocks: TicketBlock[] = [];
+  // #1061: a bill whose check already holds a payment shows it, so the lines add up on paper.
+  if (!receipt && paidOnCheck > 0) {
+    blocks.push(row(paper.bill.paid, formatCentavos(paidOnCheck as Centavos)));
+  }
+  blocks.push(row(paper.bill.credit, formatDeduction(share.taken as Centavos)));
   if (!receipt) {
     blocks.push(row(paper.bill.due, formatCentavos(share.net as Centavos), { bold: true }));
   }
@@ -210,7 +219,7 @@ function build(input: BillInput, paid: boolean): Ticket {
     blocks.push(row(paper.bill.tableTotal, formatCentavos(order.totals.total)));
   }
   blocks.push(...totalsBlocks(totals, lines));
-  if (!paid) blocks.push(...creditBlocks(share, false));
+  if (!paid) blocks.push(...creditBlocks(share, false, totals.paid));
 
   if (check === undefined && checks.length > 1) {
     blocks.push(rule());
@@ -245,7 +254,7 @@ function build(input: BillInput, paid: boolean): Ticket {
     }
     if (totals.due > 0) {
       blocks.push(row(paper.bill.paid, formatCentavos(totals.paid)));
-      blocks.push(...creditBlocks(share, true));
+      blocks.push(...creditBlocks(share, true, totals.paid));
       // A check whose due another check's payment covers prints what is left, not its gross due.
       const owed = share === undefined ? totals.due : share.net;
       if (owed > 0) {

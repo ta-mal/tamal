@@ -410,6 +410,10 @@ def start_guest_checkout(
     checkout_id = uuid4()
     # What the check still owes after the credit of a dropped check (#1058, proposed).
     # TODO: #1058 the real route (#868 epic, Arturo) must charge `net_dues` too, not `totals.due`.
+    # TODO: #1061 the real route also: (1) computes the net and creates the checkout in one
+    # transaction with the order locked; (2) leaves payments flagged `identity_unverified` out of
+    # the credit; (3) handles a leftover under the payment provider's minimum charge; (4) needs a
+    # `GuestCheck` field that explains the credit to the guest page.
     hold = now + dt.timedelta(seconds=STATE.pos_settings().qr_pay_hold_seconds)
     view = GuestCheckout(
         id=checkout_id,
