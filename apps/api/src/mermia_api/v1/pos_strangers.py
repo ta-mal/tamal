@@ -138,6 +138,11 @@ class Refusal:
     seconds: int
     first: bool
     """The first refusal since the address went over: logged once, not per request."""
+    limit: str = "address"
+    """Which limit refused: `"64"` (the caller's IPv6 /64), `"address"` (an IPv4 caller's own) or
+    `"48"` (its /48's total, #1055)."""
+    site: str | None = None
+    """The caller's IPv6 /48 (`None` for IPv4), for the log (hash it first)."""
 
 
 @dataclass
@@ -239,8 +244,9 @@ class Strangers:
             site = self._sites.get(site_key) if site_key else None
             seconds = self._wait(entry, at) if entry else 0
             site_seconds = self._wait(site, at, MOST_SITE) if site else 0
+            limit = "64" if site_key else "address"
             if site and site_seconds > seconds:
-                entry, seconds = site, site_seconds
+                entry, seconds, limit = site, site_seconds, "48"
             if entry is None or not seconds:
                 return None
             load_now = self._load_due(at)
@@ -254,7 +260,7 @@ class Strangers:
             if self._loading or not self._last_load_ok:
                 # the load that could find it runs now or failed: come back for the next one
                 seconds = min(seconds, math.ceil(self._next_load - at))
-        return Refusal(max(1, seconds), first)
+        return Refusal(max(1, seconds), first, limit, site_key)
 
     def knows(self, token_hash: str) -> bool:
         with self._lock:
