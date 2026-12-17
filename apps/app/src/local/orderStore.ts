@@ -1643,7 +1643,15 @@ export function createOrderCommands(
         const actor = { by: who.staffId, deviceId: who.deviceId, now };
         const after = sendLines(current, lineIds, stationId, actor);
         if (after !== current) {
-          await db.batch(saveOrder(rerouted(after, stationId, [...lineIds], to, actor), now));
+          // Only the lines this call marked: ones already sent or voided are not "rerouted".
+          const unsent = new Set(
+            (current.lines ?? []).filter((l) => l.sent_at == null).map((l) => l.id),
+          );
+          const marked = (after.lines ?? [])
+            .filter((l) => unsent.has(l.id) && l.sent_at != null)
+            .map((l) => l.id);
+          const ids = lineIds.filter((lineId) => marked.includes(lineId));
+          await db.batch(saveOrder(rerouted(after, stationId, ids, to, actor), now));
           notifyWrite();
         }
       }, [orderId]),

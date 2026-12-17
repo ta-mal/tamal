@@ -2000,3 +2000,9 @@ Status (2026-12-08): `GET /v1/pos/snapshot`, `GET /v1/pos/sync/pull` and `POST /
 - Links: issue #1038, `apps/app/src/modules/pos/order/RerouteOffer.tsx`, `apps/app/src/local/orderStore.ts` (`rerouteKitchen`), `apps/app/e2e/reroute.spec.ts`.
 - 2026-12-17 DECISION (proposed, recommended default): when the ticket sent to another printer times out, "¿Salió la comanda?" names that printer: new Spanish text "¿Salió la comanda de {estación} en {impresora}? No sabemos si se imprimió." (for example "¿Salió la comanda de Cocina en Impresora Barra? No sabemos si se imprimió."). "Reimprimir" prints the copy at that printer, not at the station's own, and "Sí, salió" or a copy that comes out also records `print_rerouted`.
 - 2026-12-17 DECISION (proposed, recommended default): a ticket that may already be on paper (any `timeout`, rerouted or not) is never offered another printer: if its "Reimprimir" copy then fails, the lines stay unsent and the red note says "No salió el ticket de {estación}: … toca Enviar otra vez", with no reroute button. Rejected option: offering the reroute after a failed copy (the first ticket may be on paper, so the kitchen or bar could get it twice).
+
+### 2026-12-17 · ERMO approved the dropped-check credit rule and the one-tap reroute
+
+- Status: decided. ERMO approved (2026-12-17, in chat): the dropped-check credit rule (Cobrar asks only what is owed; "Cobrado dos veces" until refund; net due for QR, strip and bill; PRs #1053, #1057, #1060, #1062) and the one-tap reroute of a failed kitchen ticket (PR #1069). The earlier "proposed" entries for these are now decided.
+- Recorded by: the leftovers batch lane (TM-1056 branch), from the instruction relayed by the supervisor; the approval is as the supervisor reported it, no other source.
+- Links: issue #1038, issue #1054, issue #1058, PRs #1053, #1057, #1060, #1062, #1069.
