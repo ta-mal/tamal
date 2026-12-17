@@ -1672,6 +1672,9 @@ export function createOrderCommands(
             );
             return outcome;
           }
+          // The ticket is on paper: whatever fails below leaves the next tap or send to save
+          // these lines without printing them again.
+          for (const id of ids) printedNotSaved.add(printedKey(orderId, stationId, id));
           const current = (await readOrder(db, orderId)) ?? first;
           const at = clock();
           const actor = { by: who.staffId, deviceId: who.deviceId, now: at };
@@ -1692,6 +1695,7 @@ export function createOrderCommands(
             ),
           );
           notifyWrite();
+          for (const id of ids) printedNotSaved.delete(printedKey(orderId, stationId, id));
           return { ok: true };
         },
       );

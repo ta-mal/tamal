@@ -159,6 +159,31 @@ describe('send a failed kitchen ticket to another printer', () => {
     expect(fake.jobs).toHaveLength(0);
   });
 
+  it('does not print twice when the save after a rerouted ticket fails', async () => {
+    const { jobs, db, commands, order, result } = await failedKitchen();
+    const lineIds = result.failed[0]?.lineIds ?? [];
+    const realBatch = db.batch.bind(db);
+    let broken = true;
+    db.batch = (...args: Parameters<typeof realBatch>) => {
+      if (broken) {
+        broken = false;
+        return Promise.reject(new Error('disk full'));
+      }
+      return realBatch(...args);
+    };
+    await expect(commands.rerouteKitchen(order.id, COCINA.id, lineIds, TO)).rejects.toThrow(
+      'disk full',
+    );
+    expect(jobs).toHaveLength(1);
+
+    // The paper is out: another tap, or the next Enviar, never prints those lines again.
+    await expect(commands.rerouteKitchen(order.id, COCINA.id, lineIds, TO)).rejects.toMatchObject({
+      code: 'nothing_to_send',
+    });
+    await commands.sendOrder(order.id);
+    expect(jobs.filter((j) => j.stationName === 'Cocina')).toHaveLength(1);
+  });
+
   it('refuses lines that already went out and a device that may not sell', async () => {
     const { jobs, commands, order, result } = await failedKitchen();
     const lineIds = result.failed[0]?.lineIds ?? [];
