@@ -229,6 +229,16 @@ def _open_order(table_id: UUID) -> p.Order | None:
     return max(here, key=lambda o: (o.opened_at, o.id), default=None)
 
 
+def _order_for(table_id: UUID, link: _Link | None) -> p.Order | None:
+    """The order a credential reads: a pay link finds its own order by id (open, here), never
+    the latest one on the table; a table token finds the table's latest open order."""
+    if link is None:
+        return _open_order(table_id)
+    held = STATE.orders.get(link.order_id)
+    order = held[1] if held is not None else None
+    return order if order is not None and order.status is p.OrderStatus.open else None
+
+
 def _event_id(checkout_id: UUID, what: str) -> UUID:
     return uuid5(NAMESPACE_URL, f"tamal:qr-checkout:{checkout_id}:{what}")
 
@@ -368,9 +378,7 @@ def _table_label(table_id: UUID, order: p.Order | None) -> str:
 
 
 def guest_bill(table_id: UUID, now: dt.datetime, link: _Link | None = None) -> GuestBill:
-    order = _open_order(table_id)
-    if link is not None and (order is None or order.id != link.order_id):
-        order = None  # the link's order is closed or gone: the page says "Gracias"
+    order = _order_for(table_id, link)  # a closed or gone order: the page says "Gracias"
     head = {
         "restaurant_name": demo.TENANT.name,
         "location_name": STATE.location[1].name,
@@ -406,7 +414,7 @@ def guest_bill(table_id: UUID, now: dt.datetime, link: _Link | None = None) -> G
         tax=t.tax,
         total=t.total,
         paid=t.paid,
-        due=t.due,
+        due=owed[mine.id] if mine is not None else t.due,  # a link: what that check owes (#1058)
         checks=[
             _guest_check(c, owed[c.id], bool(head["fresh"]), now)
             for c in order.checks
@@ -479,9 +487,7 @@ def start_guest_checkout(
             raise not_found("check")
     now = _now()
     _expire_holds(now)
-    order = _open_order(table)
-    if link is not None and order is not None and order.id != link.order_id:
-        order = None
+    order = _order_for(table, link)
     check = (
         next((c for c in order.checks if c.id == body.check_id and c.in_split), None)
         if order

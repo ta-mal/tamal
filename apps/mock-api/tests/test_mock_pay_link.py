@@ -6,7 +6,7 @@ from typing import Any
 from uuid import UUID, uuid4
 
 import pytest
-from qr_rig import client, open_table, settle
+from qr_rig import client, new_order, open_table, push, settle
 
 from tamal_contracts.qr_pay import (
     PAY_LINK_HEADER,
@@ -141,6 +141,28 @@ def test_a_link_is_refused_where_nothing_can_be_paid(monkeypatch: pytest.MonkeyP
     settle(paid["checkout"]["id"], "captured")
     owed = issue(order.id, check.id)
     assert owed.status_code == 409 and owed.json()["error"]["code"] == "nothing_due"
+
+
+def test_both_credentials_at_once_get_the_one_same_401() -> None:
+    order, table_token = open_table()
+    _, token = made(order.id, order.checks[0].id)
+    both = client.get(
+        "/v1/guest/bill", headers={"Tamal-Table-Token": table_token, PAY_LINK_HEADER: token}
+    )
+    assert both.status_code == 401
+    assert both.json()["error"]["code"] == "table_token_invalid"
+
+
+def test_a_link_reads_its_own_order_even_when_a_newer_one_opens_on_the_table() -> None:
+    order, _ = open_table()
+    assert order.table_id is not None
+    link, token = made(order.id, order.checks[0].id)
+    newer = new_order(order.table_id)
+    push(newer)
+    shown = GuestBill.model_validate(link_bill(token).json())
+    assert [c.id for c in shown.checks] == [order.checks[0].id] and shown.due == link.amount
+    assert link_start(token, newer.checks[0].id).status_code == 404  # the other order's check
+    assert link_start(token, order.checks[0].id).status_code == 201
 
 
 def test_the_route_is_in_the_contract_for_devices_only() -> None:

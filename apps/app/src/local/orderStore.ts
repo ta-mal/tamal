@@ -584,12 +584,15 @@ export function createOrderCommands(
    * answer goes into this one ticket and is never saved. A whole bill of a split table has no
    * one check to pay, so nothing is asked.
    */
-  async function payOf(
-    db: LocalDb,
-    order: Order,
+  async function payOutside(
+    orderId: string,
     checkId: string | undefined,
   ): Promise<{ payUrl?: string; payUnavailable?: boolean }> {
     if (payLink === undefined) return {};
+    const db = await writable(database);
+    const order = await readOrder(db, orderId);
+    // Only an open order at a table has a guest to scan it (the server holds no other).
+    if (order?.status !== 'open' || order.table_id == null) return {};
     const settings = await readState<{ qr_pay_enabled?: boolean }>(db, 'settings');
     if (settings?.qr_pay_enabled !== true) return {};
     const inSplit = order.checks.filter((check) => check.in_split !== false);
@@ -861,12 +864,15 @@ export function createOrderCommands(
    * paper came out, and with `print_failed` when it did not; a printer that fails changes
    * nothing else, least of all a close. `copy` (a reprint from the floor) never opens the drawer.
    */
-  function printDocument(
+  async function printDocument(
     orderId: string,
     document: 'bill' | 'receipt',
     copy = false,
     checkId?: string,
   ): Promise<PrintOutcome> {
+    // Asked before the command chain, never inside it: a server that does not answer holds this
+    // one paper for up to the wait, and no other table's command.
+    const pay = document === 'bill' ? await payOutside(orderId, checkId) : {};
     return printOne(
       orderId,
       async () => {
@@ -891,7 +897,6 @@ export function createOrderCommands(
         const context = await readTicketContext(db);
         if (context === null)
           throw new PosError('device_not_ready', 'the device has no snapshot yet');
-        const pay = document === 'bill' ? await payOf(db, first, checkId) : {};
         const printedAt = new Date(clock()).toISOString();
         // The same document of the same order is the same job: a driver that printed it and
         // answered late can tell a retry from a new one.

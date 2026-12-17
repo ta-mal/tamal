@@ -146,6 +146,43 @@ describe('the pay link on the pre-check', () => {
     expect(qrs(jobs[0])).toEqual([]);
   });
 
+  it('does not ask for a takeout or counter order: no guest sits at a table to scan it', async () => {
+    const { commands, jobs, asked } = await tablet(QR_ON, (_, a) =>
+      Promise.resolve(link(a.path.checkId)),
+    );
+    const takeout = await commands.addDish(
+      { orderId: null, tableId: null, channel: 'takeout' },
+      { menuItemId: PASTOR.id, qty: 1 },
+    );
+    expect(await commands.printBill(takeout.id)).toEqual({ ok: true });
+    expect(asked).toEqual([]);
+    expect(qrs(jobs[0])).toEqual([]);
+    expect(words(jobs[0]).join(' ')).not.toContain('QR');
+  });
+
+  it('never holds another table’s commands while the server does not answer', async () => {
+    const { commands, order } = await tablet(
+      QR_ON,
+      () => new Promise<CheckPayLink>(() => undefined),
+    );
+    const slow = commands.printBill(order.id); // waits for the server, up to 4 s
+    const other = await Promise.race([
+      commands
+        .addDish(
+          { orderId: null, tableId: null, channel: 'counter' },
+          { menuItemId: PASTOR.id, qty: 1 },
+        )
+        .then(() => 'done'),
+      new Promise((resolve) => {
+        setTimeout(() => {
+          resolve('held');
+        }, 1500);
+      }),
+    ]);
+    expect(other).toBe('done');
+    void slow;
+  });
+
   it('asks once per check on a split, and not for the whole bill of a split table', async () => {
     const { commands, order, jobs, asked } = await tablet(QR_ON, (_, a) =>
       Promise.resolve(link(a.path.checkId)),

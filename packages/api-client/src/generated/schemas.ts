@@ -547,8 +547,12 @@ export interface Check {
  * pay one check, made by the server when a tablet prints the pre-check; the tablet prints
  * `url` as the QR. Shown once: the server keeps only the token's hash, and no table secret
  * is ever stored on a tablet. A new link for the same check ends the earlier one at once.
- * The link is spent when the guest starts a checkout with it, and stops working at
- * `expires_at`; an unknown, expired, spent or malformed one gets the one same `401`.
+ * The link is spent when the guest starts a checkout with it: a spent link starts no second
+ * checkout (the one same `401`) but still reads its check's bill and its own checkout (so the
+ * page follows it) until `expires_at`. An unknown, expired, replaced or malformed link gets the
+ * one same `401` everywhere, and so does a request that sends both a link and a table token.
+ * The link finds its order by the order's id, never by the table, so a moved table or a second
+ * order on the table cannot send it to another bill.
  * `amount` is what the check owed on the server's copy (its net due, #1058) when the link
  * was made, for the tablet to show; the guest page charges what is owed when the guest
  * starts, never a number from a tablet or from this field.
