@@ -95,6 +95,11 @@ export function standingCount(shift: Shift): Centavos | null {
   return standingClose(shift)?.counted_cash ?? null;
 }
 
+/** A shift the server holds for a manager to review (`sync_conflict`). */
+export function isHeld(shift: Pick<Shift, 'flags'> | null): boolean {
+  return (shift?.flags ?? []).includes('sync_conflict');
+}
+
 /** The close that stands, without a resolution: the kept one while held, else the recount's. */
 export function standingClose(shift: Shift): ShiftClose | null {
   if (shift.close == null) return null;

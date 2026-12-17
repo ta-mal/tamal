@@ -6,6 +6,7 @@ Owner: both founders. Rules: `docs/tamal/03-api-contract.md` section 4, `tamal_c
 
 Status (2026-12-08): integer centavos; prices include IVA; one totals engine; POS sales facts take its amounts, within provisional plausibility bounds that wait on ERMO (TM-291, on main with #332).
 
+- 2026-12-17: #175 (in progress, branch `TM-175-cash-leftovers`, no contract change): the corte of a closed shift says when the shift is held (entry below, proposed).
 - 2026-12-15: #1000 (in progress, branch `TM-1000-caja-cap-notice`, no contract change): Caja's too-big notice also names the float and the movements, an open close sheet shows it, and the #994 "Recorded by" line is corrected by an entry (entries below, proposed).
 - 2026-12-15: #994 (in progress, branch `TM-994-caja-cap-message`, no contract change): Caja shows a plain Spanish notice and keeps the close off when the drawer sum passes the money cap (entry below, proposed).
 - 2026-12-14: #718 (in progress, branch `TM-718-corte-parity`): the tablet's corte equals the server's report on shared cases (entry below, proposed); the lists are #832.
@@ -212,6 +213,17 @@ Status (2026-12-08): integer centavos; prices include IVA; one totals engine; PO
 - What it means (proposed, recommended default): the notice names the three parts of the sum. The close sheet, if open when the sum passes the cap, shows the same notice and its "Cerrar y ver el corte" button is off. Nothing else changes: the close still refuses, nothing is saved, no new permission and no server rule.
 - DECISION (copy, proposed): notice, replacing the one of #994: "El efectivo de este turno suma más de lo que el sistema puede contar, así que no se puede cerrar. Pide a un gerente que revise el fondo, los cobros en efectivo y los movimientos de caja: puede haber un monto mal escrito."
 - Links: issue #1000, PR #1003, follow-up of #994 and PR #997.
+
+### 2026-12-17 · The corte of a closed shift says when the shift is held: #175
+
+- Status: proposed
+- Recorded by: the build lane for #175 (ERMO's agent, 2026-12-17). Nothing here was answered by a founder: this is the recommended default; ERMO can overrule it.
+- Owner: the POS (Caja).
+- Why: when the server holds a closed shift for a manager (`sync_conflict`), the cashier saw the corte with no word about it; only the opening form said it, and only for the last shift. The recount button just disappeared.
+- What it means (proposed, recommended default): the closed-shift screen shows one line when the shift is held, to whoever sees it. No contract, server or permission change, no extra tap. The count shown is the one that stands (the kept close), as before.
+- DECISION (copy, proposed): "Este turno quedó detenido: un gerente debe revisarlo. Tu conteo queda guardado."
+- Rejected: hide the line from people who cannot recount (the cashier still needs to know why the drawer is not settled).
+- Links: issue #175, `apps/app/src/modules/pos/cash/HeldNote.tsx`, `shiftRules.ts` `isHeld`. Already done on main, not rebuilt: manager PIN for cash movements (#1031, #1033), the two `-Number` negations (gone from `shiftDocs.ts` and `shiftRules.ts`).
 
 ### 2026-12-15 · Correction: who recorded the #994 entry (it follows the form of the README)
 

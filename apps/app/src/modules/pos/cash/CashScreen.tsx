@@ -10,7 +10,8 @@ import {
   useCashDesk,
   useShiftCommands,
 } from '../../../local/shiftStore';
-import { mayRecount } from '../../../local/shiftRules';
+import { isHeld, mayRecount } from '../../../local/shiftRules';
+import { HeldNote } from './HeldNote';
 import type { Authority } from '../../../pin/authority';
 import { usePosContext } from '../PosContext';
 import { CashApproval } from './CashApproval';
@@ -144,6 +145,7 @@ export function CashScreen() {
       <Closed
         shiftId={finished}
         canRecount={recountable(last?.id === finished ? last : null)}
+        held={last?.id === finished && isHeld(last)}
         block={block}
         version={changes}
         onRecount={(counted, reason) => commands.recount(finished, { counted, reason })}
@@ -726,12 +728,15 @@ function CloseSheet(props: {
 function Closed({
   shiftId,
   canRecount,
+  held,
   block,
   version,
   onRecount,
   onDone,
 }: {
   shiftId: string;
+  /** The server holds this shift for a manager (#175). */
+  held: boolean;
   /** This person may count the drawer again (#175): the closer, or one who may reopen. */
   canRecount: boolean;
   /** Why the recount cannot go yet; null when the server holds the close (#1019). */
@@ -807,6 +812,7 @@ function Closed({
           {printed !== null && <ShiftPrintStatus shiftId={shiftId} />}
         </>
       )}
+      <HeldNote held={held} />
       {canRecount && (
         <button
           type="button"
