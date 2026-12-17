@@ -23,6 +23,8 @@ Status (2026-12-07): Tamal is a POS and an ERP in one app; milestones M0, M1, M2
 - 2026-12-14: the QR codes of the tables ("Salón y mesas": show, print, generate a new one, turn off; #873) are on main once its PR merges. #900 and #901 (tools always shown, a manager reads the flag) are on main once their PR merges.
 - 2026-12-07: the name and domain ticket TM-130 is closed (#130, 2026-12-07); the IMPI trademark filing is tracked outside GitHub by Arturo. `PRODUCT.md` "Undecided" still lists the domain and trademark as open; that text is stale.
 
+- 2026-12-17: the pre-check's QR is a one-time pay link per check, made by the server when the tablet prints it: contract v0.55.0 and the mock are on main once the TM-905 PR merges; the real route and the guest page are Arturo's (#871, #878, #881, #882).
+
 ## Open questions
 
 ### 2026-11-30 · Customer CFDI invoicing in the MVP, and its provider
@@ -39,6 +41,15 @@ Status (2026-12-07): Tamal is a POS and an ERP in one app; milestones M0, M1, M2
 - 2026-12-14: each now has a recommended default, proposed (entry "Pay-at-table QR: recommended defaults for the twelve questions"). Still open until the founders confirm them; the provider choice also waits on Stripe sales' answer (TM-868 founder story).
 
 ## Decisions
+
+### 2026-12-17 · The pre-check's QR is a one-time pay link per check (#905)
+
+- Status: active for the choice itself (decided by ERMO); the details below marked proposed are the lane's defaults
+- Decided by: ERMO, 2026-12-17, in chat (his answer "One-time link (Recommended)" to the question in #905); not yet confirmed by Arturo
+- Why: the table's token is shown once to the back office and the server keeps only its hash, so a tablet cannot print it; storing it on tablets would put a table secret on every device.
+- What it means: when a tablet prints the pre-check of a check, it asks the server for a link made for that check (`POST /v1/pos/orders/{order_id}/checks/{check_id}/pay-link`, contract v0.55.0); the QR holds `https://tamal.app/p#<token>`. No table secret is stored on a tablet. The amount is the server's net due, never the tablet's. One live link per check (a newer pre-check ends the earlier link); it is spent by the first checkout started with it (a checkout that ends unpaid gives it back: "one-time" is one payment, not one try; proposed) and expires after 3 hours (proposed). Offline, or on any refusal, the pre-check prints as today with no QR; when pay at the table is on at the location, it adds one short line (proposed). The real guest page and provider flow stay with #871, #878, #881, #882.
+- Copy (proposed): DECISION: under the QR "Escanea para pagar" and "tamal.app"; when the QR cannot be made: "Sin QR por ahora: pide a tu mesero que te cobre."
+- Links: issue #905, `docs/tamal/09-pay-at-table.md` section 1, `docs/tamal/03-api-contract.md` section 9, `packages/api-contracts/src/tamal_contracts/qr_pay.py` (`CheckPayLink`), `apps/mock-api/src/tamal_mock_api/routes_qr_office.py`.
 
 ### 2026-12-14 · Pay-at-table QR: recommended defaults for the twelve questions
 
@@ -357,3 +368,11 @@ Status (2026-12-07): Tamal is a POS and an ERP in one app; milestones M0, M1, M2
 - Copy (proposed): DECISION: toast "Mesa 7: enviado a Cocina y Barra" with "Volver a la mesa"; button "Enviar 2 · 1 se quedan" (sending, staying); circle names "No enviar {dish} todavía" / "Enviar {dish}"; leave sheet "Hay 3 platillos sin enviar" (one: "Hay 1 platillo sin enviar") with "Enviar" / "Dejar sin enviar"; sheet "¿Salió la comanda de Cocina? No sabemos si se imprimió." with "Sí, salió" / "Reimprimir"; copy header "Si no llegó la primera, prepárala".
 - Not done (stay in #1038): leaving by the rail's Mesas does not ask; a "send only some" tile pill "2 sin enviar" on Mesas is the existing unsent pill; printing outside the shared command chain; rerouting to another printer (#167); rush; native drivers (H2).
 - Links: issue #1038, `apps/app/src/local/orderStore.ts` (`sendOrder`, `confirmSent`, `reprintUnsure`), `apps/app/src/modules/pos/order/OrderScreen.tsx`, `apps/app/src/modules/pos/SentToast.tsx`, `apps/app/e2e/send.spec.ts`.
+
+### 2026-12-17 · The pay link works until the check is paid: one payment, not one try (#905)
+
+- Status: active
+- Decided by: ERMO 2026-12-17, in chat (his answer "Works until paid (Recommended)"); not yet confirmed by Arturo
+- Why: a guest whose card is declined, or who cancels or lets the checkout time out, should be able to try again with the same printed QR instead of asking the waiter for a new pre-check.
+- What it means: the link printed on the pre-check means one payment. A checkout that ends unpaid (declined, cancelled or timed out) gives the link back, so the guest can retry with the same QR. Once any checkout on the link is paid, even late (after an earlier try timed out and another try started), the link stays spent for good: no later unpaid checkout gives it back. This replaces the "proposed" note on "one payment, not one try" in the 2026-12-17 entry above.
+- Links: issue #905, PR #1072, `docs/tamal/03-api-contract.md` section 9, `packages/api-contracts/src/tamal_contracts/qr_pay.py` (`CheckPayLink`), `apps/mock-api/src/tamal_mock_api/routes_qr_pay.py` (`_Link.paid`, `_end`).

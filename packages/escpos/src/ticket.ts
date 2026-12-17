@@ -51,7 +51,16 @@ export interface BlankBlock {
   lines?: number;
 }
 
-export type TicketBlock = TextBlock | RowBlock | RuleBlock | BlankBlock;
+/**
+ * A QR code, centred, drawn by the printer itself from `data` (ASCII only, at most 200
+ * characters, so it stays a small, easy-to-scan symbol). #905: the pre-check's pay link.
+ */
+export interface QrBlock {
+  type: 'qr';
+  data: string;
+}
+
+export type TicketBlock = TextBlock | RowBlock | RuleBlock | BlankBlock | QrBlock;
 
 /** What the ticket is, for routing (kitchen printers, the receipt printer) and for people. */
 export type TicketKind = 'kitchen' | 'bill' | 'receipt' | 'shift_report' | 'test' | 'drawer';
@@ -96,6 +105,13 @@ export function row(
 
 export function rule(char: '-' | '=' | '*' = '-'): RuleBlock {
   return { type: 'rule', char };
+}
+
+/** The longest text a QR block holds. */
+export const QR_MAX_CHARS = 200;
+
+export function qr(data: string): QrBlock {
+  return { type: 'qr', data };
 }
 
 export function blank(lines = 1): BlankBlock {

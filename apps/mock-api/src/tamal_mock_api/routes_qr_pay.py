@@ -26,8 +26,12 @@ from tamal_contracts.qr_pay import (
     CHECKOUT_STARTS_WINDOW,
     GUEST_PAGE,
     MAX_CHECKOUT_STARTS,
+    PAY_LINK_HEADER,
+    PAY_LINK_PAGE,
+    PAY_LINK_TTL,
     RECEIPT_KEY_HEADER,
     TABLE_TOKEN_HEADER,
+    CheckPayLink,
     GuestBill,
     GuestBillLine,
     GuestBillState,
@@ -59,6 +63,15 @@ table_token = APIKeyHeader(
     "An unknown, rotated, revoked or malformed token gets one same `401`.",
 )
 TableTokenAuth = Annotated[str | None, Depends(table_token)]
+pay_link = APIKeyHeader(
+    name=PAY_LINK_HEADER,
+    scheme_name="payLink",
+    auto_error=False,
+    description="The one-time pay link's token, from the pre-check QR's URL fragment, sent "
+    "instead of the table's token. It reads and pays only its own check, once. An unknown, "
+    "expired, spent or malformed one gets the same `401` as a bad table token.",
+)
+PayLinkAuth = Annotated[str | None, Depends(pay_link)]
 guest = APIRouter(prefix="/v1/guest", tags=["Pay at the table"])
 mock = APIRouter(prefix="/mock", include_in_schema=False)
 
@@ -84,10 +97,29 @@ class _Checkout:
     order_id: UUID
     payment_id: UUID
     receipt_key: str
+    link: "_Link | None" = None  # the pay link it was started with (TM-905)
+
+
+@dataclass(slots=True)
+class _Link:
+    """A one-time pay link (TM-905). Tied to one restaurant, location, order and check; the
+    mock keeps its hash only, as the real server must."""
+
+    tenant_id: UUID
+    location_id: UUID
+    table_id: UUID
+    order_id: UUID
+    check_id: UUID
+    expires_at: dt.datetime
+    token_hash: str
+    spent: bool = False
+    paid: bool = False  # a checkout on it was captured: spent for good, nothing gives it back
 
 
 class _QrMemory:
     def __init__(self) -> None:
+        self.links: dict[str, _Link] = {}  # token hash -> link
+        self.link_of: dict[UUID, str] = {}  # check -> its one live link's hash
         self.tables: dict[str, UUID] = {}  # token hash -> table
         self.issued: dict[UUID, tuple[str, dt.datetime]] = {}  # table -> (token hash, when)
         self.checkouts: dict[UUID, _Checkout] = {}
@@ -103,6 +135,36 @@ class _QrMemory:
         self.tables[_hash(token)] = table_id
         self.issued[table_id] = (_hash(token), now)
         return TablePayToken(table_id=table_id, token=token, url=GUEST_PAGE + token, created_at=now)
+
+    def issue_link(self, order: p.Order, check_id: UUID, amount: int) -> CheckPayLink:
+        """A new link for the check; its earlier one dies at once (one live link per check),
+        unless that one already started a checkout: it then keeps reading that checkout (so the
+        guest's page and receipt do not vanish) until it expires, and starts no other."""
+        assert order.table_id is not None
+        old = self.link_of.pop(check_id, None)
+        if old is not None and not self.links[old].spent:
+            self.links.pop(old, None)
+        token = secrets.token_urlsafe(16)
+        now = _now()
+        link = _Link(
+            demo.TENANT.id,
+            order.location_id,
+            order.table_id,
+            order.id,
+            check_id,
+            now + PAY_LINK_TTL,
+            _hash(token),
+        )
+        self.links[_hash(token)] = link
+        self.link_of[check_id] = _hash(token)
+        return CheckPayLink(
+            order_id=order.id,
+            check_id=check_id,
+            url=PAY_LINK_PAGE + token,
+            amount=amount,
+            created_at=now,
+            expires_at=link.expires_at,
+        )
 
     def revoke(self, table_id: UUID) -> None:
         old = self.issued.pop(table_id, None)
@@ -148,9 +210,43 @@ def _table_of(token: str | None) -> UUID:
     return table
 
 
+def _credential(token: str | None, link_token: str | None) -> tuple[UUID, _Link | None]:
+    """The table a guest's credential opens, and its pay link when it is one. Exactly one
+    credential: a table token or a pay link (never both). A link that is unknown, expired or
+    for another place gets the table token's one same `401`; a spent link still reads (the
+    page follows its checkout), and refuses only a new start."""
+    if token and link_token:
+        return _table_of(None), None
+    if link_token is None:
+        return _table_of(token), None
+    link = QR.links.get(_hash(link_token))
+    if (
+        link is None
+        or link.expires_at <= _now()
+        or link.tenant_id != demo.TENANT.id
+        or link.location_id != demo.LOC
+    ):
+        return _table_of(None), None
+    return link.table_id, link
+
+
 def _open_order(table_id: UUID) -> p.Order | None:
     here = [o for o in STATE.open_orders() if o.table_id == table_id]
     return max(here, key=lambda o: (o.opened_at, o.id), default=None)
+
+
+def _order_for(table_id: UUID, link: _Link | None) -> p.Order | None:
+    """The order a credential reads: a pay link finds its own order by id (open, here), never
+    the latest one on the table; a table token finds the table's latest open order."""
+    if link is None:
+        return _open_order(table_id)
+    held = STATE.orders.get(link.order_id)
+    order = held[1] if held is not None else None
+    if order is None or order.status is not p.OrderStatus.open:
+        return None
+    # Open, and of the link's own location (the mock holds one restaurant; the real server looks
+    # the order up inside the link's restaurant and location, never by id alone).
+    return order if order.location_id == link.location_id else None
 
 
 def _event_id(checkout_id: UUID, what: str) -> UUID:
@@ -213,6 +309,16 @@ def _end(record: _Checkout, outcome: QrCheckoutOutcome, payment: p.Payment | Non
         record.view.id, "ended", p.OrderEventKind.qr_checkout_ended, data.model_dump(mode="json")
     )
     server_write(order, (ended,), (payment,) if payment else ())
+    link = record.link
+    if link is not None and outcome is QrCheckoutOutcome.captured:
+        # Paid, even late (after the link was given back and another checkout started on it):
+        # the link is spent for good, whatever its other checkouts do later.
+        link.paid = link.spent = True
+    elif link is not None and not link.paid and QR.link_of.get(link.check_id) == link.token_hash:
+        # A checkout that ended with no payment (declined, expired, cancelled) gives the printed
+        # QR back, if it is still the check's live link and no checkout on it was ever paid:
+        # "one-time" is one payment, not one try (decided by ERMO 2026-12-17).
+        link.spent = False
 
 
 def _expire_holds(now: dt.datetime) -> None:
@@ -291,8 +397,8 @@ def _table_label(table_id: UUID, order: p.Order | None) -> str:
     return known.get(table_id) or (order.table_label if order and order.table_label else "Mesa")
 
 
-def guest_bill(table_id: UUID, now: dt.datetime) -> GuestBill:
-    order = _open_order(table_id)
+def guest_bill(table_id: UUID, now: dt.datetime, link: _Link | None = None) -> GuestBill:
+    order = _order_for(table_id, link)  # a closed or gone order: the page says "Gracias"
     head = {
         "restaurant_name": demo.TENANT.name,
         "location_name": STATE.location[1].name,
@@ -304,7 +410,11 @@ def guest_bill(table_id: UUID, now: dt.datetime) -> GuestBill:
         return GuestBill(state=GuestBillState.none, **head)  # type: ignore[arg-type]
     equal = order.split_mode is p.SplitMode.equal
     owed = net_dues(order.checks)
-    t = order.totals
+    only = link.check_id if link is not None else None
+    mine = next((c for c in order.checks if c.id == only), None)
+    if only is not None and (mine is None or not mine.in_split):
+        return GuestBill(state=GuestBillState.none, **head)  # type: ignore[arg-type]
+    t = mine.totals if mine is not None else order.totals
     return GuestBill(
         state=GuestBillState.open,
         lines=[
@@ -317,32 +427,34 @@ def guest_bill(table_id: UUID, now: dt.datetime) -> GuestBill:
                 amount=line.amounts.net,
             )
             for line in order.lines
-            if counts(line)
+            if counts(line) and (only is None or equal or line.check_id == only)
         ],
         subtotal=t.subtotal,
         discount=t.discount,
         tax=t.tax,
         total=t.total,
         paid=t.paid,
-        due=t.due,
+        due=owed[mine.id] if mine is not None else t.due,  # a link: what that check owes (#1058)
         checks=[
             _guest_check(c, owed[c.id], bool(head["fresh"]), now)
             for c in order.checks
-            if c.in_split
+            if c.in_split and (only is None or c.id == only)
         ],
         **head,  # type: ignore[arg-type]
     )
 
 
 @guest.get("/bill", summary="The table's open bill, as the guest may see it")
-def get_guest_bill(token: TableTokenAuth) -> GuestBill:
+def get_guest_bill(token: TableTokenAuth, link_token: PayLinkAuth) -> GuestBill:
     """Read from the server's merged copy; poll it every `poll_seconds` while the page is open.
     No staff names, notes, voided lines, device ids, or other payers' methods and references.
-    After the order closes the table shows nothing (`state: none`)."""
-    table = _table_of(token)
+    After the order closes the table shows nothing (`state: none`). With a pay link
+    (`Tamal-Pay-Link`, TM-905) the bill is that one check's: its lines, its totals, no other
+    check of the table."""
+    table, link = _credential(token, link_token)
     now = _now()
     _expire_holds(now)
-    return guest_bill(table, now)
+    return guest_bill(table, now, link)
 
 
 _BLOCKED = {
@@ -367,6 +479,7 @@ _BLOCKED = {
 def start_guest_checkout(
     body: GuestCheckoutStart,
     token: TableTokenAuth,
+    link_token: PayLinkAuth,
     response: Response,
     idempotency_key: IdempotencyKey = None,
 ) -> GuestCheckoutStarted:
@@ -374,19 +487,27 @@ def start_guest_checkout(
     check's `max_tip`). Answers the provider's hosted page and the `receipt_key` that alone
     reads the receipt later (`Cache-Control: no-store`). `409`: `checkout_active`,
     `bill_stale`, `nothing_due`, `qr_pay_disabled` or `too_many_checkouts`. Send a new random
-    `Idempotency-Key` per attempt: a retry with it gets the same checkout."""
-    table = _table_of(token)
-    assert token is not None
+    `Idempotency-Key` per attempt: a retry with it gets the same checkout. With a pay link
+    (`Tamal-Pay-Link`, TM-905) only the link's own check may be paid, and starting a checkout
+    spends the link: a second ask under another key gets the one same `401`."""
+    table, link = _credential(token, link_token)
+    credential = token or link_token
+    assert credential is not None
     response.headers["Cache-Control"] = "no-store"
-    replay_key = (_hash(token), idempotency_key) if idempotency_key else None
+    replay_key = (_hash(credential), idempotency_key) if idempotency_key else None
     if replay_key and replay_key in QR.replays:
         sent, answer = QR.replays[replay_key]
         if sent != body.model_dump_json():
             raise _refused(409, ErrorCode.idempotency_conflict, "key reused", "Intenta de nuevo.")
         return answer
     now = _now()
-    _expire_holds(now)
-    order = _open_order(table)
+    _expire_holds(now)  # first: a hold that ran out gives the link back before it is asked
+    if link is not None:
+        if link.spent:
+            _table_of(None)  # the one same 401
+        if body.check_id != link.check_id:
+            raise not_found("check")
+    order = _order_for(table, link)
     check = (
         next((c for c in order.checks if c.id == body.check_id and c.in_split), None)
         if order
@@ -425,8 +546,16 @@ def start_guest_checkout(
         checkout_url=f"https://checkout.stripe.com/c/pay/cs_mock_{checkout_id.hex}",
         receipt=None,
     )
-    record = _Checkout(view, table, order.id, uuid4(), secrets.token_urlsafe(16))
+    record = _Checkout(view, table, order.id, uuid4(), secrets.token_urlsafe(16), link)
     QR.checkouts[checkout_id] = record
+    if link is not None:
+        # TODO: #905 the real route spends the link in the same transaction that creates the
+        # checkout (two phones scanning one printed QR must start one checkout), and compares
+        # the token hash in constant time. A checkout that ends unpaid gives the link back in
+        # the same transaction that ends it, but never once any checkout on the link was
+        # captured, even late: a paid link never comes back (store a `paid` mark, not only
+        # `spent`).
+        link.spent = True
     QR.starts.setdefault(check.id, []).append(now)
     data = QrCheckoutStartedData(
         checkout_id=checkout_id,
@@ -449,6 +578,7 @@ def start_guest_checkout(
 def get_guest_checkout(
     id: UUID,
     token: TableTokenAuth,
+    link_token: PayLinkAuth,
     receipt_key: Annotated[
         str,
         Header(alias=RECEIPT_KEY_HEADER, description="The `receipt_key` the start answered."),
@@ -456,12 +586,13 @@ def get_guest_checkout(
 ) -> GuestCheckout:
     """Only for the table's token together with the checkout's `receipt_key`; anything else is
     `404`. The real server also asks the provider when the state is not final."""
-    table = _table_of(token)
+    table, link = _credential(token, link_token)
     _expire_holds(_now())
     record = QR.checkouts.get(id)
     if (
         record is None
         or record.table_id != table
+        or (link is not None and record.view.check_id != link.check_id)
         or not hmac.compare_digest(record.receipt_key.encode(), receipt_key.encode())
     ):
         raise not_found("checkout")

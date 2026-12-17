@@ -270,7 +270,8 @@ def test_guest_routes_take_the_table_token_and_list_only_what_they_answer() -> N
     }
     for operation in GUEST_OPS:
         op = _op(operation)
-        assert op["security"] == [{"tableToken": []}] and "x-permission" not in op
+        assert op["security"] == [{"tableToken": []}, {"payLink": []}]  # TM-905: or a pay link
+        assert "x-permission" not in op
         assert {"402", "403", "426"} & set(op["responses"]) == set(), operation
         assert {"401", "429", "503"} <= set(op["responses"]), operation
 

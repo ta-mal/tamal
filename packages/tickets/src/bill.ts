@@ -7,7 +7,7 @@ import type {
   Payment,
   Totals,
 } from '@tamal/api-client';
-import { blank, center, row, rule, type Ticket, type TicketBlock } from '@tamal/escpos';
+import { blank, center, qr, row, rule, type Ticket, type TicketBlock } from '@tamal/escpos';
 import { type CreditShare, creditShares } from '@tamal/money';
 import { destinationOf, staffName, type TicketContext } from './context';
 import {
@@ -46,7 +46,23 @@ export interface BillInput {
    * so it cannot be made here. Left out, none are printed.
    */
   tipSuggestions?: readonly { percent: DecimalString; amount: Centavos }[];
+  /**
+   * #905: the one-time pay link the server made for this bill's check (`CheckPayLink.url`),
+   * printed as a QR. Only a bill ("precuenta") of one check (or of an unsplit order) carries
+   * it, and only a link of the product's own page; anything else prints no QR. It is a
+   * one-time secret: nothing but the printer's bytes ever holds it.
+   */
+  payUrl?: string;
+  /**
+   * #905: pay at the table is on but the link could not be made (the tablet is offline, or the
+   * server does not hold the order yet): the bill prints one short line instead of the QR.
+   */
+  payUnavailable?: boolean;
 }
+
+const PAY_LINK_PAGE = 'https://tamal.app/p#';
+/** Printed under the QR, so a guest sees the domain they are about to open (a swapped sticker). */
+const PAY_DOMAIN = 'tamal.app';
 
 /** A voided line and a line a later one replaced both count for nothing: neither is billed. */
 const live = (line: OrderLine): boolean =>
@@ -268,6 +284,21 @@ function build(input: BillInput, paid: boolean): Ticket {
     }
   }
 
+  // One QR per bill of one check (an unsplit order has one): a split table's whole bill does not
+  // say which check a guest would pay.
+  if (!paid && (check !== undefined || checks.length === 1)) {
+    if (input.payUrl?.startsWith(PAY_LINK_PAGE) === true) {
+      blocks.push(
+        rule(),
+        center(paper.bill.payQr, { bold: true }),
+        qr(input.payUrl),
+        center(PAY_DOMAIN),
+      );
+    } else if (input.payUnavailable === true) {
+      blocks.push(rule(), center(paper.bill.payQrOff));
+    }
+  }
+
   blocks.push(rule());
   const footer = context.location.receipt?.footer?.trim();
   if (footer !== undefined && footer !== '') blocks.push(center(footer));
@@ -287,7 +318,6 @@ function build(input: BillInput, paid: boolean): Ticket {
 }
 
 /** The bill a customer asks for before paying ("precuenta"). */
-// TODO: #905 print the table's QR (pay at the table) on the pre-check ticket.
 export function billTicket(input: BillInput): Ticket {
   return build(input, false);
 }

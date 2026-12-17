@@ -9,7 +9,10 @@ exists yet.
 
 ## 1. What the guest does
 
-1. Scans the QR stuck on the table (the same QR is also printed on the pre-check ticket).
+1. Scans the QR stuck on the table, or the QR on the pre-check ticket. The ticket's QR is not
+   the table's: it is a one-time pay link for that one check, made by the server when the tablet
+   prints the pre-check (decided by ERMO, 2026-12-17; contract section 9, `CheckPayLink`, #905).
+   No table secret is stored on a tablet.
 2. Sees the table's open bill, live from the POS: dishes, amounts, discounts, total, what is
    already paid and what is due. No login, no app.
 3. If the waiter split the bill, picks their check. Picks a tip (the restaurant's presets, or
@@ -275,9 +278,12 @@ no Google Pay found, sellers need KYC level 6. The interface does not change.
   from the provider with the checkout row's account (section 5).
 - **URL hygiene.** The token lives in the URL fragment and a request header, so access logs,
   proxies and the provider's `Referer` never see it; `Referrer-Policy: no-referrer` anyway, the
-  header is redacted from logs, strict CSP and HSTS.
+  headers `Tamal-Table-Token` and `Tamal-Pay-Link` are redacted from logs, strict CSP and HSTS.
 - **QR sticker swap** (a fake sticker sends guests to a phishing page). The domain is printed
-  under the QR, stickers are tamper-evident, and the pre-check ticket carries the same QR.
+  under the QR, stickers are tamper-evident, and the pre-check ticket carries a one-time pay link of its own (section 1), which starts one
+  payment (a checkout that ends unpaid gives it back), stops starting anything once a payment is
+  captured, expires after 3 hours, and is ended by a newer pre-check of the check unless it already
+  started a checkout (that checkout stays readable until the link expires).
 - **Paying someone else's bill** with a photographed QR moves money in, not out; a manager
   refunds on request. The token can be rotated at any time.
 

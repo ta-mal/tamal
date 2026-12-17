@@ -13,6 +13,7 @@ import type { LocalDb, SqlStatement } from '../db/types';
 import { type PosContextValue, usePosContext } from '../modules/pos/PosContext';
 import { billTicket, kitchenTicket, receiptTicket } from '@tamal/tickets';
 import { ticketRows } from '../modules/pos/order/lines';
+import { type PayLinkCall, requestPayLink } from './payLink';
 import {
   currentPrintDriver,
   type PrintDriver,
@@ -569,12 +570,39 @@ export function createOrderCommands(
   who: Who,
   clock: () => number = Date.now,
   printer: () => PrintDriver = currentPrintDriver,
+  /** #905: asks the server for a check's one-time pay link when the pre-check prints. */
+  payLink?: PayLinkCall,
 ): OrderCommands {
   /**
    * #1038: dishes whose ticket came out but whose save failed are saved as sent before any
    * other change touches the order. Otherwise a dish tapped again, edited or removed would get
    * a new line id: it would print twice, or vanish with no cancellation ticket.
    */
+  /**
+   * #905: what the pre-check prints of pay at the table. Where it is on, the server is asked
+   * for the one-time pay link of the check (the order's only check, or the one asked for); the
+   * answer goes into this one ticket and is never saved. A whole bill of a split table has no
+   * one check to pay, so nothing is asked.
+   */
+  async function payOutside(
+    orderId: string,
+    checkId: string | undefined,
+  ): Promise<{ payUrl?: string; payUnavailable?: boolean }> {
+    if (payLink === undefined) return {};
+    const db = await writable(database);
+    const order = await readOrder(db, orderId);
+    // Only an open order at a table has a guest to scan it (the server holds no other).
+    if (order?.status !== 'open' || order.table_id == null) return {};
+    const settings = await readState<{ qr_pay_enabled?: boolean }>(db, 'settings');
+    if (settings?.qr_pay_enabled !== true) return {};
+    const inSplit = order.checks.filter((check) => check.in_split !== false);
+    const target = checkId ?? (inSplit.length === 1 ? inSplit[0]?.id : undefined);
+    if (target === undefined) return {};
+    const answer = await requestPayLink(payLink, order.id, target);
+    if (answer.kind === 'link') return { payUrl: answer.url };
+    return answer.kind === 'unavailable' ? { payUnavailable: true } : {};
+  }
+
   async function settlePrinted(db: LocalDb, orderId: string): Promise<void> {
     const prefix = `${orderId}:`;
     const keys = [...printedNotSaved].filter((key) => key.startsWith(prefix));
@@ -836,12 +864,15 @@ export function createOrderCommands(
    * paper came out, and with `print_failed` when it did not; a printer that fails changes
    * nothing else, least of all a close. `copy` (a reprint from the floor) never opens the drawer.
    */
-  function printDocument(
+  async function printDocument(
     orderId: string,
     document: 'bill' | 'receipt',
     copy = false,
     checkId?: string,
   ): Promise<PrintOutcome> {
+    // Asked before the command chain, never inside it: a server that does not answer holds this
+    // one paper for up to the wait, and no other table's command.
+    const pay = document === 'bill' ? await payOutside(orderId, checkId) : {};
     return printOne(
       orderId,
       async () => {
@@ -871,7 +902,11 @@ export function createOrderCommands(
         // answered late can tell a retry from a new one.
         // A copy is its own job (":copy"), even when the receipt it copies never printed, so a
         // driver that skips ids it already saw (#167) cannot skip it; and never opens the drawer.
-        const jobId = `${orderId}:${document}${checkId === undefined ? '' : `:${checkId}`}${copy ? ':copy' : ''}:${String(
+        // A bill with a pay link is a new paper every time it is asked for: each ask makes a new
+        // link that ends the one a timed-out attempt may have printed, so a driver that skips ids it
+        // already printed must not skip it (#905). The suffix is the clock, never part of the link.
+        const linkMark = pay.payUrl === undefined ? '' : `:qr${String(clock())}`;
+        const jobId = `${orderId}:${document}${checkId === undefined ? '' : `:${checkId}`}${copy ? ':copy' : ''}${linkMark}:${String(
           (first.events ?? []).filter((e) =>
             document === 'bill'
               ? e.kind === 'precheck_printed'
@@ -896,6 +931,7 @@ export function createOrderCommands(
                 printedAt,
                 context,
                 ...(checkId === undefined ? {} : { checkId }),
+                ...pay,
               })
             : receiptTicket({ order: first, printedAt, context, openDrawer });
         const job: PrintJob = {
@@ -2009,7 +2045,10 @@ export function createOrderCommands(
 export function useOrderCommands(): OrderCommands | null {
   const context = usePosContext();
   return useMemo(
-    () => (context === null ? null : createOrderCommands(localDb, context)),
+    () =>
+      context === null
+        ? null
+        : createOrderCommands(localDb, context, Date.now, currentPrintDriver, context.payLink),
     [context],
   );
 }

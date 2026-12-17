@@ -1,5 +1,6 @@
 import type { Permission } from '@tamal/api-client';
 import { createContext, useContext } from 'react';
+import type { PayLinkCall } from '../../local/payLink';
 import type { ReadRefundCall, RefundCall } from '../../local/qrRefund';
 import type { Authority } from '../../pin/authority';
 
@@ -23,6 +24,8 @@ export interface PosContextValue {
   refundQr: RefundCall;
   /** #908: reads how a QR refund stands (a `failed` one is shown, and may be asked again). */
   readRefundQr: ReadRefundCall;
+  /** #905: asks for a check's one-time pay link when the pre-check prints (device token). */
+  payLink: PayLinkCall;
 }
 
 export const PosContext = createContext<PosContextValue | null>(null);

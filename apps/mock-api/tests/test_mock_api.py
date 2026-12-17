@@ -191,7 +191,8 @@ def test_every_operation_says_who_may_call_it() -> None:
             assert "security" not in op
             continue
         if op["operationId"] in GUEST_OPERATIONS:  # the table's token, no person
-            assert op["security"] == [{"tableToken": []}] and "x-permission" not in op
+            assert op["security"] == [{"tableToken": []}, {"payLink": []}]
+            assert "x-permission" not in op
             continue
         scheme = "deviceAuth" if path.startswith("/v1/pos/") else "userAuth"
         assert op["security"] == [{scheme: []}], path
@@ -823,7 +824,9 @@ def test_creating_a_menu_item_or_a_modifier_group_takes_an_idempotency_key() -> 
         for op in crud_creates
         if not any(x["name"] == "idempotency-key" for x in op.get("parameters", []))
     ]
-    assert without == ["create_pairing_code"]  # a code is single-use by itself
+    # A code is single-use by itself; a pay link's retry just makes a newer link, which ends the
+    # earlier one (one live link per check, TM-905).
+    assert without == ["create_pairing_code", "create_check_pay_link"]
     answer = client.post(
         "/v1/menu/modifier-groups",
         json={"name": "Salsas", "options": [{"name": "Verde"}]},
@@ -1078,7 +1081,7 @@ def test_an_un_paired_device_is_told_so() -> None:
 
 def test_the_server_answers_with_no_token_at_all() -> None:
     health = Health.model_validate(client.get("/v1/health").json())
-    assert health.status == "ok" and health.api_version == SPEC["info"]["version"] == "0.54.18"
+    assert health.status == "ok" and health.api_version == SPEC["info"]["version"] == "0.55.0"
     assert health.min_app_version == "0.1.0"
 
 

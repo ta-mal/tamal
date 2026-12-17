@@ -144,6 +144,7 @@ export function HomeScreen({
       // These two use the device token alone: a revoked tablet goes back to pairing (#924).
       refundQr: (name, args) => api.call(name, args).catch(unpairIfRevoked),
       readRefundQr: (name, args) => api.call(name, args).catch(unpairIfRevoked),
+      payLink: (name, args) => api.call(name, args).catch(unpairIfRevoked),
     }),
     [person.id, paired.deviceId, paired.folioPrefix, permissions, authority, api, unpairIfRevoked],
   );

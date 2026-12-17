@@ -1,6 +1,13 @@
 import { type CodePage, toPrintable } from './codepage';
 import type { PrinterProfile } from './profile';
-import type { RowBlock, TextBlock, Ticket, TicketBlock, TicketSize } from './ticket';
+import {
+  QR_MAX_CHARS,
+  type RowBlock,
+  type TextBlock,
+  type Ticket,
+  type TicketBlock,
+  type TicketSize,
+} from './ticket';
 
 /**
  * Lays a ticket out for one paper width and one code page: wrapping, columns and alignment
@@ -19,6 +26,8 @@ export interface ComposedLine {
   bold: boolean;
   size: TicketSize;
   invert: boolean;
+  /** A QR code instead of text: the printer draws it centred from this ASCII text. */
+  qr?: string;
 }
 
 export interface ComposedTicket {
@@ -150,6 +159,12 @@ function composeBlock(block: TicketBlock, columns: number, page: CodePage): Comp
       return composeRow(block, columns, page);
     case 'rule':
       return [{ pad: 0, text: (block.char ?? '-').repeat(columns), ...PLAIN }];
+    case 'qr':
+      // ASCII only and short: a symbol of a few dozen modules a phone reads at once.
+      if (!/^[\x20-\x7e]+$/.test(block.data) || block.data.length > QR_MAX_CHARS) {
+        throw new Error(`A QR block holds 1 to ${String(QR_MAX_CHARS)} ASCII characters.`);
+      }
+      return [{ pad: 0, text: '', ...PLAIN, qr: block.data }];
     case 'blank':
       return Array.from({ length: block.lines ?? 1 }, () => ({ pad: 0, text: '', ...PLAIN }));
   }
@@ -188,6 +203,8 @@ export function composeTicket(
  */
 export function ticketToText(composed: ComposedTicket): string[] {
   return composed.lines.map((line) => {
+    // The link is never written into a preview or a snapshot: it is a one-time secret.
+    if (line.qr !== undefined) return '[QR]';
     const scale = WIDTH_SCALE[line.size];
     const cells = ' '.repeat(line.pad) + line.text;
     const wide = scale === 1 ? cells : Array.from(cells).join(' ') + (cells === '' ? '' : ' ');

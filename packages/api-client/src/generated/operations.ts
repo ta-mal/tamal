@@ -1,5 +1,5 @@
 /**
- * Generated from packages/api-contracts/openapi/tamal.v1.json (contract 0.54.18).
+ * Generated from packages/api-contracts/openapi/tamal.v1.json (contract 0.55.0).
  * Do not edit: run `pnpm generate:api`.
  */
 import type {
@@ -15,6 +15,7 @@ import type {
   BodyImportPurchasePhoto,
   BodyUploadFile,
   CaptureUsage,
+  CheckPayLink,
   ClearHeldSaleHeaders,
   Count,
   CountCreate,
@@ -763,6 +764,36 @@ export const operations = {
       contentType: 'application/json',
       required: true,
     },
+    mock: null,
+    deprecated: false,
+  },
+  createCheckPayLink: {
+    operationId: 'create_check_pay_link',
+    operationName: 'createCheckPayLink',
+    method: 'POST',
+    path: '/v1/pos/orders/{order_id}/checks/{check_id}/pay-link',
+    url: '/v1/pos/orders/{order_id}/checks/{check_id}/pay-link',
+    route: 'POST /v1/pos/orders/:orderId/checks/:checkId/pay-link',
+    tag: 'pay-at-the-table',
+    tags: ['Pay at the table'],
+    pathParams: [
+      {
+        name: 'order_id',
+        key: 'orderId',
+      },
+      {
+        name: 'check_id',
+        key: 'checkId',
+      },
+    ],
+    queryParams: [],
+    serialization: {
+      explode: [],
+      arrayFormat: [],
+      deepObject: [],
+      explodeOnly: true,
+    },
+    body: null,
     mock: null,
     deprecated: false,
   },
@@ -4027,6 +4058,14 @@ export type OperationTypes = {
     body: AreaCreate;
     headers: CreateAreaHeaders;
     response: Area;
+    error: ErrorResponse;
+  };
+  createCheckPayLink: {
+    pathParams: { orderId: string; checkId: string };
+    query: never;
+    body: never;
+    headers: never;
+    response: CheckPayLink;
     error: ErrorResponse;
   };
   createExpense: {

@@ -14,6 +14,7 @@ from tamal_contracts.permissions import Permission as P
 from tamal_contracts.qr_pay import (
     REFUND_PROOF_MAX_AGE,
     REFUND_PROOF_SUBJECT,
+    CheckPayLink,
     PaymentAccount,
     PaymentAccountConnect,
     PaymentAccountOnboarding,
@@ -44,6 +45,7 @@ from tamal_mock_api.kit import (
 )
 from tamal_mock_api.routes_qr_pay import QR, server_write
 from tamal_mock_api.state import STATE
+from tamal_pos_core.credit import net_dues
 
 office = APIRouter(prefix="/v1", tags=["Pay at the table"], dependencies=[Depends(user_bearer)])
 device = APIRouter(
@@ -276,6 +278,62 @@ def refund_qr_payment(
     )
     _REFUNDS[payment_id] = refund
     return refund
+
+
+@device.post(
+    "/orders/{order_id}/checks/{check_id}/pay-link",
+    summary="A one-time pay link for a check, for the pre-check's QR",
+    status_code=201,
+    responses={
+        404: {"model": ErrorResponse, "description": "An order the server has not got open here."},
+        409: {"model": ErrorResponse, "description": "`qr_pay_disabled` or `nothing_due`."},
+    },
+)
+def create_check_pay_link(
+    order_id: UUID,
+    check_id: UUID,
+    response: Response,
+    caller: Annotated[Caller, Depends(_caller)],
+) -> CheckPayLink:
+    """TM-905 (decided by ERMO 2026-12-17). The tablet asks when it prints the pre-check of a
+    check; the QR holds the answer's `url`, which is shown once. No amount is sent: the link
+    is for what the check owes on the server's own copy (`net_dues`). One live link per check:
+    a new one ends the earlier. It is tied to this restaurant, location, order and check,
+    stops working after `PAY_LINK_TTL`, and is spent by the first checkout started with it.
+    `404`: an order the server does not have open at this device's location (a tablet that has
+    not pushed it yet), or a check not in its split. `409`: `qr_pay_disabled`, `nothing_due`.
+    The tablet prints the pre-check without the QR on any answer but `201`.
+
+    TODO: #905 the real route (Arturo, #871/#878): keep only the token's SHA-256; make it and
+    the guest page's checkout start one transaction with the order locked, so a link is spent
+    once; take the location from the device token, never from the order's id alone; limit asks
+    per check (a tablet in a loop must not keep ending the printed link); log no token."""
+    del caller  # the mock's one location; the real route takes the location from the device
+    response.headers["Cache-Control"] = "no-store"
+    stored = STATE.orders.get(order_id)
+    order = stored[1] if stored is not None else None
+    check = (
+        next((c for c in order.checks if c.id == check_id and c.in_split), None) if order else None
+    )
+    if (
+        order is None
+        or order.status is not p.OrderStatus.open
+        or order.location_id != demo.LOC
+        or order.table_id is None
+        or check is None
+    ):
+        raise not_found("check")
+    if not STATE.qr_pay_enabled:
+        raise ApiError(
+            409,
+            ErrorCode.qr_pay_disabled,
+            "pay at the table is off",
+            "Esta mesa no acepta pago con QR.",
+        )
+    owed = net_dues(order.checks)[check.id]
+    if owed <= 0:
+        raise ApiError(409, ErrorCode.nothing_due, "nothing is due", "Esta cuenta ya está pagada.")
+    return QR.issue_link(order, check.id, owed)
 
 
 @device.get("/qr-payments/{payment_id}/refund", summary="The refund of a QR payment")

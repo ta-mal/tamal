@@ -6,7 +6,7 @@ import type { Ticket, TicketSize } from './ticket';
 /**
  * Turns a laid-out ticket into the bytes one printer understands.
  *
- * Only text commands are used: no images, no QR, no page mode. Lines arrive already wrapped
+ * Only text commands are used, and the printer's own QR (#905): no images, no page mode. Lines arrive already wrapped
  * and padded (`compose.ts`), so the printer is never asked to align or wrap anything, and a
  * line is the same on paper as in the preview.
  *
@@ -31,11 +31,17 @@ interface Commands {
   /** Feeds the paper past the cutter and cuts. */
   cut(mode: 'partial' | 'full'): number[];
   drawer(pin: 2 | 5): number[];
+  /** A QR code of ASCII `data`, centred, drawn by the printer; the alignment goes back to left. */
+  qr(data: string): number[];
   beep(kind: Exclude<PrinterProfile['beep'], 'none'>): number[];
 }
 
 const HEIGHT: Readonly<Record<TicketSize, 0 | 1>> = { normal: 0, tall: 1, wide: 0, big: 1 };
 const WIDTH: Readonly<Record<TicketSize, 0 | 1>> = { normal: 0, tall: 0, wide: 1, big: 1 };
+
+/** A QR module is 6 dots: a 40-character link fits 58 mm paper (360 dots) and reads at arm's length. */
+const QR_MODULE = 6;
+const ascii = (text: string): number[] => Array.from(text, (c) => c.charCodeAt(0));
 
 /** The drawer pulse: 50 ms on, 500 ms off, in the command's units of 2 ms. */
 const DRAWER_ON = 25;
@@ -67,6 +73,63 @@ const ESCPOS: Commands = {
   // GS V m n, function B: feed to the cutting position plus n, then cut. 65 full, 66 partial.
   cut: (mode) => [GS, 0x56, mode === 'full' ? 65 : 66, 0],
   drawer: (pin) => [ESC, 0x70, pin === 2 ? 0 : 1, DRAWER_ON, DRAWER_OFF], // ESC p m t1 t2
+  // The native QR functions (GS ( k, cn 49): model 2 (fn 165), module size (fn 167), error
+  // correction M (fn 169), store the data (fn 180), print the stored symbol (fn 181), with
+  // ESC a 1 centring before and ESC a 0 after. Epson's reference (gs_lparen_k_...) and Star's
+  // ESC/POS mode document the same bytes; hardware check H5 prints one and a phone reads it.
+  qr: (data) => {
+    const size = data.length + 3;
+    return [
+      ESC,
+      0x61,
+      1, // ESC a 1   centre
+      GS,
+      0x28,
+      0x6b,
+      0x04,
+      0x00,
+      0x31,
+      0x41,
+      0x32,
+      0x00, // model 2
+      GS,
+      0x28,
+      0x6b,
+      0x03,
+      0x00,
+      0x31,
+      0x43,
+      QR_MODULE, // module size
+      GS,
+      0x28,
+      0x6b,
+      0x03,
+      0x00,
+      0x31,
+      0x45,
+      0x31, // error correction M
+      GS,
+      0x28,
+      0x6b,
+      size & 0xff,
+      size >> 8,
+      0x31,
+      0x50,
+      0x30,
+      ...ascii(data), // store
+      GS,
+      0x28,
+      0x6b,
+      0x03,
+      0x00,
+      0x31,
+      0x51,
+      0x30, // print
+      ESC,
+      0x61,
+      0, // ESC a 0   left again
+    ];
+  },
   beep: (kind) => {
     switch (kind) {
       // The buzzer of an Epson TM printer (built in, or the optional OT-BZ20) sounds with the
@@ -107,6 +170,51 @@ const STAR: Commands = {
   cut: (mode) => [ESC, 0x64, mode === 'full' ? 2 : 3], // ESC d n   feed to the cutter, then cut
   // BEL drives external device 1 (the drawer on pin 2), SUB device 2, with the 200 ms default pulse.
   drawer: (pin) => [pin === 2 ? BEL : SUB],
+  // Star Line Mode's QR: ESC GS y S 0 n (model 2), S 1 n (error correction, 1 = M), S 2 n (cell
+  // size), D 1 0 nL nH data (store), P (print), ESC GS a n (position, 1 = centre).
+  // UNVERIFIED against Star's document on the day (the manual could not be opened): the
+  // test print of hardware check H5 must print a QR a phone reads before this is trusted.
+  qr: (data) => [
+    ESC,
+    GS,
+    0x61,
+    1, // ESC GS a 1   centre
+    ESC,
+    GS,
+    0x79,
+    0x53,
+    0x30,
+    2, // model 2
+    ESC,
+    GS,
+    0x79,
+    0x53,
+    0x31,
+    1, // error correction M
+    ESC,
+    GS,
+    0x79,
+    0x53,
+    0x32,
+    QR_MODULE, // cell size
+    ESC,
+    GS,
+    0x79,
+    0x44,
+    0x31,
+    0x00,
+    data.length & 0xff,
+    data.length >> 8,
+    ...ascii(data),
+    ESC,
+    GS,
+    0x79,
+    0x50, // print
+    ESC,
+    GS,
+    0x61,
+    0, // ESC GS a 0   left again
+  ],
   beep: (kind) => (kind === 'drawer-pulse' ? [BEL] : [ESC, GS, BEL, 1, 10, 10]),
 };
 
@@ -139,6 +247,10 @@ export function encodeComposed(
   let bold = false;
   let size: TicketSize = 'normal';
   for (const line of composed.lines) {
+    if (line.qr !== undefined) {
+      out.push(...commands.qr(line.qr), LF);
+      continue;
+    }
     if (line.size !== size) {
       out.push(...commands.size(line.size));
       size = line.size;
