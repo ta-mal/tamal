@@ -1,7 +1,14 @@
 import { describe, expect, it } from 'vitest';
 import { AGUA, GRINGA, id, LOCATION_ID, PASTOR } from './fixtures.testing';
 import { type Actor, addLine, openOrder, PosError, sendLines } from './orderDocs';
-import { changeWaiter, mergeBlock, mergeCopyIds, mergeOrders, moveTable } from './transferDocs';
+import {
+  changeWaiter,
+  mergeBlock,
+  mergeCopyIds,
+  mergeNeedsManager,
+  mergeOrders,
+  moveTable,
+} from './transferDocs';
 
 const LOCATION = {
   id: LOCATION_ID,
@@ -112,6 +119,42 @@ describe('merging two orders (#170)', () => {
     expect(again.events?.find((e) => e.kind === 'cancelled')?.data).toMatchObject({ cycle: 2 });
     expect(t.guests).toBe(4);
     expect(t.changed_at?.guests).not.toBeNull();
+  });
+
+  it('asks a PIN as the server does: sent anywhere on a waiter, or reopened and sent on a manager (#1096)', () => {
+    const fresh = table(1, '1', [PASTOR]);
+    const lineId = fresh.lines?.[0]?.id ?? '';
+    const sent = sendLines(fresh, [lineId], null, by(300, 20));
+    // nothing sent: nobody is asked
+    expect(mergeNeedsManager(fresh, false)).toBe(false);
+    expect(mergeNeedsManager({ ...fresh, reopen_count: 1 }, true)).toBe(false);
+    // a sent dish: a waiter is asked, a manager is not (the check was never reopened)
+    expect(mergeNeedsManager(sent, false)).toBe(true);
+    expect(mergeNeedsManager(sent, true)).toBe(false);
+    // the sent dish was voided since: the server still sees its sent_at, a waiter is asked
+    const voided = {
+      ...sent,
+      lines: sent.lines?.map((l) => ({
+        ...l,
+        void: {
+          at: '2026-12-13T18:00:30.000Z',
+          by: id(300),
+          reason_code: 'x',
+          was_prepared: false,
+        },
+      })),
+    } as typeof sent;
+    expect(mergeNeedsManager(voided, false)).toBe(true);
+    // a `sent` event alone counts as sent
+    const byEvent = { ...fresh, events: [{ id: id(800), kind: 'sent' }] } as typeof fresh;
+    expect(mergeNeedsManager(byEvent, false)).toBe(true);
+    // a reopened check with sent dishes asks a manager too, by count or by event
+    expect(mergeNeedsManager({ ...sent, reopen_count: 1 }, true)).toBe(true);
+    const reopenedEvent = {
+      ...sent,
+      events: [...(sent.events ?? []), { id: id(801), kind: 'reopened' }],
+    } as typeof sent;
+    expect(mergeNeedsManager(reopenedEvent, true)).toBe(true);
   });
 
   it('copies the sent time of a sent dish and needs a manager for it', () => {

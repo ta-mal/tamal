@@ -1,7 +1,7 @@
 import type { Order } from '@tamal/api-client';
 import { useCallback, useMemo, useState } from 'react';
 import type { Floor } from '../../../local/queries';
-import { discountedToCopy, sentToMove } from '../../../local/transferDocs';
+import { discountedToCopy, mergeNeedsManager } from '../../../local/transferDocs';
 import type { PinKeys } from '../../../pin/pinCrypto';
 import type { Authority } from '../../../pin/authority';
 import { PinPad } from '../../../screens/PinPad';
@@ -213,7 +213,7 @@ function MergePanel({ order, floor, authority, canVoid, canDiscount, onMerge, on
   const [picked, setPicked] = useState<Order | null>(null);
   const { busy, error, run } = useSaving(onClose);
   const options = useMemo(() => candidates(order, floor), [order, floor]);
-  const needsVoid = !canVoid && sentToMove(order).length > 0;
+  const needsVoid = mergeNeedsManager(order, canVoid);
   const needsDiscount = !canDiscount && discountedToCopy(order).length > 0;
   const needsManager = needsVoid || needsDiscount;
   // Who may allow it: whoever holds each permission the join needs (both: both).
@@ -279,7 +279,9 @@ function MergePanel({ order, floor, authority, canVoid, canDiscount, onMerge, on
       </div>
       {needsManager ? (
         <>
-          <p className="pos-field-hint">{T.mergeManager}</p>
+          <p className="pos-field-hint">
+            {canVoid && needsVoid ? T.mergeManagerReopened : T.mergeManager}
+          </p>
           {signed.length > 0 && (
             <ul className="pos-field-hint" aria-label={T.mergeSigns} data-testid="merge-signs">
               {signed.map((line) => (
