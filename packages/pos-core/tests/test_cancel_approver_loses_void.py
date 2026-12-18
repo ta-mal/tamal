@@ -21,15 +21,17 @@ from pos_documents import (
     event,
     line,
     order,
+    payment,
     pin_session,
     uid,
     with_line,
 )
+from qr_documents import qr_payment
 
 from tamal_contracts import pos as p
 from tamal_contracts.permissions import Permission
 from tamal_contracts.pos import SyncFlag
-from tamal_pos_core import merge_order
+from tamal_pos_core import merge_order, merge_server_facts
 
 KNOWS = replace(CTX, staff=STAFF, menu_item_ids=ITEMS)
 CHECKED = replace(
@@ -160,6 +162,45 @@ def test_a_reopening_with_no_cycle_arriving_later_ends_like_one_push() -> None:
     one_push = merge_order(None, final, CHECKED).result.flags
     assert two_pushes == one_push
     assert SyncFlag.identity_unverified in one_push
+
+
+def _cancelled_unsent_on_the_waiters_pin() -> p.Order:
+    base = merge_order(None, order([line(1)]), CHECKED).document
+    assert base is not None
+    done = edit(
+        base,
+        1100,
+        status=p.OrderStatus.cancelled,
+        cancelled_at=at(1100),
+        reopen_count=1,
+        events=[signed(6, "reopened", 1000, 1, MANAGER), signed(7, "cancelled", 1100, 1, WAITER)],
+    )
+    stored = merge_order(base, done, CHECKED).document
+    assert stored is not None and stored.flags == []
+    return stored
+
+
+def test_a_qr_payment_the_server_adds_leaves_the_hold_as_one_push_would() -> None:
+    """The server's own facts raise no `identity_unverified` (no proof check), so a later device
+    push must not read the waiter's approval of the earlier cancel as a manager's."""
+    stored = _cancelled_unsent_on_the_waiters_pin()
+    paid = merge_server_facts(
+        stored, CHECKED, payments=[qr_payment(50, stored.totals.total)]
+    ).document
+    assert paid is not None
+    again = merge_order(paid, edit(paid, 1300, note="re-push"), CHECKED).result.flags
+    one_push = merge_order(None, paid.model_copy(update={"flags": []}), CHECKED).result.flags
+    assert SyncFlag.identity_unverified in one_push
+    assert SyncFlag.identity_unverified in again
+
+
+def test_a_payment_arriving_after_the_cancel_leaves_the_hold_as_one_push_would() -> None:
+    stored = _cancelled_unsent_on_the_waiters_pin()
+    late = edit(stored, 1300, payments=[payment(9, stored.totals.total, t=1050)])
+    two_pushes = merge_order(stored, late, CHECKED).result.flags
+    one_push = merge_order(None, late, CHECKED).result.flags
+    assert SyncFlag.identity_unverified in one_push
+    assert SyncFlag.identity_unverified in two_pushes
 
 
 def test_a_cancel_stored_when_nothing_was_sent_gets_no_approval_from_a_late_dish() -> None:

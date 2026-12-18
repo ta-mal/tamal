@@ -14,6 +14,7 @@ from uuid import UUID
 from tamal_contracts.common import MAX_COUNT
 from tamal_contracts.permissions import Permission
 from tamal_contracts.pos import Order, OrderEvent, OrderEventKind, OrderStatus, SyncFlag
+from tamal_pos_core.qr import qr_facts
 
 Staff = Mapping[UUID, Collection[Permission]]
 
@@ -104,6 +105,11 @@ def approver_lost_void(stored: Order | None, merged: Order, staff: Staff | None)
     # end like all in one push.
     held = {e.id for e in stored.events}
     if any(e.id not in held for e in merged.events):
+        return False
+    # A payment that came after the cancel was stored (a device's, or a QR payment the server
+    # made with no proof check) makes something of the check the stored approval never covered.
+    paid = {p.id for p in stored.payments}
+    if any(p.id not in paid for p in merged.payments) or qr_facts(stored):
         return False
     trusting = {
         **staff,
