@@ -7,6 +7,7 @@ cycle; device clocks no longer decide which cycle an event belongs to. Flagged, 
 """
 
 from dataclasses import replace
+from uuid import UUID
 
 from pos_documents import (
     CTX,
@@ -184,10 +185,12 @@ def test_a_managers_own_cancel_backdated_into_an_old_session_covers_no_reopened_
     )
     oid = sent().id
 
-    def signed(n: int, kind: str, t: float, cycle: int) -> p.OrderEvent:
-        done = approved(n, kind, t, cycle)
+    def signed(
+        n: int, kind: str, t: float, cycle: int, by: UUID = WAITER, who: UUID = MANAGER
+    ) -> p.OrderEvent:
+        done = event(n, kind, t=t, by=by, authorized_by=who, cycle=cycle)
         proof = authorization(
-            MANAGER, "event", done.id, t=t, event_kind=kind, order_id=oid, cycle=cycle
+            who, "event", done.id, t=t, event_kind=kind, order_id=oid, cycle=cycle
         )
         return done.model_copy(update={"authorization_proof": proof})
 
@@ -224,17 +227,28 @@ def test_a_managers_own_cancel_backdated_into_an_old_session_covers_no_reopened_
     late = replace(checked, received_at=at(50_100))
     held = flags_of(attack, stored, late)
     assert SyncFlag.permission_missing in held and SyncFlag.identity_unverified in held
-    # The same manager's own cancel stamped after the reopening counts (his session there).
-    honest = event(9, "cancelled", t=50_050, by=MANAGER, cycle=1)
+    # PoC (round 2): the same, with the waiter's own valid proof as `authorized_by`. The waiter
+    # holds no `pos.void`, so his proof signs nothing that counts.
+    self_signed = signed(9, "cancelled", 30, 1, by=MANAGER, who=WAITER)
+    held = flags_of(edit(attack, 50_100, events=[*stored.events, self_signed]), stored, late)
+    assert SyncFlag.permission_missing in held
+    # The cost (proposed): a manager's own cancel with nobody's approval after a reopening is
+    # held, even stamped after it in his own session. The tablet always asks a manager's PIN.
     now = replace(late, pin_sessions=[*checked.pin_sessions, pin_session(4, MANAGER, t=50_000)])
-    assert flags_of(edit(attack, 50_100, events=[*stored.events, honest]), stored, now) == []
+    own = event(9, "cancelled", t=50_050, by=MANAGER, cycle=1)
+    held = flags_of(edit(attack, 50_100, events=[*stored.events, own]), stored, now)
+    assert SyncFlag.permission_missing in held
+    # The tablet's cancel, approved with the manager's PIN for cycle 1, counts.
+    approved_now = signed(9, "cancelled", 50_050, 1)
+    assert flags_of(edit(attack, 50_100, events=[*stored.events, approved_now]), stored, now) == []
 
 
 def test_a_table_merged_away_with_its_cycle_is_not_held() -> None:
-    """A table with sent dishes merged into another (skeptic review of #1091): the tablet ends
-    the left-behind order with a `cancelled` event of its cycle and no `authorized_by` (the
-    voids carry the manager's approval). Not held; the same event with no cycle (a tablet
-    before v0.57.0) is held for a manager."""
+    """A manager merges a table with sent dishes into another (skeptic review of #1091): the
+    tablet ends the left-behind order with a `cancelled` event of its cycle by him and no
+    `authorized_by`. Not held while the order was never reopened; the same event with no cycle
+    (a tablet before v0.57.0) is held. A waiter's merge on a manager's PIN is held as before
+    this PR, since the event names only the waiter (#1093)."""
 
     def merged_away(cycle: int | None) -> p.Order:
         base = sent()
