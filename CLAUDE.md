@@ -52,11 +52,11 @@ Python 3.12, `uv` workspace (`apps/*`, `packages/*`), FastAPI (one always-on ser
 - **Target customers:** independent owners and small chains (2–10 locations). Phase 1 MVP goal: live pilot within 4 weeks.
 - **Team:** 2 devs in parallel; agree on contracts first (both devs approve changes to `packages/contracts`) and build against mocks.
 - **Proven models first:** replicate and adapt what already works elsewhere (e.g. Toast IQ); don't invent from scratch.
-- Branch `MR-<n>-slug`; commits `MR-<n>: <what changed>`. Tests first for non-trivial logic.
+- Branch `TM-<n>-slug`; commits `TM-<n>: <what changed>`. Tests first for non-trivial logic.
 - Never print `.env` values; check variable names only.
 
 ## Claude Code workflow
-Project skills in `.claude/skills/`: `/start-ticket MR-<n>` to begin a ticket, `/check` for the checks, `/review` before opening a PR (built-in `/code-review`, then the `skeptic-reviewer` agent in `.claude/agents/`). Hooks in `.claude/settings.json` run `uv sync` at cloud session start, run `ruff format` on edited Python files, and block edits to `.env` and key files.
+Project skills in `.claude/skills/`: `/start-ticket TM-<n>` to begin a ticket, `/check` for the checks, `/review` before opening a PR (built-in `/code-review`, then the `skeptic-reviewer` agent in `.claude/agents/`). Hooks in `.claude/settings.json` run `uv sync` at cloud session start, run `ruff format` on edited Python files, and block edits to `.env` and key files.
 Before starting, read `docs/decisions/README.md` and the topic file for the work; open and merge PRs with `/pr`.
 
 ## Agent communication

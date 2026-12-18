@@ -1,6 +1,6 @@
 ---
 name: check
-description: Run MermIA's fast local checks (ruff lint and format, mypy, pytest, pgTAP) and report what passed, failed or was skipped. Use before committing, before opening a PR, or when asked to "run checks", "lint" or "run the tests".
+description: Run Tamal's fast local checks (ruff lint and format, mypy, pytest, pgTAP) and report what passed, failed or was skipped. Use before committing, before opening a PR, or when asked to "run checks", "lint" or "run the tests".
 argument-hint: "[--fix]"
 ---
 
@@ -13,7 +13,7 @@ Run the same fast checks CI runs, from the repo root:
 ```
 
 - `--fix` applies ruff fixes and formatting. Without it, nothing is changed.
-- A check is skipped (not failed) when the project does not have it yet, for example no `pyproject.toml` before MR-9 or no `supabase/tests` before MR-14.
+- A check is skipped (not failed) when the project does not have it yet, for example no `pyproject.toml` before TM-9 or no `supabase/tests` before TM-14.
 
 ## After it runs
 
