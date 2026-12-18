@@ -32,6 +32,7 @@ import psycopg
 from fastapi import Depends, Request
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 
+from mermia_contracts import envvars
 from tamal_contracts.identity import SessionKind
 from tamal_contracts.permissions import Permission, Role, permissions_of, pin_session_permissions
 
@@ -88,9 +89,9 @@ def token_verifier() -> TokenVerifier:
 
 
 def db_url() -> str:
-    url = os.environ.get("MERMIA_DB_URL")
+    url = envvars.read("DB_URL")
     if not url:
-        raise RuntimeError("MERMIA_DB_URL is not set")
+        raise RuntimeError("TAMAL_DB_URL is not set")
     return url
 
 

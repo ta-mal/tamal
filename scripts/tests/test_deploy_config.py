@@ -79,6 +79,13 @@ def test_each_service_declares_every_variable_the_api_reads(service: dict[str, A
     assert not missing, f"declare these in render.yaml (or list why not): {sorted(missing)}"
 
 
+@pytest.mark.parametrize("service", _services(), ids=lambda s: s["name"])
+def test_each_service_declares_the_database_url_under_either_name(service: dict[str, Any]) -> None:
+    """The code reads TAMAL_DB_URL, else the old MERMIA_DB_URL (TM-128): the host sets one."""
+    declared = {v["key"] for v in service["envVars"]}
+    assert declared & {"TAMAL_DB_URL", "MERMIA_DB_URL"}, "the host must give the service a db url"
+
+
 def test_no_deploy_step_loads_the_seed() -> None:
     for name, job in _deploy_jobs().items():
         for step in job["steps"]:

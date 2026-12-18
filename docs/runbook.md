@@ -45,9 +45,9 @@ Never paste a secret into a chat, a ticket or a log. To set a GitHub secret from
 
 | Secret | Lives in | What it is | If it leaks |
 |---|---|---|---|
-| `STAGING_DB_URL` | GitHub → Settings → Secrets (Actions) | Session pooler URL of `tamal-staging`, with the database password; the Deploy workflow migrates with it | Reset the database password in Supabase (Settings → Database), then update this and `MERMIA_DB_URL` |
+| `STAGING_DB_URL` | GitHub → Settings → Secrets (Actions) | Session pooler URL of `tamal-staging`, with the database password; the Deploy workflow migrates with it | Reset the database password in Supabase (Settings → Database), then update this and the API's database URL below |
 | `RENDER_STAGING_DEPLOY_HOOK` | GitHub → Settings → Secrets (Actions) | Render deploy hook URL; anyone with it can deploy any commit of the repo | Render → service → Settings → Deploy Hook → regenerate, then update this |
-| `MERMIA_DB_URL` | Render → `tamal-api-staging` → Environment | The API's database URL (session mode, not the transaction pooler) | As `STAGING_DB_URL` |
+| `MERMIA_DB_URL` (new name `TAMAL_DB_URL`) | Render → `tamal-api-staging` → Environment | The API's database URL (session mode, not the transaction pooler). The code reads `TAMAL_DB_URL` first, then `MERMIA_DB_URL`; the host still has only the old one (TM-128 S2) | As `STAGING_DB_URL` |
 | `TAMAL_SERVER_SECRET_V1` | Render → `tamal-api-staging` → Environment | 32 random bytes, base64; derives device verifier keys and seals PIN keys | Add `TAMAL_SERVER_SECRET_V2` and re-pair devices; keep V1 until no device or PIN key uses it (`decisions/pos-auth-pairing.md`, 2026-12-07) |
 | `SENTRY_DSN` | Render → `tamal-api-staging` → Environment | Where the API sends errors; it can only send, not read | Sentry → project settings → Client Keys → new key, revoke the old one |
 

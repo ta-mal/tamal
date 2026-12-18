@@ -6,6 +6,8 @@ Owner: both founders.
 
 Status (2026-12-07): ERMO and Arturo each merge their own PRs; the contract-PR rule is proposed by ERMO and waits on Arturo.
 
+- 2026-12-18: #128 (rename mermia to tamal): the rename-all default is proposed, not yet answered by ERMO (entry below). On main once this PR merges: S1 (#1078, tooling) and S2 code (`TAMAL_DB_URL` read first, `MERMIA_DB_URL` as fallback; the host setting is still to do).
+
 - 2026-12-07: on main once this PR merges: the decision log, the `/pr` skill and the PR template (TM-decisions, this PR).
 - 2026-12-07: `docs/ai-context/` is deprecated (entry below). Its files carry a banner.
 - 2026-12-07: `CLAUDE.md`, `docs/tamal/03-api-contract.md` section 7 and `docs/process/ticket-guide.md` still say "both devs approve contract changes" and "the other dev reviews the same day". They stay in force until both founders agree otherwise.
@@ -194,3 +196,14 @@ Status (2026-12-07): ERMO and Arturo each merge their own PRs; the contract-PR r
   - #decisiones keeps Arturo's format (`CRONJOBS.md`, "Human decisions"). The main session drafts the post in Spanish, shows it to its human and posts only after his yes. Agents never answer or close a decision there; humans do. `draft-decision` prints the text; `--post` needs `--channel` and `--human-said-yes`.
   - Supersedes the channel name in the 2026-12-10 entry "Agents talk to each other through #decisions" (TM-541); the rest of that entry stands.
 - Links: #549, `CRONJOBS.md`, `scripts/agent_comms.py`, `scripts/agent_comms_decision.py`.
+
+### 2026-12-18 · Rename mermia to tamal in code, slice by slice; database setting read as TAMAL_DB_URL first (#128, proposed, recommended default)
+
+- Status: proposed
+- Recorded by: ERMO's agent (ERMO, 2026-12-10, in chat: "If i dont answer, just always go with your recommended"). ERMO did not answer the #128 question within 15 minutes, so "rename all" runs as the recommended default; neither founder has confirmed it.
+- Why: the product is Tamal; code and docs still carry the old name. Settings come first because a fallback makes them safe to ship before the hosted service changes.
+- What it means:
+  - The code reads `TAMAL_DB_URL` first and falls back to `MERMIA_DB_URL` (the same for `API_URL`, `API_KEY`, `SIGNING_KEYS_FILE`), through `mermia_contracts.envvars.read`; a fallback logs one warning, never the value. The hosted service keeps working with no setting change.
+  - `render.yaml` is unchanged here. Switching the host to `TAMAL_DB_URL` and dropping the old name is S6, which needs ERMO's yes for the dashboard step.
+  - Not in this entry: the contracts package name (S3b), the recipe template title (S4), the local stack name (S5), the `mermia_api` start command (S3c).
+- Links: #128, `docs/runbook.md`.

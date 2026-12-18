@@ -7,7 +7,7 @@ IVA), its locations, its users and their sources, and invites each owner and man
 `email`; `phone` is optional) to Supabase Auth. Rerun with the same spec: nothing is created,
 changed or invited again.
 
-Connects with MERMIA_DB_URL (or --db-url): the postgres connection, never a client key. One
+Connects with TAMAL_DB_URL (or --db-url): the postgres connection, never a client key. One
 transaction; --dry-run applies everything and rolls it back, and invites nobody. --operator (who
 runs it) goes into every audit row's request_id. Invitations need TAMAL_SUPABASE_URL and
 TAMAL_SUPABASE_SERVICE_ROLE_KEY (names only; the key is never printed). A failed invitation rolls
@@ -19,7 +19,6 @@ an invalid spec.
 from __future__ import annotations
 
 import argparse
-import os
 import sys
 from collections.abc import Sequence
 from pathlib import Path
@@ -31,6 +30,7 @@ from pydantic import ValidationError
 from mermia_api.admin.invite import InviteError, Inviter, SupabaseInviter
 from mermia_api.admin.onboard import OnboardingError, Summary, check_operator, onboard
 from mermia_api.admin.spec import OnboardingSpec, load_spec
+from mermia_contracts import envvars
 
 EXIT_OK, EXIT_REFUSED, EXIT_USAGE = 0, 1, 2
 
@@ -78,7 +78,7 @@ def parse_args(argv: Sequence[str] | None) -> argparse.Namespace:
         "--operator", required=True, type=operator, help="your handle, recorded in the audit log"
     )
     parser.add_argument("--dry-run", action="store_true", help="apply, report, then roll back")
-    parser.add_argument("--db-url", default=os.environ.get("MERMIA_DB_URL"))
+    parser.add_argument("--db-url", default=envvars.read("DB_URL"))
     return parser.parse_args(argv)
 
 
@@ -108,7 +108,7 @@ def main(argv: Sequence[str] | None = None, *, inviter: Inviter | None = None) -
         print(f"{args.spec.name}: {e}", file=sys.stderr)
         return EXIT_USAGE
     if not args.db_url:
-        print("set MERMIA_DB_URL or pass --db-url", file=sys.stderr)
+        print("set TAMAL_DB_URL or pass --db-url", file=sys.stderr)
         return EXIT_USAGE
     try:
         summary = run(args, spec, inviter or SupabaseInviter())

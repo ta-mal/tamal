@@ -17,7 +17,7 @@ Against a local database stack of your own (see `CLAUDE.md`, "Commands": never t
 ```sh
 supabase start -x realtime,storage-api,imgproxy,mailpit,postgres-meta,studio,edge-runtime,logflare,vector,supavisor
 supabase db reset
-MERMIA_DB_URL=postgresql://postgres:postgres@127.0.0.1:<db port>/postgres \
+TAMAL_DB_URL=postgresql://postgres:postgres@127.0.0.1:<db port>/postgres \
   uv run pytest -m db -q apps/api/tests/pos/test_offline_drill_db.py
 ```
 
