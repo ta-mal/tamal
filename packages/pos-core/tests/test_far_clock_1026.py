@@ -25,8 +25,8 @@ def _held_void_order() -> p.Order:
             "void": p.LineVoid(at=at(10), by=WAITER, reason_code="wrong_item", was_prepared=False),
         }
     )
-    # The order was opened on that far-off clock too (#1092: an act is not held to a floor
-    # before an order whose own `opened_at` is at the edge).
+    # The order was opened on that far-off clock too (#1092: an act before the order opened is
+    # flagged, so a consistent order is needed to test the proof as the device wrote it).
     return order([mine], opened_at=EARLIEST_INSTANT)
 
 

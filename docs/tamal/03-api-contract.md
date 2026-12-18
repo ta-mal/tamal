@@ -1877,7 +1877,9 @@ Since v0.57.1 (#1092, proposed) an act new to the server on an order the server 
 also needs `instant >= opened_at - 2 * clock_skew_tolerance` (the order's `opened_at`, which
 the first push fixed): no session of the person from before the order existed stands behind
 it. An order whose own `opened_at` was held at the calendar's edge (a reset clock) has no
-floor, and a new order (first push) has none either.
+floor, and a new order (first push) has none either. An order opened on a tablet whose clock
+runs more than 10 minutes fast flags an honest act of another tablet in that gap (a rare false
+flag, #1098).
 Sessions of other devices do not count: what a device learned from a pull was answered for
 by the device that pushed it first, and is not new to the server.
 

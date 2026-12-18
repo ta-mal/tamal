@@ -27,7 +27,9 @@ from pos_documents import (
 
 from tamal_contracts import pos as p
 from tamal_contracts.pos import SyncFlag
+from tamal_contracts.sync import EARLIEST_INSTANT, LAST_INSTANT
 from tamal_pos_core import merge_order
+from tamal_pos_core.identity import Act, all_proven
 
 CHECKED = replace(
     CTX,
@@ -101,3 +103,24 @@ def test_a_clock_a_little_behind_is_not_flagged() -> None:
     # two tablets each within the 5 minute tolerance can be up to 10 minutes apart
     assert SyncFlag.identity_unverified not in flags(stored, cancelled_by_manager(stored, -540))
     assert SyncFlag.identity_unverified in flags(stored, cancelled_by_manager(stored, -700))
+
+
+def test_an_act_held_at_the_calendars_edge_gets_no_exemption() -> None:
+    """A session at the edge is as easy to forge as any: the floor still applies to it."""
+    far = pin_session(7, MANAGER, t=0).model_copy(update={"started_at": EARLIEST_INSTANT})
+    act = Act(MANAGER, EARLIEST_INSTANT, not_before=at(-600))
+    kept = {
+        "device_id": CHECKED.device_id,
+        "sessions": [far],
+        "proof_keys": PROOF_KEYS,
+        "session_max": CHECKED.pin_session_max,
+    }
+    assert not all_proven([act], **kept)
+    assert all_proven([replace(act, not_before=None)], **kept)  # the session itself covers it
+
+
+def test_an_order_opened_at_the_far_edge_has_no_floor() -> None:
+    """Its `opened_at` was held at the calendar's far edge: a floor from it would flag every
+    honest act on the order."""
+    stored = order([line(1)], opened_at=LAST_INSTANT)
+    assert SyncFlag.identity_unverified not in flags(stored, cancelled_by_manager(stored, 50))
