@@ -56,10 +56,10 @@ from tamal_contracts.pos import (
     SyncFlag,
 )
 from tamal_contracts.sync import PushEntity, PushOutcome, PushRejection, PushResult
+from tamal_pos_core.cancel_cycle import cancelled_with_no_event
 from tamal_pos_core.context import UNCHECKED, PushContext
 from tamal_pos_core.flags import (
     STICKY,
-    cancelled_with_no_event,
     changes_money_facts,
     clock_is_off,
     flags_of_cash_movement,
@@ -635,9 +635,10 @@ def merge_order(
             flags.add(SyncFlag.permission_missing)
         if ctx.proof_keys is not UNCHECKED:
             flags.add(SyncFlag.identity_unverified)
-    # A cancel of a check something came of, with no `cancelled` event to check `pos.void`
-    # for, is held the same way (#1088); a late event clears `permission_missing`.
-    if cancelled_with_no_event(merged, ctx.clock_skew_tolerance, ctx.received_at):
+    # A cancel of a check something came of, with no manager's `cancelled` event of its cycle
+    # to check `pos.void` for, is held the same way (#1088, #1090); a late event clears
+    # `permission_missing`.
+    if cancelled_with_no_event(merged):
         if ctx.staff is not None:
             flags.add(SyncFlag.permission_missing)
         if ctx.proof_keys is not UNCHECKED:

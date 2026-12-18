@@ -4,12 +4,16 @@ import { AGUA, GRINGA, id, LOCATION_ID, PASTOR } from './fixtures.testing';
 import {
   addLine,
   businessDate,
+  cameToNothing,
+  cancelCycle,
   cancelOrder,
   cancelVoidedLineIds,
   type Actor,
+  eventOf,
   openOrder,
   PosError,
   removeLine,
+  reopenCycle,
   replaceLine,
   saved,
   sendLines,
@@ -479,5 +483,22 @@ describe('cancelling a whole order: edges (#1036)', () => {
     order = voidLine(order, ids[1] ?? '', { ...why, ...auth }, ana(30));
     const cancelled = cancelOrder(order, { ...asked, ...auth }, ana(30));
     expect(cancelVoidedLineIds(cancelled)).toEqual([ids[1]]);
+  });
+
+  it('a cancel names the cycle it ends: the reopen count now (#1090)', () => {
+    const order = { ...addLine(fresh(), { item: PASTOR }, ana(1)), reopen_count: 2 };
+    const auth = { authorizedBy: MANAGER, authorizationProof: PROOF };
+    const cancelled = cancelOrder(order, { ...asked, ...auth }, ana(5));
+    const event = cancelled.events?.find((e) => e.kind === 'cancelled');
+    expect(event?.data).toEqual({ cycle: 2 });
+    expect(cancelCycle(order)).toBe(2);
+    expect(reopenCycle(order)).toBe(3);
+  });
+
+  it('a sent event counts as something sent, as the server reads it (#1090)', () => {
+    const order = addLine(fresh(), { item: PASTOR }, ana(1));
+    expect(cameToNothing(order)).toBe(true);
+    const sent = eventOf('sent', ana(2), new Date(T + 2).toISOString());
+    expect(cameToNothing({ ...order, events: [...(order.events ?? []), sent] })).toBe(false);
   });
 });

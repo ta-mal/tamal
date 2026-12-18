@@ -155,7 +155,9 @@ def event(
     device: int = 0,
     by: UUID = WAITER,
     authorized_by: UUID | None = None,
+    cycle: int | None = None,
 ) -> p.OrderEvent:
+    """`cycle` (#1090): the cycle a `cancelled` event ends or a `reopened` one starts."""
     return p.OrderEvent(
         id=uid(7, n, device),
         kind=p.OrderEventKind(kind),
@@ -163,6 +165,7 @@ def event(
         by=by,
         authorized_by=authorized_by,
         device_id=UUID(int=20 + device),
+        data={} if cycle is None else {"cycle": cycle},
     )
 
 
@@ -349,6 +352,7 @@ def authorization(
     v1: bool = False,
     event_kind: str | None = None,
     order_id: UUID | None = None,
+    cycle: int = 0,
 ) -> str:
     """The proof that `who` typed their PIN to allow this one thing at second `t`; a
     `line_price` proof also signs the `price` (#791), a `tip` proof the tip (`price`, #858), a
@@ -371,7 +375,7 @@ def authorization(
     elif subject == "event" and not v1:
         assert event_kind is not None and order_id is not None
         message = pin.event_authorization_message(
-            who, device_id, subject_id, at(t), event_kind, order_id
+            who, device_id, subject_id, at(t), event_kind, order_id, cycle
         )
     elif subject == "event":
         # The old proof (`v1`), signing neither the kind nor the order.

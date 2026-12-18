@@ -405,6 +405,8 @@ class OrderEventKind(StrEnum):
     print_failed = "print_failed"  # a ticket did not come out
     print_rerouted = "print_rerouted"  # it was printed on another printer than its own
     reprinted = "reprinted"  # a copy was printed on request
+    # Since v0.57.0 (#1090, proposed): `data` is `{cycle}`, a whole number: the `reopen_count`
+    # a reopening starts, or the one a cancel ends. The manager's PIN proof signs it (5.7).
     reopened = "reopened"
     cancelled = "cancelled"
     # Since v0.50.0 (#847, proposed): a person took a discount or courtesy off a dish or the

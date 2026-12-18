@@ -100,6 +100,8 @@ describe('cancelling a whole order (#168)', () => {
       authorized_by: MANAGER,
       reason_code: 'guest_left',
       note: 'se fueron sin pedir',
+      // #1090: the cycle this cancel ends (never reopened: 0).
+      data: { cycle: 0 },
     });
     const message = eventAuthorizationMessage(
       MANAGER,
@@ -108,6 +110,7 @@ describe('cancelling a whole order (#168)', () => {
       Date.parse(event?.at ?? ''),
       'cancelled',
       order.id,
+      0,
     );
     // #1082: the reopen's message (same event, instant and order) is not this proof.
     const asReopen = eventAuthorizationMessage(
@@ -117,8 +120,20 @@ describe('cancelling a whole order (#168)', () => {
       Date.parse(event?.at ?? ''),
       'reopened',
       order.id,
+      0,
     );
     expect(event?.authorization_proof).not.toBe(await hmac(secret, asReopen));
+    // #1090: nor is the same cancel signed for another cycle.
+    const otherCycle = eventAuthorizationMessage(
+      MANAGER,
+      WHO.deviceId,
+      event?.id ?? '',
+      Date.parse(event?.at ?? ''),
+      'cancelled',
+      order.id,
+      1,
+    );
+    expect(event?.authorization_proof).not.toBe(await hmac(secret, otherCycle));
     expect(event?.authorization_proof).toBe(await hmac(secret, message));
     expect(keys.proofKey.every((b) => b === 0)).toBe(true);
     // The sent dishes are voided with the answer to "was it made" (#1036): here, not made.

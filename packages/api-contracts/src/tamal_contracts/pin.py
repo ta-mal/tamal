@@ -32,6 +32,7 @@ import re
 from decimal import Decimal
 from uuid import UUID
 
+from tamal_contracts.common import MAX_COUNT
 from tamal_contracts.identity import PinVerifier
 
 KEY_BYTES = 32
@@ -152,16 +153,23 @@ def event_authorization_message(
     at: dt.datetime,
     kind: str,
     order_id: UUID,
+    cycle: int,
 ) -> bytes:
     """#1082 (proposed, v0.56.0): what the proof of a manager's allowing an order event (a
     `reopened` or a `cancelled`) signs: this person allowed an event of this kind, on this
     order, on the device that wrote it, at the event's `at`. So a proof made for a reopen
-    does not pass for a cancel, nor for the same event on another order. The old message
-    (`authorization_message` with the subject `event`, which signed neither) no longer checks."""
+    does not pass for a cancel, nor for the same event on another order.
+
+    #1090 (proposed, v0.57.0): it also signs the event's cycle (`data.cycle`: the
+    `reopen_count` a cancel ends, the one a reopening starts), as a decimal number, so a cancel
+    approved for one cycle never passes for another. The message is v3: the v2 one (no cycle)
+    and the old v1 one (`authorization_message` with the subject `event`) no longer check."""
     if not re.fullmatch(r"[a-z_]{1,30}", kind):
         raise ValueError("an event kind is 1 to 30 of a-z and _")
+    if type(cycle) is not int or not 0 <= cycle <= MAX_COUNT:
+        raise ValueError(f"an event cycle is a whole number from 0 to {MAX_COUNT}")
     parts = (
-        "tamal/pin-authorization/v2",
+        "tamal/pin-authorization/v3",
         staff_id,
         device_id,
         "event",
@@ -169,6 +177,7 @@ def event_authorization_message(
         instant_ms(at),
         kind,
         order_id,
+        cycle,
     )
     return "\n".join(str(part) for part in parts).encode("ascii")
 

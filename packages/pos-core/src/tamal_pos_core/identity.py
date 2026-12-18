@@ -36,6 +36,7 @@ from tamal_contracts.pos import (
     SyncFlag,
 )
 from tamal_pos_core.calendar import EARLIEST_INSTANT, LAST_INSTANT
+from tamal_pos_core.cancel_cycle import event_cycle
 from tamal_pos_core.qr import QR_REFUND_REASON
 
 
@@ -63,6 +64,8 @@ class Act:
     """An `event` authorization (#1082) signs the event's kind and the order's id, read from here
     and from `order_id`."""
     order_id: UUID | None = None
+    cycle: int | None = None
+    """An `event` authorization (#1090) signs the event's cycle (`data.cycle`) too."""
     signed_at: dt.datetime | None = None
     """#1023: the instant the device wrote when `at` was held at the calendar's edge. The proof
     signs this one; the session window is looked up with `at`."""
@@ -202,6 +205,7 @@ def new_acts_of_order(
                     event.id,
                     event_kind=event.kind.value,
                     order_id=pushed.id,
+                    cycle=event_cycle(event),
                 )
             )
     return acts
@@ -361,9 +365,10 @@ def all_proven(
                 note=moved.note,
             )
         elif act.subject == "event":
-            # #1082: only the message that signs the event's kind and its order. An old proof (a
-            # tablet not yet updated) does not check: the event is kept, held, never refused.
-            if act.event_kind is None or act.order_id is None:
+            # #1082, #1090: only the message that signs the event's kind, its order and its
+            # cycle. An old proof, or an event with no cycle (a tablet not yet updated), does
+            # not check: the event is kept, held, never refused.
+            if act.event_kind is None or act.order_id is None or act.cycle is None:
                 return False
             message = pin.event_authorization_message(
                 act.authorized_by,
@@ -372,6 +377,7 @@ def all_proven(
                 signed_at,
                 act.event_kind,
                 act.order_id,
+                act.cycle,
             )
         elif act.subject in ("line_price", "tip"):
             if act.price is None:
