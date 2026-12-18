@@ -95,10 +95,10 @@ def test_yesterdays_order_at_yesterdays_rate_sent_today_goes_through(
 ) -> None:
     """Today's order at the new 8 % goes through too, and a rate of neither day is still held."""
     waiter = border.person("waiter")
-    late = _at(_rung(border, PLATE, by=waiter, day=YESTERDAY), IVA)
-    today = _at(_rung(border, PLATE, by=waiter, day=DAY), BORDER)
-    zero = _at(_rung(border, PLATE, by=waiter, day=YESTERDAY), Decimal("0"))
-    answer = border.push(border.devices[-1], orders=[late, today, zero], sent=on(DAY, 15))
+    late = _at(_rung(border, PLATE, by=waiter, day=YESTERDAY, hour=22), IVA)
+    today = _at(_rung(border, PLATE, by=waiter, day=DAY, hour=6), BORDER)
+    zero = _at(_rung(border, PLATE, by=waiter, day=YESTERDAY, hour=22), Decimal("0"))
+    answer = border.push(border.devices[-1], orders=[late, today, zero], sent=on(DAY, 8))
     flags = {r.id: r.flags for r in answer.results}
     assert PRICE not in flags[late.id] and PRICE not in flags[today.id]
     assert gap(border, late.id) is None

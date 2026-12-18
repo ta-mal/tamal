@@ -13,21 +13,25 @@ import datetime as dt
 from dataclasses import replace
 
 from pos_documents import (
+    CASHIER,
     CTX,
     ITEMS,
     PROOF_KEYS,
     STAFF,
     WAITER,
     at,
+    cash,
     edit,
     line,
     order,
     pin_session,
+    shift,
+    shift_close,
 )
 
 from tamal_contracts import pos as p
 from tamal_contracts.pos import SyncFlag
-from tamal_pos_core import merge_order
+from tamal_pos_core import merge_cash_movement, merge_order, merge_shift
 from tamal_pos_core.identity import Act, all_proven
 
 MAX = CTX.pin_session_max
@@ -120,6 +124,42 @@ def test_work_the_server_already_holds_is_not_asked_again_when_it_comes_again() 
     day_later = (MAX + dt.timedelta(hours=12)).total_seconds()
     merged = merge_order(stored, stored, replace(CHECKED, received_at=arriving(day_later)))
     assert SyncFlag.identity_unverified not in merged.result.flags
+
+
+def test_a_shift_opening_and_a_cash_movement_arriving_late_are_flagged() -> None:
+    """The same rule for the other documents that name a person: a shift's opening, its close
+    and a cash movement (no manager's proof: a plain cash out)."""
+    day_later = (MAX + dt.timedelta(hours=12)).total_seconds()
+    ctx = replace(
+        CHECKED,
+        pin_sessions=[pin_session(1, CASHIER, t=-100)],
+    )
+    soon, late = at(60), at(day_later)
+    opened = shift(1, t=0)
+    assert (
+        SyncFlag.identity_unverified
+        not in merge_shift(None, opened, replace(ctx, received_at=soon)).result.flags
+    )
+    assert (
+        SyncFlag.identity_unverified
+        in merge_shift(None, opened, replace(ctx, received_at=late)).result.flags
+    )
+    stored = merge_shift(None, opened, replace(ctx, received_at=soon)).document
+    assert stored is not None
+    closed = shift(1, t=0, close=shift_close(30))
+    assert (
+        SyncFlag.identity_unverified
+        in merge_shift(stored, closed, replace(ctx, received_at=late)).result.flags
+    )
+    move = cash(1, t=10)
+    assert (
+        SyncFlag.identity_unverified
+        not in merge_cash_movement(None, move, replace(ctx, received_at=soon), opened).result.flags
+    )
+    assert (
+        SyncFlag.identity_unverified
+        in merge_cash_movement(None, move, replace(ctx, received_at=late), opened).result.flags
+    )
 
 
 def test_all_proven_takes_the_arrival_into_account() -> None:

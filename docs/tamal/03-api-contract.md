@@ -1116,7 +1116,7 @@ Everything else is stored and flagged:
 | `unknown_menu_item` / `unknown_staff` | describes | The id is not in the catalog (archived, or never synced). |
 | `device_qr_fact` | happened | Since v0.52.0 (#903): a device made a `qr` payment, a `qr_checkout_*` event or a reversal of a `qr` payment (section 5.10). Server-set, kept with the order; the order is also `permission_missing` while it has it. |
 | `permission_missing` | describes | A void, discount, reopening, payment, sale (line, send, split), shift opening or closing, or a cash movement without the permission or an authorizer. |
-| `identity_unverified` | happened | Nothing proves that the person named did it: no PIN session of theirs covers it (or, on an order the server holds, it is stamped before the order opened, v0.57.1), or an authorization has no valid proof (section 5.7), or a cash movement names another device than the one pushing it (#1032). |
+| `identity_unverified` | happened | Nothing proves that the person named did it: no PIN session of theirs covers it (or, on an order the server holds, it is stamped before the order opened, v0.57.1, or it reaches the server after the session's window ended, v0.57.2), or an authorization has no valid proof (section 5.7), or a cash movement names another device than the one pushing it (#1032). |
 | `business_date_adjusted` | happened | The device's business date did not match the location's cutoff. |
 | `shift_closed` | happened | Cash arrived that the count of an already closed shift could not have had. |
 | `clock_skew` | happened | The device clock is far from the server's. |
@@ -1883,12 +1883,15 @@ flag, #1098).
 Since v0.57.2 (#1098, proposed) the session also needs the server's clock at the push
 (`received_at`, which no tablet can choose) to be `<= started_at + pin_session_max + clock
 skew tolerance`: a session no longer stands behind work that reaches the server after its
-window ended, whatever instant the act is stamped at. So a modified tablet cannot stamp a
-person's own act, or a new order's `opened_at`, back into an old PIN session of theirs; at
-most it can act within the window the session really has. A honest tablet offline for over
-12 hours after the person's PIN, pushing its work only then, is flagged (a rare false flag; a
-person clears it). Not covered: a session whose own `started_at` the tablet wrote when the
-PIN was typed.
+window ended, whatever instant the act is stamped at. So no act is dated more than 12 hours
+and 5 minutes before it reaches the server: a modified tablet cannot stamp a person's own
+act, or a new order's `opened_at`, back into an old PIN session of theirs. An honest tablet
+offline for over 12 hours after the person's PIN, pushing its work only then, is flagged
+(a rare false flag; a person clears it), and so is one whose clock runs more than 12 hours
+slow, or more than 5 minutes slow for an act in the last minutes of a full session. Not
+covered: a session whose own `started_at` the tablet wrote when the PIN was typed (a tablet
+running replaced software that keeps a proof key can make sessions it dates itself, so it can
+still backdate by up to those 12 hours).
 Sessions of other devices do not count: what a device learned from a pull was answered for
 by the device that pushed it first, and is not new to the server.
 

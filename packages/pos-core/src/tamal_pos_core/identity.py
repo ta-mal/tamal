@@ -6,8 +6,9 @@ server has not seen, the server asks two questions:
 
 - Was that person in at this device then? There must be a PIN session of theirs, on the device
   that is pushing, that started at or before the instant of the act and not more than
-  `pin_session_max` before it. A PIN session is only worth something with its proof, which the
-  device could make only when the PIN was typed.
+  `pin_session_max` before it, and the server's own clock at the push must still be inside that
+  window (#1098; a tablet cannot choose it). A PIN session is only worth something with its
+  proof, which the device could make only when the PIN was typed.
 - Did the person who allowed it type their PIN for this very thing? `authorization_proof`
   must be the proof of exactly that: this person, this device, this line (or payment, event,
   movement), this instant.

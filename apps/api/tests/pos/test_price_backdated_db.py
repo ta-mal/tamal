@@ -47,8 +47,8 @@ def risen(menu: Rig, db_url: str) -> Iterator[Rig]:
 
 
 def test_a_backdated_order_at_yesterdays_price_is_held(review: Review, risen: Rig) -> None:
-    order = _rung(risen, PLATE, by=risen.person("waiter"), day=YESTERDAY)
-    answer = risen.push(risen.devices[-1], orders=[order], sent=on(DAY, 15))
+    order = _rung(risen, PLATE, by=risen.person("waiter"), day=YESTERDAY, hour=22)
+    answer = risen.push(risen.devices[-1], orders=[order], sent=on(DAY, 8))
     assert PRICE in answer.results[0].flags
     assert gap(risen, order.id) == "held: price_changed"
     assert review.rows(OWNER)[order.id]["held_because"] == "price_changed"
@@ -65,8 +65,8 @@ def test_a_late_order_at_a_price_that_did_not_change_goes_through(
     review: Review, menu: Rig
 ) -> None:
     """No rise: yesterday's order at 120 sent today (an offline tablet) is not held."""
-    order = _rung(menu, PLATE, by=menu.person("waiter"), day=YESTERDAY)
-    answer = menu.push(menu.devices[-1], orders=[order], sent=on(DAY, 15))
+    order = _rung(menu, PLATE, by=menu.person("waiter"), day=YESTERDAY, hour=22)
+    answer = menu.push(menu.devices[-1], orders=[order], sent=on(DAY, 8))
     assert PRICE not in answer.results[0].flags
     assert gap(menu, order.id) is None
 
