@@ -121,6 +121,64 @@ test.describe('cash shifts (#175)', () => {
     await expect(page.getByTestId('result-counted')).toHaveText('$1,000.00');
   });
 
+  test('a closed shift the server holds says so on the corte, with no recount offered (#1067)', async ({
+    page,
+  }) => {
+    test.setTimeout(75_000);
+    // The close this tablet pushes is remembered, so the pull below can bring it back held.
+    await page.addInitScript(() => {
+      const w = window as unknown as { closedShift?: unknown };
+      const send = window.fetch.bind(window);
+      window.fetch = (input, init) => {
+        const url = input instanceof Request ? input.url : String(input);
+        if (new URL(url, window.location.href).pathname === '/v1/pos/sync/push') {
+          const body = JSON.parse(typeof init?.body === 'string' ? init.body : '{}') as {
+            shifts?: { status: string }[];
+          };
+          const closed = body.shifts?.find((s) => s.status === 'closed');
+          if (closed !== undefined) w.closedShift = closed;
+        }
+        return send(input, init);
+      };
+    });
+    let held: unknown = null;
+    await page.route('**/v1/pos/sync/pull**', async (route) => {
+      const response = await route.fetch();
+      if (held === null) {
+        await route.fulfill({ response });
+        return;
+      }
+      const body = (await response.json()) as { changes: { shifts?: unknown[] } };
+      body.changes.shifts = [held];
+      await route.fulfill({ response, json: body });
+    });
+    await pairByLink(page);
+    await enter(page, 'Beto', '2222');
+    await expect(page.getByRole('heading', { name: 'Hola, Beto' })).toBeVisible();
+    await navigation(page).getByRole('button', { name: 'Caja' }).click();
+    await openShift(page, '1000');
+    await page.getByRole('button', { name: 'Cerrar turno' }).click();
+    const count = page.getByRole('dialog', { name: 'Contar el cajón' });
+    await count.getByLabel('Cuántos $500.00').fill('2');
+    await count.getByRole('button', { name: 'Cerrar y ver el corte' }).click();
+    await expect(page.getByTestId('result-difference')).toBeVisible();
+    // Nothing is said while the shift is not held, and the recount is offered once the server has it.
+    await expect(page.getByTestId('cash-held')).toHaveCount(0);
+    await expect(page.getByRole('button', { name: 'Volver a contar el cajón' })).toBeEnabled({
+      timeout: 40_000,
+    });
+
+    // The server answers that the shift is held (`sync_conflict`): the corte says so.
+    const closed = await page.evaluate(
+      () => (window as unknown as { closedShift?: object }).closedShift,
+    );
+    expect(closed).toBeTruthy();
+    held = { ...closed, flags: ['sync_conflict'] };
+    await expect(page.getByTestId('cash-held')).toBeVisible({ timeout: 20_000 });
+    await expect(page.getByTestId('cash-held')).toContainText('quedó detenido');
+    await expect(page.getByRole('button', { name: 'Volver a contar el cajón' })).toHaveCount(0);
+  });
+
   test('the tablet offers no shift to open until its first download is stored (#739)', async ({
     page,
   }) => {

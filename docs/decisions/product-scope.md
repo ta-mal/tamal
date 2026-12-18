@@ -384,3 +384,11 @@ Status (2026-12-07): Tamal is a POS and an ERP in one app; milestones M0, M1, M2
 - Why: a guest whose card is declined, or who cancels or lets the checkout time out, should be able to try again with the same printed QR instead of asking the waiter for a new pre-check.
 - What it means: the link printed on the pre-check means one payment. A checkout that ends unpaid (declined, cancelled or timed out) gives the link back, so the guest can retry with the same QR. Once any checkout on the link is paid, even late (after an earlier try timed out and another try started), the link stays spent for good: no later unpaid checkout gives it back. This replaces the "proposed" note on "one payment, not one try" in the 2026-12-17 entry above.
 - Links: issue #905, PR #1072, `docs/tamal/03-api-contract.md` section 9, `packages/api-contracts/src/tamal_contracts/qr_pay.py` (`CheckPayLink`), `apps/mock-api/src/tamal_mock_api/routes_qr_pay.py` (`_Link.paid`, `_end`).
+
+### 2026-12-18 · After a reroute, the toast says which printer the ticket is at (#1070, proposed)
+
+- Status: proposed
+- Decided by: nobody yet; ERMO did not answer within 15 minutes, so this is the recommended default
+- Why: after a ticket is rerouted the waiter goes straight back to Mesas and the green note is gone, so she may not know the comanda is at another printer.
+- What it means: the 5-second toast names the printer. Old: "Mesa 7: enviado a Cocina". New: "Mesa 7: la comanda de Cocina salió en Impresora Barra" (with other stations: "Mesa 7: enviado a Barra. La comanda de Cocina salió en Impresora Barra"). Also: a rerouted ticket saved by a later send now records `print_rerouted` too.
+- Links: issue #1070, `apps/app/src/modules/pos/SentToast.tsx` (`sentText`), `apps/app/src/strings.ts`.

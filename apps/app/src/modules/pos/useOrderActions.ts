@@ -45,6 +45,12 @@ function lastFailure(order: Order): string {
   return typeof failed?.data?.reason === 'string' ? failed.data.reason : 'offline';
 }
 
+/** #1070: a ticket that came out at another printer than its station's. */
+export interface SentReroute {
+  station: string;
+  printer: string;
+}
+
 /** A ticket nobody can tell came out (`timeout`): the station and the lines it was for. */
 export interface UnsureTicket {
   stationId: string;
@@ -120,7 +126,7 @@ export function useOrderActions(
   /** The ids of the dishes sold by weight: their lines have kilos, not a count. */
   weightItems?: ReadonlySet<string>,
   /** Called with the stations when an "Enviar" went out whole (#1038). */
-  onSent?: (stationNames: string[]) => void,
+  onSent?: (stationNames: string[], rerouted: SentReroute[]) => void,
 ): OrderActions {
   const commands = useOrderCommands();
   const stations = useStations();
@@ -274,6 +280,8 @@ export function useOrderActions(
     [failures, order],
   );
   const sentRef = useRef<string[]>([]);
+  // #1070: tickets that came out at another printer, so the toast can say where to pick them up.
+  const reroutedRef = useRef<SentReroute[]>([]);
   const failedRef = useRef(false);
   const onSentRef = useRef(onSent);
   onSentRef.current = onSent;
@@ -303,6 +311,7 @@ export function useOrderActions(
               : unsentNow.filter((row) => !held?.has(row.key)).map((row) => row.line.id);
           const result = await commands.sendOrder(orderId, only);
           sentRef.current = result.sent.map((s) => s.stationName);
+          reroutedRef.current = [];
           const maybe = result.failed.filter((f) => f.reason === 'timeout');
           if (maybe.length > 0) setUnsure(maybe);
           const failed = result.failed.filter((f) => f.reason !== 'timeout');
@@ -325,7 +334,10 @@ export function useOrderActions(
             // The note is a live region: it is what a screen reader hears.
             setSendNote({ tone: 'ok', text });
             // Everything went: the waiter is done with this table (design 5.3).
-            onSentRef.current?.(result.sent.map((s) => s.stationName));
+            onSentRef.current?.(
+              result.sent.map((s) => s.stationName),
+              [],
+            );
           }
         } catch (failure) {
           setSendNote({ tone: 'bad', text: messageOf(failure) });
@@ -339,14 +351,22 @@ export function useOrderActions(
 
   /** Takes the first ticket off the questions; the last answer sends the waiter back to Mesas. */
   const answered = useCallback(
-    (stationName: string) => {
+    (stationName: string, printer?: RerouteTarget) => {
       const left = unsureRef.current.slice(1);
       unsureRef.current = left;
       setUnsure(left);
       // Every station answered so far is named in the toast.
       sentRef.current = [...sentRef.current, stationName];
+      if (printer !== undefined) {
+        reroutedRef.current = [
+          ...reroutedRef.current,
+          { station: stationName, printer: printer.name },
+        ];
+      }
       // Back to Mesas only when nothing is left unsent by a printer that did not answer.
-      if (left.length === 0 && !failedRef.current) onSentRef.current?.(sentRef.current);
+      if (left.length === 0 && !failedRef.current) {
+        onSentRef.current?.(sentRef.current, reroutedRef.current);
+      }
     },
     [setUnsure],
   );
@@ -359,7 +379,7 @@ export function useOrderActions(
     tail.current = tail.current.then(async () => {
       try {
         await commands.confirmSent(orderId, ticket.stationId, ticket.lineIds, ticket.printer);
-        answered(ticket.stationName);
+        answered(ticket.stationName, ticket.printer);
       } catch (failure) {
         setSendNote({ tone: 'bad', text: messageOf(failure) });
       } finally {
@@ -382,7 +402,7 @@ export function useOrderActions(
           ticket.printer,
         );
         if (outcome.ok) {
-          answered(ticket.stationName);
+          answered(ticket.stationName, ticket.printer);
         } else if (outcome.reason === 'timeout') {
           // Asked again: the copy may have come out too.
         } else {
@@ -432,6 +452,10 @@ export function useOrderActions(
             const left = failuresRef.current.filter((f) => f.stationId !== ticket.stationId);
             setFailures(left);
             sentRef.current = [...sentRef.current, ticket.stationName];
+            reroutedRef.current = [
+              ...reroutedRef.current,
+              { station: ticket.stationName, printer: to.name },
+            ];
             failedRef.current = left.length > 0;
             setSendNote({
               tone: 'ok',
@@ -439,7 +463,7 @@ export function useOrderActions(
             });
             // Nothing is left unsent by a printer that did not answer: the table is done.
             if (left.length === 0 && unsureRef.current.length === 0) {
-              onSentRef.current?.(sentRef.current);
+              onSentRef.current?.(sentRef.current, reroutedRef.current);
             }
           } else if (outcome.reason === 'timeout') {
             // The ticket may be on paper at that printer: ask about that printer, and offer no

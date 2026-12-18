@@ -133,7 +133,9 @@ test.describe('send a failed kitchen ticket to another printer (#1038)', () => {
     // It came out on the bar's printer, and the table is done (back on Mesas with the toast).
     await expect.poll(async () => (await sent(page)).map((s) => s.host)).toEqual([BAR_HOST]);
     expect((await sent(page))[0]?.text.toLowerCase()).toContain(taco.toLowerCase());
-    await expect(page.getByTestId('sent-toast')).toContainText(`Mesa ${table}: enviado a Cocina`);
+    await expect(page.getByTestId('sent-toast')).toContainText(
+      `Mesa ${table}: la comanda de Cocina salió en Impresora Barra`,
+    );
     await page.getByTestId('sent-toast').getByRole('button', { name: 'Volver a la mesa' }).click();
     await expect(order.getByText('Todo enviado')).toBeVisible();
   });
@@ -181,7 +183,9 @@ test.describe('send a failed kitchen ticket to another printer (#1038)', () => {
     await sheet.getByRole('button', { name: 'Reimprimir' }).click();
 
     await expect.poll(async () => (await sent(page)).map((s) => s.host)).toEqual([BAR_HOST]);
-    await expect(page.getByTestId('sent-toast')).toContainText(`Mesa ${table}: enviado a Cocina`);
+    await expect(page.getByTestId('sent-toast')).toContainText(
+      `Mesa ${table}: la comanda de Cocina salió en Impresora Barra`,
+    );
   });
 
   test('after a reroute times out, a failed copy never offers another reroute', async ({

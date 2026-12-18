@@ -375,9 +375,37 @@ const drawerMaybePulsed = new Set<string>();
  * The next send marks them sent without printing them again, even when other lines were added
  * or held back since.
  */
-const printedNotSaved = new Set<string>();
+const printedNotSaved = new Map<string, RerouteTarget | null>();
 const printedKey = (orderId: string, stationId: string, lineId: string): string =>
   `${orderId}:${stationId}:${lineId}`;
+
+/**
+ * Marks lines sent whose ticket is on paper but was never saved (`printedNotSaved`). A ticket
+ * that came out at another printer also gets its `print_rerouted` (#1070), only for the lines
+ * this call marked.
+ */
+function sendPrinted(
+  order: Order,
+  stationId: string,
+  lineIds: readonly string[],
+  actor: Actor,
+): Order {
+  const unsent = new Set((order.lines ?? []).filter((l) => l.sent_at == null).map((l) => l.id));
+  let after = sendLines(order, lineIds, stationId, actor);
+  const marked = new Set(
+    (after.lines ?? []).filter((l) => unsent.has(l.id) && l.sent_at != null).map((l) => l.id),
+  );
+  const byPrinter = new Map<string, { to: RerouteTarget; ids: string[] }>();
+  for (const id of lineIds) {
+    const to = printedNotSaved.get(printedKey(order.id, stationId, id));
+    if (to == null || !marked.has(id)) continue;
+    const group = byPrinter.get(to.printerId) ?? { to, ids: [] };
+    group.ids.push(id);
+    byPrinter.set(to.printerId, group);
+  }
+  for (const { to, ids } of byPrinter.values()) after = rerouted(after, stationId, ids, to, actor);
+  return after;
+}
 
 let chain: Promise<unknown> = Promise.resolve();
 
@@ -390,6 +418,11 @@ function enqueue<T>(work: () => Promise<T>): Promise<T> {
 /**
  * #1038: tickets of one station go out one after the other, in the order they were sent, but
  * outside the command chain: a printer that stalls holds its own station, not other tables.
+ * Bills, receipts and shift reports share the one `cashier` lane (#1056): a device has one
+ * receipt printer (`routing.ts`, `{ to: 'receipts' }`) and the lanes live in this device's own
+ * memory, so several cash stations (several tablets) never wait on each other's printer.
+ * TODO: #167 when a device can choose the printer of the bill and the receipt, key this lane by
+ * that printer instead of 'cashier'.
  */
 const stationLanes = new Map<string, Promise<unknown>>();
 function inStationLane<T>(stationId: string, work: () => Promise<T>): Promise<T> {
@@ -626,7 +659,7 @@ export function createOrderCommands(
 
   async function settlePrinted(db: LocalDb, orderId: string): Promise<void> {
     const prefix = `${orderId}:`;
-    const keys = [...printedNotSaved].filter((key) => key.startsWith(prefix));
+    const keys = [...printedNotSaved.keys()].filter((key) => key.startsWith(prefix));
     if (keys.length === 0) return;
     let order = await readOrder(db, orderId);
     if (order !== null) {
@@ -639,7 +672,7 @@ export function createOrderCommands(
       }
       const before = order;
       for (const [stationId, lineIds] of byStation) {
-        order = sendLines(order, lineIds, stationId, actor);
+        order = sendPrinted(order, stationId, lineIds, actor);
       }
       if (order !== before) {
         await db.batch(saveOrder(order, now));
@@ -1776,7 +1809,7 @@ export function createOrderCommands(
           }
           // The ticket is on paper: whatever fails below leaves the next tap or send to save
           // these lines without printing them again.
-          for (const id of ids) printedNotSaved.add(printedKey(orderId, stationId, id));
+          for (const id of ids) printedNotSaved.set(printedKey(orderId, stationId, id), to);
           const current = (await readOrder(db, orderId)) ?? first;
           const at = clock();
           const actor = { by: who.staffId, deviceId: who.deviceId, now: at };
@@ -1938,10 +1971,10 @@ export function createOrderCommands(
               let current = first;
               if (onPaper.length > 0) {
                 const at = clock();
-                const marked = sendLines(
+                const marked = sendPrinted(
                   first,
-                  onPaper.map((line) => line.id),
                   station.id,
+                  onPaper.map((line) => line.id),
                   { by: who.staffId, deviceId: who.deviceId, now: at },
                 );
                 try {
@@ -1997,7 +2030,7 @@ export function createOrderCommands(
                 // order) leaves the next send to save these lines without printing them again.
                 if (outcome.ok) {
                   for (const line of lines)
-                    printedNotSaved.add(printedKey(orderId, station.id, line.id));
+                    printedNotSaved.set(printedKey(orderId, station.id, line.id), null);
                 }
                 try {
                   const db = await writable(database);

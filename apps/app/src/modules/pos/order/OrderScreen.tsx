@@ -39,7 +39,7 @@ import { useQrRefunds } from './useQrRefunds';
 import { ReversePaymentSheet } from './ReversePaymentSheet';
 import { SplitSheet } from './SplitSheet';
 import { VoidSheet } from './VoidSheet';
-import { messageOf, type OrderTarget, useOrderActions } from '../useOrderActions';
+import { messageOf, type OrderTarget, type SentReroute, useOrderActions } from '../useOrderActions';
 import { ItemSheet, type ItemSheetTarget } from './ItemSheet';
 import { counts, pieces, ticketRows, unsentByItem, unsentRows, voidedRows } from './lines';
 import { usePrintConfig } from '../../../print/service';
@@ -65,7 +65,13 @@ interface OrderScreenProps {
    * An "Enviar" went out whole (design 5.3): back to Mesas, with a toast saying where it went
    * and a way back to this order. Left out, the order stays on screen.
    */
-  onSent?: (done: { orderId: string; title: string; stations: string[] }) => void;
+  onSent?: (done: {
+    orderId: string;
+    title: string;
+    stations: string[];
+    /** Tickets that came out at another printer: the toast names it (#1070). */
+    rerouted: SentReroute[];
+  }) => void;
 }
 
 /**
@@ -153,9 +159,9 @@ export function OrderScreen({ target, headingLevel, onLeave, onSent }: OrderScre
   const titleRef = useRef('');
   const orderIdRef = useRef<string | null>(null);
   orderIdRef.current = orderId;
-  const actions = useOrderActions(target, order, setOrderId, weightItems, (names) => {
+  const actions = useOrderActions(target, order, setOrderId, weightItems, (names, rerouted) => {
     if (onSent === undefined || orderIdRef.current === null) return;
-    onSent({ orderId: orderIdRef.current, title: titleRef.current, stations: names });
+    onSent({ orderId: orderIdRef.current, title: titleRef.current, stations: names, rerouted });
   });
   const stations = useStations();
   // Send only some (design 5.3): the dishes the waiter holds back stay unsent.
