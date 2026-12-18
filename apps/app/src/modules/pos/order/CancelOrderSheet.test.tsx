@@ -12,12 +12,13 @@ const authority = {
   ask: () => Promise.reject(new Error('not used')),
 } as Authority;
 
-const html = (dishesSent: boolean) =>
+const html = (dishesSent: boolean, hadPayment: boolean) =>
   renderToStaticMarkup(
     <CancelOrderSheet
       folio="A-0001"
       free={false}
       dishesSent={dishesSent}
+      hadPayment={hadPayment}
       authority={authority}
       reasons={[]}
       onConfirm={() => Promise.resolve()}
@@ -26,13 +27,19 @@ const html = (dishesSent: boolean) =>
   );
 
 describe('the cancel sheet says why a manager is needed (#1036)', () => {
-  it('names the kitchen when a dish was sent', () => {
-    expect(html(true)).toContain('Ya hay platillos en cocina');
+  it('names the kitchen when a dish is still sent', () => {
+    expect(html(true, false)).toContain('Ya hay platillos en cocina');
   });
 
-  it('names the payment, not the kitchen, when nothing was sent but a payment was reversed', () => {
-    const markup = html(false);
+  it('names the payment, not the kitchen, when nothing is sent but a payment was reversed', () => {
+    const markup = html(false, true);
     expect(markup).toContain('Esta cuenta tuvo un cobro');
     expect(markup).not.toContain('platillos en cocina');
+  });
+
+  it('never claims a payment when the only reason is a dish sent and then voided', () => {
+    const markup = html(false, false);
+    expect(markup).toContain('Ya se mandaron platillos a cocina');
+    expect(markup).not.toContain('cobro');
   });
 });

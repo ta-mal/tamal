@@ -15,6 +15,8 @@ interface Props {
   free: boolean;
   /** True when a station has a dish of the check: "was it made" is asked once (#1036). */
   dishesSent: boolean;
+  /** True when the check ever took a payment (a reversed one included): the sheet says so. */
+  hadPayment: boolean;
   authority: Authority;
   reasons: VoidInfo['reasons'];
   /** Saves the cancel; rejects with what the person is told. The PIN is already spent by then. */
@@ -38,6 +40,7 @@ export function CancelOrderSheet({
   folio,
   free,
   dishesSent,
+  hadPayment,
   authority,
   reasons,
   onConfirm,
@@ -112,7 +115,7 @@ export function CancelOrderSheet({
     <Sheet
       onClose={onClose}
       title={T.title(folio)}
-      subtitle={dishesSent ? T.subtitle : T.subtitlePaid}
+      subtitle={dishesSent ? T.subtitle : hadPayment ? T.subtitlePaid : T.subtitleVoided}
     >
       <div className="pos-item-form pos-void">
         {blocker !== null ? (

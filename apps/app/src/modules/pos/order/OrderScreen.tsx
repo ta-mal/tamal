@@ -614,6 +614,7 @@ export function OrderScreen({ target, headingLevel, onLeave, onSent }: OrderScre
           dishesSent={(order.lines ?? []).some(
             (l) => l.sent_at != null && l.void == null && l.superseded_by == null,
           )}
+          hadPayment={(order.payments ?? []).length > 0}
           authority={pos.authority}
           reasons={voidInfo.reasons}
           onClose={() => {

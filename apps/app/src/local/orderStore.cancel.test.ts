@@ -17,6 +17,8 @@ const WHO = {
   permissions: ['pos.sell', 'pos.pay'] as Permission[],
 };
 const MANAGER = id(301);
+/** Holds `pos.void` but left the restaurant: their PIN allows nothing. */
+const RETIRED_MANAGER = { ...VOID_MANAGER, id: id(398), is_active: false };
 const COCINA: Station = {
   id: id(700),
   name: 'Cocina',
@@ -56,7 +58,7 @@ async function tablet() {
     snapshotOf({
       stations: [COCINA],
       menu_items: [TACO],
-      staff: [ANA, VOID_MANAGER],
+      staff: [ANA, VOID_MANAGER, RETIRED_MANAGER],
       open_shifts: [SHIFT],
     }),
   );
@@ -188,7 +190,7 @@ describe('cancelling a whole order (#168)', () => {
   it('refuses a PIN of someone who may not void, is retired or is unknown, and makes no proof', async () => {
     const { db, commands, order } = await tablet();
     await commands.sendOrder(order.id);
-    for (const staffId of [ANA.id, id(399)]) {
+    for (const staffId of [ANA.id, id(399), RETIRED_MANAGER.id]) {
       const keys = proofKey();
       await expect(
         commands.cancelOrder(order.id, {

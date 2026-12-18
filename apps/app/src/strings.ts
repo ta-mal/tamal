@@ -825,6 +825,9 @@ export const S = {
       // DECISION (proposed, 2026-12-18, #1036): nothing was sent, but a payment was taken and reversed.
       subtitlePaid:
         'Esta cuenta tuvo un cobro. Un gerente debe autorizarlo con su PIN. Queda en el historial.',
+      // DECISION (proposed, 2026-12-18, #1036): dishes were sent but every one is already voided.
+      subtitleVoided:
+        'Ya se mandaron platillos a cocina. Un gerente debe autorizarlo con su PIN. Queda en el historial.',
       reason: 'Motivo',
       note: 'Nota (opcional)',
       notePlaceholder: 'Qué pasó',
