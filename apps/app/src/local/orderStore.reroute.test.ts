@@ -184,6 +184,36 @@ describe('send a failed kitchen ticket to another printer', () => {
     expect(jobs.filter((j) => j.stationName === 'Cocina')).toHaveLength(1);
   });
 
+  it('records `print_rerouted` when the next send saves lines whose rerouted save failed (#1070)', async () => {
+    const { db, commands, order, result } = await failedKitchen();
+    const lineIds = result.failed[0]?.lineIds ?? [];
+    const realBatch = db.batch.bind(db);
+    let broken = true;
+    db.batch = (...args: Parameters<typeof realBatch>) => {
+      if (broken) {
+        broken = false;
+        return Promise.reject(new Error('disk full'));
+      }
+      return realBatch(...args);
+    };
+    await expect(commands.rerouteKitchen(order.id, COCINA.id, lineIds, TO)).rejects.toThrow(
+      'disk full',
+    );
+
+    await commands.sendOrder(order.id);
+
+    const saved = await readOrder(db, order.id);
+    expect(
+      (saved?.lines ?? [])
+        .filter((l) => l.menu_item_id === TACO.id)
+        .every((l) => l.sent_at != null),
+    ).toBe(true);
+    const events = (saved?.events ?? []).filter((e) => e.kind === 'print_rerouted');
+    expect(events.map((e) => e.data)).toMatchObject([
+      { station_id: COCINA.id, line_ids: lineIds, printer: 'Barra', from_printer: 'Cocina' },
+    ]);
+  });
+
   it('refuses lines that already went out and a device that may not sell', async () => {
     const { jobs, commands, order, result } = await failedKitchen();
     const lineIds = result.failed[0]?.lineIds ?? [];

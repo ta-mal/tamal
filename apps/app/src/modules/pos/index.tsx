@@ -1,6 +1,5 @@
 import { useCallback, useState } from 'react';
-import { S } from '../../strings';
-import { SentToast, type SentNotice } from './SentToast';
+import { SentToast, sentText, type SentNotice } from './SentToast';
 import { ModulePlaceholder } from '../ModulePlaceholder';
 import type { ModuleScreenProps } from '../types';
 import { useSyncState } from '../../local/store';
@@ -34,14 +33,10 @@ export default function PosModule(props: ModuleScreenProps) {
           onLeave={() => {
             setOrdering(null);
           }}
-          onSent={({ orderId, title, stations }) => {
-            const where =
-              stations.length > 1
-                ? `${stations.slice(0, -1).join(', ')} y ${stations.at(-1) ?? ''}`
-                : (stations[0] ?? '');
+          onSent={({ orderId, title, stations, rerouted }) => {
             setSentNotice({
               target: { ...ordering, orderId },
-              text: S.pos.ticket.sentToast(title, where),
+              text: sentText(title, stations, rerouted),
             });
             setOrdering(null);
           }}

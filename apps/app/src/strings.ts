@@ -601,6 +601,11 @@ export const S = {
       // DECISION (proposed, 2026-12-16, #1038; design 5.3): after "Enviar" the waiter is back on
       // Mesas, a toast says where it went for 5 s with a way back to the table.
       sentToast: (table: string, stations: string) => `${table}: enviado a ${stations}`,
+      // DECISION (proposed, 2026-12-18, #1070): when a ticket came out at another printer the toast
+      // names it, so the waiter knows where to pick it up. Alone: "Mesa 7: la comanda de Cocina
+      // salió en Impresora Barra"; after the usual "enviado a ..." it adds `rerouted` below.
+      sentToastRerouted: (table: string, station: string, printer: string) =>
+        `${table}: la comanda de ${station} salió en ${printer}`,
       backToTable: 'Volver a la mesa',
       // DECISION (proposed, 2026-12-16, #1038; design 5.3): a circle holds a dish back from the
       // send, and the button says how many stay.
