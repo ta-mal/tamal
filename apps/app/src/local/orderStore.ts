@@ -1504,7 +1504,7 @@ export function createOrderCommands(
           const discounted = discountedToCopy(source);
           // TODO: #1096 only dishes still standing count here, but the server also counts a
           // voided sent dish, so such a merge by a waiter is held with no PIN asked.
-          const needsVoid = sent.length > 0 &&!hasPermission(who.permissions, 'pos.void');
+          const needsVoid = sent.length > 0 && !hasPermission(who.permissions, 'pos.void');
           const needsDiscount =
             discounted.length > 0 && !hasPermission(who.permissions, 'pos.discount');
           if ((needsVoid || needsDiscount) && authorizer === undefined) {
