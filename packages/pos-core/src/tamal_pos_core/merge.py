@@ -637,7 +637,7 @@ def merge_order(
             flags.add(SyncFlag.identity_unverified)
     # A cancel of a check something came of, with no `cancelled` event to check `pos.void`
     # for, is held the same way (#1088); a late event clears `permission_missing`.
-    if cancelled_with_no_event(merged, ctx.clock_skew_tolerance):
+    if cancelled_with_no_event(merged, ctx.clock_skew_tolerance, ctx.received_at):
         if ctx.staff is not None:
             flags.add(SyncFlag.permission_missing)
         if ctx.proof_keys is not UNCHECKED:

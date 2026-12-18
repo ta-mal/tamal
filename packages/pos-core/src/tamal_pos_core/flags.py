@@ -204,21 +204,34 @@ def reopened_with_no_new_event(stored: Order | None, merged: Order) -> bool:
 
 
 def cancelled_with_no_event(
-    order: Order, tolerance: dt.timedelta = DEFAULT_CLOCK_SKEW_TOLERANCE
+    order: Order,
+    tolerance: dt.timedelta = DEFAULT_CLOCK_SKEW_TOLERANCE,
+    received_at: dt.datetime | None = None,
 ) -> bool:
     """#1088: the order stands cancelled after something came of it (a line sent or a payment)
     and no `cancelled` event of its current cycle names who cancelled it, so nobody's `pos.void`
-    can be checked. After a reopening, only a `cancelled` event stamped at or after the latest
-    `reopened` one (less `tolerance`) counts. Reads the merged document, so any order of
-    arrival ends the same, and a late event clears it."""
+    can be checked. Only a `cancelled` event stamped at or after the cycle's own `cancelled_at`
+    (less `tolerance`) counts: the cancelling device stamps both with one time, so the event of
+    an earlier cycle does not cover a later bare cancel, and another tablet's reopening or a
+    fast clock cannot make a real cancel look bare. With no `cancelled_at` the latest
+    `reopened` event stands in. Reads the merged document, so any order of arrival ends the
+    same, and a late event clears it. With `received_at`, an event stamped later than it plus
+    `tolerance` does not count: a cancel written for the future would cover every later bare
+    cancel until then."""
     if order.status is not OrderStatus.cancelled:
         return False
+    # TODO: #1090 a `sent` event with no line `sent_at` should count as sent; the tolerance
+    # window lets a cancel-and-reopen inside it cover a bare second cancel.
     if not order.payments and all(line.sent_at is None for line in order.lines):
         return False  # came to nothing: needs nobody's permission
     opens = [e.at for e in order.events if e.kind is OrderEventKind.reopened]
-    since = max(opens) - tolerance if opens else None
+    since = order.cancelled_at or (max(opens) if opens else None)
+    since = since - tolerance if since is not None else None
+    until = received_at + tolerance if received_at is not None else None
     return not any(
-        e.kind is OrderEventKind.cancelled and (since is None or e.at >= since)
+        e.kind is OrderEventKind.cancelled
+        and (since is None or e.at >= since)
+        and (until is None or e.at <= until)
         for e in order.events
     )
 

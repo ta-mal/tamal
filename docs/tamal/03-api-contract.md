@@ -1176,8 +1176,9 @@ next flagged change, as for any `sync_conflict` of an order (no carry-over). A t
   `permission_missing` covers what the permission table gives to `pos.void` (the void of a
   line that was sent, a table merge's too, section 5.1 rule 2b; a payment reversal, a
   `cancelled` event; since v0.56.1, #1088, an order stored `cancelled` with a line sent or a
-  payment and no `cancelled` event stamped at or after its latest `reopened` event, less the
-  clock-skew tolerance, has nobody to check and is held too, and a late event ends it), `pos.discount` (any discount)
+  payment and no `cancelled` event stamped at or after its `cancelled_at`, less the
+  clock-skew tolerance (and not later than the push's arrival plus the tolerance), has nobody
+  to check and is held too; a late event ends `permission_missing`, `identity_unverified` stays), `pos.discount` (any discount)
   and `pos.reopen` (a `reopened` event). Either `by` or `authorized_by` must hold it.
   It also covers `pos.pay` (the person who took a payment, `created_by`; a payment has no
   authorizer), `pos.shift` (who opened a shift and who closed it, `opened_by` and `close.by`; a

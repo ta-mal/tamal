@@ -70,6 +70,65 @@ def test_an_earlier_cancel_does_not_cover_a_later_one() -> None:
     assert flags_of(again, reopened) == [SyncFlag.permission_missing]
 
 
+def test_a_reopen_close_after_the_cancel_does_not_make_a_real_cancel_bare() -> None:
+    """Two tablets reopen one cycle; one cancels with its event, the other reopened later by
+    its clock (or ran fast). Any order of arrival ends unflagged."""
+    base = sent()
+    reopened_b = edit(
+        base, 1000, reopen_count=1, events=[event(6, "reopened", t=1000, device=1, by=MANAGER)]
+    )
+    cancelled_b = edit(
+        reopened_b,
+        1100,
+        status=p.OrderStatus.cancelled,
+        cancelled_at=at(1100),
+        events=[*reopened_b.events, event(7, "cancelled", t=1100, device=1, by=MANAGER)],
+    )
+    late_reopen = edit(
+        base, 3000, reopen_count=1, events=[event(8, "reopened", t=3000, device=2, by=MANAGER)]
+    )
+    assert flags_of(cancelled_b, base) == []
+    stored = merge_order(base, cancelled_b, KNOWS).document
+    assert flags_of(late_reopen, stored) == []
+    stored = merge_order(base, late_reopen, KNOWS).document
+    assert flags_of(cancelled_b, stored) == []
+
+
+def test_a_reopen_soon_after_a_cancel_does_not_cover_a_bare_second_cancel() -> None:
+    first = cancel(sent(), with_event=True, t=20)
+    reopened = edit(
+        first,
+        200,
+        status=p.OrderStatus.open,
+        cancelled_at=None,
+        reopen_count=1,
+        events=[*first.events, event(6, "reopened", t=200, by=MANAGER)],
+    )
+    again = edit(
+        reopened, 400, status=p.OrderStatus.cancelled, cancelled_at=at(400), reopen_count=1
+    )
+    assert flags_of(again, reopened) == [SyncFlag.permission_missing]
+
+
+def test_a_cancel_stamped_in_the_future_covers_nothing() -> None:
+    """A real approved cancel written for a day far ahead must not cover every later bare
+    cancel after a reopening."""
+    first = cancel(sent(), with_event=True, t=30 * 86400)
+    reopened = edit(
+        first,
+        1000,
+        status=p.OrderStatus.open,
+        cancelled_at=None,
+        reopen_count=1,
+        events=[*first.events, event(6, "reopened", t=1000, by=MANAGER)],
+    )
+    again = edit(
+        reopened, 1100, status=p.OrderStatus.cancelled, cancelled_at=at(1100), reopen_count=1
+    )
+    now = replace(KNOWS, received_at=at(1100))
+    assert flags_of(again, reopened, now) == [SyncFlag.permission_missing]
+
+
 def test_the_event_arriving_later_clears_the_flag() -> None:
     bare = cancel(sent(), with_event=False)
     stored = merge_order(sent(), bare, KNOWS).document
