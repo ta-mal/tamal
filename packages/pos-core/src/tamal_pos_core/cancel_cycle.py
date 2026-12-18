@@ -46,25 +46,37 @@ def cancelled_with_no_event(order: Order) -> bool:
 
     A `cancelled` event counts when its `data.cycle` is the order's current cycle
     (`current_cycle`); whether its `by` or `authorized_by` holds `pos.void` is the permission
-    check's, and a manager's proof signs the cycle (`identity`). An event is never rewritten, so
-    the cycle it was stored with stays. No device clock is read for it, so a cancel stamped
-    ahead, a reopening stamped before an earlier cancel, a fast clock and a merge with no
-    arrival time all end the same. An old tablet's `cancelled`
-    event (no cycle) never counts: its cancel of a sent check is held for a manager. An old
-    tablet's `reopened` event (no cycle) cannot be placed in a cycle, so a counting cancel must
-    also be stamped later than every such reopening (the #1089 floor, strict, kept for them).
-    A held cancel is stored, never refused. Reads the merged document, so any order of arrival
-    ends the same, and a late event clears it."""
+    check's. An event is never rewritten, so the cycle it was stored with stays. A manager's
+    approval (`authorized_by`) signs the cycle in its proof (`identity`), so no device clock is
+    read for it: a cancel stamped ahead, a reopening stamped before an earlier cancel, a fast
+    clock and a merge with no arrival time all end the same.
+
+    Clocks still bound what nobody signed (the #1089 floor, strict): a cancel with no
+    `authorized_by` (a person cancelling on their own PIN session, whose cycle no proof signs,
+    and which a modified tablet could stamp back into an old session of theirs) counts only
+    when stamped later than every `reopened` event; and an old tablet's `reopened` event (no
+    cycle) cannot be placed in a cycle, so every counting cancel must be stamped later than it.
+    An old tablet's `cancelled` event (no cycle) never counts: its cancel of a sent check is
+    held for a manager. A held cancel is stored, never refused. Reads the merged document, so
+    any order of arrival ends the same, and a late event clears it."""
     if order.status is not OrderStatus.cancelled or came_to_nothing(order):
         return False
     cycle = current_cycle(order)
-    legacy = [
-        e.at for e in order.events if e.kind is OrderEventKind.reopened and event_cycle(e) is None
-    ]
-    floor: dt.datetime | None = max(legacy) if legacy else None
+    reopenings = [e for e in order.events if e.kind is OrderEventKind.reopened]
+    legacy = [e.at for e in reopenings if event_cycle(e) is None]
+    signed_floor = _latest(legacy)
+    unsigned_floor = _latest([e.at for e in reopenings])
     return not any(
         e.kind is OrderEventKind.cancelled
         and event_cycle(e) == cycle
-        and (floor is None or e.at > floor)
+        and _after(e.at, signed_floor if e.authorized_by is not None else unsigned_floor)
         for e in order.events
     )
+
+
+def _latest(instants: list[dt.datetime]) -> dt.datetime | None:
+    return max(instants) if instants else None
+
+
+def _after(at: dt.datetime, floor: dt.datetime | None) -> bool:
+    return floor is None or at > floor

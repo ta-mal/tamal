@@ -1181,8 +1181,10 @@ next flagged change, as for any `sync_conflict` of an order (no carry-over). A t
   clock: a `cancelled` event counts only when its `data.cycle` (signed by the manager's proof,
   section 5.7) equals the order's current cycle, its `reopen_count` or the highest
   `data.cycle` of a `reopened` event if higher; an event with no cycle (a tablet not yet
-  updated) never counts, and a `reopened` event with no cycle still needs the counting cancel
-  to be stamped later than it (strict). A late event ends `permission_missing`,
+  updated) never counts, a `reopened` event with no cycle still needs the counting cancel to be
+  stamped later than it (strict), and a `cancelled` event with no `authorized_by` (no proof
+  signs its cycle) counts only when stamped later than every `reopened` event (strict). A late
+  event ends `permission_missing`,
   `identity_unverified` stays), `pos.discount` (any discount)
   and `pos.reopen` (a `reopened` event). Either `by` or `authorized_by` must hold it.
   It also covers `pos.pay` (the person who took a payment, `created_by`; a payment has no

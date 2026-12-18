@@ -10,15 +10,19 @@ from dataclasses import replace
 
 from pos_documents import (
     CTX,
+    DEVICE0,
     ITEMS,
     MANAGER,
+    PROOF_KEYS,
     STAFF,
     WAITER,
     at,
+    authorization,
     edit,
     event,
     line,
     order,
+    pin_session,
     uid,
     with_line,
 )
@@ -161,6 +165,94 @@ def test_a_cancel_of_its_cycle_by_a_person_without_pos_void_is_still_held() -> N
     assert flags_of(pushed, sent()) == HELD
     by_manager = event(5, "cancelled", t=20, by=MANAGER, cycle=0)
     assert flags_of(edit(pushed, 21, events=[by_manager]), sent()) == []
+
+
+def test_a_managers_own_cancel_backdated_into_an_old_session_covers_no_reopened_cycle() -> None:
+    """PoC (security review of #1091): a `cancelled` event the manager writes as `by`, with no
+    `authorized_by`, carries no proof, so nobody signed its cycle. A modified tablet stamps it
+    inside the manager's old PIN session on the device, before a later reopening, and names
+    the current cycle. It counts only when stamped later than every reopening (strict)."""
+    checked = replace(
+        KNOWS,
+        device_id=DEVICE0,
+        proof_keys=PROOF_KEYS,
+        pin_sessions=[
+            pin_session(1, MANAGER, t=0),  # the manager typed a PIN here once, long ago
+            pin_session(2, WAITER, t=0),
+            pin_session(3, WAITER, t=50_000),
+        ],
+    )
+    oid = sent().id
+
+    def signed(n: int, kind: str, t: float, cycle: int) -> p.OrderEvent:
+        done = approved(n, kind, t, cycle)
+        proof = authorization(
+            MANAGER, "event", done.id, t=t, event_kind=kind, order_id=oid, cycle=cycle
+        )
+        return done.model_copy(update={"authorization_proof": proof})
+
+    def stored_after(stored: p.Order, pushed: p.Order, t: float) -> p.Order:
+        merged = merge_order(stored, pushed, replace(checked, received_at=at(t))).document
+        assert merged is not None and merged.flags == []
+        return merged
+
+    first = edit(
+        sent(),
+        20,
+        status=p.OrderStatus.cancelled,
+        cancelled_at=at(20),
+        events=[signed(5, "cancelled", 20, 0)],
+    )
+    stored = stored_after(sent(), first, 20)
+    reopened = edit(
+        stored,
+        50_000,
+        status=p.OrderStatus.open,
+        cancelled_at=None,
+        reopen_count=1,
+        events=[*stored.events, signed(6, "reopened", 50_000, 1)],
+    )
+    stored = stored_after(stored, reopened, 50_000)
+    forged = event(9, "cancelled", t=30, by=MANAGER, cycle=1)
+    attack = edit(
+        stored,
+        50_100,
+        status=p.OrderStatus.cancelled,
+        cancelled_at=at(30),
+        events=[*stored.events, forged],
+    )
+    late = replace(checked, received_at=at(50_100))
+    held = flags_of(attack, stored, late)
+    assert SyncFlag.permission_missing in held and SyncFlag.identity_unverified in held
+    # The same manager's own cancel stamped after the reopening counts (his session there).
+    honest = event(9, "cancelled", t=50_050, by=MANAGER, cycle=1)
+    now = replace(late, pin_sessions=[*checked.pin_sessions, pin_session(4, MANAGER, t=50_000)])
+    assert flags_of(edit(attack, 50_100, events=[*stored.events, honest]), stored, now) == []
+
+
+def test_a_table_merged_away_with_its_cycle_is_not_held() -> None:
+    """A table with sent dishes merged into another (skeptic review of #1091): the tablet ends
+    the left-behind order with a `cancelled` event of its cycle and no `authorized_by` (the
+    voids carry the manager's approval). Not held; the same event with no cycle (a tablet
+    before v0.57.0) is held for a manager."""
+
+    def merged_away(cycle: int | None) -> p.Order:
+        base = sent()
+        gone = p.LineVoid(at=at(30), by=MANAGER, reason_code="merged", was_prepared=False)
+        ended = [event(5, "merged_out", t=30, by=MANAGER)]
+        ended.append(event(6, "cancelled", t=31, by=MANAGER, cycle=cycle))
+        return edit(
+            base,
+            31,
+            lines=with_line(base, L1, void=gone),
+            merged_into_order_id=uid(9, 1),
+            status=p.OrderStatus.cancelled,
+            cancelled_at=at(31),
+            events=ended,
+        )
+
+    assert SyncFlag.permission_missing not in flags_of(merged_away(0), sent())
+    assert SyncFlag.permission_missing in flags_of(merged_away(None), sent())
 
 
 def test_an_old_tablets_reopening_still_sets_a_strict_time_floor() -> None:

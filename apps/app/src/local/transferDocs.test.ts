@@ -106,6 +106,10 @@ describe('merging two orders (#170)', () => {
     );
     // the merge comes before the cancel
     expect(Date.parse(s.cancelled_at ?? '')).toBeGreaterThan(Date.parse(out?.at ?? ''));
+    // #1090: the cancel names the cycle it ends, so the server counts it for this cycle
+    expect(s.events?.find((e) => e.kind === 'cancelled')?.data).toMatchObject({ cycle: 0 });
+    const again = mergeOrders({ ...source, reopen_count: 2 }, target, by(300, 60_000)).source;
+    expect(again.events?.find((e) => e.kind === 'cancelled')?.data).toMatchObject({ cycle: 2 });
     expect(t.guests).toBe(4);
     expect(t.changed_at?.guests).not.toBeNull();
   });

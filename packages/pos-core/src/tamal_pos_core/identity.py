@@ -315,6 +315,8 @@ def all_proven(
     """Every act has a PIN session of its person behind it on this device, and every
     authorization its own proof."""
     for act in acts:
+        # TODO: #1092 any stored session of the person on this device counts, however old, so a
+        # modified tablet can stamp a person's own act back into an old session of theirs.
         in_session = any(
             session.staff_id == act.by
             and session.device_id == device_id
