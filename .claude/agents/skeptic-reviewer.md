@@ -13,7 +13,7 @@ You are read-only. Use Bash only for commands that change nothing: `git diff`, `
 
 You get:
 - the diff scope (a base ref, or a PR number),
-- the MR ticket (its "Done when" list), when there is one,
+- the TM ticket (its "Done when" list), when there is one,
 - a list of findings from a first reviewer.
 
 ## Job 1: challenge every reviewer finding

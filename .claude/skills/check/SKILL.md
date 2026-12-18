@@ -13,7 +13,7 @@ Run the same fast checks CI runs, from the repo root:
 ```
 
 - `--fix` applies ruff fixes and formatting. Without it, nothing is changed.
-- A check is skipped (not failed) when the project does not have it yet, for example no `pyproject.toml` before TM-9 or no `supabase/tests` before TM-14.
+- A check is skipped (not failed) when the project does not have it yet, for example no `pyproject.toml` or no `supabase/tests` yet.
 
 ## After it runs
 
