@@ -43,6 +43,12 @@ export interface PrintJob {
 export interface PrintDriver {
   /** Answers when the printer has the job, or why it did not. Never throws for a printer that does not answer. */
   print(job: PrintJob): Promise<PrintOutcome>;
+  /**
+   * #1073: whether the printer would take a job now, without printing. Asked before the
+   * pre-check makes a pay link, so an offline printer does not end the QR already on the table.
+   * Left out: the driver cannot tell, and the pre-check goes on as before.
+   */
+  ready?(): Promise<PrintOutcome>;
 }
 
 declare global {
@@ -76,7 +82,33 @@ export const PRINT_TIMEOUT_MS = 15_000;
  * must not hold every table of the tablet behind it.
  */
 function guarded(driver: PrintDriver, timeoutMs: number): PrintDriver {
+  const probe = driver.ready?.bind(driver);
   return {
+    // #1073: the same guard for "would you take a job now": no answer is a timeout.
+    ...(probe === undefined
+      ? {}
+      : {
+          ready: async (): Promise<PrintOutcome> => {
+            let timer: ReturnType<typeof setTimeout> | undefined;
+            const late = new Promise<PrintOutcome>((resolve) => {
+              timer = setTimeout(() => {
+                resolve({ ok: false, reason: 'timeout' });
+              }, timeoutMs);
+            });
+            try {
+              const outcome = await Promise.race([probe(), late]);
+              if (outcome.ok) return { ok: true };
+              return {
+                ok: false,
+                reason: REASONS.includes(outcome.reason) ? outcome.reason : 'offline',
+              };
+            } catch {
+              return { ok: false, reason: 'offline' };
+            } finally {
+              clearTimeout(timer);
+            }
+          },
+        }),
     print: async (job) => {
       let timer: ReturnType<typeof setTimeout> | undefined;
       const late = new Promise<PrintOutcome>((resolve) => {
@@ -101,6 +133,9 @@ function guarded(driver: PrintDriver, timeoutMs: number): PrintDriver {
 export function currentPrintDriver(timeoutMs: number = PRINT_TIMEOUT_MS): PrintDriver {
   const found = installed ?? (typeof window === 'undefined' ? undefined : window.tamalPrinter);
   return found === undefined
-    ? { print: () => Promise.resolve({ ok: false, reason: 'no_printer' }) }
+    ? {
+        print: () => Promise.resolve({ ok: false, reason: 'no_printer' }),
+        ready: () => Promise.resolve({ ok: false, reason: 'no_printer' }),
+      }
     : guarded(found, timeoutMs);
 }

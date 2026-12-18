@@ -34,4 +34,21 @@ describe('the print driver in use', () => {
     setPrintDriver({ print: () => Promise.resolve({ ok: true }) });
     expect(await currentPrintDriver().print(JOB)).toEqual({ ok: true });
   });
+
+  it('#1073: keeps the shell’s "ready" check, guarded like printing', async () => {
+    vi.useFakeTimers();
+    const print = () => Promise.resolve({ ok: true } as const);
+    setPrintDriver({ print, ready: () => Promise.resolve({ ok: false, reason: 'cover_open' }) });
+    expect(await currentPrintDriver().ready?.()).toEqual({ ok: false, reason: 'cover_open' });
+    setPrintDriver({ print, ready: () => new Promise(() => undefined) });
+    const answer = currentPrintDriver(5000).ready?.();
+    await vi.advanceTimersByTimeAsync(5001);
+    expect(await answer).toEqual({ ok: false, reason: 'timeout' });
+    setPrintDriver({ print, ready: () => Promise.reject(new Error('boom')) });
+    expect(await currentPrintDriver().ready?.()).toEqual({ ok: false, reason: 'offline' });
+  });
+
+  it('#1073: a tablet with no printer is not ready', async () => {
+    expect(await currentPrintDriver().ready?.()).toEqual({ ok: false, reason: 'no_printer' });
+  });
 });

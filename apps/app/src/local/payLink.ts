@@ -3,7 +3,7 @@ import { type CheckPayLink, isApiError } from '@tamal/api-client';
 /** The one call: the app's client, with the tablet's device token (like `RefundCall`). */
 export type PayLinkCall = (
   name: 'createCheckPayLink',
-  args: { path: { orderId: string; checkId: string } },
+  args: { path: { orderId: string; checkId: string }; signal?: AbortSignal },
 ) => Promise<CheckPayLink>;
 
 /** What the pre-check does with the server's answer (#905). */
@@ -30,16 +30,29 @@ export async function requestPayLink(
   orderId: string,
   checkId: string,
   waitMs: number = PAY_LINK_WAIT_MS,
+  /**
+   * #1073: puts the order on the server first (true when it is there), inside the same wait: a
+   * link made for an order the server does not hold, or holds behind, has the wrong amount.
+   */
+  pushed?: () => Promise<boolean>,
 ): Promise<PayLinkAnswer> {
   let timer: ReturnType<typeof setTimeout> | undefined;
+  // #1073: when the wait is over the request is cancelled, so a slow server cannot make a link
+  // later that ends the QR already printed (one live link per check).
+  const controller = new AbortController();
   const late = new Promise<'late'>((resolve) => {
     timer = setTimeout(() => {
       resolve('late');
+      controller.abort();
     }, waitMs);
   });
   try {
+    if (pushed !== undefined) {
+      const there = await Promise.race([pushed().catch(() => false), late]);
+      if (there !== true) return { kind: 'unavailable' };
+    }
     const answer = await Promise.race([
-      call('createCheckPayLink', { path: { orderId, checkId } }),
+      call('createCheckPayLink', { path: { orderId, checkId }, signal: controller.signal }),
       late,
     ]);
     if (answer === 'late') return { kind: 'unavailable' };
