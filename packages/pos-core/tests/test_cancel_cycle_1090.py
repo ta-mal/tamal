@@ -247,8 +247,8 @@ def test_a_table_merged_away_with_its_cycle_is_not_held() -> None:
     """A manager merges a table with sent dishes into another (skeptic review of #1091): the
     tablet ends the left-behind order with a `cancelled` event of its cycle by him and no
     `authorized_by`. Not held while the order was never reopened; the same event with no cycle
-    (a tablet before v0.57.0) is held. A waiter's merge on a manager's PIN is held as before
-    this PR, since the event names only the waiter (#1093)."""
+    (a tablet before v0.57.0) is held. A waiter's merge on a manager's PIN is signed since #1093
+    (see the test below)."""
 
     def merged_away(cycle: int | None) -> p.Order:
         base = sent()
@@ -267,6 +267,44 @@ def test_a_table_merged_away_with_its_cycle_is_not_held() -> None:
 
     assert SyncFlag.permission_missing not in flags_of(merged_away(0), sent())
     assert SyncFlag.permission_missing in flags_of(merged_away(None), sent())
+
+
+def test_a_waiters_merge_on_a_managers_pin_is_not_held_in_any_cycle() -> None:
+    """#1093: the tablet signs the merge's `cancelled` event with the manager's approval, so it
+    counts after a reopening too (cycle 1). A merge with no such approval, or a forged one
+    (`merged_into_order_id` and `merged_out` claimed to hide an unapproved cancel), stays held."""
+    base = sent()
+    reopened = edit(
+        base,
+        100,
+        reopen_count=1,
+        events=[approved(4, "reopened", 100, 1)],
+        lines=with_line(base, L1, sent_at=at(10)),
+    )
+
+    def merged_away(cancel: p.OrderEvent) -> p.Order:
+        gone = p.LineVoid(
+            at=at(130), by=WAITER, authorized_by=MANAGER, reason_code="merged", was_prepared=False
+        )
+        return edit(
+            reopened,
+            131,
+            lines=with_line(reopened, L1, void=gone),
+            merged_into_order_id=uid(9, 1),
+            status=p.OrderStatus.cancelled,
+            cancelled_at=at(131),
+            events=[*reopened.events, event(5, "merged_out", t=130, by=WAITER), cancel],
+        )
+
+    signed = approved(6, "cancelled", 131, 1)
+    assert flags_of(merged_away(signed), reopened) == []
+    # a manager's own merge, or a waiter's with no manager's approval: held after a reopening
+    own = event(6, "cancelled", t=131, by=MANAGER, cycle=1)
+    assert flags_of(merged_away(own), reopened) == HELD
+    bare_waiter = event(6, "cancelled", t=131, by=WAITER, cycle=1)
+    assert flags_of(merged_away(bare_waiter), reopened) == HELD
+    # approved for another cycle: counts for no other
+    assert flags_of(merged_away(approved(6, "cancelled", 131, 0)), reopened) == HELD
 
 
 def test_an_old_tablets_reopening_still_sets_a_strict_time_floor() -> None:

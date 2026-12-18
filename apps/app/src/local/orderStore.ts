@@ -1542,7 +1542,20 @@ export function createOrderCommands(
                   actor.now,
                 );
               }
-              input = { authorizedBy: authorizer.staffId, proofs };
+              // #1093: the cancel that ends the source is signed too: its kind, order, cycle and
+              // instant (1 ms after the merge's, as `mergeOrders` stamps it).
+              const cancelEventId = uuidv7(actor.now);
+              const cancelProof = await proveEventAuthorization(
+                key(),
+                authorizer.staffId,
+                actor.deviceId,
+                cancelEventId,
+                actor.now + 1,
+                'cancelled',
+                source.id,
+                cancelCycle(source),
+              );
+              input = { authorizedBy: authorizer.staffId, proofs, cancelEventId, cancelProof };
             }
             if (needsDiscount) {
               // A discount's proof is bound to its line's id: each copy needs its own.
