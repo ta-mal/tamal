@@ -142,6 +142,26 @@ def test_a_reopening_arriving_later_ends_the_same_as_all_in_one_push() -> None:
     assert SyncFlag.identity_unverified in one_push
 
 
+def test_a_reopening_with_no_cycle_arriving_later_ends_like_one_push() -> None:
+    """An old tablet's `reopened` event (no cycle) moves the floor a stored cancel is read
+    against without raising the count: same staff throughout, two pushes end like one."""
+    first = edit(
+        sent(),
+        20,
+        status=p.OrderStatus.cancelled,
+        cancelled_at=at(20),
+        events=[signed(5, "cancelled", 20, 0, MANAGER)],
+    )
+    stored = merge_order(sent(), first, CHECKED).document
+    assert stored is not None and stored.flags == []
+    old_reopen = event(6, "reopened", t=1000, by=MANAGER)  # no `data.cycle`
+    final = edit(first, 1000, events=[*first.events, old_reopen])
+    two_pushes = merge_order(stored, final, CHECKED).result.flags
+    one_push = merge_order(None, final, CHECKED).result.flags
+    assert two_pushes == one_push
+    assert SyncFlag.identity_unverified in one_push
+
+
 def test_a_cancel_stored_when_nothing_was_sent_gets_no_approval_from_a_late_dish() -> None:
     """Reopened, then cancelled in cycle 1 on the waiter's own PIN while nothing had been sent
     (needs nobody): stored clean. A dish sent before the cancel arrives later: held for good,

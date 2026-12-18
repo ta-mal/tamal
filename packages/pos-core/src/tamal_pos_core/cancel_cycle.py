@@ -99,13 +99,17 @@ def approver_lost_void(stored: Order | None, merged: Order, staff: Staff | None)
     # later does not make the stored events an approval that was ever checked.
     if came_to_nothing(stored):
         return False
+    # Only a push that brings no new event qualifies: a new `reopened` event (or any event) can
+    # change which cycle or floor the stored cancel is read against, and a later arrival must
+    # end like all in one push.
     held = {e.id for e in stored.events}
-    own = merged.model_copy(update={"events": [e for e in merged.events if e.id in held]})
+    if any(e.id not in held for e in merged.events):
+        return False
     trusting = {
         **staff,
-        **{e.authorized_by: [Permission.pos_void] for e in own.events if e.authorized_by},
+        **{e.authorized_by: [Permission.pos_void] for e in merged.events if e.authorized_by},
     }
-    return not cancelled_with_no_event(own, trusting)
+    return not cancelled_with_no_event(merged, trusting)
 
 
 def _approved(event: OrderEvent, staff: Staff | None) -> bool:
