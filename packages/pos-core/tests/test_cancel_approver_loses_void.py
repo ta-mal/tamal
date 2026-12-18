@@ -112,12 +112,60 @@ def test_the_hold_ends_when_the_permission_comes_back() -> None:
     assert back.result.flags == []
 
 
-def test_a_proof_that_never_checked_stays_held_for_good() -> None:
+def test_an_approver_who_never_held_void_stays_held_for_good() -> None:
     """The waiter's own valid proof is named as the approver: nobody with `pos.void` signed it."""
     stored = stored_cancel(who=WAITER)
     assert SyncFlag.identity_unverified in stored.flags
     again = merge_order(stored, pushed_again(stored), CHECKED)
     assert SyncFlag.identity_unverified in again.result.flags
+
+
+def test_a_reopening_arriving_later_ends_the_same_as_all_in_one_push() -> None:
+    """Any order of arrival ends the same: a cancel the waiter signed for cycle 1 is covered by
+    nobody, whether the manager's reopening of cycle 1 comes in the same push or a later one."""
+    first_cancel = signed(5, "cancelled", 20, 0, MANAGER)
+    ahead = signed(8, "cancelled", 21, 1, WAITER)
+    reopening = signed(6, "reopened", 1000, 1, MANAGER)
+    cancelled = edit(
+        sent(),
+        21,
+        status=p.OrderStatus.cancelled,
+        cancelled_at=at(20),
+        events=[first_cancel, ahead],
+    )
+    stored = merge_order(sent(), cancelled, CHECKED).document
+    assert stored is not None
+    final = edit(cancelled, 1000, reopen_count=1, events=[first_cancel, ahead, reopening])
+    two_pushes = merge_order(stored, final, CHECKED).result.flags
+    one_push = merge_order(sent(), final, CHECKED).result.flags
+    assert two_pushes == one_push
+    assert SyncFlag.identity_unverified in one_push
+
+
+def test_a_cancel_stored_when_nothing_was_sent_gets_no_approval_from_a_late_dish() -> None:
+    """Reopened, then cancelled in cycle 1 on the waiter's own PIN while nothing had been sent
+    (needs nobody): stored clean. A dish sent before the cancel arrives later: held for good,
+    exactly as when it comes in one push."""
+    unsent = order([line(1)])
+    base = merge_order(None, unsent, CHECKED).document
+    assert base is not None
+    reopening = signed(6, "reopened", 1000, 1, MANAGER)
+    cancel = signed(7, "cancelled", 1100, 1, WAITER)
+    done = edit(
+        base,
+        1100,
+        status=p.OrderStatus.cancelled,
+        cancelled_at=at(1100),
+        reopen_count=1,
+        events=[reopening, cancel],
+    )
+    stored = merge_order(base, done, CHECKED).document
+    assert stored is not None and stored.flags == []
+    late = edit(done, 1200, lines=with_line(done, L1, sent_at=at(1050)))
+    two_pushes = merge_order(stored, late, CHECKED).result.flags
+    one_push = merge_order(None, late, CHECKED).result.flags
+    assert two_pushes == one_push
+    assert SyncFlag.identity_unverified in one_push
 
 
 def test_a_bare_cancel_stays_held_with_both_flags() -> None:

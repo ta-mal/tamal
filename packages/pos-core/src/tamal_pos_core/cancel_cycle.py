@@ -91,6 +91,14 @@ def approver_lost_void(stored: Order | None, merged: Order, staff: Staff | None)
         return False
     if SyncFlag.identity_unverified in stored.flags:
         return False
+    # A later reopening changes the cycle the stored events are read against: any order of
+    # arrival must end the same, so the sticky flag is only dropped when the cycle is the same.
+    if current_cycle(stored) != current_cycle(merged):
+        return False
+    # A cancel of a check nothing came of was stored clean with nobody's approval: a dish sent
+    # later does not make the stored events an approval that was ever checked.
+    if came_to_nothing(stored):
+        return False
     held = {e.id for e in stored.events}
     own = merged.model_copy(update={"events": [e for e in merged.events if e.id in held]})
     trusting = {
