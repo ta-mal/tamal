@@ -145,7 +145,10 @@ def edges(world: tuple[Rig, Pairing]) -> Edges:
     w = _end(w, 214, second, who, payments=[_pay(uuid4(), wc, 15000, 214, second, who)])
     yesterday = T0 - dt.timedelta(days=1)
     v, vc = one(second, 10000, 0)
-    v = v.model_copy(update={"opened_at": yesterday, "business_date": yesterday.date()})
+    # opened before the 05:00 cutoff, so of yesterday's business date, and within the 12 hours a
+    # PIN session covers when it is pushed (#1098)
+    opened = T0 - dt.timedelta(hours=10)
+    v = v.model_copy(update={"opened_at": opened, "business_date": yesterday.date()})
     v = _end(v, 216, second, who, payments=[_pay(uuid4(), vc, 10000, 216, second, who)])
     k, kc = one(centro, 3000, 135)
     k = edited(k, payments=[_pay(s1, kc, 3000, 140, centro, who, cash=True)], updated_at=at(140))

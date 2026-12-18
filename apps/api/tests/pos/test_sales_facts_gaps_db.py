@@ -129,9 +129,10 @@ def test_no_facts_before_the_locations_first_pairing_minus_one_day(rig: Rig) -> 
     inside = paid_order(rig, tablet, cashier, on(first), 2800)
     before = paid_order(rig, tablet, cashier, on(first - dt.timedelta(days=1)), 2800)
 
-    answer = rig.push(tablet, orders=[inside, before])
+    # one push a day: a PIN session covers only the 12 hours after it was typed (#1098)
+    answers = [rig.push(tablet, orders=[before]), rig.push(tablet, orders=[inside])]
 
-    assert [r.outcome.value for r in answer.results] == ["applied", "applied"]
+    assert [a.results[0].outcome.value for a in answers] == ["applied", "applied"]
     assert found(rig, inside.id)["business_date"] == str(first)
     assert rig.stored(before.id) is not None  # the order is kept
     assert ticket(rig, before.id) is None
