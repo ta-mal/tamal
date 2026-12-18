@@ -59,6 +59,10 @@ class Act:
     discount: Discount | None = None
     """A `line_discount` or `order_discount` authorization signs the discount's kind and value
     (#847), read from here."""
+    event_kind: str | None = None
+    """An `event` authorization (#1082) signs the event's kind and the order's id, read from here
+    and from `order_id`."""
+    order_id: UUID | None = None
     signed_at: dt.datetime | None = None
     """#1023: the instant the device wrote when `at` was held at the calendar's edge. The proof
     signs this one; the session window is looked up with `at`."""
@@ -196,6 +200,8 @@ def new_acts_of_order(
                     event.authorization_proof,
                     "event",
                     event.id,
+                    event_kind=event.kind.value,
+                    order_id=pushed.id,
                 )
             )
     return acts
@@ -353,6 +359,19 @@ def all_proven(
                 corrects_id=moved.corrects_id,
                 expense_category_id=moved.expense_category_id,
                 note=moved.note,
+            )
+        elif act.subject == "event":
+            # #1082: only the message that signs the event's kind and its order. An old proof (a
+            # tablet not yet updated) does not check: the event is kept, held, never refused.
+            if act.event_kind is None or act.order_id is None:
+                return False
+            message = pin.event_authorization_message(
+                act.authorized_by,
+                device_id,
+                act.subject_id,
+                signed_at,
+                act.event_kind,
+                act.order_id,
             )
         elif act.subject in ("line_price", "tip"):
             if act.price is None:

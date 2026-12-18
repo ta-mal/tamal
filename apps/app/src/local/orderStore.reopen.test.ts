@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { openTestDb } from '../db/drivers/node.testing';
 import { migrate } from '../db/schema';
 import { toBase64, utf8 } from '../lib/bytes';
-import { authorizationMessage, type PinKeys } from '../pin/pinCrypto';
+import { eventAuthorizationMessage, type PinKeys } from '../pin/pinCrypto';
 import type { PrintDriver } from '../print/queue';
 import { applySnapshot } from './apply';
 import { ANA, id, LOCATION_ID, PASTOR, snapshotOf, T0 } from './fixtures.testing';
@@ -118,7 +118,14 @@ describe('reopening a closed check with a manager PIN (#727)', () => {
       device_id: WHO.deviceId,
     });
     const at = Date.parse(event?.at ?? '');
-    const message = authorizationMessage(MANAGER, WHO.deviceId, 'event', event?.id ?? '', at);
+    const message = eventAuthorizationMessage(
+      MANAGER,
+      WHO.deviceId,
+      event?.id ?? '',
+      at,
+      'reopened',
+      closed.id,
+    );
     expect(event?.authorization_proof).toBe(await hmac(secret, message));
     expect(keys.proofKey.every((b) => b === 0)).toBe(true);
     // On the disk, and waiting to be pushed.

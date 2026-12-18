@@ -53,6 +53,7 @@ import {
   type PinKeys,
   proveAuthorization,
   proveDiscountAuthorization,
+  proveEventAuthorization,
   type DiscountSigned,
   provePriceAuthorization,
   proveTipAuthorization,
@@ -1376,14 +1377,15 @@ export function createOrderCommands(
                 );
                 voidedNow.push(line.id);
               }
-              // TODO: #1082 the proof signs no event kind: a cancel needs its own proof subject.
-              const proof = await proveAuthorization(
+              // #1082: the proof signs the event's kind and the order, so it is no reopen's.
+              const proof = await proveEventAuthorization(
                 copy(),
                 asked.authorizedBy,
                 actor.deviceId,
-                'event',
                 eventId,
                 actor.now,
+                'cancelled',
+                order.id,
               );
               return cancelOrder(current, { ...asked, authorizationProof: proof }, actor);
             } finally {
@@ -1601,13 +1603,14 @@ export function createOrderCommands(
             const asked = { ...input, eventId, authorizedBy: staffId };
             // Validated first (no proof is made for a reopen that will be refused).
             reopenOrder(order, { ...asked, authorizationProof: 'checking' }, actor);
-            const proof = await proveAuthorization(
+            const proof = await proveEventAuthorization(
               keys,
               staffId,
               actor.deviceId,
-              'event',
               eventId,
               actor.now,
+              'reopened',
+              order.id,
             );
             return reopenOrder(order, { ...asked, authorizationProof: proof }, actor);
           },

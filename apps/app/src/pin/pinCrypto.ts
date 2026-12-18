@@ -120,10 +120,59 @@ export function sessionMessage(
 /** What a manager's PIN can allow (contract 5.7: the word of the kind of thing). */
 export type AuthorizedThing =
   | 'void'
-  | 'event'
   | 'reversal'
   // A manager's refund of a QR payment, online (#880): its own subject, never a reversal's.
   | 'qr_refund';
+
+/** The order events a manager's PIN can allow: a reopen and a cancel. */
+export type AuthorizedEventKind = 'reopened' | 'cancelled';
+
+/**
+ * What a manager's PIN allows for an order event (#1082, proposed, contract v0.56.0): the
+ * event's id, its kind, the order's id, the device that wrote it and the event's `at`. So a
+ * proof made for a reopen is no proof of a cancel, nor of an event of another order.
+ */
+export function eventAuthorizationMessage(
+  staffId: string,
+  deviceId: string,
+  eventId: string,
+  atMs: number,
+  kind: AuthorizedEventKind,
+  orderId: string,
+): string {
+  return [
+    'tamal/pin-authorization/v2',
+    staffId.toLowerCase(),
+    deviceId.toLowerCase(),
+    'event',
+    eventId.toLowerCase(),
+    String(Math.floor(atMs)),
+    kind,
+    orderId.toLowerCase(),
+  ].join('\n');
+}
+
+/** The proof of `eventAuthorizationMessage`; zeroes `keys` when done, also when it fails. */
+export async function proveEventAuthorization(
+  keys: PinKeys,
+  staffId: string,
+  deviceId: string,
+  eventId: string,
+  atMs: number,
+  kind: AuthorizedEventKind,
+  orderId: string,
+): Promise<string> {
+  try {
+    return toBase64(
+      await hmac(
+        keys.proofKey,
+        utf8(eventAuthorizationMessage(staffId, deviceId, eventId, atMs, kind, orderId)),
+      ),
+    );
+  } finally {
+    keys.proofKey.fill(0);
+  }
+}
 
 /**
  * What a manager's PIN allows for a line's price under the floor (#791, proposed, contract
