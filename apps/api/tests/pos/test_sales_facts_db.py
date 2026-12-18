@@ -145,16 +145,26 @@ def _versions(rig: Rig, a: UUID, b: UUID, cashier: UUID, manager: UUID) -> list[
         a, cashier, [first, second], check=check, opened_at=day(5), business_date=day(5).date(),
         updated_at=day(5),
     )  # fmt: skip
+    # #1092: an act new to the server is stamped no earlier than the order's `opened_at`.
+    third = rig.line(b, check, cashier, t=2).model_copy(
+        update={"created_at": day(5) + dt.timedelta(minutes=2)}
+    )
     void = p.LineVoid(at=day(5), by=manager, reason_code="cliente_cambio", was_prepared=False)
     on_b = edited(
         opened,
-        lines=[first.model_copy(update={"void": void}), second, rig.line(b, check, cashier, t=2)],
+        lines=[first.model_copy(update={"void": void}), second, third],
     )
     pay = p.Payment(
         id=uuid4(), check_id=check, shift_id=uuid4(), method=p.PaymentMethod.cash,
-        amount=opened.totals.total, created_at=at(20), created_by=cashier, device_id=a,
+        amount=opened.totals.total, created_at=day(5) + dt.timedelta(minutes=20),
+        created_by=cashier, device_id=a,
     )  # fmt: skip
-    closed = edited(opened, payments=[pay], status=p.OrderStatus.closed, closed_at=at(21))
+    closed = edited(
+        opened,
+        payments=[pay],
+        status=p.OrderStatus.closed,
+        closed_at=day(5) + dt.timedelta(minutes=21),
+    )
     return [opened, on_b, closed]
 
 
