@@ -4,7 +4,16 @@ import { openTestDb } from '../db/drivers/node.testing';
 import { migrate } from '../db/schema';
 import type { PrintDriver, PrintJob, PrintOutcome } from '../print/queue';
 import { applySnapshot } from './apply';
-import { AGUA, ANA, id, LOCATION_ID, PASTOR, snapshotOf, T0 } from './fixtures.testing';
+import {
+  AGUA,
+  ANA,
+  id,
+  LOCATION_ID,
+  PASTOR,
+  snapshotOf,
+  T0,
+  VOID_MANAGER,
+} from './fixtures.testing';
 import { createOrderCommands } from './orderStore';
 import { readOrder } from './queries';
 
@@ -72,7 +81,7 @@ async function tablet(driver: PrintDriver) {
     snapshotOf({
       stations: [COCINA],
       menu_items: [TACO, AGUA],
-      staff: [ANA],
+      staff: [ANA, VOID_MANAGER],
       open_shifts: [SHIFT],
       tables: [
         { id: TABLE_A, area_id: id(400), label: '1', version: 1 },

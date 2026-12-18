@@ -822,6 +822,12 @@ export const S = {
       keep: 'No, volver a la cuenta',
       subtitle:
         'Ya hay platillos en cocina. Un gerente debe autorizarlo con su PIN. Queda en el historial.',
+      // DECISION (proposed, 2026-12-18, #1036): nothing was sent, but a payment was taken and reversed.
+      subtitlePaid:
+        'Esta cuenta tuvo un cobro. Un gerente debe autorizarlo con su PIN. Queda en el historial.',
+      // DECISION (proposed, 2026-12-18, #1036): dishes were sent but every one is already voided.
+      subtitleVoided:
+        'Ya se mandaron platillos a cocina. Un gerente debe autorizarlo con su PIN. Queda en el historial.',
       reason: 'Motivo',
       note: 'Nota (opcional)',
       notePlaceholder: 'Qué pasó',
@@ -1157,6 +1163,9 @@ export const S = {
       // DECISION (proposed, 2026-12-16, #168): a check with a payment that stands is not cancelled.
       order_has_payments:
         'Esta cuenta tiene un cobro. Revierte el cobro primero y luego cancela la cuenta.',
+      // DECISION (proposed, 2026-12-18, #1036): a guest paying by QR is its own refusal.
+      qr_in_progress:
+        'Un invitado está pagando por QR. Espera a que termine y luego cancela la cuenta.',
       order_not_closed: 'Este pedido todavía no está cerrado.',
       payment_not_found: 'No encontramos ese cobro en el pedido.',
       already_reversed: 'Ese cobro ya se revirtió.',

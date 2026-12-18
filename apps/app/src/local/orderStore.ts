@@ -367,6 +367,19 @@ function requireSell(who: Who): void {
   }
 }
 
+/**
+ * The manager whose PIN allows a void or a cancel must be an active person who holds `pos.void`
+ * (the sheet offers only those, but the store does not trust it: the server flags
+ * `permission_missing` for a proof by anyone else, and a tablet makes no proof for it, #1036).
+ */
+async function requireMayVoid(db: LocalDb, staffId: string): Promise<void> {
+  const [row] = await db.query(`SELECT doc FROM staff WHERE id = ?`, [staffId]);
+  const person = row === undefined ? null : (JSON.parse(String(row.doc)) as PosStaff);
+  if (person === null || !person.is_active || !hasPermission(person.permissions, 'pos.void')) {
+    throw new PosError('approver_not_allowed', 'that person may not allow a void or a cancel');
+  }
+}
+
 /** Receipt jobs whose first try timed out: the drawer may already have pulsed (#727, #167). */
 const drawerMaybePulsed = new Set<string>();
 
@@ -1307,7 +1320,7 @@ export function createOrderCommands(
         requireSell(who);
         const done = await onOrder(
           orderId,
-          async (order, actor) => {
+          async (order, actor, db) => {
             const eventId = uuidv7(actor.now);
             const asked = {
               eventId,
@@ -1326,6 +1339,7 @@ export function createOrderCommands(
                 actor,
               );
             }
+            await requireMayVoid(db, authorizer.staffId);
             const hasSent = (order.lines ?? []).some(
               (l) => l.sent_at != null && l.void == null && l.superseded_by == null,
             );
@@ -1362,6 +1376,7 @@ export function createOrderCommands(
                 );
                 voidedNow.push(line.id);
               }
+              // TODO: #1082 the proof signs no event kind: a cancel needs its own proof subject.
               const proof = await proveAuthorization(
                 copy(),
                 asked.authorizedBy,
@@ -1396,7 +1411,8 @@ export function createOrderCommands(
     voidDish: async (orderId, lineId, input) => {
       const { staffId, keys } = input.authorizer;
       try {
-        const done = await onOrder(orderId, async (order, actor) => {
+        const done = await onOrder(orderId, async (order, actor, db) => {
+          await requireMayVoid(db, staffId);
           // Validated first (no proof is made for a void that will be refused).
           voidLine(
             order,

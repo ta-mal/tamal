@@ -7,9 +7,9 @@ import { toBase64, utf8 } from '../lib/bytes';
 import { authorizationMessage, type PinKeys } from '../pin/pinCrypto';
 import type { PrintDriver, PrintJob, PrintOutcome } from '../print/queue';
 import { applySnapshot } from './apply';
-import { AGUA, ANA, id, LOCATION_ID, PASTOR, snapshotOf } from './fixtures.testing';
+import { AGUA, ANA, id, LOCATION_ID, PASTOR, snapshotOf, VOID_MANAGER } from './fixtures.testing';
 import { createOrderCommands } from './orderStore';
-import { failedVoidStations, newlyVoidedLineIds } from './orderDocs';
+import { cancelVoidedLineIds, failedVoidStations } from './orderDocs';
 import { readOrder } from './queries';
 
 // A dish the kitchen already has was voided (or the whole check cancelled): the station that
@@ -53,7 +53,11 @@ async function tablet(driver: PrintDriver) {
   await migrate(db);
   await applySnapshot(
     db,
-    snapshotOf({ stations: [COCINA, BARRA], menu_items: [TACO, BEBIDA], staff: [ANA] }),
+    snapshotOf({
+      stations: [COCINA, BARRA],
+      menu_items: [TACO, BEBIDA],
+      staff: [ANA, VOID_MANAGER],
+    }),
   );
   let clock = Date.parse('2026-12-16T18:00:00Z');
   const commands = createOrderCommands(
@@ -299,7 +303,7 @@ describe('which stations the cancel screen says got no ticket (#1036)', () => {
     const order = await sentTable(commands);
     const taco = order.lines?.find((l) => l.station_id === COCINA.id);
     state.answer = { ok: false, reason: 'offline' };
-    const before = await commands.voidDish(order.id, taco?.id ?? '', {
+    await commands.voidDish(order.id, taco?.id ?? '', {
       ...asked,
       authorizer: { staffId: MANAGER, keys: keys() },
     });
@@ -310,7 +314,7 @@ describe('which stations the cancel screen says got no ticket (#1036)', () => {
     });
 
     const saved = (await readOrder(db, order.id)) ?? afterCancel;
-    const ids = newlyVoidedLineIds(before, saved);
+    const ids = cancelVoidedLineIds(saved);
     expect(ids).not.toContain(taco?.id);
     expect(ids).toHaveLength(1);
     expect(failedVoidStations(saved, ids)).toEqual([]);

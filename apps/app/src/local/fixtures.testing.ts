@@ -50,6 +50,15 @@ export const ANA: PosStaff = {
   pin: { salt_b64: 'c2FsdA', hash_b64: 'aGFzaA', iterations: 1, digits: 4 },
 };
 
+/** A manager who may void (`pos.void`): the one whose PIN the void and cancel tests use. */
+export const VOID_MANAGER: PosStaff = {
+  ...ANA,
+  id: id(301),
+  display_name: 'Marisol',
+  role: 'manager',
+  permissions: ['pos.sell', 'pos.void'],
+};
+
 export function order(n: number, status: Order['status'] = 'open'): Order {
   return {
     id: id(n),

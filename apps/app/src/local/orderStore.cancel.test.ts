@@ -6,7 +6,7 @@ import { toBase64, utf8 } from '../lib/bytes';
 import { authorizationMessage, type PinKeys } from '../pin/pinCrypto';
 import type { PrintDriver } from '../print/queue';
 import { applySnapshot } from './apply';
-import { ANA, id, LOCATION_ID, PASTOR, snapshotOf, T0 } from './fixtures.testing';
+import { ANA, id, LOCATION_ID, PASTOR, snapshotOf, T0, VOID_MANAGER } from './fixtures.testing';
 import { createOrderCommands, PosError } from './orderStore';
 import { readOrder } from './queries';
 
@@ -17,6 +17,8 @@ const WHO = {
   permissions: ['pos.sell', 'pos.pay'] as Permission[],
 };
 const MANAGER = id(301);
+/** Holds `pos.void` but left the restaurant: their PIN allows nothing. */
+const RETIRED_MANAGER = { ...VOID_MANAGER, id: id(398), is_active: false };
 const COCINA: Station = {
   id: id(700),
   name: 'Cocina',
@@ -53,7 +55,12 @@ async function tablet() {
   await migrate(db);
   await applySnapshot(
     db,
-    snapshotOf({ stations: [COCINA], menu_items: [TACO], staff: [ANA], open_shifts: [SHIFT] }),
+    snapshotOf({
+      stations: [COCINA],
+      menu_items: [TACO],
+      staff: [ANA, VOID_MANAGER, RETIRED_MANAGER],
+      open_shifts: [SHIFT],
+    }),
   );
   let clock = Date.parse('2026-12-16T18:00:00Z');
   const commands = createOrderCommands(
@@ -153,6 +160,61 @@ describe('cancelling a whole order (#168)', () => {
     expect(failure).toBeInstanceOf(PosError);
     expect(failure).toMatchObject({ code: 'order_has_payments' });
     expect(keys.proofKey.every((b) => b === 0)).toBe(true);
+  });
+
+  it('after a payment was reversed, still needs a manager (money moved), and cancels with one', async () => {
+    const { commands, order } = await tablet();
+    const paid = await commands.pay(order.id, {
+      checkId: order.checks[0]?.id ?? '',
+      method: 'cash',
+      amount: 100,
+      tip: 0,
+      tendered: 100,
+    });
+    await commands.reversePayment(order.id, paid.payments?.[0]?.id ?? '', {
+      reasonCode: 'x',
+      note: null,
+      authorizer: { staffId: MANAGER, keys: proofKey() },
+    });
+    await expect(
+      commands.cancelOrder(order.id, { reasonCode: 'guest_left', note: null }),
+    ).rejects.toMatchObject({ code: 'authorization_needed' });
+    const after = await commands.cancelOrder(order.id, {
+      reasonCode: 'guest_left',
+      note: null,
+      authorizer: { staffId: MANAGER, keys: proofKey() },
+    });
+    expect(after.status).toBe('cancelled');
+  });
+
+  it('refuses a PIN of someone who may not void, is retired or is unknown, and makes no proof', async () => {
+    const { db, commands, order } = await tablet();
+    await commands.sendOrder(order.id);
+    for (const staffId of [ANA.id, id(399), RETIRED_MANAGER.id]) {
+      const keys = proofKey();
+      await expect(
+        commands.cancelOrder(order.id, {
+          reasonCode: 'guest_left',
+          note: null,
+          wasPrepared: false,
+          authorizer: { staffId, keys },
+        }),
+      ).rejects.toMatchObject({ code: 'approver_not_allowed' });
+      expect(keys.proofKey.every((b) => b === 0)).toBe(true);
+    }
+    const line = (await readOrder(db, order.id))?.lines?.[0];
+    expect(line?.void ?? null).toBeNull();
+    const keys = proofKey();
+    await expect(
+      commands.voidDish(order.id, line?.id ?? '', {
+        reasonCode: 'x',
+        note: null,
+        wasPrepared: false,
+        authorizer: { staffId: ANA.id, keys },
+      }),
+    ).rejects.toMatchObject({ code: 'approver_not_allowed' });
+    expect(keys.proofKey.every((b) => b === 0)).toBe(true);
+    expect((await readOrder(db, order.id))?.status).toBe('open');
   });
 
   it('refuses an order that is already cancelled and never leaves the key in the message', async () => {

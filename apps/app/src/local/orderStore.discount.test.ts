@@ -18,7 +18,7 @@ const MANAGER_STAFF = {
   id: MANAGER,
   display_name: 'Marisol',
   role: 'manager',
-  permissions: ['pos.sell', 'pos.discount'],
+  permissions: ['pos.sell', 'pos.discount', 'pos.void'],
 } satisfies PosStaff;
 const COOK_STAFF = {
   ...ANA,
