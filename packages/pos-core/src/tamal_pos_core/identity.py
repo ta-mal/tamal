@@ -315,9 +315,16 @@ def all_proven(
     sessions: Collection[PinSession],
     proof_keys: Mapping[UUID, bytes],
     session_max: dt.timedelta,
+    received_at: dt.datetime | None = None,
+    arrival_slack: dt.timedelta = dt.timedelta(0),
 ) -> bool:
     """Every act has a PIN session of its person behind it on this device, and every
-    authorization its own proof."""
+    authorization its own proof.
+
+    #1098 (proposed): `received_at` is the server's clock at the push, the one instant a tablet
+    cannot choose. A session stands behind new work only while the server's clock is still in
+    its window (`started_at + session_max`, plus `arrival_slack`): an act stamped inside an old
+    session but arriving after it ended is held. None: not asked."""
     for act in acts:
         # No edge exemption: a session held at the calendar's edge is as easy to forge as any
         # other, so a reset clock's act before the order opened is a (rare) false flag.
@@ -327,6 +334,10 @@ def all_proven(
             session.staff_id == act.by
             and session.device_id == device_id
             and session.started_at <= act.at <= session.started_at + session_max
+            and (
+                received_at is None
+                or received_at <= session.started_at + session_max + arrival_slack
+            )
             for session in sessions
         )
         if not in_session:

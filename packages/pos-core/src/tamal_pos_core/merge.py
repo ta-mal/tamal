@@ -455,6 +455,8 @@ def _unproven(
         sessions=ctx.pin_sessions,
         proof_keys=ctx.proof_keys,
         session_max=ctx.pin_session_max,
+        received_at=ctx.received_at,
+        arrival_slack=ctx.clock_skew_tolerance,
     )
 
 
@@ -606,8 +608,9 @@ def merge_order(
     # (less twice the clock skew tolerance: two tablets each within it can be that far apart),
     # so a person's old PIN session cannot cover one. A void replacing a held one is held to the
     # same floor.
-    # TODO: #1098 an act stamped inside the order's life, in an old session, still passes, and
-    # a new order sets its own `opened_at`.
+    # #1098 (proposed): an act stamped inside the order's life, and a new order's own `opened_at`,
+    # still need the server's clock (`ctx.received_at`) to be inside the covering session's
+    # window (`all_proven`), which no tablet can move.
     new_acts = new_acts_of_order(stored, as_sent, typed=typed)
     floor = None
     if stored is not None and not at_an_edge(stored.opened_at):
