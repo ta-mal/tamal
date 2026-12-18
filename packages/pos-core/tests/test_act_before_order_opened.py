@@ -21,6 +21,7 @@ from pos_documents import (
     order,
     pin_session,
     uid,
+    void,
     with_line,
 )
 
@@ -79,6 +80,23 @@ def test_an_act_stamped_when_the_order_was_open_is_not() -> None:
     assert SyncFlag.identity_unverified not in flags(stored, cancelled_by_manager(stored, 50))
 
 
+def test_a_void_replacing_a_held_one_is_held_to_the_same_floor() -> None:
+    """A line dated ahead by a fast clock has a void held on it; a manager's replacement void
+    stamped in his old session, before the order opened, must not replace it unflagged."""
+    ctx = replace(CHECKED, received_at=at(200))
+    base = order([line(1, t=10_000)])
+    held = edit(base, 10_050, lines=with_line(base, L1, void=void(10_050, by=WAITER)))
+    stored = merge_order(None, held, replace(ctx, received_at=at(10_050))).document
+    assert stored is not None and SyncFlag.identity_unverified not in stored.flags
+    back = void(-30_000, by=MANAGER).model_copy(update={"reason_code": "other"})
+    pushed = edit(stored, 201, lines=with_line(stored, L1, void=back))
+    merged = merge_order(stored, pushed, ctx)
+    assert SyncFlag.identity_unverified in merged.result.flags
+
+
 def test_a_clock_a_little_behind_is_not_flagged() -> None:
     stored = stored_sent()
     assert SyncFlag.identity_unverified not in flags(stored, cancelled_by_manager(stored, -60))
+    # two tablets each within the 5 minute tolerance can be up to 10 minutes apart
+    assert SyncFlag.identity_unverified not in flags(stored, cancelled_by_manager(stored, -540))
+    assert SyncFlag.identity_unverified in flags(stored, cancelled_by_manager(stored, -700))

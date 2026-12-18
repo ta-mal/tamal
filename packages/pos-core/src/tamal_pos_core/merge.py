@@ -463,8 +463,9 @@ def _proven(
     *,
     ctx: PushContext,
     signed: Mapping[tuple[str, UUID], dt.datetime] | None = None,
+    floor: dt.datetime | None = None,
 ) -> bool:
-    return not _unproven([act], ctx, signed)
+    return not _unproven([replace(act, not_before=floor)], ctx, signed)
 
 
 def _price_times(sent: Order) -> dict[UUID, dt.datetime]:
@@ -602,12 +603,14 @@ def merge_order(
         ]
         signed_at = {**signed_times(replacing), **signed_at}
     # #1092 (proposed): no act of an order the server holds is stamped before it was opened
-    # (less the clock skew tolerance), so a person's old PIN session cannot cover one.
-    # TODO: #1098 an act stamped inside the order's life, in an old session, still passes.
+    # (less twice the clock skew tolerance: two tablets each within it can be that far apart),
+    # so a person's old PIN session cannot cover one. A void replacing a held one is held to the
+    # same floor.
+    # TODO: #1098 an act stamped inside the order's life, in an old session, still passes, and
+    # a new order sets its own `opened_at`.
     new_acts = new_acts_of_order(stored, as_sent, typed=typed)
-    if stored is not None:
-        floor = stored.opened_at - ctx.clock_skew_tolerance
-        new_acts = [replace(a, not_before=floor) for a in new_acts]
+    floor = stored.opened_at - 2 * ctx.clock_skew_tolerance if stored is not None else None
+    new_acts = [replace(a, not_before=floor) for a in new_acts]
     if _unproven(new_acts, ctx, signed_at):
         flags.add(SyncFlag.identity_unverified)
     # #920: a discount that is gone with no `discount_removed` event of its own names nobody.
@@ -618,7 +621,11 @@ def merge_order(
     # when the server checks no PIN proofs, like every act.
     if ctx.proof_keys is not UNCHECKED:
         merged, held_back = held_voids_kept(
-            stored, pushed, merged, partial(_proven, ctx=ctx, signed=signed_at), ctx.staff
+            stored,
+            pushed,
+            merged,
+            partial(_proven, ctx=ctx, signed=signed_at, floor=floor),
+            ctx.staff,
         )
         if held_back:
             flags.add(SyncFlag.identity_unverified)
