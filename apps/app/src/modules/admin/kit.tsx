@@ -270,6 +270,7 @@ export function RowActions({
   const up = useRef<HTMLButtonElement>(null);
   const down = useRef<HTMLButtonElement>(null);
   const pressed = useRef<'up' | 'down' | null>(null);
+  const moveSeen = useRef(false);
   // The arrows stay in the page while a move runs (aria-disabled, not disabled), so a keyboard
   // user can press one again. Moving a row in the page can drop the focus (browsers differ),
   // and at either end the arrow just pressed goes dead: until the move is over, focus goes
@@ -286,7 +287,11 @@ export function RowActions({
       // No scrolling: a long move saves row after row, and the page must stay where it is.
       (dead ? other : same).current?.focus({ preventScroll: true });
     }
-    if (!disabled) {
+    if (disabled) moveSeen.current = true;
+    // Over only after a render that showed the move running: a render between the press and the
+    // busy state (any other update) must not end the watch before the row has moved.
+    if (!disabled && moveSeen.current) {
+      moveSeen.current = false;
       // The move is over: the focus calls above never scrolled, so a long move on a small
       // screen may have left the arrow out of view. Bring it back once, only if it is out.
       const held = document.activeElement;
