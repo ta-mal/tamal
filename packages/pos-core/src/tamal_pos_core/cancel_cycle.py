@@ -13,7 +13,7 @@ from uuid import UUID
 
 from tamal_contracts.common import MAX_COUNT
 from tamal_contracts.permissions import Permission
-from tamal_contracts.pos import Order, OrderEvent, OrderEventKind, OrderStatus
+from tamal_contracts.pos import Order, OrderEvent, OrderEventKind, OrderStatus, SyncFlag
 
 Staff = Mapping[UUID, Collection[Permission]]
 
@@ -78,6 +78,26 @@ def cancelled_with_no_event(order: Order, staff: Staff | None) -> bool:
         return cycle == 0 and not reopenings
 
     return not any(covers(e) for e in order.events)
+
+
+def approver_lost_void(stored: Order | None, merged: Order, staff: Staff | None) -> bool:
+    """#1094 (proposed): the cancel is held only because a manager who approved it no longer
+    holds `pos.void` in `staff`. The stored order was a cancelled one, flagged for no unchecked
+    proof (the server checked its events' proofs when they arrived, and `identity_unverified`
+    is sticky), and its own events, if their approvers held `pos.void`, would cover the cancel.
+    Then `permission_missing` alone holds it, and ends when the permission comes back; the
+    sticky `identity_unverified` is for a proof that never checked."""
+    if stored is None or staff is None or stored.status is not OrderStatus.cancelled:
+        return False
+    if SyncFlag.identity_unverified in stored.flags:
+        return False
+    held = {e.id for e in stored.events}
+    own = merged.model_copy(update={"events": [e for e in merged.events if e.id in held]})
+    trusting = {
+        **staff,
+        **{e.authorized_by: [Permission.pos_void] for e in own.events if e.authorized_by},
+    }
+    return not cancelled_with_no_event(own, trusting)
 
 
 def _approved(event: OrderEvent, staff: Staff | None) -> bool:

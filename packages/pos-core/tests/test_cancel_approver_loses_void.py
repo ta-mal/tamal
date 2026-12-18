@@ -1,0 +1,126 @@
+"""#1094 (proposed): a cancel a manager approved, whose proof was checked when it was stored,
+is held again if that manager later loses `pos.void`, but only by `permission_missing`.
+
+The sticky `identity_unverified` stays for what it means (a proof that did not check). When the
+permission comes back the hold ends with its own cause. Flagged, never refused.
+"""
+
+from dataclasses import replace
+from uuid import UUID
+
+from pos_documents import (
+    CTX,
+    ITEMS,
+    MANAGER,
+    PROOF_KEYS,
+    STAFF,
+    WAITER,
+    at,
+    authorization,
+    edit,
+    event,
+    line,
+    order,
+    pin_session,
+    uid,
+    with_line,
+)
+
+from tamal_contracts import pos as p
+from tamal_contracts.permissions import Permission
+from tamal_contracts.pos import SyncFlag
+from tamal_pos_core import merge_order
+
+KNOWS = replace(CTX, staff=STAFF, menu_item_ids=ITEMS)
+CHECKED = replace(
+    KNOWS,
+    proof_keys=PROOF_KEYS,
+    pin_sessions=[pin_session(1, MANAGER, t=0), pin_session(2, WAITER, t=0)],
+)
+L1 = uid(2, 1)
+DEMOTED = {**STAFF, MANAGER: STAFF[MANAGER] - {Permission.pos_void}}
+
+
+def sent() -> p.Order:
+    base = order([line(1)])
+    return edit(base, 10, lines=with_line(base, L1, sent_at=at(10)))
+
+
+def signed(n: int, kind: str, t: float, cycle: int, who: UUID) -> p.OrderEvent:
+    done = event(n, kind, t=t, by=WAITER, authorized_by=who, cycle=cycle)
+    proof = authorization(
+        who, "event", done.id, t=t, event_kind=kind, order_id=sent().id, cycle=cycle
+    )
+    return done.model_copy(update={"authorization_proof": proof})
+
+
+def stored_cancel(*, who: UUID = MANAGER) -> p.Order:
+    """A sent check cancelled, reopened, and cancelled again (cycle 1) on `who`'s PIN. Only a
+    manager's approval covers a cancel after a reopening, so the last one is the one at stake."""
+    first = edit(
+        sent(),
+        20,
+        status=p.OrderStatus.cancelled,
+        cancelled_at=at(20),
+        events=[signed(5, "cancelled", 20, 0, MANAGER)],
+    )
+    stored = merge_order(sent(), first, CHECKED).document
+    assert stored is not None
+    reopened = edit(
+        stored,
+        1000,
+        status=p.OrderStatus.open,
+        cancelled_at=None,
+        reopen_count=1,
+        events=[*stored.events, signed(6, "reopened", 1000, 1, MANAGER)],
+    )
+    stored = merge_order(stored, reopened, CHECKED).document
+    assert stored is not None
+    again = edit(
+        stored,
+        1100,
+        status=p.OrderStatus.cancelled,
+        cancelled_at=at(1100),
+        events=[*stored.events, signed(7, "cancelled", 1100, 1, who)],
+    )
+    merged = merge_order(stored, again, CHECKED).document
+    assert merged is not None
+    return merged
+
+
+def pushed_again(stored: p.Order) -> p.Order:
+    return edit(stored, 30, note="a later push of the same cancelled check")
+
+
+def test_the_cancel_is_stored_clean_while_the_manager_holds_void() -> None:
+    assert stored_cancel().flags == []
+
+
+def test_a_manager_who_lost_void_holds_the_cancel_by_permission_only() -> None:
+    stored = stored_cancel()
+    again = merge_order(stored, pushed_again(stored), replace(CHECKED, staff=DEMOTED))
+    assert again.document is not None  # stored, never refused
+    assert again.result.flags == [SyncFlag.permission_missing]
+
+
+def test_the_hold_ends_when_the_permission_comes_back() -> None:
+    stored = stored_cancel()
+    demoted = merge_order(stored, pushed_again(stored), replace(CHECKED, staff=DEMOTED))
+    assert demoted.document is not None
+    later = edit(demoted.document, 40, note="and a third push")
+    back = merge_order(demoted.document, later, CHECKED)
+    assert back.result.flags == []
+
+
+def test_a_proof_that_never_checked_stays_held_for_good() -> None:
+    """The waiter's own valid proof is named as the approver: nobody with `pos.void` signed it."""
+    stored = stored_cancel(who=WAITER)
+    assert SyncFlag.identity_unverified in stored.flags
+    again = merge_order(stored, pushed_again(stored), CHECKED)
+    assert SyncFlag.identity_unverified in again.result.flags
+
+
+def test_a_bare_cancel_stays_held_with_both_flags() -> None:
+    bare = edit(sent(), 20, status=p.OrderStatus.cancelled, cancelled_at=at(20))
+    held = merge_order(sent(), bare, CHECKED).result.flags
+    assert SyncFlag.permission_missing in held and SyncFlag.identity_unverified in held

@@ -56,7 +56,7 @@ from tamal_contracts.pos import (
     SyncFlag,
 )
 from tamal_contracts.sync import PushEntity, PushOutcome, PushRejection, PushResult
-from tamal_pos_core.cancel_cycle import cancelled_with_no_event
+from tamal_pos_core.cancel_cycle import approver_lost_void, cancelled_with_no_event
 from tamal_pos_core.context import UNCHECKED, PushContext
 from tamal_pos_core.flags import (
     STICKY,
@@ -641,7 +641,9 @@ def merge_order(
     if cancelled_with_no_event(merged, ctx.staff):
         if ctx.staff is not None:
             flags.add(SyncFlag.permission_missing)
-        if ctx.proof_keys is not UNCHECKED:
+        # #1094: a manager who lost `pos.void` since his approval was stored and checked holds
+        # it by `permission_missing` alone, which ends when the permission comes back.
+        if ctx.proof_keys is not UNCHECKED and not approver_lost_void(stored, merged, ctx.staff):
             flags.add(SyncFlag.identity_unverified)
     flags |= state_flags_of_order(merged, ctx)
     # #879: only the server makes a `qr` payment, its events or its reversal (section 5.10).
