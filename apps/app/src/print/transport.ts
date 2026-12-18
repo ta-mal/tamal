@@ -23,6 +23,12 @@ export interface PrinterTransport {
     /** Made on the device; the same job keeps its id when it is tried again. */
     jobId: string;
   }): Promise<PrintOutcome>;
+  /**
+   * #1073: whether the printer would take a job now, sending nothing (the shell opens and
+   * closes the connection, or reads the printer's status). Optional: a shell that cannot tell
+   * leaves it out, and the pre-check goes on as before.
+   */
+  check?(request: { host: string; port: number }): Promise<PrintOutcome>;
 }
 
 declare global {

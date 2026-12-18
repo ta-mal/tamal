@@ -34,6 +34,23 @@ const NO_PRINTER: PrintOutcome = { ok: false, reason: 'no_printer' };
 export function createRoutingDriver(deps: RoutingDeps): PrintDriver {
   const printed: string[] = [];
   return {
+    /** #1073: would the receipts printer take the bill now? Nothing is printed or sent. */
+    async ready(): Promise<PrintOutcome> {
+      const config = deps.config();
+      if (config.printers.length === 0) {
+        const fallback = deps.fallback?.();
+        return (await fallback?.ready?.()) ?? (fallback === undefined ? NO_PRINTER : { ok: true });
+      }
+      const printer = printerFor(config, { to: 'receipts' });
+      const transport = deps.transport();
+      if (printer === null || transport === null) return NO_PRINTER;
+      if (transport.check === undefined) return { ok: true };
+      try {
+        return await transport.check({ host: printer.host, port: printer.port });
+      } catch {
+        return { ok: false, reason: 'offline' };
+      }
+    },
     async print(job: PrintJob): Promise<PrintOutcome> {
       const config = deps.config();
       if (config.printers.length === 0) {
