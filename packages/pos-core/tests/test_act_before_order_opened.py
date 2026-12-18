@@ -2,7 +2,7 @@
 old PIN session of theirs from before the order existed.
 
 An act new to the server counts only when it is stamped no earlier than the order's `opened_at`
-(minus the clock skew tolerance). Flagged `identity_unverified`, never refused.
+(minus twice the clock skew tolerance). Flagged `identity_unverified`, never refused.
 """
 
 from dataclasses import replace
@@ -92,6 +92,7 @@ def test_a_void_replacing_a_held_one_is_held_to_the_same_floor() -> None:
     pushed = edit(stored, 201, lines=with_line(stored, L1, void=back))
     merged = merge_order(stored, pushed, ctx)
     assert SyncFlag.identity_unverified in merged.result.flags
+    assert merged.document is not None and merged.document.lines[0].void == held.lines[0].void
 
 
 def test_a_clock_a_little_behind_is_not_flagged() -> None:

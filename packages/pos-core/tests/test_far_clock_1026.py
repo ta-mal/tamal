@@ -25,7 +25,9 @@ def _held_void_order() -> p.Order:
             "void": p.LineVoid(at=at(10), by=WAITER, reason_code="wrong_item", was_prepared=False),
         }
     )
-    return order([mine])
+    # The order was opened on that far-off clock too (#1092: an act is not held to a floor
+    # before an order whose own `opened_at` is at the edge).
+    return order([mine], opened_at=EARLIEST_INSTANT)
 
 
 def _replacement(when: dt.datetime) -> p.Order:

@@ -68,7 +68,7 @@ class Act:
     """An `event` authorization (#1090) signs the event's cycle (`data.cycle`) too."""
     not_before: dt.datetime | None = None
     """#1092 (proposed): the earliest instant the act may be stamped at. An act of an order the
-    server holds is not before the order was opened (less the clock skew tolerance): no PIN
+    server holds is not before the order was opened (less twice the clock skew tolerance): no PIN
     session of the person from before the order existed stands behind it."""
     signed_at: dt.datetime | None = None
     """#1023: the instant the device wrote when `at` was held at the calendar's edge. The proof
@@ -319,9 +319,9 @@ def all_proven(
     """Every act has a PIN session of its person behind it on this device, and every
     authorization its own proof."""
     for act in acts:
-        # An act held at the calendar's edge came from a reset clock (flagged `clock_skew`, its
-        # session is far off too, #1023): the floor cannot tell where it really was.
-        if act.not_before is not None and act.at < act.not_before and not at_an_edge(act.at):
+        # No edge exemption: a session held at the calendar's edge is as easy to forge as any
+        # other, so a reset clock's act before the order opened is a (rare) false flag.
+        if act.not_before is not None and act.at < act.not_before:
             return False
         in_session = any(
             session.staff_id == act.by

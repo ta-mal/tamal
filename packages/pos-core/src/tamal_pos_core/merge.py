@@ -609,7 +609,9 @@ def merge_order(
     # TODO: #1098 an act stamped inside the order's life, in an old session, still passes, and
     # a new order sets its own `opened_at`.
     new_acts = new_acts_of_order(stored, as_sent, typed=typed)
-    floor = stored.opened_at - 2 * ctx.clock_skew_tolerance if stored is not None else None
+    floor = None
+    if stored is not None and not at_an_edge(stored.opened_at):
+        floor = stored.opened_at - 2 * ctx.clock_skew_tolerance
     new_acts = [replace(a, not_before=floor) for a in new_acts]
     if _unproven(new_acts, ctx, signed_at):
         flags.add(SyncFlag.identity_unverified)
