@@ -11,7 +11,7 @@ import {
   canCloseAgain,
   closedOnDevice,
   failedVoidStations,
-  newlyVoidedLineIds,
+  cancelVoidedLineIds,
   PosError,
 } from '../../../local/orderDocs';
 import {
@@ -20,6 +20,7 @@ import {
   useOrderCommands,
   useVoidInfo,
 } from '../../../local/orderStore';
+import { activeQrCheckouts } from '../../../local/qrPay';
 import { useLocalFloor } from '../../../local/store';
 import { useStations } from '../../../local/useStations';
 import { lastTickets, lastVoidTickets } from './lastTickets';
@@ -266,7 +267,8 @@ export function OrderScreen({ target, headingLevel, onLeave, onSent }: OrderScre
         order?.status === 'open' &&
         pos !== null &&
         hasPermission(pos.permissions, 'pos.sell') &&
-        !(order.payments ?? []).some((p) => p.reversal == null)
+        !(order.payments ?? []).some((p) => p.reversal == null) &&
+        activeQrCheckouts(order, Date.now()).length === 0
           ? () => {
               setCancelling(true);
             }
@@ -621,7 +623,7 @@ export function OrderScreen({ target, headingLevel, onLeave, onSent }: OrderScre
             const cancelled = await commands.cancelOrder(order.id, input);
             setCancelling(false);
             // Only the dishes this cancel voided: an earlier void's ticket is its own business.
-            const names = failedVoidStations(cancelled, newlyVoidedLineIds(order, cancelled))
+            const names = failedVoidStations(cancelled, cancelVoidedLineIds(cancelled))
               .map((stationId) => stations.find((s) => s.id === stationId)?.name)
               .filter((name): name is string => name !== undefined);
             if (names.length > 0) {

@@ -6,7 +6,7 @@ import { toBase64, utf8 } from '../lib/bytes';
 import { authorizationMessage, type PinKeys } from '../pin/pinCrypto';
 import type { PrintDriver } from '../print/queue';
 import { applySnapshot } from './apply';
-import { ANA, id, LOCATION_ID, PASTOR, snapshotOf } from './fixtures.testing';
+import { ANA, id, LOCATION_ID, PASTOR, snapshotOf, VOID_MANAGER } from './fixtures.testing';
 import { createOrderCommands, PosError } from './orderStore';
 import { readOrder } from './queries';
 
@@ -38,7 +38,10 @@ async function tablet() {
   const memory = openTestDb();
   const db = Object.create(memory, { persistent: { value: true } }) as typeof memory;
   await migrate(db);
-  await applySnapshot(db, snapshotOf({ stations: [COCINA], menu_items: [TACO], staff: [ANA] }));
+  await applySnapshot(
+    db,
+    snapshotOf({ stations: [COCINA], menu_items: [TACO], staff: [ANA, VOID_MANAGER] }),
+  );
   let clock = Date.parse('2026-12-13T18:00:00Z');
   const commands = createOrderCommands(
     () => Promise.resolve(db),

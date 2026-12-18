@@ -807,7 +807,7 @@ export function cancelOrder(order: Order, input: CancelInput, actor: Actor): Ord
     );
   }
   if (activeQrCheckouts(order, actor.now).length > 0) {
-    throw new PosError('order_has_payments', `order ${order.folio} has a QR payment going`);
+    throw new PosError('qr_in_progress', `order ${order.folio} has a guest paying by QR`);
   }
   const needsManager = !cameToNothing(order);
   if (needsManager && (input.authorizedBy === '' || input.authorizationProof === '')) {
@@ -920,10 +920,17 @@ export function failedVoidStations(order: Order, lineIds: readonly string[]): st
   return [...latest].filter(([, v]) => v.failed).map(([stationId]) => stationId);
 }
 
-/** The lines that were voided between two saves of an order (a cancel's own dishes, #1036). */
-export function newlyVoidedLineIds(before: Order, after: Order): string[] {
-  const was = new Set((before.lines ?? []).filter((l) => l.void != null).map((l) => l.id));
-  return (after.lines ?? []).filter((l) => l.void != null && !was.has(l.id)).map((l) => l.id);
+/**
+ * The dishes a cancelled order's `cancelled` event voided with it (#1036): the cancel gives its
+ * dishes' voids the same instant as its own event, so a dish another tablet voided a moment
+ * before (and this tablet had not seen) is not counted.
+ */
+export function cancelVoidedLineIds(order: Order): string[] {
+  const event = [...(order.events ?? [])].reverse().find((e) => e.kind === 'cancelled');
+  if (event === undefined) return [];
+  return (order.lines ?? [])
+    .filter((l) => l.void?.at === event.at && l.void.reason_code !== 'not_sent')
+    .map((l) => l.id);
 }
 
 /**
@@ -1031,7 +1038,7 @@ export function voidLine(order: Order, lineId: string, input: VoidInput, actor: 
       authorized_by: input.authorizedBy,
       authorization_proof: input.authorizationProof,
       reason_code: input.reasonCode,
-      note: input.note ?? null,
+      note: textOrNull(input.note),
       was_prepared: input.wasPrepared,
     },
   };

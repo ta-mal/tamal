@@ -4,6 +4,8 @@ import { AGUA, GRINGA, id, LOCATION_ID, PASTOR } from './fixtures.testing';
 import {
   addLine,
   businessDate,
+  cancelOrder,
+  cancelVoidedLineIds,
   type Actor,
   openOrder,
   PosError,
@@ -395,6 +397,15 @@ describe('voiding a line the kitchen received', () => {
     expect(older?.void).toMatchObject({ reason_code: 'not_sent', authorized_by: null });
   });
 
+  it('stores a blank note as no note, like every other note (#1036)', () => {
+    const order = sentOrder();
+    const lineId = order.lines?.[0]?.id ?? '';
+    const after = voidLine(order, lineId, { ...why, note: '   ', ...auth }, ana(50));
+    expect(after.lines?.[0]?.void?.note).toBeNull();
+    const trimmed = voidLine(order, lineId, { ...why, note: '  frío ', ...auth }, ana(50));
+    expect(trimmed.lines?.[0]?.void?.note).toBe('frío');
+  });
+
   it('refuses a sent line with no manager or no proof', () => {
     const order = sentOrder();
     const lineId = order.lines?.[0]?.id ?? '';
@@ -417,5 +428,56 @@ describe('voiding a line the kitchen received', () => {
     expect(() =>
       voidLine({ ...order, status: 'closed' }, lineId, { ...why, ...auth }, ana(50)),
     ).toThrow(/is closed/);
+  });
+});
+
+describe('cancelling a whole order: edges (#1036)', () => {
+  const MANAGER = id(301);
+  const PROOF = 'wXI8ZoK7JfwaeFwI6QiluHLVjt2yWmCg7plN7hHS0jw=';
+  const asked = { eventId: id(950), reasonCode: 'x', note: null };
+
+  it('a guest paying by QR is its own refusal, not "reverse the payment"', () => {
+    const order = addLine(fresh(), { item: PASTOR }, ana(1));
+    const checkId = order.checks[0]?.id ?? '';
+    const withQr = {
+      ...order,
+      events: [
+        ...(order.events ?? []),
+        {
+          id: id(951),
+          kind: 'qr_checkout_started',
+          at: new Date(T + 5).toISOString(),
+          by: id(300),
+          authorized_by: null,
+          device_id: id(900),
+          reason_code: null,
+          note: null,
+          data: {
+            checkout_id: id(952),
+            check_id: checkId,
+            amount: 2500,
+            tip: 0,
+            hold_until: new Date(T + 600_000).toISOString(),
+          },
+        },
+      ],
+    } as typeof order;
+    expect(() =>
+      cancelOrder(withQr, { ...asked, authorizedBy: '', authorizationProof: '' }, ana(100)),
+    ).toThrow(expect.objectContaining({ code: 'qr_in_progress' }));
+  });
+
+  it('names only the dishes this cancel voided, never one voided just before by another tablet', () => {
+    let order = addLine(fresh(), { item: PASTOR }, ana(1));
+    order = addLine(order, { item: GRINGA }, ana(2));
+    const ids = (order.lines ?? []).map((l) => l.id);
+    order = sendLines(order, ids, null, ana(10));
+    const auth = { authorizedBy: MANAGER, authorizationProof: PROOF };
+    const why = { reasonCode: 'x', wasPrepared: false };
+    // Another tablet voided the first dish; this tablet's screen has not seen it yet.
+    order = voidLine(order, ids[0] ?? '', { ...why, ...auth }, ana(20));
+    order = voidLine(order, ids[1] ?? '', { ...why, ...auth }, ana(30));
+    const cancelled = cancelOrder(order, { ...asked, ...auth }, ana(30));
+    expect(cancelVoidedLineIds(cancelled)).toEqual([ids[1]]);
   });
 });

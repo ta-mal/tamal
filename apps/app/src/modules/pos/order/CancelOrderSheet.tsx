@@ -109,7 +109,11 @@ export function CancelOrderSheet({
         : null;
 
   return (
-    <Sheet onClose={onClose} title={T.title(folio)} subtitle={T.subtitle}>
+    <Sheet
+      onClose={onClose}
+      title={T.title(folio)}
+      subtitle={dishesSent ? T.subtitle : T.subtitlePaid}
+    >
       <div className="pos-item-form pos-void">
         {blocker !== null ? (
           <p className="pos-ticket-error" role="alert">
