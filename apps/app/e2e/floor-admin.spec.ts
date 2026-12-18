@@ -891,26 +891,29 @@ test.describe('the floor does not move under a tap (#973)', () => {
 
 /**
  * The keyboard goes back to the button a question or a refused write was made from (#1008). The
- * mock keeps the codes it makes, shared by every test, so each test works on a table of its own
- * (by position, after the ones the other tests use).
+ * mock keeps the codes it makes, shared by every test, so each test works on a table of its own.
+ * `table-qr.spec.ts` takes 2, 5 and T2 in Chromium and 3, 6 and T3 in Firefox, and the guest tests
+ * hold 1 and 4: each browser here takes the other browser's three (a run has one browser) and T1.
  */
 test.describe('the QR panel gives the keyboard back (#1013)', () => {
   const make = /^(Generar código|Generar uno nuevo)$/;
+  const own = (project: string, n: 0 | 1 | 2 | 3) =>
+    (project === 'firefox' ? ['2', '5', 'T2', 'T1'] : ['3', '6', 'T3', 'T1'])[n] ?? '';
 
-  async function openQr(page: Page, at: number) {
+  async function openQr(page: Page, label: string) {
     await signInDemo(page, 'gerente');
     await navigation(page).getByRole('button', { name: 'Menú' }).click();
     await page.getByRole('button', { name: 'Salón y mesas', exact: true }).click();
     await expect(page.getByRole('status').filter({ hasText: 'El pago por QR' })).toBeVisible();
-    const opener = page.getByRole('button', { name: /^Código QR de mesa/ }).nth(at);
+    const opener = page.getByRole('button', { name: `Código QR de mesa ${label}`, exact: true });
     await expect(opener).toBeEnabled();
     await opener.click();
     return opener;
   }
 
   /** The table has a live code: made now, so the panel offers "Generar uno nuevo" and "Desactivar". */
-  async function withLiveCode(page: Page, at: number) {
-    const opener = await openQr(page, at);
+  async function withLiveCode(page: Page, label: string) {
+    const opener = await openQr(page, label);
     await page.getByRole('button', { name: make }).click();
     if (await page.getByRole('button', { name: 'Sí, generar uno nuevo' }).isVisible()) {
       await page.getByRole('button', { name: 'Sí, generar uno nuevo' }).click();
@@ -921,8 +924,8 @@ test.describe('the QR panel gives the keyboard back (#1013)', () => {
 
   test('Cancelar on the "generar uno nuevo" question gives its button the keyboard back', async ({
     page,
-  }) => {
-    await withLiveCode(page, 2);
+  }, info) => {
+    await withLiveCode(page, own(info.project.name, 0));
     await page.getByRole('button', { name: 'Generar uno nuevo' }).click();
     await expect(page.getByRole('button', { name: 'Sí, generar uno nuevo' })).toBeVisible();
     await page.getByRole('button', { name: 'Cancelar' }).click();
@@ -931,8 +934,8 @@ test.describe('the QR panel gives the keyboard back (#1013)', () => {
 
   test('Cancelar on the "desactivar" question gives its button the keyboard back', async ({
     page,
-  }) => {
-    await withLiveCode(page, 3);
+  }, info) => {
+    await withLiveCode(page, own(info.project.name, 1));
     await page.getByRole('button', { name: 'Desactivar código' }).click();
     await expect(page.getByRole('button', { name: 'Sí, desactivar' })).toBeVisible();
     await page.getByRole('button', { name: 'Cancelar' }).click();
@@ -941,8 +944,8 @@ test.describe('the QR panel gives the keyboard back (#1013)', () => {
 
   test('after a desactivar the panel closes and its table button has the keyboard', async ({
     page,
-  }) => {
-    const opener = await withLiveCode(page, 4);
+  }, info) => {
+    const opener = await withLiveCode(page, own(info.project.name, 2));
     await page.getByRole('button', { name: 'Desactivar código' }).click();
     await page.getByRole('button', { name: 'Sí, desactivar' }).click();
     await expect(opener).toHaveAttribute('aria-expanded', 'false');
@@ -951,8 +954,8 @@ test.describe('the QR panel gives the keyboard back (#1013)', () => {
 
   test('Cancelar on the "Imprimir códigos" question, and a refused print, give its button the keyboard back', async ({
     page,
-  }) => {
-    await withLiveCode(page, 5);
+  }, info) => {
+    await withLiveCode(page, own(info.project.name, 3));
     // A new page forgets the code it showed, so the table now needs a new one to be printed.
     await page.reload();
     await signInDemo(page, 'gerente');
