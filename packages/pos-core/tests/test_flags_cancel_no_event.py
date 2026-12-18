@@ -5,7 +5,20 @@ to nothing needs no event, and a `cancelled` event of the current cycle covers i
 
 from dataclasses import replace
 
-from pos_documents import CTX, ITEMS, MANAGER, STAFF, at, edit, event, line, order, uid, with_line
+from pos_documents import (
+    CTX,
+    ITEMS,
+    MANAGER,
+    STAFF,
+    WAITER,
+    at,
+    edit,
+    event,
+    line,
+    order,
+    uid,
+    with_line,
+)
 
 from tamal_contracts import pos as p
 from tamal_contracts.pos import SyncFlag
@@ -22,11 +35,16 @@ def sent() -> p.Order:
     return edit(base, 10, lines=with_line(base, L1, sent_at=at(10)))
 
 
-def cancel(document: p.Order, *, with_event: bool, t: float = 20) -> p.Order:
+def cancel(document: p.Order, *, with_event: bool, t: float = 20, cycle: int = 0) -> p.Order:
     events = [*document.events]
     if with_event:
-        events.append(event(5, "cancelled", t=t, by=MANAGER))
+        events.append(managed(5, "cancelled", t, cycle))
     return edit(document, t, status=p.OrderStatus.cancelled, cancelled_at=at(t), events=events)
+
+
+def managed(n: int, kind: str, t: float, cycle: int, device: int = 0) -> p.OrderEvent:
+    """A manager-approved event of `cycle` (#1090: the cycle a cancel ends, a reopening starts)."""
+    return event(n, kind, t=t, device=device, by=WAITER, authorized_by=MANAGER, cycle=cycle)
 
 
 def flags_of(
@@ -62,7 +80,7 @@ def test_an_earlier_cancel_does_not_cover_a_later_one() -> None:
         status=p.OrderStatus.open,
         cancelled_at=None,
         reopen_count=1,
-        events=[*first.events, event(6, "reopened", t=1000, by=MANAGER)],
+        events=[*first.events, managed(6, "reopened", 1000, 1)],
     )
     again = edit(
         reopened, 1100, status=p.OrderStatus.cancelled, cancelled_at=at(1100), reopen_count=1
@@ -70,34 +88,13 @@ def test_an_earlier_cancel_does_not_cover_a_later_one() -> None:
     assert flags_of(again, reopened) == [SyncFlag.permission_missing]
 
 
-def test_a_real_cancel_before_another_tablets_reopen_of_its_cycle_is_held() -> None:
-    """The accepted cost (proposed, #1088): two tablets reopen one cycle; one cancels with its
-    event, the other reopened later by its clock (or ran fast). Device clocks cannot tell this
-    from a bare cancel after a reopening, so the check is held for a manager, never refused,
-    and any order of arrival ends the same."""
-    base = sent()
-    reopened_b = edit(
-        base, 1000, reopen_count=1, events=[event(6, "reopened", t=1000, device=1, by=MANAGER)]
-    )
-    cancelled_b = edit(
-        reopened_b,
-        1100,
-        status=p.OrderStatus.cancelled,
-        cancelled_at=at(1100),
-        events=[*reopened_b.events, event(7, "cancelled", t=1100, device=1, by=MANAGER)],
-    )
-    late_reopen = edit(
-        base, 3000, reopen_count=1, events=[event(8, "reopened", t=3000, device=2, by=MANAGER)]
-    )
-    assert flags_of(cancelled_b, base) == []  # alone, the real cancel covers itself
-    held = [SyncFlag.permission_missing]
-    stored = merge_order(base, cancelled_b, KNOWS).document
-    assert flags_of(late_reopen, stored) == held
-    stored = merge_order(base, late_reopen, KNOWS).document
-    assert flags_of(cancelled_b, stored) == held
+# The accepted cost of #1088 (a real cancel stamped before another tablet's reopening of the
+# same cycle was held) is gone with #1090: `test_cancel_cycle_1090.py` pins that it is not.
 
 
 def test_a_reopen_soon_after_a_cancel_does_not_cover_a_bare_second_cancel() -> None:
+    """The bare second cancel is stamped 250 s in: inside the old clock tolerance of the first
+    cancel, so only its cycle tells them apart (#1090)."""
     first = cancel(sent(), with_event=True, t=20)
     reopened = edit(
         first,
@@ -105,10 +102,10 @@ def test_a_reopen_soon_after_a_cancel_does_not_cover_a_bare_second_cancel() -> N
         status=p.OrderStatus.open,
         cancelled_at=None,
         reopen_count=1,
-        events=[*first.events, event(6, "reopened", t=200, by=MANAGER)],
+        events=[*first.events, managed(6, "reopened", 200, 1)],
     )
     again = edit(
-        reopened, 400, status=p.OrderStatus.cancelled, cancelled_at=at(400), reopen_count=1
+        reopened, 250, status=p.OrderStatus.cancelled, cancelled_at=at(250), reopen_count=1
     )
     assert flags_of(again, reopened) == [SyncFlag.permission_missing]
 
@@ -121,7 +118,7 @@ def test_a_backdated_cancelled_at_cannot_pull_an_old_event_in() -> None:
         status=p.OrderStatus.open,
         cancelled_at=None,
         reopen_count=1,
-        events=[*first.events, event(6, "reopened", t=1000, by=MANAGER)],
+        events=[*first.events, managed(6, "reopened", 1000, 1)],
     )
     backdated = edit(
         reopened, 1100, status=p.OrderStatus.cancelled, cancelled_at=at(15), reopen_count=1
@@ -147,8 +144,8 @@ def test_a_duplicate_reopen_of_an_earlier_cycle_does_not_pull_an_old_cancel_in()
         reopen_count=1,
         events=[
             *first.events,
-            event(6, "reopened", t=1000, by=MANAGER),
-            event(7, "reopened", t=1500, device=1, by=MANAGER),
+            managed(6, "reopened", 1000, 1),
+            managed(7, "reopened", 1500, 1, device=1),
         ],
     )
     second = edit(
@@ -156,7 +153,7 @@ def test_a_duplicate_reopen_of_an_earlier_cycle_does_not_pull_an_old_cancel_in()
         3000,
         status=p.OrderStatus.cancelled,
         cancelled_at=at(3000),
-        events=[*reopened.events, event(8, "cancelled", t=3000, by=MANAGER)],
+        events=[*reopened.events, managed(8, "cancelled", 3000, 1)],
     )
     again = edit(
         second,
@@ -164,7 +161,7 @@ def test_a_duplicate_reopen_of_an_earlier_cycle_does_not_pull_an_old_cancel_in()
         status=p.OrderStatus.open,
         cancelled_at=None,
         reopen_count=2,
-        events=[*second.events, event(9, "reopened", t=5000, by=MANAGER)],
+        events=[*second.events, managed(9, "reopened", 5000, 2)],
     )
     for stamp in (3000, 6000):
         bare = edit(
@@ -184,7 +181,7 @@ def test_a_cancel_stamped_in_the_future_covers_nothing() -> None:
         status=p.OrderStatus.open,
         cancelled_at=None,
         reopen_count=1,
-        events=[*first.events, event(6, "reopened", t=1000, by=MANAGER)],
+        events=[*first.events, managed(6, "reopened", 1000, 1)],
     )
     again = edit(
         reopened, 1100, status=p.OrderStatus.cancelled, cancelled_at=at(1100), reopen_count=1

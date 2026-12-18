@@ -733,7 +733,7 @@ def test_cancelling_an_order_nothing_came_of_needs_no_permission() -> None:
         one, 1, payments=[payment(1, 100).model_copy(update={"reversal": reversal(by=MANAGER)})]
     )
     assert flags_of(edit(paid, 2, **cancelled)) == [SyncFlag.permission_missing]
-    by_manager = [event(1, "cancelled", by=WAITER, authorized_by=MANAGER)]
+    by_manager = [event(1, "cancelled", by=WAITER, authorized_by=MANAGER, cycle=0)]
     assert flags_of(edit(sent, 3, events=by_manager)) == []
 
 
@@ -920,12 +920,13 @@ def test_every_kind_of_authorization_has_its_own_subject() -> None:
             allowed=off,
             event_kind="reopened",
             order_id=base.id,
+            cycle=1,
         )
         return {"authorized_by": MANAGER, "authorization_proof": proof}
 
     off = discount(t=9, by=WAITER)
     back = reversal(9, by=WAITER)
-    reopened = event(5, "reopened", t=9, by=WAITER)
+    reopened = event(5, "reopened", t=9, by=WAITER, cycle=1)
     Change = Callable[[dict[str, Any]], dict[str, Any]]
     cases: list[tuple[str, UUID, Change]] = [
         ("order_discount", base.id, lambda more: {"discount": off.model_copy(update=more)}),

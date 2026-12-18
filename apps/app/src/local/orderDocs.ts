@@ -764,15 +764,30 @@ export function reopenOrder(order: Order, input: ReopenInput, actor: Actor): Ord
   }
   if (input.reasonCode === '') throw new PosError('reason_needed', 'a reopen needs a reason');
   const at = instantOf(actor.now);
+  const cycle = reopenCycle(order);
   const event: OrderEvent = {
-    ...eventOf('reopened', actor, at),
+    // #1090: the cycle this reopen starts; the manager's proof signs it.
+    ...eventOf('reopened', actor, at, { cycle }),
     id: input.eventId,
     authorized_by: input.authorizedBy,
     authorization_proof: input.authorizationProof,
     reason_code: input.reasonCode,
     note: textOrNull(input.note),
   };
-  return saved(order, at, { status: 'open', reopen_count: (order.reopen_count ?? 0) + 1 }, [event]);
+  return saved(order, at, { status: 'open', reopen_count: cycle }, [event]);
+}
+
+/**
+ * The cycle (contract v0.57.0, #1090) a `cancelled` event of `order` ends: its `reopen_count`
+ * now. The manager's PIN proof signs it, so the server counts that cancel for this cycle only.
+ */
+export function cancelCycle(order: Order): number {
+  return order.reopen_count ?? 0;
+}
+
+/** The cycle a `reopened` event of `order` starts: one more than its `reopen_count` now. */
+export function reopenCycle(order: Order): number {
+  return cancelCycle(order) + 1;
 }
 
 /** What cancelling a whole order records (#168). The manager is left out when nothing came of it. */
@@ -787,10 +802,15 @@ export interface CancelInput {
 
 /**
  * True when no station got a dish of the order and nobody paid (a payment later reversed
- * counts): cancelling it takes nothing back and needs no manager (contract 5.7).
+ * counts): cancelling it takes nothing back and needs no manager (contract 5.7). A `sent`
+ * event counts as something sent, as the server reads it (#1090).
  */
 export function cameToNothing(order: Order): boolean {
-  return (order.payments ?? []).length === 0 && (order.lines ?? []).every((l) => l.sent_at == null);
+  return (
+    (order.payments ?? []).length === 0 &&
+    (order.lines ?? []).every((l) => l.sent_at == null) &&
+    (order.events ?? []).every((e) => e.kind !== 'sent')
+  );
 }
 
 /**
@@ -819,7 +839,8 @@ export function cancelOrder(order: Order, input: CancelInput, actor: Actor): Ord
   if (input.reasonCode === '') throw new PosError('reason_needed', 'a cancel needs a reason');
   const at = instantOf(actor.now);
   const event: OrderEvent = {
-    ...eventOf('cancelled', actor, at),
+    // #1090: the cycle this cancel ends; a manager's proof signs it.
+    ...eventOf('cancelled', actor, at, { cycle: cancelCycle(order) }),
     id: input.eventId,
     ...(needsManager
       ? { authorized_by: input.authorizedBy, authorization_proof: input.authorizationProof }

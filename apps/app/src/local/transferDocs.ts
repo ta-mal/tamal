@@ -1,6 +1,15 @@
 import type { Order, OrderLine } from '@tamal/api-client';
 import { counts } from '@tamal/money';
-import { type Actor, eventOf, instantOf, PosError, requireOpen, saved, uuidv7 } from './orderDocs';
+import {
+  type Actor,
+  cancelCycle,
+  eventOf,
+  instantOf,
+  PosError,
+  requireOpen,
+  saved,
+  uuidv7,
+} from './orderDocs';
 
 /**
  * Moving an order to another table, handing it to another waiter and joining two orders (#170),
@@ -248,7 +257,14 @@ export function mergeOrders(
     },
     [
       eventOf('merged_out', actor, at, { into_order_id: target.id }),
-      eventOf('cancelled', actor, cancelledAt, { reason: 'merged', into_order_id: target.id }),
+      // #1090: the cycle the merge's cancel ends, or the server holds a merge of sent dishes.
+      // TODO: #1093 sign this cancel with the manager's approval (authorized_by and a proof of
+      // its cycle): a waiter's merge on a manager's PIN, or any merge after a reopen, is held.
+      eventOf('cancelled', actor, cancelledAt, {
+        reason: 'merged',
+        into_order_id: target.id,
+        cycle: cancelCycle(source),
+      }),
     ],
   );
 

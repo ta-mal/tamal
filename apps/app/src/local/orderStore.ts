@@ -26,6 +26,7 @@ import {
   type Actor,
   closeIfPaid,
   cameToNothing,
+  cancelCycle,
   cancelOrder,
   discountLine,
   type DiscountInput,
@@ -41,6 +42,7 @@ import {
   removeLine,
   removeLineDiscount,
   removeOrderDiscount,
+  reopenCycle,
   reopenOrder,
   saved,
   requireClosed,
@@ -1377,7 +1379,8 @@ export function createOrderCommands(
                 );
                 voidedNow.push(line.id);
               }
-              // #1082: the proof signs the event's kind and the order, so it is no reopen's.
+              // #1082: the proof signs the event's kind and the order, so it is no reopen's;
+              // #1090: and the cycle it ends, so it covers no later cancel.
               const proof = await proveEventAuthorization(
                 copy(),
                 asked.authorizedBy,
@@ -1386,6 +1389,7 @@ export function createOrderCommands(
                 actor.now,
                 'cancelled',
                 order.id,
+                cancelCycle(current),
               );
               return cancelOrder(current, { ...asked, authorizationProof: proof }, actor);
             } finally {
@@ -1611,6 +1615,7 @@ export function createOrderCommands(
               actor.now,
               'reopened',
               order.id,
+              reopenCycle(order), // #1090: the cycle it starts
             );
             return reopenOrder(order, { ...asked, authorizationProof: proof }, actor);
           },

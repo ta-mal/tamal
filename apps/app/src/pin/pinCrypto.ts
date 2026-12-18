@@ -127,10 +127,16 @@ export type AuthorizedThing =
 /** The order events a manager's PIN can allow: a reopen and a cancel. */
 export type AuthorizedEventKind = 'reopened' | 'cancelled';
 
+/** The highest cycle (`reopen_count`) the contract allows (`MAX_COUNT`). */
+const MAX_CYCLE = 9999;
+
 /**
  * What a manager's PIN allows for an order event (#1082, proposed, contract v0.56.0): the
  * event's id, its kind, the order's id, the device that wrote it and the event's `at`. So a
  * proof made for a reopen is no proof of a cancel, nor of an event of another order.
+ * #1090 (proposed, v0.57.0, message v3): also the event's cycle (`data.cycle`: the
+ * `reopen_count` a cancel ends, the one a reopen starts), so a cancel approved for one cycle
+ * is no proof for another.
  */
 export function eventAuthorizationMessage(
   staffId: string,
@@ -139,9 +145,13 @@ export function eventAuthorizationMessage(
   atMs: number,
   kind: AuthorizedEventKind,
   orderId: string,
+  cycle: number,
 ): string {
+  if (!Number.isInteger(cycle) || cycle < 0 || cycle > MAX_CYCLE) {
+    throw new Error(`An event cycle is a whole number from 0 to ${MAX_CYCLE}.`);
+  }
   return [
-    'tamal/pin-authorization/v2',
+    'tamal/pin-authorization/v3',
     staffId.toLowerCase(),
     deviceId.toLowerCase(),
     'event',
@@ -149,6 +159,7 @@ export function eventAuthorizationMessage(
     String(Math.floor(atMs)),
     kind,
     orderId.toLowerCase(),
+    String(cycle),
   ].join('\n');
 }
 
@@ -161,12 +172,13 @@ export async function proveEventAuthorization(
   atMs: number,
   kind: AuthorizedEventKind,
   orderId: string,
+  cycle: number,
 ): Promise<string> {
   try {
     return toBase64(
       await hmac(
         keys.proofKey,
-        utf8(eventAuthorizationMessage(staffId, deviceId, eventId, atMs, kind, orderId)),
+        utf8(eventAuthorizationMessage(staffId, deviceId, eventId, atMs, kind, orderId, cycle)),
       ),
     );
   } finally {

@@ -503,7 +503,7 @@ def build_pin() -> str:
                     "proof": pin.prove(proofs, priced),
                 },
                 # #1082 (proposed, v0.56.0): a reopen or a cancel signs the event's kind and the
-                # order's id, message v2.
+                # order's id; #1090 (proposed, v0.57.0): and its cycle, message v3.
                 "event_authorizations": [
                     {
                         "staff_id": str(staff),
@@ -511,14 +511,15 @@ def build_pin() -> str:
                         "event_id": str(voided_line),
                         "kind": kind,
                         "order_id": str(_id(1, n)),
+                        "cycle": cycle,
                         "at": started.isoformat(),
                         "message": signed.decode("ascii"),
                         "proof": pin.prove(proofs, signed),
                     }
-                    for kind in ("reopened", "cancelled")
+                    for kind, cycle in (("reopened", n + 1), ("cancelled", n))
                     for signed in [
                         pin.event_authorization_message(
-                            staff, device, voided_line, started, kind, _id(1, n)
+                            staff, device, voided_line, started, kind, _id(1, n), cycle
                         )
                     ]
                 ],

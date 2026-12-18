@@ -116,6 +116,8 @@ describe('reopening a closed check with a manager PIN (#727)', () => {
       authorized_by: MANAGER,
       reason_code: 'add_items',
       device_id: WHO.deviceId,
+      // #1090: the cycle this reopen starts.
+      data: { cycle: 1 },
     });
     const at = Date.parse(event?.at ?? '');
     const message = eventAuthorizationMessage(
@@ -125,6 +127,7 @@ describe('reopening a closed check with a manager PIN (#727)', () => {
       at,
       'reopened',
       closed.id,
+      1,
     );
     expect(event?.authorization_proof).toBe(await hmac(secret, message));
     expect(keys.proofKey.every((b) => b === 0)).toBe(true);

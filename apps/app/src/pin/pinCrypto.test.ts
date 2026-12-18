@@ -94,6 +94,7 @@ interface Case {
     event_id: string;
     kind: string;
     order_id: string;
+    cycle: number;
     at: string;
     message: string;
     proof: string;
@@ -160,13 +161,21 @@ describe('the PIN sums agree with the contract vectors (03 section 5.7)', () => 
     });
 
     for (const [n, a] of c.event_authorizations.entries()) {
-      it(`makes the event authorization proof (#1082, message v2) ${n} for ${c.pin}`, async () => {
+      it(`makes the event authorization proof (#1090, message v3) ${n} for ${c.pin}`, async () => {
         const keys = await checkPin(digits(c.pin), c.verifier, fromBase64(c.verifier_key_b64));
         if (keys === null) throw new Error('The right PIN was refused.');
         const atMs = Date.parse(a.at);
         const kind = a.kind as AuthorizedEventKind;
         expect(
-          eventAuthorizationMessage(a.staff_id, a.device_id, a.event_id, atMs, kind, a.order_id),
+          eventAuthorizationMessage(
+            a.staff_id,
+            a.device_id,
+            a.event_id,
+            atMs,
+            kind,
+            a.order_id,
+            a.cycle,
+          ),
         ).toBe(a.message);
         expect(
           await proveEventAuthorization(
@@ -177,6 +186,7 @@ describe('the PIN sums agree with the contract vectors (03 section 5.7)', () => 
             atMs,
             kind,
             a.order_id,
+            a.cycle,
           ),
         ).toBe(a.proof);
       });
