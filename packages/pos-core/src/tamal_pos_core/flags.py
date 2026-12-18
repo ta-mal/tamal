@@ -203,6 +203,26 @@ def reopened_with_no_new_event(stored: Order | None, merged: Order) -> bool:
     return merged.reopen_count - before > new
 
 
+def cancelled_with_no_event(
+    order: Order, tolerance: dt.timedelta = DEFAULT_CLOCK_SKEW_TOLERANCE
+) -> bool:
+    """#1088: the order stands cancelled after something came of it (a line sent or a payment)
+    and no `cancelled` event of its current cycle names who cancelled it, so nobody's `pos.void`
+    can be checked. After a reopening, only a `cancelled` event stamped at or after the latest
+    `reopened` one (less `tolerance`) counts. Reads the merged document, so any order of
+    arrival ends the same, and a late event clears it."""
+    if order.status is not OrderStatus.cancelled:
+        return False
+    if not order.payments and all(line.sent_at is None for line in order.lines):
+        return False  # came to nothing: needs nobody's permission
+    opens = [e.at for e in order.events if e.kind is OrderEventKind.reopened]
+    since = max(opens) - tolerance if opens else None
+    return not any(
+        e.kind is OrderEventKind.cancelled and (since is None or e.at >= since)
+        for e in order.events
+    )
+
+
 def reversed_while_closed(order: Order) -> bool:
     """A payment was reversed at an instant when the merged order stood closed: its latest
     `closed` event (or `closed_at`) up to then is later than its latest `reopened` event. The
