@@ -912,7 +912,15 @@ def test_every_kind_of_authorization_has_its_own_subject() -> None:
     held = store(held, push_with([], base), CHECKED)
 
     def allowed(subject: str, subject_id: UUID) -> dict[str, Any]:
-        proof = authorization(MANAGER, subject, subject_id, t=9, allowed=off)
+        proof = authorization(
+            MANAGER,
+            subject,
+            subject_id,
+            t=9,
+            allowed=off,
+            event_kind="reopened",
+            order_id=base.id,
+        )
         return {"authorized_by": MANAGER, "authorization_proof": proof}
 
     off = discount(t=9, by=WAITER)

@@ -123,6 +123,8 @@ def authorization_message(
         raise ValueError("a line_price proof signs the price: use price_authorization_message")
     if subject == "tip":
         raise ValueError("a tip proof signs the tip: use tip_authorization_message")
+    if subject == "event":
+        raise ValueError("an event proof signs its kind and order: use event_authorization_message")
     if subject == "cash_movement":
         raise ValueError(
             "a cash_movement proof signs its kind and amount: "
@@ -139,6 +141,34 @@ def authorization_message(
         subject,
         subject_id,
         instant_ms(at),
+    )
+    return "\n".join(str(part) for part in parts).encode("ascii")
+
+
+def event_authorization_message(
+    staff_id: UUID,
+    device_id: UUID,
+    event_id: UUID,
+    at: dt.datetime,
+    kind: str,
+    order_id: UUID,
+) -> bytes:
+    """#1082 (proposed, v0.56.0): what the proof of a manager's allowing an order event (a
+    `reopened` or a `cancelled`) signs: this person allowed an event of this kind, on this
+    order, on the device that wrote it, at the event's `at`. So a proof made for a reopen
+    does not pass for a cancel, nor for the same event on another order. The old message
+    (`authorization_message` with the subject `event`, which signed neither) no longer checks."""
+    if not re.fullmatch(r"[a-z_]{1,30}", kind):
+        raise ValueError("an event kind is 1 to 30 of a-z and _")
+    parts = (
+        "tamal/pin-authorization/v2",
+        staff_id,
+        device_id,
+        "event",
+        event_id,
+        instant_ms(at),
+        kind,
+        order_id,
     )
     return "\n".join(str(part) for part in parts).encode("ascii")
 

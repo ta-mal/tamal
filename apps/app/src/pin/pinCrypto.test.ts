@@ -19,6 +19,9 @@ import {
   proveSession,
   sessionMessage,
   tipAuthorizationMessage,
+  eventAuthorizationMessage,
+  proveEventAuthorization,
+  type AuthorizedEventKind,
   proveTipAuthorization,
   UnsupportedVerifierError,
   type PinKeys,
@@ -85,6 +88,16 @@ interface Case {
     message: string;
     proof: string;
   }[];
+  event_authorizations: {
+    staff_id: string;
+    device_id: string;
+    event_id: string;
+    kind: string;
+    order_id: string;
+    at: string;
+    message: string;
+    proof: string;
+  }[];
   tip_authorization: {
     staff_id: string;
     device_id: string;
@@ -145,6 +158,29 @@ describe('the PIN sums agree with the contract vectors (03 section 5.7)', () => 
         await provePriceAuthorization(keys, a.staff_id, a.device_id, a.line_id, atMs, a.price),
       ).toBe(a.proof);
     });
+
+    for (const [n, a] of c.event_authorizations.entries()) {
+      it(`makes the event authorization proof (#1082, message v2) ${n} for ${c.pin}`, async () => {
+        const keys = await checkPin(digits(c.pin), c.verifier, fromBase64(c.verifier_key_b64));
+        if (keys === null) throw new Error('The right PIN was refused.');
+        const atMs = Date.parse(a.at);
+        const kind = a.kind as AuthorizedEventKind;
+        expect(
+          eventAuthorizationMessage(a.staff_id, a.device_id, a.event_id, atMs, kind, a.order_id),
+        ).toBe(a.message);
+        expect(
+          await proveEventAuthorization(
+            keys,
+            a.staff_id,
+            a.device_id,
+            a.event_id,
+            atMs,
+            kind,
+            a.order_id,
+          ),
+        ).toBe(a.proof);
+      });
+    }
 
     it(`makes the tip authorization proof (#858, message v2) for ${c.pin}`, async () => {
       const keys = await checkPin(digits(c.pin), c.verifier, fromBase64(c.verifier_key_b64));

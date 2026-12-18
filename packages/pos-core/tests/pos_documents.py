@@ -347,6 +347,8 @@ def authorization(
     allowed: p.Discount | None = None,
     movement: p.CashMovement | None = None,
     v1: bool = False,
+    event_kind: str | None = None,
+    order_id: UUID | None = None,
 ) -> str:
     """The proof that `who` typed their PIN to allow this one thing at second `t`; a
     `line_price` proof also signs the `price` (#791), a `tip` proof the tip (`price`, #858), a
@@ -366,6 +368,23 @@ def authorization(
             reason_code=allowed.reason_code,
             note=allowed.note,
         )
+    elif subject == "event" and not v1:
+        assert event_kind is not None and order_id is not None
+        message = pin.event_authorization_message(
+            who, device_id, subject_id, at(t), event_kind, order_id
+        )
+    elif subject == "event":
+        # The old proof (`v1`), signing neither the kind nor the order.
+        message = "\n".join(
+            [
+                "tamal/pin-authorization/v1",
+                str(who),
+                str(device_id),
+                subject,
+                str(subject_id),
+                str(pin.instant_ms(at(t))),
+            ]
+        ).encode("ascii")
     elif subject == "cash_movement" and not v1:
         assert movement is not None
         message = pin.cash_movement_authorization_message(

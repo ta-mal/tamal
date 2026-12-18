@@ -502,6 +502,26 @@ def build_pin() -> str:
                     "message": priced.decode("ascii"),
                     "proof": pin.prove(proofs, priced),
                 },
+                # #1082 (proposed, v0.56.0): a reopen or a cancel signs the event's kind and the
+                # order's id, message v2.
+                "event_authorizations": [
+                    {
+                        "staff_id": str(staff),
+                        "device_id": str(device),
+                        "event_id": str(voided_line),
+                        "kind": kind,
+                        "order_id": str(_id(1, n)),
+                        "at": started.isoformat(),
+                        "message": signed.decode("ascii"),
+                        "proof": pin.prove(proofs, signed),
+                    }
+                    for kind in ("reopened", "cancelled")
+                    for signed in [
+                        pin.event_authorization_message(
+                            staff, device, voided_line, started, kind, _id(1, n)
+                        )
+                    ]
+                ],
                 # #858 (proposed, v0.46.0): a big tip signs the payment's id and the tip.
                 "tip_authorization": {
                     "staff_id": str(staff),

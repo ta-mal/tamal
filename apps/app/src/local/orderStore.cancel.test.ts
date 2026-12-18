@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { openTestDb } from '../db/drivers/node.testing';
 import { migrate } from '../db/schema';
 import { toBase64, utf8 } from '../lib/bytes';
-import { authorizationMessage, type PinKeys } from '../pin/pinCrypto';
+import { eventAuthorizationMessage, type PinKeys } from '../pin/pinCrypto';
 import type { PrintDriver } from '../print/queue';
 import { applySnapshot } from './apply';
 import { ANA, id, LOCATION_ID, PASTOR, snapshotOf, T0, VOID_MANAGER } from './fixtures.testing';
@@ -101,13 +101,24 @@ describe('cancelling a whole order (#168)', () => {
       reason_code: 'guest_left',
       note: 'se fueron sin pedir',
     });
-    const message = authorizationMessage(
+    const message = eventAuthorizationMessage(
       MANAGER,
       WHO.deviceId,
-      'event',
       event?.id ?? '',
       Date.parse(event?.at ?? ''),
+      'cancelled',
+      order.id,
     );
+    // #1082: the reopen's message (same event, instant and order) is not this proof.
+    const asReopen = eventAuthorizationMessage(
+      MANAGER,
+      WHO.deviceId,
+      event?.id ?? '',
+      Date.parse(event?.at ?? ''),
+      'reopened',
+      order.id,
+    );
+    expect(event?.authorization_proof).not.toBe(await hmac(secret, asReopen));
     expect(event?.authorization_proof).toBe(await hmac(secret, message));
     expect(keys.proofKey.every((b) => b === 0)).toBe(true);
     // The sent dishes are voided with the answer to "was it made" (#1036): here, not made.

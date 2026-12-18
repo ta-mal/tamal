@@ -192,6 +192,30 @@ def test_a_tip_authorization_signs_the_tip() -> None:
     )
 
 
+def test_an_event_authorization_signs_the_kind_and_the_order() -> None:
+    """#1082 (proposed): a reopen's proof is no cancel's, nor another order's."""
+    order = UUID(int=99)
+    one = pin.event_authorization_message(STAFF, DEVICE, LINE, T0, "reopened", order)
+    assert one.decode("ascii").split("\n") == [
+        "tamal/pin-authorization/v2",
+        str(STAFF),
+        str(DEVICE),
+        "event",
+        str(LINE),
+        str(pin.instant_ms(T0)),
+        "reopened",
+        str(order),
+    ]
+    assert one != pin.event_authorization_message(STAFF, DEVICE, LINE, T0, "cancelled", order)
+    assert one != pin.event_authorization_message(
+        STAFF, DEVICE, LINE, T0, "reopened", UUID(int=100)
+    )
+    with pytest.raises(ValueError, match="kind"):
+        pin.authorization_message(STAFF, DEVICE, "event", LINE, T0)
+    with pytest.raises(ValueError, match="kind"):
+        pin.event_authorization_message(STAFF, DEVICE, LINE, T0, "re\nopened", order)
+
+
 def test_a_tip_has_no_tip_free_message() -> None:
     with pytest.raises(ValueError, match="tip"):
         pin.authorization_message(STAFF, DEVICE, "tip", LINE, T0)
