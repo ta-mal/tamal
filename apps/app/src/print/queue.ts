@@ -43,6 +43,12 @@ export interface PrintJob {
 export interface PrintDriver {
   /** Answers when the printer has the job, or why it did not. Never throws for a printer that does not answer. */
   print(job: PrintJob): Promise<PrintOutcome>;
+  /**
+   * #1073: whether the printer would take a job now, without printing. Asked before the
+   * pre-check makes a pay link, so an offline printer does not end the QR already on the table.
+   * Left out: the driver cannot tell, and the pre-check goes on as before.
+   */
+  ready?(): Promise<PrintOutcome>;
 }
 
 declare global {

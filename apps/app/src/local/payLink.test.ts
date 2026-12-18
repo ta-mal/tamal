@@ -30,8 +30,53 @@ describe('asking the server for a check’s pay link (#905)', () => {
     expect(await requestPayLink(call, 'order-1', 'check-1')).toEqual({ kind: 'link', url: URL });
     expect(seen).toEqual([
       'createCheckPayLink',
-      { path: { orderId: 'order-1', checkId: 'check-1' } },
+      {
+        path: { orderId: 'order-1', checkId: 'check-1' },
+        signal: expect.any(AbortSignal) as AbortSignal,
+      },
     ]);
+  });
+
+  it('#1073: stops asking once the wait is over, so a late answer cannot end a printed QR', async () => {
+    let seen: AbortSignal | undefined;
+    const never: PayLinkCall = (_, args) => {
+      seen = args.signal;
+      return new Promise(() => undefined);
+    };
+    expect(await requestPayLink(never, 'o', 'c', 30)).toEqual({ kind: 'unavailable' });
+    expect(seen?.aborted).toBe(true);
+  });
+
+  it('#1073: asks only after the order is on the server', async () => {
+    const trail: string[] = [];
+    const call: PayLinkCall = () => {
+      trail.push('link');
+      return Promise.resolve(LINK);
+    };
+    const pushed = () => {
+      trail.push('push');
+      return Promise.resolve(true);
+    };
+    expect(await requestPayLink(call, 'o', 'c', 1000, pushed)).toEqual({ kind: 'link', url: URL });
+    expect(trail).toEqual(['push', 'link']);
+  });
+
+  it('#1073: asks for nothing when the order is not on the server, or the push does not answer', async () => {
+    let asked = 0;
+    const call: PayLinkCall = () => {
+      asked += 1;
+      return Promise.resolve(LINK);
+    };
+    expect(await requestPayLink(call, 'o', 'c', 1000, () => Promise.resolve(false))).toEqual({
+      kind: 'unavailable',
+    });
+    expect(
+      await requestPayLink(call, 'o', 'c', 1000, () => Promise.reject(new Error('x'))),
+    ).toEqual({ kind: 'unavailable' });
+    expect(await requestPayLink(call, 'o', 'c', 30, () => new Promise(() => undefined))).toEqual({
+      kind: 'unavailable',
+    });
+    expect(asked).toBe(0);
   });
 
   it('prints no QR and no excuse when the server says nothing can be paid', async () => {

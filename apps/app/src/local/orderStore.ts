@@ -80,7 +80,7 @@ import {
   type VoidInfo,
 } from './queries';
 import { redactOrderTexts } from './redactText';
-import { localDb, useSyncState } from './store';
+import { localDb, localSync, useSyncState } from './store';
 import { localWrites, notifyWrite } from './writes';
 
 export { PosError } from './orderDocs';
@@ -572,6 +572,8 @@ export function createOrderCommands(
   printer: () => PrintDriver = currentPrintDriver,
   /** #905: asks the server for a check's one-time pay link when the pre-check prints. */
   payLink?: PayLinkCall,
+  /** #1073: runs a push now (the sync engine's `syncNow`), before the link is asked for. */
+  syncNow?: () => Promise<void>,
 ): OrderCommands {
   /**
    * #1038: dishes whose ticket came out but whose save failed are saved as sent before any
@@ -598,7 +600,25 @@ export function createOrderCommands(
     const inSplit = order.checks.filter((check) => check.in_split !== false);
     const target = checkId ?? (inSplit.length === 1 ? inSplit[0]?.id : undefined);
     if (target === undefined) return {};
-    const answer = await requestPayLink(payLink, order.id, target);
+    // #1073: a printer that says it is not ready would not print the link: none is made, so the
+    // QR already on the table stays good.
+    const driver = printer();
+    if (driver.ready !== undefined) {
+      const ready = await driver.ready().catch((): PrintOutcome => ({ ok: true }));
+      if (!ready.ok) return { payUnavailable: true };
+    }
+    // #1073: the order goes to the server first, so the link's amount is what the table owes.
+    const pushed =
+      syncNow === undefined
+        ? undefined
+        : async (): Promise<boolean> => {
+            await syncNow();
+            const waiting = await db.query('SELECT 1 FROM order_pending WHERE order_id = ?', [
+              order.id,
+            ]);
+            return waiting.length === 0;
+          };
+    const answer = await requestPayLink(payLink, order.id, target, undefined, pushed);
     if (answer.kind === 'link') return { payUrl: answer.url };
     return answer.kind === 'unavailable' ? { payUnavailable: true } : {};
   }
@@ -2048,7 +2068,14 @@ export function useOrderCommands(): OrderCommands | null {
     () =>
       context === null
         ? null
-        : createOrderCommands(localDb, context, Date.now, currentPrintDriver, context.payLink),
+        : createOrderCommands(
+            localDb,
+            context,
+            Date.now,
+            currentPrintDriver,
+            context.payLink,
+            localSync.syncNow,
+          ),
     [context],
   );
 }

@@ -10,6 +10,7 @@ import {
 import { describe, expect, it } from 'vitest';
 import { openTestDb } from '../db/drivers/node.testing';
 import { migrate } from '../db/schema';
+import type { LocalDb } from '../db/types';
 import type { PrintDriver, PrintJob, PrintOutcome } from '../print/queue';
 import { applySnapshot } from './apply';
 import { ANA, id, LOCATION_ID, PASTOR, snapshotOf, T0 } from './fixtures.testing';
@@ -57,7 +58,14 @@ const link = (checkId: string): CheckPayLink => ({
   expires_at: '2026-12-17T17:00:00Z',
 });
 
-async function tablet(settings: PosSnapshot['settings'], answer: PayLinkCall) {
+interface Extras {
+  /** #1073: the tablet's push, run before the link is asked for. */
+  syncNow?: (db: LocalDb) => Promise<void>;
+  /** #1073: what the printer says before the link is asked for. */
+  ready?: () => Promise<PrintOutcome>;
+}
+
+async function tablet(settings: PosSnapshot['settings'], answer: PayLinkCall, extras: Extras = {}) {
   const jobs: PrintJob[] = [];
   const paper = { answer: { ok: true } as PrintOutcome };
   const driver: PrintDriver = {
@@ -65,6 +73,7 @@ async function tablet(settings: PosSnapshot['settings'], answer: PayLinkCall) {
       jobs.push(job);
       return Promise.resolve(paper.answer);
     },
+    ...(extras.ready === undefined ? {} : { ready: extras.ready }),
   };
   const memory = openTestDb();
   const db = Object.create(memory, { persistent: { value: true } }) as typeof memory;
@@ -91,6 +100,7 @@ async function tablet(settings: PosSnapshot['settings'], answer: PayLinkCall) {
     () => (clock += 1000),
     () => driver,
     call,
+    extras.syncNow === undefined ? undefined : () => extras.syncNow?.(db) ?? Promise.resolve(),
   );
   const order = await commands.addDish(
     { orderId: null, tableId: id(401) },
@@ -209,6 +219,59 @@ describe('the pay link on the pre-check', () => {
     await commands.printBill(order.id, second);
     expect(asked).toEqual([{ orderId: order.id, checkId: second }]);
     expect(qrs(jobs[1])).toHaveLength(1);
+  });
+
+  it('#1073: pushes the order before asking, so the amount is the one the guest owes', async () => {
+    const trail: string[] = [];
+    const { commands, order, jobs } = await tablet(
+      QR_ON,
+      (_, a) => {
+        trail.push('link');
+        return Promise.resolve(link(a.path.checkId));
+      },
+      {
+        syncNow: async (db) => {
+          trail.push('push');
+          await db.batch([{ sql: 'DELETE FROM order_pending' }]);
+        },
+      },
+    );
+    expect(await commands.printBill(order.id)).toEqual({ ok: true });
+    expect(trail).toEqual(['push', 'link']);
+    expect(qrs(jobs[0])).toHaveLength(1);
+  });
+
+  it('#1073: an order the push could not send gets no link, only the short line', async () => {
+    const { commands, order, jobs, asked } = await tablet(
+      QR_ON,
+      (_, a) => Promise.resolve(link(a.path.checkId)),
+      { syncNow: () => Promise.resolve() },
+    );
+    expect(await commands.printBill(order.id)).toEqual({ ok: true });
+    expect(asked).toEqual([]);
+    expect(qrs(jobs[0])).toEqual([]);
+    expect(words(jobs[0])).toContain('Sin QR por ahora: pide a tu mesero que te cobre.');
+  });
+
+  it('#1073: a push that fails gets no link either', async () => {
+    const { commands, order, asked } = await tablet(
+      QR_ON,
+      (_, a) => Promise.resolve(link(a.path.checkId)),
+      { syncNow: () => Promise.reject(new TypeError('offline')) },
+    );
+    expect(await commands.printBill(order.id)).toEqual({ ok: true });
+    expect(asked).toEqual([]);
+  });
+
+  it('#1073: an offline printer never makes a link, so the QR on the table stays good', async () => {
+    const { commands, order, asked, paper } = await tablet(
+      QR_ON,
+      (_, a) => Promise.resolve(link(a.path.checkId)),
+      { ready: () => Promise.resolve({ ok: false, reason: 'offline' }) },
+    );
+    paper.answer = { ok: false, reason: 'offline' };
+    expect(await commands.printBill(order.id)).toEqual({ ok: false, reason: 'offline' });
+    expect(asked).toEqual([]);
   });
 
   it('never keeps the link on the tablet: the order and its trail hold no token', async () => {
