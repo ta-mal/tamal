@@ -869,6 +869,10 @@ export const S = {
         'Esta cuenta tiene un descuento sobre toda la cuenta. Quítalo antes de unirla; los descuentos de platillos sí pasan.',
       mergeManager:
         'Hay platillos enviados a cocina o con descuento: un gerente debe autorizarlo con su PIN.',
+      // DECISION (proposed, 2026-12-18, #1096): a manager joining a check that was reopened and had
+      // dishes sent types his own PIN, the one that signs the cancel of the joined check.
+      mergeManagerReopened:
+        'Esta cuenta se reabrió y tuvo platillos enviados a cocina: escribe tu PIN de gerente para unirla.',
       mergeNoManagers:
         'Nadie con permiso para anular y dar descuentos tiene PIN en esta sucursal. Pide al dueño que lo configure.',
       // DECISION (proposed, 2026-12-15, #929): which permission nobody with a PIN holds, and the

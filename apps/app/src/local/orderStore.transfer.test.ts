@@ -229,6 +229,56 @@ describe('merging tables saved on the tablet (#170)', () => {
     expect(own?.authorized_by).toBeNull();
   });
 
+  it("a waiter's merge of a check whose every sent dish was voided earlier asks a manager too (#1096)", async () => {
+    const { db, commands, open } = await tablet();
+    const a = await open(id(401));
+    const b = await open(id(402));
+    await commands.sendOrder(a.id);
+    await commands.voidDish(a.id, a.lines?.[0]?.id ?? '', {
+      reasonCode: 'wrong_item',
+      note: null,
+      wasPrepared: false,
+      authorizer: { staffId: MANAGER, keys: proofKey() },
+    });
+    // The server still sees the voided dish's sent_at: the same question the server asks.
+    await expect(commands.mergeOrders(a.id, b.id)).rejects.toMatchObject({
+      code: 'authorization_needed',
+    });
+    expect((await readOrder(db, a.id))?.merged_into_order_id ?? null).toBeNull();
+    await commands.mergeOrders(a.id, b.id, { staffId: MANAGER, keys: proofKey() });
+    const cancelled = (await readOrder(db, a.id))?.events?.find((e) => e.kind === 'cancelled');
+    expect(cancelled?.authorized_by).toBe(MANAGER);
+    expect(cancelled?.authorization_proof).toBeTruthy();
+  });
+
+  it('a check nothing was sent from still joins with no PIN (#1096)', async () => {
+    const { commands, open } = await tablet();
+    const a = await open(id(401));
+    const b = await open(id(402));
+    await expect(commands.mergeOrders(a.id, b.id)).resolves.toBeTruthy();
+  });
+
+  it("a manager's own merge of a reopened check with sent dishes signs the cancel with a PIN (#1096)", async () => {
+    const boss = await tablet(['pos.sell', 'pos.void']);
+    const a = await boss.open(id(401));
+    const b = await boss.open(id(402));
+    await boss.commands.sendOrder(a.id);
+    const sentOrder = await readOrder(boss.db, a.id);
+    await boss.db.batch([
+      {
+        sql: `UPDATE pos_order SET doc = ? WHERE id = ?`,
+        params: [JSON.stringify({ ...sentOrder, reopen_count: 1 }), a.id],
+      },
+    ]);
+    await expect(boss.commands.mergeOrders(a.id, b.id)).rejects.toMatchObject({
+      code: 'authorization_needed',
+    });
+    await boss.commands.mergeOrders(a.id, b.id, { staffId: MANAGER, keys: proofKey() });
+    const cancelled = (await readOrder(boss.db, a.id))?.events?.find((e) => e.kind === 'cancelled');
+    expect(cancelled).toMatchObject({ authorized_by: MANAGER, data: { cycle: 1 } });
+    expect(cancelled?.authorization_proof).toBeTruthy();
+  });
+
   it('gives every sent dish a proof made with the manager key, not with a wiped one', async () => {
     const { db, commands, open } = await tablet();
     const a = await open(id(401));

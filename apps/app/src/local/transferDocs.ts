@@ -78,6 +78,23 @@ export function sentToMove(source: Order): OrderLine[] {
   return standing(source).filter((line) => line.sent_at != null);
 }
 
+/**
+ * #1096 (proposed): whether the join needs a manager's PIN for the cancel that ends the source,
+ * asked the way the server asks (`came_to_nothing`): something was sent from it (any line with a
+ * `sent_at`, even one voided since, or a `sent` event) or it has a payment. A person without
+ * `pos.void` is asked then; a person with it only when the check was reopened (the server
+ * counts a cancel of a reopened check only with a manager's approval).
+ */
+export function mergeNeedsManager(source: Order, canVoid: boolean): boolean {
+  const sentOrPaid =
+    (source.payments ?? []).length > 0 ||
+    (source.lines ?? []).some((line) => line.sent_at != null) ||
+    (source.events ?? []).some((event) => event.kind === 'sent');
+  if (!sentOrPaid) return false;
+  if (!canVoid) return true;
+  return cancelCycle(source) > 0 || (source.events ?? []).some((e) => e.kind === 'reopened');
+}
+
 export interface MergeInput {
   /** Who allowed the voids of the dishes the kitchen has, when the actor may not (a manager's PIN). */
   authorizedBy?: string | null;
@@ -167,8 +184,6 @@ export function mergeOrders(
 ): { source: Order; target: Order } {
   const block = mergeBlock(source, target);
   if (block !== null) throw block;
-  // TODO: #1096 a merge by a person who holds `pos.void` has no manager's approval to sign its
-  // cancel with, so after a reopening the server holds it.
   const authorizedBy = input.authorizedBy ?? null;
   const proofs = input.proofs ?? {};
   const sent = sentToMove(source);
