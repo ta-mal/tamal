@@ -167,6 +167,8 @@ export function mergeOrders(
 ): { source: Order; target: Order } {
   const block = mergeBlock(source, target);
   if (block !== null) throw block;
+  // TODO: #1096 a merge by a person who holds `pos.void` has no manager's approval to sign its
+  // cancel with, so after a reopening the server holds it.
   const authorizedBy = input.authorizedBy ?? null;
   const proofs = input.proofs ?? {};
   const sent = sentToMove(source);
