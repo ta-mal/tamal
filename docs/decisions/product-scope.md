@@ -369,6 +369,14 @@ Status (2026-12-07): Tamal is a POS and an ERP in one app; milestones M0, M1, M2
 - Not done (stay in #1038): leaving by the rail's Mesas does not ask; a "send only some" tile pill "2 sin enviar" on Mesas is the existing unsent pill; printing outside the shared command chain; rerouting to another printer (#167); rush; native drivers (H2).
 - Links: issue #1038, `apps/app/src/local/orderStore.ts` (`sendOrder`, `confirmSent`, `reprintUnsure`), `apps/app/src/modules/pos/order/OrderScreen.tsx`, `apps/app/src/modules/pos/SentToast.tsx`, `apps/app/e2e/send.spec.ts`.
 
+### 2026-12-18 · The pre-check never harms the QR already on the table (#1073)
+
+- Status: proposed (recommended default)
+- Decided by: nobody yet; the tablet's own edge cases left from #905, built to the 2026-12-17 rule that a newer link ends the earlier one
+- Why: a waiter who reprints the pre-check must not end the QR a guest holds unless the new paper really comes out with a new QR.
+- What it means: the tablet puts the order on the server before asking for the link (so the amount is what the table owes; an order that cannot be sent gets the short "Sin QR por ahora" line and no new link). It cancels its request when the 4-second wait ends, so a slow server cannot make a link later. It asks the printer whether it would take the job first, and an offline printer makes no link. No new Spanish text.
+- Links: issue #1073, `apps/app/src/local/payLink.ts`, `apps/app/src/local/orderStore.ts`. Left to Arturo's route (#905 follow-ups): a request that reached the server before the cancel still makes a link.
+
 ### 2026-12-17 · The pay link works until the check is paid: one payment, not one try (#905)
 
 - Status: active
