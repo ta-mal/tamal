@@ -1,6 +1,6 @@
 ---
 name: review
-description: Two-pass pre-PR review for MermIA. Runs the built-in /code-review, then the skeptic-reviewer agent to challenge its findings and check MermIA-specific risks, and returns one merged list.
+description: Two-pass pre-PR review for Tamal. Runs the built-in /code-review, then the skeptic-reviewer agent to challenge its findings and check Tamal-specific risks, and returns one merged list.
 argument-hint: "[PR number | base ref] [effort: low|medium|high|xhigh|max]"
 disable-model-invocation: true
 ---
@@ -14,7 +14,7 @@ This skill only reports. Do not fix, commit, push or post GitHub comments unless
 ## 1. Set the scope
 
 - Run `git fetch origin main` and look at `git diff --stat <base>...HEAD`, or the PR's files.
-- Find the ticket: the `MR-<n>` in the branch name or PR title. Fetch the issue and keep its "🏁 Done when" list.
+- Find the ticket: the `TM-<n>` in the branch name or PR title. Fetch the issue and keep its "🏁 Done when" list.
 - If the diff is empty, say so and stop.
 
 ## 2. First pass: the reviewer

@@ -1,7 +1,7 @@
 # Ticket guide
 
 > **Tamal (2026-11-30):** the indicator is now `TM-<issue number>` (`TM-142 Order screen`, branch
-> `TM-142-order-screen`, commit `TM-142: ...`). Wherever this guide says `MR`, read `TM`. Labels
+> `TM-142-order-screen`, commit `TM-142: ...`). Older `MR-` tickets belong to the earlier MermIA plan. Labels
 > changed too: one type (`epic`, `story` or `spike`), one or more `area:*`, optionally `frontend`,
 > `backend`, `P0-unblocker`, `needs-decision`; the milestone (M0, M1, M2, v1.1, ...) replaces the
 > sprint and week labels, and the assignee replaces the owner label. An epic lists its stories as
@@ -10,19 +10,19 @@
 
 How we write tickets, titles, branches and labels. Copy this for every sprint. Tickets are dev communication, so they are in English. Anything a customer sees stays in Mexican Spanish.
 
-## 1. The indicator: `MR-<issue number>`
+## 1. The indicator: `TM-<issue number>`
 
-`MR` is short for MermIA. The number is the GitHub issue number and is always present.
+`TM` is short for Tamal. The number is the GitHub issue number and is always present.
 
 | Thing | Format | Example |
 |---|---|---|
-| Issue title | `MR-<n> <Title>` | `MR-12 Build the Productos vendidos parser` |
-| Branch | `MR-<n>-<short-slug>` | `MR-12-productos-vendidos-parser` |
-| Commit | `MR-<n>: <what changed>` | `MR-12: parse Productos vendidos xlsx` |
-| PR title | same as the issue title | `MR-12 Build the Productos vendidos parser` |
+| Issue title | `TM-<n> <Title>` | `TM-12 Build the Productos vendidos parser` |
+| Branch | `TM-<n>-<short-slug>` | `TM-12-productos-vendidos-parser` |
+| Commit | `TM-<n>: <what changed>` | `TM-12: parse Productos vendidos xlsx` |
+| PR title | same as the issue title | `TM-12 Build the Productos vendidos parser` |
 | PR body | `Closes #<n>` | `Closes #12` |
 
-The number is only known after GitHub creates the issue. So: create the issue, then rename its title to add `MR-<n>`.
+The number is only known after GitHub creates the issue. So: create the issue, then rename its title to add `TM-<n>`.
 
 Branch rules (from `08-mvp-4-week-plan.md`): short branches (1 day), PR to `main`, the other dev reviews the same day, PRs under about 400 lines, squash merge.
 
@@ -59,8 +59,8 @@ One sentence. What exists after this ticket that did not exist before.
 - [ ] Include the exact check (command, message, screen).
 
 ## 🔗 Connections
-- Needs first: MR-x (name)
-- Unlocks: MR-y (name)
+- Needs first: TM-x (name)
+- Unlocks: TM-y (name)
 
 ## ⏱ Time and owner
 - Owner: Dev A / Dev B / Both / Founders
@@ -68,7 +68,7 @@ One sentence. What exists after this ticket that did not exist before.
 - When: week and day from the plan
 
 ## 🌿 Branch
-`MR-<n>-<short-slug>`
+`TM-<n>-<short-slug>`
 ```
 
 ## 4. Rules for good tickets
@@ -85,7 +85,7 @@ One sentence. What exists after this ticket that did not exist before.
 
 1. Copy the previous sprint's ticket list, drop what is done, add new work.
 2. Create the labels for the new sprint.
-3. Create issues, then rename titles with `MR-<n>`.
+3. Create issues, then rename titles with `TM-<n>`.
 4. Add them to the GitHub Project and set the Sprint field.
 5. At the sprint review, move leftovers to the next sprint label.
 

@@ -1,13 +1,13 @@
 ---
 name: start-ticket
-description: Start work on a MermIA ticket (MR-<n> GitHub issue): read it, check its dependencies, create its branch and write a plan before any code.
-argument-hint: "MR-<n> | <n>"
+description: Start work on a Tamal ticket (TM-<n> GitHub issue): read it, check its dependencies, create its branch and write a plan before any code.
+argument-hint: "TM-<n> | <n>"
 disable-model-invocation: true
 ---
 
 # start-ticket
 
-Ticket: `$ARGUMENTS` (accept `MR-12`, `mr-12` or `12`; the number is the GitHub issue number in `mermia-tech/MermIA`).
+Ticket: `$ARGUMENTS` (accept `TM-12`, `tm-12` or `12`; the number is the GitHub issue number in `ta-mal/tamal`).
 
 Conventions live in `docs/process/ticket-guide.md`. Follow them.
 
@@ -24,7 +24,7 @@ Conventions live in `docs/process/ticket-guide.md`. Follow them.
 ## 2. Check what it needs first
 
 - Read the "🔗 Connections → Needs first" line.
-- For each `MR-x` listed, check whether that issue is closed (or its PR is merged).
+- For each `TM-x` listed, check whether that issue is closed (or its PR is merged).
 - If any is still open, list them and ask whether to continue against mocks or fixtures (the plan allows this), or to stop.
 
 ## 3. Read the context
@@ -34,7 +34,7 @@ Conventions live in `docs/process/ticket-guide.md`. Follow them.
 
 ## 4. Create the branch
 
-- Branch name: the one in the ticket's "🌿 Branch" section (`MR-<n>-<short-slug>`).
+- Branch name: the one in the ticket's "🌿 Branch" section (`TM-<n>-<short-slug>`).
 - Branch from an up-to-date `main`: `git fetch origin main && git checkout -b <branch> origin/main`.
 - If the branch already exists, check it out instead and say so.
 - If the session instructions pin you to a different branch, use that one and tell the user.
@@ -50,4 +50,4 @@ Reply with:
 5. **Risks and questions**: anything unclear in the ticket, or that conflicts with the docs.
 6. **Size**: if the work looks bigger than about 400 lines or 2 days, propose a split.
 
-Wait for the user's go-ahead before writing code. Commits use `MR-<n>: <what changed>`.
+Wait for the user's go-ahead before writing code. Commits use `TM-<n>: <what changed>`.
