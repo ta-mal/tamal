@@ -601,7 +601,14 @@ def merge_order(
             if x.id in held_void and named[x.id] == 1 and x.void is not None
         ]
         signed_at = {**signed_times(replacing), **signed_at}
-    if _unproven(new_acts_of_order(stored, as_sent, typed=typed), ctx, signed_at):
+    # #1092 (proposed): no act of an order the server holds is stamped before it was opened
+    # (less the clock skew tolerance), so a person's old PIN session cannot cover one.
+    # TODO: #1098 an act stamped inside the order's life, in an old session, still passes.
+    new_acts = new_acts_of_order(stored, as_sent, typed=typed)
+    if stored is not None:
+        floor = stored.opened_at - ctx.clock_skew_tolerance
+        new_acts = [replace(a, not_before=floor) for a in new_acts]
+    if _unproven(new_acts, ctx, signed_at):
         flags.add(SyncFlag.identity_unverified)
     # #920: a discount that is gone with no `discount_removed` event of its own names nobody.
     # Like every act check, asked only where the server checks PIN proofs.

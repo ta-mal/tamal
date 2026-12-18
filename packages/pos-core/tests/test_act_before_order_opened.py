@@ -1,0 +1,84 @@
+"""#1092 (proposed): a person's own act, with no manager's PIN, cannot be stamped back into an
+old PIN session of theirs from before the order existed.
+
+An act new to the server counts only when it is stamped no earlier than the order's `opened_at`
+(minus the clock skew tolerance). Flagged `identity_unverified`, never refused.
+"""
+
+from dataclasses import replace
+
+from pos_documents import (
+    CTX,
+    ITEMS,
+    MANAGER,
+    PROOF_KEYS,
+    STAFF,
+    WAITER,
+    at,
+    edit,
+    event,
+    line,
+    order,
+    pin_session,
+    uid,
+    with_line,
+)
+
+from tamal_contracts import pos as p
+from tamal_contracts.pos import SyncFlag
+from tamal_pos_core import merge_order
+
+CHECKED = replace(
+    CTX,
+    staff=STAFF,
+    menu_item_ids=ITEMS,
+    proof_keys=PROOF_KEYS,
+    pin_sessions=[
+        pin_session(1, MANAGER, t=-36_000),  # the manager typed a PIN here hours ago
+        pin_session(2, MANAGER, t=-100),
+        pin_session(3, WAITER, t=-100),
+    ],
+)
+L1 = uid(2, 1)
+
+
+def stored_sent() -> p.Order:
+    base = order([line(1)])
+    sent = edit(base, 10, lines=with_line(base, L1, sent_at=at(10)))
+    merged = merge_order(None, sent, CHECKED).document
+    assert merged is not None
+    return merged
+
+
+def cancelled_by_manager(stored: p.Order, t: float) -> p.Order:
+    """The manager cancels on his own session (no `authorized_by`), the event stamped at `t`."""
+    done = event(5, "cancelled", t=t, by=MANAGER, cycle=0)
+    return edit(
+        stored,
+        100,
+        status=p.OrderStatus.cancelled,
+        cancelled_at=at(100),
+        events=[*stored.events, done],
+    )
+
+
+def flags(stored: p.Order, pushed: p.Order) -> list[SyncFlag]:
+    merged = merge_order(stored, pushed, CHECKED)
+    assert merged.document is not None  # stored, never refused
+    return merged.result.flags
+
+
+def test_an_act_stamped_before_the_order_was_opened_is_flagged() -> None:
+    stored = stored_sent()
+    held = flags(stored, cancelled_by_manager(stored, -30_000))
+    assert SyncFlag.identity_unverified in held
+
+
+def test_an_act_stamped_when_the_order_was_open_is_not() -> None:
+    stored = stored_sent()
+    assert SyncFlag.identity_unverified not in flags(stored, cancelled_by_manager(stored, 50))
+
+
+def test_a_clock_a_little_behind_is_not_flagged() -> None:
+    stored = stored_sent()
+    assert SyncFlag.identity_unverified not in flags(stored, cancelled_by_manager(stored, -60))

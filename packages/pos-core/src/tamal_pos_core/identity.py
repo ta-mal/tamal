@@ -66,6 +66,10 @@ class Act:
     order_id: UUID | None = None
     cycle: int | None = None
     """An `event` authorization (#1090) signs the event's cycle (`data.cycle`) too."""
+    not_before: dt.datetime | None = None
+    """#1092 (proposed): the earliest instant the act may be stamped at. An act of an order the
+    server holds is not before the order was opened (less the clock skew tolerance): no PIN
+    session of the person from before the order existed stands behind it."""
     signed_at: dt.datetime | None = None
     """#1023: the instant the device wrote when `at` was held at the calendar's edge. The proof
     signs this one; the session window is looked up with `at`."""
@@ -315,8 +319,8 @@ def all_proven(
     """Every act has a PIN session of its person behind it on this device, and every
     authorization its own proof."""
     for act in acts:
-        # TODO: #1092 any stored session of the person on this device counts, however old, so a
-        # modified tablet can stamp a person's own act back into an old session of theirs.
+        if act.not_before is not None and act.at < act.not_before:
+            return False
         in_session = any(
             session.staff_id == act.by
             and session.device_id == device_id
