@@ -612,11 +612,12 @@ export function createOrderCommands(
       syncNow === undefined
         ? undefined
         : async (): Promise<boolean> => {
+            const waiting = () =>
+              db.query('SELECT 1 FROM order_pending WHERE order_id = ?', [order.id]);
+            // Nothing waiting: the server has it already, and a full sync cycle would eat the wait.
+            if ((await waiting()).length === 0) return true;
             await syncNow();
-            const waiting = await db.query('SELECT 1 FROM order_pending WHERE order_id = ?', [
-              order.id,
-            ]);
-            return waiting.length === 0;
+            return (await waiting()).length === 0;
           };
     const answer = await requestPayLink(payLink, order.id, target, undefined, pushed);
     if (answer.kind === 'link') return { payUrl: answer.url };

@@ -241,6 +241,24 @@ describe('the pay link on the pre-check', () => {
     expect(qrs(jobs[0])).toHaveLength(1);
   });
 
+  it('#1073: an order the server already has costs no sync cycle', async () => {
+    let cycles = 0;
+    const { commands, order, db, jobs } = await tablet(
+      QR_ON,
+      (_, a) => Promise.resolve(link(a.path.checkId)),
+      {
+        syncNow: () => {
+          cycles += 1;
+          return Promise.resolve();
+        },
+      },
+    );
+    await db.batch([{ sql: 'DELETE FROM order_pending' }]);
+    expect(await commands.printBill(order.id)).toEqual({ ok: true });
+    expect(cycles).toBe(0);
+    expect(qrs(jobs[0])).toHaveLength(1);
+  });
+
   it('#1073: an order the push could not send gets no link, only the short line', async () => {
     const { commands, order, jobs, asked } = await tablet(
       QR_ON,
