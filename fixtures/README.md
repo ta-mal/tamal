@@ -86,7 +86,7 @@ Each file has a `.golden.json` beside it: the `NormalizedBatch` a parser must pr
 It is written by the template's CLI from the seeded database, not by `mermia_fixtures`. Regenerate it after changing the seed or the template:
 
 ```bash
-MERMIA_DB_URL=... uv run python -m mermia_api.ingestion.templates.recetas \
+TAMAL_DB_URL=... uv run python -m mermia_api.ingestion.templates.recetas \
   --tenant 03299e41-28bd-5779-bcc6-0e5e76580fad --location 705e8e51-376b-5785-adbb-405eff4e2a22 \
   --date 2026-10-12 --out fixtures/templates/plantilla_recetas_v1_L1.xlsx --golden
 ```

@@ -1,7 +1,7 @@
 """TM-523: time a maximum-size push on the local database with a simulated network.
 
 Run from the repo root, with a local Supabase started and reset:
-  MERMIA_DB_URL=postgresql://postgres:postgres@127.0.0.1:<port>/postgres \
+  TAMAL_DB_URL=postgresql://postgres:postgres@127.0.0.1:<port>/postgres \
     uv run python scripts/push_bench.py [round trip ms (20)] [orders (200)] [tries (3)] [open|paid]
 With `paid` (TM-535) the orders are closed and paid, all on one location-day, so each push also
 projects their sales facts (the day's sum that bounds them included) on a day that keeps
@@ -15,7 +15,6 @@ database tests do, and removes what it wrote (`push_rig.Rig.cleanup`). Never aga
 """
 
 import datetime as dt
-import os
 import sys
 import time
 import uuid
@@ -29,6 +28,7 @@ from push_rig import T0, Rig, open_price  # noqa: E402
 from sales_rig import SALES_TODAY, on, paid_order  # noqa: E402
 from wire_rig import Wire  # noqa: E402
 
+from mermia_contracts import envvars  # noqa: E402
 from tamal_contracts import pos as p  # noqa: E402
 
 LOCAL_HOSTS = {"127.0.0.1", "localhost", "::1"}
@@ -103,7 +103,9 @@ def main() -> None:
     tries = int(sys.argv[3]) if len(sys.argv) > 3 else 3
     paid = (sys.argv[4] if len(sys.argv) > 4 else "open") == "paid"
     today = SALES_TODAY.isoformat() if paid else "2026-12-03"
-    db = os.environ["MERMIA_DB_URL"]
+    db = envvars.read("DB_URL")
+    if not db:
+        raise SystemExit("set TAMAL_DB_URL to your own local stack")
     target = conninfo_to_dict(db)
     if str(target.get("host") or "") not in LOCAL_HOSTS:
         # it rewrites a menu item and `Rig.cleanup` deletes the tenant's POS sales facts, and

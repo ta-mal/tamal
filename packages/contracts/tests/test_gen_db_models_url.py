@@ -36,7 +36,7 @@ def test_without_a_url_it_refuses_and_never_connects(
         code = None
     assert connects == [], f"it connected to {connects}"
     assert code == 2
-    assert "MERMIA_DB_URL is not set" in capsys.readouterr().err
+    assert "TAMAL_DB_URL is not set" in capsys.readouterr().err
 
 
 def test_an_empty_url_is_the_same_as_none(

@@ -27,7 +27,6 @@ import argparse
 import datetime as dt
 import io
 import json
-import os
 import re
 import sys
 import zipfile
@@ -47,6 +46,7 @@ from openpyxl.worksheet.worksheet import Worksheet
 from mermia_api.ingestion.parsers import mermia_recetas as fmt
 from mermia_api.ingestion.recipes import TENANT_TIMEZONE, current_recipe
 from mermia_api.ingestion.registry import parse_file
+from mermia_contracts import envvars
 
 BLANK_ROWS = 8  # rows to fill below a dish without a recipe
 EXTRA_ROWS = 300  # rows below the last dish that keep the dropdowns, for lines the owner adds
@@ -328,10 +328,10 @@ def main(argv: Sequence[str] | None = None) -> int:
     parser.add_argument("--date", type=dt.date.fromisoformat, help="yyyy-mm-dd; default today")
     parser.add_argument("--out", type=Path, required=True)
     parser.add_argument("--golden", action="store_true", help="also write <out>.golden.json")
-    parser.add_argument("--db-url", default=os.environ.get("MERMIA_DB_URL"))
+    parser.add_argument("--db-url", default=envvars.read("DB_URL"))
     args = parser.parse_args(argv)
     if not args.db_url:
-        print("set MERMIA_DB_URL or pass --db-url", file=sys.stderr)
+        print("set TAMAL_DB_URL or pass --db-url", file=sys.stderr)
         return 2
     with psycopg.connect(args.db_url) as conn:
         data = render(build(conn, args.tenant, args.location, args.date))

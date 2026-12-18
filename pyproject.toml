@@ -79,7 +79,7 @@ pythonpath = [
   "scripts/tests",
 ]
 markers = [
-  "db: needs the local Supabase database (MERMIA_DB_URL)",
-  "rest: needs the local Supabase API (MERMIA_API_URL, MERMIA_API_KEY, MERMIA_SIGNING_KEYS_FILE)",
+  "db: needs the local Supabase database (TAMAL_DB_URL)",
+  "rest: needs the local Supabase API (TAMAL_API_URL, TAMAL_API_KEY, TAMAL_SIGNING_KEYS_FILE)",
   "tokens: calls the Anthropic count_tokens API (ANTHROPIC_API_KEY); part of the deferred token evaluation",
 ]

@@ -54,7 +54,6 @@ from __future__ import annotations
 import argparse
 import datetime as dt
 import logging
-import os
 import sys
 import threading
 import time
@@ -75,6 +74,7 @@ from mermia_api.pos.reproject_chunk import LIST_ORDERS as LIST_ORDERS
 from mermia_api.pos.reproject_chunk import Chunk as Chunk
 from mermia_api.pos.reproject_chunk import run_chunk, try_cutover_lock
 from mermia_api.pos.sales_reproject import BEFORE_CUTOVER, Conn, Gap
+from mermia_contracts import envvars
 
 MAX_LOCATION_DAYS = 24
 """Location-days a tenant re-projects per run: one day of one location's orders each."""
@@ -507,13 +507,13 @@ def main(argv: Sequence[str] | None = None) -> int:
     parser = argparse.ArgumentParser(
         prog="python -m mermia_api.pos.reproject_job",
         description="Re-projects the POS sales facts a re-project can heal, for every tenant. "
-        "MERMIA_DB_URL must be a direct or session-mode URL, not the pooler on port 6543.",
+        "TAMAL_DB_URL must be a direct or session-mode URL, not the pooler on port 6543.",
     )
     parser.add_argument("--today", type=_date, help="treat this date as every location's today")
     args = parser.parse_args(argv)
-    db_url = os.environ.get("MERMIA_DB_URL")
+    db_url = envvars.read("DB_URL")
     if not db_url:
-        print("set MERMIA_DB_URL", file=sys.stderr)
+        print("set TAMAL_DB_URL", file=sys.stderr)
         return EXIT_USAGE
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
     try:

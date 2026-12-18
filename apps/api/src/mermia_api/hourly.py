@@ -13,7 +13,7 @@ gets the thread's stop event and checks it between its steps, so a shutdown wait
 not a whole run (#355); the lifespan waits for it off the event loop.
 
 Jobs today: the POS sales-fact re-project (`mermia_api.pos.reproject_job.run_job`, on
-`MERMIA_DB_URL`, which must be a direct or session-mode URL), then the cleanup of PIN session
+`TAMAL_DB_URL`, which must be a direct or session-mode URL), then the cleanup of PIN session
 token rows that expired long ago (`mermia_api.pin_token_cleanup.run_job`, #593).
 
 TM-182: the same switch also starts a second runner, `depletion_from_env`, whose one job takes the
@@ -31,6 +31,7 @@ from functools import partial
 
 from mermia_api import depletion, pin_token_cleanup
 from mermia_api.pos import reproject_job
+from mermia_contracts import envvars
 
 ENV = "TAMAL_HOURLY_JOBS"
 EVERY_S = 3600.0
@@ -133,17 +134,17 @@ class HourlyJobs:
 
 
 def _db_url(environ: Mapping[str, str]) -> str | None:
-    """`MERMIA_DB_URL` when `TAMAL_HOURLY_JOBS` is on, None when off or unset. A value other than
-    on or off, or on without `MERMIA_DB_URL`, raises ValueError: the service does not start with
-    a setting it would silently ignore."""
+    """`TAMAL_DB_URL` (else the old `MERMIA_DB_URL`) when `TAMAL_HOURLY_JOBS` is on, None when off
+    or unset. A value other than on or off, or on without a database URL, raises ValueError: the
+    service does not start with a setting it would silently ignore."""
     value = environ.get(ENV, "off")
     if value == "off":
         return None
     if value != "on":
         raise ValueError(f"{ENV} must be on or off")
-    db_url = environ.get("MERMIA_DB_URL")
+    db_url = envvars.read("DB_URL", environ)
     if not db_url:
-        raise ValueError(f"{ENV}=on needs MERMIA_DB_URL")
+        raise ValueError(f"{ENV}=on needs TAMAL_DB_URL")
     return db_url
 
 

@@ -39,7 +39,7 @@ pooler on port 6543), or the lock and the role could land on different backends.
 no transaction open (inside an open transaction each chunk is only a savepoint and the locks are
 held until the caller commits).
 
-CLI, `run_job` with exit codes (connects with MERMIA_DB_URL; exit 0 done or skipped, 1 a tenant
+CLI, `run_job` with exit codes (connects with TAMAL_DB_URL; exit 0 done or skipped, 1 a tenant
 failed or the role switch failed, 2 bad arguments):
 
     uv run python -m mermia_api.costing.nightly [--days N] [--today YYYY-MM-DD]
@@ -64,7 +64,6 @@ from __future__ import annotations
 import argparse
 import datetime as dt
 import logging
-import os
 import sys
 import time
 from collections.abc import Collection, Iterator, Sequence
@@ -77,6 +76,7 @@ import psycopg
 
 from mermia_api.admin.cli import db_label
 from mermia_api.confirm.backfill import failure_reason, is_transient
+from mermia_contracts import envvars
 
 DEFAULT_DAYS = 2  # yesterday and today
 MAX_DAYS = 400  # the engine's longest range
@@ -253,7 +253,7 @@ def parse_args(argv: Sequence[str] | None) -> argparse.Namespace:
     parser = argparse.ArgumentParser(
         prog="python -m mermia_api.costing.nightly",
         description="Fills every tenant's dish costs up to each location's own business today. "
-        "MERMIA_DB_URL must be a direct or session-mode URL, not the pooler on port 6543.",
+        "TAMAL_DB_URL must be a direct or session-mode URL, not the pooler on port 6543.",
     )
     parser.add_argument(
         "--days", type=_days, default=DEFAULT_DAYS, help="window ending today (1-400, default 2)"
@@ -348,9 +348,9 @@ def _log_summary(label: str, result: NightlyResult, start: float) -> None:
 
 def main(argv: Sequence[str] | None = None) -> int:
     args = parse_args(argv)
-    db_url = os.environ.get("MERMIA_DB_URL")
+    db_url = envvars.read("DB_URL")
     if not db_url:
-        print("set MERMIA_DB_URL", file=sys.stderr)
+        print("set TAMAL_DB_URL", file=sys.stderr)
         return EXIT_USAGE
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
     try:

@@ -28,8 +28,8 @@ Python 3.12, `uv` workspace (`apps/*`, `packages/*`), FastAPI (one always-on ser
 - Mock RPC (parked, `legacy/mock-rpc`, see `legacy/README.md`): `uv run uvicorn mermia_mock_rpc.app:app`
 - Eval (parked, `legacy/eval`; paid calls): `uv run --env-file .env mermia-eval [--models provider:id,...] [--runs N]`
 - DB: once per clone or worktree `scripts/setup_local_signing_key.sh` (the gitignored ES256 key; without it every `supabase` command that loads `config.toml` fails), then `supabase start -x realtime,storage-api,imgproxy,mailpit,postgres-meta,studio,edge-runtime,logflare,vector,supavisor`, `supabase db reset`, `supabase test db`
-- DB tests: `MERMIA_DB_URL=postgresql://postgres:postgres@127.0.0.1:<your stack's port>/postgres uv run pytest -m db` (no default: DB tests skip and `gen_db_models` refuses without `MERMIA_DB_URL`; 54322 is the `supabase/config.toml` port, another project's database on ERMO's Mac)
-- Regenerate models after a migration: `uv run python -m mermia_contracts.tools.gen_db_models` (`--check` fails if stale; needs `MERMIA_DB_URL`)
+- DB tests: `TAMAL_DB_URL=postgresql://postgres:postgres@127.0.0.1:<your stack's port>/postgres uv run pytest -m db` (no default: DB tests skip and `gen_db_models` refuses without `TAMAL_DB_URL`; the old `MERMIA_DB_URL` still works until TM-128 S6; 54322 is the `supabase/config.toml` port, another project's database on ERMO's Mac)
+- Regenerate models after a migration: `uv run python -m mermia_contracts.tools.gen_db_models` (`--check` fails if stale; needs `TAMAL_DB_URL`)
 
 ## Layout
 - `packages/contracts`: source of truth. C3 read RPCs (`rpc.py`), C4 the 12 agent tools (`agent_tools.py`), C5 pending changes (`pending.py`), C6 AgentRequest/AgentResponse (`agent.py`), NormalizedBatch (`batch.py`). `db/models.py` is generated: never edit it.

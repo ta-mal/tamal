@@ -32,6 +32,18 @@ def test_a_bad_setting_stops_the_service_at_start(environ: dict[str, str]) -> No
         hourly.from_env(environ)
 
 
+def test_the_new_database_setting_wins_and_the_old_one_still_works() -> None:
+    new = "postgresql://job@new.invalid:5432/postgres"
+    both = hourly.from_env({hourly.ENV: "on", "TAMAL_DB_URL": new, "MERMIA_DB_URL": URL})
+    only_new = hourly.from_env({hourly.ENV: "on", "TAMAL_DB_URL": new})
+    only_old = hourly.from_env({hourly.ENV: "on", "MERMIA_DB_URL": URL})
+    assert both is not None and only_new is not None and only_old is not None
+    first = "pos sales re-project"
+    assert both.jobs[first].args[0] == new  # type: ignore[attr-defined]
+    assert only_new.jobs[first].args[0] == new  # type: ignore[attr-defined]
+    assert only_old.jobs[first].args[0] == URL  # type: ignore[attr-defined]
+
+
 def test_on_runs_the_pos_sales_re_project_and_the_pin_token_cleanup() -> None:
     jobs = hourly.from_env({hourly.ENV: "on", "MERMIA_DB_URL": URL})
     assert jobs is not None
