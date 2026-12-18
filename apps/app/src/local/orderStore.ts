@@ -418,6 +418,11 @@ function enqueue<T>(work: () => Promise<T>): Promise<T> {
 /**
  * #1038: tickets of one station go out one after the other, in the order they were sent, but
  * outside the command chain: a printer that stalls holds its own station, not other tables.
+ * Bills, receipts and shift reports share the one `cashier` lane (#1056): a device has one
+ * receipt printer (`routing.ts`, `{ to: 'receipts' }`) and the lanes live in this device's own
+ * memory, so several cash stations (several tablets) never wait on each other's printer.
+ * TODO: #167 when a device can choose the printer of the bill and the receipt, key this lane by
+ * that printer instead of 'cashier'.
  */
 const stationLanes = new Map<string, Promise<unknown>>();
 function inStationLane<T>(stationId: string, work: () => Promise<T>): Promise<T> {
