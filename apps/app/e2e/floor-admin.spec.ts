@@ -888,3 +888,105 @@ test.describe('the floor does not move under a tap (#973)', () => {
     expect(after?.y).toBe(before?.y);
   });
 });
+
+/**
+ * The keyboard goes back to the button a question or a refused write was made from (#1008). The
+ * mock keeps the codes it makes, shared by every test, so each test works on a table of its own
+ * (by position, after the ones the other tests use).
+ */
+test.describe('the QR panel gives the keyboard back (#1013)', () => {
+  const make = /^(Generar código|Generar uno nuevo)$/;
+
+  async function openQr(page: Page, at: number) {
+    await signInDemo(page, 'gerente');
+    await navigation(page).getByRole('button', { name: 'Menú' }).click();
+    await page.getByRole('button', { name: 'Salón y mesas', exact: true }).click();
+    await expect(page.getByRole('status').filter({ hasText: 'El pago por QR' })).toBeVisible();
+    const opener = page.getByRole('button', { name: /^Código QR de mesa/ }).nth(at);
+    await expect(opener).toBeEnabled();
+    await opener.click();
+    return opener;
+  }
+
+  /** The table has a live code: made now, so the panel offers "Generar uno nuevo" and "Desactivar". */
+  async function withLiveCode(page: Page, at: number) {
+    const opener = await openQr(page, at);
+    await page.getByRole('button', { name: make }).click();
+    if (await page.getByRole('button', { name: 'Sí, generar uno nuevo' }).isVisible()) {
+      await page.getByRole('button', { name: 'Sí, generar uno nuevo' }).click();
+    }
+    await expect(page.getByRole('button', { name: 'Desactivar código' })).toBeVisible();
+    return opener;
+  }
+
+  test('Cancelar on the "generar uno nuevo" question gives its button the keyboard back', async ({
+    page,
+  }) => {
+    await withLiveCode(page, 2);
+    await page.getByRole('button', { name: 'Generar uno nuevo' }).click();
+    await expect(page.getByRole('button', { name: 'Sí, generar uno nuevo' })).toBeVisible();
+    await page.getByRole('button', { name: 'Cancelar' }).click();
+    await expect(page.getByRole('button', { name: 'Generar uno nuevo' })).toBeFocused();
+  });
+
+  test('Cancelar on the "desactivar" question gives its button the keyboard back', async ({
+    page,
+  }) => {
+    await withLiveCode(page, 3);
+    await page.getByRole('button', { name: 'Desactivar código' }).click();
+    await expect(page.getByRole('button', { name: 'Sí, desactivar' })).toBeVisible();
+    await page.getByRole('button', { name: 'Cancelar' }).click();
+    await expect(page.getByRole('button', { name: 'Desactivar código' })).toBeFocused();
+  });
+
+  test('after a desactivar the panel closes and its table button has the keyboard', async ({
+    page,
+  }) => {
+    const opener = await withLiveCode(page, 4);
+    await page.getByRole('button', { name: 'Desactivar código' }).click();
+    await page.getByRole('button', { name: 'Sí, desactivar' }).click();
+    await expect(opener).toHaveAttribute('aria-expanded', 'false');
+    await expect(opener).toBeFocused();
+  });
+
+  test('Cancelar on the "Imprimir códigos" question, and a refused print, give its button the keyboard back', async ({
+    page,
+  }) => {
+    await withLiveCode(page, 5);
+    // A new page forgets the code it showed, so the table now needs a new one to be printed.
+    await page.reload();
+    await signInDemo(page, 'gerente');
+    await navigation(page).getByRole('button', { name: 'Menú' }).click();
+    await page.getByRole('button', { name: 'Salón y mesas', exact: true }).click();
+    const print = page.getByRole('button', { name: 'Imprimir códigos' });
+    await expect(print).toBeEnabled();
+    await print.click();
+    await expect(page.getByRole('button', { name: 'Sí, continuar' })).toBeVisible();
+    await page.getByRole('button', { name: 'Cancelar' }).click();
+    await expect(print).toBeFocused();
+
+    // Asked again, and the server refuses the new codes: the button gets the keyboard back
+    // once the status answers.
+    await page.route('**/v1/locations/*/tables/*/pay-token', (route) =>
+      route.request().method() !== 'POST'
+        ? route.fallback()
+        : route.fulfill({
+            status: 409,
+            json: {
+              error: {
+                code: 'conflict',
+                message: 'changed',
+                message_es: 'Esto cambió mientras lo mirabas.',
+                details: [],
+              },
+            },
+          }),
+    );
+    await print.click();
+    await page.getByRole('button', { name: 'Sí, continuar' }).click();
+    await expect(page.getByText('Esto cambió mientras lo mirabas.')).toBeVisible();
+    await expect(print).toBeEnabled();
+    await expect(print).toBeFocused();
+    await page.unrouteAll({ behavior: 'ignoreErrors' });
+  });
+});
