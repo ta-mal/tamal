@@ -163,7 +163,13 @@ def test_each_service_builds_the_tablet_app_it_serves(service: dict[str, Any]) -
     assert "TAMAL_SUPABASE_SERVICE_ROLE_KEY" not in keys
     # The host only unpacks a prebuilt app (TM-640): it never touches its own secrets.
     script = (ROOT / "scripts/build_app.sh").read_text()
-    for secret in ("MERMIA_DB_URL", "TAMAL_SERVER_SECRET", "SENTRY_DSN", "SERVICE_ROLE"):
+    for secret in (
+        "MERMIA_DB_URL",
+        "TAMAL_DB_URL",
+        "TAMAL_SERVER_SECRET",
+        "SENTRY_DSN",
+        "SERVICE_ROLE",
+    ):
         assert secret not in script, secret
 
 

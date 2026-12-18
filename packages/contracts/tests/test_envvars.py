@@ -57,15 +57,14 @@ def test_reads_the_process_environment_by_default(monkeypatch: pytest.MonkeyPatc
     assert envvars.read("DB_URL") == "from-env"
 
 
-def test_the_test_run_copies_a_new_name_to_the_old_one_the_db_tests_read() -> None:
+def test_the_test_run_moves_a_new_name_onto_the_old_one_the_db_tests_read() -> None:
     spec = importlib.util.spec_from_file_location("root_conftest", ROOT / "conftest.py")
     assert spec is not None and spec.loader is not None
     root = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(root)
-    environ = {"TAMAL_DB_URL": "new", "TAMAL_API_URL": "api", "MERMIA_API_URL": "keep"}
+    environ = {"TAMAL_DB_URL": "new", "MERMIA_DB_URL": "stale", "MERMIA_API_URL": "keep"}
     root.bridge_old_names(environ)
-    assert environ["MERMIA_DB_URL"] == "new"
-    assert environ["MERMIA_API_URL"] == "keep"
+    assert environ == {"MERMIA_DB_URL": "new", "MERMIA_API_URL": "keep"}
 
 
 def test_no_service_code_reads_a_mermia_setting_directly() -> None:
