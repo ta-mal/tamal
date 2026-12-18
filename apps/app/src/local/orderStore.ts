@@ -1376,6 +1376,7 @@ export function createOrderCommands(
                 );
                 voidedNow.push(line.id);
               }
+              // TODO: #1082 the proof signs no event kind: a cancel needs its own proof subject.
               const proof = await proveAuthorization(
                 copy(),
                 asked.authorizedBy,
