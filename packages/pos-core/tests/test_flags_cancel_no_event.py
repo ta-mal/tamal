@@ -110,6 +110,28 @@ def test_a_reopen_soon_after_a_cancel_does_not_cover_a_bare_second_cancel() -> N
     assert flags_of(again, reopened) == [SyncFlag.permission_missing]
 
 
+def test_a_backdated_cancelled_at_cannot_pull_an_old_event_in() -> None:
+    first = cancel(sent(), with_event=True, t=20)
+    reopened = edit(
+        first,
+        1000,
+        status=p.OrderStatus.open,
+        cancelled_at=None,
+        reopen_count=1,
+        events=[*first.events, event(6, "reopened", t=1000, by=MANAGER)],
+    )
+    backdated = edit(
+        reopened, 1100, status=p.OrderStatus.cancelled, cancelled_at=at(15), reopen_count=1
+    )
+    assert flags_of(backdated, reopened) == [SyncFlag.permission_missing]
+    # and pushing the same step again with an earlier `cancelled_at` does not clear the flag
+    honest = edit(
+        reopened, 1100, status=p.OrderStatus.cancelled, cancelled_at=at(1100), reopen_count=1
+    )
+    stored = merge_order(reopened, honest, KNOWS).document
+    assert flags_of(backdated, stored) == [SyncFlag.permission_missing]
+
+
 def test_a_cancel_stamped_in_the_future_covers_nothing() -> None:
     """A real approved cancel written for a day far ahead must not cover every later bare
     cancel after a reopening."""

@@ -221,12 +221,16 @@ def cancelled_with_no_event(
     if order.status is not OrderStatus.cancelled:
         return False
     # TODO: #1090 a `sent` event with no line `sent_at` should count as sent; the tolerance
-    # window lets a cancel-and-reopen inside it cover a bare second cancel.
+    # window lets a cancel-and-reopen inside it cover a bare second cancel; a clock far ahead
+    # holds its real cancels; `server_facts` merges with no `received_at`.
     if not order.payments and all(line.sent_at is None for line in order.lines):
         return False  # came to nothing: needs nobody's permission
-    opens = [e.at for e in order.events if e.kind is OrderEventKind.reopened]
-    since = order.cancelled_at or (max(opens) if opens else None)
-    since = since - tolerance if since is not None else None
+    # `cancelled_at` is the pusher's own word, so it cannot reach back past the cycle's start:
+    # the `reopen_count`-th earliest `reopened` event (events are never removed) is the floor.
+    opens = sorted(e.at for e in order.events if e.kind is OrderEventKind.reopened)
+    floor = opens[min(order.reopen_count, len(opens)) - 1] if opens and order.reopen_count else None
+    marks = [m for m in (order.cancelled_at, floor) if m is not None]
+    since = max(marks) - tolerance if marks else None
     until = received_at + tolerance if received_at is not None else None
     return not any(
         e.kind is OrderEventKind.cancelled
