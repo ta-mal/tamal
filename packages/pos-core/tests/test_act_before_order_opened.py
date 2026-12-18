@@ -109,14 +109,18 @@ def test_an_act_held_at_the_calendars_edge_gets_no_exemption() -> None:
     """A session at the edge is as easy to forge as any: the floor still applies to it."""
     far = pin_session(7, MANAGER, t=0).model_copy(update={"started_at": EARLIEST_INSTANT})
     act = Act(MANAGER, EARLIEST_INSTANT, not_before=at(-600))
-    kept = {
-        "device_id": CHECKED.device_id,
-        "sessions": [far],
-        "proof_keys": PROOF_KEYS,
-        "session_max": CHECKED.pin_session_max,
-    }
-    assert not all_proven([act], **kept)
-    assert all_proven([replace(act, not_before=None)], **kept)  # the session itself covers it
+
+    def proven(one: Act) -> bool:
+        return all_proven(
+            [one],
+            device_id=CHECKED.device_id,
+            sessions=[far],
+            proof_keys=PROOF_KEYS,
+            session_max=CHECKED.pin_session_max,
+        )
+
+    assert not proven(act)
+    assert proven(replace(act, not_before=None))  # the session itself covers it
 
 
 def test_an_order_opened_at_the_far_edge_has_no_floor() -> None:
