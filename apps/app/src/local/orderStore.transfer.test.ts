@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { openTestDb } from '../db/drivers/node.testing';
 import { migrate } from '../db/schema';
 import { toBase64, utf8 } from '../lib/bytes';
-import { authorizationMessage, type PinKeys } from '../pin/pinCrypto';
+import { authorizationMessage, eventAuthorizationMessage, type PinKeys } from '../pin/pinCrypto';
 import type { PrintDriver } from '../print/queue';
 import { applySnapshot } from './apply';
 import { ANA, id, LOCATION_ID, PASTOR, snapshotOf } from './fixtures.testing';
@@ -187,6 +187,46 @@ describe('merging tables saved on the tablet (#170)', () => {
     await boss.commands.sendOrder(c.id);
     await boss.commands.mergeOrders(c.id, d.id);
     expect((await readOrder(boss.db, c.id))?.lines?.[0]?.void?.authorized_by).toBeNull();
+  });
+
+  it("signs the merge's cancel with the manager's PIN, for the event and cycle it ends (#1093)", async () => {
+    const { db, commands, open } = await tablet();
+    const a = await open(id(401));
+    const b = await open(id(402));
+    await commands.sendOrder(a.id);
+    const keys = proofKey();
+    const secret = Uint8Array.from(keys.proofKey);
+    await commands.mergeOrders(a.id, b.id, { staffId: MANAGER, keys });
+    const source = await readOrder(db, a.id);
+    const cancelled = source?.events?.find((e) => e.kind === 'cancelled');
+    expect(cancelled?.authorized_by).toBe(MANAGER);
+    const key = await crypto.subtle.importKey(
+      'raw',
+      secret,
+      { name: 'HMAC', hash: 'SHA-256' },
+      false,
+      ['sign'],
+    );
+    const message = eventAuthorizationMessage(
+      MANAGER,
+      id(900),
+      cancelled?.id ?? '',
+      Date.parse(cancelled?.at ?? ''),
+      'cancelled',
+      a.id,
+      0,
+    );
+    const proof = toBase64(new Uint8Array(await crypto.subtle.sign('HMAC', key, utf8(message))));
+    expect(cancelled?.authorization_proof).toBe(proof);
+
+    // a person who may void signs nothing more: no PIN was asked, none is made
+    const boss = await tablet(['pos.sell', 'pos.void']);
+    const c = await boss.open(id(401));
+    const d = await boss.open(id(402));
+    await boss.commands.sendOrder(c.id);
+    await boss.commands.mergeOrders(c.id, d.id);
+    const own = (await readOrder(boss.db, c.id))?.events?.find((e) => e.kind === 'cancelled');
+    expect(own?.authorized_by).toBeNull();
   });
 
   it('gives every sent dish a proof made with the manager key, not with a wiped one', async () => {

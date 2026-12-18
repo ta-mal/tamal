@@ -119,9 +119,20 @@ describe('merging two orders (#170)', () => {
     const lineId = source.lines?.[0]?.id ?? '';
     source = sendLines(source, [lineId], null, by(300, 20));
     const target = table(2, '2', [GRINGA]);
-    const copy = mergeOrders(source, target, by(300, 60_000), {
+    const copy = mergeOrders({ ...source, reopen_count: 2 }, target, by(300, 60_000), {
       authorizedBy: id(310),
       proofs: { [lineId]: 'proof' },
+      cancelEventId: id(777),
+      cancelProof: 'cancel-proof',
+    });
+    // #1093: the cancel the merge ends the check with carries the manager's approval, with the
+    // id the proof was made for and the cycle it ends, so no reopening holds the merge.
+    const cancelled = copy.source.events?.find((e) => e.kind === 'cancelled');
+    expect(cancelled).toMatchObject({
+      id: id(777),
+      authorized_by: id(310),
+      authorization_proof: 'cancel-proof',
+      data: { cycle: 2 },
     });
     const moved = copy.target.lines?.find((l) => l.menu_item_id === PASTOR.id);
     expect(moved?.sent_at).toBe(source.lines?.[0]?.sent_at);
@@ -133,6 +144,19 @@ describe('merging two orders (#170)', () => {
     expect(() =>
       mergeOrders(source, target, by(300, 60_000), { authorizedBy: id(310), proofs: {} }),
     ).toThrow(/manager/);
+    // #1093: nor a proof for the cancel of the check
+    expect(() =>
+      mergeOrders(source, target, by(300, 60_000), {
+        authorizedBy: id(310),
+        proofs: { [lineId]: 'proof' },
+      }),
+    ).toThrow(/manager/);
+    // a merge nobody approved leaves the cancel as the person's own
+    const own = mergeOrders(source, target, by(300, 60_000)).source.events?.find(
+      (e) => e.kind === 'cancelled',
+    );
+    expect(own?.authorized_by).toBeNull();
+    expect(own?.authorization_proof).toBeUndefined();
   });
 
   it('only counting dishes are copied; a replaced version is voided but not copied', () => {

@@ -83,6 +83,13 @@ export interface MergeInput {
   authorizedBy?: string | null;
   /** That manager's proof for each such line (`void`, the line id, the instant of the merge). */
   proofs?: Readonly<Record<string, string>>;
+  /**
+   * #1093: the id of the `cancelled` event that ends the source, and that manager's proof for it
+   * (`proveEventAuthorization`: its kind, order, cycle and instant: 1 ms after the merge's own). Needed
+   * whenever `authorizedBy` is named: the server holds a cancel nobody with `pos.void` approved.
+   */
+  cancelEventId?: string;
+  cancelProof?: string;
   /** The ids of the copies (`mergeCopyIds`), when a proof has to be made for each before the join. */
   copyIds?: Readonly<Record<string, string>>;
   /**
@@ -160,11 +167,21 @@ export function mergeOrders(
 ): { source: Order; target: Order } {
   const block = mergeBlock(source, target);
   if (block !== null) throw block;
+  // TODO: #1096 a merge by a person who holds `pos.void` has no manager's approval to sign its
+  // cancel with, so after a reopening the server holds it.
   const authorizedBy = input.authorizedBy ?? null;
   const proofs = input.proofs ?? {};
   const sent = sentToMove(source);
   if (authorizedBy !== null && sent.some((line) => (proofs[line.id] ?? '') === '')) {
     throw new PosError('authorization_needed', 'a manager must allow joining dishes already sent');
+  }
+  const cancelEventId = input.cancelEventId ?? '';
+  const cancelProof = input.cancelProof ?? '';
+  if (authorizedBy !== null && (cancelEventId === '' || cancelProof === '')) {
+    throw new PosError(
+      'authorization_needed',
+      'a manager must allow the cancel of the joined check',
+    );
   }
   const discountsBy = input.discountsBy ?? null;
   const copyIds = input.copyIds ?? {};
@@ -258,13 +275,18 @@ export function mergeOrders(
     [
       eventOf('merged_out', actor, at, { into_order_id: target.id }),
       // #1090: the cycle the merge's cancel ends, or the server holds a merge of sent dishes.
-      // TODO: #1093 sign this cancel with the manager's approval (authorized_by and a proof of
-      // its cycle): a waiter's merge on a manager's PIN, or any merge after a reopen, is held.
-      eventOf('cancelled', actor, cancelledAt, {
-        reason: 'merged',
-        into_order_id: target.id,
-        cycle: cancelCycle(source),
-      }),
+      // #1093: a merge a manager's PIN allowed signs this cancel too (its id, kind, order,
+      // cycle and instant), so it counts in any cycle.
+      {
+        ...eventOf('cancelled', actor, cancelledAt, {
+          reason: 'merged',
+          into_order_id: target.id,
+          cycle: cancelCycle(source),
+        }),
+        ...(authorizedBy === null
+          ? {}
+          : { id: cancelEventId, authorized_by: authorizedBy, authorization_proof: cancelProof }),
+      },
     ],
   );
 

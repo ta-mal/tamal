@@ -1502,6 +1502,8 @@ export function createOrderCommands(
           let input: Parameters<typeof mergeOrders>[3] = {};
           const sent = sentToMove(source);
           const discounted = discountedToCopy(source);
+          // TODO: #1096 only dishes still standing count here, but the server also counts a
+          // voided sent dish, so such a merge by a waiter is held with no PIN asked.
           const needsVoid = sent.length > 0 && !hasPermission(who.permissions, 'pos.void');
           const needsDiscount =
             discounted.length > 0 && !hasPermission(who.permissions, 'pos.discount');
@@ -1542,7 +1544,20 @@ export function createOrderCommands(
                   actor.now,
                 );
               }
-              input = { authorizedBy: authorizer.staffId, proofs };
+              // #1093: the cancel that ends the source is signed too: its kind, order, cycle and
+              // instant (1 ms after the merge's, as `mergeOrders` stamps it).
+              const cancelEventId = uuidv7(actor.now);
+              const cancelProof = await proveEventAuthorization(
+                key(),
+                authorizer.staffId,
+                actor.deviceId,
+                cancelEventId,
+                actor.now + 1,
+                'cancelled',
+                source.id,
+                cancelCycle(source),
+              );
+              input = { authorizedBy: authorizer.staffId, proofs, cancelEventId, cancelProof };
             }
             if (needsDiscount) {
               // A discount's proof is bound to its line's id: each copy needs its own.
