@@ -56,6 +56,8 @@ async function sit(
   name: string,
   price: number,
   second?: { name: string; price: number },
+  /** #1073: the pre-check pushes the order before it asks for a link: let this one reach the mock. */
+  pushSales = false,
 ): Promise<string> {
   const own = await giveOwnTable(page);
   const categories = await page.request.get('/v1/menu/categories', { headers: OWNER });
@@ -70,7 +72,7 @@ async function sit(
     expect(made.ok()).toBe(true);
   }
   await plugPrinter(page);
-  await keepSalesOnTablet(page);
+  if (!pushSales) await keepSalesOnTablet(page);
   await pairByLink(page);
   await enter(page, 'Beto', '2222');
   await table(page, own).click();
@@ -137,7 +139,7 @@ test.describe('close and print the receipt (#174)', () => {
         },
       });
     });
-    await sit(page, unique('Pozole'), 25000);
+    await sit(page, unique('Pozole'), 25000, undefined, true);
     const blocks = () => page.evaluate(() => (window as unknown as { blocks: string[] }).blocks);
     await page.getByRole('button', { name: 'Cuenta', exact: true }).click();
     await expect(page.getByRole('status').filter({ hasText: 'Cuenta impresa.' })).toBeVisible();
