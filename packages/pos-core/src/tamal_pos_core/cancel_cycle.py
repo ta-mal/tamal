@@ -13,7 +13,8 @@ from uuid import UUID
 
 from tamal_contracts.common import MAX_COUNT
 from tamal_contracts.permissions import Permission
-from tamal_contracts.pos import Order, OrderEvent, OrderEventKind, OrderStatus
+from tamal_contracts.pos import Order, OrderEvent, OrderEventKind, OrderStatus, SyncFlag
+from tamal_pos_core.qr import qr_facts
 
 Staff = Mapping[UUID, Collection[Permission]]
 
@@ -78,6 +79,43 @@ def cancelled_with_no_event(order: Order, staff: Staff | None) -> bool:
         return cycle == 0 and not reopenings
 
     return not any(covers(e) for e in order.events)
+
+
+def approver_lost_void(stored: Order | None, merged: Order, staff: Staff | None) -> bool:
+    """#1094 (proposed): the cancel is held only because a manager who approved it no longer
+    holds `pos.void` in `staff`. The stored order was a cancelled one, flagged for no unchecked
+    proof (the server checked its events' proofs when they arrived, and `identity_unverified`
+    is sticky), and its own events, if their approvers held `pos.void`, would cover the cancel.
+    Then `permission_missing` alone holds it, and ends when the permission comes back; the
+    sticky `identity_unverified` is for a proof that never checked."""
+    if stored is None or staff is None or stored.status is not OrderStatus.cancelled:
+        return False
+    if SyncFlag.identity_unverified in stored.flags:
+        return False
+    # A later reopening changes the cycle the stored events are read against: any order of
+    # arrival must end the same, so the sticky flag is only dropped when the cycle is the same.
+    if current_cycle(stored) != current_cycle(merged):
+        return False
+    # A cancel of a check nothing came of was stored clean with nobody's approval: a dish sent
+    # later does not make the stored events an approval that was ever checked.
+    if came_to_nothing(stored):
+        return False
+    # Only a push that brings no new event qualifies: a new `reopened` event (or any event) can
+    # change which cycle or floor the stored cancel is read against, and a later arrival must
+    # end like all in one push.
+    held = {e.id for e in stored.events}
+    if any(e.id not in held for e in merged.events):
+        return False
+    # A payment that came after the cancel was stored (a device's, or a QR payment the server
+    # made with no proof check) makes something of the check the stored approval never covered.
+    paid = {p.id for p in stored.payments}
+    if any(p.id not in paid for p in merged.payments) or qr_facts(stored):
+        return False
+    trusting = {
+        **staff,
+        **{e.authorized_by: [Permission.pos_void] for e in merged.events if e.authorized_by},
+    }
+    return not cancelled_with_no_event(merged, trusting)
 
 
 def _approved(event: OrderEvent, staff: Staff | None) -> bool:
