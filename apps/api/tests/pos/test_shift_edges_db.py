@@ -146,9 +146,14 @@ def edges(world: tuple[Rig, Pairing]) -> Edges:
     yesterday = T0 - dt.timedelta(days=1)
     v, vc = one(second, 10000, 0)
     v = v.model_copy(update={"opened_at": yesterday, "business_date": yesterday.date()})
+    # the tablet pushed the order empty when it opened it, yesterday (#1098: a PIN session
+    # covers work only for the 12 hours after it was typed, so the opening must arrive then)
+    v_opened = edited(v, lines=[], updated_at=yesterday)
     v = _end(v, 216, second, who, payments=[_pay(uuid4(), vc, 10000, 216, second, who)])
     k, kc = one(centro, 3000, 135)
     k = edited(k, payments=[_pay(s1, kc, 3000, 140, centro, who, cash=True)], updated_at=at(140))
+    answer = rig.push(second, orders=[v_opened], sent=yesterday + dt.timedelta(minutes=5))
+    assert all(x.code is None for x in answer.results), answer
     answer = rig.push(centro, orders=[r, k], sent=SENT)
     assert all(x.code is None for x in answer.results), answer
     answer = rig.push(second, orders=[h, y, z, w, v], shifts=[s2], sent=SENT)

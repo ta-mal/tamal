@@ -56,11 +56,15 @@ def menu(review: Review, db_url: str) -> Iterator[Rig]:
         open_price(db_url, rig.item, True)
 
 
-def _rung(rig: Rig, price: int, *, by: UUID, day: dt.date = DAY, qty: str = "1") -> p.Order:
-    """A paid order whose one line `by` rang at `price`; a cashier took the payment."""
+def _rung(
+    rig: Rig, price: int, *, by: UUID, day: dt.date = DAY, qty: str = "1", hour: int = 14
+) -> p.Order:
+    """A paid order whose one line `by` rang at `price`; a cashier took the payment. `hour`:
+    late in the evening for an order a tablet pushes the next morning (#1098: a PIN session
+    covers work only for the 12 hours after it was typed)."""
     tablet = rig.device()
     cashier = rig.person("cashier")
-    order = paid_order(rig, tablet, cashier, on(day), price, qty=qty)
+    order = paid_order(rig, tablet, cashier, on(day, hour), price, qty=qty)
     return edited(order, lines=[x.model_copy(update={"created_by": by}) for x in order.lines])
 
 

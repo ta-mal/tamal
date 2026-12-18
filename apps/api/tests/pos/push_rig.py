@@ -380,6 +380,18 @@ class Rig:
         if sent is None:
             on_day = self.sent_on_order_day and orders
             sent = max(o.updated_at for o in orders) if on_day else T0
+            if self.prove and orders:
+                # #1098: a PIN session covers work only while the server's clock is inside its
+                # window, so a tablet that proves its people pushes work of days before `T0`
+                # on the day it was done (an honest tablet that was online).
+                stamps = [
+                    act.at
+                    for o in orders
+                    for act in new_acts_of_order(None, o)
+                    if act.by in self.pin_keys
+                ]
+                if stamps and T0 - min(stamps) > SESSION_SPAN:
+                    sent = max(max(stamps), max(o.updated_at for o in orders))
         if self.prove and orders:
             self.push(device, sessions=self._sessions_behind(device, orders), sent=sent, conn=conn)
         request = PushRequest(
