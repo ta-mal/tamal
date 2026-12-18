@@ -70,9 +70,11 @@ def test_an_earlier_cancel_does_not_cover_a_later_one() -> None:
     assert flags_of(again, reopened) == [SyncFlag.permission_missing]
 
 
-def test_a_reopen_close_after_the_cancel_does_not_make_a_real_cancel_bare() -> None:
-    """Two tablets reopen one cycle; one cancels with its event, the other reopened later by
-    its clock (or ran fast). Any order of arrival ends unflagged."""
+def test_a_real_cancel_before_another_tablets_reopen_of_its_cycle_is_held() -> None:
+    """The accepted cost (proposed, #1088): two tablets reopen one cycle; one cancels with its
+    event, the other reopened later by its clock (or ran fast). Device clocks cannot tell this
+    from a bare cancel after a reopening, so the check is held for a manager, never refused,
+    and any order of arrival ends the same."""
     base = sent()
     reopened_b = edit(
         base, 1000, reopen_count=1, events=[event(6, "reopened", t=1000, device=1, by=MANAGER)]
@@ -87,11 +89,12 @@ def test_a_reopen_close_after_the_cancel_does_not_make_a_real_cancel_bare() -> N
     late_reopen = edit(
         base, 3000, reopen_count=1, events=[event(8, "reopened", t=3000, device=2, by=MANAGER)]
     )
-    assert flags_of(cancelled_b, base) == []
+    assert flags_of(cancelled_b, base) == []  # alone, the real cancel covers itself
+    held = [SyncFlag.permission_missing]
     stored = merge_order(base, cancelled_b, KNOWS).document
-    assert flags_of(late_reopen, stored) == []
+    assert flags_of(late_reopen, stored) == held
     stored = merge_order(base, late_reopen, KNOWS).document
-    assert flags_of(cancelled_b, stored) == []
+    assert flags_of(cancelled_b, stored) == held
 
 
 def test_a_reopen_soon_after_a_cancel_does_not_cover_a_bare_second_cancel() -> None:
@@ -130,6 +133,45 @@ def test_a_backdated_cancelled_at_cannot_pull_an_old_event_in() -> None:
     )
     stored = merge_order(reopened, honest, KNOWS).document
     assert flags_of(backdated, stored) == [SyncFlag.permission_missing]
+
+
+def test_a_duplicate_reopen_of_an_earlier_cycle_does_not_pull_an_old_cancel_in() -> None:
+    """Two tablets reopened cycle 1 (two events, one count), cycle 2 was cancelled with its
+    event and reopened, then a bare cancel backdates `cancelled_at` to cycle 2's cancel."""
+    first = cancel(sent(), with_event=True, t=20)
+    reopened = edit(
+        first,
+        1500,
+        status=p.OrderStatus.open,
+        cancelled_at=None,
+        reopen_count=1,
+        events=[
+            *first.events,
+            event(6, "reopened", t=1000, by=MANAGER),
+            event(7, "reopened", t=1500, device=1, by=MANAGER),
+        ],
+    )
+    second = edit(
+        reopened,
+        3000,
+        status=p.OrderStatus.cancelled,
+        cancelled_at=at(3000),
+        events=[*reopened.events, event(8, "cancelled", t=3000, by=MANAGER)],
+    )
+    again = edit(
+        second,
+        5000,
+        status=p.OrderStatus.open,
+        cancelled_at=None,
+        reopen_count=2,
+        events=[*second.events, event(9, "reopened", t=5000, by=MANAGER)],
+    )
+    for stamp in (3000, 6000):
+        bare = edit(
+            again, 6000, status=p.OrderStatus.cancelled, cancelled_at=at(stamp), reopen_count=2
+        )
+        assert flags_of(bare, again) == [SyncFlag.permission_missing]
+        assert SyncFlag.identity_unverified in flags_of(bare, again, CHECKED)
 
 
 def test_a_cancel_stamped_in_the_future_covers_nothing() -> None:

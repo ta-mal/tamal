@@ -210,30 +210,32 @@ def cancelled_with_no_event(
 ) -> bool:
     """#1088: the order stands cancelled after something came of it (a line sent or a payment)
     and no `cancelled` event of its current cycle names who cancelled it, so nobody's `pos.void`
-    can be checked. Only a `cancelled` event stamped at or after the cycle's own `cancelled_at`
-    (less `tolerance`) counts: the cancelling device stamps both with one time, so the event of
-    an earlier cycle does not cover a later bare cancel, and another tablet's reopening or a
-    fast clock cannot make a real cancel look bare. With no `cancelled_at` the latest
-    `reopened` event stands in. Reads the merged document, so any order of arrival ends the
-    same, and a late event clears it. With `received_at`, an event stamped later than it plus
-    `tolerance` does not count: a cancel written for the future would cover every later bare
-    cancel until then."""
+    can be checked. Only a `cancelled` event stamped later than every `reopened` event counts
+    (no tolerance), and at or after the cycle's own `cancelled_at` less `tolerance` (the
+    cancelling device stamps both with one time). Events are never removed and adding a
+    `reopened` event only raises that floor, so neither a backdated `cancelled_at`, nor two
+    tablets' reopenings of one cycle, nor a reopening soon after a cancel lets the event of an
+    earlier cycle cover a later bare cancel. The cost (proposed, #1088): a real cancel stamped
+    before another tablet's reopening of the same cycle (two reopenings, or a clock behind) is
+    held for a manager too; a held cancel is stored, never refused. Reads the merged document,
+    so any order of arrival ends the same, and a late event clears it. With `received_at`, an
+    event stamped later than it plus `tolerance` does not count: a cancel written for the
+    future would cover every later bare cancel until then."""
     if order.status is not OrderStatus.cancelled:
         return False
-    # TODO: #1090 a `sent` event with no line `sent_at` should count as sent; the tolerance
-    # window lets a cancel-and-reopen inside it cover a bare second cancel; a clock far ahead
-    # holds its real cancels; `server_facts` merges with no `received_at`.
+    # TODO: #1090 a `sent` event with no line `sent_at` should count as sent; a clock far ahead
+    # holds its real cancels; `server_facts` merges with no `received_at`; a tablet can stamp a
+    # manager-approved reopening before an earlier approved cancel (device clocks cannot order
+    # them), so the proof of a `cancelled` event should sign the cycle (`reopen_count`) it ends.
     if not order.payments and all(line.sent_at is None for line in order.lines):
         return False  # came to nothing: needs nobody's permission
-    # `cancelled_at` is the pusher's own word, so it cannot reach back past the cycle's start:
-    # the `reopen_count`-th earliest `reopened` event (events are never removed) is the floor.
-    opens = sorted(e.at for e in order.events if e.kind is OrderEventKind.reopened)
-    floor = opens[min(order.reopen_count, len(opens)) - 1] if opens and order.reopen_count else None
-    marks = [m for m in (order.cancelled_at, floor) if m is not None]
-    since = max(marks) - tolerance if marks else None
+    opens = [e.at for e in order.events if e.kind is OrderEventKind.reopened]
+    floor = max(opens) if opens else None
+    since = order.cancelled_at - tolerance if order.cancelled_at is not None else None
     until = received_at + tolerance if received_at is not None else None
     return not any(
         e.kind is OrderEventKind.cancelled
+        and (floor is None or e.at > floor)
         and (since is None or e.at >= since)
         and (until is None or e.at <= until)
         for e in order.events
