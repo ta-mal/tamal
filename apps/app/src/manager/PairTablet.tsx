@@ -138,7 +138,7 @@ export function PairTablet({
     const expired = left === 0;
     const isTyped = code.way === 'typed';
     return (
-      <section className="card stack pair-qr" aria-labelledby="qr-title">
+      <section className="card card-glass stack pair-qr" aria-labelledby="qr-title">
         <h1 id="qr-title" className="title" tabIndex={-1} ref={qrTitle}>
           {S.manager.pairTitle}
         </h1>
@@ -191,7 +191,7 @@ export function PairTablet({
   if (problem?.settings === true) {
     // The way out is the restaurant settings, for whoever may save them; the others are told who can.
     return (
-      <section className="card stack narrow" aria-labelledby="settings-title">
+      <section className="card card-glass stack narrow" aria-labelledby="settings-title">
         <h1 id="settings-title" className="title">
           {S.manager.settingsTitle}
         </h1>
@@ -219,7 +219,12 @@ export function PairTablet({
   }
 
   return (
-    <form className="card stack narrow" aria-labelledby="pair-title" onSubmit={submit} noValidate>
+    <form
+      className="card card-glass stack narrow"
+      aria-labelledby="pair-title"
+      onSubmit={submit}
+      noValidate
+    >
       <h1 id="pair-title" className="title">
         {S.manager.pairTitle}
       </h1>

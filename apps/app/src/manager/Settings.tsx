@@ -169,7 +169,7 @@ export function Settings({ api, onSaved, onCancel }: Props) {
 
   if (load.k === 'loading') {
     return (
-      <section className="card stack narrow" aria-busy="true">
+      <section className="card card-glass stack narrow" aria-busy="true">
         <p>{S.settings.loading}</p>
         <Spinner />
       </section>
@@ -177,7 +177,7 @@ export function Settings({ api, onSaved, onCancel }: Props) {
   }
   if (load.k === 'error') {
     return (
-      <section className="card stack narrow" aria-labelledby="settings-form-title">
+      <section className="card card-glass stack narrow" aria-labelledby="settings-form-title">
         <h1 id="settings-form-title" className="title">
           {S.settings.title}
         </h1>
@@ -209,7 +209,7 @@ export function Settings({ api, onSaved, onCancel }: Props) {
   }
   return (
     <form
-      className="card stack settings-form"
+      className="card card-glass stack settings-form"
       aria-labelledby="settings-form-title"
       onSubmit={submit}
       noValidate

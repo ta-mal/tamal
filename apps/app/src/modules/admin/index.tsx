@@ -36,6 +36,7 @@ export default function AdminModule(props: ModuleScreenProps) {
   return (
     <ModulePlaceholder
       {...props}
+      glass
       built={admin === null ? {} : builtScreens(props.moduleId, admin)}
     />
   );

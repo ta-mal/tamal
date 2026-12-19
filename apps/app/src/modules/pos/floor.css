@@ -95,7 +95,7 @@
 }
 .pos-chip[aria-pressed='true'] small {
   color: inherit;
-  opacity: 0.8;
+  opacity: 0.9;
 }
 
 .pos-floor-summary {
@@ -402,7 +402,7 @@
   overflow: hidden;
 }
 .pos-sheet::backdrop {
-  background: rgba(17, 26, 51, 0.45);
+  background: rgba(6, 46, 35, 0.45);
 }
 .pos-sheet[open] {
   animation: pos-sheet-up 220ms var(--ease-out);

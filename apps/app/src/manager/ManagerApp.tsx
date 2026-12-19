@@ -440,7 +440,7 @@ export function ManagerApp({ onBack }: { onBack: () => void }) {
   const screen = (() => {
     if (current === null) {
       return (
-        <div className="module-error card">
+        <div className="module-error card card-glass">
           <h1 className="title">{S.shell.noModulesTitle}</h1>
           <p>{S.shell.noModulesBody}</p>
         </div>

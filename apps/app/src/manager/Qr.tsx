@@ -13,7 +13,7 @@ export function Qr({ text, label }: { text: string; label: string }) {
       shapeRendering="crispEdges"
     >
       <rect width={size} height={size} fill="#fff" />
-      <path d={path} fill="#111A33" />
+      <path d={path} fill="#0B1F17" />
     </svg>
   );
 }

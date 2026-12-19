@@ -1,5 +1,5 @@
 /*
- * The app's frame (#139): the navigation on the cobalt shell and the glazed panel beside it.
+ * The app's frame (#139): the navigation on the forest shell and the glazed panel beside it.
  * Four layouts, chosen by the width of the shell (a container query), not of the device:
  *
  *   phone            < 600   bottom bar (five slots, the rest behind "Más"), one pane
@@ -121,7 +121,8 @@
   gap: 2px;
   padding: 4px max(4px, env(safe-area-inset-right)) max(4px, env(safe-area-inset-bottom))
     max(4px, env(safe-area-inset-left));
-  background: var(--primary);
+  /* Labels sit at the bottom: dark there, lighter above (The Text Stays On The Dark Side). */
+  background: linear-gradient(0deg, var(--shell-from) 0%, var(--shell-mid) 100%), var(--shell-from);
 }
 .tab-slot {
   display: flex;
@@ -226,7 +227,7 @@
   overflow-y: auto;
 }
 .sheet::backdrop {
-  background: rgba(17, 26, 51, 0.45);
+  background: rgba(6, 46, 35, 0.45);
 }
 .sheet[open] {
   animation: sheet-up 260ms var(--ease-out);
@@ -269,7 +270,7 @@
 .sheet-item[aria-current='page'] {
   border-color: var(--ring);
 }
-/* The icon on a small cobalt tile: the shell's colour, the module's square. */
+/* The icon on a small forest tile: the shell's colour, the module's square. */
 .sheet-item .nav-icon {
   flex: none;
   width: 40px;
@@ -332,7 +333,7 @@
   align-items: center;
   gap: 8px 12px;
 }
-/* A cobalt tile holding the module's square: the brand mark's grammar, one tile at a time. */
+/* A forest tile holding the module's square: the brand mark's grammar, one tile at a time. */
 .mod-square {
   flex: none;
   display: grid;

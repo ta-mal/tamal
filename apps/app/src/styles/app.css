@@ -14,7 +14,8 @@ body,
 }
 
 body {
-  background: var(--primary);
+  background: var(--shell), var(--shell-mid);
+  background-attachment: fixed;
   color: var(--foreground);
   font: 400 16px/1.5 var(--font-sans);
   -webkit-font-smoothing: antialiased;
@@ -37,7 +38,7 @@ p {
   margin: 0;
 }
 
-/* ---- the shell: cobalt, a glazed panel inside it ---------------------------------------- */
+/* ---- the shell: forest, a glazed panel inside it ---------------------------------------- */
 
 .shell {
   min-height: 100dvh;
@@ -115,7 +116,7 @@ p {
   flex: 1;
   display: flex;
   flex-direction: column;
-  background: var(--background);
+  background: var(--panel-glow), var(--background);
   border-radius: var(--radius-panel);
   box-shadow: 0 2px 6px rgba(0, 0, 0, 0.16);
   padding: 28px;
@@ -179,6 +180,21 @@ p {
   padding: 24px;
 }
 
+.card-glass {
+  background: var(--glass-bg);
+  -webkit-backdrop-filter: var(--glass-blur);
+  backdrop-filter: var(--glass-blur);
+  border-color: rgba(255, 255, 255, 0.9);
+  box-shadow: var(--shadow-glass);
+}
+@supports not (backdrop-filter: blur(1px)) {
+  .card-glass {
+    background: var(--card);
+    border-color: var(--border);
+    box-shadow: var(--shadow-card);
+  }
+}
+
 .stack {
   display: flex;
   flex-direction: column;
@@ -202,11 +218,11 @@ p {
   align-items: center;
   justify-content: center;
   gap: 8px;
-  min-height: 42px;
-  padding: 0 16px;
-  border-radius: var(--radius-sm);
+  min-height: 44px;
+  padding: 0 20px;
+  border-radius: 999px;
   border: 1px solid transparent;
-  font: 600 15px/1 var(--font-sans);
+  font: 700 15px/1 var(--font-sans);
   cursor: pointer;
   text-decoration: none;
   transition:
@@ -222,11 +238,9 @@ p {
 }
 
 .btn-primary {
-  background: var(--primary);
+  background: var(--btn-primary);
   color: var(--primary-foreground);
-  box-shadow:
-    var(--highlight),
-    0 1px 1px rgba(17, 26, 51, 0.2);
+  box-shadow: var(--shadow-btn);
 }
 .btn-primary:hover:not(:disabled) {
   background: var(--primary-hover);
@@ -266,8 +280,7 @@ p {
 
 .btn-pos {
   min-height: 56px;
-  padding: 0 22px;
-  border-radius: var(--radius-md);
+  padding: 0 24px;
   font-size: 17px;
 }
 
@@ -302,7 +315,7 @@ p {
 .field select:focus {
   outline: none;
   border-color: var(--ring);
-  box-shadow: 0 0 0 3px rgba(53, 88, 214, 0.2);
+  box-shadow: 0 0 0 3px rgba(4, 120, 87, 0.2);
 }
 .field input[aria-invalid='true'] {
   border-color: var(--destructive);
@@ -334,7 +347,7 @@ p {
   color: var(--destructive);
 }
 .notice-ok {
-  border-color: rgba(23, 120, 74, 0.25);
+  border-color: rgba(21, 128, 61, 0.25);
   background: var(--success-soft);
   color: var(--success);
 }

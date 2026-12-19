@@ -15,7 +15,7 @@ interface NavigationProps {
 const GROUP_ORDER: readonly ModuleGroup[] = ['pos', 'erp', 'admin'];
 
 /**
- * The app's navigation, twice: a rail on the cobalt shell from a tablet up, and a bar at the
+ * The app's navigation, twice: a rail on the forest shell from a tablet up, and a bar at the
  * bottom of a phone. Both are in the page and the stylesheet shows one, from the width of the
  * app (a container query), so turning a tablet or resizing a window never waits for
  * JavaScript. On the phone, what does not fit goes behind "Más".

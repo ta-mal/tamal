@@ -202,7 +202,7 @@ export function TabletList({ api, locations, watching, pending, onExpired, onLis
   }
 
   return (
-    <section className="card stack tablets" aria-labelledby="tablets-title">
+    <section className="card card-glass stack tablets" aria-labelledby="tablets-title">
       <h2 id="tablets-title" className="title" tabIndex={-1} ref={heading}>
         {S.tablets.title}
       </h2>

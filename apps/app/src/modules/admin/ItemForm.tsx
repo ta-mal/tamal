@@ -413,7 +413,7 @@ export function ItemForm({
   const title = current === null ? S.menu.createTitle : S.menu.editTitle;
   return (
     <form
-      className="card stack menu-form"
+      className="card card-glass stack menu-form"
       aria-labelledby={`${id}-title`}
       onSubmit={(e) => {
         void save(e);

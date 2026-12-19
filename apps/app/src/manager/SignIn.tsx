@@ -32,7 +32,7 @@ export function SignIn({
 
   if (__TAMAL_SIGN_IN__ === 'demo') {
     return (
-      <section className="card stack narrow" aria-labelledby="signin-title">
+      <section className="card card-glass stack narrow" aria-labelledby="signin-title">
         <h1 id="signin-title" className="title">
           {S.manager.demoTitle}
         </h1>
@@ -62,7 +62,7 @@ export function SignIn({
 
   return (
     <form
-      className="card stack narrow"
+      className="card card-glass stack narrow"
       aria-labelledby="signin-title"
       onSubmit={(e) => void submit(e)}
     >
