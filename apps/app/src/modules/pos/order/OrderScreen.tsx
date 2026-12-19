@@ -353,7 +353,17 @@ export function OrderScreen({ target, headingLevel, onLeave, onSent }: OrderScre
             </button>
           </div>
         )}
-        {!paying && !closedHere && (
+        {!paying && !closedHere && keptMoney > 0 && (
+          // #1158: the same words as under the pay sheet, wherever the cashier is.
+          <div className="pos-empty" role="alert">
+            <b>{S.pos.orderScreen.cancelledPaidTitle}</b>
+            <span>{lostUnderSheetBody(null, Date.now(), order)}</span>
+            <button type="button" className="btn btn-primary btn-pos" onClick={onLeave}>
+              {S.pos.orderScreen.back}
+            </button>
+          </div>
+        )}
+        {!paying && !closedHere && keptMoney === 0 && (
           <div className="pos-empty" role="status">
             <b>{order?.status === 'closed' ? S.pos.reopen.closedTitle : unavailable.title}</b>
             <span>{order?.status === 'closed' ? S.pos.reopen.closedBody : unavailable.body}</span>
