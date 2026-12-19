@@ -1,5 +1,5 @@
 import { expect, type Page, test } from '@playwright/test';
-import { enter, giveOwnTable, keepSalesOnTablet, pairByLink } from './helpers';
+import { backToTable, enter, giveOwnTable, keepSalesOnTablet, pairByLink } from './helpers';
 import { navigation } from './shell-helpers';
 
 /**
@@ -183,7 +183,8 @@ for (const size of [
     });
     expect(state.over).toBeLessThanOrEqual(1);
     for (const extra of state.inner) expect(extra).toBeLessThanOrEqual(1);
-    expect(state.text.trim() === '' || state.text.trim() === 'Cambiar').toBe(true);
+    // On a tablet the word is there, whole.
+    expect(state.text.trim()).toBe('Cambiar');
   });
 }
 
@@ -210,22 +211,70 @@ for (const size of [
     const { names } = await openTable(page, CASHIER);
     await addDishes(page, names);
     await shot(page, '14-cashier');
-    const nav = await navigation(page).boundingBox();
+    await expectFootInView(page, [/^Enviar/, /^Cobrar/, 'Cuenta']);
+
+    // Once everything is sent, "Todo enviado" takes Enviar's place and the foot is whole still.
+    await page.getByRole('button', { name: /^Enviar/ }).click();
+    await backToTable(page);
+    await expect(page.locator('.pos-all-sent')).toBeVisible();
+    await shot(page, '15-cashier-sent');
+    await expectFootInView(page, [/^Cobrar/, 'Cuenta']);
+    expect(await clippedInside(page, '.pos-ticket-actions')).toEqual([]);
+    const sent = await page.locator('.pos-all-sent').boundingBox();
+    const pay = await page.getByRole('button', { name: /^Cobrar/ }).boundingBox();
+    // Side by side, not on top of each other.
+    expect((sent?.x ?? 0) + (sent?.width ?? 0)).toBeLessThanOrEqual((pay?.x ?? 0) + 1);
+  });
+}
+
+/** Each named button is whole, over the tab bar, tappable (56 px for Enviar and Cobrar). */
+async function expectFootInView(page: Page, names: (string | RegExp)[]): Promise<void> {
+  const nav = await navigation(page).boundingBox();
+  for (const name of names) {
+    const button = page.getByRole('button', { name, exact: typeof name === 'string' });
+    const box = await button.boundingBox();
+    expect(box, String(name)).not.toBeNull();
+    expect((box?.y ?? 0) + (box?.height ?? 0), String(name)).toBeLessThanOrEqual((nav?.y ?? 0) + 1);
+    expect(box?.height ?? 0, String(name)).toBeGreaterThanOrEqual(
+      typeof name === 'string' ? 48 : 56,
+    );
+    const hit = await button.evaluate((el) => {
+      const r = el.getBoundingClientRect();
+      const top = document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2);
+      return top !== null && el.contains(top);
+    });
+    expect(hit, String(name)).toBe(true);
+  }
+  expect(await page.evaluate(() => window.scrollY)).toBe(0);
+}
+
+for (const size of [
+  { width: 800, height: 1280 },
+  { width: 820, height: 1180 },
+]) {
+  test(`a portrait tablet's bottom panel keeps its place when a dish lands at ${String(size.width)}x${String(size.height)}`, async ({
+    page,
+  }) => {
+    await page.setViewportSize(size);
+    const { names } = await openTable(page, CASHIER);
+    await addDishes(page, names.slice(0, 1));
+    const panel = () => page.getByRole('region', { name: 'Pedido', exact: true }).boundingBox();
+    const before = await panel();
+    const menuBox = await menu(page).boundingBox();
+    // The panel is under the menu, the whole width, and its buttons are in view.
+    expect((menuBox?.y ?? 0) + (menuBox?.height ?? 0)).toBeLessThanOrEqual((before?.y ?? 0) + 1);
+    expect(before?.width ?? 0).toBeGreaterThan(size.width / 2);
     for (const name of [/^Enviar/, /^Cobrar/, 'Cuenta']) {
       const button = page.getByRole('button', { name, exact: typeof name === 'string' });
+      await expect(button).toBeInViewport({ ratio: 1 });
       const box = await button.boundingBox();
-      expect(box, String(name)).not.toBeNull();
-      expect((box?.y ?? 0) + (box?.height ?? 0), String(name)).toBeLessThanOrEqual(
-        (nav?.y ?? 0) + 1,
+      expect(box?.height ?? 0, String(name)).toBeGreaterThanOrEqual(
+        typeof name === 'string' ? 48 : 56,
       );
-      expect(box?.height ?? 0, String(name)).toBeGreaterThanOrEqual(48);
-      const hit = await button.evaluate((el) => {
-        const r = el.getBoundingClientRect();
-        const top = document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2);
-        return top !== null && el.contains(top);
-      });
-      expect(hit, String(name)).toBe(true);
     }
-    expect(await page.evaluate(() => window.scrollY)).toBe(0);
+    const pay = await page.getByRole('button', { name: /^Cobrar/ }).boundingBox();
+    await addDishes(page, names.slice(1, 3));
+    expect(await panel()).toEqual(before);
+    expect(await page.getByRole('button', { name: /^Cobrar/ }).boundingBox()).toEqual(pay);
   });
 }
