@@ -7,11 +7,13 @@ is #1112 (`top_items` and `bottom_items` are empty until then), `detected_losses
 counts, and `open_alerts` for alerts.
 """
 
+import calendar
 import datetime as dt
 from decimal import ROUND_HALF_UP, Decimal
 from typing import Annotated
 from uuid import UUID
 
+import psycopg
 from fastapi import APIRouter, Query
 
 from tamal_contracts import finance as f
@@ -19,11 +21,13 @@ from tamal_contracts.common import MAX_CENTS
 from tamal_contracts.permissions import Permission as P
 
 from .core import perm
-from .finance import read_statement
+from .errors import unavailable
+from .finance import RETRY_AFTER, STATEMENT_TIMEOUT, log, read_statement
 from .session import UserSession
 
 router = APIRouter()
 _PCT = Decimal("0.0001")
+_PCT_MAX = Decimal("999.9999")
 
 
 def clamp(cents: int) -> int:
@@ -31,26 +35,48 @@ def clamp(cents: int) -> int:
 
 
 def previous_range(start: dt.date, end: dt.date) -> tuple[dt.date, dt.date]:
-    """The same number of days, ending the day before `start`."""
+    """The window the figures are compared to (mirrored in the app's `summary.ts`; same test table).
+
+    1. one day: the same weekday one week before;
+    2. starts on a Monday and lasts up to 7 days: the same days one week before;
+    3. starts on day 1 and stays in the month: the same day numbers of the previous month, clipped
+       to that month's end;
+    4. anything else: the same number of days just before `start`.
+    """
     days = (end - start).days + 1
+    week = dt.timedelta(days=7)
+    if days == 1 or (start.weekday() == 0 and days <= 7):
+        return start - week, end - week
+    if start.day == 1 and (end.year, end.month) == (start.year, start.month):
+        last = start - dt.timedelta(days=1)
+        return last.replace(day=1), last.replace(
+            day=min(end.day, calendar.monthrange(last.year, last.month)[1])
+        )
     return start - dt.timedelta(days=days), start - dt.timedelta(days=1)
+
+
+def _pct(q: Decimal) -> Decimal | None:
+    """4 decimals; None past +-999.9999, which `Pct` cannot hold (as the SQL does)."""
+    q = q.quantize(_PCT, ROUND_HALF_UP)
+    return q if abs(q) <= _PCT_MAX else None
 
 
 def change_pct(value: int, previous: int) -> Decimal | None:
     """Percent points against the size of `previous`; null when it is 0 (nothing to compare)."""
     if previous == 0:
         return None
-    return (Decimal(100) * (value - previous) / abs(previous)).quantize(_PCT, ROUND_HALF_UP)
+    return _pct(Decimal(100) * (value - previous) / abs(previous))
 
 
 def margin_pct(net_sales: int, gross_profit: int) -> Decimal | None:
     if net_sales <= 0:
         return None
-    return (Decimal(100) * gross_profit / net_sales).quantize(_PCT, ROUND_HALF_UP)
+    return _pct(Decimal(100) * gross_profit / net_sales)
 
 
 def average(net_sales: int, tickets: int) -> int:
-    return 0 if tickets == 0 else (2 * net_sales + tickets) // (2 * tickets)  # half up, integers
+    """V1: net sales WITHOUT IVA over tickets (half up); the Resumen screen does not show it."""
+    return 0 if tickets == 0 else (2 * net_sales + tickets) // (2 * tickets)
 
 
 def _metric(value: int, previous: int) -> f.Metric:
@@ -59,12 +85,18 @@ def _metric(value: int, previous: int) -> f.Metric:
 
 
 def _tickets(s: UserSession, start: dt.date, end: dt.date, location_id: UUID | None) -> int:
-    row = s.conn.execute(
-        "select coalesce(sum(v.tickets), 0)::bigint from app.v_daily_sales v"
-        " where v.business_date between %s and %s and app.can_see_location(v.location_id)"
-        " and (%s::uuid is null or v.location_id = %s::uuid)",
-        (start, end, location_id, location_id),
-    ).fetchone()
+    # The view reads under the caller's RLS (reports.read scope), so the scope is the database's.
+    try:
+        s.conn.execute(f"set local statement_timeout = '{STATEMENT_TIMEOUT}'")
+        row = s.conn.execute(
+            "select coalesce(sum(v.tickets), 0)::bigint from app.v_daily_sales v"
+            " where v.business_date between %s and %s and app.can_see_location(v.location_id)"
+            " and (%s::uuid is null or v.location_id = %s::uuid)",
+            (start, end, location_id, location_id),
+        ).fetchone()
+    except psycopg.errors.QueryCanceled:
+        log.warning("dashboard: tickets ran past %s, answered 503", STATEMENT_TIMEOUT)
+        raise unavailable(RETRY_AFTER) from None
     return int(row[0]) if row else 0
 
 

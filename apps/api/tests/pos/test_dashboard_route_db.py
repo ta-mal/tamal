@@ -6,13 +6,13 @@ statement's, for the same range and location; `previous` is the same number of d
 
 from decimal import ROUND_HALF_UP, Decimal
 from typing import Any
-from uuid import UUID
+from uuid import uuid4
 
 import pytest
 from expenses_rig import World, pins_fixture, world_fixture  # noqa: F401  (the fixtures `w` and `pins`)
 from pin_session_rig import Pins
 from route_rig import auth
-from test_income_statement_db import MONTH, month_a, month_b
+from test_income_statement_db import MONTH, Sales, d, month_a, month_b
 
 pytestmark = pytest.mark.db
 
@@ -32,9 +32,10 @@ def statement_profit(w: World, start: str, end: str, **params: Any) -> int:
     return int(r.json()["total"]["lines"]["net_profit"])
 
 
-def pct(value: int, previous: int) -> str:
-    q = Decimal(100) * (value - previous) / abs(previous)
-    return str(q.quantize(Decimal("0.0001"), ROUND_HALF_UP))
+def pct(value: int, previous: int) -> Decimal:
+    return (Decimal(100) * (value - previous) / abs(previous)).quantize(
+        Decimal("0.0001"), ROUND_HALF_UP
+    )
 
 
 def test_the_profit_of_a_week_is_the_income_statements_and_previous_is_the_week_before(
@@ -54,8 +55,8 @@ def test_the_profit_of_a_week_is_the_income_statements_and_previous_is_the_week_
     assert body["net_profit"]["previous"] == statement_profit(
         w, "2026-03-02", "2026-03-08", location_id=str(w.loc)
     )
-    assert body["net_profit"]["change_pct"] == pct(13702, -16223)
-    assert body["net_sales"]["change_pct"] == pct(27241, 44500)
+    assert Decimal(body["net_profit"]["change_pct"]) == pct(13702, -16223)
+    assert Decimal(body["net_sales"]["change_pct"]) == pct(27241, 44500)
     assert (body["location_id"], body["start"], body["end"]) == (
         str(w.loc),
         "2026-03-09",
@@ -76,8 +77,9 @@ def test_the_profit_of_a_single_day_is_the_income_statements(w: World) -> None:
     assert r.status_code == 200, r.text
     body = r.json()
     assert body["net_profit"]["value"] == statement_profit(w, "2026-03-09", "2026-03-09")
-    assert body["net_profit"]["previous"] == statement_profit(w, "2026-03-08", "2026-03-08")
-    assert body["tickets"] == {"value": 1, "previous": 0}  # O5 only
+    # one day: the same weekday a week before (Mon 2: O1 and O2)
+    assert body["net_profit"]["previous"] == statement_profit(w, "2026-03-02", "2026-03-02")
+    assert body["tickets"] == {"value": 1, "previous": 2}  # O5 only; O1 and O2 a week before
     assert body["average_ticket"]["value"] == body["net_sales"]["value"] == 17241
 
 
@@ -101,7 +103,7 @@ def test_a_month_has_its_previous_and_change_pct_is_null_when_previous_is_zero(w
     assert body["net_sales"] == {"value": 76741, "previous": 0, "change_pct": None}
     assert body["net_profit"]["previous"] == 0 and body["net_profit"]["change_pct"] is None
     assert body["gross_margin_pct"]["previous"] is None
-    assert body["gross_margin_pct"]["value"] == "78.4991"  # 60241 / 76741 x 100
+    assert Decimal(body["gross_margin_pct"]["value"]) == Decimal("78.4991")  # 60241 / 76741 x 100
 
 
 def test_a_waiter_a_manager_a_cashier_kitchen_and_a_pin_session_get_403(
@@ -115,6 +117,42 @@ def test_a_waiter_a_manager_a_cashier_kitchen_and_a_pin_session_get_403(
     assert (r.status_code, r.json()["error"]["code"]) == (403, "forbidden"), r.text
 
 
-def test_a_location_of_another_tenant_is_404(w: World) -> None:
-    r = dash(w, "2026-03-01", "2026-03-07", location_id=str(UUID(int=7)))
-    assert (r.status_code, r.json()["error"]["code"]) == (404, "not_found"), r.text
+def test_a_location_of_another_tenant_or_an_invented_one_is_404(w: World) -> None:
+    foreign = uuid4()
+    w.admin.execute(
+        "insert into public.location (id, tenant_id, name, timezone) values (%s, %s, 'Ajena', 'America/Mexico_City')",
+        (foreign, w.other.tenant),
+    )
+    for loc in (foreign, uuid4()):
+        r = dash(w, "2026-03-01", "2026-03-07", location_id=str(loc))
+        assert (r.status_code, r.json()["error"]["code"]) == (404, "not_found"), r.text
+
+
+def test_tickets_follow_the_callers_locations_and_the_tenant(w: World) -> None:
+    s = month_a(w)
+    month_b(w, s)
+    # A has 6 closed tickets in March (the cancelled order is not one), B has 1
+    assert dash(w, "2026-03-01", "2026-03-31").json()["tickets"]["value"] == 7
+    sub = w.member("admin", locations=[w.loc])
+    assert dash(w, "2026-03-01", "2026-03-31", sub).json()["tickets"]["value"] == 6
+    assert dash(w, "2026-03-01", "2026-03-31", w.other).json()["tickets"]["value"] == 0
+    assert dash(w, "2026-03-01", "2026-03-31", sub, location_id=str(w.loc2)).status_code == 404
+
+
+def test_a_change_the_contract_cannot_hold_is_null_not_a_500(w: World) -> None:
+    s = Sales(w)
+    # Thu 5: sales 100 (gross 116) and an expense of 99: profit 1 centavo. Thu 12: sales 10000, profit 10000.
+    s.order(w.loc, 5, [{"dish": "X", "gross": 116}])
+    w.admin.execute(
+        "insert into public.expense (tenant_id, location_id, category_id, amount, business_date) values (%s, %s, %s, 99, %s)",
+        (w.mine.tenant, w.loc, w.cat("Otros"), d(5)),
+    )
+    s.order(w.loc, 12, [{"dish": "X", "gross": 11600}])
+    r = dash(w, "2026-03-12", "2026-03-12", location_id=str(w.loc))  # one day: compared to Thu 5
+    assert r.status_code == 200, r.text
+    profit = r.json()["net_profit"]
+    assert (profit["value"], profit["previous"], profit["change_pct"]) == (
+        10000,
+        1,
+        None,
+    )  # +999,900 %
