@@ -1285,19 +1285,39 @@ def income_statement(
     start: dt.date | None = None,
     end: dt.date | None = None,
 ) -> f.IncomeStatement:
+    rent = fixed_cost_of(t.RECURRING[0].amount, WEEK_START, WEEK_END)
+    light = fixed_cost_of(t.RECURRING[1].amount, WEEK_START, WEEK_END)
+    plumber = next(e.amount for e in t.EXPENSES if e.key == "plomero")
     amounts = (
         18450000,
         6280000,
-        # rent and light of the demo week by the seed's open days (every day)
-        fixed_cost_of(t.RECURRING[0].amount, WEEK_START, WEEK_END),
-        fixed_cost_of(t.RECURRING[1].amount, WEEK_START, WEEK_END),
-        next(e.amount for e in t.EXPENSES if e.key == "plomero"),
+        rent,
+        light,
+        plumber,
         t.PAYROLL_AMOUNT,
         310000,
         1620000,
         215000,
         86000,
     )
+    if start is not None and end is not None and end < dt.date(2026, 11, 30):
+        # Only windows that end before the frozen demo clock's week (2026-11-30) are "the previous
+        # one": the dashboard's previous figures (sales 171,200, insumos 56,500, profit 79,000),
+        # the maintenance taking up the slack. Fixed date, never the real one.
+        payroll, fees = 2450000, 230000
+        spent = 17120000 - 5650000 - 7900000
+        amounts = (
+            17120000,
+            5650000,
+            rent,
+            light,
+            spent - rent - light - payroll - fees,
+            payroll,
+            fees,
+            1480000,
+            190000,
+            72000,
+        )
     total = f.StatementPeriod(
         start=WEEK_START, end=WEEK_END, quality=QUALITY, lines=_statement_lines(*amounts)
     )

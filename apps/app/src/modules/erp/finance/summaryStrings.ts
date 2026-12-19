@@ -3,7 +3,6 @@ import type { Period } from './summary';
 /** Mexican Spanish texts of Finanzas › Resumen (#1111). */
 export const SUMMARY_ES = {
   tabs: { label: 'Vista de finanzas', summary: 'Resumen', breakdown: 'Desglose' },
-  breakdownSoon: 'Pronto: el desglose completo',
   periodLabel: 'Periodo',
   periods: { day: 'Día', week: 'Semana', month: 'Mes' } satisfies Record<Period, string>,
   placeLabel: 'Sucursal',
