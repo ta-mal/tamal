@@ -1488,3 +1488,13 @@ def test_finance_lists_take_the_same_filters_as_the_real_api() -> None:
         ).status_code
         == 422
     )
+
+
+def test_demo_dashboard_best_and_worst_dishes_are_ranked_by_margin() -> None:
+    """TM-1112: top 5 highest margin first (the pastor leads), bottom 5 lowest first."""
+    d = demo.dashboard()
+    top, bottom = [i.margin or 0 for i in d.top_items], [i.margin or 0 for i in d.bottom_items]
+    assert d.top_items[0].name.startswith("Tacos al pastor")
+    assert (len(top), len(bottom)) == (5, 5)
+    assert top == sorted(top, reverse=True) and bottom == sorted(bottom)
+    assert min(top) > max(bottom)
