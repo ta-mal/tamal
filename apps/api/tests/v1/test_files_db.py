@@ -187,7 +187,7 @@ def test_it_opens_with_a_link_that_lasts_ten_minutes(
     assert got.id == UUID(made["id"]) and got.sha256 == made["sha256"]
     assert got.url and got.url.startswith("https://storage.test/object/sign/raw-files/")
     assert (
-        bucket.signed == [(f"{rig.a.tenant}/{made['sha256']}", LINK_SECONDS)]
+        bucket.signed == [(f"{rig.a.tenant}/{made['sha256']}", LINK_SECONDS, None)]
         and LINK_SECONDS == 600
     )
 
@@ -272,3 +272,64 @@ def test_an_expense_takes_its_own_tenants_receipt_and_no_one_elses(
         "/v1/finance/expenses", headers=rig.a.bearer, json={**body, "receipt_file_id": theirs["id"]}
     )
     assert bad.status_code == 422, bad.text
+
+
+PDF = b"%PDF-1.7\n" + b"x" * 500
+CFDI = b'<?xml version="1.0"?><cfdi:Comprobante Version="4.0"/>'
+SVG = b'<svg xmlns="http://www.w3.org/2000/svg" onload="alert(1)"/>'
+
+
+@pytest.mark.parametrize("data", [SVG, b"<html xmlns='http://www.w3.org/1999/xhtml'/>", CFDI])
+def test_an_xml_is_never_a_receipt(client: TestClient, rig: Rig, bucket: Any, data: bytes) -> None:
+    r = up(client, rig.a.bearer, data, name="ticket.xml", kind="application/xml")
+    assert r.status_code == 415, r.text
+    assert rig.rows(rig.a.tenant) == [] and bucket.objects == {}
+
+
+def test_a_cfdi_is_kept_only_for_a_purchase_and_svg_never(client: TestClient, rig: Rig) -> None:
+    ok = up(client, rig.a.bearer, CFDI, purpose="purchase_cfdi", name="f.xml", kind="text/xml")
+    assert ok.status_code == 201 and ok.json()["mime"] == "application/xml", ok.text
+    svg = up(client, rig.a.bearer, SVG, purpose="purchase_cfdi", name="f.xml", kind="text/xml")
+    assert svg.status_code == 415
+    photo = up(client, rig.a.bearer, photo_bytes(), purpose="purchase_cfdi")
+    assert photo.status_code == 415  # a CFDI is an XML or a PDF, not a photo
+
+
+def photo_bytes() -> bytes:
+    return photo(5000)
+
+
+def test_a_pdf_receipt_opens_as_a_download(client: TestClient, rig: Rig, bucket: Any) -> None:
+    made = up(client, rig.a.bearer, PDF, name="t.pdf", kind="application/pdf").json()
+    assert made["mime"] == "application/pdf"
+    got = client.get(f"/v1/files/{made['id']}", headers=rig.a.bearer).json()
+    assert got["url"].endswith(f"&download={made['sha256'][:12]}.pdf")
+    # a photo is shown, not downloaded
+    pic = up(client, rig.a.bearer, photo(5000)).json()
+    client.get(f"/v1/files/{pic['id']}", headers=rig.a.bearer)
+    assert bucket.signed[-1][2] is None
+
+
+def test_the_same_bytes_for_another_purpose_are_a_409_without_the_id(
+    client: TestClient, rig: Rig
+) -> None:
+    first = up(client, rig.a.bearer, photo(5000)).json()
+    r = up(client, rig.a.bearer, photo(5000), purpose="waste_photo")
+    assert r.status_code == 409 and r.json()["error"]["code"] == "conflict"
+    assert first["id"] not in r.text
+    assert [row[2] for row in rig.rows(rig.a.tenant)] == ["expense_receipt"]
+
+
+def test_a_whatsapp_file_uploaded_again_takes_the_purpose_and_the_path(
+    client: TestClient, rig: Rig, admin: Conn
+) -> None:
+    data = photo(5000)
+    sha = hashlib.sha256(data).hexdigest()
+    admin.execute(
+        "insert into public.raw_file (tenant_id, storage_path, sha256) values (%s, 'raw/x', %s)",
+        (rig.a.tenant, sha),
+    )
+    made = up(client, rig.a.bearer, data).json()
+    (row,) = rig.rows(rig.a.tenant)
+    assert row[0] == UUID(made["id"]) and row[2] == "expense_receipt"
+    assert row[5] == f"{rig.a.tenant}/{sha}"

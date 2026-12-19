@@ -8,8 +8,21 @@ from http.server import BaseHTTPRequestHandler, HTTPServer
 from typing import Any, ClassVar
 
 import pytest
+from fastapi import FastAPI
+from fastapi.testclient import TestClient
 
-from mermia_api.v1.files import BUCKET, LINK_SECONDS, StorageError, SupabaseStorage, sniff
+from mermia_api.v1 import errors, files
+from mermia_api.v1.files import (
+    ALLOWED,
+    BUCKET,
+    ENVELOPE,
+    LINK_SECONDS,
+    MAX_BYTES,
+    StorageError,
+    SupabaseStorage,
+    sniff,
+)
+from tamal_contracts.finance import FilePurpose
 
 JPEG = b"\xff\xd8\xff\xe0" + b"\x00" * 64
 PNG = b"\x89PNG\r\n\x1a\n" + b"\x00" * 64
@@ -25,7 +38,7 @@ PNG = b"\x89PNG\r\n\x1a\n" + b"\x00" * 64
         (b"\x00\x00\x00\x18ftypmif1\x00\x00\x00\x00", "image/heic"),
         (b"%PDF-1.7\n", "application/pdf"),
         (b'<?xml version="1.0" encoding="UTF-8"?><cfdi:Comprobante/>', "application/xml"),
-        (b'\xef\xbb\xbf  <?xml version="1.0"?><a/>', "application/xml"),
+        (b'\xef\xbb\xbf  <?xml version="1.0"?><cfdi:Comprobante/>', "application/xml"),
     ],
 )
 def test_the_bytes_say_what_a_file_is(data: bytes, mime: str) -> None:
@@ -40,6 +53,7 @@ def test_the_bytes_say_what_a_file_is(data: bytes, mime: str) -> None:
         b"#!/bin/sh\nrm -rf /\n",
         b"<html><script>alert(1)</script></html>",
         b"GIF89a" + b"\x00" * 32,
+        b'<?xml version="1.0"?><a/>',  # an XML that is not a CFDI
         b"\x00\x00\x00\x18ftypmp42\x00\x00\x00\x00",  # a video
         b"RIFF\x24\x00\x00\x00WAVEfmt ",
         b"",
@@ -112,3 +126,76 @@ def test_no_settings_is_a_storage_error(monkeypatch: pytest.MonkeyPatch) -> None
         monkeypatch.delenv(name, raising=False)
     with pytest.raises(StorageError):
         SupabaseStorage().sign("tenant/abc", 600)
+
+
+CFDI = b'<?xml version="1.0" encoding="UTF-8"?>\n<cfdi:Comprobante Version="4.0" Total="10"/>'
+SVG = b'<?xml version="1.0"?><svg xmlns="http://www.w3.org/2000/svg" onload="alert(1)"></svg>'
+XHTML = b'<?xml version="1.0"?><html xmlns="http://www.w3.org/1999/xhtml"><script>1</script></html>'
+XXE = b'<?xml version="1.0"?><!DOCTYPE x [<!ENTITY e SYSTEM "file:///etc/passwd">]><cfdi:Comprobante>&e;</cfdi:Comprobante>'
+
+
+def test_only_a_cfdi_is_an_xml_we_keep() -> None:
+    assert sniff(CFDI) == "application/xml"
+    assert sniff(b"\xef\xbb\xbf" + CFDI) == "application/xml"
+    for other in (SVG, XHTML, XXE, b"<cfdi:Comprobanteevil/>", b"<a/>", b"<!DOCTYPE html><html/>"):
+        assert sniff(other) is None, other
+
+
+def test_each_purpose_takes_only_its_own_types() -> None:
+    assert "application/xml" not in ALLOWED[FilePurpose.expense_receipt]
+    assert "application/xml" not in ALLOWED[FilePurpose.purchase_photo]
+    assert "application/xml" not in ALLOWED[FilePurpose.waste_photo]
+    assert ALLOWED[FilePurpose.purchase_cfdi] == {"application/xml", "application/pdf"}
+    assert "application/pdf" in ALLOWED[FilePurpose.expense_receipt]
+    assert "application/pdf" not in ALLOWED[FilePurpose.waste_photo]
+
+
+def test_sign_with_download_asks_storage_for_an_attachment(storage_server: type[_Fake]) -> None:
+    url = SupabaseStorage().sign("tenant/abc", LINK_SECONDS, "abc.pdf")
+    assert url.endswith("?token=abc&download=abc.pdf")
+
+
+@pytest.fixture
+def capped() -> TestClient:
+    app = FastAPI()
+    errors.install(app)
+    app.include_router(files.router, prefix="/v1")
+    return TestClient(app)
+
+
+def test_no_token_is_a_401_before_the_body_is_read(capped: TestClient) -> None:
+    def never_read() -> Iterator[bytes]:
+        yield b"x" * 1024
+        raise AssertionError("the body was read for a stranger")
+
+    r = capped.post(
+        "/v1/files", content=never_read(), headers={"content-type": "multipart/form-data"}
+    )
+    assert r.status_code == 401 and r.json()["error"]["code"] == "unauthenticated"
+
+
+def test_a_declared_length_over_the_cap_is_a_413_without_reading(capped: TestClient) -> None:
+    big = MAX_BYTES + ENVELOPE + 1
+    r = capped.post(
+        "/v1/files",
+        content=b"x" * big,
+        headers={"authorization": "Bearer not-checked-yet", "content-type": "multipart/form-data"},
+    )
+    assert r.status_code == 413 and r.json()["error"]["code"] == "payload_too_large"
+
+
+def test_a_chunked_body_is_counted_as_it_arrives(capped: TestClient) -> None:
+    sent = 0
+
+    def chunks() -> Iterator[bytes]:
+        nonlocal sent
+        for _ in range(100):  # 100 x 100 KB, with no Content-Length
+            sent += 1
+            yield b"x" * 100_000
+
+    r = capped.post(
+        "/v1/files",
+        content=chunks(),
+        headers={"authorization": "Bearer not-checked-yet", "content-type": "multipart/form-data"},
+    )
+    assert r.status_code == 413
