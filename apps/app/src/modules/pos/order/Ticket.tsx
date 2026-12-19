@@ -14,6 +14,7 @@ import {
   unsentRows,
   wholeQty,
 } from './lines';
+import { useRevealNewest } from './useRevealNewest';
 
 export interface TicketHandlers {
   onStep: (rowKey: string, by: 1 | -1) => void;
@@ -295,6 +296,7 @@ export function Ticket({
   onRemoveDiscount,
   ...handlers
 }: TicketProps) {
+  const scrollRef = useRevealNewest<HTMLDivElement>(rows);
   const unsentList = unsentRows(rows);
   const unsent = pieces(unsentList);
   const heldList = unsentList.filter((row) => held?.has(row.key) === true);
@@ -321,7 +323,7 @@ export function Ticket({
         </p>
       )}
 
-      <div className="pos-ticket-scroll">
+      <div className="pos-ticket-scroll" ref={scrollRef}>
         {rows.length === 0 ? (
           <div className="pos-empty">
             <b>{S.pos.ticket.emptyTitle}</b>
