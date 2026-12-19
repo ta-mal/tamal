@@ -40,7 +40,7 @@ function check(sent: boolean): Order {
 }
 
 /** The same check, reopened after its dishes were sent. */
-const reopened = (order: Order): Order => ({ ...order, reopen_count: 1 }) as Order;
+const reopened = (order: Order): Order => ({ ...order, reopen_count: 1 });
 
 const html = (order: Order, canVoid: boolean) =>
   renderToStaticMarkup(
