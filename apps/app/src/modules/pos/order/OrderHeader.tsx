@@ -39,7 +39,12 @@ export function OrderHeader({
       <Title>{order === null ? fallbackTitle : orderTitle(order) + people}</Title>
       {order !== null && <small className="pos-folio">{order.folio}</small>}
       {onTransfer !== undefined && (
-        <button type="button" className="pos-transfer-button" onClick={onTransfer}>
+        <button
+          type="button"
+          className="pos-transfer-button"
+          aria-label={S.pos.transferSheet.open}
+          onClick={onTransfer}
+        >
           <Icon name="edit" />
           <span>{S.pos.transferSheet.open}</span>
         </button>

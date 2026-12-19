@@ -245,13 +245,16 @@ for (const screen of screens) {
       const names = await seat(page);
       await tap(page, names[0] ?? '');
       await expect(page.getByTestId('order-total')).toHaveText('$70.00');
-      // Where Cobrar is inside the ticket: clicking Enviar may scroll a phone's page.
+      // Where Cobrar is inside the ticket, from its bottom edge: the foot is anchored there, and
+      // a phone's ticket is as tall as its lines (#1144), so its top moves with them.
       const inTicket = async () => {
         const [button, card] = [await pay(page).boundingBox(), await ticket(page).boundingBox()];
         // Whole pixels: a scrolled page differs by a hair of rounding, never by a line.
         return {
           x: Math.round((button?.x ?? 0) - (card?.x ?? 0)),
-          y: Math.round((button?.y ?? 0) - (card?.y ?? 0)),
+          y: Math.round((card?.y ?? 0) + (card?.height ?? 0) - (button?.y ?? 0)),
+          // A tablet's ticket has a fixed size: from its top edge too.
+          top: screen.name === 'phone' ? 0 : Math.round((button?.y ?? 0) - (card?.y ?? 0)),
         };
       };
       const before = await inTicket();

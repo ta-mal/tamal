@@ -1,0 +1,208 @@
+/* The order on the waiter's phone, 390 x 844 (#1144; docs/tamal/08-pos-design.md section 7,
+   mockup 06): the menu first, and the ticket's foot (total, Enviar, Cuenta) a bar at the bottom of
+   the screen that is always in view, over lines that scroll on their own. Loaded after order.css:
+   it only changes what a phone does differently from the tablet's page. */
+
+@media (max-width: 720px) {
+  /* The screen fits the window, as on a tablet: the greeting keeps only its heading for screen
+     readers, the order takes the room the panel has left, the menu and the ticket scroll on
+     their own. A tighter panel and a one-row head: the menu starts in the top third. */
+  .panel:has(> .pos-order) .greeting .display {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+  .panel:has(> .pos-order) .greeting .lead {
+    display: none;
+  }
+  .panel > .pos-order {
+    flex: 1;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+  }
+  .panel > .pos-order > * {
+    flex: none;
+  }
+  .panel:has(> .pos-order) {
+    padding: 8px 10px max(8px, env(safe-area-inset-bottom));
+  }
+  .panel:has(> .pos-order) .greeting {
+    margin-bottom: 0;
+    gap: 0;
+  }
+  .panel > .pos-order {
+    gap: 6px;
+  }
+  .pos-order-head {
+    flex-wrap: nowrap;
+    gap: 8px;
+    padding-bottom: 6px;
+  }
+  .pos-order-head h1,
+  .pos-order-head h2 {
+    flex: 1 1 0;
+    min-width: 0;
+    overflow: hidden;
+    font-size: 20px;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .pos-order-head .pos-folio {
+    display: none;
+  }
+  /* The back arrow and "Mover o unir" are icons here: their names stay for a screen reader. */
+  .pos-order-head .pos-back-button > span,
+  .pos-order-head .pos-transfer-button:not(.pos-cancel-button) > span {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+  .pos-order-head .pos-back-button,
+  .pos-order-head .pos-transfer-button:not(.pos-cancel-button) {
+    flex: none;
+    justify-content: center;
+    width: 48px;
+    min-height: 48px;
+    margin-left: 0;
+    padding: 0;
+  }
+  .pos-order-head .pos-cancel-button {
+    flex: none;
+    width: 48px;
+    min-height: 48px;
+  }
+
+  /* The menu takes what is left; the ticket is under it, as tall as its lines up to a share of
+     the screen, and its foot never leaves the bottom. */
+  .panel > .pos-order > .pos-order-body {
+    display: flex;
+    flex: 1 1 0;
+    flex-direction: column;
+    /* The foot has first call on the room (it never shrinks), then the menu and the lines give
+       way down to a search box and a row. Taller things above (a reopened band, a cashier's
+       Cobrar) on a short phone make the panel scroll instead of cutting the foot. */
+    min-height: 0;
+    gap: 8px;
+  }
+  .pos-order-body .pos-menu {
+    overflow-y: auto;
+    align-content: start;
+  }
+  /* The menu keeps at least its search, its categories and the top of a row of dishes; the
+     ticket gives way to it, and its own lines scroll. */
+  .panel > .pos-order > .pos-order-body > .pos-menu {
+    flex: 1 1 136px;
+    min-height: 72px;
+  }
+  .pos-order-body .pos-items {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .pos-ticket {
+    flex: 0 1 auto;
+    /* Never smaller than its head, 72 px of lines and a waiter's foot: below that the body
+       overflows and the panel scrolls, and the foot stays inside the card. (min-content does
+       not do it: a scrolling box counts its whole content.) */
+    min-height: 312px;
+    padding: 10px 12px;
+    gap: 6px;
+  }
+  /* The connection chips are on Mesas: the order gives the room to the lines. */
+  .panel:has(> .pos-order) .greeting-notes {
+    display: none;
+  }
+  .pos-ticket-scroll {
+    flex: 0 1 auto;
+    min-height: 72px;
+  }
+  .pos-tline {
+    padding: 6px 0;
+    gap: 4px;
+  }
+  .pos-ticket-head h2 {
+    font-size: 17px;
+  }
+  .pos-ticket-foot small {
+    margin-bottom: 4px;
+    font-size: 12px;
+    line-height: 1.2;
+  }
+  .pos-ticket-foot .pos-order-discount {
+    margin: 0;
+  }
+  .pos-ticket-sums {
+    gap: 0;
+  }
+  /* "Dividir cuenta" and the bands above the menu take one row each, as on a tablet. */
+  .pos-order-strips .pos-checks:not(:has(ul)) {
+    flex: 0 0 auto;
+    padding: 0;
+    border: 0;
+    margin: 0;
+  }
+  .pos-order-strips .btn-pos {
+    min-height: 48px;
+  }
+  /* A line not sent yet: the hold circle shares the dish's row, so the stepper and the three
+     actions get the whole width of the next one, and "Cambiar" is its pencil (its name is the
+     aria-label). Two rows of 44 px, not three. */
+  .pos-tline:has(> .pos-hold) > .pos-hold {
+    grid-row: 1;
+  }
+  .pos-tline:has(> .pos-hold) > .pos-tline-controls {
+    grid-column: 1 / -1;
+    flex-wrap: nowrap;
+  }
+  .pos-tline .pos-edit {
+    min-width: 48px;
+    gap: 0;
+    padding: 0;
+    font-size: 0;
+  }
+  /* A line sent: what was sent, Descuento and Anular share one row under the dish. */
+  .pos-tline.is-sent {
+    grid-template-columns: minmax(0, 1fr) auto auto;
+    align-items: center;
+    gap: 2px 8px;
+  }
+  .pos-tline.is-sent > .pos-tline-main {
+    grid-column: 1 / -1;
+  }
+
+  /* The foot as a bar: Enviar (wide) and Cuenta side by side, Cobrar under them. */
+  .pos-ticket-foot {
+    flex: none;
+    padding-top: 6px;
+  }
+  .pos-ticket-actions {
+    grid-template-columns: minmax(0, 2fr) minmax(0, 1fr);
+    column-gap: 8px;
+    row-gap: 6px;
+  }
+  .pos-ticket-actions > .pos-send,
+  .pos-ticket-actions > .pos-all-sent {
+    margin: 0;
+  }
+  .pos-ticket-actions > .pos-pay-button {
+    grid-column: 1 / -1;
+  }
+  .pos-ticket-actions > .pos-bill-button {
+    padding-inline: 8px;
+  }
+  .pos-ticket-actions > .pos-bill-button .icon {
+    display: none;
+  }
+  .pos-ticket-actions > .pos-bill-button:only-child,
+  .pos-ticket-actions > .pos-bill-button:first-child {
+    grid-column: 1 / -1;
+  }
+  .pos-ticket-total b {
+    font-size: 24px;
+  }
+}

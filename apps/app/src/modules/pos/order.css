@@ -144,7 +144,8 @@
 
 /* The screen fits the window (#953), from a tablet up: the greeting gives its words back, the
    order takes the room the panel has left, and the menu and the ticket each scroll on their
-   own, so what is under a finger never moves because something else grew. */
+   own, so what is under a finger never moves because something else grew. (A phone does the
+   same in orderPhone.css, without the tablet's tight strips: its bands wrap whole.) */
 @media (min-width: 721px) {
   /* The page keeps its heading for screen readers (the order's own is a level 2). */
   .panel:has(> .pos-order) .greeting .display {
@@ -442,13 +443,6 @@
   border-radius: var(--radius-panel);
   background: var(--card);
   box-shadow: var(--shadow-card);
-}
-@media (max-width: 720px) {
-  /* A phone stacks the menu and the ticket and the panel scrolls: the ticket is as tall as the
-     window, so its foot is in the same place for every number of lines. */
-  .pos-ticket {
-    height: min(640px, calc(100dvh - 24px));
-  }
 }
 .pos-ticket-head,
 .pos-ticket-error {
