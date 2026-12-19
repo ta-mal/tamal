@@ -9,6 +9,11 @@ import { navigation, signInDemo } from './shell-helpers';
  */
 const SHOTS = process.env.TAMAL_SHOTS_DIR;
 
+// The mock's demo day is 2026-12-01: freeze the browser clock there so Semana/Mes never drift.
+test.beforeEach(async ({ page }) => {
+  await page.clock.setFixedTime(new Date('2026-12-01T12:00:00-06:00'));
+});
+
 async function goFinance(page: Page): Promise<void> {
   const direct = navigation(page).getByRole('button', { name: 'Finanzas', exact: true });
   if ((await direct.count()) > 0) {
@@ -312,11 +317,8 @@ test.describe('Te faltan, ganancia por día, De cada $100 (#1113)', () => {
       .getByRole('group', { name: 'Periodo' })
       .getByRole('button', { name: 'Mes', exact: true })
       .click();
-    await expect(page.locator('.finance-bar')).not.toHaveCount(0);
-    const today = new Date().getDate();
-    expect(await page.locator('.finance-bar').count()).toBeGreaterThanOrEqual(
-      Math.min(today, 28) - 1,
-    );
+    // the clock is frozen on the mock's demo day (2026-12-01): the month so far is one day
+    await expect(page.locator('.finance-bar')).toHaveCount(1);
   });
 
   test('a loss says Perdiste $X de cada $100 in the loss tone', async ({ page }) => {

@@ -4,6 +4,7 @@ import { ModulePlaceholder } from '../ModulePlaceholder';
 import type { ModuleScreenProps } from '../types';
 import { useAdmin } from '../admin/AdminContext';
 import { DishCosting } from './costing/DishCosting';
+import { ExpensesScreen } from './finance/expenses/ExpensesScreen';
 import { FinanceSummary } from './finance/FinanceSummary';
 import { StockScreen, type StockAccess } from './StockScreen';
 import { canOpenStock, canSeeMovements, useTabletErp } from '../../shell/tabletErp';
@@ -55,6 +56,7 @@ export default function ErpModule(props: ModuleScreenProps) {
         }
       />
     );
+    built.expenses = <ExpensesScreen admin={admin} />;
   }
   if (stock !== null && props.moduleId === 'inventory') {
     built.stock = <StockScreen access={stock} />;
