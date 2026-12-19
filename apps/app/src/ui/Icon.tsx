@@ -90,6 +90,12 @@ const ICONS = {
   receipt: <path d="M6 3.5h12v17l-3-2-3 2-3-2-3 2v-17zM9 8h6M9 12h6" />,
   bag: <path d="M5.5 8h13l-1 11.5h-11L5.5 8zM9 8V6.5a3 3 0 016 0V8" />,
   bolt: <path d="M13 3.5L6 13.5h5.5L10.5 20.5l7-10H12L13 3.5z" />,
+  camera: (
+    <>
+      <path d="M4 8h3l1.5-2.5h7L17 8h3v11H4V8z" />
+      <circle cx="12" cy="13" r="3.4" />
+    </>
+  ),
   truck: (
     <>
       <path d="M3 6.5h11v9H3zM14 10h4l3 3v2.5h-7" />

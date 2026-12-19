@@ -38,10 +38,10 @@
 }
 .expenses-row {
   display: grid;
-  grid-template-columns: 56px minmax(0, 1fr) auto;
+  grid-template-columns: 48px minmax(0, 1fr) auto 40px;
   align-items: center;
-  gap: 12px;
-  padding: 12px 16px;
+  gap: 8px;
+  padding: 12px 8px 12px 16px;
   min-height: 56px;
 }
 .expenses-row + .expenses-row {
@@ -55,6 +55,11 @@
   display: grid;
   min-width: 0;
   font-weight: 600;
+}
+.expenses-what > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 .expenses-what small {
   color: var(--muted-foreground);
@@ -146,4 +151,50 @@
   color: #fff;
   font-weight: 700;
   box-shadow: var(--shadow-lift);
+}
+
+/* a row that has a receipt photo: the icon opens it (a 40 px target; rows without one keep the
+   column, so the amounts line up) */
+.expenses-photo {
+  display: inline-grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  margin-block: -8px;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--muted-foreground);
+  cursor: pointer;
+}
+.expenses-photo .icon {
+  width: 22px;
+  height: 22px;
+}
+.expense-photo-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.expense-thumb {
+  width: 72px;
+  height: 72px;
+  object-fit: cover;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border);
+}
+.expense-photo-state {
+  display: grid;
+  gap: 6px;
+  min-width: 0;
+}
+.expense-viewer {
+  display: grid;
+  gap: 12px;
+  justify-items: center;
+}
+.expense-photo-full {
+  max-width: 100%;
+  max-height: 70vh;
+  border-radius: var(--radius-sm);
 }
