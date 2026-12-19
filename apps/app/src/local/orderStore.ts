@@ -1159,7 +1159,8 @@ export function createOrderCommands(
             await settlePrinted(db, String(open.id));
             const before = await readOrder(db, String(open.id));
             if (before !== null) {
-              // The waiter's guests are not lost: they go onto the joined order if it has none.
+              // The waiter's guests are not lost: they go onto the joined order if it has none
+              // (a different count on an order that has one is the other tablet's, and stays).
               const joined =
                 before.guests == null && target.guests != null
                   ? saved(before, instantOf(now), {
