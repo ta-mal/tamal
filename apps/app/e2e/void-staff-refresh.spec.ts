@@ -54,7 +54,6 @@ test('a staff refresh while a manager types the void PIN keeps the digits typed'
       has: page.locator('.pos-table-label', { hasText: new RegExp(`\\s${tableLabel}$`) }),
     })
     .click();
-  await page.getByRole('button', { name: 'Abrir pedido' }).click();
   const menu = page.getByRole('region', { name: 'Menú', exact: true });
   await menu.getByRole('searchbox', { name: 'Buscar en el menú' }).fill(name);
   await menu.getByRole('button', { name: new RegExp(name) }).click();

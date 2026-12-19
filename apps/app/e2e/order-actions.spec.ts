@@ -56,7 +56,6 @@ async function seat(page: Page, cents = 3500): Promise<string[]> {
   await pairByLink(page);
   await enter(page, 'Beto', '2222');
   await table(page, label).click();
-  await page.getByRole('button', { name: 'Abrir pedido' }).click();
   await tap(page, names[0] ?? '');
   await expect(page.getByTestId('order-total')).toHaveText(
     `$${(cents / 100).toLocaleString('en-US', { minimumFractionDigits: 2 })}`,

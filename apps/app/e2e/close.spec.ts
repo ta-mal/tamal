@@ -76,7 +76,6 @@ async function sit(
   await pairByLink(page);
   await enter(page, 'Beto', '2222');
   await table(page, own).click();
-  await page.getByRole('button', { name: 'Abrir pedido' }).click();
   const menu = page.getByRole('region', { name: 'Menú', exact: true });
   for (const dish of dishes) {
     await menu.getByRole('searchbox', { name: 'Buscar en el menú' }).fill(dish.name);

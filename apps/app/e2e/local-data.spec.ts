@@ -31,7 +31,6 @@ const row = (page: Page, item: Item) => menu(page).locator(`[data-item-id="${ite
 /** The menu is on the order screen (#165): open a free table's order, and look a dish up. */
 async function openMenu(page: Page): Promise<void> {
   await page.locator('.pos-table', { hasText: 'Libre' }).first().click();
-  await page.getByRole('button', { name: 'Abrir pedido' }).click();
   await expect(menu(page)).toBeVisible();
 }
 

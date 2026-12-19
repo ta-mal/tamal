@@ -98,7 +98,6 @@ async function startOrder(page: Page, setup: Setup, withPrinter = true): Promise
       has: page.locator('.pos-table-label', { hasText: new RegExp(`\\s${setup.table}$`) }),
     })
     .click();
-  await page.getByRole('button', { name: 'Abrir pedido' }).click();
   await expect(page.getByRole('heading', { name: `Mesa ${setup.table}` })).toBeVisible();
 }
 

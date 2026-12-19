@@ -35,7 +35,6 @@ async function seated(page: Page, price: number): Promise<{ label: string; guest
   await pairByLink(page);
   await enter(page, 'Beto', '2222');
   await table(page, label).click();
-  await page.getByRole('button', { name: 'Abrir pedido' }).click();
   const pushed = page.waitForRequest(
     (r) => r.url().endsWith('/v1/pos/sync/push') && r.postData()?.includes('"lines"') === true,
   );

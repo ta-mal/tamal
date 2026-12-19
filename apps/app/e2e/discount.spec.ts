@@ -45,7 +45,6 @@ async function orderWith(
       has: page.locator('.pos-table-label', { hasText: new RegExp(`\\s${tableLabel}$`) }),
     })
     .click();
-  await page.getByRole('button', { name: 'Abrir pedido' }).click();
   await expect(page.getByRole('heading', { name: `Mesa ${tableLabel}` })).toBeVisible();
   const menu = page.getByRole('region', { name: 'Menú', exact: true });
   for (const name of names) {

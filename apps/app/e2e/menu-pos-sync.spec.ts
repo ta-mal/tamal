@@ -23,7 +23,6 @@ test('a dish made in the menu editor reaches an open tablet on its next sync', a
   await page
     .locator('.pos-table', { has: page.locator('.pos-table-label', { hasText: label }) })
     .click();
-  await page.getByRole('button', { name: 'Abrir pedido' }).click();
   const menu = page.getByRole('region', { name: 'Menú', exact: true });
   await menu.getByRole('searchbox', { name: 'Buscar en el menú' }).fill(name);
   const dish = menu.getByRole('button', { name: new RegExp(name) });

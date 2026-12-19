@@ -63,7 +63,6 @@ async function tablet(page: Page) {
 
 async function sell(page: Page, label: string, dish: string, send = false): Promise<void> {
   await tile(page, label).click();
-  await page.getByRole('button', { name: 'Abrir pedido' }).click();
   await expect(page.getByRole('heading', { name: `Mesa ${label}` })).toBeVisible();
   const menu = page.getByRole('region', { name: 'Menú', exact: true });
   await menu.getByRole('searchbox', { name: 'Buscar en el menú' }).fill(dish);

@@ -151,8 +151,7 @@ test.describe('two tablets on one table (#1128)', () => {
     await makeDish(page, cola, 3000);
     const a = await tablet(browser, baseURL, own, { name: 'Ana', pin: '3333' });
     await tile(a, own.label).click();
-    await a.getByLabel('Personas (opcional)').fill('3');
-    await a.getByRole('button', { name: 'Abrir pedido' }).click();
+    await a.getByRole('button', { name: '3 personas' }).click();
     await add(a, taco);
     await add(a, cola);
     await add(a, cola);
@@ -189,8 +188,7 @@ test.describe('two tablets on one table (#1128)', () => {
     const b = await tablet(browser, baseURL, own, { name: 'Ana', pin: '3333' });
 
     await tile(a, own.label).click();
-    await a.getByLabel('Personas (opcional)').fill('3');
-    await a.getByRole('button', { name: 'Abrir pedido' }).click();
+    await a.getByRole('button', { name: '3 personas' }).click();
     await add(a, taco);
     await expect.poll(() => serverSays(a, own.id), { timeout: 20_000 }).toMatch(/^open g3 \$75 /);
     const [first] = await serverOrders(a, own.id);
@@ -231,8 +229,7 @@ test.describe('two tablets on one table (#1128)', () => {
     const waiter = await tablet(browser, baseURL, own, { name: 'Ana', pin: '3333' });
 
     await tile(waiter, own.label).click();
-    await waiter.getByLabel('Personas (opcional)').fill('3');
-    await waiter.getByRole('button', { name: 'Abrir pedido' }).click();
+    await waiter.getByRole('button', { name: '3 personas' }).click();
     await add(waiter, taco);
     await expect
       .poll(() => serverSays(waiter, own.id), { timeout: 20_000 })
@@ -287,8 +284,7 @@ test.describe('two tablets on one table (#1128)', () => {
     const cashier = await tablet(browser, baseURL, own, { name: 'Beto', pin: '2222' });
     const waiter = await tablet(browser, baseURL, own, { name: 'Ana', pin: '3333' });
     await tile(waiter, own.label).click();
-    await waiter.getByLabel('Personas (opcional)').fill('3');
-    await waiter.getByRole('button', { name: 'Abrir pedido' }).click();
+    await waiter.getByRole('button', { name: '3 personas' }).click();
     await add(waiter, taco);
     await expect(tile(cashier, own.label)).toContainText('$75.00', { timeout: 20_000 });
     await tile(cashier, own.label).click();
@@ -327,8 +323,7 @@ test.describe('two tablets on one table (#1128)', () => {
     const cashier = await tablet(browser, baseURL, own, { name: 'Beto', pin: '2222' });
     const waiter = await tablet(browser, baseURL, own, { name: 'Ana', pin: '3333' });
     await tile(waiter, own.label).click();
-    await waiter.getByLabel('Personas (opcional)').fill('3');
-    await waiter.getByRole('button', { name: 'Abrir pedido' }).click();
+    await waiter.getByRole('button', { name: '3 personas' }).click();
     await add(waiter, taco);
     await expect(tile(cashier, own.label)).toContainText('$75.00', { timeout: 20_000 });
     await tile(cashier, own.label).click();

@@ -50,7 +50,9 @@ import { LeaveSheet, UnsureSheet } from './SendSheets';
 import { MenuPane } from './MenuPane';
 import { isAvailable } from './menu';
 import { rulesOf } from './modifiers';
+import { GuestChips } from './GuestChips';
 import { OrderHeader } from './OrderHeader';
+import { useGuests } from './useGuests';
 import { ReopenBand } from './ReopenBand';
 import { latestReopenTrail } from './reopenTrail';
 import { Ticket } from './Ticket';
@@ -165,10 +167,17 @@ export function OrderScreen({ target, headingLevel, onLeave, onSent }: OrderScre
   const titleRef = useRef('');
   const orderIdRef = useRef<string | null>(null);
   orderIdRef.current = orderId;
-  const actions = useOrderActions(target, order, setOrderId, weightItems, (names, rerouted) => {
-    if (onSent === undefined || orderIdRef.current === null) return;
-    onSent({ orderId: orderIdRef.current, title: titleRef.current, stations: names, rerouted });
-  });
+  const guestState = useGuests(target, order);
+  const actions = useOrderActions(
+    guestState.target,
+    order,
+    setOrderId,
+    weightItems,
+    (names, rerouted) => {
+      if (onSent === undefined || orderIdRef.current === null) return;
+      onSent({ orderId: orderIdRef.current, title: titleRef.current, stations: names, rerouted });
+    },
+  );
   const stations = useStations();
   // Send only some (design 5.3): the dishes the waiter holds back stay unsent.
   const [held, setHeld] = useState<ReadonlySet<string>>(new Set());
@@ -213,10 +222,10 @@ export function OrderScreen({ target, headingLevel, onLeave, onSent }: OrderScre
       const rules = rulesOf(item, catalog.groups);
       // A weight or an open price has to be typed: no tap can add it.
       if (rules.length > 0 || item.sold_by_weight === true || item.open_price === true) {
-        setSheet({ item, rules, seats: seatsOf(order, target) });
+        setSheet({ item, rules, seats: seatsOf(order, guestState.target) });
       } else actions.add(item, {}, true);
     },
-    [catalog, actions, order, target],
+    [catalog, actions, order, guestState.target],
   );
 
   const edit = useCallback(
@@ -233,10 +242,10 @@ export function OrderScreen({ target, headingLevel, onLeave, onSent }: OrderScre
         item,
         rules: rulesOf(item, catalog.groups),
         editing: { rowKey, line: row.line },
-        seats: seatsOf(order, target),
+        seats: seatsOf(order, guestState.target),
       });
     },
-    [catalog, rows, items, order, target],
+    [catalog, rows, items, order, guestState.target],
   );
 
   const fallbackTitle =
@@ -251,6 +260,7 @@ export function OrderScreen({ target, headingLevel, onLeave, onSent }: OrderScre
   const header = (
     <OrderHeader
       order={order}
+      foldGuests={!guestState.offered}
       fallbackTitle={fallbackTitle}
       onBack={() => {
         // Dishes nobody sent: ask once, so a forgotten comanda is one tap (design 5.3).
@@ -394,6 +404,11 @@ export function OrderScreen({ target, headingLevel, onLeave, onSent }: OrderScre
   return (
     <div className="pos-order">
       {header}
+      {guestState.error !== null && (
+        <p role="alert" className="pos-detail-empty">
+          {guestState.error}
+        </p>
+      )}
       {/* The strips share rows on a tablet, so a reopened check keeps the ticket in view (#960). */}
       <div className="pos-order-strips">
         {order !== null && (order.reopen_count ?? 0) > 0 && (
@@ -457,6 +472,12 @@ export function OrderScreen({ target, headingLevel, onLeave, onSent }: OrderScre
         <Ticket
           order={order}
           rows={rows}
+          guestChips={
+            // Steps aside while a send problem is on the ticket: that is what needs the room.
+            guestState.offered && canSell && actions.sendNote?.tone !== 'bad' ? (
+              <GuestChips guests={guestState.guests} onChoose={guestState.choose} />
+            ) : undefined
+          }
           error={actions.error ?? soldOut}
           onDismissError={() => {
             actions.clearError();

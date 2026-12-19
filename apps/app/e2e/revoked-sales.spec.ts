@@ -67,7 +67,6 @@ const table = (page: Page, label: string) =>
 /** Opens the table's order and adds the dish: the sale now waits in the outbox. */
 async function sellOn(page: Page, label: string, dish: string): Promise<void> {
   await table(page, label).click();
-  await page.getByRole('button', { name: 'Abrir pedido' }).click();
   const menu = page.getByRole('region', { name: 'Menú', exact: true });
   await menu.getByRole('searchbox', { name: 'Buscar en el menú' }).fill(dish);
   await menu.getByRole('button', { name: new RegExp(dish) }).click();

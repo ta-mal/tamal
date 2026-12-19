@@ -201,7 +201,7 @@ export function useOrderActions(
         return saved;
       }, input.priceApproval?.keys);
     },
-    [queue, target.tableId, target.channel],
+    [queue, target.tableId, target.channel, target.guests],
   );
 
   const step = useCallback<OrderActions['step']>(

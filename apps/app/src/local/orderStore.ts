@@ -71,6 +71,7 @@ import {
   mergeOrders,
   moveTable,
   sentToMove,
+  setGuests,
 } from './transferDocs';
 import {
   type Catalog,
@@ -293,6 +294,8 @@ export interface OrderCommands {
    * Writes `table_changed` and moves the table's clock.
    */
   moveTable(orderId: string, tableId: string): Promise<Order>;
+  /** #1134: the guests of an open table order, one tap on a chip (1 to 99), or null to clear. */
+  setGuests(orderId: string, guests: number | null): Promise<Order>;
   /** #170: hands an open order to an active person who may sell. Writes `waiter_changed`. */
   changeWaiter(orderId: string, staffId: string): Promise<Order>;
   /**
@@ -1156,7 +1159,8 @@ export function createOrderCommands(
             await settlePrinted(db, String(open.id));
             const before = await readOrder(db, String(open.id));
             if (before !== null) {
-              // The waiter's guests are not lost: they go onto the joined order if it has none.
+              // The waiter's guests are not lost: they go onto the joined order if it has none
+              // (a different count on an order that has one is the other tablet's, and stays).
               const joined =
                 before.guests == null && target.guests != null
                   ? saved(before, instantOf(now), {
@@ -1467,6 +1471,9 @@ export function createOrderCommands(
           return moveTable(order, { id: table.id, label: table.label }, actor);
         }),
       ),
+
+    setGuests: (orderId, guests) =>
+      selling(() => onOrder(orderId, (order, actor) => setGuests(order, guests, actor))),
 
     changeWaiter: (orderId, staffId) =>
       selling(() =>
