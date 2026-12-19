@@ -46,7 +46,15 @@ export default function ErpModule(props: ModuleScreenProps) {
     built.dishes = <DishCosting admin={admin} />;
   }
   if (admin !== null && props.moduleId === 'finance') {
-    built.summary = <FinanceSummary admin={admin} />;
+    const canOpenExpenses = props.sections.some((s) => s.id === 'expenses');
+    built.summary = (
+      <FinanceSummary
+        admin={admin}
+        onOpenExpenses={
+          canOpenExpenses && props.onSection ? () => props.onSection?.('expenses') : undefined
+        }
+      />
+    );
   }
   if (stock !== null && props.moduleId === 'inventory') {
     built.stock = <StockScreen access={stock} />;

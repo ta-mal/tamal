@@ -136,3 +136,97 @@ export function comparePoints(value: string | null, previous: string | null): Po
 
 /** The hero says "Perdiste" when the profit is below zero, with the amount lost. */
 export const isLoss = (netProfit: number): boolean => netProfit < 0;
+
+/** An item of "Te faltan N cosas": the API's own sentence, and where it is recorded (if anywhere). */
+export interface MissingItem {
+  text: string;
+  to: 'expenses' | null;
+}
+// Only "Falta la nómina ..." (the backend's sentence) is recorded in Finanzas › Gastos y nómina; the
+// other sentences of the statement (imported sales, recount, margin) have nowhere to be recorded.
+const RECORDED_IN_EXPENSES = /^Falta la nómina\b/;
+export function missingItems(missing: readonly string[]): MissingItem[] {
+  return missing.map((text) => ({ text, to: RECORDED_IN_EXPENSES.test(text) ? 'expenses' : null }));
+}
+
+/** The statement lines the "De cada $100" split reads (centavos). */
+export interface SplitLines {
+  net_sales: number;
+  cost_of_goods: number;
+  payroll: number;
+  expenses: number;
+  card_fees: number;
+}
+export interface Split {
+  supplies: number;
+  payroll: number;
+  expenses: number;
+  fees: number;
+  /** Negative when the period lost money. */
+  profit: number;
+}
+
+/**
+ * Pesos out of every 100 sold, whole numbers that add up to exactly 100: each cost is rounded and
+ * the profit line takes the rounding remainder. Rounding never turns a profit into a loss nor a
+ * loss into a profit (the difference comes off the largest cost). Null without sales.
+ */
+export function splitOf100(l: SplitLines): Split | null {
+  if (l.net_sales <= 0) return null;
+  const of = (centavos: number) => Math.round((centavos * 100) / l.net_sales);
+  const s = {
+    supplies: of(l.cost_of_goods),
+    payroll: of(l.payroll),
+    expenses: of(l.expenses),
+    fees: of(l.card_fees),
+  };
+  let profit = 100 - s.supplies - s.payroll - s.expenses - s.fees;
+  const spent = l.cost_of_goods + l.payroll + l.expenses + l.card_fees;
+  if (profit < 0 && spent <= l.net_sales) {
+    const biggest = (Object.keys(s) as (keyof typeof s)[]).reduce((a, b) => (s[b] > s[a] ? b : a));
+    s[biggest] += profit;
+    profit = 0;
+  } else if (profit >= 0 && spent > l.net_sales) {
+    // a real loss always reads as a loss: take the 1 peso it needs from the largest cost
+    const biggest = (Object.keys(s) as (keyof typeof s)[]).reduce((a, b) => (s[b] > s[a] ? b : a));
+    s[biggest] += profit + 1;
+    profit = -1;
+  }
+  return { ...s, profit };
+}
+
+export interface DayBar {
+  date: string;
+  /** Weekday initial (week), or the day number every fifth day (month). */
+  label: string;
+  /** Net profit of the day, centavos; may be negative. */
+  profit: number;
+  today: boolean;
+}
+const INITIALS = ['D', 'L', 'M', 'M', 'J', 'V', 'S'];
+
+/** One bar per day period of the statement, in date order. */
+export function dayBars(
+  periods: readonly { start: string; lines: { net_profit: number } }[],
+  today: string,
+  period: Period,
+): DayBar[] {
+  return [...periods]
+    .sort((a, b) => a.start.localeCompare(b.start))
+    .map((p) => {
+      const n = Number(p.start.slice(8));
+      return {
+        date: p.start,
+        label:
+          period === 'month'
+            ? n === 1 || n % 5 === 0
+              ? String(n)
+              : ''
+            : (INITIALS[new Date(utc(p.start)).getUTCDay()] ?? ''),
+        profit: p.lines.net_profit,
+        today: p.start === today,
+      };
+    });
+}
+export const sumProfit = (bars: readonly DayBar[]): number =>
+  bars.reduce((sum, b) => sum + b.profit, 0);
