@@ -27,6 +27,11 @@ async function openExpenses(page: Page): Promise<void> {
   await expect(page.getByRole('heading', { name: 'Gastos de este mes' })).toBeVisible();
 }
 
+// The mock's demo day is 2026-12-01: freeze the browser clock there so the month never drifts.
+test.beforeEach(async ({ page }) => {
+  await page.clock.setFixedTime(new Date('2026-12-01T12:00:00-06:00'));
+});
+
 for (const [name, size] of [
   ['phone', { width: 390, height: 844 }],
   ['laptop', { width: 1280, height: 800 }],
@@ -46,6 +51,17 @@ for (const [name, size] of [
       const sheet = page.getByRole('dialog', { name: 'Nuevo gasto' });
       await expect(sheet).toBeVisible();
 
+      // the whole keypad is in view, below the amount, with no scrolling
+      const one = await sheet.getByRole('button', { name: '1', exact: true }).boundingBox();
+      const amountBox = await sheet.getByTestId('expense-amount').boundingBox();
+      const dialog = await sheet.boundingBox();
+      const foot = await sheet.getByRole('button', { name: 'Guardar' }).boundingBox();
+      if (one === null || amountBox === null || dialog === null || foot === null)
+        throw new Error('boxes');
+      expect(one.y).toBeGreaterThanOrEqual(amountBox.y + amountBox.height);
+      expect(one.height).toBeGreaterThanOrEqual(48);
+      expect(one.y + one.height).toBeLessThanOrEqual(foot.y);
+      expect(one.y + one.height).toBeLessThanOrEqual(dialog.y + dialog.height);
       // typing the amount is not counted: $1,250.50
       for (const d of ['1', '2', '5', '0', '5', '0'])
         await sheet.getByRole('button', { name: d, exact: true }).click();
@@ -102,6 +118,32 @@ test('a manager does not even see Finanzas, so no Nuevo gasto (no finance.write)
   await expect(navigation(page).getByRole('button', { name: 'Finanzas', exact: true })).toHaveCount(
     0,
   );
+});
+
+test('a 409 on the same key closes the sheet and says it was already saved', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await openExpenses(page);
+  await page.route('**/v1/finance/expenses', (route) =>
+    route.request().method() === 'POST'
+      ? route.fulfill({
+          status: 409,
+          contentType: 'application/json',
+          body: JSON.stringify({
+            error: { code: 'idempotency_conflict', message: 'x', message_es: 'Ya existe.' },
+          }),
+        })
+      : route.continue(),
+  );
+  await page.getByRole('button', { name: /Nuevo gasto/ }).click();
+  const sheet = page.getByRole('dialog', { name: 'Nuevo gasto' });
+  await sheet.getByRole('button', { name: '5', exact: true }).click();
+  await sheet.getByRole('group', { name: 'Categoría' }).getByRole('button').first().click();
+  await sheet.getByRole('button', { name: 'Tarjeta' }).click();
+  await sheet.getByRole('button', { name: 'Guardar' }).click();
+  await expect(sheet).toBeHidden();
+  await expect(
+    page.getByRole('status').filter({ hasText: 'Este gasto ya se había guardado' }),
+  ).toBeVisible();
 });
 
 test('a refused save keeps the sheet and says why', async ({ page }) => {

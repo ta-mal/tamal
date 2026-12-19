@@ -9,6 +9,7 @@ export const EXPENSES_ES = {
   unknownCategory: 'Sin categoría',
   list: 'Gastos de este mes',
   saved: 'Gasto guardado',
+  duplicate: 'Este gasto ya se había guardado',
   sheet: {
     title: 'Nuevo gasto',
     amount: 'Monto',

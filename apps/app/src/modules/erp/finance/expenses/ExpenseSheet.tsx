@@ -36,6 +36,7 @@ export function ExpenseSheet({
   data,
   today,
   onSaved,
+  onDuplicate,
   onClose,
 }: {
   admin: AdminContextValue;
@@ -43,6 +44,8 @@ export function ExpenseSheet({
   /** The business date now: the date's default. */
   today: string;
   onSaved: (expense: Expense) => void;
+  /** The server already has this expense (a 409 on the same key after a lost answer). */
+  onDuplicate: () => void;
   onClose: () => void;
 }) {
   const { api, onExpired, locations } = admin;
@@ -93,6 +96,7 @@ export function ExpenseSheet({
       onSaved(made);
     } catch (error) {
       if (isApiError(error) && error.status === 401) onExpired();
+      else if (isApiError(error) && error.code === 'idempotency_conflict') onDuplicate();
       else setFailure(isApiError(error) && !error.unreachable ? error.messageEs : T.sheet.failed);
       setSaving(false);
     }
@@ -122,9 +126,15 @@ export function ExpenseSheet({
       }
     >
       <div className="pos-item-form expense-form">
-        <div className="expense-amount" role="status" aria-label={T.sheet.amount}>
-          <span className="expense-amount-label">{T.sheet.amount}</span>
-          <output data-testid="expense-amount" data-centavos={cents}>
+        <div className="expense-amount">
+          <span className="expense-amount-label" id={`${ids}-amount`}>
+            {T.sheet.amount}
+          </span>
+          <output
+            aria-labelledby={`${ids}-amount`}
+            data-testid="expense-amount"
+            data-centavos={cents}
+          >
             {amountText(cents)}
           </output>
         </div>

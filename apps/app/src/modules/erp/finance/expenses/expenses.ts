@@ -30,6 +30,16 @@ export const METHODS = [
   { value: 'transfer', label: 'Transferencia' },
 ] as const satisfies readonly { value: PaymentMethod; label: string }[];
 
+/** Every method the contract knows, as the list says it. */
+export const METHOD_NAMES: Record<PaymentMethod, string> = {
+  cash: 'Efectivo',
+  card: 'Tarjeta',
+  transfer: 'Transferencia',
+  voucher: 'Vales',
+  other: 'Otro',
+  qr: 'QR',
+};
+
 export interface ExpenseLike {
   category_id: string;
   business_date: string;

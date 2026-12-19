@@ -8,6 +8,7 @@ import {
   topCategories,
   amountText,
   METHODS,
+  METHOD_NAMES,
 } from './expenses';
 
 describe('the money keypad', () => {
@@ -43,6 +44,12 @@ describe('who may record an expense', () => {
     expect(canRecordExpense('admin')).toBe(true);
     expect(canRecordExpense('manager')).toBe(false);
     expect(canRecordExpense('cashier')).toBe(false);
+  });
+});
+
+describe('method names', () => {
+  it('say every payment method in Spanish', () => {
+    expect(METHOD_NAMES).toMatchObject({ voucher: 'Vales', other: 'Otro', cash: 'Efectivo' });
   });
 });
 

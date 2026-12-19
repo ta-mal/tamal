@@ -1,19 +1,11 @@
-import {
-  type KeyboardEvent,
-  useCallback,
-  useEffect,
-  useId,
-  useMemo,
-  useRef,
-  useState,
-} from 'react';
+import { type KeyboardEvent, useCallback, useId, useMemo, useRef, useState } from 'react';
 import { type Dashboard, type IncomeStatement, isApiError } from '@tamal/api-client';
 import { connectionStatus } from '../../../connectivity/connectivity';
 import { useConnectivity } from '../../../connectivity/store';
 import { formatCentavos } from '../../../strings';
 import type { AdminContextValue } from '../../admin/AdminContext';
-import { businessDate } from '../../../local/orderDocs';
 import { useServerData } from '../../admin/kit';
+import { useBusinessDate } from './businessDay';
 import './finance.css';
 import {
   compareMoney,
@@ -34,26 +26,6 @@ import { SUMMARY_ES as T } from './summaryStrings';
 
 const PERIODS: readonly Period[] = ['day', 'week', 'month'];
 const ALL = '';
-
-// shortcut: one zone and the default 05:00 cutoff for every branch (LocationRef carries neither);
-// upgrade when it does, so each branch's own business day decides.
-const ZONE = 'America/Mexico_City';
-const CUTOFF = '05:00';
-const today = () => businessDate(new Date().toISOString(), ZONE, CUTOFF);
-
-/** The business date now, re-read every minute so the range moves when the day changes. */
-function useBusinessDate(): string {
-  const [date, setDate] = useState(today);
-  useEffect(() => {
-    const id = setInterval(() => {
-      setDate(today());
-    }, 60_000);
-    return () => {
-      clearInterval(id);
-    };
-  }, []);
-  return date;
-}
 
 /** Whole pesos when there are no centavos ("$50,650"), else with them. */
 export function pesos(centavos: number): string {

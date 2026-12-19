@@ -1,23 +1,19 @@
 import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from 'react';
 import { createPortal } from 'react-dom';
-import type { Expense, ExpenseCategory, Supplier } from '@tamal/api-client';
+import type { Expense, ExpenseCategory, PaymentMethod, Supplier } from '@tamal/api-client';
 import { formatCentavos } from '../../../../strings';
-import { businessDate } from '../../../../local/orderDocs';
 import type { AdminContextValue } from '../../../admin/AdminContext';
 import { useServerData } from '../../../admin/kit';
+import { useBusinessDate } from '../businessDay';
 import { periodRange } from '../summary';
 import { ExpenseSheet } from './ExpenseSheet';
 import { EXPENSES_ES as T } from './expensesStrings';
-import { canRecordExpense, METHODS, newestFirst } from './expenses';
+import { canRecordExpense, METHOD_NAMES, newestFirst } from './expenses';
 import './expenses.css';
 
-// shortcut: one zone and the default 05:00 cutoff for every branch, as in the Resumen
-// (LocationRef carries neither); upgrade when it does, so each branch's own business day decides.
-const ZONE = 'America/Mexico_City';
-const CUTOFF = '05:00';
-const todayDate = () => businessDate(new Date().toISOString(), ZONE, CUTOFF);
-/** 90 days back, to learn which categories are used most. */
-const RECENT_DAYS = 90;
+/** Days back to learn which categories are used most. */
+const RANKING_DAYS = 90;
+const RANKING_PAGES = 2;
 const TOAST_MS = 4_000;
 
 const PHONE = '(max-width: 719px)';
@@ -31,7 +27,7 @@ const watchPhone = (cb: () => void) => {
 };
 
 interface Loaded {
-  recent: Expense[];
+  month: Expense[];
   categories: ExpenseCategory[];
   suppliers: Supplier[];
 }
@@ -53,38 +49,57 @@ function daysBefore(iso: string, days: number): string {
  */
 export function ExpensesScreen({ admin }: { admin: AdminContextValue }) {
   const { api, onExpired } = admin;
-  const [today, setToday] = useState(todayDate);
-  useEffect(() => {
-    const id = setInterval(() => {
-      setToday(todayDate());
-    }, 60_000);
-    return () => {
-      clearInterval(id);
-    };
-  }, []);
+  const today = useBusinessDate();
   const monthStart = useMemo(() => periodRange('month', today).start, [today]);
   const canWrite = canRecordExpense(admin.role);
   const [open, setOpen] = useState(false);
-  const [toast, setToast] = useState(false);
+  const [toast, setToast] = useState('');
+  // the category ranking reads a small sample (two pages), apart from the list
+  const [sample, setSample] = useState<Expense[]>([]);
+  const [shownSample, setShownSample] = useState<Expense[]>([]);
+  useEffect(() => {
+    const live = { on: true };
+    void (async () => {
+      try {
+        const rows: Expense[] = [];
+        let n = 0;
+        for await (const page of api.pages('listExpenses', {
+          query: { start: daysBefore(today, RANKING_DAYS), end: today, limit: 200 },
+        })) {
+          rows.push(...page.items);
+          if (++n >= RANKING_PAGES) break;
+        }
+        if (live.on) setSample(rows);
+      } catch {
+        // without a sample the chips keep the API's order
+      }
+    })();
+    return () => {
+      live.on = false;
+    };
+  }, [api, today]);
   const phone = useSyncExternalStore(watchPhone, onPhone);
 
   const fetchIt = useCallback(async (): Promise<Loaded> => {
-    const [recent, categories, suppliers] = await Promise.all([
-      api.listAll('listExpenses', {
-        query: { start: daysBefore(today, RECENT_DAYS), end: today, limit: 200 },
-      }),
+    const [month, categories, suppliers] = await Promise.all([
+      api.listAll('listExpenses', { query: { start: monthStart, end: today, limit: 200 } }),
       api.listAll('listExpenseCategories'),
       // the supplier is optional: a person without access to them still records the expense
       api.listAll('listSuppliers').catch(() => [] as Supplier[]),
     ]);
-    return { recent, categories, suppliers };
-  }, [api, today]);
-  const { data, failed, reload, change } = useServerData(fetchIt, today, onExpired, T.error);
+    return { month, categories, suppliers };
+  }, [api, monthStart, today]);
+  const { data, failed, reload, change } = useServerData(
+    fetchIt,
+    `${monthStart}:${today}`,
+    onExpired,
+    T.error,
+  );
 
   useEffect(() => {
-    if (!toast) return;
+    if (toast === '') return;
     const id = setTimeout(() => {
-      setToast(false);
+      setToast('');
     }, TOAST_MS);
     return () => {
       clearTimeout(id);
@@ -93,10 +108,10 @@ export function ExpensesScreen({ admin }: { admin: AdminContextValue }) {
 
   const names = useMemo(() => new Map((data?.categories ?? []).map((c) => [c.id, c.name])), [data]);
   const month = useMemo(
-    () => newestFirst((data?.recent ?? []).filter((e) => e.business_date >= monthStart)),
+    () => newestFirst((data?.month ?? []).filter((e) => e.business_date >= monthStart)),
     [data, monthStart],
   );
-  const methodName = (m: string) => METHODS.find((x) => x.value === m)?.label ?? m;
+  const methodName = (m: PaymentMethod) => METHOD_NAMES[m];
 
   const newButton = (
     <button
@@ -104,6 +119,7 @@ export function ExpensesScreen({ admin }: { admin: AdminContextValue }) {
       className="btn btn-primary expenses-new"
       disabled={data === null}
       onClick={() => {
+        setShownSample(sample);
         setOpen(true);
       }}
     >
@@ -151,27 +167,32 @@ export function ExpensesScreen({ admin }: { admin: AdminContextValue }) {
       {open && data !== null && (
         <ExpenseSheet
           admin={admin}
-          data={data}
+          data={{ ...data, recent: shownSample }}
           today={today}
           onClose={() => {
             setOpen(false);
           }}
           onSaved={(made) => {
-            change((d) => ({ ...d, recent: [made, ...d.recent] }));
+            change((d) => ({ ...d, month: [made, ...d.month] }));
             setOpen(false);
-            setToast(true);
+            setToast(T.saved);
+          }}
+          onDuplicate={() => {
+            // the first try did reach the server: show what it stored
+            setOpen(false);
+            setToast(T.duplicate);
+            reload();
           }}
         />
       )}
       {/* the glass pane would hold a fixed child inside itself: these go to the page */}
       {canWrite && phone && createPortal(newButton, document.body)}
-      {toast &&
-        createPortal(
-          <p className="expense-toast" role="status">
-            {T.saved}
-          </p>,
-          document.body,
-        )}
+      {createPortal(
+        <p className="expense-toast" role="status" data-empty={toast === ''}>
+          {toast}
+        </p>,
+        document.body,
+      )}
     </div>
   );
 }

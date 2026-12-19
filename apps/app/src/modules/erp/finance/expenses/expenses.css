@@ -75,7 +75,7 @@
 }
 
 .expense-form {
-  gap: 14px;
+  gap: 10px;
 }
 .expense-amount {
   position: sticky;
@@ -92,13 +92,13 @@
   font-weight: 600;
 }
 .expense-amount output {
-  font: 600 40px/1.1 var(--font-mono);
+  font: 600 34px/1.1 var(--font-mono);
   font-variant-numeric: tabular-nums;
 }
 .expense-keypad {
   display: grid;
   grid-template-columns: repeat(3, 1fr);
-  gap: 8px;
+  gap: 6px;
 }
 .expense-key {
   min-height: 48px;
@@ -126,6 +126,12 @@
 }
 .expense-more {
   border-style: dashed;
+}
+.expense-toast[data-empty='true'] {
+  /* kept mounted so a screen reader announces the text when it arrives */
+  padding: 0;
+  opacity: 0;
+  pointer-events: none;
 }
 .expense-toast {
   position: fixed;
