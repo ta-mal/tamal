@@ -24,6 +24,7 @@ import { activeQrCheckouts } from '../../../local/qrPay';
 import { useLocalFloor } from '../../../local/store';
 import { useStations } from '../../../local/useStations';
 import { lastTickets, lastVoidTickets } from './lastTickets';
+import { lostUnderSheetBody } from './lostUnderSheet';
 import { S } from '../../../strings';
 import { ClosedNotice, PaySheet } from '../pay/PaySheet';
 import { usePosContext } from '../PosContext';
@@ -314,10 +315,6 @@ export function OrderScreen({ target, headingLevel, onLeave, onSent }: OrderScre
     !paidHere.current &&
     (order === null ||
       (order.status === 'cancelled' && !(order.payments ?? []).some((p) => p.reversal == null)));
-  // A guest's QR payment the screen last saw under way may still be captured: say nothing about
-  // what was charged then.
-  const qrUnderWay =
-    lastOpen.current !== null && activeQrCheckouts(lastOpen.current, Date.now()).length > 0;
   if (unavailable !== null) {
     return (
       <div className="pos-order">
@@ -325,11 +322,7 @@ export function OrderScreen({ target, headingLevel, onLeave, onSent }: OrderScre
         {lostUnderSheet && (
           <div className="pos-empty" role="alert">
             <b>{S.pos.orderScreen.lostWhilePayingTitle}</b>
-            <span>
-              {qrUnderWay
-                ? S.pos.orderScreen.lostWhilePayingQr
-                : S.pos.orderScreen.lostWhilePayingBody}
-            </span>
+            <span>{lostUnderSheetBody(lastOpen.current, Date.now())}</span>
             <button type="button" className="btn btn-primary btn-pos" onClick={onLeave}>
               {S.pos.orderScreen.back}
             </button>
