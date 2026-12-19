@@ -109,7 +109,7 @@ export function OrderScreen({ target, headingLevel, onLeave, onSent }: OrderScre
   const { catalog } = useLocalCatalog();
   const [sheet, setSheet] = useState<ItemSheetTarget | null>(null);
   const [soldOut, setSoldOut] = useState<string | null>(null);
-  const [paying, setPaying] = useState(false);
+  const [paying, setPaying] = useState(target.pay === true);
   const [splitting, setSplitting] = useState(false);
   const [voiding, setVoiding] = useState<OrderLine | null>(null);
   // #169: the dish (or null: the whole order) the discount sheet is open on.

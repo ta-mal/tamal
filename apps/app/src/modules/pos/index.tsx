@@ -35,7 +35,7 @@ export default function PosModule(props: ModuleScreenProps) {
           }}
           onSent={({ orderId, title, stations, rerouted }) => {
             setSentNotice({
-              target: { ...ordering, orderId },
+              target: { ...ordering, orderId, pay: false },
               text: sentText(title, stations, rerouted),
             });
             setOrdering(null);

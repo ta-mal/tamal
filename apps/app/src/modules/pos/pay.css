@@ -173,3 +173,16 @@
   margin: 0;
   font-size: 18px;
 }
+
+/* #1136: the cash buttons pay on their own tap, so they are big and one row (design 6.1). */
+.pos-quick-cash {
+  flex-wrap: nowrap;
+}
+.pos-quick-cash .pos-chip {
+  flex: 1 1 0;
+  justify-content: center;
+  min-height: 64px;
+  font-size: 18px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}

@@ -1,0 +1,52 @@
+/* Finanzas › Gastos y nómina › Costos fijos and Nómina (#1117). Reuses the expenses list look. */
+.ledger-home {
+  display: grid;
+  gap: 14px;
+  min-width: 0;
+}
+.ledger-empty {
+  display: grid;
+  gap: 12px;
+  justify-items: start;
+}
+.ledger-groups {
+  display: grid;
+  gap: 16px;
+}
+.ledger-group-title {
+  margin: 0 0 6px;
+  font-size: 14px;
+  color: var(--muted-foreground);
+}
+.ledger-list .ledger-row {
+  min-height: 56px;
+}
+.ledger-list .ledger-row + .ledger-row {
+  border-top: 1px solid var(--border);
+}
+.ledger-row-main {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  min-height: 56px;
+  padding: 12px 16px;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.ledger-row-main:disabled {
+  cursor: default;
+}
+.ledger-row-main:not(:disabled):hover {
+  background: var(--muted, var(--border));
+}
+.ledger-dates {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+}
