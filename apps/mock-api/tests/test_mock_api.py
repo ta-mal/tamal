@@ -308,6 +308,18 @@ def test_uploads_use_multipart() -> None:
     assert photo.json()["usage"] == {"period": "2026-12", "used": 4, "cap": 30}
 
 
+def test_the_day_periods_of_the_statement_add_up_to_the_total() -> None:
+    body = client.get(
+        "/v1/finance/income-statement",
+        params={"start": "2026-12-14", "end": "2026-12-19", "granularity": "day"},
+    ).json()
+    assert [p["start"] for p in body["periods"]] == [f"2026-12-{d}" for d in range(14, 20)]
+    assert all(p["start"] == p["end"] for p in body["periods"])
+    for line in ("net_sales", "net_profit", "payroll", "expenses", "cost_of_goods", "card_fees"):
+        assert sum(p["lines"][line] for p in body["periods"]) == body["total"]["lines"][line]
+    assert len(body["total"]["quality"]["missing_es"]) == 3
+
+
 def test_the_demo_adds_up() -> None:
     statement = client.get("/v1/finance/income-statement", params=WEEK).json()["total"]["lines"]
     assert statement["gross_profit"] == statement["net_sales"] - statement["cost_of_goods"]

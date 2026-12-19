@@ -789,7 +789,7 @@ def get_income_statement(
     location_id: OptionalLocation = None,
     granularity: Annotated[f.Granularity, Query()] = f.Granularity.total,
 ) -> f.IncomeStatement:
-    return demo.income_statement(granularity)
+    return demo.income_statement(granularity, start, end)
 
 
 # Reports and alerts --------------------------------------------------------------------------

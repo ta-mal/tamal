@@ -1217,7 +1217,11 @@ def _has_day(month: dt.date, day: int) -> bool:
 QUALITY = f.StatementQuality(
     cogs_basis=f.CogsBasis.theoretical,
     sales_without_recipe_pct=D("12.4"),
-    missing_es=["Margen poco confiable: 12 % de las ventas no tiene receta"],
+    missing_es=[
+        "Margen poco confiable: 12 % de las ventas no tiene receta",
+        "Falta la nómina del 30 de noviembre al 6 de diciembre",
+        "Faltan los gastos fijos de diciembre",
+    ],
 )
 
 
@@ -1259,31 +1263,64 @@ def _statement_lines(
     )
 
 
-def income_statement(granularity: f.Granularity = f.Granularity.total) -> f.IncomeStatement:
-    total = f.StatementPeriod(
-        start=WEEK_START,
-        end=WEEK_END,
-        quality=QUALITY,
-        lines=_statement_lines(
-            18450000,
-            6280000,
-            # rent and light of the demo week by the seed's open days (every day)
-            fixed_cost_of(t.RECURRING[0].amount, WEEK_START, WEEK_END),
-            fixed_cost_of(t.RECURRING[1].amount, WEEK_START, WEEK_END),
-            next(e.amount for e in t.EXPENSES if e.key == "plomero"),
-            t.PAYROLL_AMOUNT,
-            310000,
-            1620000,
-            215000,
-            86000,
-        ),
+# How the demo week's totals spread over the days of a requested range (Monday..Sunday).
+_DAY_WEIGHTS = (10, 12, 14, 16, 22, 26, 18)
+
+
+def _spread(value: int, days: list[dt.date]) -> list[int]:
+    """`value` split by weekday weight over `days`; the parts add up to `value` exactly."""
+    total = sum(_DAY_WEIGHTS[d.weekday()] for d in days)
+    parts, done, before = [], 0, 0
+    for d in days:
+        done += _DAY_WEIGHTS[d.weekday()]
+        upto = value * done // total
+        parts.append(upto - before)
+        before = upto
+    return parts
+
+
+def income_statement(
+    granularity: f.Granularity = f.Granularity.total,
+    start: dt.date | None = None,
+    end: dt.date | None = None,
+) -> f.IncomeStatement:
+    amounts = (
+        18450000,
+        6280000,
+        # rent and light of the demo week by the seed's open days (every day)
+        fixed_cost_of(t.RECURRING[0].amount, WEEK_START, WEEK_END),
+        fixed_cost_of(t.RECURRING[1].amount, WEEK_START, WEEK_END),
+        next(e.amount for e in t.EXPENSES if e.key == "plomero"),
+        t.PAYROLL_AMOUNT,
+        310000,
+        1620000,
+        215000,
+        86000,
     )
+    total = f.StatementPeriod(
+        start=WEEK_START, end=WEEK_END, quality=QUALITY, lines=_statement_lines(*amounts)
+    )
+    periods = [total]
+    if granularity == f.Granularity.day and start is not None and end is not None:
+        # The mock's totals are the demo week's whatever the range: the days of the requested range
+        # share them, so the daily profits add up to the total's.
+        days = [start + dt.timedelta(n) for n in range(min((end - start).days + 1, 366))]
+        shares = [_spread(v, days) for v in amounts]
+        periods = [
+            f.StatementPeriod(
+                start=d,
+                end=d,
+                quality=QUALITY,
+                lines=_statement_lines(*(share[i] for share in shares)),
+            )
+            for i, d in enumerate(days)
+        ]
     return f.IncomeStatement(
         location_id=LOC,
         start=WEEK_START,
         end=WEEK_END,
         granularity=granularity,
-        periods=[total],
+        periods=periods,
         total=total,
     )
 
