@@ -803,7 +803,9 @@ def get_income_statement(
     **perm(P.finance_read),
 )
 def get_dashboard(start: Start, end: End, location_id: OptionalLocation = None) -> f.Dashboard:
-    return demo.dashboard()
+    return demo.dashboard().model_copy(
+        update={"start": start, "end": end}
+    )  # TM-1111: the asked range
 
 
 @router.get(

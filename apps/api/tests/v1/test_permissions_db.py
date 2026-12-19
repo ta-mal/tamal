@@ -182,6 +182,7 @@ BODIES: dict[tuple[str, str], dict[str, Any]] = {
 # permission is looked at.
 PARAMS: dict[tuple[str, str], dict[str, Any]] = {
     ("GET", "/v1/finance/income-statement"): {"start": "2026-12-01", "end": "2026-12-07"},
+    ("GET", "/v1/reports/dashboard"): {"start": "2026-12-01", "end": "2026-12-07"},
 }
 
 _OPS = [

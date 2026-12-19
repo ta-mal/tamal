@@ -55,7 +55,6 @@ NOT_BUILT: set[Op] = {
     ("GET", "/v1/purchases/{id}"),
     ("GET", "/v1/purchasing/capture-usage"),
     ("GET", "/v1/purchasing/reorder-suggestions"),
-    ("GET", "/v1/reports/dashboard"),
     ("GET", "/v1/reports/sales"),
     ("GET", "/v1/suppliers"),
     ("GET", "/v1/suppliers/{id}"),

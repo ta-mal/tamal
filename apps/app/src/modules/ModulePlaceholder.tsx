@@ -19,10 +19,13 @@ export function ModulePlaceholder({
   onSection,
   built = {},
   glass = false,
+  untitled = [],
 }: ModuleScreenProps & {
   built?: Readonly<Record<string, ReactNode>>;
   /** Frosted-glass pane: ERP and admin only; the POS stays solid (DESIGN.md). */
   glass?: boolean;
+  /** Sections whose screen carries its own title (tabs): no card heading above it. */
+  untitled?: readonly string[];
 }) {
   const text = S.modules[moduleId];
   const single = sections.length === 1 && (moduleId === 'pos' || moduleId === 'printers');
@@ -78,7 +81,9 @@ export function ModulePlaceholder({
         )}
         {sectionText !== undefined && (
           <div className={glass ? 'pane pane-main card card-glass' : 'pane pane-main card'}>
-            {!single && <Sub className="pane-title">{sectionText.label}</Sub>}
+            {!single && !untitled.includes(section?.id ?? '') && (
+              <Sub className="pane-title">{sectionText.label}</Sub>
+            )}
             {section !== undefined && built[section.id] !== undefined ? (
               built[section.id]
             ) : (

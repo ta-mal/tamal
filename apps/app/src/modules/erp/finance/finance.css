@@ -1,0 +1,180 @@
+/* Finanzas › Resumen (#1111), option B "Héroe". Phone first: one column; two from 1024 px. */
+.finance {
+  display: grid;
+  gap: 14px;
+  min-width: 0;
+}
+.finance-tabs {
+  display: flex;
+  gap: 4px;
+  border-bottom: 1px solid var(--border);
+}
+.finance-tab {
+  min-height: 48px;
+  padding: 0 18px;
+  background: none;
+  border: 0;
+  border-bottom: 3px solid transparent;
+  font: inherit;
+  font-weight: 700;
+  color: var(--muted-foreground);
+  cursor: pointer;
+}
+.finance-tab[aria-selected='true'] {
+  color: var(--primary);
+  border-bottom-color: var(--primary);
+}
+.finance-controls {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  align-items: flex-end;
+}
+.finance-seg {
+  display: inline-flex;
+  border: 1px solid var(--input);
+  border-radius: var(--radius-sm);
+  overflow: hidden;
+}
+.finance-seg button {
+  min-height: 48px;
+  min-width: 72px;
+  padding: 0 16px;
+  border: 0;
+  background: var(--card);
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+  color: var(--foreground);
+}
+.finance-seg button[aria-pressed='true'] {
+  background: var(--primary);
+  color: var(--primary-foreground);
+}
+.finance-place {
+  min-width: 160px;
+}
+.finance-grid {
+  display: grid;
+  gap: 14px;
+  grid-template-columns: minmax(0, 1fr);
+}
+.finance-hero {
+  background: var(--hero);
+  color: #fff;
+  border-radius: var(--radius);
+  padding: 22px 20px;
+  box-shadow: var(--shadow-lift);
+  display: grid;
+  gap: 6px;
+  min-width: 0;
+}
+.finance-hero p {
+  margin: 0;
+}
+.finance-hero-label {
+  font-weight: 700;
+  font-size: 1.05rem;
+  opacity: 1;
+}
+.finance-hero-value {
+  font-size: clamp(2.2rem, 9vw, 3.4rem);
+  font-weight: 700;
+  line-height: 1.1;
+  overflow-wrap: anywhere;
+}
+.finance-hero-change {
+  font-weight: 600;
+}
+.finance-hero-note {
+  font-size: 0.85rem;
+  opacity: 1;
+}
+.finance-hero .tone-watch {
+  background: var(--warning-soft);
+  color: var(--warning-foreground);
+  border-radius: 999px;
+  padding: 4px 12px;
+  justify-self: start;
+}
+.finance-figures {
+  display: grid;
+  gap: 12px;
+  grid-template-columns: minmax(0, 1fr);
+  min-width: 0;
+}
+.finance-figure {
+  padding: 14px 16px;
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+}
+.finance-figure p {
+  margin: 0;
+}
+.finance-figure-label {
+  color: var(--muted-foreground);
+  font-weight: 600;
+}
+.finance-figure-value {
+  font-size: 1.6rem;
+  font-weight: 700;
+  overflow-wrap: anywhere;
+}
+.finance-change {
+  font-size: 0.9rem;
+  font-weight: 600;
+}
+.finance-change.tone-good {
+  color: var(--success);
+}
+.finance-change.tone-watch {
+  color: var(--warning-foreground);
+}
+.finance-change.tone-neutral {
+  color: var(--muted-foreground);
+}
+.finance-skeleton {
+  display: grid;
+  gap: 12px;
+}
+.finance-bone {
+  display: block;
+  height: 72px;
+  border-radius: var(--radius);
+  background: var(--secondary);
+  animation: finance-pulse 1.4s ease-in-out infinite;
+}
+.finance-bone-hero {
+  height: 150px;
+}
+@keyframes finance-pulse {
+  50% {
+    opacity: 0.5;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .finance-bone {
+    animation: none;
+  }
+}
+@media (min-width: 1024px) {
+  .finance-grid {
+    grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr);
+    align-items: start;
+  }
+}
+
+/* A loss: a solid soft card with the loss colour (never red text on the green; AA 5.2:1). */
+.finance-hero.is-loss {
+  background: var(--loss-soft);
+  color: var(--loss);
+  box-shadow: var(--shadow-card);
+  border: 1px solid var(--loss);
+}
+.finance-hero.is-loss .tone-watch,
+.finance-hero.is-loss .tone-good {
+  background: none;
+  color: var(--foreground); /* loss red only for the pesos lost, not for the comparison */
+  padding: 0;
+}

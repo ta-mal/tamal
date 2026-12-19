@@ -19,3 +19,7 @@ _Avoid_: User, employee, worker
 **Member**:
 A person with their own account (an email) who enters a Tenant with a role and access to its Locations. A Member can also be a Staff (with a PIN).
 _Avoid_: User, account
+
+**Ganancia**:
+What the owner keeps in a period: sales minus cost of goods, expenses, payroll and card fees. It is the owner-facing word for the real profit (the docs and the API say "utilidad real", `net_profit`). The screen shows it as "Ganaste" with its change against the period before.
+_Avoid_: Utilidad (on screen), margen (that is a percentage of sales, not pesos), ingreso

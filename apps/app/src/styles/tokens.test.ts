@@ -100,3 +100,30 @@ describe('Forest Glaze contrast (WCAG AA, 4.5:1)', () => {
     ]).toEqual(['8px', '12px', '14px', '18px', '20px']);
   });
 });
+
+describe('Resumen hero (#1111)', () => {
+  // The hero's text is white (the arrow carries the direction; lime #D9F99D fails on the glow).
+  // The lime glow sits top-right, away from the text: where text is it is at most ~15%.
+  const glowed = (base: string, alpha: number) => {
+    const mix = (i: number) => {
+      const f = parseInt(base.slice(1 + i * 2, 3 + i * 2), 16);
+      const l = parseInt(token('lime').slice(1 + i * 2, 3 + i * 2), 16);
+      return Math.round(f * (1 - alpha) + l * alpha)
+        .toString(16)
+        .padStart(2, '0');
+    };
+    return `#${mix(0)}${mix(1)}${mix(2)}`;
+  };
+  it('white text passes on both hero stops and under a 15% lime glow', () => {
+    for (const stop of [token('primary-hover'), token('primary')]) {
+      expect(contrast('#ffffff', stop)).toBeGreaterThanOrEqual(4.5);
+      expect(contrast('#ffffff', glowed(stop, 0.15))).toBeGreaterThanOrEqual(4.5);
+    }
+  });
+  it('the loss card (loss text on loss-soft) and the watch pill pass', () => {
+    expect(contrast(token('loss'), token('loss-soft'))).toBeGreaterThanOrEqual(4.5);
+    expect(contrast(token('warning-foreground'), token('warning-soft'))).toBeGreaterThanOrEqual(
+      4.5,
+    );
+  });
+});

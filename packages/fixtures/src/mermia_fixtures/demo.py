@@ -1307,7 +1307,12 @@ def dashboard() -> f.Dashboard:
         end=WEEK_END,
         net_sales=f.Metric(value=lines.net_sales, previous=17120000, change_pct=D("7.8")),
         cost_of_goods=f.Metric(value=lines.cost_of_goods, previous=5650000, change_pct=D("11.2")),
-        gross_margin_pct=f.PctMetric(value=D("66"), previous=D("67")),
+        gross_margin_pct=f.PctMetric(
+            value=(D(lines.net_sales - lines.cost_of_goods) * 100 / lines.net_sales).quantize(
+                D("0.0001")
+            ),
+            previous=D("67"),
+        ),
         net_profit=f.Metric(
             value=lines.net_profit,
             previous=7900000,
