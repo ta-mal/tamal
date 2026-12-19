@@ -13,7 +13,7 @@ const parts = (iso: string): [number, number, number] => {
   return [y, m, d];
 };
 
-function addDays(iso: string, days: number): string {
+export function addDays(iso: string, days: number): string {
   const [y, m, d] = parts(iso);
   return new Date(Date.UTC(y, m - 1, d + days)).toISOString().slice(0, 10);
 }

@@ -45,9 +45,9 @@ for (const [name, size] of [
 
     test('adds a fixed cost with integer centavos and lists it', async ({ page }) => {
       await openView(page, 'Costos fijos');
-      await expect(page.getByRole('list', { name: 'Costos fijos de este mes' })).toContainText(
-        'Renta del local',
-      );
+      await expect(
+        page.getByRole('list', { name: 'Costos fijos vigentes y por empezar' }),
+      ).toContainText('Renta del local');
       if (SHOTS !== undefined) await page.screenshot({ path: `${SHOTS}/fijos-lista-${name}.png` });
       await page.getByRole('button', { name: /Nuevo costo fijo/ }).click();
       const sheet = page.getByRole('dialog', { name: 'Nuevo costo fijo' });
@@ -65,12 +65,12 @@ for (const [name, size] of [
       expect(body).toMatchObject({ name: 'Internet', amount: 125050, starts_on: '2026-12-01' });
       expect(Number.isInteger(body.amount)).toBe(true);
       await expect(sheet).toBeHidden();
-      await expect(page.getByRole('list', { name: 'Costos fijos de este mes' })).toContainText(
-        'Internet',
-      );
-      await expect(page.getByRole('list', { name: 'Costos fijos de este mes' })).toContainText(
-        '$1,250.50',
-      );
+      await expect(
+        page.getByRole('list', { name: 'Costos fijos vigentes y por empezar' }),
+      ).toContainText('Internet');
+      await expect(
+        page.getByRole('list', { name: 'Costos fijos vigentes y por empezar' }),
+      ).toContainText('$1,250.50');
       if (SHOTS !== undefined)
         await page.screenshot({ path: `${SHOTS}/fijos-guardado-${name}.png` });
     });
@@ -140,13 +140,13 @@ test('an edit sends the version; a 409 says someone else changed it and Recargar
     'Alguien más cambió este registro. Recarga para ver lo último.',
   );
   expect(patched).toMatchObject({ version: 1, amount: 300000 });
-  expect(patched).toHaveProperty('applies_from', '2026-12-01');
+  expect(patched).not.toHaveProperty('applies_from');
   await expect(sheet.getByRole('button', { name: 'Guardar' })).toBeDisabled();
   await sheet.getByRole('button', { name: 'Recargar' }).click();
   await expect(sheet).toBeHidden();
-  await expect(page.getByRole('list', { name: 'Costos fijos de este mes' })).toContainText(
-    '$30,000.00',
-  );
+  await expect(
+    page.getByRole('list', { name: 'Costos fijos vigentes y por empezar' }),
+  ).toContainText('$30,000.00');
 });
 
 test('a payroll edit also sends the version and handles a 409', async ({ page }) => {
@@ -187,5 +187,18 @@ test('empty and failed lists say so, with the add button and a retry', async ({ 
   await expect(page.getByRole('alert')).toBeVisible();
   await page.unroute('**/v1/finance/recurring-expenses?*');
   await page.getByRole('button', { name: 'Reintentar' }).click();
-  await expect(page.getByRole('list', { name: 'Costos fijos de este mes' })).toBeVisible();
+  await expect(
+    page.getByRole('list', { name: 'Costos fijos vigentes y por empezar' }),
+  ).toBeVisible();
+});
+
+test('offline disables Guardar and says Sin conexión', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await openView(page, 'Costos fijos');
+  await page.getByRole('button', { name: /Nuevo costo fijo/ }).click();
+  const sheet = page.getByRole('dialog', { name: 'Nuevo costo fijo' });
+  await settled(sheet);
+  await page.context().setOffline(true);
+  await expect(sheet.getByRole('button', { name: 'Sin conexión' })).toBeDisabled();
+  await page.context().setOffline(false);
 });

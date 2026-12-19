@@ -32,11 +32,11 @@ export function FixedCosts({ admin }: { admin: AdminContextValue }) {
 
   const fetchIt = useCallback(async (): Promise<Loaded> => {
     const [costs, categories] = await Promise.all([
-      api.listAll('listRecurringExpenses', { query: { active_on: today, limit: 200 } }),
+      api.listAll('listRecurringExpenses', { query: { limit: 200 } }),
       api.listAll('listExpenseCategories'),
     ]);
     return { costs, categories };
-  }, [api, today]);
+  }, [api]);
   const { data, failed, reload, change } = useServerData(fetchIt, today, onExpired, T.fixed.error);
 
   const categoryName = useMemo(
@@ -191,7 +191,7 @@ function FixedCostSheet({
       } else {
         const made = await api.call('updateRecurringExpense', {
           path: { id: row.id },
-          body: fixedCostUpdateBody(row, { name, cents, categoryId, endsOn }, today),
+          body: fixedCostUpdateBody(row, { name, cents, categoryId, endsOn }),
         });
         onSaved(made, true, cents !== row.amount);
       }

@@ -52,28 +52,35 @@ describe('fixed cost payloads', () => {
   });
   it('update sends the version and only what changed', () => {
     expect(
-      fixedCostUpdateBody(
-        RENT,
-        { name: 'Renta', cents: 3000000, categoryId: 'cat', endsOn: '' },
-        '2026-12-01',
-      ),
+      fixedCostUpdateBody(RENT, { name: 'Renta', cents: 3000000, categoryId: 'cat', endsOn: '' }),
     ).toEqual({ version: 4 });
     expect(
-      fixedCostUpdateBody(
-        RENT,
-        { name: 'Renta local', cents: 3100050, categoryId: 'cat', endsOn: '' },
-        '2026-12-01',
-      ),
-    ).toEqual({ version: 4, name: 'Renta local', amount: 3100050, applies_from: '2026-12-01' });
+      fixedCostUpdateBody(RENT, {
+        name: 'Renta local',
+        cents: 3100050,
+        categoryId: 'cat',
+        endsOn: '',
+      }),
+    ).toEqual({ version: 4, name: 'Renta local', amount: 3100050 });
   });
   it('update ends the cost on a date when one is set', () => {
     expect(
-      fixedCostUpdateBody(
-        RENT,
-        { name: 'Renta', cents: 3000000, categoryId: 'cat', endsOn: '2026-12-31' },
-        '2026-12-01',
-      ),
+      fixedCostUpdateBody(RENT, {
+        name: 'Renta',
+        cents: 3000000,
+        categoryId: 'cat',
+        endsOn: '2026-12-31',
+      }),
     ).toEqual({ version: 4, ends_on: '2026-12-31' });
+  });
+});
+
+describe('fixed cost end date', () => {
+  it('clearing "Termina el" sends ends_on null', () => {
+    const ended = { ...RENT, ends_on: '2026-12-31' } as RecurringExpense;
+    expect(
+      fixedCostUpdateBody(ended, { name: 'Renta', cents: 3000000, categoryId: 'cat', endsOn: '' }),
+    ).toEqual({ version: 4, ends_on: null });
   });
 });
 
