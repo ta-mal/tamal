@@ -91,7 +91,9 @@ select set_eq($$select p.proname::text from pg_proc p where p.pronamespace = 'ap
                     -- TM-196: the income statement (income_statement_days is internal: no client)
                     'read_income_statement',
                     -- TM-1112: sales and cost per dish (dish_performance is internal: no client)
-                    'read_dish_performance'],
+                    'read_dish_performance',
+                    -- TM-1116: an account stores a photo or a document (permission by purpose) and reads its tenant's
+                    'store_file', 'read_file'],
               'authenticated executes only the policy helpers and the read-RPC helpers');
 select ok(has_function_privilege('service_role', 'app.uuid_v7(timestamptz)', 'execute'), 'service_role can run the uuid default');
 -- TM-182: the sale depletion is the service connection's alone; its helpers nobody's
