@@ -320,6 +320,44 @@ def test_the_day_periods_of_the_statement_add_up_to_the_total() -> None:
     assert len(body["total"]["quality"]["missing_es"]) == 3
 
 
+def test_the_previous_window_differs_and_matches_the_dashboards_previous() -> None:
+    def total(start: str, end: str) -> dict[str, int]:
+        params = {"start": start, "end": end}
+        lines: dict[str, int] = client.get("/v1/finance/income-statement", params=params).json()[
+            "total"
+        ]["lines"]
+        return lines
+
+    now, before = total("2026-11-30", "2026-12-01"), total("2026-11-23", "2026-11-24")
+    assert now["net_sales"] == 18450000
+    assert before["net_sales"] != now["net_sales"]
+    dashboard = client.get("/v1/reports/dashboard", params=WEEK).json()
+    assert before["net_sales"] == dashboard["net_sales"]["previous"]
+    assert before["cost_of_goods"] == dashboard["cost_of_goods"]["previous"]
+    assert before["net_profit"] == dashboard["net_profit"]["previous"]
+    assert (
+        before["expenses"] >= 0
+        and before["gross_profit"] - before["expenses"] - before["payroll"] - before["card_fees"]
+        == before["net_profit"]
+    )
+    days = client.get(
+        "/v1/finance/income-statement",
+        params={"start": "2026-11-23", "end": "2026-11-24", "granularity": "day"},
+    ).json()
+    assert sum(p["lines"]["net_profit"] for p in days["periods"]) == before["net_profit"]
+
+
+def test_the_daily_profits_of_any_current_window_add_up_to_the_dashboards() -> None:
+    body = client.get(
+        "/v1/finance/income-statement",
+        params={"start": "2026-12-14", "end": "2026-12-19", "granularity": "day"},
+    ).json()
+    dashboard = client.get("/v1/reports/dashboard", params=WEEK).json()
+    assert (
+        sum(p["lines"]["net_profit"] for p in body["periods"]) == dashboard["net_profit"]["value"]
+    )
+
+
 def test_the_demo_adds_up() -> None:
     statement = client.get("/v1/finance/income-statement", params=WEEK).json()["total"]["lines"]
     assert statement["gross_profit"] == statement["net_sales"] - statement["cost_of_goods"]

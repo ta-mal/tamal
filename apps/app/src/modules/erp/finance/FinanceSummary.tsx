@@ -21,6 +21,7 @@ import {
   previousName,
   splitOf100,
 } from './summary';
+import { Breakdown } from './Breakdown';
 import { Missing, Per100, ProfitChart } from './SummaryBlocks';
 import { BestWorstDishes } from './BestWorstDishes';
 import { SUMMARY_ES as T } from './summaryStrings';
@@ -186,7 +187,7 @@ export function FinanceSummary({
       </div>
       <div role="tabpanel" id={`${ids}-panel`} aria-labelledby={`${ids}-${tab}`}>
         {tab === 'breakdown' ? (
-          <p className="hint">{T.breakdownSoon}</p>
+          <Breakdown admin={admin} period={period} range={range} place={place} />
         ) : failed !== null && current === null ? (
           <div className="stack">
             <p className="notice notice-error" role="alert">
