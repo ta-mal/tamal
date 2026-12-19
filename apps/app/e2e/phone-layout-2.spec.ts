@@ -227,6 +227,21 @@ for (const size of [
   });
 }
 
+test('the guests chips of a new order are still there to tap on a short phone (360x640)', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 360, height: 640 });
+  const { names } = await openTable(page, WAITER);
+  await addDishes(page, names.slice(0, 1));
+  const chips = page.getByRole('group', { name: /personas/i }).first();
+  await expect(chips).toBeVisible();
+  for (const chip of await chips.getByRole('button').all()) {
+    const box = await chip.boundingBox();
+    expect(box?.height ?? 0).toBeGreaterThanOrEqual(44);
+    expect(box?.width ?? 0).toBeGreaterThan(8);
+  }
+});
+
 /** Each named button is whole, over the tab bar, tappable (56 px for Enviar and Cobrar). */
 async function expectFootInView(page: Page, names: (string | RegExp)[]): Promise<void> {
   const nav = await navigation(page).boundingBox();

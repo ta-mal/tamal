@@ -260,7 +260,8 @@
 /* A short phone (360 x 640): "Pedido, 4 artículos" is only for a screen reader, which gives the
    lines and the foot (Cobrar included, after a send adds "Reimprimir comanda") the 36 px. */
 @media (max-width: 720px) and (max-height: 700px) {
-  .pos-ticket-head {
+  /* Not the head that holds the guests' chips (before the first send): they are taps. */
+  .pos-ticket-head:not(:has(.pos-guest-chips)) {
     position: absolute;
     width: 1px;
     height: 1px;
