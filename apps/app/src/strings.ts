@@ -1014,6 +1014,10 @@ export const S = {
       missingBody: 'Puede que otra tablet lo haya cerrado. Vuelve a las mesas.',
       closedTitle: 'Este pedido ya no está abierto',
       closedBody: 'Vuelve a las mesas para abrir otro.',
+      // DECISION (proposed, 2026-12-19, #1128): another tablet cancelled the order while the
+      // cashier had the pay sheet open; nothing was charged here.
+      lostWhilePayingTitle: 'Otra tablet canceló esta cuenta',
+      lostWhilePayingBody: 'Aquí no se cobró nada. Si ya recibiste dinero, devuélvelo.',
       noNetwork: 'Se guarda en esta tablet.',
     },
     cash: {
