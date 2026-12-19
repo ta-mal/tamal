@@ -76,6 +76,27 @@ test.describe('a big tip needs a manager (#858)', () => {
     await expect(page.getByTestId('big-tip-sheet')).toHaveCount(0);
   });
 
+  test('a quick-cash bill with a big tip asks for the manager too, and the bills include the tip (#1136)', async ({
+    page,
+  }) => {
+    await paying(page);
+    await sheet(page).getByLabel('Monto de la propina').fill('61');
+    // Nothing is handed over yet: the bills are built from $200.00 + $61.00, never below it.
+    await expect(sheet(page).locator('.pos-quick-cash .pos-chip')).toHaveText([
+      'Exacto',
+      '$300.00',
+      '$500.00',
+      '$1,000.00',
+    ]);
+    await sheet(page).getByRole('button', { name: '$300.00', exact: true }).click();
+
+    const ask = page.getByTestId('big-tip-sheet');
+    await expect(ask).toBeVisible();
+    await ask.getByRole('radio', { name: 'Marisol' }).click();
+    await typePin(page, '1111');
+    await expect(page.getByTestId('change-due')).toHaveText('Da de cambio $39.00');
+  });
+
   test('going back changes the tip with nothing saved', async ({ page }) => {
     await paying(page);
     await sheet(page).getByLabel('Monto de la propina').fill('100');

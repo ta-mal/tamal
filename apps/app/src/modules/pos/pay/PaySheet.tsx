@@ -296,7 +296,9 @@ function PayForm({ order, commands, onClose, onDone }: PayFormProps) {
   // What a tip preset is a percent of: what is being charged now (all that is due if unclear).
   const chargedNow =
     amount !== null && amount >= 1 && amount <= check.totals.due ? amount : check.totals.due;
-  const need = draft.ok ? draft.charged : (amount ?? 0);
+  // The bills follow what is charged (amount plus tip), also while the cash typed is too short.
+  const charge = readDraft({ ...form, tenderedText: '' }, checkDue);
+  const need = charge.ok ? charge.charged : (amount ?? 0);
 
   // #858 (proposed): a tip over 30 % of the check is allowed by a person who may discount, or
   // by a manager's PIN, asked for here before the payment is saved.
@@ -339,6 +341,8 @@ function PayForm({ order, commands, onClose, onDone }: PayFormProps) {
         },
         (failure: unknown) => {
           setAsking(false);
+          // What a tap meant belongs to that attempt only: the next one reads the screen.
+          quickDraft.current = null;
           setError(messageOf(failure));
           inFlight.current = false;
           setBusy(false);
@@ -347,6 +351,7 @@ function PayForm({ order, commands, onClose, onDone }: PayFormProps) {
   };
 
   const submit = () => {
+    quickDraft.current = null;
     setShown(true);
     if (qrHeld) return;
     if (!draft.ok || commands === null || inFlight.current) return;
