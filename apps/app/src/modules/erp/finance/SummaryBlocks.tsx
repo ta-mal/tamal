@@ -35,7 +35,7 @@ export function Missing({
                 className="finance-missing-link"
                 aria-label={`${T.missing.open}: ${m.text}`}
                 onClick={() => {
-                  onOpen(m.to);
+                  onOpen('expenses');
                 }}
               >
                 {T.missing.open} ›
