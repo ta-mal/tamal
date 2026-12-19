@@ -654,6 +654,13 @@ def get_income_statement(
     ] = None,
     granularity: Annotated[f.Granularity, Query()] = f.Granularity.total,
 ) -> f.IncomeStatement:
+    return read_statement(s, start, end, location_id, granularity)
+
+
+def read_statement(
+    s: Session, start: dt.date, end: dt.date, location_id: UUID | None, granularity: f.Granularity
+) -> f.IncomeStatement:
+    """The one income-statement computation; the dashboard calls it too."""
     _need(s, P.finance_read, "income statement")
 
     def read() -> Any:
