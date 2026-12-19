@@ -404,3 +404,19 @@
   right: 0;
   transform: none;
 }
+
+.finance-bars.is-month .finance-bar-value {
+  display: none;
+}
+.finance-chart-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 16px;
+  margin: 8px 0 0;
+  font-size: 0.8125rem;
+  font-weight: 600;
+  color: var(--muted-foreground);
+}
+.is-loss-value {
+  color: var(--loss);
+}

@@ -317,7 +317,11 @@ function Figures({
             )}
           </section>
           {statement !== null && period !== 'day' && (
-            <ProfitChart bars={dayBars(statement.periods, today, period)} money={pesos} />
+            <ProfitChart
+              bars={dayBars(statement.periods, today, period)}
+              money={pesos}
+              period={period}
+            />
           )}
         </div>
         <div className="finance-col">

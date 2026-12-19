@@ -1,10 +1,17 @@
 import { type CSSProperties, useId } from 'react';
-import { type DayBar, type MissingItem, type Split, isLoss } from './summary';
+import { type DayBar, type MissingItem, type Period, type Split, isLoss } from './summary';
 import { SUMMARY_ES as T } from './summaryStrings';
 
 type Money = (centavos: number) => string;
 
 const WEEKDAY = ['domingo', 'lunes', 'martes', 'miércoles', 'jueves', 'viernes', 'sábado'];
+const SHORT = ['dom', 'lun', 'mar', 'mié', 'jue', 'vie', 'sáb'];
+const short = (date: string): string => {
+  const [y = 0, m = 1, d = 1] = date.split('-').map(Number);
+  return `${SHORT[new Date(Date.UTC(y, m - 1, d)).getUTCDay()] ?? ''} ${d}`;
+};
+const signed = (money: Money, centavos: number): string =>
+  centavos < 0 ? `−${money(-centavos)}` : money(centavos);
 const spoken = (date: string): string => {
   const [y = 0, m = 1, d = 1] = date.split('-').map(Number);
   return `${WEEKDAY[new Date(Date.UTC(y, m - 1, d)).getUTCDay()] ?? ''} ${d}`;
@@ -54,7 +61,15 @@ export function Missing({
  * bar's accessible name and show on hover and focus; today's value always shows.
  * shortcut: the bars rise when mounted, not when scrolled into view; upgrade with an observer.
  */
-export function ProfitChart({ bars, money }: { bars: readonly DayBar[]; money: Money }) {
+export function ProfitChart({
+  bars,
+  money,
+  period,
+}: {
+  bars: readonly DayBar[];
+  money: Money;
+  period: Period;
+}) {
   const id = useId();
   if (bars.length === 0) return null;
   const up = Math.max(0, ...bars.map((b) => b.profit));
@@ -65,6 +80,9 @@ export function ProfitChart({ bars, money }: { bars: readonly DayBar[]; money: M
   const worst = bars.reduce((x, b) => (b.profit < x.profit ? b : x));
   const shown = new Set([best.date, worst.date]);
   const title = `${id}-title`;
+  // a month's bars are thinner than a value: the values go in one line under the chart instead
+  const month = period === 'month';
+  const today = bars.find((b) => b.today);
   return (
     <section className="finance-chart card card-glass" aria-labelledby={title}>
       <p id={title} className="finance-block-title">
@@ -81,7 +99,7 @@ export function ProfitChart({ bars, money }: { bars: readonly DayBar[]; money: M
         ))}
       </ul>
       <div
-        className="finance-bars"
+        className={month ? 'finance-bars is-month' : 'finance-bars'}
         aria-hidden="true"
         data-testid="profit-bars"
         style={{ '--up': up / span, '--down': down / span } as CSSProperties}
@@ -105,6 +123,27 @@ export function ProfitChart({ bars, money }: { bars: readonly DayBar[]; money: M
           );
         })}
       </div>
+      {month && (
+        <p className="finance-chart-legend" data-testid="chart-legend">
+          <span>
+            Mejor: {short(best.date)} · <span className="mono">{signed(money, best.profit)}</span>
+          </span>
+          <span>
+            Peor: {short(worst.date)} ·{' '}
+            <span className={worst.profit < 0 ? 'mono is-loss-value' : 'mono'}>
+              {signed(money, worst.profit)}
+            </span>
+          </span>
+          {today && (
+            <span>
+              Hoy:{' '}
+              <span className={today.profit < 0 ? 'mono is-loss-value' : 'mono'}>
+                {signed(money, today.profit)}
+              </span>
+            </span>
+          )}
+        </p>
+      )}
     </section>
   );
 }
