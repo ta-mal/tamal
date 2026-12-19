@@ -48,8 +48,8 @@ class Rig:
             (self.manager, self.manager_auth),
         )
         admin.execute(
-            "insert into public.membership (tenant_id, user_id, role, all_locations)"
-            " values (%s, %s, 'manager', true)",
+            "insert into public.membership (tenant_id, user_id, role, location_ids, all_locations)"
+            " values (%s, %s, 'manager', null, true)",  # all locations = no list (a check)
             (self.a.tenant, self.manager),
         )
 
