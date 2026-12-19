@@ -5,6 +5,11 @@ design and approves it alone), with the 12 answers in section 11. Every POS scre
 
 Mockups: `docs/tamal/pos-design/index.html` (open it from the file system; no build, no network).
 
+**Look (ERMO, 2026-12-19):** colors, fonts, radii and buttons come from `DESIGN.md` and
+`apps/app/src/styles/tokens.css` (Forest Glaze), the same as the rest of the app. The layout and
+tap rules in this file stay as written. The mockups show the earlier cobalt colors and are for
+layout only; do not copy their colors.
+
 This file builds on what exists and does not replace it:
 
 - `DESIGN.md` is the visual system (tokens, the tiled wall, the One Lifted Rule) and its
