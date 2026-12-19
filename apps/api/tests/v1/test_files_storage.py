@@ -137,7 +137,18 @@ XXE = b'<?xml version="1.0"?><!DOCTYPE x [<!ENTITY e SYSTEM "file:///etc/passwd"
 def test_only_a_cfdi_is_an_xml_we_keep() -> None:
     assert sniff(CFDI) == "application/xml"
     assert sniff(b"\xef\xbb\xbf" + CFDI) == "application/xml"
-    for other in (SVG, XHTML, XXE, b"<cfdi:Comprobanteevil/>", b"<a/>", b"<!DOCTYPE html><html/>"):
+    stylesheet = b'<?xml version="1.0"?><?xml-stylesheet href="x.xsl"?><cfdi:Comprobante/>'
+    other_pi = b'<?xml version="1.0"?><?php evil?><cfdi:Comprobante/>'
+    for other in (
+        stylesheet,
+        other_pi,
+        SVG,
+        XHTML,
+        XXE,
+        b"<cfdi:Comprobanteevil/>",
+        b"<a/>",
+        b"<!DOCTYPE html><html/>",
+    ):
         assert sniff(other) is None, other
 
 
@@ -199,3 +210,19 @@ def test_a_chunked_body_is_counted_as_it_arrives(capped: TestClient) -> None:
         headers={"authorization": "Bearer not-checked-yet", "content-type": "multipart/form-data"},
     )
     assert r.status_code == 413
+
+
+@pytest.mark.parametrize(
+    ("mime", "sent"),
+    [
+        ("application/pdf", "application/octet-stream"),
+        ("application/xml", "application/octet-stream"),
+        ("image/jpeg", "image/jpeg"),
+        ("image/heic", "image/heic"),
+    ],
+)
+def test_only_an_image_is_stored_with_its_own_type(
+    storage_server: type[_Fake], mime: str, sent: str
+) -> None:
+    SupabaseStorage().put("tenant/abc", b"x", mime)
+    assert storage_server.seen[0]["headers"]["Content-Type"] == sent

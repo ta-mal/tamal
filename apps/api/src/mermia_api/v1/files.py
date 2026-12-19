@@ -102,7 +102,8 @@ def sniff(data: bytes) -> str | None:
 
 
 _CFDI_ROOT = re.compile(
-    rb"\A(?:\xef\xbb\xbf)?\s*(?:<\?xml[^>]*\?>\s*)?(?:<!--.*?-->\s*)*<cfdi:Comprobante[\s>/]", re.S
+    rb"\A(?:\xef\xbb\xbf)?\s*(?:<\?xml\s[^>]*\?>\s*)?(?:<!--.*?-->\s*)*<cfdi:Comprobante[\s>/]",
+    re.S,
 )
 
 
@@ -164,7 +165,10 @@ class SupabaseStorage:
             raise StorageError("storage did not answer") from None
 
     def put(self, path: str, data: bytes, mime: str) -> None:
-        self._call("POST", f"/object/{BUCKET}/{urllib.parse.quote(path)}", data, mime)
+        # Only an image is stored as what it is: Storage serves an object with the type it was
+        # sent with, so a PDF or an XML sent as such could show inline. The real type is in the DB.
+        kept = mime if mime.startswith("image/") else "application/octet-stream"
+        self._call("POST", f"/object/{BUCKET}/{urllib.parse.quote(path)}", data, kept)
 
     def sign(self, path: str, seconds: int, download: str | None = None) -> str:
         answer = self._call(
@@ -201,6 +205,9 @@ class _Capped(APIRoute):
         handler = super().get_route_handler()
 
         async def capped(request: Request) -> Response:
+            # shortcut: no stranger-token refusal or rate limit before the body is read (pos_push
+            # has them for device tokens; an account JWT is checked later, by the dependency).
+            # Upgrade with a per-address limit when the API faces the open internet at scale.
             scheme, token = get_authorization_scheme_param(request.headers.get("authorization"))
             if scheme.lower() != "bearer" or not token:
                 raise unauthenticated()  # before a byte is read: strangers buffer nothing

@@ -333,3 +333,4 @@ def test_a_whatsapp_file_uploaded_again_takes_the_purpose_and_the_path(
     (row,) = rig.rows(rig.a.tenant)
     assert row[0] == UUID(made["id"]) and row[2] == "expense_receipt"
     assert row[5] == f"{rig.a.tenant}/{sha}"
+    assert (row[3], row[4]) == ("image/jpeg", len(data))  # the type and size of these bytes
