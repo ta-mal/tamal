@@ -24,6 +24,8 @@ export interface OrderTarget {
   channel?: 'takeout' | 'counter';
   /** The people at a table that has no order yet, when the waiter said (optional). */
   guests?: number | null;
+  /** Open the order with the pay sheet already up: "Cobrar" from the table's sheet (#1136). */
+  pay?: boolean;
 }
 
 const ERRORS: Readonly<Record<string, string>> = S.pos.errors;

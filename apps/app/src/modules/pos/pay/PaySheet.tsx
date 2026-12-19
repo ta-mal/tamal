@@ -15,13 +15,15 @@ import { Sheet } from '../floor/FloorSheet';
 import { messageOf, printFailureText } from '../useOrderActions';
 import { Icon } from '../../../ui/Icon';
 import { closeSteps, type ReceiptState, type Says } from './closeSteps';
-import { type Form, readDraft, tipOf, totalDue } from './draft';
+import { type Draft, type Form, readDraft, tipOf, totalDue } from './draft';
 import { parsePesos, pesosText } from './pesos';
+import { quickCash } from './quickCash';
 import '../orderSheet.css';
 import '../pay.css';
 
 const T = S.pos.pay;
-const BILLS = [50, 100, 200, 500, 1000];
+/** How long "Cuenta cerrada" shows after a one-tap exact payment before Mesas is back. */
+const AUTO_LEAVE_MS = 1200;
 
 interface PaySheetProps {
   order: Order;
@@ -47,7 +49,16 @@ const SAYS: Says = {
  * The receipt of an order the last payment just closed: it prints once on its own, and a
  * printer that fails leaves the close as it is with a button to try again.
  */
-export function ClosedNotice({ orderId, hasTable }: { orderId: string; hasTable: boolean }) {
+export function ClosedNotice({
+  orderId,
+  hasTable,
+  onClean,
+}: {
+  orderId: string;
+  hasTable: boolean;
+  /** Called once the kitchen step and the receipt ended with nothing to tell the cashier. */
+  onClean?: () => void;
+}) {
   const commands = useOrderCommands();
   const pos = usePosContext();
   const mayPrint = pos !== null && hasPermission(pos.permissions, 'pos.pay');
@@ -62,6 +73,9 @@ export function ClosedNotice({ orderId, hasTable }: { orderId: string; hasTable:
     void closeSteps(run, orderId, mayPrint, done.current, SAYS, setKitchen).then((result) => {
       setKitchen(result.kitchen);
       setState(result.receipt);
+      if (result.kitchen === null && (result.receipt === 'ok' || result.receipt === 'none')) {
+        onClean?.();
+      }
     });
   };
   useEffect(() => {
@@ -114,9 +128,29 @@ export function ClosedNotice({ orderId, hasTable }: { orderId: string; hasTable:
 
 export function PaySheet({ order, onClose }: PaySheetProps) {
   const commands = useOrderCommands();
-  const [done, setDone] = useState<{ payment: Payment; order: Order } | null>(null);
+  const [done, setDone] = useState<{ payment: Payment; order: Order; quick: boolean } | null>(null);
   const [round, setRound] = useState(0);
+  const [clean, setClean] = useState(false);
   const current = done?.order ?? order;
+  // #1136: "Exacto" that closed the check, with the receipt out and nothing to tell: the cashier
+  // sees "Cuenta cerrada" for a moment and is back on Mesas with no "Listo" tap.
+  const autoLeave =
+    done !== null &&
+    done.quick &&
+    done.order.status === 'closed' &&
+    (done.payment.change ?? 0) === 0;
+  // The latest onClose, so a screen that rebuilds its handler never restarts the wait.
+  const leave = useRef(onClose);
+  leave.current = onClose;
+  useEffect(() => {
+    if (!autoLeave || !clean) return;
+    const timer = window.setTimeout(() => {
+      leave.current();
+    }, AUTO_LEAVE_MS);
+    return () => {
+      window.clearTimeout(timer);
+    };
+  }, [autoLeave, clean]);
 
   if (done !== null) {
     const left = totalDue(payableChecks(done.order).map((check) => check.totals.due));
@@ -163,7 +197,13 @@ export function PaySheet({ order, onClose }: PaySheetProps) {
                 : T.allPaid}
           </p>
           {done.order.status === 'closed' && (
-            <ClosedNotice orderId={done.order.id} hasTable={done.order.table_id != null} />
+            <ClosedNotice
+              orderId={done.order.id}
+              hasTable={done.order.table_id != null}
+              onClean={() => {
+                setClean(true);
+              }}
+            />
           )}
         </div>
       </Sheet>
@@ -176,8 +216,9 @@ export function PaySheet({ order, onClose }: PaySheetProps) {
       order={current}
       commands={commands}
       onClose={onClose}
-      onDone={(payment, next) => {
-        setDone({ payment, order: next });
+      onDone={(payment, next, quick) => {
+        setClean(false);
+        setDone({ payment, order: next, quick });
       }}
     />
   );
@@ -187,7 +228,7 @@ interface PayFormProps {
   order: Order;
   commands: ReturnType<typeof useOrderCommands>;
   onClose: () => void;
-  onDone: (payment: Payment, order: Order) => void;
+  onDone: (payment: Payment, order: Order, quick: boolean) => void;
 }
 
 function PayForm({ order, commands, onClose, onDone }: PayFormProps) {
@@ -202,6 +243,8 @@ function PayForm({ order, commands, onClose, onDone }: PayFormProps) {
   const pos = usePosContext();
   const inFlight = useRef(false);
   const [shown, setShown] = useState(false);
+  // The payment a quick-cash tap asked a manager to approve (#1136).
+  const quickDraft = useRef<Draft | null>(null);
   // #880: the check the cashier chose to charge although a guest is paying it by QR.
   const [acked, setAcked] = useState<string | null>(null);
   const [form, setForm] = useState<Form>({
@@ -240,11 +283,8 @@ function PayForm({ order, commands, onClose, onDone }: PayFormProps) {
     setForm((before) => ({ ...before, ...patch }));
     setError(null);
   };
-  const draft = readDraft(form, {
-    due: check.totals.due,
-    total: check.totals.total,
-    tipped: check.totals.tip,
-  });
+  const checkDue = { due: check.totals.due, total: check.totals.total, tipped: check.totals.tip };
+  const draft = readDraft(form, checkDue);
   const problem = draft.ok
     ? null
     : draft.problem === 'cash_short'
@@ -264,7 +304,13 @@ function PayForm({ order, commands, onClose, onDone }: PayFormProps) {
   const needsManager =
     draft.ok && !mayAllowBigTip && isBigTipOn(order, { ...draft.input, checkId: check.id });
 
-  const pay = (authorizer?: { staffId: string; keys: PinKeys }): Promise<void> => {
+  // `using` is the payment a quick-cash tap means (the form has not re-rendered yet).
+  const pay = (
+    authorizer?: { staffId: string; keys: PinKeys },
+    using: Draft = draft,
+    wasQuick = false,
+  ): Promise<void> => {
+    const draft = using;
     if (!draft.ok || commands === null) {
       authorizer?.keys.proofKey.fill(0);
       return Promise.resolve();
@@ -286,7 +332,8 @@ function PayForm({ order, commands, onClose, onDone }: PayFormProps) {
       .then(
         (next) => {
           const payment = (next.payments ?? []).at(-1);
-          if (payment !== undefined) onDone(payment, next);
+          quickDraft.current = null;
+          if (payment !== undefined) onDone(payment, next, wasQuick);
           inFlight.current = false;
           setBusy(false);
         },
@@ -310,21 +357,42 @@ function PayForm({ order, commands, onClose, onDone }: PayFormProps) {
     void pay();
   };
 
+  // #1136: a quick-cash button takes the payment in the same tap (design 6.1): "Exacto" with
+  // nothing handed over, or a bill with its change.
+  const tap = (tendered: string) => {
+    set({ tenderedText: tendered });
+    setShown(true);
+    if (qrHeld || commands === null || inFlight.current) return;
+    const taken = readDraft({ ...form, tenderedText: tendered }, checkDue);
+    if (!taken.ok) return;
+    if (!mayAllowBigTip && isBigTipOn(order, { ...taken.input, checkId: check.id })) {
+      quickDraft.current = taken;
+      setAsking(true);
+      return;
+    }
+    void pay(undefined, taken, true);
+  };
+
   if (asking && pos !== null) {
     return (
       <BigTipSheet
         authority={pos.authority}
         onClose={() => {
+          quickDraft.current = null;
           setAsking(false);
         }}
         onApproved={(manager, keys) =>
-          pay({ staffId: manager.id, keys: { proofKey: keys.proofKey.slice() } })
+          pay(
+            { staffId: manager.id, keys: { proofKey: keys.proofKey.slice() } },
+            quickDraft.current ?? draft,
+            quickDraft.current !== null,
+          )
         }
       />
     );
   }
 
-  const bills = BILLS.map((bill) => bill * 100).filter((cents) => cents >= need);
+  const bills = quickCash(need);
 
   return (
     <Sheet
@@ -525,23 +593,25 @@ function PayForm({ order, commands, onClose, onDone }: PayFormProps) {
                 }}
               />
             </span>
-            <div className="pos-quick">
+            <div className="pos-quick pos-quick-cash">
               <button
                 type="button"
                 className="pos-chip"
+                aria-disabled={busy}
                 onClick={() => {
-                  set({ tenderedText: '' });
+                  tap('');
                 }}
               >
                 {T.exact}
               </button>
-              {bills.slice(0, 3).map((cents) => (
+              {bills.map((cents) => (
                 <button
                   key={cents}
                   type="button"
                   className="pos-chip"
+                  aria-disabled={busy}
                   onClick={() => {
-                    set({ tenderedText: pesosText(cents) });
+                    tap(pesosText(cents));
                   }}
                 >
                   {formatCentavos(cents)}
