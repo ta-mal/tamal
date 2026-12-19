@@ -1,10 +1,11 @@
-import type { Order } from '@tamal/api-client';
+import { hasPermission, type Order } from '@tamal/api-client';
 import { formatLineQty } from '@tamal/tickets';
 import { type MouseEvent, type ReactNode, useEffect, useId, useLayoutEffect, useRef } from 'react';
 import type { FloorTable } from '../../../local/queries';
 import { formatCentavos, S } from '../../../strings';
 import { Icon } from '../../../ui/Icon';
 import { counts } from '../order/lines';
+import { usePosContext } from '../PosContext';
 import { minutesOpen, orderTitle, stageOf } from '../orders';
 import type { OrderTarget } from '../useOrderActions';
 import { OrderCard } from './OrderCard';
@@ -164,6 +165,8 @@ export function FloorSheet({
   onClose,
   onOrder,
 }: FloorSheetProps) {
+  const pos = usePosContext();
+  const mayPay = pos !== null && hasPermission(pos.permissions, 'pos.pay');
   const floorTable =
     picked?.kind === 'table'
       ? floorTables.find(({ table }) => table.id === picked.tableId)
@@ -198,19 +201,38 @@ export function FloorSheet({
         onClose={onClose}
         footer={
           order.status !== 'open' ? undefined : (
-            <button
-              type="button"
-              className="btn btn-primary btn-pos btn-block"
-              onClick={() => {
-                onOrder({
-                  orderId: order.id,
-                  tableId: order.table_id ?? null,
-                  tableLabel: order.table_label ?? null,
-                });
-              }}
-            >
-              {S.pos.floor.continueOrder}
-            </button>
+            <>
+              <button
+                type="button"
+                className={`btn ${mayPay ? 'btn-outline' : 'btn-primary'} btn-pos btn-block`}
+                onClick={() => {
+                  onOrder({
+                    orderId: order.id,
+                    tableId: order.table_id ?? null,
+                    tableLabel: order.table_label ?? null,
+                  });
+                }}
+              >
+                {S.pos.floor.continueOrder}
+              </button>
+              {mayPay && order.totals.due > 0 && (
+                // #1136: the cashier's way to the pay sheet in one tap, without the order screen.
+                <button
+                  type="button"
+                  className="btn btn-primary btn-pos btn-block"
+                  onClick={() => {
+                    onOrder({
+                      orderId: order.id,
+                      tableId: order.table_id ?? null,
+                      tableLabel: order.table_label ?? null,
+                      pay: true,
+                    });
+                  }}
+                >
+                  {S.pos.pay.button} {formatCentavos(order.totals.due)}
+                </button>
+              )}
+            </>
           )
         }
       >
