@@ -37,14 +37,16 @@ export async function closeSteps(
     try {
       const sent = await run.sendOrder(orderId);
       const [bad] = sent.failed;
-      // #1130: a ticket that did not come out still counts as sent; the alert says to tell the
-      // kitchen, and there is nothing to retry.
-      const [unprinted] = sent.unprinted;
+      // #1130: a ticket that did not come out still counts as sent; the alert names every such
+      // station, to tell the kitchen by hand.
       if (bad === undefined) done.kitchen = true;
-      if (bad !== undefined) kitchen = says.kitchenFailed(says.printFailure(bad.reason));
-      else if (unprinted !== undefined) {
-        kitchen = says.kitchenUnprinted(unprinted.stationName, says.printFailure(unprinted.reason));
-      }
+      const parts = [
+        ...(bad === undefined ? [] : [says.kitchenFailed(says.printFailure(bad.reason))]),
+        ...sent.unprinted.map((u) =>
+          says.kitchenUnprinted(u.stationName, says.printFailure(u.reason)),
+        ),
+      ];
+      if (parts.length > 0) kitchen = parts.join(' ');
     } catch (failure) {
       kitchen = says.kitchenFailed(says.error(failure));
     }

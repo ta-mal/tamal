@@ -159,6 +159,35 @@ describe('send to kitchen and bar', () => {
     expect((await readOrder(db, order.id))?.lines?.map((l) => l.sent_at)).toEqual(before);
   });
 
+  it('the next Enviar of the station also prints the dishes whose ticket never came out (#1130)', async () => {
+    const { jobs, driver, answers } = printer({ Cocina: { ok: false, reason: 'paper_out' } });
+    const { db, commands } = await tablet(driver);
+    let order = await commands.addDish(
+      { orderId: null, tableId: TABLE_ID },
+      { menuItemId: TACO.id },
+    );
+    const first = await commands.sendOrder(order.id);
+    expect(first.unprinted).toHaveLength(1);
+    const owedId = first.unprinted[0]?.lineIds[0];
+
+    // Paper is back; a second dish is added and sent: the first dish is on the ticket too.
+    answers.Cocina = { ok: true };
+    jobs.length = 0;
+    order = await commands.addDish({ orderId: order.id, tableId: null }, { menuItemId: TACO.id });
+    const second = await commands.sendOrder(order.id);
+    expect(second.unprinted).toEqual([]);
+    expect(jobs).toHaveLength(1);
+    expect(jobs[0]?.id).toContain(owedId);
+    expect(JSON.stringify(jobs[0]?.ticket.blocks).toLowerCase().split('taco').length - 1).toBe(2);
+    // A copy recorded for the owed dish clears it: a third Enviar never prints it again.
+    const saved = await readOrder(db, order.id);
+    expect(saved?.events?.filter((e) => e.kind === 'reprinted')).toHaveLength(1);
+    jobs.length = 0;
+    order = await commands.addDish({ orderId: order.id, tableId: null }, { menuItemId: TACO.id });
+    await commands.sendOrder(order.id);
+    expect(jobs[0]?.id).not.toContain(owedId);
+  });
+
   it('with no printer on the device the lines are still sent', async () => {
     const { db, commands } = await tablet({
       print: () => Promise.resolve({ ok: false, reason: 'no_printer' }),

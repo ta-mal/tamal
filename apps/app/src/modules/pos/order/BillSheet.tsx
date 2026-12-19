@@ -14,6 +14,7 @@ import { billView } from './billView';
  * can turn the tablet to the guest; the paper comes out too when there is a printer. Every figure
  * is one the order carries; the tip suggestions are `@tamal/money`'s.
  */
+// TODO: #1148 the paper bill also has the table total, what is left to pay and paid modifiers.
 export function BillSheet({
   order,
   checkId,

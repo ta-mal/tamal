@@ -1708,9 +1708,14 @@ export function createOrderCommands(
           const wanted = new Set(
             Array.isArray(sent?.data?.line_ids) ? (sent.data.line_ids as string[]) : [],
           );
+          // #1130: dishes sent anyway whose ticket never came out go on the copy too, and the
+          // copy says the first may be missing: "a REIMPRESIÓN with no original is the order".
+          const owedIds = unprintedKitchenLines(first, stationId);
+          for (const id of owedIds) wanted.add(id);
           const lines = (first.lines ?? []).filter(
             (line) => wanted.has(line.id) && line.void == null && line.superseded_by == null,
           );
+          const neverCameOut = lines.some((line) => owedIds.has(line.id));
           if (station === undefined || sent === undefined || lines.length === 0) {
             throw new PosError('nothing_sent', `station ${stationId} has no ticket to copy`);
           }
@@ -1742,6 +1747,7 @@ export function createOrderCommands(
                     line.sent_at < sent.at &&
                     !wanted.has(line.id),
                 ),
+                ...(neverCameOut ? { firstMayBeMissing: true } : {}),
                 sentAt: sent.at,
                 context,
               }),
@@ -2062,9 +2068,21 @@ export function createOrderCommands(
               }
               if (lines.length === 0) return null;
               const now = clock();
+              // #1130: dishes of this station sent anyway earlier, whose ticket never came out,
+              // go on this ticket too, so nothing the kitchen never saw is lost.
+              const owedIds = unprintedKitchenLines(current, station.id);
+              const owed = (current.lines ?? []).filter(
+                (line) =>
+                  owedIds.has(line.id) &&
+                  line.sent_at != null &&
+                  line.void == null &&
+                  line.superseded_by == null &&
+                  !lines.some((l) => l.id === line.id),
+              );
+              const onTicket = [...owed, ...lines];
               // The same lines for the same station are the same job, so a driver that already
               // printed it (and answered late) can tell a retry from a new ticket.
-              const jobId = `${orderId}:${station.id}:${lines.map((line) => line.id).join(',')}`;
+              const jobId = `${orderId}:${station.id}:${onTicket.map((line) => line.id).join(',')}`;
               const job: PrintJob = {
                 id: jobId,
                 stationId: station.id,
@@ -2072,12 +2090,12 @@ export function createOrderCommands(
                 ticket: kitchenTicket({
                   order: current,
                   station,
-                  lines,
+                  lines: onTicket,
                   // A dish with no station is cooked where the fallback is: it counts there too.
                   addition: (current.lines ?? []).some(
                     (line) =>
                       line.sent_at != null &&
-                      !lines.some((l) => l.id === line.id) &&
+                      !onTicket.some((l) => l.id === line.id) &&
                       (stations.some((s) => s.id === line.station_id)
                         ? line.station_id
                         : fallback.id) === station.id,
@@ -2088,11 +2106,11 @@ export function createOrderCommands(
               };
               // From here until the save, other commands on this order wait (not other tables).
               release = startPrinting(orderId);
-              return { job, lines, current };
+              return { job, lines, owed, current };
             });
             if (plan === null) return;
             try {
-              const { job, lines, current: planned } = plan;
+              const { job, lines, owed, current: planned } = plan;
               const outcome: PrintOutcome = await driver.print(job);
               await serially(async () => {
                 // The ticket is on paper: from here on, whatever fails below (even reading the
@@ -2116,7 +2134,7 @@ export function createOrderCommands(
                         {
                           ticket: 'kitchen',
                           station_id: station.id,
-                          line_ids: lines.map((line) => line.id),
+                          line_ids: [...owed, ...lines].map((line) => line.id),
                         },
                         outcome.reason,
                         current,
@@ -2128,7 +2146,7 @@ export function createOrderCommands(
                       stationId: station.id,
                       stationName: station.name,
                       reason: outcome.reason,
-                      lineIds: lines.map((line) => line.id),
+                      lineIds: [...owed, ...lines].map((line) => line.id),
                     };
                     // It may be on paper: the waiter is asked, nothing is marked (design 5.3).
                     if (outcome.reason === 'timeout') {
@@ -2150,12 +2168,22 @@ export function createOrderCommands(
                     result.unprinted.push(failure);
                     return;
                   }
-                  const after = sendLines(
+                  const actor = { by: who.staffId, deviceId: who.deviceId, now };
+                  const sentNow = sendLines(
                     current,
                     lines.map((line) => line.id),
                     station.id,
-                    { by: who.staffId, deviceId: who.deviceId, now },
+                    actor,
                   );
+                  // The owed dishes came out with this ticket: they are no longer owed.
+                  const after =
+                    owed.length === 0
+                      ? sentNow
+                      : recordKitchenReprint(
+                          sentNow,
+                          { station_id: station.id, line_ids: owed.map((line) => line.id) },
+                          actor,
+                        );
                   if (after !== current) {
                     await db.batch(saveOrder(after, now));
                     notifyWrite();

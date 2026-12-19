@@ -423,7 +423,11 @@ export function useOrderActions(
           setUnsure(unsureRef.current.slice(1));
           setSendNote({
             tone: 'bad',
-            text: S.pos.ticket.sendFailed(ticket.stationName, printFailureText(outcome.reason)),
+            // A ticket sent to another printer is already marked sent (#1130): say so.
+            text:
+              ticket.printer === undefined
+                ? S.pos.ticket.sendFailed(ticket.stationName, printFailureText(outcome.reason))
+                : S.pos.ticket.unprinted(ticket.stationName, printFailureText(outcome.reason)),
           });
         }
       } catch (failure) {
@@ -437,7 +441,11 @@ export function useOrderActions(
   const dismissUnsure = useCallback(() => {
     // Left unanswered: the lines stay unsent and the red note says so, as for any failure.
     const text = unsureRef.current
-      .map((t) => S.pos.ticket.sendFailed(t.stationName, printFailureText('timeout')))
+      .map((t) =>
+        t.printer === undefined
+          ? S.pos.ticket.sendFailed(t.stationName, printFailureText('timeout'))
+          : S.pos.ticket.unprinted(t.stationName, printFailureText('timeout')),
+      )
       .join(' ');
     // Not offered another printer: that ticket may be on paper already, and a second one at
     // another printer would be a double.
@@ -487,7 +495,7 @@ export function useOrderActions(
           } else {
             setSendNote({
               tone: 'bad',
-              text: S.pos.ticket.sendFailed(ticket.stationName, printFailureText(outcome.reason)),
+              text: S.pos.ticket.unprinted(ticket.stationName, printFailureText(outcome.reason)),
             });
           }
         } catch (failure) {
@@ -567,7 +575,9 @@ export function useOrderActions(
         try {
           const outcome = await commands.printBill(orderId, check?.id);
           // #1131: the bill is on the screen anyway; with no paper it still counts as asked.
-          if (!outcome.ok) {
+          // Not on a `timeout`: the bill may have come out, and one more event would make the
+          // retry look like a new bill to a driver that skips ids it already printed.
+          if (!outcome.ok && outcome.reason !== 'timeout') {
             await commands.billShown(orderId, check?.id).catch(() => undefined);
           }
           setSendNote(

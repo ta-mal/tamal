@@ -292,8 +292,8 @@ The tile (DESIGN.md "POS Tiles"): face, name, price; under the face two 48 px bu
 - **Printer fails** (`offline`, `paper_out`, `cover_open`, no answer at all) or **there is no
   printer** (ERMO decided 2026-12-19, #1130): service never stops. The lines are marked sent
   (kitchen screen and other tablets show them), the order stays open on screen (it does not
-  return to Mesas) and a banner says "No se imprimió la comanda de Cocina: <why> Ya está enviada
-  a la pantalla de cocina; avísales a mano." The retry is **Reimprimir comanda** (and the
+  return to Mesas) and a banner says "No se imprimió la comanda de Cocina: <why> Quedó como
+  enviada; avísale a cocina a mano." The retry is **Reimprimir comanda** (and the
   other-printer button when the tablet has one). Replaces "the lines stay unsent".
 - **Printer may have printed** (`timeout` after the bytes went out, or the app closed while
   printing; `07-printing.md` §4 `uncertain`): the lines are not marked sent, and a sheet asks
@@ -499,7 +499,7 @@ Tile states, line states and the sync chip each carry a word (DESIGN.md: never c
 | **Phone off the restaurant's Wi-Fi** | the phone's Enviar | "Conéctate al Wi-Fi del restaurante para enviar a cocina" | join the Wi-Fi; the lines stay unsent |
 | **Could not sync** | header chip, yellow | "No se pudo subir · avisa al gerente" | keep selling; the manager sees the detail |
 | **Printing the kitchen ticket** | the Enviar button | "Imprimiendo en Cocina…", disabled, 8 s at most | wait |
-| **Kitchen printer failed** | banner on the order + wine pill on the tile | "No salió la comanda de Cocina: se acabó el papel. Los platillos siguen sin enviar." **Reintentar** | fix the printer and retry; the order stays open |
+| **Kitchen printer failed** | banner on the order + wine pill on the tile | "No se imprimió la comanda de Cocina: se acabó el papel. Quedó como enviada; avísale a cocina a mano." **Reimprimir comanda** | tell the kitchen, fix the printer and reprint; the order stays open (#1130) |
 | **Kitchen ticket may have printed** | sheet on the order | "¿Salió la comanda de Cocina? No sabemos si se imprimió." **Sí, salió** / **Reimprimir** | look at the printer; a reprint is marked REIMPRESIÓN |
 | **Print job held** | Impresiones screen (queue) | `07-printing.md` states | Reintentar, Sí salió bien, Reimprimir como copia, Descartar |
 | **Held sale** (flagged by the server) | **never on the waiter's screen** (contract 5.3.13) | the manager sees it in Reportes, "Ventas por revisar" | the manager clears it |

@@ -198,7 +198,7 @@ test.describe('send a failed kitchen ticket to another printer (#1038)', () => {
       (window as unknown as { downHosts: string[] }).downHosts.push(host);
     }, BAR_HOST);
     await sheet.getByRole('button', { name: 'Reimprimir' }).click();
-    await expect(order.getByRole('alert')).toContainText('No salió el ticket de Cocina');
+    await expect(order.getByRole('alert')).toContainText('No se imprimió la comanda de Cocina');
     await expect(page.getByTestId('print-unsure')).toHaveCount(0);
     await expect(toBar(order)).toHaveCount(0);
     expect(await sent(page)).toEqual([]);

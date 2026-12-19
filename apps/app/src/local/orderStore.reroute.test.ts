@@ -185,7 +185,7 @@ describe('send a failed kitchen ticket to another printer', () => {
     expect(jobs.filter((j) => j.stationName === 'Cocina')).toHaveLength(1);
   });
 
-  // TODO: #1130 follow-up: the lines are already sent (sent anyway), so a rerouted save that
+  // TODO: #1148 the lines are already sent (sent anyway), so a rerouted save that
   // failed leaves no `print_rerouted` for the next send to write; the ticket is never printed twice.
   it('does not print the rerouted ticket again when its save failed, the lines stay sent (#1070)', async () => {
     const { jobs, db, commands, order, result } = await failedKitchen();

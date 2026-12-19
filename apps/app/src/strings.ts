@@ -645,7 +645,7 @@ export const S = {
       // DECISION (ERMO decided 2026-12-19, #1130): with no working printer Enviar still sends; the
       // banner says no ticket came out so the waiter tells the kitchen herself.
       unprinted: (station: string, why: string) =>
-        `No se imprimió la comanda de ${station}: ${why} Ya está enviada a la pantalla de cocina; avísales a mano.`,
+        `No se imprimió la comanda de ${station}: ${why} Quedó como enviada; avísale a cocina a mano.`,
       sendFailed: (station: string, why: string) =>
         `No salió el ticket de ${station}: ${why} Esos artículos siguen sin enviar. Revisa la impresora y toca Enviar otra vez.`,
       printFailure: {
