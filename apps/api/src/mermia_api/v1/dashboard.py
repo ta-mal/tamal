@@ -3,12 +3,13 @@
 The profit is NOT computed here: it is the income statement's total (`finance.read_statement`)
 for the range and for the same-length range just before it, so the two screens always agree. Only
 the tickets (closed, not voided, as `app.v_daily_sales` counts them) are read apart. Ranking dishes
-is #1112 (`top_items` and `bottom_items` are empty until then), `detected_losses` waits for
-counts, and `open_alerts` for alerts.
+(#1112) comes from `app.read_dish_performance`, on the income statement's cost basis;
+`detected_losses` waits for counts, and `open_alerts` for alerts.
 """
 
 import calendar
 import datetime as dt
+from dataclasses import dataclass
 from decimal import ROUND_HALF_UP, Decimal
 from typing import Annotated
 from uuid import UUID
@@ -79,6 +80,71 @@ def average(net_sales: int, tickets: int) -> int:
     return 0 if tickets == 0 else (2 * net_sales + tickets) // (2 * tickets)
 
 
+@dataclass(frozen=True)
+class DishRow:
+    """A dish sold in the range, as `app.read_dish_performance` gives it (centavos, net of IVA)."""
+
+    menu_item_id: UUID
+    name: str
+    units: Decimal
+    net_sales: int
+    cost: int
+    has_recipe: bool
+
+
+TOP_N = 5
+
+
+def _performance(d: DishRow) -> f.ItemPerformance:
+    # A recipe that took no cost (an ingredient without price, a parked line, a recipe with no
+    # lines) says nothing about the margin: it is treated as no recipe, never as a 0% food cost.
+    costed = d.has_recipe and d.cost > 0
+    margin = clamp(d.net_sales - d.cost) if costed else None
+    pct = _pct(Decimal(100) * d.cost / d.net_sales) if costed and d.net_sales > 0 else None
+    return f.ItemPerformance(
+        menu_item_id=d.menu_item_id,
+        name=d.name,
+        units=d.units,
+        net_sales=clamp(d.net_sales),
+        margin=margin,
+        food_cost_pct=pct,
+    )
+
+
+def rank_dishes(rows: list[DishRow]) -> tuple[list[f.ItemPerformance], list[f.ItemPerformance]]:
+    """Top 5 by margin (highest first) and bottom 5 (lowest first); ties by name, then id.
+
+    A dish with no recipe has no margin: never in the top, and in the bottom only after the dishes
+    with a margin, to fill it up to 5.
+    """
+    items = [_performance(d) for d in rows]
+    costed = [i for i in items if i.margin is not None]
+    top = sorted(costed, key=lambda i: (-(i.margin or 0), i.name, i.menu_item_id))[:TOP_N]
+    bottom = sorted(costed, key=lambda i: (i.margin or 0, i.name, i.menu_item_id))[:TOP_N]
+    if len(bottom) < TOP_N:
+        bottom += sorted(
+            (i for i in items if i.margin is None), key=lambda i: (i.name, i.menu_item_id)
+        )[: TOP_N - len(bottom)]
+    return top, bottom
+
+
+def _dishes(
+    s: UserSession, start: dt.date, end: dt.date, location_id: UUID | None
+) -> list[DishRow]:
+    # finance.read, tenant and locations are checked in the function, as in the statement.
+    try:
+        s.conn.execute(f"set local statement_timeout = '{STATEMENT_TIMEOUT}'")
+        rows = s.conn.execute(
+            "select menu_item_id, name, units, net_sales, cost, has_recipe"
+            " from app.read_dish_performance(%s, %s, %s)",
+            (start, end, location_id),
+        ).fetchall()
+    except psycopg.errors.QueryCanceled:
+        log.warning("dashboard: dishes ran past %s, answered 503", STATEMENT_TIMEOUT)
+        raise unavailable(RETRY_AFTER) from None
+    return [DishRow(r[0], r[1], r[2], int(r[3]), int(r[4]), bool(r[5])) for r in rows]
+
+
 def _metric(value: int, previous: int) -> f.Metric:
     value, previous = clamp(value), clamp(previous)
     return f.Metric(value=value, previous=previous, change_pct=change_pct(value, previous))
@@ -121,6 +187,7 @@ def get_dashboard(
     n, b = now.lines, before.lines
     t_now = _tickets(s, start, end, location_id)
     t_before = _tickets(s, p_start, p_end, location_id)
+    top, bottom = rank_dishes(_dishes(s, start, end, location_id))
     return f.Dashboard(
         location_id=location_id,
         start=start,
@@ -134,8 +201,8 @@ def get_dashboard(
         net_profit=_metric(n.net_profit, b.net_profit),
         tickets=f.CountMetric(value=t_now, previous=t_before),
         average_ticket=_metric(average(n.net_sales, t_now), average(b.net_sales, t_before)),
-        top_items=[],
-        bottom_items=[],
+        top_items=top,
+        bottom_items=bottom,
         open_alerts=0,
         detected_losses=None,
         quality=now.quality,

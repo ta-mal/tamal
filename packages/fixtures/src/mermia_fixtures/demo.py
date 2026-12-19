@@ -1337,7 +1337,44 @@ def _perf(code: str, units: str, net_sales: int, margin: int | None = None) -> f
     )
 
 
+# Units of the demo week for the costed dishes besides the three hand-set ones. Their sales and
+# margin follow from the menu price and the recipe cost (net of IVA; cost = recipe cost x units).
+_WEEK_UNITS = {
+    "P002": "130",
+    "P003": "70",
+    "P004": "110",
+    "P005": "95",
+    "P010": "60",
+    "P020": "140",
+    "P023": "45",
+    "P025": "75",
+    "P040": "120",
+    "P041": "85",
+    "P043": "310",
+    "P046": "90",
+}
+
+
+def _dish_week(code: str, units: str) -> f.ItemPerformance:
+    net = _net(t.menu_price(code)) * int(units)
+    return _perf(code, units, net, net - _cost_on(code) * int(units))
+
+
+def _ranked_dishes() -> tuple[list[f.ItemPerformance], list[f.ItemPerformance]]:
+    """Top 5 and bottom 5 by margin, ties by name. The flan has no recipe, so no margin: it never
+    leads and would only fill the bottom when fewer than 5 dishes have one."""
+    dishes = [
+        _perf("P001", "613", 3434500, 2310600),
+        _perf("P009", "182", 1333600, 787100),
+        _perf("P048", "224", 868900, 466400),
+        *(_dish_week(code, units) for code, units in _WEEK_UNITS.items()),
+    ]
+    by_margin = sorted(dishes, key=lambda i: (i.margin or 0, i.name))
+    return list(reversed(by_margin[-5:])), by_margin[:5]
+
+
 def dashboard() -> f.Dashboard:
+    top, bottom = _ranked_dishes()
     lines = income_statement().total.lines
     return f.Dashboard(
         location_id=LOC,
@@ -1358,12 +1395,8 @@ def dashboard() -> f.Dashboard:
         ),
         tickets=f.CountMetric(value=1312, previous=1240),
         average_ticket=f.Metric(value=14062, previous=13806, change_pct=D("1.9")),
-        top_items=[
-            _perf("P001", "613", 3434500, 2310600),
-            _perf("P009", "182", 1333600, 787100),
-            _perf("P048", "224", 868900, 466400),
-        ],
-        bottom_items=[_perf("P060", "22", 85300)],
+        top_items=top,
+        bottom_items=bottom,
         open_alerts=len(ALERTS),
         detected_losses=f.DetectedLosses(
             variance_over_tolerance=-variance().over_tolerance_value,

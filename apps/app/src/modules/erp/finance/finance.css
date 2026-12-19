@@ -420,3 +420,79 @@
 .is-loss-value {
   color: var(--loss);
 }
+
+/* Best and worst dishes (#1112): stacked on a phone, side by side from 1024 px; spans the whole grid. */
+.finance-dishes {
+  grid-column: 1 / -1;
+  display: grid;
+  gap: 14px;
+  grid-template-columns: minmax(0, 1fr);
+  min-width: 0;
+}
+.finance-dish-block {
+  padding: 14px 16px;
+  display: grid;
+  gap: 10px;
+  align-content: start;
+  min-width: 0;
+}
+.finance-dish-title {
+  margin: 0;
+  font-size: 1.05rem;
+  font-weight: 700;
+}
+.finance-star {
+  display: grid;
+  gap: 4px;
+  padding: 12px 14px;
+  border-radius: var(--radius-sm);
+  background: var(--hero);
+  color: #fff;
+}
+.finance-star-name {
+  margin: 0;
+  font-weight: 700;
+  font-size: 1.1rem;
+  overflow-wrap: anywhere;
+}
+.finance-dish-numbers {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 12px;
+  font-size: 0.85rem;
+}
+.finance-dish-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 8px;
+}
+.finance-dish-list li {
+  display: grid;
+  gap: 2px;
+  padding-top: 8px;
+  border-top: 1px solid var(--border);
+}
+.finance-dish-list li:first-child {
+  border-top: 0;
+  padding-top: 0;
+}
+.finance-dish-name {
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+.finance-dish-why {
+  color: var(--muted-foreground);
+  font-size: 0.9rem;
+}
+.finance-dish-why .finance-review {
+  color: var(--warning-foreground);
+  font-weight: 600;
+}
+@media (min-width: 1024px) {
+  .finance-dishes {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    align-items: start;
+  }
+}

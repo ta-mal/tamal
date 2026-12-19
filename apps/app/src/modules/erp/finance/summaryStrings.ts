@@ -49,3 +49,16 @@ export const SUMMARY_ES = {
   retry: 'Intentar de nuevo',
   offline: 'Sin internet: se muestra lo último que se cargó',
 } as const;
+
+/** Texts of the best and worst dishes of Resumen (#1112). */
+export const DISHES_ES = {
+  star: 'Tu estrella',
+  little: 'Deja poco',
+  units: (n: string) => `${n} vendidos`,
+  sales: 'Ventas',
+  margin: 'Margen',
+  noRecipe: 'Sin receta',
+  marginPct: (pct: number) => `${String(pct)}% margen`,
+  marginPesos: (pesos: string) => `${pesos} de margen`,
+  review: 'Revisa',
+} as const;

@@ -62,12 +62,10 @@ def test_the_profit_of_a_week_is_the_income_statements_and_previous_is_the_week_
         "2026-03-09",
         "2026-03-15",
     )
-    assert (
-        body["top_items"],
-        body["bottom_items"],
-        body["open_alerts"],
-        body["detected_losses"],
-    ) == ([], [], 0, None)
+    # this week: O5 Y 17241 (cost 4500) and O6 Z 10000 (no recipe)
+    assert [i["name"] for i in body["top_items"]] == ["Platillo Y"]
+    assert [i["name"] for i in body["bottom_items"]] == ["Platillo Y", "Platillo Z"]
+    assert (body["open_alerts"], body["detected_losses"]) == (0, None)
     assert body["quality"]["cogs_basis"] == "theoretical"
 
 
@@ -156,3 +154,53 @@ def test_a_change_the_contract_cannot_hold_is_null_not_a_500(w: World) -> None:
         1,
         None,
     )  # +999,900 %
+
+
+# Best and worst dishes (TM-1112), by hand from month_a: the dishes' net sales without IVA, cost = stock movements of their lines ---------
+# X: 10000 (O1) + 10000 (O3) + 5000 (O7) = 25000 sales, 3 units, cost 3000 + 3000 + 1500 = 7500 -> margin 17500, food cost 30.0000 %
+# Y: 20000 (O2) + 17241 (O5) = 37241 sales (O3's Y is voided), 2 units, cost 4500 (O2) + 4500 - 4500 (O3, sold and returned) + 4500 (O5) = 9000
+#    -> margin 28241, food cost 9000 / 37241 = 24.1669 %
+# Z (no recipe): 4500 (O1) + 10000 (O6) = 14500 sales, 2 units, margin and food cost null. The three add up to the statement: 76741 and 16500.
+def test_best_and_worst_dishes_of_the_month_are_by_margin_and_add_up_to_the_statement(
+    w: World,
+) -> None:
+    month_a(w)
+    body = dash(w, MONTH["start"], MONTH["end"], location_id=str(w.loc)).json()
+    top, bottom = body["top_items"], body["bottom_items"]
+
+    def pct(v: str | None) -> Decimal | None:  # the wire drops trailing zeros ("30")
+        return None if v is None else Decimal(v)
+
+    assert [(i["name"], i["margin"], pct(i["food_cost_pct"])) for i in top] == [
+        ("Platillo Y", 28241, Decimal("24.1669")),
+        ("Platillo X", 17500, Decimal("30")),
+    ]
+    assert [(i["name"], i["margin"], pct(i["food_cost_pct"])) for i in bottom] == [
+        ("Platillo X", 17500, Decimal("30")),
+        ("Platillo Y", 28241, Decimal("24.1669")),
+        ("Platillo Z", None, None),  # only 2 dishes have a margin, so Z fills the bottom
+    ]
+    sales = {i["name"]: (Decimal(i["units"]), i["net_sales"]) for i in bottom}
+    assert sales == {
+        "Platillo X": (Decimal(3), 25000),
+        "Platillo Y": (Decimal(2), 37241),
+        "Platillo Z": (Decimal(2), 14500),
+    }
+    assert sum(v[1] for v in sales.values()) == body["net_sales"]["value"]
+    assert body["cost_of_goods"]["value"] == 16500 == (25000 - 17500) + (37241 - 28241)
+
+
+def test_best_and_worst_dishes_follow_the_location_and_the_tenant(w: World) -> None:
+    s = month_a(w)
+    month_b(w, s)  # location B: X 10000, cost 2000
+    both = dash(w, MONTH["start"], MONTH["end"]).json()
+    only_b = dash(w, MONTH["start"], MONTH["end"], location_id=str(w.loc2)).json()
+    assert [(i["name"], i["net_sales"], i["margin"]) for i in only_b["top_items"]] == [
+        ("Platillo X", 10000, 8000)
+    ]
+    x = next(i for i in both["top_items"] if i["name"] == "Platillo X")
+    assert (x["net_sales"], x["margin"]) == (35000, 25500)  # A's 25000 / 17500 plus B's
+    sub = w.member("admin", locations=[w.loc])
+    seen = dash(w, MONTH["start"], MONTH["end"], sub).json()
+    assert next(i for i in seen["top_items"] if i["name"] == "Platillo X")["net_sales"] == 25000
+    assert dash(w, MONTH["start"], MONTH["end"], w.other).json()["top_items"] == []
