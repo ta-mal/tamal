@@ -1300,19 +1300,16 @@ def _perf(code: str, units: str, net_sales: int, margin: int | None = None) -> f
 
 
 def dashboard() -> f.Dashboard:
-    lines = income_statement().total.lines
+    # TM-1111: the figures of the approved Resumen mockup (week 14-19 Dec 2026), chosen for the
+    # screen; not the demo income statement's. The route answers them for any range.
     return f.Dashboard(
         location_id=LOC,
         start=WEEK_START,
         end=WEEK_END,
-        net_sales=f.Metric(value=lines.net_sales, previous=17120000, change_pct=D("7.8")),
-        cost_of_goods=f.Metric(value=lines.cost_of_goods, previous=5650000, change_pct=D("11.2")),
-        gross_margin_pct=f.PctMetric(value=D("66"), previous=D("67")),
-        net_profit=f.Metric(
-            value=lines.net_profit,
-            previous=7900000,
-            change_pct=((D(lines.net_profit) / D(7900000) - 1) * 100).quantize(D("0.1")),
-        ),
+        net_sales=f.Metric(value=18642000, previous=17130000, change_pct=D("8.8")),
+        cost_of_goods=f.Metric(value=5593000, previous=5295000, change_pct=D("5.6")),
+        gross_margin_pct=f.PctMetric(value=D("70.0"), previous=D("69.1")),
+        net_profit=f.Metric(value=5065000, previous=4165000, change_pct=D("21.6")),
         tickets=f.CountMetric(value=1312, previous=1240),
         average_ticket=f.Metric(value=14062, previous=13806, change_pct=D("1.9")),
         top_items=[
