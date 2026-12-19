@@ -1,0 +1,72 @@
+/** The pure rules of Finanzas › Desglose (#1114): the statement lines as table rows. */
+import type { StatementLines } from '@tamal/api-client';
+import { compareMoney, type DateRange, type MoneyChange, type Period, previousName } from './summary';
+
+export interface DetailRow {
+  key: string;
+  label: string;
+  value: number;
+  previous: number;
+  change: MoneyChange;
+}
+export interface Row extends Omit<DetailRow, 'previous'> {
+  previous: number;
+  /** Percent of net sales with one decimal; null without sales. */
+  pct: string | null;
+  /** True only for a net profit below zero (pesos lost: the one place the loss red is used). */
+  loss: boolean;
+  total: boolean;
+  /** Present only when the statement returns detail for the line (Gastos by category). */
+  detail: DetailRow[];
+}
+
+const LINES = [
+  ['net_sales', 'Ventas', 'income'],
+  ['cost_of_goods', 'Insumos', 'cost'],
+  ['gross_profit', 'Margen bruto', 'income'],
+  ['expenses', 'Gastos', 'cost'],
+  ['payroll', 'Nómina', 'cost'],
+  ['card_fees', 'Comisiones de tarjeta', 'cost'],
+  ['net_profit', 'Ganancia', 'income'],
+] as const;
+
+export function statementRows(now: StatementLines, before: StatementLines): Row[] {
+  const share = (v: number) => (now.net_sales > 0 ? ((v * 100) / now.net_sales).toFixed(1) : null);
+  return LINES.map(([key, label, kind]) => {
+    const value = now[key];
+    const previous = before[key];
+    const detail =
+      key === 'expenses'
+        ? now.expenses_by_category.map((c) => {
+            const was = before.expenses_by_category.find((p) => p.category_id === c.category_id);
+            return {
+              key: c.category_id,
+              label: c.name,
+              value: c.amount,
+              previous: was?.amount ?? 0,
+              change: compareMoney(c.amount, was?.amount ?? 0, 'cost'),
+            };
+          })
+        : [];
+    return {
+      key,
+      label,
+      value,
+      previous,
+      change: compareMoney(value, previous, kind),
+      pct: share(value),
+      loss: key === 'net_profit' && value < 0,
+      total: key === 'gross_profit' || key === 'net_profit',
+      detail,
+    };
+  });
+}
+
+/** "Esta semana" / "Semana pasada": the column heads, from the same names Resumen says. */
+export function headers(period: Period, range: DateRange): { current: string; previous: string } {
+  const was = previousName(range).replace(/^(el|la) /, '');
+  return {
+    current: { day: 'Hoy', week: 'Esta semana', month: 'Este mes' }[period],
+    previous: was.charAt(0).toUpperCase() + was.slice(1),
+  };
+}

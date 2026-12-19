@@ -323,7 +323,10 @@ def test_the_day_periods_of_the_statement_add_up_to_the_total() -> None:
 def test_the_previous_window_differs_and_matches_the_dashboards_previous() -> None:
     def total(start: str, end: str) -> dict[str, int]:
         params = {"start": start, "end": end}
-        return client.get("/v1/finance/income-statement", params=params).json()["total"]["lines"]
+        lines: dict[str, int] = client.get("/v1/finance/income-statement", params=params).json()[
+            "total"
+        ]["lines"]
+        return lines
 
     now, before = total("2026-11-30", "2026-12-01"), total("2026-11-23", "2026-11-24")
     assert now["net_sales"] == 18450000
