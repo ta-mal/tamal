@@ -236,6 +236,52 @@ test.describe('Te faltan, ganancia por día, De cada $100 (#1113)', () => {
     expect(lines[0]).toMatch(/^lunes \d+: \$/);
   });
 
+  for (const [size, width] of [
+    ['phone', 390],
+    ['laptop', 1280],
+  ] as const) {
+    for (const period of ['Semana', 'Mes'] as const) {
+      test(`a negative worst day keeps its value off the day letters (${period}, ${size})`, async ({
+        page,
+      }) => {
+        await page.setViewportSize({ width, height: 900 });
+        await page.route('**/v1/finance/income-statement*', async (route) => {
+          const res = await route.fetch();
+          const body = (await res.json()) as {
+            periods: { lines: { net_profit: number } }[];
+          };
+          const at = Math.min(2, body.periods.length - 1);
+          const day = body.periods[at];
+          if (day) day.lines.net_profit = -1_500_000;
+          await route.fulfill({ response: res, json: body });
+        });
+        await openSummary(page);
+        await page
+          .getByRole('group', { name: 'Periodo' })
+          .getByRole('button', { name: period, exact: true })
+          .click();
+        const value = page.locator('.finance-bar.is-neg .finance-bar-value');
+        await expect(value).toHaveCount(1);
+        await expect(value).toHaveText('−$15,000');
+        const v = await value.boundingBox();
+        const chart = await page.getByTestId('profit-bars').boundingBox();
+        if (v === null || chart === null) throw new Error('missing boxes');
+        expect(v.x).toBeGreaterThanOrEqual(chart.x - 1);
+        expect(v.x + v.width).toBeLessThanOrEqual(chart.x + chart.width + 1);
+        for (const label of await page.locator('.finance-bar-day').all()) {
+          const l = await label.boundingBox();
+          if (l === null || (await label.textContent()) === '') continue;
+          const apart =
+            v.x + v.width <= l.x ||
+            l.x + l.width <= v.x ||
+            v.y + v.height <= l.y ||
+            l.y + l.height <= v.y;
+          expect(apart).toBe(true);
+        }
+      });
+    }
+  }
+
   test('the day period has no chart', async ({ page }) => {
     await openSummary(page);
     await page

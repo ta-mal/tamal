@@ -288,8 +288,9 @@
   z-index: 1;
 }
 .finance-bar.is-neg .finance-bar-value {
+  /* above the zero line, opposite to the bar, so it never meets the day letter below */
   bottom: auto;
-  top: calc(var(--up) * var(--plot) + var(--h) * var(--plot) + 4px);
+  top: calc(var(--up) * var(--plot) - 22px);
   color: var(--loss);
 }
 .finance-bar.is-shown .finance-bar-value,
@@ -392,4 +393,14 @@
 .finance-detail-error button {
   display: inline-block;
   vertical-align: middle;
+}
+/* keep the value inside the chart on the first and last two bars (a month's bars are thin) */
+.finance-bar:nth-child(-n + 2) .finance-bar-value {
+  left: 0;
+  transform: none;
+}
+.finance-bar:nth-last-child(-n + 2) .finance-bar-value {
+  left: auto;
+  right: 0;
+  transform: none;
 }
