@@ -10,6 +10,9 @@ export interface DestinationState {
   moved: boolean;
   /** Back to the start, as after signing out. */
   reset: () => void;
+  /** The section of the current place that the rail chose (`railSections`), if any. */
+  section: string | undefined;
+  goSection: (id: string) => void;
 }
 
 /**
@@ -23,6 +26,7 @@ export function useDestination(
 ): DestinationState {
   const [chosen, setChosen] = useState<string | null>(null);
   const [moved, setMoved] = useState(false);
+  const [picked, setPicked] = useState<{ key: string; id: string } | null>(null);
   const current =
     destinations.find((d) => d.key === chosen) ??
     destinations.find((d) => d.key === preferred) ??
@@ -30,13 +34,22 @@ export function useDestination(
     null;
   const go = useCallback((key: string) => {
     setChosen(key);
+    setPicked(null);
     setMoved(true);
   }, []);
   const reset = useCallback(() => {
     setChosen(null);
     setMoved(false);
+    setPicked(null);
   }, []);
-  return { current, go, moved, reset };
+  const goSection = useCallback(
+    (id: string) => {
+      if (current !== null) setPicked({ key: current.key, id });
+    },
+    [current],
+  );
+  const section = picked !== null && picked.key === current?.key ? picked.id : undefined;
+  return { current, go, moved, reset, section, goSection };
 }
 
 /** A place's name in the navigation: a POS entry by its section, any other by its module. */

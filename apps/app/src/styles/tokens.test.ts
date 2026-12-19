@@ -58,6 +58,12 @@ describe('Forest Glaze contrast (WCAG AA, 4.5:1)', () => {
     }
   });
 
+  it('rail group headings (muted on-shell tone) pass on the dark shell stops', () => {
+    for (const stop of [token('shell-from'), token('shell-mid')]) {
+      expect(contrast(token('sidebar-muted'), stop)).toBeGreaterThanOrEqual(4.5);
+    }
+  });
+
   it('uses the same radii as DESIGN.md', () => {
     expect([
       token('radius-xs'),

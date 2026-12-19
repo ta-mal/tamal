@@ -84,6 +84,7 @@ export const MODULES: readonly ModuleDefinition[] = [
     group: 'erp',
     icon: 'cash',
     navigation: 'module',
+    railSections: true,
     sections: [
       { id: 'summary', anyOf: ['finance.read'], icon: 'cash' },
       { id: 'income', anyOf: ['finance.read'], icon: 'cash' },

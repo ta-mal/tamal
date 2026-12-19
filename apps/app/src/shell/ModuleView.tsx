@@ -72,10 +72,18 @@ interface ModuleViewProps {
   destination: Destination;
   headingLevel: 1 | 2;
   focus: boolean;
+  section?: string | undefined;
+  onSection?: ((id: string) => void) | undefined;
 }
 
 /** The screen of the place chosen in the navigation, downloaded the first time it opens. */
-export function ModuleView({ destination, headingLevel, focus }: ModuleViewProps) {
+export function ModuleView({
+  destination,
+  headingLevel,
+  focus,
+  section,
+  onSection,
+}: ModuleViewProps) {
   const { module } = destination;
   const Screen = screenOf(module);
   return (
@@ -92,6 +100,8 @@ export function ModuleView({ destination, headingLevel, focus }: ModuleViewProps
           sections={destination.sections}
           headingLevel={headingLevel}
           focus={focus}
+          section={section}
+          onSection={onSection}
         />
       </Suspense>
     </LoadBoundary>
