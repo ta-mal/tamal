@@ -121,7 +121,8 @@
   gap: 2px;
   padding: 4px max(4px, env(safe-area-inset-right)) max(4px, env(safe-area-inset-bottom))
     max(4px, env(safe-area-inset-left));
-  background: var(--shell), var(--shell-mid);
+  /* Labels sit at the bottom: dark there, lighter above (The Text Stays On The Dark Side). */
+  background: linear-gradient(0deg, var(--shell-from) 0%, var(--shell-mid) 100%);
 }
 .tab-slot {
   display: flex;

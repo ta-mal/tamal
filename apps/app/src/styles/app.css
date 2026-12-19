@@ -218,11 +218,11 @@ p {
   align-items: center;
   justify-content: center;
   gap: 8px;
-  min-height: 42px;
+  min-height: 44px;
   padding: 0 20px;
   border-radius: 999px;
   border: 1px solid transparent;
-  font: 600 15px/1 var(--font-sans);
+  font: 700 15px/1 var(--font-sans);
   cursor: pointer;
   text-decoration: none;
   transition:
@@ -280,8 +280,7 @@ p {
 
 .btn-pos {
   min-height: 56px;
-  padding: 0 22px;
-  border-radius: var(--radius-md);
+  padding: 0 24px;
   font-size: 17px;
 }
 
@@ -316,7 +315,7 @@ p {
 .field select:focus {
   outline: none;
   border-color: var(--ring);
-  box-shadow: 0 0 0 3px rgba(53, 88, 214, 0.2);
+  box-shadow: 0 0 0 3px rgba(4, 120, 87, 0.2);
 }
 .field input[aria-invalid='true'] {
   border-color: var(--destructive);
@@ -348,7 +347,7 @@ p {
   color: var(--destructive);
 }
 .notice-ok {
-  border-color: rgba(23, 120, 74, 0.25);
+  border-color: rgba(21, 128, 61, 0.25);
   background: var(--success-soft);
   color: var(--success);
 }

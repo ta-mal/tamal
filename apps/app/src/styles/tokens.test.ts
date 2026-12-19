@@ -7,7 +7,8 @@ const css = readFileSync(new URL('./tokens.css', import.meta.url), 'utf8');
 function token(name: string): string {
   const m = new RegExp(`--${name}:\\s*([^;]+);`).exec(css);
   if (!m?.[1]) throw new Error(`token --${name} missing`);
-  return m[1].trim();
+  // Resolve var(--x) so the test reads the colours the gradients really use.
+  return m[1].trim().replace(/var\(--([\w-]+)\)/g, (_, ref: string) => token(ref));
 }
 
 function channel(c: number): number {
@@ -31,6 +32,21 @@ describe('Forest Glaze contrast (WCAG AA, 4.5:1)', () => {
     expect(stops).toEqual(['#047857', '#065F46']);
     for (const stop of stops) {
       expect(contrast(token('primary-foreground'), stop)).toBeGreaterThanOrEqual(4.5);
+    }
+  });
+
+  it('the shell gradient is built from the three shell stops', () => {
+    expect(hexes(token('shell'))).toEqual(
+      [token('shell-from'), token('shell-mid'), token('shell-to')].map((h) => h.toUpperCase()),
+    );
+  });
+
+  it('text on the lock screen and the tab bar passes on the darkest and lightest stop it sits on', () => {
+    // Picked person on the lock screen: white (name and role) on the primary fill.
+    expect(contrast(token('primary-foreground'), token('primary'))).toBeGreaterThanOrEqual(4.5);
+    // Tab bar labels sit over shell-from (bottom) to shell-mid (top).
+    for (const stop of [token('shell-from'), token('shell-mid')]) {
+      expect(contrast(token('sidebar-foreground'), stop)).toBeGreaterThanOrEqual(4.5);
     }
   });
 

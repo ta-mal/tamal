@@ -95,7 +95,7 @@
 }
 .pos-chip[aria-pressed='true'] small {
   color: inherit;
-  opacity: 0.8;
+  opacity: 0.9;
 }
 
 .pos-floor-summary {

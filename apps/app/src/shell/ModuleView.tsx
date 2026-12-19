@@ -51,7 +51,7 @@ class LoadBoundary extends Component<BoundaryProps, { failed: boolean }> {
     if (!this.state.failed) return this.props.children;
     const Title = this.props.headingLevel === 1 ? 'h1' : 'h2';
     return (
-      <div className="module-error card card-glass" role="alert">
+      <div className="module-error card" role="alert">
         <Title className="title">{S.shell.loadFailedTitle}</Title>
         <p>{S.shell.loadFailedBody}</p>
         <button

@@ -40,14 +40,14 @@
   /* Gradients only where they have a job: shell, panel glow, hero card, primary button. */
   --shell:
     radial-gradient(120% 60% at 0% 0%, rgba(132, 204, 22, 0.3) 0%, rgba(132, 204, 22, 0) 55%),
-    linear-gradient(165deg, #064e3b 0%, #065f46 55%, #0b7a5b 100%);
+    linear-gradient(165deg, var(--shell-from) 0%, var(--shell-mid) 55%, var(--shell-to) 100%);
   --panel-glow:
     radial-gradient(60% 40% at 0% 0%, rgba(132, 204, 22, 0.14), transparent 60%),
     radial-gradient(60% 40% at 100% 100%, rgba(16, 185, 129, 0.12), transparent 60%);
   --hero:
     radial-gradient(90% 120% at 100% 0%, rgba(132, 204, 22, 0.35), transparent 60%),
-    linear-gradient(140deg, #065f46 0%, #047857 100%);
-  --btn-primary: linear-gradient(135deg, #047857 0%, #065f46 100%);
+    linear-gradient(140deg, var(--primary-hover) 0%, var(--primary) 100%);
+  --btn-primary: linear-gradient(135deg, var(--primary) 0%, var(--primary-hover) 100%);
 
   /* Glass: ERP cards only. POS tiles and cards stay solid (--card). */
   --glass-bg: rgba(255, 255, 255, 0.78);
