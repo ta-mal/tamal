@@ -175,6 +175,6 @@
 .finance-hero.is-loss .tone-watch,
 .finance-hero.is-loss .tone-good {
   background: none;
-  color: var(--loss);
+  color: var(--foreground); /* loss red only for the pesos lost, not for the comparison */
   padding: 0;
 }

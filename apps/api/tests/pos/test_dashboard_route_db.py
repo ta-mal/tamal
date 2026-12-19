@@ -99,7 +99,7 @@ def test_the_profit_of_one_location_is_the_income_statements_for_that_location(w
 def test_a_month_has_its_previous_and_change_pct_is_null_when_previous_is_zero(w: World) -> None:
     month_a(w)
     body = dash(w, MONTH["start"], MONTH["end"], location_id=str(w.loc)).json()
-    # the 31 days before March 1st (Jan 29 - Feb 28) have no sales, no payroll, no rent
+    # the 31 days before March 1st (Feb 1 - Feb 28: same days of the previous month) have no sales, no payroll, no rent
     assert body["net_sales"] == {"value": 76741, "previous": 0, "change_pct": None}
     assert body["net_profit"]["previous"] == 0 and body["net_profit"]["change_pct"] is None
     assert body["gross_margin_pct"]["previous"] is None
