@@ -167,13 +167,17 @@ def test_best_and_worst_dishes_of_the_month_are_by_margin_and_add_up_to_the_stat
     month_a(w)
     body = dash(w, MONTH["start"], MONTH["end"], location_id=str(w.loc)).json()
     top, bottom = body["top_items"], body["bottom_items"]
-    assert [(i["name"], i["margin"], i["food_cost_pct"]) for i in top] == [
-        ("Platillo Y", 28241, "24.1669"),
-        ("Platillo X", 17500, "30.0000"),
+
+    def pct(v: str | None) -> Decimal | None:  # the wire drops trailing zeros ("30")
+        return None if v is None else Decimal(v)
+
+    assert [(i["name"], i["margin"], pct(i["food_cost_pct"])) for i in top] == [
+        ("Platillo Y", 28241, Decimal("24.1669")),
+        ("Platillo X", 17500, Decimal("30")),
     ]
-    assert [(i["name"], i["margin"], i["food_cost_pct"]) for i in bottom] == [
-        ("Platillo X", 17500, "30.0000"),
-        ("Platillo Y", 28241, "24.1669"),
+    assert [(i["name"], i["margin"], pct(i["food_cost_pct"])) for i in bottom] == [
+        ("Platillo X", 17500, Decimal("30")),
+        ("Platillo Y", 28241, Decimal("24.1669")),
         ("Platillo Z", None, None),  # only 2 dishes have a margin, so Z fills the bottom
     ]
     sales = {i["name"]: (Decimal(i["units"]), i["net_sales"]) for i in bottom}
