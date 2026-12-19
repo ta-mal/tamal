@@ -19,8 +19,8 @@ export const LEDGER_ES = {
     failed: 'No pudimos guardar. Intenta de nuevo.',
   },
   fixed: {
-    title: 'Costos fijos',
-    list: 'Costos fijos de este mes',
+    title: 'Costos fijos vigentes y por empezar',
+    list: 'Costos fijos vigentes y por empezar',
     add: 'Nuevo costo fijo',
     edit: 'Editar costo fijo',
     loading: 'Cargando los costos fijos',

@@ -9,6 +9,7 @@ import { canRecordExpense } from './expenses';
 import { failureOf, LedgerSheet, PlaceSelect, type SaveFailure } from './LedgerSheet';
 import { LEDGER_ES as T } from './ledgerStrings';
 import {
+  addDays,
   groupByPeriod,
   lastWeek,
   payrollCreateBody,
@@ -20,11 +21,8 @@ import './fixedCosts.css';
 
 /** Days back the list reaches. */
 const HISTORY_DAYS = 120;
-
-const daysBefore = (iso: string, days: number): string => {
-  const [y = 0, m = 1, d = 1] = iso.split('-').map(Number);
-  return new Date(Date.UTC(y, m - 1, d - days)).toISOString().slice(0, 10);
-};
+/** Days ahead, so a period that has not started yet stays listed. */
+const AHEAD_DAYS = 31;
 
 /** Finanzas › Gastos y nómina › Nómina (#1117): one amount per period and branch, grouped by period. */
 export function Payroll({ admin }: { admin: AdminContextValue }) {
@@ -37,7 +35,11 @@ export function Payroll({ admin }: { admin: AdminContextValue }) {
   const fetchIt = useCallback(
     () =>
       api.listAll('listPayrollEntries', {
-        query: { start: daysBefore(today, HISTORY_DAYS), end: today, limit: 200 },
+        query: {
+          start: addDays(today, -HISTORY_DAYS),
+          end: addDays(today, AHEAD_DAYS),
+          limit: 200,
+        },
       }),
     [api, today],
   );
