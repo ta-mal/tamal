@@ -37,6 +37,12 @@
   --lime: #84cc16;
   --emerald: #10b981;
   --chart-past: #ddefe5;
+  --chart-neutral: #b9c8bf;
+  /* "De cada $100": four muted categorical tones that read on white (no red, no emerald). */
+  --split-supplies: #7b8fd1;
+  --split-payroll: #d9a441;
+  --split-expenses: #8a6fb0;
+  --split-fees: #7fa7b5;
 
   /* Gradients only where they have a job: shell, panel glow, hero card, primary button. */
   --shell:

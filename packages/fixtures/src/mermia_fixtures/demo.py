@@ -1220,7 +1220,8 @@ QUALITY = f.StatementQuality(
     missing_es=[
         "Margen poco confiable: 12 % de las ventas no tiene receta",
         "Falta la nómina del 30 de noviembre al 6 de diciembre",
-        "Faltan los gastos fijos de diciembre",
+        "Sin costo de lo vendido ni comisiones del 1 al 15 de octubre "
+        "(ventas importadas de Soft Restaurant)",
     ],
 )
 

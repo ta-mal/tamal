@@ -86,10 +86,6 @@
 .finance-hero-change {
   font-weight: 600;
 }
-.finance-hero-note {
-  font-size: 0.85rem;
-  opacity: 1;
-}
 .finance-hero .tone-watch {
   background: var(--warning-soft);
   color: var(--warning-foreground);
@@ -267,12 +263,12 @@
   animation-delay: calc(var(--i) * 60ms);
 }
 .finance-bar.is-today .finance-bar-fill {
-  background: linear-gradient(180deg, #84cc16 0%, #10b981 100%);
+  background: linear-gradient(180deg, var(--lime) 0%, var(--emerald) 100%);
 }
 .finance-bar.is-neg .finance-bar-fill {
   bottom: auto;
   top: calc(var(--up) * var(--plot));
-  background: #b9c8bf;
+  background: var(--chart-neutral);
   border-radius: 3px 3px 8px 8px;
   transform-origin: top;
 }
@@ -296,9 +292,8 @@
   top: calc(var(--up) * var(--plot) + var(--h) * var(--plot) + 4px);
   color: var(--loss);
 }
-.finance-bar.is-today .finance-bar-value,
-.finance-bar:hover .finance-bar-value,
-.finance-bar:focus-visible .finance-bar-value {
+.finance-bar.is-shown .finance-bar-value,
+.finance-bar:hover .finance-bar-value {
   opacity: 1;
 }
 .finance-bar-day {
@@ -333,16 +328,16 @@
   height: 100%;
 }
 .part-supplies {
-  background: var(--mod-recetas);
+  background: var(--split-supplies);
 }
 .part-payroll {
-  background: var(--mod-inventario);
+  background: var(--split-payroll);
 }
 .part-expenses {
-  background: var(--mod-gastos);
+  background: var(--split-expenses);
 }
 .part-fees {
-  background: var(--mod-alertas);
+  background: var(--split-fees);
 }
 .part-profit {
   background: var(--emerald);
@@ -376,4 +371,25 @@
   left: auto;
   right: 0;
   transform: none;
+}
+
+.finance-sr {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  padding: 0;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+  border: 0;
+}
+.finance-detail-error {
+  margin: 0;
+  color: var(--warning-foreground);
+  font-weight: 600;
+}
+.finance-detail-error button {
+  display: inline-block;
+  vertical-align: middle;
 }

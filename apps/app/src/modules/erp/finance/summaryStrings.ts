@@ -45,6 +45,7 @@ export const SUMMARY_ES = {
   },
   loading: 'Cargando el resumen…',
   error: 'No pudimos cargar el resumen.',
+  detailError: 'No pudimos cargar el detalle',
   retry: 'Intentar de nuevo',
   offline: 'Sin internet: se muestra lo último que se cargó',
 } as const;

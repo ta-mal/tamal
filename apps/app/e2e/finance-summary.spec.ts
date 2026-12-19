@@ -175,8 +175,8 @@ test.describe('Te faltan, ganancia por día, De cada $100 (#1113)', () => {
     const hero = await page.locator('.finance-hero').boundingBox();
     if (m === null || hero === null) throw new Error('missing boxes');
     expect(m.y + m.height).toBeLessThanOrEqual(hero.y);
-    // the margin item has nowhere to be recorded: two links of three
-    await expect(missing.getByRole('button')).toHaveCount(2);
+    // only the missing payroll is recorded in Gastos y nómina: one link of three
+    await expect(missing.getByRole('button')).toHaveCount(1);
     await missing.getByRole('button', { name: /nómina/ }).click();
     await expect(page.getByRole('heading', { name: 'Gastos y nómina' })).toBeVisible();
   });
@@ -210,6 +210,32 @@ test.describe('Te faltan, ganancia por día, De cada $100 (#1113)', () => {
     }
   });
 
+  test('the statement failing keeps the figures and offers a retry for the detail', async ({
+    page,
+  }) => {
+    await page.route('**/v1/finance/income-statement*', (route) =>
+      route.fulfill({
+        status: 500,
+        contentType: 'application/json',
+        body: '{"error":{"code":"internal","message":"x","message_es":"Algo falló"}}',
+      }),
+    );
+    await signInDemo(page, 'dueño');
+    await goFinance(page);
+    await expect(page.getByTestId('profit')).toHaveText('$80,383.38');
+    await expect(page.getByText('No pudimos cargar el detalle')).toBeVisible();
+    await expect(page.getByTestId('profit-bars')).toHaveCount(0);
+    await expect(page.getByTestId('split')).toHaveCount(0);
+  });
+
+  test('the bars are not tab stops; a screen reader gets one line per day', async ({ page }) => {
+    await openSummary(page);
+    await expect(page.locator('.finance-bar[tabindex]')).toHaveCount(0);
+    const lines = await page.getByTestId('profit-days').locator('li').allTextContents();
+    expect(lines.length).toBeGreaterThan(0);
+    expect(lines[0]).toMatch(/^lunes \d+: \$/);
+  });
+
   test('the day period has no chart', async ({ page }) => {
     await openSummary(page);
     await page
@@ -239,7 +265,7 @@ test.describe('Te faltan, ganancia por día, De cada $100 (#1113)', () => {
       const body = (await res.json()) as {
         total: { lines: { net_sales: number; cost_of_goods: number } };
       };
-      body.total.lines.cost_of_goods = body.total.lines.net_sales * 1.1;
+      body.total.lines.cost_of_goods = Math.round(body.total.lines.net_sales * 1.1);
       await route.fulfill({ response: res, json: body });
     });
     await signInDemo(page, 'dueño');

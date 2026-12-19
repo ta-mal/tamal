@@ -1,4 +1,4 @@
-import type { CSSProperties } from 'react';
+import { type CSSProperties, useId } from 'react';
 import { type DayBar, type MissingItem, type Split, isLoss } from './summary';
 import { SUMMARY_ES as T } from './summaryStrings';
 
@@ -26,8 +26,8 @@ export function Missing({
         {T.missing.title(items.length)} <span className="finance-review">· {T.missing.review}</span>
       </p>
       <ul>
-        {items.map((m) => (
-          <li key={m.text}>
+        {items.map((m, i) => (
+          <li key={i}>
             <span>{m.text}</span>
             {m.to !== null && onOpen !== undefined && (
               <button
@@ -55,43 +55,52 @@ export function Missing({
  * shortcut: the bars rise when mounted, not when scrolled into view; upgrade with an observer.
  */
 export function ProfitChart({ bars, money }: { bars: readonly DayBar[]; money: Money }) {
+  const id = useId();
   if (bars.length === 0) return null;
   const up = Math.max(0, ...bars.map((b) => b.profit));
   const down = Math.max(0, ...bars.map((b) => -b.profit));
   const span = up + down || 1;
+  // the best and the worst day show their value too, not only today
+  const best = bars.reduce((x, b) => (b.profit > x.profit ? b : x));
+  const worst = bars.reduce((x, b) => (b.profit < x.profit ? b : x));
+  const shown = new Set([best.date, worst.date]);
+  const title = `${id}-title`;
   return (
-    <section className="finance-chart card card-glass" aria-label={T.chart.title}>
-      <p className="finance-block-title">{T.chart.title}</p>
+    <section className="finance-chart card card-glass" aria-labelledby={title}>
+      <p id={title} className="finance-block-title">
+        {T.chart.title}
+      </p>
+      <ul className="finance-sr" data-testid="profit-days">
+        {bars.map((b) => (
+          <li key={b.date}>
+            {T.chart.bar(
+              spoken(b.date),
+              b.profit < 0 ? T.chart.lost(money(-b.profit)) : money(b.profit),
+            )}
+          </li>
+        ))}
+      </ul>
       <div
         className="finance-bars"
-        role="group"
-        aria-label={T.chart.label(bars.length)}
+        aria-hidden="true"
         data-testid="profit-bars"
         style={{ '--up': up / span, '--down': down / span } as CSSProperties}
       >
         {bars.map((b, i) => {
           const value = b.profit < 0 ? `−${money(-b.profit)}` : money(b.profit);
+          const cls = ['finance-bar', b.today && 'is-today', b.profit < 0 && 'is-neg'];
+          if (b.today || shown.has(b.date)) cls.push('is-shown');
           return (
             <div
               key={b.date}
-              className={`finance-bar${b.today ? ' is-today' : ''}${b.profit < 0 ? ' is-neg' : ''}`}
-              role="img"
-              tabIndex={0}
-              aria-label={T.chart.bar(
-                spoken(b.date),
-                b.profit < 0 ? T.chart.lost(money(-b.profit)) : value,
-              )}
+              className={cls.filter(Boolean).join(' ')}
               data-date={b.date}
               data-profit={b.profit}
               style={{ '--i': i, '--h': Math.abs(b.profit) / span } as CSSProperties}
             >
-              <span className="finance-bar-value mono" aria-hidden="true">
-                {value}
-              </span>
-              <span className="finance-bar-fill" aria-hidden="true" />
-              <span className="finance-bar-day" aria-hidden="true">
-                {b.label}
-              </span>
+              <span className="finance-bar-value mono">{value}</span>
+              <span className="finance-bar-fill" />
+              <span className="finance-bar-day">{b.label}</span>
             </div>
           );
         })}
@@ -109,6 +118,7 @@ const PARTS = [
 
 /** "De cada $100 que vendes": a stacked bar and its legend; a loss says "Perdiste $X de cada $100". */
 export function Per100({ split }: { split: Split }) {
+  const id = useId();
   const loss = isLoss(split.profit);
   // On a loss the costs are more than 100: the bar shows them in proportion to each other.
   const shown: { k: string; label: string; n: number }[] = PARTS.map(([k, label]) => ({
@@ -121,9 +131,9 @@ export function Per100({ split }: { split: Split }) {
   return (
     <section
       className={loss ? 'finance-split card card-glass is-loss' : 'finance-split card card-glass'}
-      aria-label={loss ? T.split.lossTitle(-split.profit) : T.split.title}
+      aria-labelledby={id}
     >
-      <p className="finance-block-title">
+      <p id={id} className="finance-block-title">
         {loss ? T.split.lossTitle(-split.profit) : T.split.title}
       </p>
       <div className="finance-split-bar" aria-hidden="true">

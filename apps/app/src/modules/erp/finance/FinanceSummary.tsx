@@ -7,7 +7,7 @@ import {
   useRef,
   useState,
 } from 'react';
-import type { Dashboard, IncomeStatement } from '@tamal/api-client';
+import { type Dashboard, type IncomeStatement, isApiError } from '@tamal/api-client';
 import { connectionStatus } from '../../../connectivity/connectivity';
 import { useConnectivity } from '../../../connectivity/store';
 import { formatCentavos } from '../../../strings';
@@ -95,7 +95,8 @@ function pctText(pct: string | null | undefined): string {
 interface Loaded {
   key: string;
   dashboard: Dashboard;
-  statement: IncomeStatement;
+  /** Null when only the by-day detail could not load: the figures still show. */
+  statement: IncomeStatement | null;
 }
 
 /**
@@ -128,11 +129,17 @@ export function FinanceSummary({
       ...(place === ALL ? {} : { location_id: place }),
     };
     // in parallel: the figures and the days come from two endpoints
-    const [dashboard, statement] = await Promise.all([
+    const [dashboard, statement] = await Promise.allSettled([
       api.call('getDashboard', { query: where }),
       api.call('getIncomeStatement', { query: { ...where, granularity: 'day' } }),
     ]);
-    return { key, dashboard, statement };
+    if (dashboard.status === 'rejected') throw dashboard.reason;
+    if (statement.status === 'rejected') {
+      // an expired session ends the screen; any other failure only costs the detail
+      if (isApiError(statement.reason) && statement.reason.status === 401) throw statement.reason;
+      return { key, dashboard: dashboard.value, statement: null };
+    }
+    return { key, dashboard: dashboard.value, statement: statement.value };
   }, [api, key, range, place]);
   const { data, failed, reload } = useServerData(fetchIt, key, onExpired, T.error);
   const current = data !== null && data.key === key ? data : null;
@@ -231,6 +238,7 @@ export function FinanceSummary({
             range={range}
             today={today}
             onOpenExpenses={onOpenExpenses}
+            onRetry={reload}
           />
         )}
       </div>
@@ -245,21 +253,31 @@ function Figures({
   range,
   today,
   onOpenExpenses,
+  onRetry,
 }: {
   d: Dashboard;
-  statement: IncomeStatement;
+  statement: IncomeStatement | null;
   period: Period;
   range: DateRange;
   today: string;
   onOpenExpenses: (() => void) | undefined;
+  onRetry: () => void;
 }) {
   const name = previousName(range);
-  const missing = (
-    <Missing
-      items={missingItems(statement.total.quality.missing_es ?? [])}
-      onOpen={onOpenExpenses}
-    />
-  );
+  const missing =
+    statement === null ? (
+      <p className="finance-detail-error" role="status">
+        {T.detailError} ·{' '}
+        <button type="button" className="finance-missing-link" onClick={onRetry}>
+          {T.retry}
+        </button>
+      </p>
+    ) : (
+      <Missing
+        items={missingItems(statement.total.quality.missing_es ?? [])}
+        onOpen={onOpenExpenses}
+      />
+    );
   if (d.net_sales.value === 0 && d.tickets.value === 0) {
     return (
       <div className="finance-stack">
@@ -274,7 +292,7 @@ function Figures({
   const margin = comparePoints(d.gross_margin_pct.value, d.gross_margin_pct.previous ?? null);
   const marginValue = d.gross_margin_pct.value;
   const loss = isLoss(d.net_profit.value);
-  const split = splitOf100(statement.total.lines);
+  const split = statement === null ? null : splitOf100(statement.total.lines);
   return (
     <div className="finance-stack">
       {missing}
@@ -297,11 +315,8 @@ function Figures({
                 text={moneyText(profit, name) + pctText(d.net_profit.change_pct)}
               />
             )}
-            {(d.quality.missing_es?.length ?? 0) > 0 && (
-              <p className="finance-hero-note">{d.quality.missing_es?.[0]}</p>
-            )}
           </section>
-          {period !== 'day' && (
+          {statement !== null && period !== 'day' && (
             <ProfitChart bars={dayBars(statement.periods, today, period)} money={pesos} />
           )}
         </div>

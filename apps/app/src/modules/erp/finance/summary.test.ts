@@ -137,20 +137,15 @@ describe('isLoss', () => {
 });
 
 describe('missingItems', () => {
-  it('links payroll, fixed costs and expenses to the expenses section; nothing else', () => {
+  it('links only the missing payroll to the expenses section', () => {
     expect(
       missingItems([
         'Falta la nómina del 1 al 7 de diciembre',
-        'Faltan los gastos fijos de diciembre',
-        'Falta registrar gastos de la semana',
+        'Falta la nómina de Norte del 7 al 13 de diciembre',
+        'Sin costo de lo vendido ni comisiones del 1 al 15 de octubre (ventas importadas de Soft Restaurant)',
         'Margen poco confiable: 12 % de las ventas no tiene receta',
-      ]),
-    ).toEqual([
-      { text: 'Falta la nómina del 1 al 7 de diciembre', to: 'expenses' },
-      { text: 'Faltan los gastos fijos de diciembre', to: 'expenses' },
-      { text: 'Falta registrar gastos de la semana', to: 'expenses' },
-      { text: 'Margen poco confiable: 12 % de las ventas no tiene receta', to: null },
-    ]);
+      ]).map((m) => m.to),
+    ).toEqual(['expenses', 'expenses', null, null]);
   });
 });
 
@@ -183,6 +178,23 @@ describe('splitOf100', () => {
   it('never turns a profit into a negative line by rounding', () => {
     const p = splitOf100(lines(1000, 249, 249, 249, 249 - 0)); // profit 4 of 1000
     expect(p?.profit).toBeGreaterThanOrEqual(0);
+    expect(total(p)).toBe(100);
+  });
+  it('takes the excess off the largest cost when rounding would make a profit negative', () => {
+    expect(splitOf100(lines(200, 197, 1, 1, 1))).toEqual({
+      supplies: 97,
+      payroll: 1,
+      expenses: 1,
+      fees: 1,
+      profit: 0,
+    });
+  });
+  it.each([
+    [10000, 2449, 2449, 2449, 2654],
+    [1000, 251, 251, 251, 251],
+  ])('a real loss never reads as a profit by rounding %j', (sales, a, b, c, d) => {
+    const p = splitOf100(lines(sales, a, b, c, d));
+    expect(p?.profit).toBeLessThan(0);
     expect(total(p)).toBe(100);
   });
   it('a loss is a negative profit line', () => {

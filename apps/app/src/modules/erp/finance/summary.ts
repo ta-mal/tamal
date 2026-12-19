@@ -142,9 +142,9 @@ export interface MissingItem {
   text: string;
   to: 'expenses' | null;
 }
-// Payroll, fixed costs and expenses are recorded in Finanzas › Gastos y nómina; the rest (margin
-// quality, for one) has nowhere to be recorded.
-const RECORDED_IN_EXPENSES = /n[óo]mina|gastos?|costos? fijos?|renta/i;
+// Only "Falta la nómina ..." (the backend's sentence) is recorded in Finanzas › Gastos y nómina; the
+// other sentences of the statement (imported sales, recount, margin) have nowhere to be recorded.
+const RECORDED_IN_EXPENSES = /^Falta la nómina\b/;
 export function missingItems(missing: readonly string[]): MissingItem[] {
   return missing.map((text) => ({ text, to: RECORDED_IN_EXPENSES.test(text) ? 'expenses' : null }));
 }
@@ -168,8 +168,8 @@ export interface Split {
 
 /**
  * Pesos out of every 100 sold, whole numbers that add up to exactly 100: each cost is rounded and
- * the profit line takes the rounding remainder. Rounding never makes a profit negative (the
- * excess comes off the largest cost). Null without sales.
+ * the profit line takes the rounding remainder. Rounding never turns a profit into a loss nor a
+ * loss into a profit (the difference comes off the largest cost). Null without sales.
  */
 export function splitOf100(l: SplitLines): Split | null {
   if (l.net_sales <= 0) return null;
@@ -186,6 +186,11 @@ export function splitOf100(l: SplitLines): Split | null {
     const biggest = (Object.keys(s) as (keyof typeof s)[]).reduce((a, b) => (s[b] > s[a] ? b : a));
     s[biggest] += profit;
     profit = 0;
+  } else if (profit >= 0 && spent > l.net_sales) {
+    // a real loss always reads as a loss: take the 1 peso it needs from the largest cost
+    const biggest = (Object.keys(s) as (keyof typeof s)[]).reduce((a, b) => (s[b] > s[a] ? b : a));
+    s[biggest] += profit + 1;
+    profit = -1;
   }
   return { ...s, profit };
 }
