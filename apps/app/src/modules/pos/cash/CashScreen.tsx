@@ -34,6 +34,12 @@ const PT = PRINT.shiftReport;
 
 type RecountBlock = NonNullable<Awaited<ReturnType<typeof readRecountBlock>>>;
 
+/** The text key for a person who may reopen (#1105), for the blocks that say "ask a manager". */
+const MANAGER_BLOCK = {
+  shift_refused: 'shift_refused_manager',
+  shift_misplaced: 'shift_misplaced_manager',
+} as const;
+
 interface Reason {
   code: string;
   label: string;
@@ -833,11 +839,7 @@ function Closed({
         <p role="status" className="cash-note" data-testid="recount-blocked">
           {block === 'shift_unsent'
             ? T.recountSending
-            : S.pos.errors[
-                manager
-                  ? (`${block}_manager` as `${Exclude<typeof block, 'shift_unsent'>}_manager`)
-                  : block
-              ]}
+            : S.pos.errors[manager ? MANAGER_BLOCK[block] : block]}
         </p>
       )}
       <button type="button" className="btn btn-primary btn-pos pos-submit" onClick={onDone}>
