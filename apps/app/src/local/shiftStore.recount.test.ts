@@ -353,6 +353,36 @@ describe('counting a closed shift again (#175)', () => {
     ).rejects.toMatchObject({ code: 'shift_held_manager' });
   });
 
+  // #1105: "ask a manager" is wrong for the manager too, for the two refusals of a close that
+  // never reached the server.
+  it('a manager whose close the server refused gets the manager code; the closer keeps the plain one', async () => {
+    const { db, as, closed } = await closedWith();
+    await db.query(
+      `INSERT INTO shift_pending (shift_id, rev, queued_at, refused) VALUES (?, 1, 0, 'x')`,
+      [closed.id],
+    );
+    await expect(
+      as(MAYA).recount(closed.id, { counted: COUNT, reason: 'Otra vez' }),
+    ).rejects.toMatchObject({ code: 'shift_refused_manager' });
+    await expect(
+      as(BETO).recount(closed.id, { counted: COUNT, reason: 'Otra vez' }),
+    ).rejects.toMatchObject({ code: 'shift_refused' });
+  });
+
+  it('a manager on a tablet not paired here gets the manager code; the closer keeps the plain one', async () => {
+    const { db, as, closed } = await closedWith();
+    await db.query(
+      `INSERT INTO shift_pending (shift_id, rev, queued_at, misplaced) VALUES (?, 1, 0, 'wrong_device')`,
+      [closed.id],
+    );
+    await expect(
+      as(MAYA).recount(closed.id, { counted: COUNT, reason: 'Otra vez' }),
+    ).rejects.toMatchObject({ code: 'shift_misplaced_manager' });
+    await expect(
+      as(BETO).recount(closed.id, { counted: COUNT, reason: 'Otra vez' }),
+    ).rejects.toMatchObject({ code: 'shift_misplaced' });
+  });
+
   it('a recount at the same clock reading is still later than the close it follows', async () => {
     const t = await tablet(() => Date.parse('2026-12-13T18:00:00Z'));
     await t.as(BETO).open(100000);

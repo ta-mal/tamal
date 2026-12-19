@@ -1142,8 +1142,15 @@ export const S = {
       // one the plain texts above send the reader to.
       shift_held_manager:
         'Este turno está detenido. Revísalo y resuélvelo antes de contar el cajón otra vez.',
+      // DECISION (proposed, 2026-12-18, #1105): no "revisión del turno" screen exists (only the
+      // server's list, with no client yet), so this names none; and the same for the two
+      // refusals of a close that never reached the server.
       shift_resolved_manager:
-        'Un gerente ya fijó el conteo de este turno. Si hay que cambiarlo, corrígelo desde la revisión del turno.',
+        'Un gerente ya fijó el conteo de este turno, y ya no se puede contar otra vez desde la tablet.',
+      shift_refused_manager:
+        'El servidor no aceptó el cierre de este turno. Avisa al equipo de Tamal para que lo revise.',
+      shift_misplaced_manager:
+        'El servidor dice que esta tablet no está vinculada a este local, y por eso no recibe el cierre. Desvincúlala y vuelve a vincularla desde Tamal en tu teléfono.',
       recount_by_other_manager:
         'Este cajón ya se contó otra vez. Revisa el turno antes de contarlo de nuevo.',
       item_unavailable: 'Ese platillo está agotado.',

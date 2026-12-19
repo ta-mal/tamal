@@ -34,6 +34,12 @@ const PT = PRINT.shiftReport;
 
 type RecountBlock = NonNullable<Awaited<ReturnType<typeof readRecountBlock>>>;
 
+/** The text key for a person who may reopen (#1105), for the blocks that say "ask a manager". */
+const MANAGER_BLOCK = {
+  shift_refused: 'shift_refused_manager',
+  shift_misplaced: 'shift_misplaced_manager',
+} as const;
+
 interface Reason {
   code: string;
   label: string;
@@ -147,6 +153,7 @@ export function CashScreen() {
         canRecount={recountable(last?.id === finished ? last : null)}
         held={last?.id === finished && isHeld(last)}
         block={block}
+        manager={pos?.permissions.includes('pos.reopen') === true}
         version={changes}
         onRecount={(counted, reason) => commands.recount(finished, { counted, reason })}
         onDone={() => {
@@ -730,6 +737,7 @@ function Closed({
   canRecount,
   held,
   block,
+  manager,
   version,
   onRecount,
   onDone,
@@ -741,6 +749,8 @@ function Closed({
   canRecount: boolean;
   /** Why the recount cannot go yet; null when the server holds the close (#1019). */
   block: RecountBlock | null | undefined;
+  /** This person may reopen (#1105): the two refusals that say "ask a manager" get their own text. */
+  manager: boolean;
   /** Moves when a sync changed the local data: the corte is read again, since the server's copy may hold a recount (#1019). */
   version: number;
   onRecount: (counted: DenominationCount[], reason: string) => Promise<unknown>;
@@ -827,7 +837,9 @@ function Closed({
       )}
       {canRecount && block != null && (
         <p role="status" className="cash-note" data-testid="recount-blocked">
-          {block === 'shift_unsent' ? T.recountSending : S.pos.errors[block]}
+          {block === 'shift_unsent'
+            ? T.recountSending
+            : S.pos.errors[manager ? MANAGER_BLOCK[block] : block]}
         </p>
       )}
       <button type="button" className="btn btn-primary btn-pos pos-submit" onClick={onDone}>
