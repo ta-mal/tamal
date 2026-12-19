@@ -168,6 +168,31 @@ test.describe('the waiter phone (390x844)', () => {
     expect(await page.evaluate(() => window.scrollY)).toBe(0);
   });
 
+  for (const size of [
+    { width: 390, height: 667, who: { name: 'Beto', pin: '2222' } },
+    { width: 360, height: 640, who: undefined },
+    { width: 360, height: 640, who: { name: 'Beto', pin: '2222' } },
+  ]) {
+    test(`the foot stays over the tab bar at ${String(size.width)}x${String(size.height)}${size.who ? ' with Cobrar' : ''}`, async ({
+      page,
+    }) => {
+      await page.setViewportSize({ width: size.width, height: size.height });
+      const { names } = await openTable(page, size.who);
+      await addDishes(page, names);
+      const nav = await navigation(page).boundingBox();
+      // TODO: on a phone this short a cashier's Cobrar row is below the fold (the panel scrolls
+      // to it); #1144 slice 2 could put Cobrar beside Enviar. Enviar and Cuenta never leave.
+      if (size.who) await expect(page.getByRole('button', { name: /^Cobrar/ })).toBeVisible();
+      for (const name of [/^Enviar/, 'Cuenta']) {
+        const button = page.getByRole('button', { name, exact: typeof name === 'string' });
+        const box = await button.boundingBox();
+        expect((box?.y ?? 0) + (box?.height ?? 0), String(name)).toBeLessThanOrEqual(
+          (nav?.y ?? 0) + 1,
+        );
+      }
+    });
+  }
+
   test('a sent line shows Anular inside the lines box, and the bar stays put', async ({ page }) => {
     const { names } = await openTable(page);
     await addDishes(page, names.slice(0, 3));
