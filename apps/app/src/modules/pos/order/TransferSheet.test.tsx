@@ -1,0 +1,79 @@
+import { describe, expect, it } from 'vitest';
+import { renderToStaticMarkup } from 'react-dom/server';
+import type { Order } from '@tamal/api-client';
+import { GRINGA, id, LOCATION_ID, PASTOR, VOID_MANAGER } from '../../../local/fixtures.testing';
+import { type Actor, addLine, openOrder, sendLines } from '../../../local/orderDocs';
+import type { Floor } from '../../../local/queries';
+import type { Authority } from '../../../pin/authority';
+import { S } from '../../../strings';
+import { TransferSheet } from './TransferSheet';
+
+const T = S.pos.transferSheet;
+const LOCATION = {
+  id: LOCATION_ID,
+  timezone: 'America/Mexico_City',
+  business_day_cutoff: '04:00',
+};
+const NOW = Date.parse('2026-12-13T18:00:00Z');
+const ana = (offset = 0): Actor => ({ by: id(300), deviceId: id(900), now: NOW + offset });
+
+const authority = {
+  managers: [VOID_MANAGER],
+  reopeners: [],
+  priceApprovers: [],
+  cashApprovers: [],
+  waitOf: () => Promise.resolve(0),
+  ask: () => Promise.reject(new Error('not used')),
+} as Authority;
+
+const floor: Floor = { areas: [], elsewhere: [], names: {}, waiters: [] };
+
+/** A takeout check (no table, so the sheet opens on the join) with one dish; sent when asked. */
+function check(sent: boolean): Order {
+  const withDish = addLine(
+    openOrder({ location: LOCATION, folio: 'A-0001', table: null }, ana()),
+    { item: PASTOR },
+    ana(1),
+  );
+  const lineId = withDish.lines?.[0]?.id ?? '';
+  return sent ? sendLines(withDish, [lineId], null, ana(2)) : withDish;
+}
+
+/** The same check, reopened after its dishes were sent. */
+const reopened = (order: Order): Order => ({ ...order, reopen_count: 1 });
+
+const html = (order: Order, canVoid: boolean) =>
+  renderToStaticMarkup(
+    <TransferSheet
+      order={order}
+      floor={floor}
+      authority={authority}
+      canVoid={canVoid}
+      canDiscount
+      onMove={() => Promise.resolve()}
+      onWaiter={() => Promise.resolve()}
+      onMerge={() => Promise.resolve()}
+      onClose={() => undefined}
+    />,
+  );
+
+describe('the join sheet says why a manager PIN is asked (#1096, #1101)', () => {
+  it('tells a manager joining a reopened check with sent dishes to type his own PIN', () => {
+    const markup = html(reopened(check(true)), true);
+    expect(markup).toContain(T.mergeManagerReopened);
+    expect(markup).toContain('Esta cuenta se reabrió y tuvo platillos enviados a cocina');
+    expect(markup).not.toContain(T.mergeManager);
+  });
+
+  it('keeps the waiter text when the person cannot void', () => {
+    const markup = html(check(true), false);
+    expect(markup).toContain(T.mergeManager);
+    expect(markup).not.toContain(T.mergeManagerReopened);
+  });
+
+  it('asks a manager nothing for a reopened check nothing was sent from', () => {
+    const markup = html(reopened(addLine(check(false), { item: GRINGA }, ana(3))), true);
+    expect(markup).not.toContain(T.mergeManagerReopened);
+    expect(markup).not.toContain(T.mergeManager);
+  });
+});
