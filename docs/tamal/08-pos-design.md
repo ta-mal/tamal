@@ -5,6 +5,11 @@ design and approves it alone), with the 12 answers in section 11. Every POS scre
 
 Mockups: `docs/tamal/pos-design/index.html` (open it from the file system; no build, no network).
 
+**Look (ERMO, 2026-12-19):** colors, fonts, radii and buttons come from `DESIGN.md` and
+`apps/app/src/styles/tokens.css` (Forest Glaze), the same as the rest of the app. The layout and
+tap rules in this file stay as written. The mockups show the earlier cobalt colors and are for
+layout only; do not copy their colors.
+
 This file builds on what exists and does not replace it:
 
 - `DESIGN.md` is the visual system (tokens, the tiled wall, the One Lifted Rule) and its
@@ -458,7 +463,7 @@ New or changed; everything else is DESIGN.md's.
 |---|---|---|
 | Table tile | 104 px tall card: label (headline), state word, time, amount (mono), waiter initials, unsent pill, **⋯** | States: Libre (wash, slate), Abierta (white), Cuenta pedida (warning-soft with ochre line), Sin enviar (unsent pill), No salió a cocina (wine pill). One lifted at a time (pick mode). |
 | Table actions | Anchored menu of 56 px rows | Imprimir cuenta, Dividir, Cambiar de mesa, Unir con otra mesa, Cambiar mesero; a row the order cannot do is greyed and says why. |
-| Pick mode bar | Cobalt bar across the floor | "Toca la mesa nueva para Mesa 7" + Cancelar; in move mode occupied tables do nothing. |
+| Pick mode bar | Primary-color bar across the floor | "Toca la mesa nueva para Mesa 7" + Cancelar; in move mode occupied tables do nothing. |
 | Menu tile | DESIGN.md tile + two 48 px buttons under the face | Face adds; + Extras only if the dish has groups; Nota on food. Unsent badge top right. |
 | Choice sheet | Anchored to the tile, required groups only, no quantity row | Chips 56 px; the last required chip adds the dish. |
 | Extras sheet | Optional groups as priced chips | The chip adds the dish and closes; "Otro extra" in the aviso reopens it on that line. |

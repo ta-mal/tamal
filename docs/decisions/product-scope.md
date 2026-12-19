@@ -23,6 +23,7 @@ Status (2026-12-07): Tamal is a POS and an ERP in one app; milestones M0, M1, M2
 - 2026-12-14: the QR codes of the tables ("Salón y mesas": show, print, generate a new one, turn off; #873) are on main once its PR merges. #900 and #901 (tools always shown, a manager reads the flag) are on main once their PR merges.
 - 2026-12-07: the name and domain ticket TM-130 is closed (#130, 2026-12-07); the IMPI trademark filing is tracked outside GitHub by Arturo. `PRODUCT.md` "Undecided" still lists the domain and trademark as open; that text is stale.
 
+- 2026-12-19: the POS uses the same Forest Glaze look as the rest of the app (ERMO; #1124, on main once its PR merges); `docs/tamal/08-pos-design.md` keeps layout and tap rules, colors come from `DESIGN.md`.
 - 2026-12-17: the pre-check's QR is a one-time pay link per check, made by the server when the tablet prints it: contract v0.55.0 and the mock are on main once the TM-905 PR merges; the real route and the guest page are Arturo's (#871, #878, #881, #882).
 
 ## Open questions
@@ -41,6 +42,14 @@ Status (2026-12-07): Tamal is a POS and an ERP in one app; milestones M0, M1, M2
 - 2026-12-14: each now has a recommended default, proposed (entry "Pay-at-table QR: recommended defaults for the twelve questions"). Still open until the founders confirm them; the provider choice also waits on Stripe sales' answer (TM-868 founder story).
 
 ## Decisions
+
+### 2026-12-19 · The POS uses the same Forest Glaze look as the rest of the app
+
+- Status: active
+- Decided by: ERMO (in chat, recorded by his agent). He first picked cobalt on the look picker, then changed to Forest Glaze the same day.
+- Why: one look across the whole app; the POS and the ERP share `DESIGN.md` and `apps/app/src/styles/tokens.css`.
+- What it means: the POS follows Forest Glaze (#1108 `DESIGN.md`, #1119 the look in the app). `docs/tamal/08-pos-design.md` keeps the layout and tap rules; colors, fonts, radii and buttons come from `DESIGN.md` and `tokens.css`. The mockups in `docs/tamal/pos-design/` show the earlier cobalt colors and are for layout only.
+- Links: #1124, PR #1108, PR #1119, `docs/tamal/08-pos-design.md`.
 
 ### 2026-12-17 · The pre-check's QR is a one-time pay link per check (#905)
 

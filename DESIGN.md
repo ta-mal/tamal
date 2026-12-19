@@ -225,7 +225,7 @@ components:
 
 ## Overview
 
-Direction changed 2026-12-19 (Arturo): forest green aligned with the V3 logo; `apps/app/src/styles/tokens.css` still holds the previous cobalt values until the UI kit (#133/#134) moves them.
+Direction changed 2026-12-19 (Arturo): forest green aligned with the V3 logo; `apps/app/src/styles/tokens.css` holds the Forest Glaze values (#1119). ERMO decided the same day that the POS uses this look too (decision log, product-scope).
 
 **Creative North Star: "The Forest Glaze"**
 
