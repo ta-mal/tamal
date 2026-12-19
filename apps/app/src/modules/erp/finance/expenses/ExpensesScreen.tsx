@@ -163,7 +163,9 @@ export function ExpensesScreen({ admin }: { admin: AdminContextValue }) {
                 </small>
               </span>
               <span className="expenses-amount">{formatCentavos(e.amount)}</span>
-              {e.receipt_file_id != null && (
+              {e.receipt_file_id == null ? (
+                <span aria-hidden="true" />
+              ) : (
                 <button
                   type="button"
                   className="expenses-photo"
