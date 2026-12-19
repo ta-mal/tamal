@@ -60,9 +60,11 @@ test('the newest line of a long order is on screen after each tap', async ({ pag
   // One more of the first dish, whose line has scrolled out at the top: it comes back into view.
   const firstName = names[0] ?? '';
   const firstRow = page.locator('.pos-tline', { hasText: firstName });
+  // The scroll left it above the box, so this proves the tap brings it back.
+  expect(await isShown(page, firstRow)).toBe(false);
   await menu(page)
     .getByRole('button', { name: new RegExp(firstName) })
     .click();
-  await expect(firstRow).toContainText('2');
+  await expect(firstRow.locator('.pos-tline-qty')).toHaveText(/^2\b/);
   await expect.poll(() => isShown(page, firstRow)).toBe(true);
 });

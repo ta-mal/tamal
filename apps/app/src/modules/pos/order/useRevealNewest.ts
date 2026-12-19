@@ -43,7 +43,13 @@ export function useRevealNewest<T extends HTMLElement>(
     const el = [...list.querySelectorAll<HTMLElement>('[data-line-key]')].find(
       (li) => li.dataset.lineKey === newest,
     );
-    el?.scrollIntoView({ block: 'nearest' });
+    if (el === undefined) return;
+    // Only the list moves, never the page around it (on a phone the ticket sits below the menu,
+    // and Cobrar must stay put, #953): scrollIntoView would scroll every ancestor too.
+    const box = list.getBoundingClientRect();
+    const at = el.getBoundingClientRect();
+    if (at.bottom > box.bottom) list.scrollTop += at.bottom - box.bottom;
+    if (at.top < box.top) list.scrollTop -= box.top - at.top;
   }, [rows]);
   return ref;
 }
