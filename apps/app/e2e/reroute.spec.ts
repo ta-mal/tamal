@@ -112,7 +112,8 @@ async function failedKitchen(page: Page) {
       (window as unknown as { downHosts: string[] }).downHosts.push(host);
     }, KITCHEN_HOST);
     await order.getByRole('button', { name: 'Enviar (1)' }).click();
-    await expect(order.getByRole('alert')).toContainText('No salió el ticket de Cocina');
+    // #1130: the dish counts as sent anyway; the banner says no ticket came out.
+    await expect(order.getByRole('alert')).toContainText('No se imprimió la comanda de Cocina');
     // Its own printer is not offered as "another" one.
     await expect(order.getByRole('button', { name: /a Impresora Cocina$/ })).toHaveCount(0);
     expect(await sent(page)).toEqual([]);
@@ -203,18 +204,12 @@ test.describe('send a failed kitchen ticket to another printer (#1038)', () => {
     expect(await sent(page)).toEqual([]);
   });
 
-  test('a dish taken off after the failure is no longer offered, and the buttons fit at 1024x768', async ({
-    page,
-  }) => {
+  test('the other-printer button and the banner fit at 1024x768', async ({ page }) => {
     await page.setViewportSize({ width: 1024, height: 768 });
-    const { taco, order } = await failedKitchen(page);
+    const { order } = await failedKitchen(page);
     await expect(toBar(order)).toBeVisible();
-    await expect(order.getByRole('button', { name: 'Enviar (1)' })).toBeInViewport();
+    await expect(order.getByText('Todo enviado')).toBeVisible();
     await expect(toBar(order)).toBeInViewport();
-
-    // The old ticket is not the order any more: nothing is offered that would print it.
-    await order.getByRole('button', { name: `Quitar ${taco}` }).click();
-    await expect(toBar(order)).toHaveCount(0);
     expect(await sent(page)).toEqual([]);
   });
 });

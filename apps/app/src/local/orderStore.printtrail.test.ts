@@ -118,7 +118,7 @@ describe('print_failed on the order trail', () => {
     const { driver } = printer({ ok: false, reason: 'cover_open' });
     const { db, commands, order } = await tablet(driver);
     const result = await commands.sendOrder(order.id);
-    expect(result.failed).toHaveLength(1);
+    expect(result.unprinted).toHaveLength(1);
     const after = await readOrder(db, order.id);
     const failed = after?.events?.filter((e) => e.kind === 'print_failed') ?? [];
     expect(failed).toHaveLength(1);
@@ -128,8 +128,8 @@ describe('print_failed on the order trail', () => {
       line_ids: (after?.lines ?? []).map((line) => line.id),
       reason: 'cover_open',
     });
-    // The lines stay unsent so the next Enviar tries again.
-    expect(after?.lines?.[0]?.sent_at).toBeNull();
+    // ERMO 2026-12-19 (#1130): sent anyway; the print_failed above says no ticket came out.
+    expect(after?.lines?.[0]?.sent_at).not.toBeNull();
   });
 
   it('a tablet with no printer records nothing: no printer was tried', async () => {
@@ -138,6 +138,30 @@ describe('print_failed on the order trail', () => {
     await commands.printBill(order.id);
     await commands.sendOrder(order.id);
     expect((await trail(db, order.id)).map((e) => e.kind)).not.toContain('print_failed');
+  });
+});
+
+describe('the bill shown on screen (#1131)', () => {
+  it('records the bill as asked with no paper: precheck_printed on_screen, no other effect', async () => {
+    const { driver } = printer({ ok: false, reason: 'no_printer' });
+    const { db, commands, order } = await tablet(driver);
+    await commands.billShown(order.id);
+    const events = (await trail(db, order.id)).filter((e) => e.kind === 'precheck_printed');
+    expect(events).toHaveLength(1);
+    expect(events[0]?.data).toEqual({ ticket: 'precheck', on_screen: true });
+    expect((await readOrder(db, order.id))?.status).toBe('open');
+  });
+
+  it('refuses a person who may not sell, and a closed order records nothing', async () => {
+    const { driver } = printer();
+    const none = await tablet(driver, []);
+    await expect(none.as.billShown(none.order.id)).rejects.toMatchObject({
+      code: 'sell_permission_missing',
+    });
+    const { db, commands, order } = await tablet(driver);
+    await commands.pay(order.id, cash(order, 5000));
+    await commands.billShown(order.id);
+    expect((await trail(db, order.id)).map((e) => e.kind)).not.toContain('precheck_printed');
   });
 });
 

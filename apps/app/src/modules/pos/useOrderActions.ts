@@ -8,7 +8,7 @@ import {
   useOrderCommands,
   type VoidDishInput,
 } from '../../local/orderStore';
-import { failedVoidStations } from '../../local/orderDocs';
+import { failedVoidStations, unprintedKitchenLines } from '../../local/orderDocs';
 import { useStations } from '../../local/useStations';
 import type { PinKeys } from '../../pin/pinCrypto';
 import { S } from '../../strings';
@@ -262,21 +262,24 @@ export function useOrderActions(
     failuresRef.current = list;
     setFailuresState(list);
   }, []);
-  // Only a failed ticket whose dishes are all still unsent on the screen can be rerouted: a dish
-  // edited, voided or sent since then is a different line, and the offer would print the old one.
+  // Only a failed ticket whose dishes are all still on the screen and still owed their ticket can
+  // be rerouted (#1130: they are marked sent, but no ticket came out for them): a dish edited or
+  // voided since then is a different line, and the offer would print the old one.
   const offered = useMemo(
     () =>
-      failures.filter((ticket) =>
-        ticket.lineIds.every((lineId) =>
+      failures.filter((ticket) => {
+        const owed =
+          order === null ? new Set<string>() : unprintedKitchenLines(order, ticket.stationId);
+        return ticket.lineIds.every((lineId) =>
           (order?.lines ?? []).some(
             (line) =>
               line.id === lineId &&
-              line.sent_at == null &&
+              (line.sent_at == null || owed.has(lineId)) &&
               line.void == null &&
               line.superseded_by == null,
           ),
-        ),
-      ),
+        );
+      }),
     [failures, order],
   );
   const sentRef = useRef<string[]>([]);
@@ -316,9 +319,16 @@ export function useOrderActions(
           if (maybe.length > 0) setUnsure(maybe);
           const failed = result.failed.filter((f) => f.reason !== 'timeout');
           // A printer that did not answer keeps the order on screen, whatever else is asked.
-          failedRef.current = failed.length > 0;
-          setFailures(failed);
-          if (failed.length > 0) {
+          // #1130: lines whose printer failed are sent anyway; the order stays on screen with a
+          // banner so the waiter can tell the kitchen. A tablet with no printer has no other to try.
+          failedRef.current = failed.length > 0 || result.unprinted.length > 0;
+          setFailures(result.unprinted.filter((f) => f.reason !== 'no_printer'));
+          if (result.unprinted.length > 0) {
+            const text = result.unprinted
+              .map((f) => S.pos.ticket.unprinted(f.stationName, printFailureText(f.reason)))
+              .join(' ');
+            setSendNote({ tone: 'bad', text });
+          } else if (failed.length > 0) {
             // One sentence per station: each printer has its own reason.
             const text = failed
               .map((f) =>
@@ -556,6 +566,10 @@ export function useOrderActions(
       tail.current = tail.current.then(async () => {
         try {
           const outcome = await commands.printBill(orderId, check?.id);
+          // #1131: the bill is on the screen anyway; with no paper it still counts as asked.
+          if (!outcome.ok) {
+            await commands.billShown(orderId, check?.id).catch(() => undefined);
+          }
           setSendNote(
             outcome.ok
               ? {
@@ -565,7 +579,10 @@ export function useOrderActions(
                       ? S.pos.ticket.billPrinted
                       : S.pos.split.billPrinted(check.seq),
                 }
-              : { tone: 'bad', text: S.pos.ticket.billFailed(printFailureText(outcome.reason)) },
+              : {
+                  tone: 'bad',
+                  text: S.pos.ticket.billNotPrinted(printFailureText(outcome.reason)),
+                },
           );
         } catch (failure) {
           setSendNote({ tone: 'bad', text: messageOf(failure) });

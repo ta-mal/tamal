@@ -38,6 +38,7 @@ interface PaySheetProps {
 // A counter pays first: what the kitchen never got is sent now, then the receipt prints.
 const SAYS: Says = {
   kitchenFailed: T.kitchenFailed,
+  kitchenUnprinted: S.pos.ticket.unprinted,
   printFailure: printFailureText,
   error: messageOf,
 };
