@@ -1,0 +1,191 @@
+import { AxeBuilder } from '@axe-core/playwright';
+import { expect, type Page, test } from '@playwright/test';
+import { navigation, signInDemo } from './shell-helpers';
+
+/**
+ * Finanzas › Gastos y nómina › Costos fijos and Nómina (#1117) against the mock API (it answers
+ * a create with the stored row but keeps no memory; the screen shows the API's own answer).
+ * Screenshots go where SHOTS says (not committed).
+ */
+const SHOTS = process.env.TAMAL_SHOTS_DIR;
+
+async function openView(page: Page, view: 'Costos fijos' | 'Nómina'): Promise<void> {
+  await signInDemo(page, 'dueño');
+  const direct = navigation(page).getByRole('button', { name: 'Finanzas', exact: true });
+  if ((await direct.count()) > 0) await direct.click();
+  else {
+    await navigation(page).getByRole('button', { name: 'Más' }).click();
+    await page
+      .getByRole('dialog', { name: 'Más secciones' })
+      .getByRole('button', { name: /^Finanzas/ })
+      .click();
+  }
+  const sections = navigation(page).getByRole('group', { name: 'Secciones de Finanzas' });
+  if ((await sections.count()) > 0)
+    await sections.getByRole('button', { name: 'Gastos y nómina' }).click();
+  else await page.getByRole('button', { name: 'Gastos y nómina' }).click();
+  // Gastos stays the default view
+  await expect(page.getByRole('heading', { name: 'Gastos de este mes' })).toBeVisible();
+  await page.getByRole('tab', { name: view }).click();
+}
+
+const settled = (sheet: ReturnType<Page['getByRole']>) =>
+  sheet.evaluate((d) => Promise.all(d.getAnimations({ subtree: true }).map((a) => a.finished)));
+
+test.beforeEach(async ({ page }) => {
+  await page.clock.setFixedTime(new Date('2026-12-01T12:00:00-06:00'));
+});
+
+for (const [name, size] of [
+  ['phone', { width: 390, height: 844 }],
+  ['laptop', { width: 1280, height: 800 }],
+] as const) {
+  test.describe(`costos fijos y nómina at ${name}`, () => {
+    test.use({ viewport: size });
+
+    test('adds a fixed cost with integer centavos and lists it', async ({ page }) => {
+      await openView(page, 'Costos fijos');
+      await expect(page.getByRole('list', { name: 'Costos fijos de este mes' })).toContainText(
+        'Renta del local',
+      );
+      if (SHOTS !== undefined) await page.screenshot({ path: `${SHOTS}/fijos-lista-${name}.png` });
+      await page.getByRole('button', { name: /Nuevo costo fijo/ }).click();
+      const sheet = page.getByRole('dialog', { name: 'Nuevo costo fijo' });
+      await settled(sheet);
+      await sheet.getByLabel('Nombre').fill('Internet');
+      for (const d of ['1', '2', '5', '0', '5', '0'])
+        await sheet.getByRole('button', { name: d, exact: true }).click();
+      await sheet.getByLabel('Categoría').selectOption({ index: 1 });
+      if (SHOTS !== undefined) await page.screenshot({ path: `${SHOTS}/fijos-sheet-${name}.png` });
+      const posted = page.waitForRequest(
+        (r) => r.url().includes('/v1/finance/recurring-expenses') && r.method() === 'POST',
+      );
+      await sheet.getByRole('button', { name: 'Guardar' }).click();
+      const body = (await posted).postDataJSON() as Record<string, unknown>;
+      expect(body).toMatchObject({ name: 'Internet', amount: 125050, starts_on: '2026-12-01' });
+      expect(Number.isInteger(body.amount)).toBe(true);
+      await expect(sheet).toBeHidden();
+      await expect(page.getByRole('list', { name: 'Costos fijos de este mes' })).toContainText(
+        'Internet',
+      );
+      await expect(page.getByRole('list', { name: 'Costos fijos de este mes' })).toContainText(
+        '$1,250.50',
+      );
+      if (SHOTS !== undefined)
+        await page.screenshot({ path: `${SHOTS}/fijos-guardado-${name}.png` });
+    });
+
+    test('adds a payroll period and lists it by period', async ({ page }) => {
+      await openView(page, 'Nómina');
+      const list = page.getByRole('list', { name: 'Nómina por periodo' });
+      await expect(list).toContainText('23 nov – 29 nov 2026');
+      if (SHOTS !== undefined) await page.screenshot({ path: `${SHOTS}/nomina-lista-${name}.png` });
+      await page.getByRole('button', { name: /Nueva nómina/ }).click();
+      const sheet = page.getByRole('dialog', { name: 'Nueva nómina' });
+      await settled(sheet);
+      for (const d of ['9', '0', '0', '0', '0', '0', '0'])
+        // $90,000.00
+        await sheet.getByRole('button', { name: d, exact: true }).click();
+      await expect(sheet.getByLabel('Del')).toHaveValue('2026-11-23');
+      await expect(sheet.getByLabel('Al')).toHaveValue('2026-11-29');
+      if (SHOTS !== undefined) await page.screenshot({ path: `${SHOTS}/nomina-sheet-${name}.png` });
+      const posted = page.waitForRequest(
+        (r) => r.url().includes('/v1/finance/payroll') && r.method() === 'POST',
+      );
+      await sheet.getByRole('button', { name: 'Guardar' }).click();
+      const body = (await posted).postDataJSON() as Record<string, unknown>;
+      expect(body).toMatchObject({
+        amount: 9000000,
+        period_start: '2026-11-23',
+        period_end: '2026-11-29',
+      });
+      await expect(sheet).toBeHidden();
+      await expect(list).toContainText('$90,000.00');
+    });
+
+    test('is axe clean, with the sheet open too', async ({ page }) => {
+      await openView(page, 'Costos fijos');
+      expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
+      await page.getByRole('button', { name: /Nuevo costo fijo/ }).click();
+      const sheet = page.getByRole('dialog', { name: 'Nuevo costo fijo' });
+      await settled(sheet);
+      expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
+    });
+  });
+}
+
+test('an edit sends the version; a 409 says someone else changed it and Recargar refreshes', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await openView(page, 'Costos fijos');
+  let patched: Record<string, unknown> = {};
+  await page.route('**/v1/finance/recurring-expenses/*', (route) => {
+    if (route.request().method() !== 'PATCH') return route.continue();
+    patched = route.request().postDataJSON() as Record<string, unknown>;
+    return route.fulfill({
+      status: 409,
+      contentType: 'application/json',
+      body: JSON.stringify({
+        error: { code: 'version_conflict', message: 'x', message_es: 'Versión vieja.' },
+      }),
+    });
+  });
+  await page.getByRole('button', { name: /Renta del local/ }).click();
+  const sheet = page.getByRole('dialog', { name: 'Editar costo fijo' });
+  await settled(sheet);
+  await sheet.getByRole('button', { name: 'Borrar' }).click();
+  await sheet.getByRole('button', { name: 'Guardar' }).click();
+  await expect(sheet.getByRole('alert')).toHaveText(
+    'Alguien más cambió este registro. Recarga para ver lo último.',
+  );
+  expect(patched).toMatchObject({ version: 1, amount: 300000 });
+  expect(patched).toHaveProperty('applies_from', '2026-12-01');
+  await expect(sheet.getByRole('button', { name: 'Guardar' })).toBeDisabled();
+  await sheet.getByRole('button', { name: 'Recargar' }).click();
+  await expect(sheet).toBeHidden();
+  await expect(page.getByRole('list', { name: 'Costos fijos de este mes' })).toContainText(
+    '$30,000.00',
+  );
+});
+
+test('a payroll edit also sends the version and handles a 409', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await openView(page, 'Nómina');
+  let patched: Record<string, unknown> = {};
+  await page.route('**/v1/finance/payroll/*', (route) => {
+    if (route.request().method() !== 'PATCH') return route.continue();
+    patched = route.request().postDataJSON() as Record<string, unknown>;
+    return route.fulfill({
+      status: 409,
+      contentType: 'application/json',
+      body: JSON.stringify({
+        error: { code: 'version_conflict', message: 'x', message_es: 'Versión vieja.' },
+      }),
+    });
+  });
+  await page.getByRole('button', { name: /\$28,500\.00/ }).click();
+  const sheet = page.getByRole('dialog', { name: 'Editar nómina' });
+  await settled(sheet);
+  await sheet.getByRole('button', { name: 'Borrar' }).click();
+  await sheet.getByRole('button', { name: 'Guardar' }).click();
+  await expect(sheet.getByRole('alert')).toContainText('Alguien más cambió este registro');
+  expect(patched).toEqual({ version: 1, amount: 285000 });
+});
+
+test('empty and failed lists say so, with the add button and a retry', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.route('**/v1/finance/payroll?*', (route) =>
+    route.fulfill({ status: 200, contentType: 'application/json', body: '{"items":[]}' }),
+  );
+  await openView(page, 'Nómina');
+  await expect(page.getByText('Aún no hay nómina')).toBeVisible();
+  await expect(page.getByRole('button', { name: /Nueva nómina/ })).toBeVisible();
+  await page.unroute('**/v1/finance/payroll?*');
+  await page.route('**/v1/finance/recurring-expenses?*', (route) => route.abort());
+  await page.getByRole('tab', { name: 'Costos fijos' }).click();
+  await expect(page.getByRole('alert')).toBeVisible();
+  await page.unroute('**/v1/finance/recurring-expenses?*');
+  await page.getByRole('button', { name: 'Reintentar' }).click();
+  await expect(page.getByRole('list', { name: 'Costos fijos de este mes' })).toBeVisible();
+});
