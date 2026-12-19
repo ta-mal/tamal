@@ -141,6 +141,9 @@
 .rail-group-title {
   display: none;
 }
+.rail-sub {
+  display: none;
+}
 
 /* ---- tablet portrait: a rail of icons ---------------------------------------------------- */
 
@@ -176,10 +179,24 @@
   .rail-group-title {
     display: block;
     padding: 0 12px 6px;
-    color: var(--sidebar-foreground);
-    font-size: 13px;
-    font-weight: 600;
-    letter-spacing: 0.01em;
+    color: var(--sidebar-muted);
+    font-size: 12px;
+    font-weight: 700;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+  }
+  .rail-sub {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    padding-left: 36px;
+  }
+  .rail .nav-item.nav-sub {
+    min-height: 48px;
+    font-size: 14px;
+  }
+  .rail .nav-item.nav-sub::before {
+    display: none;
   }
   .rail .nav-item {
     flex-direction: row;
@@ -200,6 +217,16 @@
     background: var(--mod);
   }
   .rail .nav-icon {
+    display: none;
+  }
+}
+
+/* The rail already lists a module's sections: the in-page list would repeat it. */
+@container shell (min-width: 960px) {
+  .panes.has-list.rail-owned {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .pane-list.rail-owned {
     display: none;
   }
 }

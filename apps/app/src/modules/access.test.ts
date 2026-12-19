@@ -1,7 +1,13 @@
 import { PERMISSIONS, type Role, ROLE_PERMISSIONS, ROLES } from '@tamal/api-client';
 import { describe, expect, it } from 'vitest';
 import { S } from '../strings';
-import { destinationsFor, posOnly, visibleModules, visibleSections } from './access';
+import {
+  destinationsFor,
+  groupDestinations,
+  posOnly,
+  visibleModules,
+  visibleSections,
+} from './access';
 import { moduleById, MODULES } from './registry';
 
 /**
@@ -199,5 +205,41 @@ describe('the registry', () => {
     const groups = new Set(MODULES.map((module) => module.group));
     expect([...groups]).toEqual(['pos', 'erp', 'admin']);
     for (const module of MODULES) expect(typeof module.load, module.id).toBe('function');
+  });
+});
+
+describe('the rail groups (#1110)', () => {
+  const groupsOf = (role: Role) =>
+    groupDestinations(destinationsFor(ROLE_PERMISSIONS[role])).map(({ group, items }) => [
+      group,
+      items.map((d) => d.key),
+    ]);
+
+  it('an owner sees the three groups in the registry order, Finanzas inside Negocio', () => {
+    const groups = groupsOf('owner');
+    expect(groups.map(([group]) => group)).toEqual(['pos', 'erp', 'admin']);
+    expect(groups[1]?.[1]).toEqual([
+      'reports',
+      'inventory',
+      'purchasing',
+      'costing',
+      'finance',
+      'alerts',
+    ]);
+  });
+
+  it('a manager has no Finanzas or Ajustes', () => {
+    const groups = Object.fromEntries(groupsOf('manager')) as Record<string, string[]>;
+    expect(groups.erp).not.toContain('finance');
+    expect(groups.admin).not.toContain('settings');
+    expect(groups.admin).toEqual(['catalog', 'staff', 'devices']);
+  });
+
+  it('a cashier sees only Punto de venta: the empty groups are hidden', () => {
+    expect(groupsOf('cashier')).toEqual([['pos', ['pos.floor', 'pos.cash']]]);
+  });
+
+  it('only Finanzas expands into its sections in the rail', () => {
+    expect(MODULES.filter((m) => m.railSections).map((m) => m.id)).toEqual(['finance']);
   });
 });

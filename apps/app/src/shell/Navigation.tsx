@@ -1,6 +1,5 @@
 import { Fragment, useId, useRef } from 'react';
-import type { Destination } from '../modules/access';
-import type { ModuleGroup } from '../modules/types';
+import { type Destination, groupDestinations } from '../modules/access';
 import { S } from '../strings';
 import { Icon } from '../ui/Icon';
 import { fitToSlots, TAB_BAR_SLOTS } from './fit';
@@ -10,9 +9,10 @@ interface NavigationProps {
   destinations: readonly Destination[];
   current: Destination | null;
   onGo: (key: string) => void;
+  /** The rail's choice of section for the current place, and how to change it. */
+  section?: string | undefined;
+  onSection?: ((id: string) => void) | undefined;
 }
-
-const GROUP_ORDER: readonly ModuleGroup[] = ['pos', 'erp', 'admin'];
 
 /**
  * The app's navigation, twice: a rail on the forest shell from a tablet up, and a bar at the
@@ -20,7 +20,7 @@ const GROUP_ORDER: readonly ModuleGroup[] = ['pos', 'erp', 'admin'];
  * app (a container query), so turning a tablet or resizing a window never waits for
  * JavaScript. On the phone, what does not fit goes behind "Más".
  */
-export function Navigation({ destinations, current, onGo }: NavigationProps) {
+export function Navigation({ destinations, current, onGo, section, onSection }: NavigationProps) {
   const id = useId();
   const sheet = useRef<HTMLDialogElement>(null);
   const moreButton = useRef<HTMLButtonElement>(null);
@@ -28,17 +28,15 @@ export function Navigation({ destinations, current, onGo }: NavigationProps) {
   const chose = useRef(false);
 
   const bar = fitToSlots(destinations, TAB_BAR_SLOTS);
-  const groups = GROUP_ORDER.map((group) => ({
-    group,
-    items: destinations.filter((d) => d.group === group),
-  })).filter(({ items }) => items.length > 0);
+  const groups = groupDestinations(destinations);
 
-  const item = (d: Destination) => (
+  /** `parent`: its sections are listed under it, so only the section is the current page. */
+  const item = (d: Destination, parent = false) => (
     <button
       type="button"
-      className="nav-item"
+      className={parent && d.key === current?.key ? 'nav-item is-current' : 'nav-item'}
       data-module={d.module.id}
-      aria-current={d.key === current?.key ? 'page' : undefined}
+      aria-current={d.key === current?.key ? (parent ? 'true' : 'page') : undefined}
       onClick={() => {
         onGo(d.key);
       }}
@@ -66,7 +64,35 @@ export function Navigation({ destinations, current, onGo }: NavigationProps) {
               {...(groups.length > 1 ? { role: 'group', 'aria-labelledby': `${id}-${group}` } : {})}
             >
               {items.map((d) => (
-                <Fragment key={d.key}>{item(d)}</Fragment>
+                <Fragment key={d.key}>
+                  {item(d, !!(d.module.railSections && onSection))}
+                  {d.key === current?.key && d.module.railSections && onSection && (
+                    <div
+                      className="rail-sub"
+                      role="group"
+                      aria-label={S.shell.sectionsOf(S.modules[d.module.id].label)}
+                    >
+                      {d.sections.map((s) => (
+                        <button
+                          key={s.id}
+                          type="button"
+                          className="nav-item nav-sub"
+                          data-module={d.module.id}
+                          aria-current={
+                            s.id === (section ?? d.sections[0]?.id) ? 'page' : undefined
+                          }
+                          onClick={() => {
+                            onSection(s.id);
+                          }}
+                        >
+                          <span className="nav-label">
+                            {S.modules[d.module.id].sections[s.id]?.label}
+                          </span>
+                        </button>
+                      ))}
+                    </div>
+                  )}
+                </Fragment>
               ))}
             </div>
           </div>

@@ -45,6 +45,9 @@ export interface ModuleScreenProps {
   headingLevel: 1 | 2;
   /** True when the person just chose this place: the keyboard moves to its title. */
   focus: boolean;
+  /** The section on screen, when the navigation also chooses it (`railSections`). */
+  section?: string | undefined;
+  onSection?: ((id: string) => void) | undefined;
 }
 
 export interface ModuleDefinition {
@@ -58,6 +61,8 @@ export interface ModuleDefinition {
    *   (the POS: tables, cash).
    */
   navigation: 'module' | 'sections';
+  /** The rail lists the sections under the module while it is the one on screen. */
+  railSections?: true;
   sections: readonly SectionDefinition[];
   /** Its code, in its family's own file (pos, erp, admin), downloaded when first opened. */
   load: () => Promise<{ default: ComponentType<ModuleScreenProps> }>;

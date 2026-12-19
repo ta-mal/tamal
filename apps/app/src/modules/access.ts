@@ -31,6 +31,8 @@ export function visibleModules(
   return modules.filter((module) => visibleSections(module, held).length > 0);
 }
 
+const GROUP_ORDER: readonly ModuleGroup[] = ['pos', 'erp', 'admin'];
+
 /** One entry of the navigation: a module, or one section of a module that shows its sections. */
 export interface Destination {
   /** Unique: `inventory`, or `pos.floor`. */
@@ -60,6 +62,16 @@ export function destinationsFor(
       icon: section.icon,
     }));
   });
+}
+
+/** The rail's groups: the families in the registry's order, each with its entries; an empty one is left out. */
+export function groupDestinations(
+  destinations: readonly Destination[],
+  order: readonly ModuleGroup[] = GROUP_ORDER,
+): { group: ModuleGroup; items: Destination[] }[] {
+  return order
+    .map((group) => ({ group, items: destinations.filter((d) => d.group === group) }))
+    .filter(({ items }) => items.length > 0);
 }
 
 const POS_PERMISSIONS: ReadonlySet<Permission> = new Set(

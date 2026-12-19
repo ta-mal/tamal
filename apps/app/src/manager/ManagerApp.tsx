@@ -117,7 +117,7 @@ export function ManagerApp({ onBack }: { onBack: () => void }) {
 
   const me = account !== null && state.k === 'ready' ? state.me : null;
   const destinations = useMemo(() => (me === null ? [] : destinationsFor(me.permissions)), [me]);
-  const { current, go, moved, reset } = useDestination(destinations, 'devices');
+  const { current, go, moved, reset, section, goSection } = useDestination(destinations, 'devices');
 
   /** Clears everything one account left on screen. */
   const clear = useCallback(() => {
@@ -461,7 +461,15 @@ export function ManagerApp({ onBack }: { onBack: () => void }) {
       );
     }
     if (current.key !== 'devices') {
-      return <ModuleView destination={current} headingLevel={1} focus={moved} />;
+      return (
+        <ModuleView
+          destination={current}
+          headingLevel={1}
+          focus={moved}
+          section={section}
+          onSection={goSection}
+        />
+      );
     }
     return null;
   })();
@@ -474,6 +482,8 @@ export function ManagerApp({ onBack }: { onBack: () => void }) {
         <Navigation
           destinations={destinations}
           current={current}
+          section={section}
+          onSection={goSection}
           onGo={(key) => {
             if (key !== 'devices') setSaved(false);
             go(key);

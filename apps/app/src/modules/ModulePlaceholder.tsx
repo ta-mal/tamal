@@ -15,6 +15,8 @@ export function ModulePlaceholder({
   sections,
   headingLevel,
   focus,
+  section: picked,
+  onSection,
   built = {},
   glass = false,
 }: ModuleScreenProps & {
@@ -26,7 +28,7 @@ export function ModulePlaceholder({
   const single = sections.length === 1 && (moduleId === 'pos' || moduleId === 'printers');
   const title = single ? (text.sections[sections[0]?.id ?? '']?.label ?? text.label) : text.label;
   const [chosen, setChosen] = useState(sections[0]?.id ?? '');
-  const section = sections.find((s) => s.id === chosen) ?? sections[0];
+  const section = sections.find((s) => s.id === (picked ?? chosen)) ?? sections[0];
   const sectionText = section === undefined ? undefined : text.sections[section.id];
   const heading = useRef<HTMLHeadingElement>(null);
   const id = useId();
@@ -49,9 +51,14 @@ export function ModulePlaceholder({
         )}
         <p className="module-lead">{single ? text.label : text.description}</p>
       </header>
-      <div className={single ? 'panes' : 'panes has-list'}>
+      <div
+        className={single ? 'panes' : onSection ? 'panes has-list rail-owned' : 'panes has-list'}
+      >
         {!single && (
-          <ul className="pane pane-list" aria-label={S.shell.sectionsOf(text.label)}>
+          <ul
+            className={onSection ? 'pane pane-list rail-owned' : 'pane pane-list'}
+            aria-label={S.shell.sectionsOf(text.label)}
+          >
             {sections.map((s) => (
               <li key={s.id}>
                 <button
@@ -60,6 +67,7 @@ export function ModulePlaceholder({
                   aria-pressed={s.id === section?.id}
                   onClick={() => {
                     setChosen(s.id);
+                    onSection?.(s.id);
                   }}
                 >
                   {text.sections[s.id]?.label}
