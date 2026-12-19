@@ -10,6 +10,7 @@ from . import (
     dashboard,
     device_admin,
     devices,
+    files,
     finance,
     floor,
     inventory,
@@ -54,3 +55,4 @@ router.include_router(stock.router)  # TM-181: stock on hand, the ledger and adj
 router.include_router(costing.router)  # TM-188: what each dish costs
 router.include_router(dashboard.router)  # TM-1111: the owner's dashboard
 router.include_router(finance.router)  # TM-193: expense categories and expenses
+router.include_router(files.router)  # TM-1116: a receipt photo, private, with short-lived links
