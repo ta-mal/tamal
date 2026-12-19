@@ -85,6 +85,7 @@ interface ServerOrder {
   table_id: string | null;
   lines: { name: string; qty: string; void: unknown }[];
   payments: { amount: number }[];
+  events: { kind: string }[];
   totals: { total: number };
 }
 
@@ -258,7 +259,13 @@ test.describe('two tablets on one table (#1128)', () => {
 
     // The waiter comes back online: the sale happened, closed beats cancelled (5.1 rule 3).
     await waiter.context().setOffline(false);
-    await cashier.waitForTimeout(15_000);
+    await expect
+      .poll(
+        async () =>
+          (await serverOrders(cashier, own.id)).flatMap((o) => o.events.map((e) => e.kind)),
+        { timeout: 30_000 },
+      )
+      .toContain('cancelled');
     expect(await serverSays(cashier, own.id)).toMatch(/^closed g3 \$75 \[.*\] paid 75$/);
     for (const t of [cashier, waiter]) {
       await expect(tile(t, own.label)).toContainText('Libre', { timeout: 20_000 });
@@ -336,9 +343,13 @@ test.describe('two tablets on one table (#1128)', () => {
       .toMatch(/^cancelled .* paid 0$/);
     // The cashier's next pull brings the cancel: the sheet goes and the screen says why, so no
     // cash is taken for a sale that is not recorded. Before #1128 the screen went blank.
-    const alert = cashier.getByRole('alert').filter({ hasText: 'Otra tablet canceló esta cuenta' });
+    const alert = cashier
+      .getByRole('alert')
+      .filter({ hasText: 'Esta cuenta se cerró en otra tablet' });
     await expect(alert).toBeVisible({ timeout: 20_000 });
-    await expect(alert).toContainText('Aquí no se cobró nada. Si ya recibiste dinero, devuélvelo.');
+    await expect(alert).toContainText(
+      'Aquí no se cobró nada. La cancelaron o la juntaron con otra mesa: revisa las mesas antes de cobrar.',
+    );
     await expect(pay).toHaveCount(0);
     await alert.getByRole('button', { name: 'Volver a las mesas' }).click();
     await expect(tile(cashier, own.label)).toContainText('Libre');

@@ -129,6 +129,9 @@ export function OrderScreen({ target, headingLevel, onLeave, onSent }: OrderScre
   // was printed there.
   const closedHere = order != null && sawOpen.current && closedOnDevice(order, pos?.deviceId);
   const paidHere = useRef(false);
+  // The order as this screen last saw it open (#1128).
+  const lastOpen = useRef<Order | null>(null);
+  if (order?.status === 'open') lastOpen.current = order;
   // A reopened check that is paid in full and owes nothing can be closed again (#727).
   const closable =
     order != null &&
@@ -300,15 +303,21 @@ export function OrderScreen({ target, headingLevel, onLeave, onSent }: OrderScre
         : null;
   // The last payment closes the order under the pay sheet: the sheet stays (it shows the
   // receipt) and "Listo" takes the cashier back to the tables.
-  // #1128: another tablet cancelled the order (or it is gone) while the pay sheet was open. The
-  // sheet goes, and the cashier is told nothing was charged here, before taking any cash.
-  // An order this sheet closed keeps its receipt, even if it is later gone from the tablet.
+  // #1128: another tablet cancelled the order, or joined it to another table, while the pay
+  // sheet was open (a pull usually prunes it at once, so it is gone). The sheet goes and the
+  // cashier is told before taking any cash. An order this sheet closed keeps its receipt.
   if (closedHere) paidHere.current = true;
+  // TODO: #1142 a cancelled order with a live payment (a part payment the cancelling tablet had
+  // not pulled) keeps the pay sheet open over it; it should say so too.
   const lostUnderSheet =
     paying &&
     !paidHere.current &&
     (order === null ||
       (order.status === 'cancelled' && !(order.payments ?? []).some((p) => p.reversal == null)));
+  // A guest's QR payment the screen last saw under way may still be captured: say nothing about
+  // what was charged then.
+  const qrUnderWay =
+    lastOpen.current !== null && activeQrCheckouts(lastOpen.current, Date.now()).length > 0;
   if (unavailable !== null) {
     return (
       <div className="pos-order">
@@ -316,7 +325,11 @@ export function OrderScreen({ target, headingLevel, onLeave, onSent }: OrderScre
         {lostUnderSheet && (
           <div className="pos-empty" role="alert">
             <b>{S.pos.orderScreen.lostWhilePayingTitle}</b>
-            <span>{S.pos.orderScreen.lostWhilePayingBody}</span>
+            <span>
+              {qrUnderWay
+                ? S.pos.orderScreen.lostWhilePayingQr
+                : S.pos.orderScreen.lostWhilePayingBody}
+            </span>
             <button type="button" className="btn btn-primary btn-pos" onClick={onLeave}>
               {S.pos.orderScreen.back}
             </button>
