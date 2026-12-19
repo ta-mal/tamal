@@ -91,7 +91,7 @@ for (const [name, size] of [
   });
 }
 
-test('the tabs share the period and the branch; Desglose is a placeholder', async ({ page }) => {
+test('the tabs share the period and the branch', async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 800 });
   await openSummary(page);
   const week = page.getByRole('group', { name: 'Periodo' }).getByRole('button', { name: 'Semana' });
@@ -102,7 +102,7 @@ test('the tabs share the period and the branch; Desglose is a placeholder', asyn
     .getByRole('button', { name: 'Mes', exact: true })
     .click();
   await page.getByRole('tab', { name: 'Desglose' }).click();
-  await expect(page.getByText('Pronto: el desglose completo')).toBeVisible();
+  await expect(page.getByTestId('breakdown')).toBeVisible();
   await page.getByRole('tab', { name: 'Resumen' }).click();
   await expect(
     page.getByRole('group', { name: 'Periodo' }).getByRole('button', { name: 'Mes', exact: true }),

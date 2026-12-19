@@ -1,6 +1,12 @@
 /** The pure rules of Finanzas › Desglose (#1114): the statement lines as table rows. */
 import type { StatementLines } from '@tamal/api-client';
-import { compareMoney, type DateRange, type MoneyChange, type Period, previousName } from './summary';
+import {
+  compareMoney,
+  type DateRange,
+  type MoneyChange,
+  type Period,
+  previousName,
+} from './summary';
 
 export interface DetailRow {
   key: string;

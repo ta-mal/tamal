@@ -1,25 +1,28 @@
 import { describe, expect, it } from 'vitest';
 import type { StatementLines } from '@tamal/api-client';
-import { headers, statementRows } from './breakdown';
+import { compareMoney } from './summary';
+import { headers, statementRows } from './statementRows';
 
-const lines = (o: Partial<StatementLines> = {}): StatementLines => ({
-  net_sales: 18_450_000,
-  cost_of_goods: 6_280_000,
-  gross_profit: 12_170_000,
-  expenses_by_category: [
-    { category_id: 'a', name: 'Renta', amount: 700_000 },
-    { category_id: 'b', name: 'Luz', amount: 151_662 },
-  ],
-  expenses: 851_662,
-  payroll: 2_850_000,
-  card_fees: 310_000,
-  net_profit: 8_038_338,
-  net_margin_pct: '43.6',
-  tips: 0,
-  discounts: 0,
-  waste_value: 0,
-  ...o,
-});
+// plain numbers stand for the API's branded centavos
+const lines = (o: Record<string, unknown> = {}): StatementLines =>
+  ({
+    net_sales: 18_450_000,
+    cost_of_goods: 6_280_000,
+    gross_profit: 12_170_000,
+    expenses_by_category: [
+      { category_id: 'a', name: 'Renta', amount: 700_000 },
+      { category_id: 'b', name: 'Luz', amount: 151_662 },
+    ],
+    expenses: 851_662,
+    payroll: 2_850_000,
+    card_fees: 310_000,
+    net_profit: 8_038_338,
+    net_margin_pct: '43.6',
+    tips: 0,
+    discounts: 0,
+    waste_value: 0,
+    ...o,
+  }) as unknown as StatementLines;
 const previous = lines({
   net_sales: 17_120_000,
   cost_of_goods: 5_650_000,
@@ -51,7 +54,9 @@ describe('statementRows', () => {
     expect(row('net_sales')?.change).toMatchObject({ tone: 'good', sign: '+', amount: 1_330_000 });
     expect(row('cost_of_goods')?.change).toMatchObject({ tone: 'watch', sign: '+' });
     expect(row('expenses')?.change).toMatchObject({ tone: 'watch', sign: '+', amount: 51_662 });
-    expect(statementRows(lines({ payroll: 100 }), lines({ payroll: 300 }))[4]?.change).toMatchObject({
+    expect(
+      statementRows(lines({ payroll: 100 }), lines({ payroll: 300 }))[4]?.change,
+    ).toMatchObject({
       tone: 'good',
       sign: '−',
       amount: 200,
@@ -68,8 +73,20 @@ describe('statementRows', () => {
   it('only Gastos expands, into the categories, each against the previous one', () => {
     expect(rows.filter((r) => r.detail.length > 0).map((r) => r.key)).toEqual(['expenses']);
     expect(row('expenses')?.detail).toEqual([
-      { key: 'a', label: 'Renta', value: 700_000, previous: 800_000, change: expect.anything() },
-      { key: 'b', label: 'Luz', value: 151_662, previous: 0, change: expect.anything() },
+      {
+        key: 'a',
+        label: 'Renta',
+        value: 700_000,
+        previous: 800_000,
+        change: compareMoney(700_000, 800_000, 'cost'),
+      },
+      {
+        key: 'b',
+        label: 'Luz',
+        value: 151_662,
+        previous: 0,
+        change: compareMoney(151_662, 0, 'cost'),
+      },
     ]);
   });
   it('a negative Ganancia is a loss, the only one', () => {
@@ -85,7 +102,9 @@ describe('headers', () => {
       current: 'Esta semana',
       previous: 'Semana pasada',
     });
-    expect(headers('month', { start: '2026-12-01', end: '2026-12-10' }).previous).toBe('Mes pasado');
+    expect(headers('month', { start: '2026-12-01', end: '2026-12-10' }).previous).toBe(
+      'Mes pasado',
+    );
     expect(headers('day', { start: '2026-12-01', end: '2026-12-01' })).toEqual({
       current: 'Hoy',
       previous: 'Martes pasado',
