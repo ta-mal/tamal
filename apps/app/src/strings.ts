@@ -1138,6 +1138,14 @@ export const S = {
         'Este cajón ya se contó otra vez. Un gerente debe revisar el turno antes de contarlo de nuevo.',
       shift_held:
         'Este turno está detenido: un gerente debe revisarlo antes de poder contarlo otra vez.',
+      // DECISION (proposed, 2026-12-18, #1085): the same three refusals for a manager, who is the
+      // one the plain texts above send the reader to.
+      shift_held_manager:
+        'Este turno está detenido. Revísalo y resuélvelo antes de contar el cajón otra vez.',
+      shift_resolved_manager:
+        'Un gerente ya fijó el conteo de este turno. Si hay que cambiarlo, corrígelo desde la revisión del turno.',
+      recount_by_other_manager:
+        'Este cajón ya se contó otra vez. Revisa el turno antes de contarlo de nuevo.',
       item_unavailable: 'Ese platillo está agotado.',
       // DECISION (proposed, 2026-12-14, #720): refusals of a weight or a price typed on the sheet.
       weight_required: 'Escribe el peso en kilos.',

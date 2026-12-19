@@ -322,13 +322,35 @@ describe('counting a closed shift again (#175)', () => {
     ).rejects.toMatchObject({ code: 'shift_refused' });
   });
 
-  it('a manager is refused after the closer recounted: that is a second person on money already seen', async () => {
+  // #1085: a refusal that tells the reader to ask a manager is wrong for the manager who got it.
+  it('a manager refused after the closer recounted is told in the manager code', async () => {
     const { db, as, closed } = await closedWith();
     await as(BETO).recount(closed.id, { counted: COUNT, reason: 'Yo' });
     await confirmed(db, closed.id);
     await expect(
       as(MAYA).recount(closed.id, { counted: COUNT, reason: 'Yo también' }),
-    ).rejects.toMatchObject({ code: 'recount_by_other' });
+    ).rejects.toMatchObject({ code: 'recount_by_other_manager' });
+  });
+
+  it('a manager is told in the manager code that a manager already fixed the count', async () => {
+    const { db, as, closed } = await closedWith();
+    const resolved = { ...closed, resolution: { counted_cash: 90000, opening_float: 100000 } };
+    await db.query(`UPDATE pos_shift SET doc = ? WHERE id = ?`, [
+      JSON.stringify(resolved),
+      closed.id,
+    ]);
+    await expect(
+      as(MAYA).recount(closed.id, { counted: COUNT, reason: 'Otra vez' }),
+    ).rejects.toMatchObject({ code: 'shift_resolved_manager' });
+  });
+
+  it('a manager is told in the manager code that the shift is held', async () => {
+    const { db, as, closed } = await closedWith();
+    const held = { ...closed, flags: ['sync_conflict'] } as Shift;
+    await db.query(`UPDATE pos_shift SET doc = ? WHERE id = ?`, [JSON.stringify(held), closed.id]);
+    await expect(
+      as(MAYA).recount(closed.id, { counted: COUNT, reason: 'Sí' }),
+    ).rejects.toMatchObject({ code: 'shift_held_manager' });
   });
 
   it('a recount at the same clock reading is still later than the close it follows', async () => {

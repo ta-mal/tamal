@@ -409,11 +409,27 @@ export function createShiftCommands(
           known,
           weekdays,
         );
-        const counted = recountShift(
-          shift,
-          { ...input, lateCash: late.cash, lateUntil: late.until },
-          actorAt(now),
-        );
+        let counted: Shift;
+        try {
+          counted = recountShift(
+            shift,
+            { ...input, lateCash: late.cash, lateUntil: late.until },
+            actorAt(now),
+          );
+        } catch (error) {
+          // #1085: these refusals say "a manager must review"; a person who may reopen is that
+          // manager, so they get the code whose text says what to do themselves.
+          if (
+            error instanceof PosError &&
+            staff.permissions.includes('pos.reopen') &&
+            (error.code === 'shift_held' ||
+              error.code === 'shift_resolved' ||
+              error.code === 'recount_by_other')
+          ) {
+            throw new PosError(`${error.code}_manager`, error.message);
+          }
+          throw error;
+        }
         // The server must hold the close this one follows first: a recount that reached it alone
         // would be its first close and hide the count before it (contract 5.1 rule 6).
         const blocked = await readRecountBlock(db, shiftId);
