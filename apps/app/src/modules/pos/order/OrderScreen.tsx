@@ -60,6 +60,7 @@ import { Ticket } from './Ticket';
 import { TransferSheet } from './TransferSheet';
 import '../floor.css';
 import '../order.css';
+import '../orderPhone.css';
 
 interface OrderScreenProps {
   /** An order to continue, or the table that gets one with its first dish. */

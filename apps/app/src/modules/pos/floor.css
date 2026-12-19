@@ -212,6 +212,13 @@
 .pos-toasts.is-sent {
   inset: auto auto 16px 16px;
 }
+/* A phone's tab bar is at the bottom: the notices sit over it, never on "Mesas" (#1144). */
+@media (max-width: 599px) {
+  .pos-toasts,
+  .pos-toasts.is-sent {
+    inset: auto 12px calc(80px + env(safe-area-inset-bottom)) 12px;
+  }
+}
 .pos-toast-action {
   pointer-events: auto;
   margin-inline-start: 16px;

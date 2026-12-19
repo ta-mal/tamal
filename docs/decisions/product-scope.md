@@ -8,6 +8,7 @@ Status (2026-12-07): Tamal is a POS and an ERP in one app; milestones M0, M1, M2
 
 - 2026-12-07: M0 (contracts and foundations) is mostly on main: contract v0.4 (#278), ERP tables (#279), design system (#281), `/v1` skeleton (#301), demo restaurant (#299), POS flows wireframe (#303).
 - 2026-12-19: the POS guests are optional chips inside the order; a free table opens straight on the menu (#1134, this PR).
+- 2026-12-19: the waiter's phone order screen follows design section 7 (menu first, a bottom bar with Enviar and Cuenta always in view, one-row head; #1144, on main once its first PR merges); the floor tiles, the dish sheet and tablet portrait remain on #1144.
 - 2026-12-07: M1 (POS core loop, inventory, costing, finance) is in progress. Open client PRs by Guillermo (#245 to #266) are not merged.
 - 2026-12-13: the menu editor's first slice (dishes: list, create, edit, duplicate, archive) is on main (#679); the second slice (modifier groups, the groups a dish asks, "Agotado" per location) is on main once TM-158's second PR merges. Per-location prices and bulk prices (#134) are still open on #158. 2026-12-14: the third slice (the dish's tax rate and station) is on main once TM-158's third PR merges.
 - 2026-12-14: the POS floor's "Para llevar" and "Venta rápida" buttons are on main once the TM-164 takeout PR merges; the number of guests is still open on #164. 2026-12-14: the optional guests field when opening a table is on main once the TM-164 guests PR merges.
@@ -43,6 +44,14 @@ Status (2026-12-07): Tamal is a POS and an ERP in one app; milestones M0, M1, M2
 - 2026-12-14: each now has a recommended default, proposed (entry "Pay-at-table QR: recommended defaults for the twelve questions"). Still open until the founders confirm them; the provider choice also waits on Stripe sales' answer (TM-868 founder story).
 
 ## Decisions
+
+### 2026-12-19 · The waiter's phone order screen: menu on top, a bar at the bottom (#1144, proposed)
+
+- Status: proposed
+- Decided by: nobody yet; `docs/tamal/08-pos-design.md` section 7 (approved by ERMO 2026-12-15) gives the layout, and these are the choices the design leaves open, recommended defaults
+- Why: on a 390 x 844 phone the order screen was the tablet page stacked: Enviar sat under the whole menu, the lines showed about one row, and the "enviado" notice covered Mesas.
+- What it means: on the phone the order is the menu with the ticket under it, as tall as its lines, and its foot (total, Enviar, Cuenta) is a bar at the bottom of the screen, in view without scrolling; the lines scroll on their own and Anular is in view. The head is one row (back arrow, table, Mover o unir, Cancelar cuenta as icons; the connection chips are hidden while an order is open, they stay on Mesas). The "enviado" notice sits over the tab bar, never on Mesas. This slice does not yet do the design's "bar opens the order as a sheet"; a tall order scrolls its lines inside the ticket.
+- Links: issue #1144, `apps/app/src/modules/pos/orderPhone.css`, `apps/app/e2e/phone-layout.spec.ts`.
 
 ### 2026-12-19 · Guests are optional: a free table opens straight on the menu (#1134)
 
