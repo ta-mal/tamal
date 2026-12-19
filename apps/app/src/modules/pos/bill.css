@@ -1,0 +1,72 @@
+/* The bill on screen (#1131): what the waiter turns to the guest. Large figures, one total. */
+
+.pos-bill {
+  display: grid;
+  gap: 16px;
+}
+.pos-bill-lines,
+.pos-bill-tips ul {
+  display: grid;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.pos-bill-lines li {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: 40px;
+  padding: 6px 0;
+  border-bottom: 1px solid var(--border);
+  font-size: 18px;
+}
+.pos-bill-money {
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.pos-bill-sums {
+  display: grid;
+  gap: 4px;
+  margin: 0;
+}
+.pos-bill-sums > div {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  color: var(--muted-foreground);
+}
+.pos-bill-sums dt,
+.pos-bill-sums dd {
+  margin: 0;
+}
+.pos-bill-sums > .pos-bill-total {
+  margin-top: 6px;
+  padding-top: 10px;
+  border-top: 2px solid var(--foreground);
+  color: var(--foreground);
+  font-size: 28px;
+  font-weight: 800;
+}
+.pos-bill-tips h3 {
+  margin: 0 0 6px;
+  color: var(--muted-foreground);
+  font-size: 14px;
+  font-weight: 700;
+  text-transform: none;
+}
+.pos-bill-tips ul {
+  grid-auto-flow: column;
+  grid-auto-columns: 1fr;
+  gap: 8px;
+}
+.pos-bill-tips li {
+  padding: 10px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--card);
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
+  text-align: center;
+}

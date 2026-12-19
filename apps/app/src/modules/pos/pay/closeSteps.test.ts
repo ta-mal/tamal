@@ -3,13 +3,17 @@ import { closeSteps, type Says } from './closeSteps';
 
 const says: Says = {
   kitchenFailed: (why) => `cocina: ${why}`,
+  kitchenUnprinted: (station, why) => `sin ticket ${station}: ${why}`,
   printFailure: (reason) => reason,
   error: () => 'error',
 };
 
-function commands(failed: { reason: string }[] = []) {
+function commands(
+  failed: { reason: string }[] = [],
+  unprinted: { stationName: string; reason: string }[] = [],
+) {
   return {
-    sendOrder: vi.fn(() => Promise.resolve({ failed })),
+    sendOrder: vi.fn(() => Promise.resolve({ failed, unprinted })),
     printReceipt: vi.fn(() => Promise.resolve({ ok: true as const })),
   };
 }
@@ -52,6 +56,15 @@ describe('the steps after an order closed (#727)', () => {
       order.push(`kitchen:${kitchen ?? 'ok'}`),
     );
     expect(order).toEqual(['kitchen:cocina: offline', 'receipt']);
+  });
+
+  it('a ticket that did not come out is said, counts as sent and is never retried (#1130)', async () => {
+    const c = commands([], [{ stationName: 'Cocina', reason: 'paper_out' }]);
+    const done = { kitchen: false, receipt: false };
+    const result = await closeSteps(run(c), 'o1', true, done, says);
+    expect(result.kitchen).toBe('sin ticket Cocina: paper_out');
+    expect(done.kitchen).toBe(true);
+    expect(c.printReceipt).toHaveBeenCalledTimes(1);
   });
 
   it('a retry redoes only what did not go', async () => {

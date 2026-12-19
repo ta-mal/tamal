@@ -119,6 +119,9 @@ test.describe('split the bill (#172)', () => {
     ]);
     // With no printer on the tablet the answer is that there is none, never a silent success.
     await checks(page).getByRole('button', { name: 'Imprimir' }).first().click();
-    await expect(page.locator('.pos-send-note')).toContainText(/Cuenta 1 impresa|impresora/);
+    // #1131: the bill opens on screen as well, with the same answer.
+    await expect(page.getByTestId('bill-sheet').locator('.pos-send-note')).toContainText(
+      /Cuenta 1 impresa|impresora/,
+    );
   });
 });

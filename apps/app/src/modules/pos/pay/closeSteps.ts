@@ -11,6 +11,8 @@ export interface Done {
 /** The words for what can go wrong, given by the screen so these steps need no screen. */
 export interface Says {
   kitchenFailed: (reason: string) => string;
+  /** #1130: sent to the kitchen screen but no ticket came out. */
+  kitchenUnprinted: (station: string, reason: string) => string;
   printFailure: (reason: string) => string;
   error: (failure: unknown) => string;
 }
@@ -35,8 +37,16 @@ export async function closeSteps(
     try {
       const sent = await run.sendOrder(orderId);
       const [bad] = sent.failed;
+      // #1130: a ticket that did not come out still counts as sent; the alert names every such
+      // station, to tell the kitchen by hand.
       if (bad === undefined) done.kitchen = true;
-      else kitchen = says.kitchenFailed(says.printFailure(bad.reason));
+      const parts = [
+        ...(bad === undefined ? [] : [says.kitchenFailed(says.printFailure(bad.reason))]),
+        ...sent.unprinted.map((u) =>
+          says.kitchenUnprinted(u.stationName, says.printFailure(u.reason)),
+        ),
+      ];
+      if (parts.length > 0) kitchen = parts.join(' ');
     } catch (failure) {
       kitchen = says.kitchenFailed(says.error(failure));
     }

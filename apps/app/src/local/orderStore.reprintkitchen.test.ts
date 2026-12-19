@@ -177,4 +177,47 @@ describe('reprint a kitchen ticket', () => {
       code: 'sell_permission_missing',
     });
   });
+  // #1130: a dish sent anyway because no ticket came out is copied as the order itself.
+  it('a copy of a ticket that never came out says the first may be missing, and clears it', async () => {
+    const { jobs, driver, state } = printer({ ok: false, reason: 'paper_out' });
+    const { db, commands } = await tablet(driver);
+    const order = await commands.addDish(
+      { orderId: null, tableId: TABLE_ID },
+      { menuItemId: TACO.id },
+    );
+    await commands.sendOrder(order.id);
+    state.answer = { ok: true };
+    jobs.length = 0;
+
+    expect(await commands.reprintKitchen(order.id, COCINA.id)).toEqual({ ok: true });
+    expect(jobs[0]?.ticket.copy).toBe(true);
+    expect(text(jobs[0])).toContain(paper.kitchen.firstMayBeMissing.toLowerCase());
+
+    // Once a copy came out, the next copy is the plain copy again.
+    jobs.length = 0;
+    await commands.reprintKitchen(order.id, COCINA.id);
+    expect(text(jobs[0])).not.toContain(paper.kitchen.firstMayBeMissing.toLowerCase());
+    expect(
+      (await readOrder(db, order.id))?.events?.filter((e) => e.kind === 'reprinted'),
+    ).toHaveLength(2);
+  });
+
+  it('a copy that fails does not make a printed dish owed: the next Enviar never prints it twice (#1130)', async () => {
+    const { jobs, driver, state } = printer();
+    const { commands } = await tablet(driver);
+    let order = await commands.addDish(
+      { orderId: null, tableId: TABLE_ID },
+      { menuItemId: TACO.id },
+    );
+    await commands.sendOrder(order.id);
+    const firstId = order.lines?.[0]?.id ?? '';
+    state.answer = { ok: false, reason: 'paper_out' };
+    await commands.reprintKitchen(order.id, COCINA.id);
+    state.answer = { ok: true };
+    jobs.length = 0;
+    order = await commands.addDish({ orderId: order.id, tableId: null }, { menuItemId: TACO.id });
+    await commands.sendOrder(order.id);
+    expect(jobs).toHaveLength(1);
+    expect(jobs[0]?.id).not.toContain(firstId);
+  });
 });
