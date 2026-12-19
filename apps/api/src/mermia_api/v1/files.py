@@ -5,41 +5,53 @@ receipt on an expense now; a purchase photo, a CFDI or a waste photo later).
   says whose they are is `public.raw_file` (`migrations/20261219160000_raw_file_purpose.sql`,
   written and read through `app.store_file` and `app.read_file`). The same bytes twice in a tenant
   are one row: the second upload answers the first one's id.
-- What it is comes from the BYTES (`sniff`), never from the client's header or file name: JPEG, PNG,
-  WebP, HEIC, PDF or XML, else `415`. Over 5 MiB is `413`.
+- What it is comes from the BYTES (`sniff`), never from the client's header or file name, and each
+  purpose takes only some types (`ALLOWED`): a receipt is an image or a PDF, a purchase's CFDI an
+  XML (only one whose root is `cfdi:Comprobante`, never an SVG or an XHTML) or a PDF; anything
+  else is `415`. Over 5 MiB is `413`, said before the body is read when the header says so
+  (`_Capped`).
+- The same bytes for ANOTHER purpose are `409`: the answer never carries the other file's id.
 - The permission depends on the purpose (`ACCESS`, the only place that says so): the receipt of an
   expense is `finance.write` to upload and `finance.read` to open. A file of another tenant is
   `404`, as one that does not exist.
 - `GET` answers the file with `url`, a link to the bucket that stops working after 10 minutes. The
-  bucket is never public: the API signs with the service key, which only this module holds.
+  bucket is never public: the API signs with the service key, which only this module holds. Only
+  an image is shown by the browser; a PDF or an XML is signed with `download`, so Storage sends
+  it as an attachment.
 """
 
 import hashlib
 import json
 import logging
+import re
 import urllib.error
 import urllib.parse
 import urllib.request
+from collections.abc import Callable, Coroutine
 from dataclasses import dataclass
-from typing import Annotated, Protocol
+from typing import Annotated, Any, Protocol
 from uuid import UUID
 
 import psycopg
-from fastapi import APIRouter, Depends, File, Form, UploadFile
+from fastapi import APIRouter, Depends, File, Form, Request, Response, UploadFile
+from fastapi.routing import APIRoute
+from fastapi.security.utils import get_authorization_scheme_param
+from starlette.types import Message
 
 from mermia_contracts import envvars
 from tamal_contracts import finance as f
 from tamal_contracts.common import ErrorCode
 from tamal_contracts.permissions import Permission as P
 
-from .errors import ApiError, forbidden, not_found, unavailable
+from .errors import ApiError, forbidden, not_found, unauthenticated, unavailable
 from .session import UserSession
 
 log = logging.getLogger(__name__)
-router = APIRouter()
 TAG = "Files"
 BUCKET = "raw-files"
 MAX_BYTES = 5 * 1024 * 1024
+ENVELOPE = 64 * 1024
+"""What a multipart body adds to the file: its boundaries and the `purpose` field."""
 LINK_SECONDS = 600
 RETRY_AFTER = 5
 TIMEOUT = 15
@@ -60,6 +72,15 @@ ACCESS: dict[f.FilePurpose, Access] = {
 }
 """What a caller needs for a file by what it is for. One line to add when a screen gets its own."""
 
+IMAGES = frozenset({"image/jpeg", "image/png", "image/webp", "image/heic"})
+ALLOWED: dict[f.FilePurpose, frozenset[str]] = {
+    f.FilePurpose.expense_receipt: IMAGES | {"application/pdf"},
+    f.FilePurpose.purchase_photo: IMAGES,
+    f.FilePurpose.waste_photo: IMAGES,
+    f.FilePurpose.purchase_cfdi: frozenset({"application/xml", "application/pdf"}),
+}
+EXTENSION = {"application/pdf": "pdf", "application/xml": "xml"}
+
 _HEIC_BRANDS = (b"heic", b"heix", b"hevc", b"hevx", b"heim", b"heis", b"mif1", b"msf1")
 
 
@@ -75,10 +96,24 @@ def sniff(data: bytes) -> str | None:
         return "image/heic"
     if data.startswith(b"%PDF-"):
         return "application/pdf"
-    head = data[:512].lstrip(b"\xef\xbb\xbf \t\r\n")
-    if head.startswith((b"<?xml", b"<cfdi:Comprobante")):
+    if _is_cfdi(data):
         return "application/xml"
     return None
+
+
+_CFDI_ROOT = re.compile(
+    rb"\A(?:\xef\xbb\xbf)?\s*(?:<\?xml[^>]*\?>\s*)?(?:<!--.*?-->\s*)*<cfdi:Comprobante[\s>/]", re.S
+)
+
+
+def _is_cfdi(data: bytes) -> bool:
+    """An XML whose root is `cfdi:Comprobante`: the only XML kept. A look at the first bytes, with
+    no parser, so nothing is resolved or fetched; a DOCTYPE or an entity anywhere refuses it, and
+    an SVG or an XHTML is not this root."""
+    lowered = data.lower()
+    if b"<!doctype" in lowered or b"<!entity" in lowered:
+        return False
+    return _CFDI_ROOT.match(data) is not None
 
 
 class StorageError(Exception):
@@ -88,8 +123,9 @@ class StorageError(Exception):
 class FileStorage(Protocol):
     def put(self, path: str, data: bytes, mime: str) -> None: ...
 
-    def sign(self, path: str, seconds: int) -> str:
-        """A link that downloads the object and stops working after `seconds`."""
+    def sign(self, path: str, seconds: int, download: str | None = None) -> str:
+        """A link that stops working after `seconds`. With `download` (a file name) Storage sends
+        the object as an attachment, so the browser saves it instead of showing it."""
         ...
 
 
@@ -130,7 +166,7 @@ class SupabaseStorage:
     def put(self, path: str, data: bytes, mime: str) -> None:
         self._call("POST", f"/object/{BUCKET}/{urllib.parse.quote(path)}", data, mime)
 
-    def sign(self, path: str, seconds: int) -> str:
+    def sign(self, path: str, seconds: int, download: str | None = None) -> str:
         answer = self._call(
             "POST",
             f"/object/sign/{BUCKET}/{urllib.parse.quote(path)}",
@@ -141,7 +177,52 @@ class SupabaseStorage:
             signed = json.loads(answer)["signedURL"]
         except (ValueError, KeyError, TypeError):
             raise StorageError("storage sent no link") from None
-        return f"{(envvars.read('SUPABASE_URL') or '').rstrip('/')}/storage/v1{signed}"
+        base = (envvars.read("SUPABASE_URL") or "").rstrip("/")
+        link = f"{base}/storage/v1{signed}"
+        # the token does not cover this parameter: Storage reads it when the link is opened
+        return link if download is None else f"{link}&download={urllib.parse.quote(download)}"
+
+
+def _too_large() -> ApiError:
+    return ApiError(
+        413,
+        ErrorCode.payload_too_large,
+        "The file is over 5 MB.",
+        "La foto pesa más de 5 MB. Elige otra o toma una más chica.",
+    )
+
+
+class _Capped(APIRoute):
+    """As `pos_push._ByteCountedRoute`: a request with no bearer token buffers nothing, the
+    declared length is checked before a byte is read, and the bytes are counted as they arrive
+    (a chunked body has no length, and a header can say less than what follows)."""
+
+    def get_route_handler(self) -> Callable[[Request], Coroutine[Any, Any, Response]]:
+        handler = super().get_route_handler()
+
+        async def capped(request: Request) -> Response:
+            scheme, token = get_authorization_scheme_param(request.headers.get("authorization"))
+            if scheme.lower() != "bearer" or not token:
+                raise unauthenticated()  # before a byte is read: strangers buffer nothing
+            declared = request.headers.get("content-length", "")
+            if declared.isdigit() and int(declared) > MAX_BYTES + ENVELOPE:
+                raise _too_large()
+            body = bytearray()
+            async for chunk in request.stream():
+                body += chunk
+                if len(body) > MAX_BYTES + ENVELOPE:
+                    raise _too_large()
+            whole = bytes(body)
+
+            async def replay() -> Message:
+                return {"type": "http.request", "body": whole, "more_body": False}
+
+            return await handler(Request(request.scope, replay))
+
+        return capped
+
+
+router = APIRouter(route_class=_Capped)
 
 
 def storage() -> FileStorage:
@@ -179,37 +260,38 @@ def upload_file(
     file: Annotated[UploadFile, File(description="The bytes.")],
     purpose: Annotated[f.FilePurpose, Form(description="What it is for.")],
 ) -> f.StoredFile:
-    write = ACCESS[purpose].write
-    s.require(write)
-    data = file.file.read(MAX_BYTES + 1)  # shortcut: the proxy caps the body; add a cap there
+    s.require(ACCESS[purpose].write)
+    data = file.file.read(MAX_BYTES + 1)
     if len(data) > MAX_BYTES:
-        raise ApiError(
-            413,
-            ErrorCode.payload_too_large,
-            "The file is over 5 MB.",
-            "La foto pesa más de 5 MB. Elige otra o toma una más chica.",
-        )
+        raise _too_large()
     mime = sniff(data)
-    if mime is None:
+    if mime is None or mime not in ALLOWED[purpose]:
         raise ApiError(
             415,
             ErrorCode.validation_error,
-            "Only JPEG, PNG, WebP, HEIC, PDF and XML files are kept.",
-            "Solo se guardan fotos (JPG, PNG, WebP, HEIC), PDF y XML.",
+            "This kind of file is not kept for this use.",
+            "Este tipo de archivo no se guarda aquí. Usa una foto (JPG, PNG, WebP, HEIC) o un PDF.",
         )
     sha = hashlib.sha256(data).hexdigest()
     path = f"{s.caller.tenant_id}/{sha}"
     try:
         bucket.put(path, data, mime)
         row = s.conn.execute(
-            f"select {_COLUMNS} from app.store_file(%s, %s, %s, %s, %s, %s)",
-            (write.value, sha, mime, len(data), purpose.value, path),
+            f"select {_COLUMNS} from app.store_file(%s, %s, %s, %s)",
+            (sha, mime, len(data), purpose.value),
         ).fetchone()
     except StorageError:
         raise unavailable(RETRY_AFTER) from None
     except psycopg.errors.InsufficientPrivilege:
         log.warning("files.refused request=%s", s.request_id)
         raise forbidden() from None
+    except psycopg.errors.UniqueViolation:  # the same bytes are kept for another purpose
+        raise ApiError(
+            409,
+            ErrorCode.conflict,
+            "These bytes are already stored for another purpose.",
+            "Este archivo ya se guardó para otro uso. Toma o elige otra foto.",
+        ) from None
     assert row is not None
     log.info("files.stored request=%s file=%s purpose=%s", s.request_id, row[0], purpose.value)
     return _stored(row)
@@ -231,7 +313,9 @@ def get_file(id: UUID, s: UserSession, bucket: Bucket) -> f.StoredFile:
         raise not_found("file")
     s.require(ACCESS[f.FilePurpose(row[1])].read)
     try:
-        url = bucket.sign(row[6], LINK_SECONDS)
+        mime: str = row[2]
+        name = None if mime.startswith("image/") else f"{row[4][:12]}.{EXTENSION.get(mime, 'bin')}"
+        url = bucket.sign(row[6], LINK_SECONDS, name)
     except StorageError:
         raise unavailable(RETRY_AFTER) from None
     return _stored(row, url)

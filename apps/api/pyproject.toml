@@ -5,7 +5,7 @@ description = "MermIA backend: one FastAPI service (channels, agent, ingestion, 
 requires-python = ">=3.12"
 dependencies = [
     "fastapi>=0.115",
-    "python-multipart>=0.0.9",  # TM-1116: `POST /v1/files` is a form
+    "python-multipart>=0.0.22",  # TM-1116: `POST /v1/files` is a form
     "uvicorn>=0.34",
     "mermia-contracts",
     "openpyxl>=3.1",
