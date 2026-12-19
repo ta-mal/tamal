@@ -23,12 +23,12 @@ def test_top_is_highest_margin_first_and_bottom_lowest_first() -> None:
 
 
 def test_ties_are_ordered_by_name() -> None:
-    top, bottom = rank_dishes([dish("Zeta", 1000, 0), dish("Alfa", 1000, 0), dish("Beta", 1000, 0)])
+    top, bottom = rank_dishes([dish("Zeta", 1000, 1), dish("Alfa", 1000, 1), dish("Beta", 1000, 1)])
     assert names(top) == names(bottom) == ["Alfa", "Beta", "Zeta"]
 
 
 def test_only_five_each_way() -> None:
-    rows = [dish(f"D{n}", 1000 + n * 100, 0) for n in range(8)]
+    rows = [dish(f"D{n}", 1000 + n * 100, 1) for n in range(8)]
     top, bottom = rank_dishes(rows)
     assert names(top) == ["D7", "D6", "D5", "D4", "D3"]
     assert names(bottom) == ["D0", "D1", "D2", "D3", "D4"]
@@ -69,3 +69,17 @@ def test_food_cost_pct_is_null_when_it_does_not_fit_or_there_are_no_sales() -> N
     assert by["Gratis"].food_cost_pct is None and by["Gratis"].margin == -5
     assert by["Ok"].food_cost_pct == Decimal("33.3333")
     assert by["Ok"].units == Decimal("1")
+
+
+def test_a_recipe_that_took_no_cost_has_no_margin_and_never_leads() -> None:
+    top, bottom = rank_dishes([dish("Vacia", 9000, 0), dish("Con", 100, 50)])
+    assert names(top) == ["Con"]
+    assert names(bottom) == ["Con", "Vacia"]
+    assert (bottom[1].margin, bottom[1].food_cost_pct) == (None, None)
+
+
+def test_equal_names_and_margins_fall_back_to_the_id() -> None:
+    rows = [dish("Igual", 1000, 100) for _ in range(3)]
+    top, bottom = rank_dishes(rows)
+    ids = sorted(r.menu_item_id for r in rows)
+    assert [i.menu_item_id for i in top] == [i.menu_item_id for i in bottom] == ids

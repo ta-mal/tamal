@@ -51,6 +51,55 @@ select is((select row(net_sales, cost, has_recipe)::text from app.dish_performan
 select is((select count(*) from app.dish_performance(:TA, array[:LOC]::uuid[], '2099-03-16', '2099-03-31')), 0::bigint, 'outside the range, nothing');
 select is((select count(*) from app.dish_performance(:TA, array[]::uuid[], '2099-03-01', '2099-03-31')), 0::bigint, 'no location in scope, nothing');
 
+-- the dishes' cost is the statement's cost of goods for the same range
+select is((select sum(cost) from app.dish_performance(:TA, array[:LOC]::uuid[], '2099-03-01', '2099-03-31')),
+          (select sum(cost_of_goods) from app.income_statement_days(:TA, array[:LOC]::uuid[], '2099-03-01', '2099-03-31')),
+          'the dish costs add up to the statement''s cost of goods');
+
+-- an imported (Soft Restaurant) day has no POS facts: its dish rows are left out
+insert into public.source (id, tenant_id, kind) values ('50505050-0000-7000-8000-000000001112', :TA, 'sr_report');
+insert into public.import_batch (id, tenant_id, source_id, location_id, parser, slice_key, status, applied_at)
+values ('b0b0b0b0-0000-7000-8000-000000001112', :TA, '50505050-0000-7000-8000-000000001112', :LOC, 'sr_items@v1', 'sr:1112', 'applied', now());
+insert into public.item_sales_agg (tenant_id, location_id, source_id, batch_id, period_from, period_to, menu_item_id, units, gross, discount, net)
+values (:TA, :LOC, '50505050-0000-7000-8000-000000001112', 'b0b0b0b0-0000-7000-8000-000000001112', '2099-03-20', '2099-03-20', :Z, 4, 23200, 0, 23200);
+select is((select sum(units) from app.v_item_sales_daily where location_id = :LOC and business_date = '2099-03-20'), 4::numeric, 'the import is in the sales view');
+select is((select net_sales from app.dish_performance(:TA, array[:LOC]::uuid[], '2099-03-01', '2099-03-31') where menu_item_id = :Z), 5000::bigint,
+          'but an imported day does not count for the dish');
+
+-- the entry function: an account session of the tenant, in its own scope
+\set OWN '''11111111-1111-4111-8111-111111111112'''
+\set TB '''bbbbbbbb-0000-7000-8000-000000001112'''
+\set LOCB '''b1b1b1b1-0000-7000-8000-000000001112'''
+insert into public.tenant (id, name) values (:TB, 'Otra taquería');
+insert into public.location (tenant_id, id, name, timezone) values (:TB, :LOCB, 'Ajena', 'America/Mexico_City');
+insert into public.app_user (id, name) values (:OWN, 'Dueña');
+insert into public.membership (tenant_id, user_id, role, location_ids, all_locations) values (:TA, :OWN, 'owner', null, true);
+
+create function pg_temp.as_caller(sess text, sql text) returns text language plpgsql as $$
+declare
+  r text;
+begin
+  perform set_config('request.jwt.claims', jsonb_build_object(
+    'sub', gen_random_uuid(), 'role', 'authenticated', 'tenant_id', 'aaaaaaaa-0000-7000-8000-000000001112',
+    'app_user_id', '11111111-1111-4111-8111-111111111112', 'app_role', 'owner', 'session', sess, 'location_ids', null)::text, true);
+  set local role authenticated;
+  begin
+    execute sql into r;
+    reset role;
+    return r;
+  exception when others then
+    reset role;
+    return 'ERR ' || sqlstate;
+  end;
+end $$;
+
+select is(pg_temp.as_caller('account', $$select count(*)::text from app.read_dish_performance('2099-03-01', '2099-03-31', null)$$), '2', 'an owner reads the two dishes');
+select is(pg_temp.as_caller('pin', $$select count(*)::text from app.read_dish_performance('2099-03-01', '2099-03-31', null)$$), 'ERR 42501', 'a PIN session is refused');
+select is(pg_temp.as_caller('account', $$select count(*)::text from app.read_dish_performance('2099-03-01', '2099-03-31', 'b1b1b1b1-0000-7000-8000-000000001112')$$),
+          'ERR P0002', 'another tenant''s location is not found');
+select is(pg_temp.as_caller('account', $$select count(*)::text from app.read_dish_performance('2099-03-31', '2099-03-01', null)$$), 'ERR 22023', 'a range backwards is refused');
+select throws_ok($$select * from app.read_dish_performance('2099-03-01', '2099-03-31', null)$$, '42501', null, 'with no session at all');
+
 -- the internal function is the database's; the read is for an account session only
 select ok(not has_function_privilege('authenticated', 'app.dish_performance(uuid, uuid[], date, date)', 'execute'), 'the rows are not for clients');
 select ok(not has_function_privilege('service_role', 'app.dish_performance(uuid, uuid[], date, date)', 'execute'), 'nor for the service role');

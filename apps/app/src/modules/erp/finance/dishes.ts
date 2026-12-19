@@ -2,7 +2,11 @@ import type { ItemPerformance } from '@tamal/api-client';
 import { formatCentavos } from '../../../strings';
 import { DISHES_ES as T } from './summaryStrings';
 
-/** A food cost above this (percent of the net sale) is a low margin: the amber "Revisa". */
+/**
+ * A food cost above this (percent of the net sale) is a low margin: the amber "Revisa".
+ * shortcut: a fixed 40%, not the tenant's target_food_cost_pct that Costeo uses; upgrade when the
+ * dashboard carries the target.
+ */
 const LOW_MARGIN_FOOD_COST = 40;
 
 const UNITS = new Intl.NumberFormat('es-MX', { maximumFractionDigits: 1 });

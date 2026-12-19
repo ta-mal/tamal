@@ -96,8 +96,11 @@ TOP_N = 5
 
 
 def _performance(d: DishRow) -> f.ItemPerformance:
-    margin = clamp(d.net_sales - d.cost) if d.has_recipe else None
-    pct = _pct(Decimal(100) * d.cost / d.net_sales) if d.has_recipe and d.net_sales > 0 else None
+    # A recipe that took no cost (an ingredient without price, a parked line, a recipe with no
+    # lines) says nothing about the margin: it is treated as no recipe, never as a 0% food cost.
+    costed = d.has_recipe and d.cost > 0
+    margin = clamp(d.net_sales - d.cost) if costed else None
+    pct = _pct(Decimal(100) * d.cost / d.net_sales) if costed and d.net_sales > 0 else None
     return f.ItemPerformance(
         menu_item_id=d.menu_item_id,
         name=d.name,
@@ -109,19 +112,19 @@ def _performance(d: DishRow) -> f.ItemPerformance:
 
 
 def rank_dishes(rows: list[DishRow]) -> tuple[list[f.ItemPerformance], list[f.ItemPerformance]]:
-    """Top 5 by margin (highest first) and bottom 5 (lowest first); ties by name.
+    """Top 5 by margin (highest first) and bottom 5 (lowest first); ties by name, then id.
 
     A dish with no recipe has no margin: never in the top, and in the bottom only after the dishes
     with a margin, to fill it up to 5.
     """
     items = [_performance(d) for d in rows]
     costed = [i for i in items if i.margin is not None]
-    top = sorted(costed, key=lambda i: (-(i.margin or 0), i.name))[:TOP_N]
-    bottom = sorted(costed, key=lambda i: (i.margin or 0, i.name))[:TOP_N]
+    top = sorted(costed, key=lambda i: (-(i.margin or 0), i.name, i.menu_item_id))[:TOP_N]
+    bottom = sorted(costed, key=lambda i: (i.margin or 0, i.name, i.menu_item_id))[:TOP_N]
     if len(bottom) < TOP_N:
-        bottom += sorted((i for i in items if i.margin is None), key=lambda i: i.name)[
-            : TOP_N - len(bottom)
-        ]
+        bottom += sorted(
+            (i for i in items if i.margin is None), key=lambda i: (i.name, i.menu_item_id)
+        )[: TOP_N - len(bottom)]
     return top, bottom
 
 

@@ -71,8 +71,16 @@ declare
   locs uuid[];
 begin
   w := app.finance_actor('finance.read');
-  if p_start is null or p_end is null or p_end < p_start or p_end - p_start + 1 > 366 then
+  if p_start is null or p_end is null then
     raise exception 'The date range is not valid.' using errcode = '22023';
+  end if;
+  if p_end < p_start then
+    raise exception 'The date range is not valid.' using errcode = '22023', detail = 'end',
+      hint = 'La fecha final no puede ser anterior a la inicial.';
+  end if;
+  if p_end - p_start + 1 > 366 then
+    raise exception 'The date range is longer than 366 days.' using errcode = '22023', detail = 'end',
+      hint = 'Pide como máximo 366 días.';
   end if;
   if p_location is not null then
     perform app.floor_check_scope(w.tenant_id, w.all_locations, w.location_ids, p_location);
