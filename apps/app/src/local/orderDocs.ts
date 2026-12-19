@@ -961,7 +961,13 @@ export function cancelVoidedLineIds(order: Order): string[] {
  */
 export function recordPrintFailed(
   order: Order,
-  ticket: { ticket: 'kitchen' | 'precheck' | 'receipt'; station_id?: string; line_ids?: string[] },
+  ticket: {
+    ticket: 'kitchen' | 'precheck' | 'receipt';
+    station_id?: string;
+    line_ids?: string[];
+    /** #1130: Enviar marked these lines sent although no ticket came out. */
+    sent_anyway?: true;
+  },
   reason: string,
   actor: Actor,
 ): Order {
@@ -1001,7 +1007,7 @@ export function unprintedKitchenLines(order: Order, stationId: string): Set<stri
     if (
       event.kind === 'print_failed' &&
       event.data.ticket === 'kitchen' &&
-      event.data.reason !== 'timeout'
+      event.data.sent_anyway === true
     ) {
       for (const id of ids) open.add(id);
     } else if (

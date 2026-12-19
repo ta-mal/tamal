@@ -127,6 +127,7 @@ describe('print_failed on the order trail', () => {
       station_id: COCINA.id,
       line_ids: (after?.lines ?? []).map((line) => line.id),
       reason: 'cover_open',
+      sent_anyway: true,
     });
     // ERMO 2026-12-19 (#1130): sent anyway; the print_failed above says no ticket came out.
     expect(after?.lines?.[0]?.sent_at).not.toBeNull();

@@ -494,7 +494,14 @@ function rerouted(
   to: RerouteTarget | undefined,
   actor: Actor,
 ): Order {
-  if (to === undefined) return order;
+  if (to === undefined) {
+    // #1130: the copy or the confirmation covers dishes sent anyway: they are no longer owed.
+    const owed = unprintedKitchenLines(order, stationId);
+    const covered = ids.filter((id) => owed.has(id));
+    return covered.length === 0
+      ? order
+      : recordKitchenReprint(order, { station_id: stationId, line_ids: covered }, actor);
+  }
   return recordKitchenReroute(
     order,
     {
@@ -1799,7 +1806,7 @@ export function createOrderCommands(
         const after = sendLines(current, lineIds, stationId, actor);
         // #1130: lines sent anyway whose ticket did not come out count as this call's too.
         const owed = unprintedKitchenLines(current, stationId);
-        if (after !== current || (to !== undefined && lineIds.some((id) => owed.has(id)))) {
+        if (after !== current || lineIds.some((id) => owed.has(id))) {
           // Only the lines this call marked: ones already sent or voided are not "rerouted".
           const unsent = new Set(
             (current.lines ?? [])
@@ -2135,6 +2142,7 @@ export function createOrderCommands(
                           ticket: 'kitchen',
                           station_id: station.id,
                           line_ids: [...owed, ...lines].map((line) => line.id),
+                          ...(outcome.reason === 'timeout' ? {} : { sent_anyway: true as const }),
                         },
                         outcome.reason,
                         current,

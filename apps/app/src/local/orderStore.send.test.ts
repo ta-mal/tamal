@@ -188,6 +188,30 @@ describe('send to kitchen and bar', () => {
     expect(jobs[0]?.id).not.toContain(owedId);
   });
 
+  it('"Sí, salió" on a ticket that carried an owed dish clears it too (#1130)', async () => {
+    const { jobs, driver, answers } = printer({ Cocina: { ok: false, reason: 'paper_out' } });
+    const { commands } = await tablet(driver);
+    let order = await commands.addDish(
+      { orderId: null, tableId: TABLE_ID },
+      { menuItemId: TACO.id },
+    );
+    const first = await commands.sendOrder(order.id);
+    const owedId = first.unprinted[0]?.lineIds[0] ?? '';
+    answers.Cocina = { ok: false, reason: 'timeout' };
+    order = await commands.addDish({ orderId: order.id, tableId: null }, { menuItemId: TACO.id });
+    const second = await commands.sendOrder(order.id);
+    const lineIds = second.failed[0]?.lineIds ?? [];
+    expect(lineIds).toContain(owedId);
+    await commands.confirmSent(order.id, COCINA.id, lineIds);
+
+    answers.Cocina = { ok: true };
+    jobs.length = 0;
+    order = await commands.addDish({ orderId: order.id, tableId: null }, { menuItemId: TACO.id });
+    await commands.sendOrder(order.id);
+    expect(jobs).toHaveLength(1);
+    expect(jobs[0]?.id).not.toContain(owedId);
+  });
+
   it('with no printer on the device the lines are still sent', async () => {
     const { db, commands } = await tablet({
       print: () => Promise.resolve({ ok: false, reason: 'no_printer' }),

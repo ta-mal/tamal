@@ -1777,6 +1777,7 @@ Their `data` says which ticket:
 | `on_screen` | For `precheck_printed`: `true` when the bill was shown on the tablet and no paper came out (since v0.57.3, #1131). Absent when it was printed. |
 | `printer` | The name of the printer it was sent to: the one that failed, or the one it went to instead. |
 | `from_printer` | For `print_rerouted`: the printer it should have gone to. |
+| `sent_anyway` | For `print_failed` of a kitchen ticket: `true` when the lines were marked sent although no ticket came out (since v0.57.3, #1130); absent when they stayed unsent (a `timeout`, a failed copy). |
 | `reason` | For `print_failed`: why, in a word (`paper_out`, `offline`, `cover_open`, `timeout`). |
 | `void` | For `reprinted` of a kitchen ticket: `true` when the copy is of a cancellation ticket (the dishes voided or cancelled, under `NO PREPARAR`); absent for a copy of the order ticket. Since v0.54.16 (#1036). |
 

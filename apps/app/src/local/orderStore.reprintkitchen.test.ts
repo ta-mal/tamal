@@ -201,4 +201,23 @@ describe('reprint a kitchen ticket', () => {
       (await readOrder(db, order.id))?.events?.filter((e) => e.kind === 'reprinted'),
     ).toHaveLength(2);
   });
+
+  it('a copy that fails does not make a printed dish owed: the next Enviar never prints it twice (#1130)', async () => {
+    const { jobs, driver, state } = printer();
+    const { commands } = await tablet(driver);
+    let order = await commands.addDish(
+      { orderId: null, tableId: TABLE_ID },
+      { menuItemId: TACO.id },
+    );
+    await commands.sendOrder(order.id);
+    const firstId = order.lines?.[0]?.id ?? '';
+    state.answer = { ok: false, reason: 'paper_out' };
+    await commands.reprintKitchen(order.id, COCINA.id);
+    state.answer = { ok: true };
+    jobs.length = 0;
+    order = await commands.addDish({ orderId: order.id, tableId: null }, { menuItemId: TACO.id });
+    await commands.sendOrder(order.id);
+    expect(jobs).toHaveLength(1);
+    expect(jobs[0]?.id).not.toContain(firstId);
+  });
 });
