@@ -253,6 +253,8 @@ for (const screen of screens) {
         return {
           x: Math.round((button?.x ?? 0) - (card?.x ?? 0)),
           y: Math.round((card?.y ?? 0) + (card?.height ?? 0) - (button?.y ?? 0)),
+          // A tablet's ticket has a fixed size: from its top edge too.
+          top: screen.name === 'phone' ? 0 : Math.round((button?.y ?? 0) - (card?.y ?? 0)),
         };
       };
       const before = await inTicket();

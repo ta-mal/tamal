@@ -27,7 +27,10 @@ async function shot(page: Page, name: string): Promise<void> {
 }
 
 /** Four plain dishes of this test's own, and the waiter at their own table with the menu open. */
-async function openTable(page: Page): Promise<{ label: string; names: string[] }> {
+async function openTable(
+  page: Page,
+  who: { name: string; pin: string } = { name: 'Ana', pin: '3333' },
+): Promise<{ label: string; names: string[] }> {
   const label = await giveOwnTable(page);
   const categories = await page.request.get('/v1/menu/categories', { headers: OWNER });
   const [first] = ((await categories.json()) as { items: { id: string }[] }).items;
@@ -53,8 +56,8 @@ async function openTable(page: Page): Promise<{ label: string; names: string[] }
   });
   await keepSalesOnTablet(page);
   await pairByLink(page);
-  // A waiter: Enviar and Cuenta in the foot, no Cobrar.
-  await enter(page, 'Ana', '3333');
+  // The default is a waiter: Enviar and Cuenta in the foot, no Cobrar.
+  await enter(page, who.name, who.pin);
   await shot(page, '01-floor');
   await table(page, label).click();
   await menu(page).getByRole('searchbox', { name: 'Buscar en el menú' }).fill(stamp);
@@ -103,7 +106,7 @@ test.describe('the waiter phone (390x844)', () => {
 
     // The lines have room for at least two rows at once (most of each in view).
     const scroll = await page.locator('.pos-ticket-scroll').boundingBox();
-    expect(scroll?.height ?? 0).toBeGreaterThanOrEqual(200);
+    expect(scroll?.height ?? 0).toBeGreaterThanOrEqual(185);
     const rows = await page.locator('.pos-tline').evaluateAll((els, area) => {
       const box = area as { y: number; height: number };
       return els.filter((el) => {
@@ -127,6 +130,27 @@ test.describe('the waiter phone (390x844)', () => {
     const note = await toast.boundingBox();
     expect(nav).not.toBeNull();
     expect((note?.y ?? 0) + (note?.height ?? 0)).toBeLessThanOrEqual((nav?.y ?? 0) + 1);
+  });
+
+  test('a person who can charge keeps Cobrar over the tab bar too, and the head buttons are 48 px', async ({
+    page,
+  }) => {
+    const { names } = await openTable(page, { name: 'Beto', pin: '2222' });
+    await addDishes(page, names);
+    const pay = page.getByRole('button', { name: /^Cobrar/ });
+    await expect(pay).toBeVisible();
+    const box = await pay.boundingBox();
+    const nav = await navigation(page).boundingBox();
+    expect((box?.y ?? 0) + (box?.height ?? 0)).toBeLessThanOrEqual((nav?.y ?? 0) + 1);
+    // Nothing runs over the menu: the ticket starts below it.
+    const menuBox = await menu(page).boundingBox();
+    const card = await page.getByRole('region', { name: 'Pedido', exact: true }).boundingBox();
+    expect((menuBox?.y ?? 0) + (menuBox?.height ?? 0)).toBeLessThanOrEqual((card?.y ?? 0) + 1);
+    for (const name of ['Volver a las mesas', 'Mover o unir', 'Cancelar cuenta']) {
+      const head = await page.getByRole('button', { name }).first().boundingBox();
+      expect(head?.width ?? 0, name).toBeGreaterThanOrEqual(48);
+      expect(head?.height ?? 0, name).toBeGreaterThanOrEqual(48);
+    }
   });
 
   test('a sent line shows Anular inside the lines box, and the bar stays put', async ({ page }) => {

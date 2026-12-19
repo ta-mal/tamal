@@ -85,7 +85,9 @@
     display: flex;
     flex: 1 1 0;
     flex-direction: column;
-    min-height: 0;
+    /* A floor for the tallest case (a cashier's Cobrar under Enviar and Cuenta): shorter than
+       that the panel scrolls, and the ticket never runs over the menu or under the tab bar. */
+    min-height: 560px;
     gap: 8px;
   }
   .pos-order-body .pos-menu {
@@ -122,7 +124,8 @@
     font-size: 17px;
   }
   .pos-ticket-foot small {
-    display: none;
+    font-size: 12px;
+    line-height: 1.1;
   }
   .pos-ticket-foot .pos-order-discount {
     margin: 0;
@@ -151,6 +154,7 @@
     flex-wrap: nowrap;
   }
   .pos-tline .pos-edit {
+    min-width: 48px;
     gap: 0;
     padding: 0;
     font-size: 0;
