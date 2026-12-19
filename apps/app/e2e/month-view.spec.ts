@@ -1,0 +1,231 @@
+import { AxeBuilder } from '@axe-core/playwright';
+import { expect, type Page, test } from '@playwright/test';
+import { navigation, signInDemo } from './shell-helpers';
+
+/**
+ * Finanzas › Gastos y nómina › El mes (#1118) against the mock API. The mock has one branch
+ * (Centro, payroll of 23-29 Nov only), so the Norte / Plaza case routes the lists through the
+ * browser. The mock keeps no memory of a create: the screen shows the API's own answer.
+ * Screenshots go where SHOTS says (not committed).
+ */
+const SHOTS = process.env.TAMAL_SHOTS_DIR;
+
+// The clock is the file's: the same business day for every test (the mock's demo day, 2026-12-01).
+test.beforeEach(async ({ page }) => {
+  await page.clock.setFixedTime(new Date('2026-12-01T12:00:00-06:00'));
+});
+
+async function openMonth(page: Page): Promise<void> {
+  await signInDemo(page, 'dueño');
+  const direct = navigation(page).getByRole('button', { name: 'Finanzas', exact: true });
+  if ((await direct.count()) > 0) await direct.click();
+  else {
+    await navigation(page).getByRole('button', { name: 'Más' }).click();
+    await page
+      .getByRole('dialog', { name: 'Más secciones' })
+      .getByRole('button', { name: /^Finanzas/ })
+      .click();
+  }
+  const sections = navigation(page).getByRole('group', { name: 'Secciones de Finanzas' });
+  if ((await sections.count()) > 0)
+    await sections.getByRole('button', { name: 'Gastos y nómina' }).click();
+  else await page.getByRole('button', { name: 'Gastos y nómina' }).click();
+  await page.getByRole('tab', { name: 'El mes' }).click();
+  await expect(page.getByRole('heading', { name: 'Diciembre 2026' })).toBeVisible();
+}
+
+const settled = (sheet: ReturnType<Page['getByRole']>) =>
+  sheet.evaluate((d) => Promise.all(d.getAnimations({ subtree: true }).map((a) => a.finished)));
+
+/** The whole month in one picture: the app scrolls inside its frame, so give it the height. */
+async function tall(page: Page, path: string): Promise<void> {
+  const size = page.viewportSize();
+  if (size === null) return;
+  await page.setViewportSize({ width: size.width, height: 1900 });
+  await page.screenshot({ path });
+  await page.setViewportSize(size);
+}
+
+const noPageScroll = (page: Page) =>
+  page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+
+/** Centro, Norte and Plaza; Centro and Plaza run Renta; Norte has paid only its first week. */
+async function threeBranches(page: Page): Promise<void> {
+  let centroId = '';
+  await page.route('**/v1/locations*', async (route) => {
+    const body = (await (await route.fetch()).json()) as { items: { id: string; name: string }[] };
+    const [centro] = body.items;
+    if (centro === undefined) throw new Error('no demo location');
+    centroId = centro.id;
+    const more = (id: string, name: string) => ({ ...centro, id, name });
+    await route.fulfill({
+      json: {
+        ...body,
+        items: [
+          centro,
+          more('00000000-0000-4000-8000-0000000000a1', 'Norte'),
+          more('00000000-0000-4000-8000-0000000000a2', 'Plaza'),
+        ],
+      },
+    });
+  });
+  await page.route('**/v1/finance/payroll?*', async (route) => {
+    if (route.request().method() !== 'GET') return route.continue();
+    const body = (await (await route.fetch()).json()) as { items: Record<string, unknown>[] };
+    const model = body.items[0] ?? {
+      id: '',
+      location_id: '',
+      period_start: '',
+      period_end: '',
+      amount: 0,
+      version: 1,
+    };
+    const entry = (n: number, loc: string, start: string, end: string) => ({
+      ...model,
+      id: `00000000-0000-4000-8000-00000000b00${String(n)}`,
+      location_id: loc,
+      period_start: start,
+      period_end: end,
+      amount: 2500000,
+    });
+    const centro = centroId;
+    const norte = '00000000-0000-4000-8000-0000000000a1';
+    const plaza = '00000000-0000-4000-8000-0000000000a2';
+    return route.fulfill({
+      json: {
+        ...body,
+        items: [
+          entry(1, centro, '2026-11-30', '2026-12-06'),
+          entry(2, centro, '2026-12-07', '2026-12-13'),
+          entry(3, centro, '2026-12-14', '2026-12-20'),
+          entry(4, norte, '2026-11-30', '2026-12-06'),
+          entry(5, plaza, '2026-11-30', '2026-12-06'),
+          entry(6, plaza, '2026-12-07', '2026-12-13'),
+          entry(7, plaza, '2026-12-14', '2026-12-20'),
+        ],
+      },
+    });
+  });
+  await page.route('**/v1/finance/recurring-expenses?*', async (route) => {
+    const body = (await (await route.fetch()).json()) as { items: Record<string, unknown>[] };
+    const rent = body.items.find((c) => c.name === 'Renta del local');
+    return route.fulfill({
+      json: {
+        ...body,
+        items: [
+          ...body.items,
+          {
+            ...rent,
+            id: '00000000-0000-4000-8000-00000000c001',
+            location_id: '00000000-0000-4000-8000-0000000000a2',
+          },
+        ],
+      },
+    });
+  });
+}
+
+for (const [name, size] of [
+  ['phone', { width: 390, height: 844 }],
+  ['laptop', { width: 1280, height: 800 }],
+] as const) {
+  test.describe(`el mes at ${name}`, () => {
+    test.use({ viewport: size });
+
+    test('says what is missing and a payroll Falta opens the prefilled form; saving clears it', async ({
+      page,
+    }) => {
+      await openMonth(page);
+      // the same count as the Resumen's, for the same month
+      await expect(page.getByRole('region', { name: 'Te faltan 3 cosas' })).toBeVisible();
+      expect(await noPageScroll(page)).toBeLessThanOrEqual(0);
+      await expect(page.getByTestId('month-total')).toHaveText(/^\$[\d,]+\.\d\d$/);
+      const group = page.getByRole('group', { name: 'Centro' });
+      const falta = group.getByRole('listitem').filter({ hasText: '30 nov – 6 dic 2026' });
+      await expect(falta).toContainText('Falta');
+      if (SHOTS !== undefined) await tall(page, `${SHOTS}/mes-${name}.png`);
+      await falta.getByRole('button', { name: /Capturar la nómina de Centro/ }).click();
+      const sheet = page.getByRole('dialog', { name: 'Nueva nómina' });
+      await settled(sheet);
+      await expect(sheet.getByLabel('Del')).toHaveValue('2026-11-30');
+      await expect(sheet.getByLabel('Al')).toHaveValue('2026-12-06');
+      for (const d of ['3', '1', '0', '0', '0', '0', '0'])
+        await sheet.getByRole('button', { name: d, exact: true }).click();
+      if (SHOTS !== undefined) await page.screenshot({ path: `${SHOTS}/mes-sheet-${name}.png` });
+      const posted = page.waitForRequest(
+        (r) => r.url().includes('/v1/finance/payroll') && r.method() === 'POST',
+      );
+      await sheet.getByRole('button', { name: 'Guardar' }).click();
+      expect((await posted).postDataJSON()).toMatchObject({
+        amount: 3100000,
+        period_start: '2026-11-30',
+        period_end: '2026-12-06',
+      });
+      await expect(sheet).toBeHidden();
+      await expect(falta).toContainText('$31,000.00');
+      await expect(falta).not.toContainText('Falta');
+    });
+
+    test('Norte lacks two payroll weeks and Renta; each Falta opens its form', async ({ page }) => {
+      await page.clock.setFixedTime(new Date('2026-12-19T12:00:00-06:00'));
+      await threeBranches(page);
+      await openMonth(page);
+      const norte = page.getByRole('group', { name: 'Norte' });
+      await expect(norte.getByText('Falta', { exact: true })).toHaveCount(2);
+      await expect(page.getByRole('group', { name: 'Centro' }).getByText('Falta')).toHaveCount(0);
+      await expect(page.getByRole('group', { name: 'Plaza' }).getByText('Falta')).toHaveCount(0);
+      const fixed = page.getByRole('region', { name: 'Costos fijos' });
+      await expect(fixed.getByText('Falta', { exact: true })).toHaveCount(1);
+      await expect(fixed.getByRole('listitem').filter({ hasText: 'Falta' })).toContainText(
+        'Renta del local · Norte',
+      );
+      expect(await noPageScroll(page)).toBeLessThanOrEqual(0);
+      if (SHOTS !== undefined) await tall(page, `${SHOTS}/mes-tres-${name}.png`);
+
+      await fixed.getByRole('button', { name: 'Agregar Renta del local de Norte' }).click();
+      const sheet = page.getByRole('dialog', { name: 'Nuevo costo fijo' });
+      await settled(sheet);
+      await expect(sheet.getByLabel('Nombre')).toHaveValue('Renta del local');
+      await expect(sheet.getByLabel('Sucursal')).toHaveText(/Norte/);
+      await expect(sheet.getByLabel('Categoría')).not.toHaveValue('');
+      const posted = page.waitForRequest(
+        (r) => r.url().includes('/v1/finance/recurring-expenses') && r.method() === 'POST',
+      );
+      await sheet.getByRole('button', { name: 'Guardar' }).click();
+      expect((await posted).postDataJSON()).toMatchObject({
+        name: 'Renta del local',
+        amount: 3000000,
+        location_id: '00000000-0000-4000-8000-0000000000a1',
+      });
+      await expect(sheet).toBeHidden();
+      await expect(fixed.getByText('Falta', { exact: true })).toHaveCount(0);
+
+      await norte.getByRole('button', { name: /Capturar la nómina de Norte, 7 dic/ }).click();
+      const payroll = page.getByRole('dialog', { name: 'Nueva nómina' });
+      await settled(payroll);
+      await expect(payroll.getByLabel('Del', { exact: true })).toHaveValue('2026-12-07');
+      await expect(payroll.getByLabel('Al', { exact: true })).toHaveValue('2026-12-13');
+      for (const d of ['1', '2', '0', '0', '0', '0', '0'])
+        await payroll.getByRole('button', { name: d, exact: true }).click();
+      await expect(payroll.getByLabel('Sucursal')).toHaveText(/Norte/);
+      await payroll.getByRole('button', { name: 'Guardar' }).click();
+      await expect(payroll).toBeHidden();
+      await expect(norte.getByText('Falta', { exact: true })).toHaveCount(1);
+    });
+
+    test('is axe clean', async ({ page }) => {
+      await openMonth(page);
+      expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
+    });
+  });
+}
+
+test('the month steps back and cannot go past this one', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await openMonth(page);
+  await expect(page.getByRole('button', { name: 'Mes siguiente' })).toBeDisabled();
+  await page.getByRole('button', { name: 'Mes anterior' }).click();
+  await expect(page.getByRole('heading', { name: 'Noviembre 2026' })).toBeVisible();
+  await page.getByRole('button', { name: 'Mes siguiente' }).click();
+  await expect(page.getByRole('heading', { name: 'Diciembre 2026' })).toBeVisible();
+});

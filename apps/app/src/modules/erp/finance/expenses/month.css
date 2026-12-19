@@ -98,7 +98,8 @@
 }
 /* amber, and always the word: never colour alone */
 .month-falta {
-  align-self: flex-start;
+  align-self: center;
+  justify-self: start;
   padding: 2px 8px;
   border-radius: 999px;
   background: var(--warning-soft);
@@ -146,4 +147,8 @@
   padding-top: 8px;
   border-top: 1px solid var(--border);
   font-weight: 700;
+}
+/* Four tabs on a 390 phone: tighter padding so the strip fits its card (it grew past it with El mes). */
+.ledger-home .finance-tab {
+  padding: 0 10px;
 }
