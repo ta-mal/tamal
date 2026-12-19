@@ -433,12 +433,17 @@ export function createShiftCommands(
         // The server must hold the close this one follows first: a recount that reached it alone
         // would be its first close and hide the count before it (contract 5.1 rule 6).
         const blocked = await readRecountBlock(db, shiftId);
+        // #1105: these two texts also say "ask a manager"; a person who may reopen gets their own.
+        const suffix = staff.permissions.includes('pos.reopen') ? '_manager' : '';
         if (blocked === 'shift_refused') {
           // A refused row is never sent again: waiting would not help.
-          throw new PosError('shift_refused', 'the server refused this shift');
+          throw new PosError(`shift_refused${suffix}`, 'the server refused this shift');
         }
         if (blocked === 'shift_misplaced') {
-          throw new PosError('shift_misplaced', 'the server says this tablet is not paired here');
+          throw new PosError(
+            `shift_misplaced${suffix}`,
+            'the server says this tablet is not paired here',
+          );
         }
         if (blocked !== null) {
           throw new PosError('shift_unsent', 'the shift has not reached the server yet');
