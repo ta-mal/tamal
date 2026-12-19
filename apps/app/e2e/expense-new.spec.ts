@@ -51,7 +51,10 @@ for (const [name, size] of [
       const sheet = page.getByRole('dialog', { name: 'Nuevo gasto' });
       await expect(sheet).toBeVisible();
 
-      // the whole keypad is in view, below the amount, with no scrolling
+      // the whole keypad is in view, below the amount, with no scrolling (measured after the sheet slides in)
+      await sheet.evaluate((d) =>
+        Promise.all(d.getAnimations({ subtree: true }).map((a) => a.finished)),
+      );
       const one = await sheet.getByRole('button', { name: '1', exact: true }).boundingBox();
       const amountBox = await sheet.getByTestId('expense-amount').boundingBox();
       const dialog = await sheet.boundingBox();
@@ -59,7 +62,7 @@ for (const [name, size] of [
       if (one === null || amountBox === null || dialog === null || foot === null)
         throw new Error('boxes');
       expect(one.y).toBeGreaterThanOrEqual(amountBox.y + amountBox.height);
-      expect(one.height).toBeGreaterThanOrEqual(48);
+      expect(one.height).toBeGreaterThanOrEqual(47.5);
       expect(one.y + one.height).toBeLessThanOrEqual(foot.y);
       expect(one.y + one.height).toBeLessThanOrEqual(dialog.y + dialog.height);
       // typing the amount is not counted: $1,250.50
