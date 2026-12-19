@@ -72,7 +72,7 @@ begin
 end $$;
 
 select set_config('t.a', pg_temp.store(:OWN, :TA, 'owner', 'account', repeat('a', 64), 'expense_receipt'), false);
-select like(current_setting('t.a'), 'OK:%/expense_receipt', 'an owner stores a receipt');
+select alike(current_setting('t.a'), 'OK:%/expense_receipt', 'an owner stores a receipt');
 select set_config('t.id', substring(current_setting('t.a') from 4 for 36), false);
 select is(pg_temp.store(:OWN, :TA, 'owner', 'account', repeat('a', 64), 'expense_receipt'), current_setting('t.a'),
           'the same bytes again are the same row');
@@ -85,11 +85,11 @@ select is(pg_temp.store(:OWN, :TA, 'owner', 'pin', repeat('b', 64), 'expense_rec
           'a PIN session stores nothing');
 select is(pg_temp.store(:OWN, :TA, 'owner', 'account', repeat('b', 64), 'selfie'), 'ERR 42501', 'a made-up purpose has no permission, so it is refused');
 -- the permission comes from the purpose, not from the caller
-select like(pg_temp.store(:MGR, :TA, 'manager', 'account', repeat('d', 64), 'waste_photo'), 'OK:%/waste_photo',
+select alike(pg_temp.store(:MGR, :TA, 'manager', 'account', repeat('d', 64), 'waste_photo'), 'OK:%/waste_photo',
             'a manager holds inventory.waste: a waste photo is stored');
 select is(pg_temp.store(:SUP, :TA, 'support', 'account', repeat('e', 64), 'waste_photo'), 'ERR 42501', 'support has no inventory.waste');
 select is(pg_temp.store(:SUP, :TA, 'support', 'account', repeat('e', 64), 'purchase_cfdi'), 'ERR 42501', 'nor purchasing.write');
-select like(pg_temp.store(:MGR, :TA, 'manager', 'account', repeat('f', 64), 'purchase_photo'), 'OK:%/purchase_photo', 'a manager may store a purchase photo');
+select alike(pg_temp.store(:MGR, :TA, 'manager', 'account', repeat('f', 64), 'purchase_photo'), 'OK:%/purchase_photo', 'a manager may store a purchase photo');
 select is((select count(*) from public.raw_file where sha256 in (repeat('e', 64), repeat('b', 64))), 0::bigint, 'and a refusal stores nothing');
 select is((select storage_path from public.raw_file where sha256 = repeat('d', 64)), :TA::text || '/' || repeat('d', 64), 'the path is the tenant and the hash, made in SQL');
 -- the same bytes for ANOTHER purpose: 409 by the API (23505), and no row changes

@@ -14,8 +14,10 @@
 -- The functions are definers because the table is not readable by `authenticated`: the tenant comes from the caller's claims.
 -- The bucket itself is local config (`supabase/config.toml`), never created by a migration: production's is made by hand.
 
+-- purpose_not_blank is the repo's blank-text rule (app.add_text_checks, as backfill_attempts.last_error)
 alter table public.raw_file
-  add column purpose text check (purpose in ('purchase_photo', 'purchase_cfdi', 'expense_receipt', 'waste_photo'));
+  add column purpose text check (purpose in ('purchase_photo', 'purchase_cfdi', 'expense_receipt', 'waste_photo')),
+  add constraint purpose_not_blank check (purpose is null or purpose ~ '[^\t\n\v\f\r \u0085\u00a0\u1680\u2000-\u200a\u2028\u2029\u202f\u205f\u3000]');
 
 create function app.file_actor(p_permission text) returns uuid
 language plpgsql stable security definer set search_path = ''
