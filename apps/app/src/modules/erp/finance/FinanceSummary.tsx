@@ -1,23 +1,55 @@
-import { type KeyboardEvent, useCallback, useId, useMemo, useRef, useState } from 'react';
+import {
+  type KeyboardEvent,
+  useCallback,
+  useEffect,
+  useId,
+  useMemo,
+  useRef,
+  useState,
+} from 'react';
 import type { Dashboard } from '@tamal/api-client';
 import { connectionStatus } from '../../../connectivity/connectivity';
 import { useConnectivity } from '../../../connectivity/store';
 import { formatCentavos } from '../../../strings';
 import type { AdminContextValue } from '../../admin/AdminContext';
+import { businessDate } from '../../../local/orderDocs';
 import { useServerData } from '../../admin/kit';
 import './finance.css';
 import {
   compareMoney,
   comparePoints,
+  type DateRange,
   type MoneyChange,
   type Period,
   type PointsChange,
+  isLoss,
   periodRange,
+  previousName,
 } from './summary';
 import { SUMMARY_ES as T } from './summaryStrings';
 
 const PERIODS: readonly Period[] = ['day', 'week', 'month'];
 const ALL = '';
+
+// shortcut: one zone and the default 05:00 cutoff for every branch (LocationRef carries neither);
+// upgrade when it does, so each branch's own business day decides.
+const ZONE = 'America/Mexico_City';
+const CUTOFF = '05:00';
+const today = () => businessDate(new Date().toISOString(), ZONE, CUTOFF);
+
+/** The business date now, re-read every minute so the range moves when the day changes. */
+function useBusinessDate(): string {
+  const [date, setDate] = useState(today);
+  useEffect(() => {
+    const id = setInterval(() => {
+      setDate(today());
+    }, 60_000);
+    return () => {
+      clearInterval(id);
+    };
+  }, []);
+  return date;
+}
 
 /** Whole pesos when there are no centavos ("$50,650"), else with them. */
 export function pesos(centavos: number): string {
@@ -45,9 +77,9 @@ function Change({
   );
 }
 
-function moneyText(change: MoneyChange, than: string): string {
-  if (change.direction === 'same') return T.same(than);
-  return `${change.sign}${pesos(change.amount)} ${change.direction === 'up' ? T.more : T.less} ${than}`;
+function moneyText(change: MoneyChange, name: string): string {
+  if (change.direction === 'same') return T.same(name);
+  return `${change.sign}${pesos(change.amount)} ${T.vs(name)}`;
 }
 
 function pctText(pct: string | null | undefined): string {
@@ -72,7 +104,8 @@ export function FinanceSummary({ admin }: { admin: AdminContextValue }) {
   const [tab, setTab] = useState<'summary' | 'breakdown'>('summary');
   const [period, setPeriod] = useState<Period>('week');
   const [place, setPlace] = useState(ALL);
-  const range = useMemo(() => periodRange(period, new Date()), [period]);
+  const today = useBusinessDate();
+  const range = useMemo(() => periodRange(period, today), [period, today]);
   const key = `${range.start}:${range.end}:${place}`;
   const ids = useId();
 
@@ -179,15 +212,15 @@ export function FinanceSummary({ admin }: { admin: AdminContextValue }) {
             <span className="finance-bone" />
           </div>
         ) : (
-          <Figures d={current} period={period} />
+          <Figures d={current} period={period} range={range} />
         )}
       </div>
     </div>
   );
 }
 
-function Figures({ d, period }: { d: Dashboard; period: Period }) {
-  const than = T.than[period];
+function Figures({ d, period, range }: { d: Dashboard; period: Period; range: DateRange }) {
+  const name = previousName(range);
   if (d.net_sales.value === 0 && d.tickets.value === 0) {
     return <p className="hint finance-empty">{T.empty[period]}</p>;
   }
@@ -196,12 +229,16 @@ function Figures({ d, period }: { d: Dashboard; period: Period }) {
   const cost = compareMoney(d.cost_of_goods.value, d.cost_of_goods.previous ?? null, 'cost');
   const margin = comparePoints(d.gross_margin_pct.value, d.gross_margin_pct.previous ?? null);
   const marginValue = d.gross_margin_pct.value;
+  const loss = isLoss(d.net_profit.value);
   return (
     <div className="finance-grid">
-      <section className="finance-hero" aria-label={T.hero}>
-        <p className="finance-hero-label">{T.hero}</p>
+      <section
+        className={loss ? 'finance-hero is-loss' : 'finance-hero'}
+        aria-label={loss ? T.heroLoss : T.hero}
+      >
+        <p className="finance-hero-label">{loss ? T.heroLoss : T.hero}</p>
         <p className="finance-hero-value mono" data-testid="profit">
-          {pesos(d.net_profit.value)}
+          {pesos(Math.abs(d.net_profit.value))}
         </p>
         {d.net_profit.previous === null || d.net_profit.previous === undefined ? (
           <p className="finance-hero-change">{T.noPrevious}</p>
@@ -209,7 +246,7 @@ function Figures({ d, period }: { d: Dashboard; period: Period }) {
           <Change
             className="finance-hero-change"
             change={profit}
-            text={moneyText(profit, than) + pctText(d.net_profit.change_pct)}
+            text={moneyText(profit, name) + pctText(d.net_profit.change_pct)}
           />
         )}
         {(d.quality.missing_es?.length ?? 0) > 0 && (
@@ -218,10 +255,10 @@ function Figures({ d, period }: { d: Dashboard; period: Period }) {
       </section>
       <div className="finance-figures">
         <Figure label={T.figures.sales} value={pesos(d.net_sales.value)}>
-          <Change className="finance-change" change={sales} text={moneyText(sales, than)} />
+          <Change className="finance-change" change={sales} text={moneyText(sales, name)} />
         </Figure>
         <Figure label={T.figures.cost} value={pesos(d.cost_of_goods.value)}>
-          <Change className="finance-change" change={cost} text={moneyText(cost, than)} />
+          <Change className="finance-change" change={cost} text={moneyText(cost, name)} />
         </Figure>
         <Figure
           label={T.figures.margin}
@@ -232,8 +269,8 @@ function Figures({ d, period }: { d: Dashboard; period: Period }) {
             change={margin}
             text={
               margin.direction === 'same'
-                ? T.same(than)
-                : `${margin.sign}${margin.points} ${T.points} ${margin.direction === 'up' ? T.more : T.less} ${than}`
+                ? T.same(name)
+                : `${margin.sign}${margin.points} ${T.points} ${T.vs(name)}`
             }
           />
         </Figure>

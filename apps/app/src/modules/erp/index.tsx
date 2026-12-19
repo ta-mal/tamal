@@ -51,5 +51,5 @@ export default function ErpModule(props: ModuleScreenProps) {
   if (stock !== null && props.moduleId === 'inventory') {
     built.stock = <StockScreen access={stock} />;
   }
-  return <ModulePlaceholder {...props} glass built={built} />;
+  return <ModulePlaceholder {...props} glass built={built} untitled={['summary']} />;
 }

@@ -5,6 +5,8 @@ export interface DateRange {
   start: string;
   end: string;
 }
+/** What the previous window is, so the screen can name it ("vs el sábado pasado"). */
+export type PreviousKind = 'weekday' | 'week' | 'month' | 'before';
 export type Direction = 'up' | 'down' | 'same';
 /** good: better for the business; watch: look at it (amber, never the loss red); neutral. */
 export type Tone = 'good' | 'watch' | 'neutral';
@@ -23,31 +25,76 @@ export interface PointsChange {
   points: string;
 }
 
-const iso = (d: Date) =>
-  `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+const DAY = 86_400_000;
+const utc = (s: string): number => {
+  const [y = 0, m = 1, d = 1] = s.split('-').map(Number);
+  return Date.UTC(y, m - 1, d);
+};
+const iso = (ms: number): string => new Date(ms).toISOString().slice(0, 10);
 
-/** Day: today. Week: Monday to today. Month: the 1st to today. `today` is the person's local day. */
-export function periodRange(period: Period, today: Date): DateRange {
-  const end = new Date(today.getFullYear(), today.getMonth(), today.getDate());
-  const start = new Date(end);
-  if (period === 'week') start.setDate(end.getDate() - ((end.getDay() + 6) % 7));
-  if (period === 'month') start.setDate(1);
+/**
+ * Day: the business date. Week: its Monday to it. Month: the 1st to it. `businessDate` is a plain
+ * date, "2026-12-19" (see `FinanceSummary`, which works it out in the restaurant's zone).
+ */
+export function periodRange(period: Period, businessDate: string): DateRange {
+  const end = utc(businessDate);
+  const date = new Date(end);
+  let start = end;
+  if (period === 'week') start = end - ((date.getUTCDay() + 6) % 7) * DAY;
+  if (period === 'month') start = end - (date.getUTCDate() - 1) * DAY;
   return { start: iso(start), end: iso(end) };
 }
 
-/** The same number of days, ending the day before `range` starts (what the API compares to). */
-export function previousRange(range: DateRange): DateRange {
-  const day = (s: string) => {
-    const [y = 0, m = 1, d = 1] = s.split('-').map(Number);
-    return new Date(y, m - 1, d);
-  };
-  const start = day(range.start);
-  const days = Math.round((day(range.end).getTime() - start.getTime()) / 86_400_000) + 1;
-  const prevEnd = new Date(start);
-  prevEnd.setDate(start.getDate() - 1);
-  const prevStart = new Date(start);
-  prevStart.setDate(start.getDate() - days);
-  return { start: iso(prevStart), end: iso(prevEnd) };
+/**
+ * The window the figures are compared to. The same rule as the API's `previous_range`, with the
+ * same test table (`summary.test.ts` and `test_dashboard_rules.py`):
+ * 1. one day: the same weekday one week before;
+ * 2. from a Monday, up to 7 days: the same days one week before;
+ * 3. from day 1, inside the month: the same day numbers of the month before, up to its end;
+ * 4. anything else: the same number of days just before.
+ */
+export function previousWindow(range: DateRange): { range: DateRange; kind: PreviousKind } {
+  const start = utc(range.start);
+  const end = utc(range.end);
+  const days = Math.round((end - start) / DAY) + 1;
+  const week = 7 * DAY;
+  if (days === 1)
+    return { range: { start: iso(start - week), end: iso(end - week) }, kind: 'weekday' };
+  if (new Date(start).getUTCDay() === 1 && days <= 7) {
+    return { range: { start: iso(start - week), end: iso(end - week) }, kind: 'week' };
+  }
+  const s = new Date(start);
+  const e = new Date(end);
+  if (
+    s.getUTCDate() === 1 &&
+    s.getUTCMonth() === e.getUTCMonth() &&
+    s.getUTCFullYear() === e.getUTCFullYear()
+  ) {
+    const lastDay = new Date(Date.UTC(s.getUTCFullYear(), s.getUTCMonth(), 0));
+    const to = Math.min(e.getUTCDate(), lastDay.getUTCDate());
+    return {
+      range: {
+        start: iso(Date.UTC(lastDay.getUTCFullYear(), lastDay.getUTCMonth(), 1)),
+        end: iso(Date.UTC(lastDay.getUTCFullYear(), lastDay.getUTCMonth(), to)),
+      },
+      kind: 'month',
+    };
+  }
+  return { range: { start: iso(start - days * DAY), end: iso(start - DAY) }, kind: 'before' };
+}
+
+export const previousRange = (range: DateRange): DateRange => previousWindow(range).range;
+
+const WEEKDAYS = ['domingo', 'lunes', 'martes', 'miércoles', 'jueves', 'viernes', 'sábado'];
+
+/** "el sábado pasado", "la semana pasada", "el mes pasado", "el periodo anterior". */
+export function previousName(range: DateRange): string {
+  const { kind } = previousWindow(range);
+  if (kind === 'weekday')
+    return `el ${WEEKDAYS[new Date(utc(range.end)).getUTCDay()] ?? ''} pasado`;
+  if (kind === 'week') return 'la semana pasada';
+  if (kind === 'month') return 'el mes pasado';
+  return 'el periodo anterior';
 }
 
 function toneOf(direction: Direction, upIsGood: boolean): Tone {
@@ -72,17 +119,20 @@ export function compareMoney(
   };
 }
 
-/** Margin: percent points (decimal strings of the API); a display difference, not money. */
+/** Margin in percent points (decimal strings of the API): the difference of the values as shown, at 1 decimal. */
 export function comparePoints(value: string | null, previous: string | null): PointsChange {
   if (value === null || previous === null) {
     return { direction: 'same', tone: 'neutral', sign: '', points: '0.0' };
   }
-  const diff = Math.round((Number(value) - Number(previous)) * 10) / 10;
-  const direction: Direction = diff > 0 ? 'up' : diff < 0 ? 'down' : 'same';
+  const tenths = Math.round(Number(value) * 10) - Math.round(Number(previous) * 10);
+  const direction: Direction = tenths > 0 ? 'up' : tenths < 0 ? 'down' : 'same';
   return {
     direction,
     tone: toneOf(direction, true),
     sign: direction === 'up' ? '+' : direction === 'down' ? '−' : '',
-    points: Math.abs(diff).toFixed(1),
+    points: (Math.abs(tenths) / 10).toFixed(1),
   };
 }
+
+/** The hero says "Perdiste" when the profit is below zero, with the amount lost. */
+export const isLoss = (netProfit: number): boolean => netProfit < 0;

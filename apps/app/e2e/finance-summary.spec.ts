@@ -3,8 +3,8 @@ import { expect, type Page, test } from '@playwright/test';
 import { navigation, signInDemo } from './shell-helpers';
 
 /**
- * Finanzas › Resumen (#1111) against the mock API, which answers the mockup's week: profit
- * $50,650 (+$9,000, +21.6%), sales $186,420, insumos $55,930, margin 70.0%. Read only.
+ * Finanzas › Resumen (#1111) against the mock API, which answers profit
+ * $80,383.38 (+1.8%), sales $184,500, insumos $62,800, margin 66.0%. Read only.
  * Screenshots go where SHOTS says (not committed).
  */
 const SHOTS = process.env.TAMAL_SHOTS_DIR;
@@ -25,7 +25,7 @@ async function goFinance(page: Page): Promise<void> {
 async function openSummary(page: Page): Promise<void> {
   await signInDemo(page, 'dueño');
   await goFinance(page);
-  await expect(page.getByTestId('profit')).toHaveText('$50,650');
+  await expect(page.getByTestId('profit')).toHaveText('$80,383.38');
 }
 
 for (const [name, size] of [
@@ -38,10 +38,10 @@ for (const [name, size] of [
     test('shows the profit and the three figures, with no horizontal scroll', async ({ page }) => {
       await openSummary(page);
       await expect(page.getByText('Ganaste', { exact: true })).toBeVisible();
-      await expect(page.getByText('+$9,000 más que la semana pasada · +21.6%')).toBeVisible();
-      await expect(page.getByText('$186,420')).toBeVisible();
-      await expect(page.getByText('$55,930')).toBeVisible();
-      await expect(page.getByText('70.0%')).toBeVisible();
+      await expect(page.getByText('+$1,383.38 vs la semana pasada · +1.8%')).toBeVisible();
+      await expect(page.getByText('$184,500')).toBeVisible();
+      await expect(page.getByText('$62,800')).toBeVisible();
+      await expect(page.getByText('66.0%')).toBeVisible();
       const overflow = await page.evaluate(
         () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
       );
@@ -99,7 +99,7 @@ test('an error says so and retrying loads it', async ({ page }) => {
   await expect(page.getByRole('alert')).toBeVisible();
   fail = false;
   await page.getByRole('button', { name: 'Intentar de nuevo' }).click();
-  await expect(page.getByTestId('profit')).toHaveText('$50,650');
+  await expect(page.getByTestId('profit')).toHaveText('$80,383.38');
 });
 
 test('no sales says so', async ({ page }) => {
@@ -134,4 +134,26 @@ test('shows a skeleton while loading and a chip when offline', async ({ page, co
   await expect(page.getByTestId('profit')).toBeVisible();
   await context.setOffline(true);
   await expect(page.getByText('Sin internet: se muestra lo último que se cargó')).toBeVisible();
+});
+
+test('a loss says Perdiste with the amount lost, in the loss card', async ({ page }) => {
+  await page.route('**/v1/reports/dashboard*', async (route) => {
+    const res = await route.fetch();
+    const body = (await res.json()) as { net_profit: { value: number } };
+    body.net_profit.value = -250_000;
+    await route.fulfill({ response: res, json: body });
+  });
+  await signInDemo(page, 'dueño');
+  await goFinance(page);
+  await expect(page.getByText('Perdiste', { exact: true })).toBeVisible();
+  await expect(page.getByTestId('profit')).toHaveText('$2,500');
+  await expect(page.locator('.finance-hero')).toHaveClass(/is-loss/);
+  const results = await new AxeBuilder({ page }).analyze();
+  expect(results.violations).toEqual([]);
+});
+
+test('Resumen is not repeated as a card title', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await openSummary(page);
+  await expect(page.getByRole('heading', { name: 'Resumen' })).toHaveCount(0);
 });

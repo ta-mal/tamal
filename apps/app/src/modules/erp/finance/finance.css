@@ -75,7 +75,7 @@
 .finance-hero-label {
   font-weight: 700;
   font-size: 1.05rem;
-  opacity: 0.95;
+  opacity: 1;
 }
 .finance-hero-value {
   font-size: clamp(2.2rem, 9vw, 3.4rem);
@@ -88,7 +88,7 @@
 }
 .finance-hero-note {
   font-size: 0.85rem;
-  opacity: 0.9;
+  opacity: 1;
 }
 .finance-hero .tone-watch {
   background: var(--warning-soft);
@@ -96,9 +96,6 @@
   border-radius: 999px;
   padding: 4px 12px;
   justify-self: start;
-}
-.finance-hero .tone-good {
-  color: var(--focus-on-dark);
 }
 .finance-figures {
   display: grid;
@@ -166,4 +163,18 @@
     grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr);
     align-items: start;
   }
+}
+
+/* A loss: a solid soft card with the loss colour (never red text on the green; AA 5.2:1). */
+.finance-hero.is-loss {
+  background: var(--loss-soft);
+  color: var(--loss);
+  box-shadow: var(--shadow-card);
+  border: 1px solid var(--loss);
+}
+.finance-hero.is-loss .tone-watch,
+.finance-hero.is-loss .tone-good {
+  background: none;
+  color: var(--loss);
+  padding: 0;
 }
