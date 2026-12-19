@@ -2,10 +2,14 @@ import { describe, expect, it } from 'vitest';
 import {
   compareMoney,
   comparePoints,
+  dayBars,
   isLoss,
+  missingItems,
   periodRange,
   previousName,
   previousRange,
+  splitOf100,
+  sumProfit,
 } from './summary';
 
 describe('periodRange', () => {
@@ -129,5 +133,90 @@ describe('isLoss', () => {
     expect(isLoss(-1)).toBe(true);
     expect(isLoss(0)).toBe(false);
     expect(isLoss(5_065_000)).toBe(false);
+  });
+});
+
+describe('missingItems', () => {
+  it('links payroll, fixed costs and expenses to the expenses section; nothing else', () => {
+    expect(
+      missingItems([
+        'Falta la nómina del 1 al 7 de diciembre',
+        'Faltan los gastos fijos de diciembre',
+        'Falta registrar gastos de la semana',
+        'Margen poco confiable: 12 % de las ventas no tiene receta',
+      ]),
+    ).toEqual([
+      { text: 'Falta la nómina del 1 al 7 de diciembre', to: 'expenses' },
+      { text: 'Faltan los gastos fijos de diciembre', to: 'expenses' },
+      { text: 'Falta registrar gastos de la semana', to: 'expenses' },
+      { text: 'Margen poco confiable: 12 % de las ventas no tiene receta', to: null },
+    ]);
+  });
+});
+
+const lines = (net_sales: number, cost: number, pay: number, exp: number, fees: number) => ({
+  net_sales,
+  cost_of_goods: cost,
+  payroll: pay,
+  expenses: exp,
+  card_fees: fees,
+  net_profit: net_sales - cost - pay - exp - fees,
+});
+
+describe('splitOf100', () => {
+  const total = (p: ReturnType<typeof splitOf100>) =>
+    p === null ? null : p.supplies + p.payroll + p.expenses + p.fees + p.profit;
+  it('adds up to 100 with the remainder on the profit line', () => {
+    const p = splitOf100(lines(18450000, 6280000, 1600000, 2400000, 310000));
+    expect(total(p)).toBe(100);
+    expect(p).toMatchObject({ supplies: 34, payroll: 9, expenses: 13, fees: 2, profit: 42 });
+  });
+  it.each([
+    [300, 100, 100, 100, 0],
+    [700, 100, 100, 100, 100],
+    [999, 333, 333, 333, 0],
+    [1, 0, 0, 0, 0],
+    [3, 1, 1, 0, 0],
+  ])('awkward rounding %j still adds up', (sales, a, b, c, d) => {
+    expect(total(splitOf100(lines(sales, a, b, c, d)))).toBe(100);
+  });
+  it('never turns a profit into a negative line by rounding', () => {
+    const p = splitOf100(lines(1000, 249, 249, 249, 249 - 0)); // profit 4 of 1000
+    expect(p?.profit).toBeGreaterThanOrEqual(0);
+    expect(total(p)).toBe(100);
+  });
+  it('a loss is a negative profit line', () => {
+    const p = splitOf100(lines(1000, 600, 300, 200, 0));
+    expect(p?.profit).toBe(-10);
+    expect(total(p)).toBe(100);
+  });
+  it('is null without sales', () => {
+    expect(splitOf100(lines(0, 0, 0, 0, 0))).toBeNull();
+  });
+});
+
+describe('dayBars', () => {
+  const day = (start: string, net_profit: number) => ({ start, end: start, lines: { net_profit } });
+  const periods = [day('2026-12-14', 100), day('2026-12-15', -50), day('2026-12-16', 300)];
+  it('one bar per period with its weekday letter, today marked', () => {
+    const bars = dayBars(periods, '2026-12-16', 'week');
+    expect(bars.map((b) => [b.date, b.label, b.profit, b.today])).toEqual([
+      ['2026-12-14', 'L', 100, false],
+      ['2026-12-15', 'M', -50, false],
+      ['2026-12-16', 'M', 300, true],
+    ]);
+  });
+  it('the bars add up to the statement total', () => {
+    expect(sumProfit(dayBars(periods, '2026-12-16', 'week'))).toBe(350);
+  });
+  it('month labels every fifth day with the day number', () => {
+    const month = Array.from({ length: 12 }, (_, i) =>
+      day(`2026-12-${String(i + 1).padStart(2, '0')}`, 1),
+    );
+    expect(
+      dayBars(month, '2026-12-12', 'month')
+        .map((b) => b.label)
+        .join('|'),
+    ).toBe(['1', '', '', '', '5', '', '', '', '', '10', '', ''].join('|'));
   });
 });
