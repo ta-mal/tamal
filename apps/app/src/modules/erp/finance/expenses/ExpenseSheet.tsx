@@ -1,0 +1,274 @@
+import { useId, useMemo, useState } from 'react';
+import {
+  type Centavos,
+  type Expense,
+  type ExpenseCategory,
+  type LocationRef,
+  type PaymentMethod,
+  type Supplier,
+  isApiError,
+  newIdempotencyKey,
+} from '@tamal/api-client';
+import { connectionStatus } from '../../../../connectivity/connectivity';
+import { useConnectivity } from '../../../../connectivity/store';
+import type { AdminContextValue } from '../../../admin/AdminContext';
+import { Sheet } from '../../../pos/floor/FloorSheet';
+import '../../../pos/floor.css';
+import '../../../pos/orderSheet.css';
+import './expenses.css';
+import { EXPENSES_ES as T } from './expensesStrings';
+import { amountText, eraseDigit, METHODS, pushDigits, topCategories } from './expenses';
+import { Keypad } from './Keypad';
+
+export interface SheetData {
+  categories: readonly ExpenseCategory[];
+  suppliers: readonly Supplier[];
+  recent: readonly Expense[];
+}
+
+/**
+ * "Nuevo gasto": amount on the keypad, a category chip, a method chip, and Guardar. The branch is
+ * preselected with one location; the date, note and supplier wait under "Más detalles". Nothing
+ * is queued offline (ERP writes go straight to the API), so Guardar says "Sin conexión".
+ */
+export function ExpenseSheet({
+  admin,
+  data,
+  today,
+  onSaved,
+  onClose,
+}: {
+  admin: AdminContextValue;
+  data: SheetData;
+  /** The business date now: the date's default. */
+  today: string;
+  onSaved: (expense: Expense) => void;
+  onClose: () => void;
+}) {
+  const { api, onExpired, locations } = admin;
+  const ids = useId();
+  const [cents, setCents] = useState(0);
+  const [categoryId, setCategoryId] = useState<string | null>(null);
+  const [allCategories, setAllCategories] = useState(false);
+  const [method, setMethod] = useState<PaymentMethod | null>(null);
+  const [place, setPlace] = useState<string>(
+    locations.length === 1 ? (locations[0]?.id ?? '') : '',
+  );
+  const [date, setDate] = useState(today);
+  const [note, setNote] = useState('');
+  const [supplier, setSupplier] = useState('');
+  const [saving, setSaving] = useState(false);
+  const [failure, setFailure] = useState<string | null>(null);
+  // One key per sheet: a retry of the same expense never records it twice.
+  const [key] = useState(newIdempotencyKey);
+  const offline = connectionStatus(useConnectivity()) !== 'online';
+
+  const active = useMemo(() => data.categories.filter((c) => c.is_active !== false), [data]);
+  const top = useMemo(() => topCategories(active, data.recent), [active, data.recent]);
+  const shown = allCategories ? active : top;
+  const chosenHidden = categoryId !== null && !shown.some((c) => c.id === categoryId);
+  const chosen = chosenHidden ? active.find((c) => c.id === categoryId) : undefined;
+
+  const ready = cents > 0 && categoryId !== null && method !== null && place !== '';
+  const blocked = saving || offline || !ready;
+
+  const save = async () => {
+    if (categoryId === null || method === null || cents <= 0 || place === '') return;
+    setSaving(true);
+    setFailure(null);
+    try {
+      const made = await api.call('createExpense', {
+        body: {
+          location_id: place,
+          category_id: categoryId,
+          amount: cents as Centavos,
+          payment_method: method,
+          // left out when it is today: the server reads "today at the location" itself
+          ...(date !== '' && date !== today ? { business_date: date } : {}),
+          ...(note.trim() === '' ? {} : { description: note.trim() }),
+          ...(supplier === '' ? {} : { supplier_id: supplier }),
+        },
+        idempotencyKey: key,
+      });
+      onSaved(made);
+    } catch (error) {
+      if (isApiError(error) && error.status === 401) onExpired();
+      else setFailure(isApiError(error) && !error.unreachable ? error.messageEs : T.sheet.failed);
+      setSaving(false);
+    }
+  };
+
+  const chip = (id: string, label: string, pressed: boolean, pick: () => void) => (
+    <button key={id} type="button" className="pos-chip" aria-pressed={pressed} onClick={pick}>
+      {label}
+    </button>
+  );
+
+  return (
+    <Sheet
+      title={T.sheet.title}
+      onClose={onClose}
+      footer={
+        <button
+          type="button"
+          className="btn btn-primary btn-block"
+          disabled={blocked}
+          onClick={() => {
+            void save();
+          }}
+        >
+          {saving ? T.sheet.saving : offline ? T.sheet.offline : T.sheet.save}
+        </button>
+      }
+    >
+      <div className="pos-item-form expense-form">
+        <div className="expense-amount" role="status" aria-label={T.sheet.amount}>
+          <span className="expense-amount-label">{T.sheet.amount}</span>
+          <output data-testid="expense-amount" data-centavos={cents}>
+            {amountText(cents)}
+          </output>
+        </div>
+        <Keypad
+          onDigits={(d) => {
+            setCents((c) => pushDigits(c, d));
+          }}
+          onErase={() => {
+            setCents(eraseDigit);
+          }}
+        />
+        <div className="pos-group" role="group" aria-labelledby={`${ids}-cat`}>
+          <span className="pos-label" id={`${ids}-cat`}>
+            {T.sheet.category}
+          </span>
+          <div className="pos-quick">
+            {shown.map((c) =>
+              chip(c.id, c.name, categoryId === c.id, () => {
+                setCategoryId(c.id);
+              }),
+            )}
+            {chosen !== undefined && chip(chosen.id, chosen.name, true, () => undefined)}
+            {active.length > top.length && (
+              <button
+                type="button"
+                className="pos-chip expense-more"
+                aria-expanded={allCategories}
+                onClick={() => {
+                  setAllCategories((v) => !v);
+                }}
+              >
+                {allCategories ? T.sheet.less : T.sheet.more}
+              </button>
+            )}
+          </div>
+        </div>
+        <div className="pos-group" role="group" aria-labelledby={`${ids}-method`}>
+          <span className="pos-label" id={`${ids}-method`}>
+            {T.sheet.method}
+          </span>
+          <div className="pos-quick">
+            {METHODS.map((m) =>
+              chip(m.value, m.label, method === m.value, () => {
+                setMethod(m.value);
+              }),
+            )}
+          </div>
+        </div>
+        {locations.length > 1 && (
+          <PlaceSelect
+            id={`${ids}-place`}
+            locations={locations}
+            value={place}
+            onChange={setPlace}
+          />
+        )}
+        <details className="expense-details">
+          <summary>{T.sheet.details}</summary>
+          <div className="stack">
+            <div className="field">
+              <label htmlFor={`${ids}-date`}>{T.sheet.date}</label>
+              <input
+                id={`${ids}-date`}
+                type="date"
+                value={date}
+                onChange={(e) => {
+                  setDate(e.target.value);
+                }}
+              />
+            </div>
+            <div className="field">
+              <label htmlFor={`${ids}-note`}>{T.sheet.note}</label>
+              <input
+                id={`${ids}-note`}
+                type="text"
+                maxLength={500}
+                placeholder={T.sheet.notePlaceholder}
+                value={note}
+                onChange={(e) => {
+                  setNote(e.target.value);
+                }}
+              />
+            </div>
+            {data.suppliers.length > 0 && (
+              <div className="field">
+                <label htmlFor={`${ids}-supplier`}>{T.sheet.supplier}</label>
+                <select
+                  id={`${ids}-supplier`}
+                  value={supplier}
+                  onChange={(e) => {
+                    setSupplier(e.target.value);
+                  }}
+                >
+                  <option value="">{T.sheet.noSupplier}</option>
+                  {data.suppliers.map((s) => (
+                    <option key={s.id} value={s.id}>
+                      {s.name}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            )}
+          </div>
+        </details>
+        {failure !== null && (
+          <p className="notice notice-error" role="alert">
+            {failure}
+          </p>
+        )}
+      </div>
+    </Sheet>
+  );
+}
+
+function PlaceSelect({
+  id,
+  locations,
+  value,
+  onChange,
+}: {
+  id: string;
+  locations: readonly LocationRef[];
+  value: string;
+  onChange: (id: string) => void;
+}) {
+  return (
+    <div className="field">
+      <label htmlFor={id}>{T.sheet.place}</label>
+      <select
+        id={id}
+        value={value}
+        onChange={(e) => {
+          onChange(e.target.value);
+        }}
+      >
+        <option value="" disabled>
+          {T.sheet.pickPlace}
+        </option>
+        {locations.map((l) => (
+          <option key={l.id} value={l.id}>
+            {l.name}
+          </option>
+        ))}
+      </select>
+    </div>
+  );
+}

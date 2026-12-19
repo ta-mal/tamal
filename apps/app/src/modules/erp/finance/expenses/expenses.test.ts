@@ -53,8 +53,11 @@ describe('method chips', () => {
 });
 
 const cat = (id: string, active = true) => ({ id, name: id, is_active: active });
-const exp = (category_id: string, business_date = '2026-12-01', created_at = '2026-12-01T10:00:00Z') =>
-  ({ category_id, business_date, created_at }) satisfies ExpenseLike;
+const exp = (
+  category_id: string,
+  business_date = '2026-12-01',
+  created_at = '2026-12-01T10:00:00Z',
+) => ({ category_id, business_date, created_at }) satisfies ExpenseLike;
 
 describe('top categories', () => {
   it('ranks by how often recent expenses used them, then API order, max 6', () => {
