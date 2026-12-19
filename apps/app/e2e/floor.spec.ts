@@ -38,7 +38,9 @@ test.describe('the floor on the tablet (#164)', () => {
     await expect(table(page, '4')).toHaveCount(0);
   });
 
-  test('opens the order card of a taken table, and says a free table is free', async ({ page }) => {
+  test('opens the order card of a taken table, and a free table straight on its menu (#1134)', async ({
+    page,
+  }) => {
     await openFloor(page);
     await table(page, '4').click();
     const sheet = page.getByRole('dialog', { name: 'Mesa 4' });
@@ -49,10 +51,9 @@ test.describe('the floor on the tablet (#164)', () => {
     await expect(sheet).toBeHidden();
 
     await table(page, 'T1').click();
-    const free = page.getByRole('dialog', { name: 'Mesa T1' });
-    await expect(free).toContainText('Mesa libre');
-    await page.keyboard.press('Escape');
-    await expect(free).toBeHidden();
+    await expect(page.getByRole('dialog')).toHaveCount(0);
+    await expect(page.getByRole('heading', { name: 'Mesa T1' })).toBeVisible();
+    await expect(page.getByRole('group', { name: '¿Cuántas personas?' })).toBeVisible();
   });
 
   test('is the same with no network after a restart', async ({ page }) => {

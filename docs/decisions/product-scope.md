@@ -7,6 +7,7 @@ Owner: both founders.
 Status (2026-12-07): Tamal is a POS and an ERP in one app; milestones M0, M1, M2, then v1.1+. M0 is mostly on main, M1 in progress.
 
 - 2026-12-07: M0 (contracts and foundations) is mostly on main: contract v0.4 (#278), ERP tables (#279), design system (#281), `/v1` skeleton (#301), demo restaurant (#299), POS flows wireframe (#303).
+- 2026-12-19: the POS guests are optional chips inside the order; a free table opens straight on the menu (#1134, this PR).
 - 2026-12-07: M1 (POS core loop, inventory, costing, finance) is in progress. Open client PRs by Guillermo (#245 to #266) are not merged.
 - 2026-12-13: the menu editor's first slice (dishes: list, create, edit, duplicate, archive) is on main (#679); the second slice (modifier groups, the groups a dish asks, "Agotado" per location) is on main once TM-158's second PR merges. Per-location prices and bulk prices (#134) are still open on #158. 2026-12-14: the third slice (the dish's tax rate and station) is on main once TM-158's third PR merges.
 - 2026-12-14: the POS floor's "Para llevar" and "Venta rápida" buttons are on main once the TM-164 takeout PR merges; the number of guests is still open on #164. 2026-12-14: the optional guests field when opening a table is on main once the TM-164 guests PR merges.
@@ -42,6 +43,14 @@ Status (2026-12-07): Tamal is a POS and an ERP in one app; milestones M0, M1, M2
 - 2026-12-14: each now has a recommended default, proposed (entry "Pay-at-table QR: recommended defaults for the twelve questions"). Still open until the founders confirm them; the provider choice also waits on Stripe sales' answer (TM-868 founder story).
 
 ## Decisions
+
+### 2026-12-19 · Guests are optional: a free table opens straight on the menu (#1134)
+
+- Status: active
+- Decided by: ERMO decided 2026-12-19, in the supervisor chat (a question with the answer "Skip it, optional"), recorded by his agent. It replaces the issue's proposal of the chips shown every time.
+- Why: like Toast, opening a table is one tap onto the menu; the waiter says how many people only if she wants to, never as a step. The earlier text field needed the keyboard and a sheet.
+- What it means: a free table has no sheet (the old "Abrir pedido" sheet is gone). On the order screen a row "¿Cuántas personas?" with chips 1 2 3 4 5 6 and "+" (one more, from 7, up to 99) sits under the bar until the first send; a tap sets the count, a tap on the chosen chip clears it, ignoring it is fine. After the first send the count is folded into the title ("Mesa 7 · 4 pers."). Before the order exists the tap is held and goes in with the first dish; after, it is saved on the order with its own `guests` clock and no event. No contract or database change: `guests` was already optional (`Order.guests: Count | None`, `pos_order.guests`, `pos_sales.guests`), and the reports already return no guests figure for a day where any ticket lacks a count (never a partial sum shown as complete). New Spanish text: "¿Cuántas personas?", "Más personas" (read aloud), "1 persona" ... "6 personas" (read aloud), "Las personas son un número del 1 al 99."
+- Links: #1134, `docs/tamal/08-pos-design.md` sections 5.1 and 11 (answer 6), `apps/app/src/modules/pos/order/GuestChips.tsx`.
 
 ### 2026-12-19 · The POS uses the same Forest Glaze look as the rest of the app
 

@@ -9,6 +9,8 @@ interface OrderHeaderProps {
   /** What the bar says when there is no order to name. */
   fallbackTitle: string;
   onBack: () => void;
+  /** The chips are gone (the first send): the count of people is folded into the title (5.1). */
+  foldGuests?: boolean;
   headingLevel: 1 | 2;
   /** Move the order, join it into another or hand it to another waiter (#170); left out: no button. */
   onTransfer?: (() => void) | undefined;
@@ -21,18 +23,20 @@ export function OrderHeader({
   order,
   fallbackTitle,
   onBack,
+  foldGuests = false,
   headingLevel,
   onTransfer,
   onCancel,
 }: OrderHeaderProps) {
   const Title = headingLevel === 1 ? 'h1' : 'h2';
+  const people = foldGuests && order?.guests != null ? ` · ${S.pos.guests(order.guests)}` : '';
   return (
     <header className="pos-order-head">
       <button type="button" className="pos-back-button" onClick={onBack}>
         <Icon name="back" />
         <span>{S.pos.orderScreen.back}</span>
       </button>
-      <Title>{order === null ? fallbackTitle : orderTitle(order)}</Title>
+      <Title>{order === null ? fallbackTitle : orderTitle(order) + people}</Title>
       {order !== null && <small className="pos-folio">{order.folio}</small>}
       {onTransfer !== undefined && (
         <button type="button" className="pos-transfer-button" onClick={onTransfer}>

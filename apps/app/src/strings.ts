@@ -450,12 +450,6 @@ export const S = {
       readFailedTitle: 'No se pudieron abrir las mesas de esta tablet',
       readFailedBody: 'Deja abierta solo una pestaña de Tamal y recarga la página.',
       loading: 'Cargando las mesas…',
-      freeTableBody: 'Mesa libre.',
-      openOrder: 'Abrir pedido',
-      // DECISION (proposed, 2026-12-14, #164): asking for the guests when opening a table is
-      // optional (blank is fine), a whole number from 1 to 99.
-      guestsLabel: 'Personas (opcional)',
-      guestsBad: 'Escribe un número de personas del 1 al 99, o déjalo vacío.',
       continueOrder: 'Seguir pedido',
       chooseOrder: 'Esta mesa tiene más de un pedido abierto. Elige uno.',
       back: 'Volver a la mesa',
@@ -1026,6 +1020,12 @@ export const S = {
       detailTitle: 'Cuenta reabierta',
     },
     orderScreen: {
+      // DECISION (ERMO decided 2026-12-19, #1134): the guests are optional and said later with
+      // one tap on a chip; opening a table goes straight to the menu. Text: "¿Cuántas
+      // personas?", chips 1 to 6 and "+" (one more, from 7), "Más personas" read aloud.
+      guestsAsk: '¿Cuántas personas?',
+      guestsMore: 'Más personas',
+      guestsChip: (n: number) => `${n} ${n === 1 ? 'persona' : 'personas'}`,
       back: 'Volver a las mesas',
       loading: 'Abriendo el pedido…',
       missingTitle: 'No encontramos este pedido',
@@ -1119,6 +1119,7 @@ export const S = {
       nothing_voided: 'Esa estación no tiene platillos cancelados.',
       table_taken: 'Esa mesa ya tiene una cuenta abierta. Elige una mesa libre o une las cuentas.',
       not_dine_in: 'Esta cuenta no tiene mesa que cambiar.',
+      bad_guests: 'Las personas son un número del 1 al 99.',
       waiter_not_allowed: 'Esa persona no puede tomar cuentas.',
       merge_same: 'Elige otra cuenta: una cuenta no se une consigo misma.',
       merge_paid:

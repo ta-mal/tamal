@@ -99,7 +99,6 @@ async function failedKitchen(page: Page) {
         has: page.locator('.pos-table-label', { hasText: new RegExp(`\\s${table}$`) }),
       })
       .click();
-    await page.getByRole('button', { name: 'Abrir pedido' }).click();
     await expect(page.getByRole('heading', { name: `Mesa ${table}` })).toBeVisible();
 
     const order = page.getByRole('region', { name: 'Pedido', exact: true });

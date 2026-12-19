@@ -8,6 +8,7 @@ import {
   mergeNeedsManager,
   mergeOrders,
   moveTable,
+  setGuests,
 } from './transferDocs';
 
 const LOCATION = {
@@ -67,6 +68,41 @@ describe('moving a table (#170)', () => {
     expect(() =>
       moveTable({ ...order, table_id: null }, { id: id(402), label: '2' }, by(300, 1)),
     ).toThrow(/no table/);
+  });
+});
+
+describe('setting the guests later (#1134)', () => {
+  it('sets the count with its own clock and no event, and clears it with null', () => {
+    const open = openOrder(
+      { location: LOCATION, folio: 'A-0009', table: { id: id(409), label: '9' } },
+      by(300),
+    );
+    expect(open.guests).toBeNull();
+    const four = setGuests(open, 4, by(300, 2000));
+    expect(four.guests).toBe(4);
+    expect(four.changed_at?.guests).toBe('2026-12-13T18:00:02.000Z');
+    expect(four.changed_at?.table).toBeNull();
+    expect(four.events ?? []).toHaveLength((open.events ?? []).length);
+    const cleared = setGuests(four, null, by(300, 3000));
+    expect(cleared.guests).toBeNull();
+    expect(cleared.changed_at?.guests).toBe('2026-12-13T18:00:03.000Z');
+  });
+
+  it('changes nothing for the same count, and is 1 ms after a later clock', () => {
+    const four = setGuests(table(1, '1'), 4, by(300, 5000));
+    expect(setGuests(four, 4, by(300, 6000))).toBe(four);
+    const back = setGuests(four, 5, by(300, 1000));
+    expect(Date.parse(back.changed_at?.guests ?? '')).toBe(
+      Date.parse(four.changed_at?.guests ?? '') + 1,
+    );
+  });
+
+  it('refuses a closed order, a takeout order and a count outside 1 to 99', () => {
+    const order = table(1, '1');
+    expect(() => setGuests({ ...order, status: 'closed' }, 3, by(300, 1))).toThrow(PosError);
+    expect(() => setGuests({ ...order, table_id: null }, 3, by(300, 1))).toThrow(/no table/);
+    for (const bad of [0, 100, 2.5])
+      expect(() => setGuests(order, bad, by(300, 1))).toThrow(PosError);
   });
 });
 

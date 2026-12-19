@@ -223,11 +223,14 @@ agent knows the contract part). "Today" names the file it changes.
 - **Guests are asked inside the order, not before it**: a row of chips in the order column
   header, `¿Cuántas personas? 1 2 3 4 5 6 +`, visible until the first send, then folded into the
   title ("Mesa 7 · 4 pers."). Tapping a chip sets `guests` (and its `changed_at`); ignoring it is
-  fine.
+  fine. "+" adds one from 7 (up to 99); tapping the chosen chip again clears it. Before the order
+  exists the tap is held and goes in with the first dish. ERMO decided 2026-12-19 (#1134): optional,
+  like Toast, never a sheet or a keyboard.
 - **Occupied table: one tap opens the order.** The floor tile already shows what the old sheet
   showed (amount, time, unsent count, waiter), so the preview sheet goes. A table with more than
   one open order still asks which (rare).
-- Today: `floor/FloorSheet.tsx` (the free-table sheet and the "Seguir pedido" step go).
+- Today: `floor/FloorSheet.tsx` (the free-table sheet is gone, #1134; the "Seguir pedido" step goes
+  with the occupied-table change); `order/GuestChips.tsx`.
 - **Para llevar / Venta rápida:** one tap on the floor's top buttons opens an order with no
   table, as today.
 
@@ -584,7 +587,7 @@ All 12 decided: ERMO, 2026-12-15, each as recommended below. (The sections above
 5. **Courses ("tiempos")**, hold and fire by course. Decided: ERMO, 2026-12-15: **not in the MVP**. "Send only
    some" (5.3) covers "the main course later" with no contract change; a `course` field on the
    line can come when a restaurant asks.
-6. **Guests count.** Decided: ERMO, 2026-12-15: **optional chips in the order** (5.1), never a step before it.
+6. **Guests count.** Decided: ERMO, 2026-12-15: **optional chips in the order** (5.1), never a step before it. Confirmed 2026-12-19 (#1134): "skip it, optional"; a free table opens straight on the menu.
 7. **Seats.** Decided: ERMO, 2026-12-15: **off by default**, on per location for restaurants that split by
    seat. When off, no seat strip shows.
 8. **The icon rail on POS devices** (76 px instead of 232 px). Decided: ERMO, 2026-12-15: **yes on paired POS

@@ -37,7 +37,6 @@ async function seat(page: Page): Promise<void> {
   await pairByLink(page);
   await enter(page, 'Beto', '2222');
   await table(page, label).click();
-  await page.getByRole('button', { name: 'Abrir pedido' }).click();
   await menu(page).getByRole('searchbox', { name: 'Buscar en el menú' }).fill(name);
   await menu(page)
     .getByRole('button', { name: new RegExp(name) })

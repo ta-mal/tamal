@@ -30,6 +30,35 @@
   font-size: 26px;
   letter-spacing: -0.03em;
 }
+/* "¿Cuántas personas?" (#1134): one optional row of chips under the bar, until the first send. */
+.pos-guest-chips {
+  display: flex;
+  flex: 1 1 0;
+  min-width: 0;
+  align-items: center;
+  gap: 8px;
+}
+.pos-guest-ask {
+  flex: none;
+  max-width: 5.5em;
+  color: var(--muted-foreground);
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1.15;
+}
+.pos-guest-row {
+  display: flex;
+  flex: 1 1 0;
+  gap: 4px;
+  min-width: 0;
+}
+/* Seven chips share the ticket's width, one row on a tablet; 44 px tall to tap. */
+.pos-guest-row .pos-chip {
+  flex: 1 1 0;
+  min-width: 0;
+  padding: 0;
+  font-size: 15px;
+}
 .pos-order-head .pos-folio {
   font-size: 15px;
 }

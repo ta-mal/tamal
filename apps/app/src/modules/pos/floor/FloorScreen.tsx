@@ -91,14 +91,27 @@ function FloorBody({ floor, onOrder }: { floor: Floor; onOrder: (target: OrderTa
   const open = useMemo(() => openOrdersOf(floor).length, [floor]);
   const occupied = S.pos.floor.occupied(summary.occupied, summary.tables);
 
-  const openTable = useCallback((floorTable: FloorTable) => {
-    const [first, second] = floorTable.orders;
-    setPicked({
-      kind: 'table',
-      tableId: floorTable.table.id,
-      orderId: first !== undefined && second === undefined ? first.id : null,
-    });
-  }, []);
+  const openTable = useCallback(
+    (floorTable: FloorTable) => {
+      const [first, second] = floorTable.orders;
+      // A free table goes straight to the menu (design 5.1, ERMO 2026-12-19, #1134): the order
+      // exists at the first dish, and the guests are an optional row of chips inside it.
+      if (first === undefined) {
+        onOrder({
+          orderId: null,
+          tableId: floorTable.table.id,
+          tableLabel: floorTable.table.label,
+        });
+        return;
+      }
+      setPicked({
+        kind: 'table',
+        tableId: floorTable.table.id,
+        orderId: second === undefined ? first.id : null,
+      });
+    },
+    [onOrder],
+  );
 
   return (
     <div className="pos-floor">

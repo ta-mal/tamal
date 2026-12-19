@@ -65,7 +65,6 @@ async function sentDish(page: Page, push = false): Promise<string> {
       has: page.locator('.pos-table-label', { hasText: new RegExp(`\\s${tableLabel}$`) }),
     })
     .click();
-  await page.getByRole('button', { name: 'Abrir pedido' }).click();
   await expect(page.getByRole('heading', { name: `Mesa ${tableLabel}` })).toBeVisible();
   const menu = page.getByRole('region', { name: 'Menú', exact: true });
   await menu.getByRole('searchbox', { name: 'Buscar en el menú' }).fill(name);
@@ -98,7 +97,6 @@ async function ownOrder(page: Page, send: boolean): Promise<{ name: string; tabl
   await pairByLink(page);
   await enter(page, 'Ana', '3333');
   await tableButton(page, table).click();
-  await page.getByRole('button', { name: 'Abrir pedido' }).click();
   await expect(page.getByRole('heading', { name: `Mesa ${table}` })).toBeVisible();
   const menu = page.getByRole('region', { name: 'Menú', exact: true });
   await menu.getByRole('searchbox', { name: 'Buscar en el menú' }).fill(name);
@@ -125,7 +123,8 @@ test.describe('cancelling a whole order (#168)', () => {
     await expect(page.getByRole('heading', { name: `Mesa ${table}` })).toHaveCount(0);
     // The table is free again.
     await tableButton(page, table).click();
-    await expect(page.getByRole('button', { name: 'Abrir pedido' })).toBeVisible();
+    await expect(page.getByRole('heading', { name: `Mesa ${table}` })).toBeVisible();
+    await expect(page.getByText('El pedido está vacío')).toBeVisible();
   });
 
   test('an order the kitchen has needs a reason and a manager PIN, and a wrong PIN cancels nothing', async ({
@@ -225,7 +224,6 @@ test.describe('voids with a manager PIN (#168)', () => {
         has: page.locator('.pos-table-label', { hasText: new RegExp(`\\s${own}$`) }),
       })
       .click();
-    await page.getByRole('button', { name: 'Abrir pedido' }).click();
     const menu = page.getByRole('region', { name: 'Menú', exact: true });
     await menu.getByRole('searchbox', { name: 'Buscar en el menú' }).fill(name);
     await menu.getByRole('button', { name: new RegExp(name) }).click();

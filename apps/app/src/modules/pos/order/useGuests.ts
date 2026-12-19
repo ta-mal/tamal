@@ -1,0 +1,71 @@
+import type { Order } from '@tamal/api-client';
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useOrderCommands } from '../../../local/orderStore';
+import { isSent } from '../orders';
+import { messageOf, type OrderTarget } from '../useOrderActions';
+
+/**
+ * What a tap held before the order existed still owes the order once it is read back: the count
+ * to save, or `undefined` when the order already has it (or cannot take it). A tap made while the
+ * first dish was being saved is the case: the dish left without it.
+ */
+export function heldGuestsToSave(
+  held: number | null,
+  order: Pick<Order, 'status' | 'table_id' | 'guests'>,
+): number | null | undefined {
+  if (order.status !== 'open' || order.table_id == null) return undefined;
+  return (order.guests ?? null) === held ? undefined : held;
+}
+
+/**
+ * The optional guests of a table (#1134): the count shown on the chips, what a tap does, and
+ * the target the first dish opens the order with. Before the order exists a tap is held and
+ * goes into the order with the first dish; after, it is saved on the order. A tap made while
+ * the first dish is being saved (held, but the dish already left without it) is saved on the
+ * order as soon as the screen reads the order back.
+ */
+export function useGuests(target: OrderTarget, order: Order | null) {
+  const commands = useOrderCommands();
+  // `undefined`: the waiter has not tapped, the target's count stands.
+  const [held, setHeld] = useState<number | null | undefined>(undefined);
+  const [error, setError] = useState<string | null>(null);
+  const guests =
+    order === null ? (held === undefined ? (target.guests ?? null) : held) : (order.guests ?? null);
+  const save = useCallback(
+    (orderId: string, next: number | null) => {
+      commands?.setGuests(orderId, next).catch((failure: unknown) => {
+        setError(messageOf(failure));
+      });
+    },
+    [commands],
+  );
+  const choose = useCallback(
+    (next: number | null) => {
+      setError(null);
+      if (order === null) {
+        setHeld(next);
+        return;
+      }
+      save(order.id, next);
+    },
+    [order, save],
+  );
+  const orderId = order?.id ?? null;
+  useEffect(() => {
+    if (order === null || held === undefined) return;
+    setHeld(undefined);
+    const owed = heldGuestsToSave(held, order);
+    if (owed !== undefined) save(order.id, owed);
+    // Only when the order appears: later taps go straight to the order.
+  }, [orderId]);
+  const dineIn = order === null ? target.tableId !== null : order.table_id != null;
+  // Offered until the first send; after that the count is folded into the title.
+  const offered =
+    dineIn && (order === null || (order.status === 'open' && !(order.lines ?? []).some(isSent)));
+  // The target the first dish opens the order with: one object while nothing changes.
+  const withGuests = useMemo<OrderTarget>(
+    () => ({ ...target, guests: held === undefined ? (target.guests ?? null) : held }),
+    [target, held],
+  );
+  return { guests, choose, offered, error, target: withGuests };
+}

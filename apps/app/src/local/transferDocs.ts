@@ -51,6 +51,26 @@ export function moveTable(order: Order, table: { id: string; label: string }, ac
   );
 }
 
+/**
+ * #1134 (ERMO, 2026-12-19): the guests are optional and said later, with one tap. Sets the count
+ * (1 to 99) or clears it (null) on an open table order; the guests fact has its own clock and
+ * no event (contract section 5). The same count changes nothing.
+ */
+export function setGuests(order: Order, guests: number | null, actor: Actor): Order {
+  requireOpen(order);
+  if (order.table_id == null) {
+    throw new PosError('not_dine_in', 'an order with no table has no guests to count');
+  }
+  if (guests !== null && (!Number.isInteger(guests) || guests < 1 || guests > 99)) {
+    throw new PosError('bad_guests', 'the guests are a whole number from 1 to 99');
+  }
+  if ((order.guests ?? null) === guests) return order;
+  return saved(order, instantOf(actor.now), {
+    guests,
+    changed_at: { ...order.changed_at, guests: later(order.changed_at?.guests, actor.now) },
+  });
+}
+
 /** Hands an open order to another waiter. The same waiter changes nothing. */
 export function changeWaiter(order: Order, waiterId: string, actor: Actor): Order {
   requireOpen(order);
