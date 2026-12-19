@@ -358,6 +358,7 @@ export function OrderScreen({ target, headingLevel, onLeave, onSent }: OrderScre
           <div className="pos-empty" role="alert">
             <b>{S.pos.orderScreen.cancelledPaidTitle}</b>
             <span>{lostUnderSheetBody(null, Date.now(), order)}</span>
+            {cancelUnprinted !== null && <span role="alert">{cancelUnprinted}</span>}
             <button type="button" className="btn btn-primary btn-pos" onClick={onLeave}>
               {S.pos.orderScreen.back}
             </button>
