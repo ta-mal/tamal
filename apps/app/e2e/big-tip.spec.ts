@@ -81,7 +81,8 @@ test.describe('a big tip needs a manager (#858)', () => {
   }) => {
     await paying(page);
     await sheet(page).getByLabel('Monto de la propina').fill('61');
-    // Nothing is handed over yet: the bills are built from $200.00 + $61.00, never below it.
+    // Cash typed that is too short must not change the bills: they come from $200.00 + $61.00.
+    await sheet(page).getByLabel('Recibido').fill('100');
     await expect(sheet(page).locator('.pos-quick-cash .pos-chip')).toHaveText([
       'Exacto',
       '$300.00',
