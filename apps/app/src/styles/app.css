@@ -14,7 +14,7 @@ body,
 }
 
 body {
-  background: var(--shell-mid) var(--shell);
+  background: var(--shell), var(--shell-mid);
   background-attachment: fixed;
   color: var(--foreground);
   font: 400 16px/1.5 var(--font-sans);

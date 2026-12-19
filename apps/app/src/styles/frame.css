@@ -121,7 +121,7 @@
   gap: 2px;
   padding: 4px max(4px, env(safe-area-inset-right)) max(4px, env(safe-area-inset-bottom))
     max(4px, env(safe-area-inset-left));
-  background: var(--shell);
+  background: var(--shell), var(--shell-mid);
 }
 .tab-slot {
   display: flex;
