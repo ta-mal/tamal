@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react';
 
 interface ShellProps {
-  /** Who or where, on the right of the cobalt bar. */
+  /** Who or where, on the right of the forest bar. */
   context?: { strong: string; rest?: string } | undefined;
   /** Extra controls in the bar (a lock button, sign out). */
   actions?: ReactNode;
@@ -14,7 +14,7 @@ interface ShellProps {
   children: ReactNode;
 }
 
-/** The cobalt shell with the glazed panel inside it (DESIGN.md, three layers). */
+/** The forest shell with the glazed panel inside it (DESIGN.md, three layers). */
 export function Shell({ context, actions, center = false, nav, children }: ShellProps) {
   const panel = <main className={center ? 'panel panel-center' : 'panel'}>{children}</main>;
   return (

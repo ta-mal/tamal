@@ -133,7 +133,7 @@ export function ModifierGroupForm({ api, group, onDone, onCancel }: Props) {
   const badRows = new Set(errors.rows ?? []);
   return (
     <form
-      className="card stack menu-form"
+      className="card card-glass stack menu-form"
       aria-labelledby={`${id}-title`}
       onSubmit={(e) => {
         void save(e);

@@ -1,54 +1,82 @@
-/* DESIGN.md tokens, under the shadcn variable names. */
+/* DESIGN.md "The Forest Glaze" tokens, under the shadcn variable names. */
 :root {
-  --primary: #1f3fa8;
-  --primary-hover: #2a4cc0;
+  --primary: #047857;
+  --primary-hover: #065f46;
   --primary-foreground: #ffffff;
-  --background: #eef1f6;
-  --foreground: #111a33;
+  --background: #f4f7f3;
+  --foreground: #0b1f17;
   --card: #ffffff;
-  --secondary: #e4e9f2;
-  --muted: #f6f8fb;
-  --muted-foreground: #56627a;
-  --accent: #e8edff;
-  --accent-foreground: #1f3fa8;
-  --border: #dce2ec;
-  --input: #cbd3e0;
-  --ring: #3558d6;
-  --sidebar-foreground: #d6dfff;
-  --sidebar-accent: rgba(255, 255, 255, 0.14);
-  --focus-on-dark: #ffe07a;
+  --secondary: #e6eee8;
+  --muted: #f1f6f2;
+  --muted-foreground: #55665d;
+  --accent: #e3f4ea;
+  --accent-foreground: #047857;
+  --border: #dfe7e1;
+  --input: #c9d6cd;
+  --ring: #047857;
+  --sidebar-foreground: #cfefe0;
+  --sidebar-accent: rgba(255, 255, 255, 0.16);
+  --focus-on-dark: #d9f99d;
   --destructive: #9f1f3a;
   --destructive-soft: #fbe9ed;
   --destructive-line: rgba(159, 31, 58, 0.25);
-  --success: #17784a;
-  --success-soft: #e2f4ea;
+  --success: #15803d;
+  --success-soft: #dcfce7;
   --warning: #f2b705;
   --warning-soft: #fff4cc;
   --warning-line: #eed98a;
   --warning-foreground: #5c4500;
+  --loss: #b5340e;
+  --loss-soft: #fcebe4;
 
-  /* Module colours: small squares on the cobalt rail, never fills (DESIGN.md). */
+  /* Brand: the forest shell, its lime glint and the chart colours. */
+  --shell-from: #064e3b;
+  --shell-mid: #065f46;
+  --shell-to: #0b7a5b;
+  --lime: #84cc16;
+  --emerald: #10b981;
+  --chart-past: #ddefe5;
+
+  /* Gradients only where they have a job: shell, panel glow, hero card, primary button. */
+  --shell:
+    radial-gradient(120% 60% at 0% 0%, rgba(132, 204, 22, 0.3) 0%, rgba(132, 204, 22, 0) 55%),
+    linear-gradient(165deg, #064e3b 0%, #065f46 55%, #0b7a5b 100%);
+  --panel-glow:
+    radial-gradient(60% 40% at 0% 0%, rgba(132, 204, 22, 0.14), transparent 60%),
+    radial-gradient(60% 40% at 100% 100%, rgba(16, 185, 129, 0.12), transparent 60%);
+  --hero:
+    radial-gradient(90% 120% at 100% 0%, rgba(132, 204, 22, 0.35), transparent 60%),
+    linear-gradient(140deg, #065f46 0%, #047857 100%);
+  --btn-primary: linear-gradient(135deg, #047857 0%, #065f46 100%);
+
+  /* Glass: ERP cards only. POS tiles and cards stay solid (--card). */
+  --glass-bg: rgba(255, 255, 255, 0.78);
+  --glass-blur: blur(14px);
+
+  /* Module colours: small squares on the forest rail, never fills (DESIGN.md). */
   --mod-ventas: #f2b705;
-  --mod-inventario: #5fd39a;
-  --mod-recetas: #9db4ff;
+  --mod-inventario: #7dd3fc;
+  --mod-recetas: #a7c4ff;
   --mod-compras: #c9d4ff;
   --mod-gastos: #f28b4b;
   --mod-alertas: #ffc9b8;
   --mod-admin: rgba(255, 255, 255, 0.55);
 
   --radius-xs: 8px;
-  --radius-sm: 10px;
-  --radius-md: 12px;
-  --radius: 14px;
-  --radius-panel: 18px;
+  --radius-sm: 12px;
+  --radius-md: 14px;
+  --radius: 18px;
+  --radius-panel: 20px;
 
-  --shadow-sm: 0 1px 2px rgba(17, 26, 51, 0.06);
-  --shadow-card: 0 1px 2px rgba(17, 26, 51, 0.05), 0 4px 12px rgba(17, 26, 51, 0.06);
-  --shadow-lift: 0 2px 4px rgba(17, 26, 51, 0.08), 0 12px 24px rgba(17, 26, 51, 0.14);
-  --highlight: inset 0 1px 0 rgba(255, 255, 255, 0.22);
+  --shadow-sm: 0 1px 2px rgba(6, 46, 35, 0.06);
+  --shadow-card: 0 1px 2px rgba(6, 46, 35, 0.05), 0 4px 12px rgba(6, 46, 35, 0.07);
+  --shadow-glass: 0 8px 24px rgba(6, 46, 35, 0.08), inset 0 1px 0 #fff;
+  --shadow-lift: 0 2px 4px rgba(6, 46, 35, 0.08), 0 12px 24px rgba(6, 46, 35, 0.16);
+  --highlight: inset 0 1px 0 rgba(255, 255, 255, 0.25);
+  --shadow-btn: inset 0 1px 0 rgba(255, 255, 255, 0.25), 0 4px 12px rgba(6, 78, 59, 0.22);
   --glaze: inset 0 1px 0 rgba(255, 255, 255, 0.8);
 
-  --font-sans: 'Geist Variable', ui-sans-serif, system-ui, sans-serif;
+  --font-sans: 'Plus Jakarta Sans Variable', ui-sans-serif, system-ui, sans-serif;
   --font-mono: 'Geist Mono Variable', ui-monospace, SFMono-Regular, monospace;
   --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
 }

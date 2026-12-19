@@ -1,4 +1,4 @@
-import '@fontsource-variable/geist';
+import '@fontsource-variable/plus-jakarta-sans';
 import '@fontsource-variable/geist-mono';
 import './styles/app.css';
 import './styles/screens.css';

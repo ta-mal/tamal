@@ -64,7 +64,7 @@ export function ModulePlaceholder({
           </ul>
         )}
         {sectionText !== undefined && (
-          <div className="pane pane-main card">
+          <div className="pane pane-main card card-glass">
             {!single && <Sub className="pane-title">{sectionText.label}</Sub>}
             {section !== undefined && built[section.id] !== undefined ? (
               built[section.id]

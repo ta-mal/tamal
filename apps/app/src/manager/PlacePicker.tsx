@@ -10,7 +10,7 @@ export function PlacePicker({
   onPick: (id: string) => void;
 }) {
   return (
-    <section className="card stack narrow" aria-labelledby="place-title">
+    <section className="card card-glass stack narrow" aria-labelledby="place-title">
       <h1 id="place-title" className="title">
         {S.manager.pickPlaceTitle}
       </h1>

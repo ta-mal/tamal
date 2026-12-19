@@ -64,7 +64,7 @@
   position: absolute;
   inset: 18%;
   border-radius: var(--radius-md);
-  box-shadow: 0 0 0 999px rgba(17, 26, 51, 0.45);
+  box-shadow: 0 0 0 999px rgba(6, 46, 35, 0.45);
   outline: 3px solid var(--focus-on-dark);
 }
 .viewfinder-note {
