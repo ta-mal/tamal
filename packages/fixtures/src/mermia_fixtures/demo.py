@@ -1361,8 +1361,8 @@ def _dish_week(code: str, units: str) -> f.ItemPerformance:
 
 
 def _ranked_dishes() -> tuple[list[f.ItemPerformance], list[f.ItemPerformance]]:
-    """Top 5 and bottom 5 by margin, ties by name. The flan has no recipe, so no margin: it never leads
-    and would only fill the bottom when fewer than 5 dishes have one."""
+    """Top 5 and bottom 5 by margin, ties by name. The flan has no recipe, so no margin: it never
+    leads and would only fill the bottom when fewer than 5 dishes have one."""
     dishes = [
         _perf("P001", "613", 3434500, 2310600),
         _perf("P009", "182", 1333600, 787100),
