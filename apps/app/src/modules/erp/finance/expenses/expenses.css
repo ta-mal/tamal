@@ -38,7 +38,7 @@
 }
 .expenses-row {
   display: grid;
-  grid-template-columns: 56px minmax(0, 1fr) auto;
+  grid-template-columns: 56px minmax(0, 1fr) auto auto;
   align-items: center;
   gap: 12px;
   padding: 12px 16px;
@@ -146,4 +146,49 @@
   color: #fff;
   font-weight: 700;
   box-shadow: var(--shadow-lift);
+}
+
+/* a row that has a receipt photo: the icon opens it; 44 px is the touch target */
+.expenses-photo {
+  display: inline-grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  margin-block: -8px;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--muted-foreground);
+  cursor: pointer;
+}
+.expenses-photo .icon {
+  width: 22px;
+  height: 22px;
+}
+.expense-photo-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.expense-thumb {
+  width: 72px;
+  height: 72px;
+  object-fit: cover;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border);
+}
+.expense-photo-state {
+  display: grid;
+  gap: 6px;
+  min-width: 0;
+}
+.expense-viewer {
+  display: grid;
+  gap: 12px;
+  justify-items: center;
+}
+.expense-photo-full {
+  max-width: 100%;
+  max-height: 70vh;
+  border-radius: var(--radius-sm);
 }

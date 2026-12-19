@@ -7,6 +7,8 @@ import { useServerData } from '../../../admin/kit';
 import { useBusinessDate } from '../businessDay';
 import { periodRange } from '../summary';
 import { ExpenseSheet } from './ExpenseSheet';
+import { ReceiptViewer } from './ReceiptViewer';
+import { Icon } from '../../../../ui/Icon';
 import { EXPENSES_ES as T } from './expensesStrings';
 import { canRecordExpense, METHOD_NAMES, newestFirst } from './expenses';
 import './expenses.css';
@@ -54,6 +56,7 @@ export function ExpensesScreen({ admin }: { admin: AdminContextValue }) {
   const canWrite = canRecordExpense(admin.role);
   const [open, setOpen] = useState(false);
   const [toast, setToast] = useState('');
+  const [viewing, setViewing] = useState<string | null>(null);
   // the category ranking reads a small sample (two pages), apart from the list
   const [sample, setSample] = useState<Expense[]>([]);
   const [shownSample, setShownSample] = useState<Expense[]>([]);
@@ -160,6 +163,18 @@ export function ExpensesScreen({ admin }: { admin: AdminContextValue }) {
                 </small>
               </span>
               <span className="expenses-amount">{formatCentavos(e.amount)}</span>
+              {e.receipt_file_id != null && (
+                <button
+                  type="button"
+                  className="expenses-photo"
+                  aria-label={T.photo.open}
+                  onClick={() => {
+                    setViewing(e.receipt_file_id ?? null);
+                  }}
+                >
+                  <Icon name="camera" />
+                </button>
+              )}
             </li>
           ))}
         </ul>
@@ -172,9 +187,12 @@ export function ExpensesScreen({ admin }: { admin: AdminContextValue }) {
           onClose={() => {
             setOpen(false);
           }}
-          onSaved={(made) => {
-            change((d) => ({ ...d, month: [made, ...d.month] }));
-            setOpen(false);
+          onSaved={(made, options) => {
+            change((d) => ({
+              ...d,
+              month: [made, ...d.month.filter((e) => e.id !== made.id)],
+            }));
+            if (options?.keepOpen !== true) setOpen(false);
             setToast(T.saved);
           }}
           onDuplicate={() => {
@@ -182,6 +200,15 @@ export function ExpensesScreen({ admin }: { admin: AdminContextValue }) {
             setOpen(false);
             setToast(T.duplicate);
             reload();
+          }}
+        />
+      )}
+      {viewing !== null && (
+        <ReceiptViewer
+          admin={admin}
+          fileId={viewing}
+          onClose={() => {
+            setViewing(null);
           }}
         />
       )}
