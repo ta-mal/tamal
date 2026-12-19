@@ -98,7 +98,23 @@ select is(pg_temp.as_caller('pin', $$select count(*)::text from app.read_dish_pe
 select is(pg_temp.as_caller('account', $$select count(*)::text from app.read_dish_performance('2099-03-01', '2099-03-31', 'b1b1b1b1-0000-7000-8000-000000001112')$$),
           'ERR P0002', 'another tenant''s location is not found');
 select is(pg_temp.as_caller('account', $$select count(*)::text from app.read_dish_performance('2099-03-31', '2099-03-01', null)$$), 'ERR 22023', 'a range backwards is refused');
-select throws_ok($$select * from app.read_dish_performance('2099-03-01', '2099-03-31', null)$$, '42501', null, 'with no session at all');
+-- no session at all: the claims of the calls above stay set for the whole transaction (set_config is local), so clear them first
+create function pg_temp.as_nobody(sql text) returns text language plpgsql as $$
+declare
+  r text;
+begin
+  perform set_config('request.jwt.claims', '{}', true);
+  set local role authenticated;
+  begin
+    execute sql into r;
+    reset role;
+    return r;
+  exception when others then
+    reset role;
+    return 'ERR ' || sqlstate;
+  end;
+end $$;
+select is(pg_temp.as_nobody($$select count(*)::text from app.read_dish_performance('2099-03-01', '2099-03-31', null)$$), 'ERR 42501', 'a caller with no claims at all is refused');
 
 -- the internal function is the database's; the read is for an account session only
 select ok(not has_function_privilege('authenticated', 'app.dish_performance(uuid, uuid[], date, date)', 'execute'), 'the rows are not for clients');
