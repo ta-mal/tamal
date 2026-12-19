@@ -157,3 +157,118 @@ test('Resumen is not repeated as a card title', async ({ page }) => {
   await openSummary(page);
   await expect(page.getByRole('heading', { name: 'Resumen' })).toHaveCount(0);
 });
+
+test.describe('Te faltan, ganancia por día, De cada $100 (#1113)', () => {
+  test.use({ viewport: { width: 1280, height: 800 } });
+
+  test('the demo week shows the pending items first, each linking where it is recorded', async ({
+    page,
+  }) => {
+    await openSummary(page);
+    const missing = page.getByRole('region', { name: 'Te faltan 3 cosas' });
+    await expect(missing).toBeVisible();
+    await expect(
+      missing.getByText('Falta la nómina del 30 de noviembre al 6 de diciembre'),
+    ).toBeVisible();
+    // before the hero
+    const m = await missing.boundingBox();
+    const hero = await page.locator('.finance-hero').boundingBox();
+    if (m === null || hero === null) throw new Error('missing boxes');
+    expect(m.y + m.height).toBeLessThanOrEqual(hero.y);
+    // the margin item has nowhere to be recorded: two links of three
+    await expect(missing.getByRole('button')).toHaveCount(2);
+    await missing.getByRole('button', { name: /nómina/ }).click();
+    await expect(page.getByRole('heading', { name: 'Gastos y nómina' })).toBeVisible();
+  });
+
+  test('the bars add up to Ganaste and De cada $100 adds up to 100', async ({ page }) => {
+    const statement = page.waitForResponse((r) => r.url().includes('income-statement'));
+    await openSummary(page);
+    const days = ((await (await statement).json()) as { periods: unknown[] }).periods.length;
+    const bars = page.locator('.finance-bar');
+    await expect(bars).toHaveCount(days);
+    const profits = await bars.evaluateAll((els) =>
+      els.map((e) => Number(e.getAttribute('data-profit'))),
+    );
+    expect(profits.reduce((a, b) => a + b, 0)).toBe(8038338);
+    await expect(page.locator('.finance-bar.is-today')).toHaveCount(1);
+    const parts = await page
+      .getByTestId('split')
+      .locator('li')
+      .evaluateAll((els) => els.map((e) => Number(e.getAttribute('data-pesos'))));
+    expect(parts).toHaveLength(5);
+    expect(parts.reduce((a, b) => a + b, 0)).toBe(100);
+    await expect(page.getByRole('region', { name: 'De cada $100 que vendes' })).toBeVisible();
+    if (SHOTS !== undefined) {
+      for (const [name, width] of [
+        ['phone', 390],
+        ['laptop', 1280],
+      ] as const) {
+        await page.setViewportSize({ width, height: 2400 });
+        await page.locator('.finance').screenshot({ path: `${SHOTS}/resumen-1113-${name}.png` });
+      }
+    }
+  });
+
+  test('the day period has no chart', async ({ page }) => {
+    await openSummary(page);
+    await page
+      .getByRole('group', { name: 'Periodo' })
+      .getByRole('button', { name: 'Día', exact: true })
+      .click();
+    await expect(page.getByTestId('profit')).toBeVisible();
+    await expect(page.getByTestId('profit-bars')).toHaveCount(0);
+  });
+
+  test('the month has one bar per day', async ({ page }) => {
+    await openSummary(page);
+    await page
+      .getByRole('group', { name: 'Periodo' })
+      .getByRole('button', { name: 'Mes', exact: true })
+      .click();
+    await expect(page.locator('.finance-bar')).not.toHaveCount(0);
+    const today = new Date().getDate();
+    expect(await page.locator('.finance-bar').count()).toBeGreaterThanOrEqual(
+      Math.min(today, 28) - 1,
+    );
+  });
+
+  test('a loss says Perdiste $X de cada $100 in the loss tone', async ({ page }) => {
+    await page.route('**/v1/finance/income-statement*', async (route) => {
+      const res = await route.fetch();
+      const body = (await res.json()) as {
+        total: { lines: { net_sales: number; cost_of_goods: number } };
+      };
+      body.total.lines.cost_of_goods = body.total.lines.net_sales * 1.1;
+      await route.fulfill({ response: res, json: body });
+    });
+    await signInDemo(page, 'dueño');
+    await goFinance(page);
+    await expect(
+      page.getByRole('region', { name: /Perdiste \$\d+ de cada \$100 que vendes/ }),
+    ).toBeVisible();
+    const results = await new AxeBuilder({ page }).analyze();
+    expect(results.violations).toEqual([]);
+  });
+
+  test.describe('reduced motion', () => {
+    test.use({ reducedMotion: 'reduce' });
+    test('bars appear without animation', async ({ page }) => {
+      await openSummary(page);
+      const names = await page
+        .locator('.finance-bar-fill')
+        .first()
+        .evaluate((el) => getComputedStyle(el).animationName);
+      expect(names).toBe('none');
+    });
+  });
+
+  test('bars rise (animated) when motion is allowed', async ({ page }) => {
+    await openSummary(page);
+    const name = await page
+      .locator('.finance-bar-fill')
+      .first()
+      .evaluate((el) => getComputedStyle(el).animationName);
+    expect(name).toBe('finance-rise');
+  });
+});

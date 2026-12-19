@@ -372,3 +372,8 @@
   color: var(--loss);
   font-weight: 700;
 }
+.finance-bar:last-child .finance-bar-value {
+  left: auto;
+  right: 0;
+  transform: none;
+}

@@ -61,7 +61,7 @@ export function ProfitChart({ bars, money }: { bars: readonly DayBar[]; money: M
   const span = up + down || 1;
   return (
     <section className="finance-chart card card-glass" aria-label={T.chart.title}>
-      <h3 className="finance-block-title">{T.chart.title}</h3>
+      <p className="finance-block-title">{T.chart.title}</p>
       <div
         className="finance-bars"
         role="group"
@@ -123,9 +123,9 @@ export function Per100({ split }: { split: Split }) {
       className={loss ? 'finance-split card card-glass is-loss' : 'finance-split card card-glass'}
       aria-label={loss ? T.split.lossTitle(-split.profit) : T.split.title}
     >
-      <h3 className="finance-block-title">
+      <p className="finance-block-title">
         {loss ? T.split.lossTitle(-split.profit) : T.split.title}
-      </h3>
+      </p>
       <div className="finance-split-bar" aria-hidden="true">
         {shown
           .filter((p) => p.n > 0)
