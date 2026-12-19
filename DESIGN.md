@@ -2,8 +2,8 @@
 name: Tamal
 description: POS and ERP for Mexican restaurants; one forest-glaze system for the waiter's tablet and the owner's desk, aligned with the V3 tamal logo.
 colors:
-  primary: "#059669"
-  primary-hover: "#047857"
+  primary: "#047857"
+  primary-hover: "#065F46"
   primary-foreground: "#FFFFFF"
   background: "#F4F7F3"
   foreground: "#0B1F17"
@@ -112,7 +112,7 @@ spacing:
   2xl: "24px"
 components:
   button-primary:
-    backgroundColor: "linear-gradient(135deg,#10B981 0%,#059669 100%)"
+    backgroundColor: "linear-gradient(135deg,#047857 0%,#065F46 100%)"
     textColor: "{colors.primary-foreground}"
     typography: "{typography.button}"
     rounded: "{rounded.full}"
@@ -249,7 +249,7 @@ Built on shadcn/ui and Tailwind v4. Tokens deliberately use shadcn CSS variable 
 A fresh, leafy palette: forest greens with one lime glint, green-tinted neutrals, and warm Talavera colours kept small and purposeful.
 
 ### Primary
-- **Emerald** (primary): primary buttons (as a gradient from **Fresh Emerald** `emerald` to primary), the active POS table, the switch track. Hover is **Deep Emerald** (primary-hover). Its pale wash **Leaf Mist** (accent) is the tint behind selected and highlighted items.
+- **Emerald** (primary): primary buttons (as a gradient from primary to **Deep Emerald**; white text passes AA on both ends, which is why the brighter `emerald` #10B981 never carries text), the active POS table, the switch track. Hover is **Deep Emerald** (primary-hover). Its pale wash **Leaf Mist** (accent) is the tint behind selected and highlighted items.
 - **Forest Shell** (shell-from, shell-mid, shell-to): the three stops of the shell gradient (sidebar, phone bottom bar, POS top bar, hero card base).
 - **Lime** (lime): the glint. The soft glow in the shell corner, the hero card highlight, the top of today's chart bar. Never a text colour.
 - **Leaf Wash** (chart-past): the past bars in charts.
@@ -279,8 +279,8 @@ A fresh, leafy palette: forest greens with one lime glint, green-tinted neutrals
 ### Gradients
 - **Shell:** `radial-gradient(120% 60% at 0% 0%, rgba(132,204,22,.30) 0%, rgba(132,204,22,0) 55%), linear-gradient(165deg,#064E3B 0%,#065F46 55%,#0B7A5B 100%)`.
 - **Panel glows:** `radial-gradient(60% 40% at 0% 0%, rgba(132,204,22,.14), transparent 60%), radial-gradient(60% 40% at 100% 100%, rgba(16,185,129,.12), transparent 60%)` over Pale Panel.
-- **Hero card:** `radial-gradient(90% 120% at 100% 0%, rgba(132,204,22,.35), transparent 60%), linear-gradient(140deg,#065F46 0%,#047857 100%)`; white text, muted text #BDEBD5.
-- **Primary button:** `linear-gradient(135deg,#10B981 0%,#059669 100%)`.
+- **Hero card:** `radial-gradient(90% 120% at 100% 0%, rgba(132,204,22,.35), transparent 60%), linear-gradient(140deg,#065F46 0%,#047857 100%)`; white text, muted text #D7F5E6.
+- **Primary button:** `linear-gradient(135deg,#047857 0%,#065F46 100%)`.
 - **Today's chart bar:** `linear-gradient(180deg,#84CC16 0%,#10B981 100%)`.
 
 ### Named Rules
@@ -357,7 +357,7 @@ Built from shadcn/ui primitives restyled by the tokens. Icons are lucide (shadcn
 
 ### Buttons
 - **Shape:** pill (999px), 44px tall, Plus Jakarta Sans 700 15px, 8px icon gap.
-- **Primary:** gradient Fresh Emerald to Emerald (`linear-gradient(135deg,#10B981 0%,#059669 100%)`), white text, shadow `inset 0 1px 0 rgba(255,255,255,.25), 0 4px 12px rgba(6,78,59,.22)`; hover darkens to Deep Emerald (#047857); press nudges down 1px.
+- **Primary:** gradient Emerald to Deep Emerald (`linear-gradient(135deg,#047857 0%,#065F46 100%)`), white text, shadow `inset 0 1px 0 rgba(255,255,255,.25), 0 4px 12px rgba(6,78,59,.22)`; hover darkens to Deep Emerald (#065F46); press nudges down 1px.
 - **Outline:** Solid White, Hairline border, hairline lift, pill; hover to Wash.
 - **Ghost:** transparent, pill; hover to Grout Grey.
 - **Destructive:** Wine with white text ("Anular venta"), pill.
@@ -374,7 +374,7 @@ Built from shadcn/ui primitives restyled by the tokens. Icons are lucide (shadcn
 - **Shadow Strategy:** the glass shadow at rest on the ERP; Card shadow on solid POS surfaces.
 - **Border:** 1px white-translucent on glass; 1px Hairline on solid cards.
 - **Internal Padding:** header 16px 20px; content 20px.
-- **Hero card:** the owner's "Ganaste esta semana" figure, on the hero gradient with white text and muted text #BDEBD5. Keep copy over the dark side (The Text Stays On The Dark Side Rule).
+- **Hero card:** the owner's "Ganaste esta semana" figure, on the hero gradient with white text and muted text #D7F5E6. Keep copy over the dark side (The Text Stays On The Dark Side Rule).
 - **Today strip:** one card holding four figures split by hairline rules, not four look-alike cards. Each figure: a coloured square + label, the rolling figure, a badge.
 
 ### Inputs / Fields
