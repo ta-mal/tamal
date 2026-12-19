@@ -22,6 +22,7 @@ import {
   splitOf100,
 } from './summary';
 import { Missing, Per100, ProfitChart } from './SummaryBlocks';
+import { BestWorstDishes } from './BestWorstDishes';
 import { SUMMARY_ES as T } from './summaryStrings';
 
 const PERIODS: readonly Period[] = ['day', 'week', 'month'];
@@ -322,6 +323,7 @@ function Figures({
           {split !== null && <Per100 split={split} />}
         </div>
       </div>
+      <BestWorstDishes d={d} />
     </div>
   );
 }

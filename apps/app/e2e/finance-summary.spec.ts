@@ -61,6 +61,28 @@ for (const [name, size] of [
         await page.screenshot({ path: `${SHOTS}/resumen-${name}.png`, fullPage: true });
     });
 
+    test('names the star dish and the ones that leave little (#1112)', async ({ page }) => {
+      await openSummary(page);
+      const star = page.getByRole('region', { name: 'Tu estrella' });
+      await expect(star.getByText('Tacos al pastor (orden de 3)')).toBeVisible();
+      await expect(star.getByText('613 vendidos')).toBeVisible();
+      const little = page.getByRole('region', { name: 'Deja poco' });
+      await expect(little.getByText('Agua mineral')).toBeVisible();
+      await expect(little.getByText('54% margen · Revisa')).toBeVisible();
+      const a = await star.boundingBox();
+      const b = await little.boundingBox();
+      if (a === null || b === null) throw new Error('missing boxes');
+      // side by side on a laptop, stacked on a phone
+      if (name === 'laptop') expect(b.x).toBeGreaterThan(a.x + a.width - 1);
+      else expect(b.y).toBeGreaterThan(a.y + a.height - 1);
+      const overflow = await page.evaluate(
+        () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
+      );
+      expect(overflow).toBeLessThanOrEqual(0);
+      if (SHOTS !== undefined)
+        await page.locator('.finance-dishes').screenshot({ path: `${SHOTS}/dishes-${name}.png` });
+    });
+
     test('is axe clean', async ({ page }) => {
       await openSummary(page);
       const results = await new AxeBuilder({ page }).analyze();
