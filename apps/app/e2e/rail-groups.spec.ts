@@ -1,3 +1,4 @@
+import { AxeBuilder } from '@axe-core/playwright';
 import { expect, test } from './scoped';
 import { navigation, signInDemo, SIZES } from './shell-helpers';
 
@@ -15,23 +16,58 @@ test.describe('the grouped rail (#1110)', () => {
     await expect(nav.getByRole('group', { name: 'Secciones de Finanzas' })).toBeHidden();
     await nav.getByRole('button', { name: 'Finanzas', exact: true }).click();
     const subs = nav.getByRole('group', { name: 'Secciones de Finanzas' });
-    await expect(subs.getByRole('button')).toHaveText([
-      'Resumen',
-      'Estado de resultados',
-      'Gastos',
-      'Nómina',
-    ]);
+    await expect(subs.getByRole('button')).toHaveText(['Resumen', 'Gastos y nómina']);
+    await expect(nav.getByRole('button', { name: 'Finanzas', exact: true })).toHaveAttribute(
+      'aria-current',
+      'true',
+    );
     await expect(subs.getByRole('button', { name: 'Resumen' })).toHaveAttribute(
       'aria-current',
       'page',
     );
-    const payroll = subs.getByRole('button', { name: 'Nómina' });
-    await payroll.focus();
+    await expect(subs.locator('[aria-current="page"]')).toHaveCount(1);
+    // The rail lists the sections, so the page does not repeat them.
+    await expect(page.getByRole('list', { name: 'Secciones de Finanzas' })).toBeHidden();
+    // Every target of the rail, sub-items included, is at least 48 px.
+    const boxes = await nav
+      .getByRole('button')
+      .evaluateAll((bs) => bs.map((b) => b.getBoundingClientRect().height));
+    for (const h of boxes) expect(h).toBeGreaterThanOrEqual(48);
+
+    const expenses = subs.getByRole('button', { name: 'Gastos y nómina' });
+    await expenses.focus();
     await page.keyboard.press('Enter');
-    await expect(payroll).toHaveAttribute('aria-current', 'page');
-    await expect(page.getByRole('heading', { name: 'Nómina', level: 2 })).toBeVisible();
+    await expect(expenses).toHaveAttribute('aria-current', 'page');
+    await expect(subs.getByRole('button', { name: 'Resumen' })).not.toHaveAttribute(
+      'aria-current',
+      'page',
+    );
+    await expect(page.getByRole('heading', { name: 'Gastos y nómina', level: 2 })).toBeVisible();
     await nav.getByRole('button', { name: 'Alertas' }).click();
     await expect(nav.getByRole('group', { name: 'Secciones de Finanzas' })).toBeHidden();
+  });
+
+  test('below 960 px the page lists the sections and marks the same one', async ({ page }) => {
+    await page.setViewportSize(SIZES.tabletPortrait);
+    await signInDemo(page, 'dueño');
+    await navigation(page).getByRole('button', { name: 'Finanzas', exact: true }).click();
+    await page.getByRole('button', { name: 'Gastos y nómina' }).click();
+    await page.setViewportSize({ width: 1280, height: 800 });
+    await expect(navigation(page).getByRole('button', { name: 'Gastos y nómina' })).toHaveAttribute(
+      'aria-current',
+      'page',
+    );
+  });
+
+  test('Finanzas open has no accessibility violations', async ({ page }) => {
+    await signInDemo(page, 'dueño');
+    await navigation(page).getByRole('button', { name: 'Finanzas', exact: true }).click();
+    await expect(page.getByRole('heading', { name: 'Finanzas', level: 1 })).toBeVisible();
+    await expect(navigation(page).getByRole('button', { name: 'Resumen' })).toBeVisible();
+    const { violations } = await new AxeBuilder({ page })
+      .withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa', 'best-practice'])
+      .analyze();
+    expect(violations).toEqual([]);
   });
 
   test('manager: no Finanzas, no Ajustes, groups kept', async ({ page }) => {

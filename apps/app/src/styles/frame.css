@@ -192,7 +192,7 @@
     padding-left: 36px;
   }
   .rail .nav-item.nav-sub {
-    min-height: 40px;
+    min-height: 48px;
     font-size: 14px;
   }
   .rail .nav-item.nav-sub::before {
@@ -217,6 +217,16 @@
     background: var(--mod);
   }
   .rail .nav-icon {
+    display: none;
+  }
+}
+
+/* The rail already lists a module's sections: the in-page list would repeat it. */
+@container shell (min-width: 960px) {
+  .panes.has-list.rail-owned {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .pane-list.rail-owned {
     display: none;
   }
 }

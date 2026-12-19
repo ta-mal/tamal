@@ -100,8 +100,8 @@ export function ModuleView({
           sections={destination.sections}
           headingLevel={headingLevel}
           focus={focus}
-          section={section}
-          onSection={onSection}
+          section={module.railSections ? section : undefined}
+          onSection={module.railSections ? onSection : undefined}
         />
       </Suspense>
     </LoadBoundary>

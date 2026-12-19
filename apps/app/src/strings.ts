@@ -119,15 +119,11 @@ const MODULES_ES: Readonly<Record<ModuleId, ModuleText>> = {
         label: 'Resumen',
         description: 'El negocio de un vistazo: ventas, costos y utilidad.',
       },
-      income: {
-        label: 'Estado de resultados',
-        description: 'La utilidad real del periodo: ventas menos costo, gastos y nómina.',
-      },
       expenses: {
-        label: 'Gastos',
-        description: 'Los gastos del negocio por categoría, y los que se repiten cada mes.',
+        label: 'Gastos y nómina',
+        description:
+          'Los gastos del negocio por categoría, los que se repiten cada mes y lo que se paga al personal.',
       },
-      payroll: { label: 'Nómina', description: 'Lo que se paga al personal en cada periodo.' },
     },
   },
   alerts: {

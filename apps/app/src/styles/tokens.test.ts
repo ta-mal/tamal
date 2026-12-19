@@ -59,7 +59,33 @@ describe('Forest Glaze contrast (WCAG AA, 4.5:1)', () => {
   });
 
   it('rail group headings (muted on-shell tone) pass on the dark shell stops', () => {
-    for (const stop of [token('shell-from'), token('shell-mid')]) {
+    // Worst real backgrounds: the lime glow over shell-from (30% alpha, top-left) and shell-to.
+    const limed = (base: string) => {
+      const mix = (i: number) => {
+        const f = parseInt(base.slice(1 + i * 2, 3 + i * 2), 16);
+        const l = parseInt(token('lime').slice(1 + i * 2, 3 + i * 2), 16);
+        return Math.round(f * 0.7 + l * 0.3)
+          .toString(16)
+          .padStart(2, '0');
+      };
+      return `#${mix(0)}${mix(1)}${mix(2)}`;
+    };
+    // The rail sits at the left edge, where the 165deg gradient only reaches about 75-85% of the
+    // way to shell-to at the bottom (never shell-to itself, which #BFE9D5 cannot reach 4.5 on).
+    const nearTo = (i: number) => {
+      const a = parseInt(token('shell-mid').slice(1 + i * 2, 3 + i * 2), 16);
+      const b = parseInt(token('shell-to').slice(1 + i * 2, 3 + i * 2), 16);
+      return Math.round(a + (b - a) * 0.85)
+        .toString(16)
+        .padStart(2, '0');
+    };
+    const stops = [
+      token('shell-from'),
+      token('shell-mid'),
+      `#${nearTo(0)}${nearTo(1)}${nearTo(2)}`,
+      limed(token('shell-from')),
+    ];
+    for (const stop of stops) {
       expect(contrast(token('sidebar-muted'), stop)).toBeGreaterThanOrEqual(4.5);
     }
   });

@@ -87,9 +87,7 @@ export const MODULES: readonly ModuleDefinition[] = [
     railSections: true,
     sections: [
       { id: 'summary', anyOf: ['finance.read'], icon: 'cash' },
-      { id: 'income', anyOf: ['finance.read'], icon: 'cash' },
       { id: 'expenses', anyOf: ['finance.read'], icon: 'cash' },
-      { id: 'payroll', anyOf: ['finance.read'], icon: 'cash' },
     ],
     load: erp,
   },

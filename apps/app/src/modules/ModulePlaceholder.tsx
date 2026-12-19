@@ -51,9 +51,14 @@ export function ModulePlaceholder({
         )}
         <p className="module-lead">{single ? text.label : text.description}</p>
       </header>
-      <div className={single ? 'panes' : 'panes has-list'}>
+      <div
+        className={single ? 'panes' : onSection ? 'panes has-list rail-owned' : 'panes has-list'}
+      >
         {!single && (
-          <ul className="pane pane-list" aria-label={S.shell.sectionsOf(text.label)}>
+          <ul
+            className={onSection ? 'pane pane-list rail-owned' : 'pane pane-list'}
+            aria-label={S.shell.sectionsOf(text.label)}
+          >
             {sections.map((s) => (
               <li key={s.id}>
                 <button

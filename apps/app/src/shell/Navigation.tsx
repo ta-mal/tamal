@@ -30,12 +30,13 @@ export function Navigation({ destinations, current, onGo, section, onSection }: 
   const bar = fitToSlots(destinations, TAB_BAR_SLOTS);
   const groups = groupDestinations(destinations);
 
-  const item = (d: Destination) => (
+  /** `parent`: its sections are listed under it, so only the section is the current page. */
+  const item = (d: Destination, parent = false) => (
     <button
       type="button"
-      className="nav-item"
+      className={parent && d.key === current?.key ? 'nav-item is-current' : 'nav-item'}
       data-module={d.module.id}
-      aria-current={d.key === current?.key ? 'page' : undefined}
+      aria-current={d.key === current?.key ? (parent ? 'true' : 'page') : undefined}
       onClick={() => {
         onGo(d.key);
       }}
@@ -64,7 +65,7 @@ export function Navigation({ destinations, current, onGo, section, onSection }: 
             >
               {items.map((d) => (
                 <Fragment key={d.key}>
-                  {item(d)}
+                  {item(d, !!(d.module.railSections && onSection))}
                   {d.key === current?.key && d.module.railSections && onSection && (
                     <div
                       className="rail-sub"
