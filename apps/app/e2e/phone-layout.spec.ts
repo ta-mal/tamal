@@ -180,10 +180,9 @@ test.describe('the waiter phone (390x844)', () => {
       const { names } = await openTable(page, size.who);
       await addDishes(page, names);
       const nav = await navigation(page).boundingBox();
-      // TODO: on a phone this short a cashier's Cobrar row is below the fold (the panel scrolls
-      // to it); #1144 slice 2 could put Cobrar beside Enviar. Enviar and Cuenta never leave.
-      if (size.who) await expect(page.getByRole('button', { name: /^Cobrar/ })).toBeVisible();
-      for (const name of [/^Enviar/, 'Cuenta']) {
+      // A cashier's Cobrar sits beside Enviar (#1144 slice 2), so it never leaves either.
+      const foot = size.who ? [/^Enviar/, 'Cuenta', /^Cobrar/] : [/^Enviar/, 'Cuenta'];
+      for (const name of foot) {
         const button = page.getByRole('button', { name, exact: typeof name === 'string' });
         const box = await button.boundingBox();
         expect((box?.y ?? 0) + (box?.height ?? 0), String(name)).toBeLessThanOrEqual(

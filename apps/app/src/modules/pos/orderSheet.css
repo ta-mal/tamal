@@ -141,6 +141,17 @@
   justify-content: space-between;
   gap: 12px;
 }
+/* "Quitar del pedido" keeps one row beside the save button, which takes the rest (#1144). */
+.pos-sheet-foot:has(> .pos-submit) > .btn:not(.pos-submit) {
+  flex: none;
+  padding-inline: 16px;
+  white-space: nowrap;
+}
+/* The dish's quantity is the first thing on the sheet, tapped with a thumb: 48 px targets. */
+.pos-stepper-row .pos-step {
+  min-width: 48px;
+  min-height: 48px;
+}
 .pos-stepper-row .pos-stepper-value {
   font-size: 22px;
 }

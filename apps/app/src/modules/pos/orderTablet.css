@@ -1,0 +1,44 @@
+/* The order on a portrait tablet, 800 x 1280 (#1144 slice 2; docs/tamal/08-pos-design.md section
+   7: "menu 3 columns, the order as a bottom panel"): the menu has the width of the screen, the
+   ticket is a panel under it. Landscape tablets keep the menu and the ticket side by side.
+   Loaded after order.css. */
+
+@media (min-width: 721px) and (max-width: 960px) and (orientation: portrait) {
+  .pos-order-body {
+    grid-template-columns: minmax(0, 1fr);
+    /* The panel is a fixed share of the screen, as the side ticket was a fixed size: it never
+       follows the lines, so Cobrar does not move when a dish lands (#953). */
+    grid-template-rows: minmax(0, 1fr) min(52dvh, 600px);
+  }
+  .pos-order-body .pos-items {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+
+/* The head's buttons keep their words whole whatever the folio's length: it is the title that
+   gives way (cut with an ellipsis), never "Volver a las mesas" over two rows. */
+@media (min-width: 721px) and (max-width: 960px) {
+  .pos-order-head h1,
+  .pos-order-head h2 {
+    flex: 1 1 0;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .pos-order-head .pos-folio,
+  .pos-order-head .pos-back-button,
+  .pos-order-head .pos-transfer-button {
+    flex: none;
+    white-space: nowrap;
+  }
+}
+
+/* A line's controls (stepper, Descuento, Cambiar, Anular) wrap onto a second row in a narrow
+   ticket instead of running past its edge, so "Cambiar" is never cut. */
+.pos-tline-actions {
+  flex-wrap: wrap;
+}
+.pos-edit {
+  white-space: nowrap;
+}

@@ -60,6 +60,7 @@ import { Ticket } from './Ticket';
 import { TransferSheet } from './TransferSheet';
 import '../floor.css';
 import '../order.css';
+import '../orderTablet.css';
 import '../orderPhone.css';
 
 interface OrderScreenProps {
