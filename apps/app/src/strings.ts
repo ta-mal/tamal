@@ -1039,6 +1039,11 @@ export const S = {
         'Aquí no se cobró nada. La cancelaron o la juntaron con otra mesa: revisa las mesas antes de cobrar.',
       lostWhilePayingQr:
         'Un pago con QR de esta cuenta puede seguir en curso. Revisa las mesas antes de cobrar.',
+      // DECISION (proposed, 2026-12-19, #1142): the order was cancelled on another tablet but
+      // still holds a payment, so money WAS taken; say so and what to do.
+      cancelledPaidTitle: 'Cuenta cancelada, pero con un cobro',
+      cancelledPaidBody: (amount: string) =>
+        `Se cobraron ${amount} y el cobro sigue registrado. No cobres más. Avisa a un gerente para reembolsar el dinero o revisar la cuenta.`,
       noNetwork: 'Se guarda en esta tablet.',
     },
     cash: {
