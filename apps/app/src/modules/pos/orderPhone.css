@@ -106,6 +106,10 @@
   }
   .pos-ticket {
     flex: 0 1 auto;
+    /* Never smaller than its head, 72 px of lines and a waiter's foot: below that the body
+       overflows and the panel scrolls, and the foot stays inside the card. (min-content does
+       not do it: a scrolling box counts its whole content.) */
+    min-height: 312px;
     padding: 10px 12px;
     gap: 6px;
   }
