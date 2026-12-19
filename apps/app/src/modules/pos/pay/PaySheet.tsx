@@ -342,6 +342,7 @@ function PayForm({ order, commands, onClose, onDone }: PayFormProps) {
         (failure: unknown) => {
           setAsking(false);
           // What a tap meant belongs to that attempt only: the next one reads the screen.
+          // TODO: #1155 a test that makes this payment fail after a quick-tap approval.
           quickDraft.current = null;
           setError(messageOf(failure));
           inFlight.current = false;
