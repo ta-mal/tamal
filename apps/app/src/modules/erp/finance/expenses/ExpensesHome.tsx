@@ -4,9 +4,10 @@ import '../finance.css';
 import { ExpensesScreen } from './ExpensesScreen';
 import { FixedCosts } from './FixedCostsList';
 import { LEDGER_ES as T } from './ledgerStrings';
+import { MonthView } from './MonthView';
 import { Payroll } from './PayrollList';
 
-const VIEWS = ['expenses', 'fixed', 'payroll'] as const;
+const VIEWS = ['expenses', 'fixed', 'payroll', 'month'] as const;
 type View = (typeof VIEWS)[number];
 
 /** Finanzas › Gastos y nómina: Gastos (the default), Costos fijos and Nómina under one switch. */
@@ -52,8 +53,10 @@ export function ExpensesHome({ admin }: { admin: AdminContextValue }) {
           <ExpensesScreen admin={admin} />
         ) : view === 'fixed' ? (
           <FixedCosts admin={admin} />
-        ) : (
+        ) : view === 'payroll' ? (
           <Payroll admin={admin} />
+        ) : (
+          <MonthView admin={admin} />
         )}
       </div>
     </div>

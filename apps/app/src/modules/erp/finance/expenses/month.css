@@ -1,0 +1,149 @@
+/* Finanzas › Gastos y nómina › El mes (#1118). Stacked per branch: one column on a phone, no page scroll. */
+.month {
+  display: grid;
+  gap: 14px;
+  min-width: 0;
+}
+.month-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.month-title {
+  margin: 0;
+  font-size: 22px;
+  letter-spacing: -0.02em;
+}
+.month-step {
+  width: 44px;
+  height: 44px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  background: var(--card);
+  color: inherit;
+  font-size: 18px;
+  cursor: pointer;
+}
+.month-step:disabled {
+  color: var(--muted-foreground);
+  cursor: default;
+}
+.month-card {
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  background: var(--card);
+  overflow: hidden;
+  min-width: 0;
+}
+.month-card-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 8px;
+  padding: 14px;
+}
+.month-card-head h4,
+.month-total h4 {
+  margin: 0;
+  font-size: 18px;
+}
+.month-card-head span {
+  font-size: 13px;
+  color: var(--muted-foreground);
+}
+.month-card ul,
+.month-total dl {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.month-branches {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 260px), 1fr));
+}
+.month-branch-name {
+  margin: 0;
+  padding: 6px 14px;
+  background: var(--muted, var(--border));
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--muted-foreground);
+  border-top: 1px solid var(--border);
+}
+.month-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  min-height: 56px;
+  padding: 6px 14px;
+  border-top: 1px solid var(--border);
+}
+.month-row[data-missing='true'] {
+  background: var(--warning-soft);
+}
+.month-what {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+.month-what small {
+  color: var(--muted-foreground);
+}
+.month-gap {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+/* amber, and always the word: never colour alone */
+.month-falta {
+  align-self: flex-start;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: var(--warning-soft);
+  color: var(--warning-foreground);
+  border: 1px solid var(--warning-line);
+  font-size: 13px;
+  font-weight: 600;
+}
+.month-capture {
+  min-height: 44px;
+  padding: 0 16px;
+  border: 1px solid var(--warning-foreground);
+  border-radius: 999px;
+  background: none;
+  color: var(--warning-foreground);
+  font: inherit;
+  font-weight: 700;
+  cursor: pointer;
+}
+.month-amount {
+  font-family: var(--font-mono);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+.month-pad {
+  padding: 0 14px 14px;
+}
+.month-total {
+  padding: 14px;
+}
+.month-total dl {
+  display: grid;
+  gap: 6px;
+  margin-top: 8px;
+}
+.month-total dl > div {
+  display: flex;
+  justify-content: space-between;
+  gap: 10px;
+}
+.month-total dd {
+  margin: 0;
+}
+.month-total-sum {
+  padding-top: 8px;
+  border-top: 1px solid var(--border);
+  font-weight: 700;
+}

@@ -145,11 +145,12 @@ export function FixedCosts({ admin }: { admin: AdminContextValue }) {
   );
 }
 
-function FixedCostSheet({
+export function FixedCostSheet({
   admin,
   today,
   categories,
   row,
+  prefill,
   onClose,
   onReload,
   onSaved,
@@ -158,17 +159,19 @@ function FixedCostSheet({
   today: string;
   categories: readonly ExpenseCategory[];
   row: RecurringExpense | null;
+  /** A new cost that starts with these (El mes: tapping a "Falta"). */
+  prefill?: { name: string; cents: number; categoryId: string; place: string };
   onClose: () => void;
   onReload: () => void;
   onSaved: (made: RecurringExpense, replaced: boolean, restarted: boolean) => void;
 }) {
   const { api, onExpired, locations } = admin;
   const ids = useId();
-  const [name, setName] = useState(row?.name ?? '');
-  const [cents, setCents] = useState(row?.amount ?? 0);
-  const [categoryId, setCategoryId] = useState(row?.category_id ?? '');
+  const [name, setName] = useState(row?.name ?? prefill?.name ?? '');
+  const [cents, setCents] = useState(row?.amount ?? prefill?.cents ?? 0);
+  const [categoryId, setCategoryId] = useState(row?.category_id ?? prefill?.categoryId ?? '');
   const [place, setPlace] = useState(
-    row?.location_id ?? (locations.length === 1 ? (locations[0]?.id ?? '') : ''),
+    row?.location_id ?? prefill?.place ?? (locations.length === 1 ? (locations[0]?.id ?? '') : ''),
   );
   const [from, setFrom] = useState(row?.starts_on ?? today);
   const [endsOn, setEndsOn] = useState(row?.ends_on ?? '');

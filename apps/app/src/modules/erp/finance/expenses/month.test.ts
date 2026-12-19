@@ -12,7 +12,7 @@ import {
   shiftMonth,
 } from './month';
 
-const place = (id: string, name: string) => ({ id, name }) as LocationRef;
+const place = (id: string, name: string): LocationRef => ({ id, name });
 const CENTRO = place('c', 'Centro');
 const NORTE = place('n', 'Norte');
 const PLAZA = place('p', 'Plaza');
