@@ -78,7 +78,6 @@ async function startOrder(page: Page, push = false): Promise<Dishes & { label: s
   await pairByLink(page);
   await enter(page, 'Ana', '3333');
   await table(page, label).click();
-  await page.getByRole('button', { name: 'Abrir pedido' }).click();
   await expect(page.getByRole('heading', { name: `Mesa ${label}` })).toBeVisible();
   return { ...dishes, label };
 }
@@ -169,12 +168,9 @@ test.describe('the order screen (#165)', () => {
     await expect(page.getByText('Al día', { exact: true })).toBeVisible({ timeout: 15_000 });
     await page.route('**/v1/**', (route) => route.abort('internetdisconnected'));
     await table(page, label).click();
-    const guests = page.getByLabel('Personas (opcional)');
-    await guests.fill('0');
-    await expect(page.getByRole('alert')).toContainText('del 1 al 99');
-    await expect(page.getByRole('button', { name: 'Abrir pedido' })).toBeDisabled();
-    await guests.fill('4');
-    await page.getByRole('button', { name: 'Abrir pedido' }).click();
+    // No sheet, no keyboard: the table opens on the menu and one chip says how many (#1134).
+    await expect(page.getByRole('group', { name: '¿Cuántas personas?' })).toBeVisible();
+    await page.getByRole('button', { name: '4 personas' }).click();
     await (await dish(page, water)).click();
     await expect(total(page)).toHaveText('$35.00');
     await leaveOrder(page);
@@ -182,17 +178,28 @@ test.describe('the order screen (#165)', () => {
     await expect(table(page, label)).toContainText('4 pers.');
   });
 
-  test('Enter opens the order, and the first dish already offers a seat for each guest (#819)', async ({
+  test('the guests tapped later are saved on the order, and "+" counts past 6 (#1134)', async ({
     page,
   }) => {
+    const { water, label } = await startOrder(page);
+    await (await dish(page, water)).click();
+    await page.getByRole('button', { name: '2 personas' }).click();
+    await page.getByRole('button', { name: 'Más personas' }).click();
+    await expect(page.getByRole('button', { name: 'Más personas' })).toHaveText('7+');
+    await page.getByRole('button', { name: 'Más personas' }).click();
+    await expect(page.getByRole('button', { name: 'Más personas' })).toHaveText('8+');
+    await leaveOrder(page);
+    await expect(table(page, label)).toContainText('8 pers.');
+  });
+
+  test('the first dish already offers a seat for each guest tapped (#819)', async ({ page }) => {
     const label = await giveOwnTable(page);
     const { taco } = await makeDishes(page);
     await keepSalesOnTablet(page);
     await pairByLink(page);
     await enter(page, 'Ana', '3333');
     await table(page, label).click();
-    await page.getByLabel('Personas (opcional)').fill('6');
-    await page.getByLabel('Personas (opcional)').press('Enter');
+    await page.getByRole('button', { name: '6 personas' }).click();
     await expect(page.getByRole('heading', { name: `Mesa ${label}` })).toBeVisible();
     await (await dish(page, taco)).click();
     await expect(page.getByRole('dialog').getByRole('button', { name: 'Asiento 6' })).toBeVisible();

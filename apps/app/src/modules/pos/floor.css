@@ -502,14 +502,9 @@
   font-size: 15px;
   letter-spacing: -0.01em;
 }
-.pos-detail-empty,
-.pos-free-body {
+.pos-detail-empty {
   margin: 0;
   color: var(--muted-foreground);
-}
-.pos-free-body {
-  color: var(--foreground);
-  font-size: 18px;
 }
 
 .pos-lines {

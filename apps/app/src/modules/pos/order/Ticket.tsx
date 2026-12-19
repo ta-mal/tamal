@@ -228,6 +228,8 @@ interface TicketProps extends TicketHandlers, DiscountHandlers {
   /** Null until the first dish opens it. */
   order: Order | null;
   rows: readonly TicketRow[];
+  /** "¿Cuántas personas?" (#1134): the optional guests chips, until the first send. */
+  guestChips?: ReactNode;
   /** The last refusal, in words. */
   error: string | null;
   onDismissError: () => void;
@@ -271,6 +273,7 @@ interface TicketProps extends TicketHandlers, DiscountHandlers {
 export function Ticket({
   order,
   rows,
+  guestChips,
   error,
   onDismissError,
   onPay,
@@ -309,8 +312,9 @@ export function Ticket({
   return (
     <section className="pos-ticket" aria-label={S.pos.ticket.label}>
       <header className="pos-ticket-head">
-        <h2>{S.pos.ticket.label}</h2>
-        {rows.length > 0 && <span>{S.pos.ticket.pieces(pieces(rows))}</span>}
+        {/* The guests chips take the title's row until the first send: no height of their own. */}
+        <h2 className={guestChips === undefined ? undefined : 'pos-sr'}>{S.pos.ticket.label}</h2>
+        {guestChips ?? (rows.length > 0 && <span>{S.pos.ticket.pieces(pieces(rows))}</span>)}
       </header>
 
       {error !== null && (

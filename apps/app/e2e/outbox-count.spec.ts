@@ -34,7 +34,6 @@ test('a sale the server has not confirmed shows as waiting, and no red badge whi
       has: page.locator('.pos-table-label', { hasText: new RegExp(`(^|\\s)${label}$`) }),
     })
     .click();
-  await page.getByRole('button', { name: 'Abrir pedido' }).click();
   const menu = page.getByRole('region', { name: 'Menú', exact: true });
   await menu.getByRole('searchbox', { name: 'Buscar en el menú' }).fill(dish);
   await menu.getByRole('button', { name: new RegExp(dish) }).click();
@@ -65,7 +64,6 @@ test('a sale made with no network at all is counted at once', async ({ page }) =
       has: page.locator('.pos-table-label', { hasText: new RegExp(`(^|\\s)${label}$`) }),
     })
     .click();
-  await page.getByRole('button', { name: 'Abrir pedido' }).click();
   const menu = page.getByRole('region', { name: 'Menú', exact: true });
   await menu.getByRole('searchbox', { name: 'Buscar en el menú' }).fill(dish);
   await expect(menu.getByRole('button', { name: new RegExp(dish) })).toBeVisible();

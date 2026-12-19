@@ -38,7 +38,6 @@ async function paying(page: Page): Promise<void> {
       has: page.locator('.pos-table-label', { hasText: new RegExp(`(^|\\s)${label}$`) }),
     })
     .click();
-  await page.getByRole('button', { name: 'Abrir pedido' }).click();
   await menu(page).getByRole('searchbox', { name: 'Buscar en el menú' }).fill(name);
   await menu(page)
     .getByRole('button', { name: new RegExp(name) })

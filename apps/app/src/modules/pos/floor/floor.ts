@@ -11,15 +11,6 @@ import { type Stage, stageOf } from '../orders';
 
 export type TableStage = 'free' | Stage;
 
-/** What was typed for "how many people": nothing is fine (null); else a whole number 1 to 99. */
-export function parseGuests(text: string): { ok: true; guests: number | null } | { ok: false } {
-  const typed = text.trim();
-  if (typed === '') return { ok: true, guests: null };
-  if (!/^\d{1,2}$/.test(typed)) return { ok: false };
-  const guests = Number(typed);
-  return guests >= 1 ? { ok: true, guests } : { ok: false };
-}
-
 /** A table shows the furthest stage of its orders: one that is paying wins over one that is open. */
 const URGENCY: readonly Stage[] = ['open', 'bill', 'paying', 'qrCapturing', 'qr'];
 

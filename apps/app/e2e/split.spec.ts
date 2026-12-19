@@ -37,7 +37,6 @@ async function orderOf(page: Page, dishes: { name: string; price: number }[]): P
   await pairByLink(page);
   await enter(page, 'Beto', '2222');
   await table(page, label).click();
-  await page.getByRole('button', { name: 'Abrir pedido' }).click();
   for (const dish of dishes) {
     await menu(page).getByRole('searchbox', { name: 'Buscar en el menú' }).fill(dish.name);
     await menu(page)

@@ -45,7 +45,6 @@ test('the newest line of a long order is on screen after each tap', async ({ pag
   await pairByLink(page);
   await enter(page, 'Beto', '2222');
   await table(page, label).click();
-  await page.getByRole('button', { name: 'Abrir pedido' }).click();
   await menu(page).getByRole('searchbox', { name: 'Buscar en el menú' }).fill(stamp);
 
   for (const name of names) {
