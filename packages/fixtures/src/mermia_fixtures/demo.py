@@ -1337,8 +1337,8 @@ def _perf(code: str, units: str, net_sales: int, margin: int | None = None) -> f
     )
 
 
-# Units of the demo week for the costed dishes below the three hand-set ones (their sales and margin follow from
-# the menu price and the recipe cost, as the API gives them: net of IVA, cost = recipe cost x units).
+# Units of the demo week for the costed dishes besides the three hand-set ones. Their sales and
+# margin follow from the menu price and the recipe cost (net of IVA; cost = recipe cost x units).
 _WEEK_UNITS = {
     "P002": "130",
     "P003": "70",
@@ -1361,8 +1361,8 @@ def _dish_week(code: str, units: str) -> f.ItemPerformance:
 
 
 def _ranked_dishes() -> tuple[list[f.ItemPerformance], list[f.ItemPerformance]]:
-    """Top 5 and bottom 5 by margin, ties by name; a dish with no recipe (the flan) has none, so it never leads
-    and only fills the bottom when fewer than 5 dishes have one."""
+    """Top 5 and bottom 5 by margin, ties by name. The flan has no recipe, so no margin: it never leads
+    and would only fill the bottom when fewer than 5 dishes have one."""
     dishes = [
         _perf("P001", "613", 3434500, 2310600),
         _perf("P009", "182", 1333600, 787100),
