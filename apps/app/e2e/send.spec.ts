@@ -144,7 +144,8 @@ test.describe('send to kitchen and bar (#166)', () => {
     await expect(ticket(page).getByText(/^Enviado \d\d:\d\d$/)).toHaveCount(3);
   });
 
-  test('a printer that does not answer is said loudly and marks nothing as sent', async ({
+  // ERMO decided 2026-12-19 (#1130): service never stops because of a printer.
+  test('a printer that does not answer still sends, says no ticket came out, and can print a copy', async ({
     page,
   }) => {
     const setup = await makeSetup(page);
@@ -156,20 +157,22 @@ test.describe('send to kitchen and bar (#166)', () => {
     await ticket(page).getByRole('button', { name: 'Enviar (1)' }).click();
 
     const alert = ticket(page).getByRole('alert');
-    await expect(alert).toContainText(`No salió el ticket de ${setup.barra}`);
+    await expect(alert).toContainText(`No se imprimió la comanda de ${setup.barra}`);
     await expect(alert).toContainText('la impresora no responde');
-    await expect(alert).toContainText('siguen sin enviar');
-    await expect(ticket(page).getByText(/^Enviado \d\d:\d\d$/)).toHaveCount(0);
-    await expect(ticket(page).getByRole('button', { name: 'Enviar (1)' })).toBeEnabled();
+    await expect(alert).toContainText('avísale a cocina a mano');
+    // The line counts as sent: it shows "Enviado" and there is nothing left to send.
+    await expect(ticket(page).getByText(/^Enviado \d\d:\d\d$/)).toHaveCount(1);
+    await expect(ticket(page).getByText('Todo enviado')).toBeVisible();
     expect(await printed(page)).toEqual([]);
 
-    // Plugged back in: the same button sends it.
+    // Plugged back in: the copy button prints it (the retry).
     await page.evaluate(() => {
       (window as unknown as { printerDown: null }).printerDown = null;
     });
-    await ticket(page).getByRole('button', { name: 'Enviar (1)' }).click();
-    await backToTable(page);
-    await expect(ticket(page).getByText('Todo enviado')).toBeVisible();
+    await ticket(page).getByRole('button', { name: 'Reimprimir comanda' }).click();
+    await expect(ticket(page).getByRole('status')).toContainText(
+      `Copia de la comanda de ${setup.barra} impresa.`,
+    );
     expect(await printed(page)).toHaveLength(1);
   });
 
@@ -209,15 +212,22 @@ test.describe('send to kitchen and bar (#166)', () => {
     await expect(ticket(page).getByText('Todo enviado')).toBeVisible();
   });
 
-  test('a tablet with no printer says so and sends nothing', async ({ page }) => {
+  // ERMO decided 2026-12-19 (#1130): a tablet with no printer still sends; the banner says so.
+  test('a tablet with no printer still sends, and the banner says no ticket came out', async ({
+    page,
+  }) => {
     const setup = await makeSetup(page);
     await startOrder(page, setup, false);
     await tap(page, setup.taco);
     await ticket(page).getByRole('button', { name: 'Enviar (1)' }).click();
     await expect(ticket(page).getByRole('alert')).toContainText(
+      `No se imprimió la comanda de ${setup.cocina}`,
+    );
+    await expect(ticket(page).getByRole('alert')).toContainText(
       'esta tablet no tiene una impresora conectada',
     );
-    await expect(ticket(page).getByRole('button', { name: 'Enviar (1)' })).toBeVisible();
+    await expect(ticket(page).getByText(/^Enviado \d\d:\d\d$/)).toHaveCount(1);
+    await expect(ticket(page).getByText('Todo enviado')).toBeVisible();
   });
 
   test('the sent state has no accessibility violations', async ({ page }) => {
@@ -334,12 +344,13 @@ test.describe('send to kitchen and bar (#166)', () => {
     );
     await ticket(page).getByRole('button', { name: 'Enviar (2)' }).click();
     await page.getByTestId('print-unsure').getByRole('button', { name: 'Sí, salió' }).click();
-    // The bar did not answer: the waiter is not sent away, and the bar's dish is still unsent.
+    // The bar did not answer: the waiter is not sent away, the banner says so, and the bar's dish
+    // still counts as sent (#1130).
     await expect(ticket(page)).toBeVisible();
     await expect(ticket(page).getByRole('alert')).toContainText(
-      `No salió el ticket de ${setup.barra}`,
+      `No se imprimió la comanda de ${setup.barra}`,
     );
-    await expect(ticket(page).getByRole('button', { name: 'Enviar (1)' })).toBeVisible();
+    await expect(ticket(page).getByText('Todo enviado')).toBeVisible();
   });
 
   test('a hold on a dish that is the only one left unsent does not stop Enviar (#1038)', async ({

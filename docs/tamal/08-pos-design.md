@@ -289,9 +289,12 @@ The tile (DESIGN.md "POS Tiles"): face, name, price; under the face two 48 px bu
 - **While it prints:** "Enviar" turns into "Imprimiendo en Cocina…" (disabled) until each
   station's printer answers, at most 8 seconds (proposed; a printer on the restaurant's network,
   never the internet).
-- **Printer fails** (`offline`, `paper_out`, `cover_open`, no answer at all): the order stays
-  open on screen (it does not return to Mesas), the lines stay unsent and a banner says which
-  station failed (section 9). Today's rule, kept.
+- **Printer fails** (`offline`, `paper_out`, `cover_open`, no answer at all) or **there is no
+  printer** (ERMO decided 2026-12-19, #1130): service never stops. The lines are marked sent
+  (kitchen screen and other tablets show them), the order stays open on screen (it does not
+  return to Mesas) and a banner says "No se imprimió la comanda de Cocina: <why> Quedó como
+  enviada; avísale a cocina a mano." The retry is **Reimprimir comanda** (and the
+  other-printer button when the tablet has one). Replaces "the lines stay unsent".
 - **Printer may have printed** (`timeout` after the bytes went out, or the app closed while
   printing; `07-printing.md` §4 `uncertain`): the lines are not marked sent, and a sheet asks
   "¿Salió la comanda de Cocina?" — **Sí, salió** (marks them sent) / **Reimprimir** (a copy
@@ -305,6 +308,11 @@ The tile (DESIGN.md "POS Tiles"): face, name, price; under the face two 48 px bu
 - **Imprimir cuenta** prints the pre-bill, as today, from the order foot or from the table's actions
   (**⋯** or long press, then Imprimir cuenta: 2 taps from Mesas). The tile turns to "Cuenta
   pedida".
+- **Cuenta always opens the bill on screen** (ERMO decided 2026-12-19, #1131): dishes, subtotal,
+  IVA, total and the tip suggestions of `tip_presets_pct`, so the waiter turns the tablet to the
+  guest. It prints too when a printer is there; with none, or a failure, the sheet says "No se
+  imprimió la cuenta: <why> Enséñasela en la pantalla." with **Imprimir otra vez**, and the
+  table still reads "Cuenta pedida".
 
 ### 5.5 Split (rows 12, 13)
 
@@ -491,7 +499,7 @@ Tile states, line states and the sync chip each carry a word (DESIGN.md: never c
 | **Phone off the restaurant's Wi-Fi** | the phone's Enviar | "Conéctate al Wi-Fi del restaurante para enviar a cocina" | join the Wi-Fi; the lines stay unsent |
 | **Could not sync** | header chip, yellow | "No se pudo subir · avisa al gerente" | keep selling; the manager sees the detail |
 | **Printing the kitchen ticket** | the Enviar button | "Imprimiendo en Cocina…", disabled, 8 s at most | wait |
-| **Kitchen printer failed** | banner on the order + wine pill on the tile | "No salió la comanda de Cocina: se acabó el papel. Los platillos siguen sin enviar." **Reintentar** | fix the printer and retry; the order stays open |
+| **Kitchen printer failed** | banner on the order + wine pill on the tile | "No se imprimió la comanda de Cocina: se acabó el papel. Quedó como enviada; avísale a cocina a mano." **Reimprimir comanda** | tell the kitchen, fix the printer and reprint; the order stays open (#1130) |
 | **Kitchen ticket may have printed** | sheet on the order | "¿Salió la comanda de Cocina? No sabemos si se imprimió." **Sí, salió** / **Reimprimir** | look at the printer; a reprint is marked REIMPRESIÓN |
 | **Print job held** | Impresiones screen (queue) | `07-printing.md` states | Reintentar, Sí salió bien, Reimprimir como copia, Descartar |
 | **Held sale** (flagged by the server) | **never on the waiter's screen** (contract 5.3.13) | the manager sees it in Reportes, "Ventas por revisar" | the manager clears it |

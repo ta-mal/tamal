@@ -41,6 +41,9 @@ async function plugPrinter(page: Page): Promise<void> {
 }
 const printed = (page: Page) =>
   page.evaluate(() => (window as unknown as { printed: string[] }).printed);
+/** #1131: "Cuenta" opens the bill on screen; the waiter is done with it when she taps Listo. */
+const billSheet = (page: Page) => page.getByRole('dialog', { name: 'Cuenta', exact: true });
+const closeBill = (page: Page) => billSheet(page).getByRole('button', { name: 'Listo' }).click();
 const unplug = (page: Page, reason: string | null) =>
   page.evaluate((r) => {
     (window as unknown as { printerDown: string | null }).printerDown = r;
@@ -97,6 +100,10 @@ test.describe('close and print the receipt (#174)', () => {
     await page.getByRole('button', { name: 'Cuenta', exact: true }).click();
     await expect(page.getByRole('status').filter({ hasText: 'Cuenta impresa.' })).toBeVisible();
     expect((await printed(page)).filter((p) => p.startsWith('bill|'))).toHaveLength(1);
+    // The bill is on the screen too: the total the guest is shown (#1131).
+    await expect(billSheet(page).getByTestId('bill-total')).toHaveText('$250.00');
+    await expect(billSheet(page).getByTestId('bill-tips')).toContainText('10%: $25.00');
+    await closeBill(page);
     // Still open and payable.
     await page.getByRole('button', { name: /^Cobrar/ }).click();
     const pay = page.getByRole('dialog', { name: 'Cobrar' });
@@ -148,6 +155,7 @@ test.describe('close and print the receipt (#174)', () => {
     expect(first).toContain(`{"type":"qr","data":"${url}"}`);
     expect(first).toContain('Escanea para pagar');
     expect(first).toContain('tamal.app');
+    await closeBill(page);
     // The server is down: the bill still prints, with one short line instead of the QR.
     down = true;
     await page.getByRole('button', { name: 'Cuenta', exact: true }).click();
@@ -155,6 +163,7 @@ test.describe('close and print the receipt (#174)', () => {
     const second = (await blocks())[1] ?? '';
     expect(second).not.toContain('"type":"qr"');
     expect(second).toContain('Sin QR por ahora: pide a tu mesero que te cobre.');
+    await closeBill(page);
     // Nothing of the link stays on the tablet's page storage.
     const stored = await page.evaluate(() =>
       JSON.stringify(Object.keys(localStorage).map((k) => [k, localStorage.getItem(k)])),
@@ -180,9 +189,12 @@ test.describe('close and print the receipt (#174)', () => {
     const own = await sit(page, unique('Suadero'), 18000);
     await unplug(page, 'paper_out');
     await page.getByRole('button', { name: 'Cuenta', exact: true }).click();
-    await expect(page.getByRole('alert').filter({ hasText: 'No salió la cuenta' })).toContainText(
-      'se acabó el papel.',
-    );
+    // #1131: the bill is on the screen anyway, with the reason no paper came out.
+    await expect(billSheet(page).getByTestId('bill-total')).toHaveText('$180.00');
+    await expect(
+      billSheet(page).getByRole('alert').filter({ hasText: 'No se imprimió la cuenta' }),
+    ).toContainText('se acabó el papel.');
+    await closeBill(page);
     await page.getByRole('button', { name: /^Cobrar/ }).click();
     const pay = page.getByRole('dialog', { name: 'Cobrar' });
     await pay.getByLabel('Recibido').fill('180');

@@ -565,6 +565,20 @@ export const S = {
       bill: 'Cuenta',
       billing: 'Imprimiendo…',
       billPrinted: 'Cuenta impresa.',
+      // DECISION (ERMO decided 2026-12-19, #1131): Cuenta always opens the bill on screen so the
+      // waiter can turn the tablet to the guest; it prints too when a printer is there.
+      billSheetTitle: 'Cuenta',
+      billSheetCheck: (seq: number) => `Cuenta ${seq}`,
+      billTotal: 'Total',
+      billSubtotal: 'Subtotal',
+      billTax: 'IVA',
+      billDiscount: 'Descuento',
+      billTips: 'Propina sugerida',
+      billTipLine: (percent: string, amount: string) => `${percent}: ${amount}`,
+      billClose: 'Listo',
+      billPrintAgain: 'Imprimir otra vez',
+      billNotPrinted: (why: string) =>
+        `No se imprimió la cuenta: ${why} Enséñasela en la pantalla.`,
       billFailed: (why: string) =>
         `No salió la cuenta: ${why} El pedido sigue abierto. Revisa la impresora y toca Cuenta otra vez.`,
       // DECISION (proposed, 2026-12-13, #168): the words of a void of a sent dish. "Anular" is
@@ -628,6 +642,10 @@ export const S = {
         `Enviar la comanda de ${station} a ${printer}`,
       rerouted: (station: string, printer: string) =>
         `La comanda de ${station} salió en ${printer}.`,
+      // DECISION (ERMO decided 2026-12-19, #1130): with no working printer Enviar still sends; the
+      // banner says no ticket came out so the waiter tells the kitchen herself.
+      unprinted: (station: string, why: string) =>
+        `No se imprimió la comanda de ${station}: ${why} Quedó como enviada; avísale a cocina a mano.`,
       sendFailed: (station: string, why: string) =>
         `No salió el ticket de ${station}: ${why} Esos artículos siguen sin enviar. Revisa la impresora y toca Enviar otra vez.`,
       printFailure: {

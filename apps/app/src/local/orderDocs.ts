@@ -961,12 +961,63 @@ export function cancelVoidedLineIds(order: Order): string[] {
  */
 export function recordPrintFailed(
   order: Order,
-  ticket: { ticket: 'kitchen' | 'precheck' | 'receipt'; station_id?: string; line_ids?: string[] },
+  ticket: {
+    ticket: 'kitchen' | 'precheck' | 'receipt';
+    station_id?: string;
+    line_ids?: string[];
+    /** #1130: Enviar marked these lines sent although no ticket came out. */
+    sent_anyway?: true;
+  },
   reason: string,
   actor: Actor,
 ): Order {
   const at = instantOf(actor.now);
   return saved(order, at, {}, [eventOf('print_failed', actor, at, { ...ticket, reason })]);
+}
+
+/**
+ * #1131 (ERMO decided 2026-12-19): the bill was shown on the tablet and no paper came out, so
+ * the table is still "Cuenta pedida". The same `precheck_printed` event with `on_screen: true`,
+ * so a reader that counts bills handed over still sees it and one that counts paper can tell.
+ */
+export function recordBillShown(order: Order, actor: Actor, checkId?: string): Order {
+  // A pull may have closed the order meanwhile: nothing to record then.
+  if (order.status !== 'open') return order;
+  const at = instantOf(actor.now);
+  return saved(order, at, {}, [
+    eventOf('precheck_printed', actor, at, {
+      ticket: 'precheck',
+      on_screen: true,
+      ...(checkId === undefined ? {} : { check_id: checkId }),
+    }),
+  ]);
+}
+
+/**
+ * #1130: the lines of a station that are marked sent although their kitchen ticket did not come
+ * out (`print_failed`, not `timeout`) and that no later `print_rerouted` or copy covered. Such a
+ * line may still be sent to another printer.
+ */
+export function unprintedKitchenLines(order: Order, stationId: string): Set<string> {
+  const open = new Set<string>();
+  const events = [...(order.events ?? [])].sort((a, b) => a.at.localeCompare(b.at));
+  for (const event of events) {
+    if (event.data?.station_id !== stationId) continue;
+    const ids = Array.isArray(event.data.line_ids) ? event.data.line_ids.map(String) : [];
+    if (
+      event.kind === 'print_failed' &&
+      event.data.ticket === 'kitchen' &&
+      event.data.sent_anyway === true
+    ) {
+      for (const id of ids) open.add(id);
+    } else if (
+      event.kind === 'print_rerouted' ||
+      (event.kind === 'reprinted' && event.data.void !== true)
+    ) {
+      for (const id of ids) open.delete(id);
+    }
+  }
+  return open;
 }
 
 /** The order must be closed (a receipt is for a sale that happened). */

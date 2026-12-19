@@ -46,6 +46,7 @@ import { ItemSheet, type ItemSheetTarget } from './ItemSheet';
 import { counts, pieces, ticketRows, unsentByItem, unsentRows, voidedRows } from './lines';
 import { usePrintConfig } from '../../../print/service';
 import { RerouteOffer } from './RerouteOffer';
+import { BillSheet } from './BillSheet';
 import { LeaveSheet, UnsureSheet } from './SendSheets';
 import { MenuPane } from './MenuPane';
 import { isAvailable } from './menu';
@@ -181,6 +182,9 @@ export function OrderScreen({ target, headingLevel, onLeave, onSent }: OrderScre
   }, []);
   // Leaving with dishes unsent asks once (design 5.3).
   const [leaving, setLeaving] = useState(false);
+  // #1131: "Cuenta" opens the bill on screen (the whole order, or one check of a split) and
+  // prints it too when a printer is there.
+  const [billing, setBilling] = useState<{ check?: { id: string; seq: number } } | null>(null);
   const reprints = useMemo(() => lastTickets(order, stations), [order, stations]);
   const voidReprints = useMemo(() => lastVoidTickets(order, stations), [order, stations]);
   // #1036: stations whose cancellation ticket of a whole-check cancel did not come out.
@@ -444,6 +448,7 @@ export function OrderScreen({ target, headingLevel, onLeave, onSent }: OrderScre
             order={order}
             busy={actions.sending}
             onPrint={(id, seq) => {
+              setBilling({ check: { id, seq } });
               actions.printBill({ id, seq });
             }}
             onSplit={() => {
@@ -473,7 +478,8 @@ export function OrderScreen({ target, headingLevel, onLeave, onSent }: OrderScre
               : undefined
           }
           sending={actions.sending}
-          sendNote={actions.sendNote}
+          // The bill sheet says it itself while it is open.
+          sendNote={billing === null ? actions.sendNote : null}
           offer={
             <RerouteOffer
               failures={actions.failures}
@@ -492,6 +498,7 @@ export function OrderScreen({ target, headingLevel, onLeave, onSent }: OrderScre
           voidReprints={voidReprints}
           onReprintVoid={actions.reprintVoid}
           onBill={() => {
+            setBilling({});
             actions.printBill();
           }}
           onVoid={setVoiding}
@@ -530,6 +537,21 @@ export function OrderScreen({ target, headingLevel, onLeave, onSent }: OrderScre
           onSend={() => {
             setLeaving(false);
             sendNow();
+          }}
+        />
+      )}
+      {billing !== null && order !== null && (
+        <BillSheet
+          order={order}
+          checkId={billing.check?.id}
+          weightItems={weightItems}
+          note={actions.sendNote}
+          busy={actions.sending}
+          onPrintAgain={() => {
+            actions.printBill(billing.check);
+          }}
+          onClose={() => {
+            setBilling(null);
           }}
         />
       )}

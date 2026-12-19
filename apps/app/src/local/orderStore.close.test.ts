@@ -202,7 +202,11 @@ describe('a check paid in a way that leaves nothing due', () => {
     expect(after?.status).toBe('closed');
     expect((after?.lines ?? []).every((line) => line.sent_at != null)).toBe(true);
     // Nothing left to send: no printer is asked, and it needs no station to say so.
-    expect(await commands.sendOrder(order.id)).toEqual({ sent: [], failed: [] });
+    expect(await commands.sendOrder(order.id)).toEqual({
+      sent: [],
+      failed: [],
+      unprinted: [],
+    });
     expect(jobs.filter((j) => j.document === undefined)).toHaveLength(1);
   });
 });

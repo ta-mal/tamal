@@ -76,7 +76,8 @@ async function failedKitchen() {
   fake.state.down.add('Cocina');
   const result = await commands.sendOrder(order.id);
   fake.jobs.length = 0;
-  return { ...fake, db, commands, order, result };
+  // #1130: a ticket that did not come out is sent anyway; `failed` below is what it still owes.
+  return { ...fake, db, commands, order, result: { ...result, failed: result.unprinted } };
 }
 
 describe('send a failed kitchen ticket to another printer', () => {
@@ -111,7 +112,7 @@ describe('send a failed kitchen ticket to another printer', () => {
     expect(jobs.filter((j) => j.stationName === 'Cocina')).toHaveLength(0);
   });
 
-  it('leaves the lines unsent and records the failure when the other printer fails too', async () => {
+  it('keeps the lines sent and records the failure when the other printer fails too', async () => {
     const { jobs, state, db, commands, order, result } = await failedKitchen();
     state.byPrinter = { ok: false, reason: 'paper_out' };
 
@@ -126,7 +127,7 @@ describe('send a failed kitchen ticket to another printer', () => {
     expect(jobs).toHaveLength(1);
     const saved = await readOrder(db, order.id);
     const taco = (saved?.lines ?? []).filter((l) => l.menu_item_id === TACO.id);
-    expect(taco.every((l) => l.sent_at == null)).toBe(true);
+    expect(taco.every((l) => l.sent_at != null)).toBe(true);
     expect((saved?.events ?? []).filter((e) => e.kind === 'print_rerouted')).toHaveLength(0);
     const failures = (saved?.events ?? []).filter((e) => e.kind === 'print_failed');
     expect(failures.at(-1)?.data).toMatchObject({ station_id: COCINA.id, reason: 'paper_out' });
@@ -184,8 +185,10 @@ describe('send a failed kitchen ticket to another printer', () => {
     expect(jobs.filter((j) => j.stationName === 'Cocina')).toHaveLength(1);
   });
 
-  it('records `print_rerouted` when the next send saves lines whose rerouted save failed (#1070)', async () => {
-    const { db, commands, order, result } = await failedKitchen();
+  // TODO: #1148 the lines are already sent (sent anyway), so a rerouted save that
+  // failed leaves no `print_rerouted` for the next send to write; the ticket is never printed twice.
+  it('does not print the rerouted ticket again when its save failed, the lines stay sent (#1070)', async () => {
+    const { jobs, db, commands, order, result } = await failedKitchen();
     const lineIds = result.failed[0]?.lineIds ?? [];
     const realBatch = db.batch.bind(db);
     let broken = true;
@@ -200,18 +203,16 @@ describe('send a failed kitchen ticket to another printer', () => {
       'disk full',
     );
 
+    jobs.length = 0;
     await commands.sendOrder(order.id);
 
     const saved = await readOrder(db, order.id);
+    expect(jobs).toHaveLength(0);
     expect(
       (saved?.lines ?? [])
         .filter((l) => l.menu_item_id === TACO.id)
         .every((l) => l.sent_at != null),
     ).toBe(true);
-    const events = (saved?.events ?? []).filter((e) => e.kind === 'print_rerouted');
-    expect(events.map((e) => e.data)).toMatchObject([
-      { station_id: COCINA.id, line_ids: lineIds, printer: 'Barra', from_printer: 'Cocina' },
-    ]);
   });
 
   it('refuses lines that already went out and a device that may not sell', async () => {

@@ -1,0 +1,135 @@
+import type { DecimalString, Order } from '@tamal/api-client';
+import { formatLineQty, formatPercent } from '@tamal/tickets';
+import { useEffect, useMemo, useState } from 'react';
+import { localDb } from '../../../local/store';
+import { readTipPresets } from '../../../local/queries';
+import { formatCentavos, S } from '../../../strings';
+import { Sheet } from '../floor/FloorSheet';
+import '../bill.css';
+import '../orderSheet.css';
+import { billView } from './billView';
+
+/**
+ * #1131 (ERMO decided 2026-12-19): "Cuenta" always opens the bill on the screen, so the waiter
+ * can turn the tablet to the guest; the paper comes out too when there is a printer. Every figure
+ * is one the order carries; the tip suggestions are `@tamal/money`'s.
+ */
+// TODO: #1148 the paper bill also has the table total, what is left to pay and paid modifiers.
+export function BillSheet({
+  order,
+  checkId,
+  weightItems,
+  note,
+  busy,
+  onPrintAgain,
+  onClose,
+}: {
+  order: Order;
+  /** One check of a split; left out, the whole order. */
+  checkId?: string | undefined;
+  weightItems?: ReadonlySet<string> | undefined;
+  /** What the print did, in words: "Cuenta impresa." or why no paper came out. */
+  note: { tone: 'ok' | 'bad'; text: string } | null;
+  busy: boolean;
+  onPrintAgain: () => void;
+  onClose: () => void;
+}) {
+  const T = S.pos.ticket;
+  const [presets, setPresets] = useState<DecimalString[]>([]);
+  useEffect(() => {
+    let stopped = false;
+    void localDb()
+      .then(readTipPresets)
+      .then(
+        (found) => {
+          if (!stopped) setPresets(found as DecimalString[]);
+        },
+        () => undefined,
+      );
+    return () => {
+      stopped = true;
+    };
+  }, []);
+  const view = useMemo(() => billView(order, checkId, presets), [order, checkId, presets]);
+  return (
+    <Sheet
+      onClose={onClose}
+      title={view.seq === null ? T.billSheetTitle : T.billSheetCheck(view.seq)}
+      subtitle={order.folio}
+      footer={
+        <>
+          {note?.tone === 'bad' && (
+            <button
+              type="button"
+              className="btn btn-outline btn-pos"
+              disabled={busy}
+              onClick={onPrintAgain}
+              data-testid="bill-print-again"
+            >
+              {T.billPrintAgain}
+            </button>
+          )}
+          <button type="button" className="btn btn-primary btn-pos" onClick={onClose}>
+            {T.billClose}
+          </button>
+        </>
+      }
+    >
+      <div className="pos-bill" data-testid="bill-sheet">
+        <ul className="pos-bill-lines">
+          {view.rows.map((row) => (
+            <li key={row.id}>
+              <span>
+                {formatLineQty({ qty: row.qty, menu_item_id: row.menuItemId }, weightItems)}{' '}
+                {row.name}
+              </span>
+              <span className="pos-bill-money">{formatCentavos(row.gross)}</span>
+            </li>
+          ))}
+        </ul>
+        <dl className="pos-bill-sums">
+          {view.discount > 0 && (
+            <div>
+              <dt>{T.billDiscount}</dt>
+              <dd className="pos-bill-money">−{formatCentavos(view.discount)}</dd>
+            </div>
+          )}
+          <div>
+            <dt>{T.billSubtotal}</dt>
+            <dd className="pos-bill-money">{formatCentavos(view.subtotal)}</dd>
+          </div>
+          <div>
+            <dt>{T.billTax}</dt>
+            <dd className="pos-bill-money">{formatCentavos(view.tax)}</dd>
+          </div>
+          <div className="pos-bill-total">
+            <dt>{T.billTotal}</dt>
+            <dd className="pos-bill-money" data-testid="bill-total">
+              {formatCentavos(view.total)}
+            </dd>
+          </div>
+        </dl>
+        {view.tips.length > 0 && (
+          <section aria-label={T.billTips} className="pos-bill-tips" data-testid="bill-tips">
+            <h3>{T.billTips}</h3>
+            <ul>
+              {view.tips.map((tip) => (
+                <li key={tip.percent}>
+                  {T.billTipLine(formatPercent(tip.percent), formatCentavos(tip.amount))}
+                </li>
+              ))}
+            </ul>
+          </section>
+        )}
+        {note !== null && (
+          <p
+            className={`pos-send-note is-${note.tone}`}
+            role={note.tone === 'bad' ? 'alert' : 'status'}
+          >
+            {note.text}
+          </p>
+        )}
+      </div>
+    </Sheet>
+  );
+}

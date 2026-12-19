@@ -129,8 +129,9 @@ describe('send to kitchen and bar', () => {
     expect(text(jobs[0])).toContain(paper.kitchen.addition.toLowerCase());
   });
 
-  it('a printer that does not answer leaves its lines unsent and the other station sent', async () => {
-    const { jobs, driver, answers } = printer({ Barra: { ok: false, reason: 'offline' } });
+  // ERMO decided 2026-12-19 (#1130): a printer that does not answer never stops service.
+  it('a printer that does not answer still counts the lines as sent, and says so', async () => {
+    const { jobs, driver } = printer({ Barra: { ok: false, reason: 'offline' } });
     const { db, commands } = await tablet(driver);
     let order = await commands.addDish(
       { orderId: null, tableId: TABLE_ID },
@@ -139,25 +140,79 @@ describe('send to kitchen and bar', () => {
     order = await commands.addDish({ orderId: order.id, tableId: null }, { menuItemId: BEBIDA.id });
     const result = await commands.sendOrder(order.id);
 
-    expect(result.failed).toMatchObject([{ stationName: 'Barra', reason: 'offline' }]);
+    expect(result.unprinted).toMatchObject([{ stationName: 'Barra', reason: 'offline' }]);
+    expect(result.failed).toEqual([]);
     expect(result.sent.map((s) => s.stationName)).toEqual(['Cocina']);
     const saved = await readOrder(db, order.id);
-    const bySent = Object.fromEntries((saved?.lines ?? []).map((l) => [l.name, l.sent_at != null]));
-    expect(bySent).toEqual({ [TACO.name]: true, [BEBIDA.name]: false });
+    expect(saved?.lines?.every((l) => l.sent_at != null)).toBe(true);
+    // The trail says the bar's ticket did not come out, and a `sent` event covers it.
+    const failure = saved?.events?.find((e) => e.kind === 'print_failed');
+    expect(failure?.data).toMatchObject({ ticket: 'kitchen', reason: 'offline' });
+    expect(saved?.events?.filter((e) => e.kind === 'sent')).toHaveLength(2);
 
-    // Plugged back in, the next send prints the bar's ticket and nothing else.
-    const failedId = jobs.find((j) => j.stationName === 'Barra')?.id;
+    // Sent is sent: the next Enviar prints nothing, and sent_at never moves.
+    const before = saved?.lines?.map((l) => l.sent_at);
     jobs.length = 0;
-    answers.Barra = { ok: true };
     const second = await commands.sendOrder(order.id);
-    expect(names(jobs)).toEqual(['Barra']);
-    // The retry is the same job: a driver that printed it and answered late can tell.
-    expect(jobs[0]?.id).toBe(failedId);
-    expect(second.failed).toEqual([]);
-    expect((await readOrder(db, order.id))?.lines?.every((l) => l.sent_at != null)).toBe(true);
+    expect(second).toEqual({ sent: [], failed: [], unprinted: [] });
+    expect(jobs).toHaveLength(0);
+    expect((await readOrder(db, order.id))?.lines?.map((l) => l.sent_at)).toEqual(before);
   });
 
-  it('with no printer on the device nothing is marked sent', async () => {
+  it('the next Enviar of the station also prints the dishes whose ticket never came out (#1130)', async () => {
+    const { jobs, driver, answers } = printer({ Cocina: { ok: false, reason: 'paper_out' } });
+    const { db, commands } = await tablet(driver);
+    let order = await commands.addDish(
+      { orderId: null, tableId: TABLE_ID },
+      { menuItemId: TACO.id },
+    );
+    const first = await commands.sendOrder(order.id);
+    expect(first.unprinted).toHaveLength(1);
+    const owedId = first.unprinted[0]?.lineIds[0];
+
+    // Paper is back; a second dish is added and sent: the first dish is on the ticket too.
+    answers.Cocina = { ok: true };
+    jobs.length = 0;
+    order = await commands.addDish({ orderId: order.id, tableId: null }, { menuItemId: TACO.id });
+    const second = await commands.sendOrder(order.id);
+    expect(second.unprinted).toEqual([]);
+    expect(jobs).toHaveLength(1);
+    expect(jobs[0]?.id).toContain(owedId);
+    expect(JSON.stringify(jobs[0]?.ticket.blocks).toLowerCase().split('taco').length - 1).toBe(2);
+    // A copy recorded for the owed dish clears it: a third Enviar never prints it again.
+    const saved = await readOrder(db, order.id);
+    expect(saved?.events?.filter((e) => e.kind === 'reprinted')).toHaveLength(1);
+    jobs.length = 0;
+    order = await commands.addDish({ orderId: order.id, tableId: null }, { menuItemId: TACO.id });
+    await commands.sendOrder(order.id);
+    expect(jobs[0]?.id).not.toContain(owedId);
+  });
+
+  it('"Sí, salió" on a ticket that carried an owed dish clears it too (#1130)', async () => {
+    const { jobs, driver, answers } = printer({ Cocina: { ok: false, reason: 'paper_out' } });
+    const { commands } = await tablet(driver);
+    let order = await commands.addDish(
+      { orderId: null, tableId: TABLE_ID },
+      { menuItemId: TACO.id },
+    );
+    const first = await commands.sendOrder(order.id);
+    const owedId = first.unprinted[0]?.lineIds[0] ?? '';
+    answers.Cocina = { ok: false, reason: 'timeout' };
+    order = await commands.addDish({ orderId: order.id, tableId: null }, { menuItemId: TACO.id });
+    const second = await commands.sendOrder(order.id);
+    const lineIds = second.failed[0]?.lineIds ?? [];
+    expect(lineIds).toContain(owedId);
+    await commands.confirmSent(order.id, COCINA.id, lineIds);
+
+    answers.Cocina = { ok: true };
+    jobs.length = 0;
+    order = await commands.addDish({ orderId: order.id, tableId: null }, { menuItemId: TACO.id });
+    await commands.sendOrder(order.id);
+    expect(jobs).toHaveLength(1);
+    expect(jobs[0]?.id).not.toContain(owedId);
+  });
+
+  it('with no printer on the device the lines are still sent', async () => {
     const { db, commands } = await tablet({
       print: () => Promise.resolve({ ok: false, reason: 'no_printer' }),
     });
@@ -166,8 +221,12 @@ describe('send to kitchen and bar', () => {
       { menuItemId: TACO.id },
     );
     const result = await commands.sendOrder(order.id);
-    expect(result.failed).toMatchObject([{ stationName: 'Cocina', reason: 'no_printer' }]);
-    expect((await readOrder(db, order.id))?.lines?.[0]?.sent_at).toBeNull();
+    expect(result.unprinted).toMatchObject([{ stationName: 'Cocina', reason: 'no_printer' }]);
+    expect(result.failed).toEqual([]);
+    const saved = await readOrder(db, order.id);
+    expect(saved?.lines?.[0]?.sent_at).not.toBeNull();
+    // A tablet with no printer tried nothing, so there is no print_failed on the trail.
+    expect(saved?.events?.some((e) => e.kind === 'print_failed')).toBe(false);
   });
 
   it('a dish with no station goes to the first station', async () => {
@@ -213,10 +272,10 @@ describe('send to kitchen and bar', () => {
       return realBatch(...args);
     };
     const result = await commands.sendOrder(order.id);
-    expect(result.failed).toMatchObject([{ stationName: 'Cocina', reason: 'offline' }]);
+    expect(result.unprinted).toMatchObject([{ stationName: 'Cocina', reason: 'offline' }]);
     expect(result.sent.map((s) => s.stationName)).toEqual(['Barra']);
     const saved = await readOrder(db, order.id);
     const bySent = Object.fromEntries((saved?.lines ?? []).map((l) => [l.name, l.sent_at != null]));
-    expect(bySent).toEqual({ [TACO.name]: false, [BEBIDA.name]: true });
+    expect(bySent).toEqual({ [TACO.name]: true, [BEBIDA.name]: true });
   });
 });
