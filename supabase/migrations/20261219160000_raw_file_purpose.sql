@@ -57,7 +57,7 @@ begin
   on conflict on constraint raw_file_tenant_id_sha256_key do nothing;
   select * into have from public.raw_file f where f.tenant_id = t and f.sha256 = p_sha256;
   if have.purpose is null then  -- a file that came by WhatsApp, now used by the app
-    update public.raw_file f set purpose = p_purpose, storage_path = path where f.id = have.id;
+    update public.raw_file f set purpose = p_purpose, storage_path = path, mime = p_mime, size = p_size where f.id = have.id;
   elsif have.purpose <> p_purpose then  -- 23505: the API answers 409 and never the other row's id
     raise exception 'these bytes are already stored for another purpose' using errcode = '23505';
   end if;

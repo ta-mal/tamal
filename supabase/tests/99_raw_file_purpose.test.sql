@@ -114,6 +114,7 @@ select is(pg_temp.store(:OWN, :TA, 'owner', 'account', repeat('5', 64), 'waste_p
           'a file with no purpose takes the purpose it is used for');
 select is((select purpose || '/' || storage_path from public.raw_file where sha256 = repeat('5', 64)), 'waste_photo/' || :TA::text || '/' || repeat('5', 64),
           'and the path of the bucket');
+select is((select mime || '/' || size from public.raw_file where sha256 = repeat('5', 64)), 'image/jpeg/200000', 'and the type and size of these bytes');
 
 -- nobody but the two functions reaches the table
 select ok(not has_table_privilege('authenticated', 'public.raw_file', 'select')
