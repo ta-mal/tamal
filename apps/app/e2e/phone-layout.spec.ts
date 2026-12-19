@@ -153,6 +153,21 @@ test.describe('the waiter phone (390x844)', () => {
     }
   });
 
+  test('a short phone (390x667) still has Enviar and Cuenta over the tab bar', async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 667 });
+    const { names } = await openTable(page);
+    await addDishes(page, names);
+    const nav = await navigation(page).boundingBox();
+    for (const name of [/^Enviar/, 'Cuenta']) {
+      const button = page.getByRole('button', { name, exact: typeof name === 'string' });
+      const box = await button.boundingBox();
+      expect((box?.y ?? 0) + (box?.height ?? 0), String(name)).toBeLessThanOrEqual(
+        (nav?.y ?? 0) + 1,
+      );
+    }
+    expect(await page.evaluate(() => window.scrollY)).toBe(0);
+  });
+
   test('a sent line shows Anular inside the lines box, and the bar stays put', async ({ page }) => {
     const { names } = await openTable(page);
     await addDishes(page, names.slice(0, 3));

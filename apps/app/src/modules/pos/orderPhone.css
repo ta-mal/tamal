@@ -85,9 +85,10 @@
     display: flex;
     flex: 1 1 0;
     flex-direction: column;
-    /* A floor for the tallest case (a cashier's Cobrar under Enviar and Cuenta): shorter than
-       that the panel scrolls, and the ticket never runs over the menu or under the tab bar. */
-    min-height: 560px;
+    /* The foot has first call on the room (it never shrinks), then the menu and the lines give
+       way down to a search box and a row. Taller things above (a reopened band, a cashier's
+       Cobrar) on a short phone make the panel scroll instead of cutting the foot. */
+    min-height: 0;
     gap: 8px;
   }
   .pos-order-body .pos-menu {
@@ -98,7 +99,7 @@
      ticket gives way to it, and its own lines scroll. */
   .panel > .pos-order > .pos-order-body > .pos-menu {
     flex: 1 1 136px;
-    min-height: 136px;
+    min-height: 72px;
   }
   .pos-order-body .pos-items {
     grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -114,7 +115,7 @@
   }
   .pos-ticket-scroll {
     flex: 0 1 auto;
-    min-height: 104px;
+    min-height: 72px;
   }
   .pos-tline {
     padding: 6px 0;
@@ -124,8 +125,9 @@
     font-size: 17px;
   }
   .pos-ticket-foot small {
+    margin-bottom: 4px;
     font-size: 12px;
-    line-height: 1.1;
+    line-height: 1.2;
   }
   .pos-ticket-foot .pos-order-discount {
     margin: 0;
