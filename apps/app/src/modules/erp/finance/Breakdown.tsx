@@ -126,6 +126,9 @@ function Table({ rows, head }: { rows: Row[]; head: { current: string; previous:
   return (
     <div className="finance-table-wrap" role="region" aria-label={T.title} tabIndex={0}>
       <table className="finance-table" data-testid="breakdown">
+        <caption className="sr-only">
+          {T.title}, {head.current.toLowerCase()} contra {head.previous.toLowerCase()}
+        </caption>
         <thead>
           <tr>
             <th scope="col">{T.line}</th>

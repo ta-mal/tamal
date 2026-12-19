@@ -67,6 +67,9 @@ describe('statementRows', () => {
     expect(row('cost_of_goods')?.pct).toBe('34.0');
     expect(row('net_profit')?.pct).toBe('43.6');
   });
+  it('writes a negative share with the same minus as the money', () => {
+    expect(statementRows(lines({ net_profit: -250_000 }), previous)[6]?.pct).toBe('−1.4');
+  });
   it('has no share without sales', () => {
     expect(statementRows(lines({ net_sales: 0 }), lines())[0]?.pct).toBeNull();
   });
@@ -93,6 +96,25 @@ describe('statementRows', () => {
     const lost = statementRows(lines({ net_profit: -250_000 }), previous);
     expect(lost.filter((r) => r.loss).map((r) => r.key)).toEqual(['net_profit']);
     expect(rows.some((r) => r.loss)).toBe(false);
+  });
+});
+
+describe('Gastos detail', () => {
+  it('adds up to both periods, including a category only the previous one had', () => {
+    const before = lines({
+      expenses_by_category: [
+        { category_id: 'a', name: 'Renta', amount: 800_000 },
+        { category_id: 'c', name: 'Plomero', amount: 120_000 },
+      ],
+      expenses: 920_000,
+    });
+    const gastos = statementRows(lines(), before).find((r) => r.key === 'expenses');
+    const detail = gastos?.detail ?? [];
+    expect(detail.map((d) => d.label)).toEqual(['Renta', 'Luz', 'Plomero']);
+    expect(detail.reduce((n, d) => n + d.value, 0)).toBe(851_662);
+    expect(detail.reduce((n, d) => n + d.previous, 0)).toBe(920_000);
+    expect(detail[2]).toMatchObject({ value: 0, change: compareMoney(0, 120_000, 'cost') });
+    expect(detail[2]?.change.tone).toBe('good');
   });
 });
 

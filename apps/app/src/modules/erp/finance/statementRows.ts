@@ -15,8 +15,7 @@ export interface DetailRow {
   previous: number;
   change: MoneyChange;
 }
-export interface Row extends Omit<DetailRow, 'previous'> {
-  previous: number;
+export interface Row extends DetailRow {
   /** Percent of net sales with one decimal; null without sales. */
   pct: string | null;
   /** True only for a net profit below zero (pesos lost: the one place the loss red is used). */
@@ -36,24 +35,35 @@ const LINES = [
   ['net_profit', 'Ganancia', 'income'],
 ] as const;
 
+/** Every category of either period: one only in the previous shows 0 now (a cost that dropped). */
+function categoryRows(now: StatementLines, before: StatementLines): DetailRow[] {
+  const ids = [
+    ...new Set(
+      [...now.expenses_by_category, ...before.expenses_by_category].map((c) => c.category_id),
+    ),
+  ];
+  return ids.map((id) => {
+    const a = now.expenses_by_category.find((c) => c.category_id === id);
+    const b = before.expenses_by_category.find((c) => c.category_id === id);
+    const value = a?.amount ?? 0;
+    const previous = b?.amount ?? 0;
+    return {
+      key: id,
+      label: (a ?? b)?.name ?? '',
+      value,
+      previous,
+      change: compareMoney(value, previous, 'cost'),
+    };
+  });
+}
+
 export function statementRows(now: StatementLines, before: StatementLines): Row[] {
-  const share = (v: number) => (now.net_sales > 0 ? ((v * 100) / now.net_sales).toFixed(1) : null);
+  const share = (v: number) =>
+    now.net_sales > 0 ? ((v * 100) / now.net_sales).toFixed(1).replace('-', '−') : null;
   return LINES.map(([key, label, kind]) => {
     const value = now[key];
     const previous = before[key];
-    const detail =
-      key === 'expenses'
-        ? now.expenses_by_category.map((c) => {
-            const was = before.expenses_by_category.find((p) => p.category_id === c.category_id);
-            return {
-              key: c.category_id,
-              label: c.name,
-              value: c.amount,
-              previous: was?.amount ?? 0,
-              change: compareMoney(c.amount, was?.amount ?? 0, 'cost'),
-            };
-          })
-        : [];
+    const detail = key === 'expenses' ? categoryRows(now, before) : [];
     return {
       key,
       label,

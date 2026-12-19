@@ -1300,16 +1300,10 @@ def income_statement(
         215000,
         86000,
     )
-    demo_today = dt.date(2026, 12, 1)
-    if (
-        start is not None
-        and end is not None
-        and (start, end) != (WEEK_START, WEEK_END)
-        and not start <= demo_today <= end
-    ):
-        # A window that is neither the demo week nor holds the demo day (2026-12-01) is "the
-        # previous one": the dashboard's previous figures (sales 171,200, insumos 56,500, profit
-        # 79,000), the maintenance taking up the slack.
+    if start is not None and end is not None and end < dt.date(2026, 11, 30):
+        # Only windows that end before the frozen demo clock's week (2026-11-30) are "the previous
+        # one": the dashboard's previous figures (sales 171,200, insumos 56,500, profit 79,000),
+        # the maintenance taking up the slack. Fixed date, never the real one.
         payroll, fees = 2450000, 230000
         spent = 17120000 - 5650000 - 7900000
         amounts = (

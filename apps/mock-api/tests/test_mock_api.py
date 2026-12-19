@@ -347,6 +347,17 @@ def test_the_previous_window_differs_and_matches_the_dashboards_previous() -> No
     assert sum(p["lines"]["net_profit"] for p in days["periods"]) == before["net_profit"]
 
 
+def test_the_daily_profits_of_any_current_window_add_up_to_the_dashboards() -> None:
+    body = client.get(
+        "/v1/finance/income-statement",
+        params={"start": "2026-12-14", "end": "2026-12-19", "granularity": "day"},
+    ).json()
+    dashboard = client.get("/v1/reports/dashboard", params=WEEK).json()
+    assert (
+        sum(p["lines"]["net_profit"] for p in body["periods"]) == dashboard["net_profit"]["value"]
+    )
+
+
 def test_the_demo_adds_up() -> None:
     statement = client.get("/v1/finance/income-statement", params=WEEK).json()["total"]["lines"]
     assert statement["gross_profit"] == statement["net_sales"] - statement["cost_of_goods"]

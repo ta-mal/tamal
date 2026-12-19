@@ -68,6 +68,12 @@ for (const [name, size] of [
         'data-tone',
         'good',
       );
+      if (name === 'phone') {
+        const card = await page.locator('.finance').boundingBox();
+        const select = await page.getByLabel('Sucursal').boundingBox();
+        if (card === null || select === null) throw new Error('missing boxes');
+        expect(select.x + select.width).toBeLessThanOrEqual(card.x + card.width);
+      }
       const overflow = await page.evaluate(
         () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
       );
@@ -162,14 +168,32 @@ test.describe('desglose rules', () => {
   test('a loss is red only in the Ganancia value, and says so with the minus', async ({ page }) => {
     await page.route('**/v1/finance/income-statement*', async (route) => {
       const res = await route.fetch();
-      const body = (await res.json()) as { total: { lines: { net_profit: number } } };
+      const body = (await res.json()) as {
+        total: { lines: { net_profit: number } };
+        periods: { lines: { net_profit: number } }[];
+      };
       body.total.lines.net_profit = -250_000;
+      // a negative day too, so Resumen shows its own loss colour to compare with
+      const day = body.periods[0];
+      if (day) day.lines.net_profit = -250_000;
       await route.fulfill({ response: res, json: body });
     });
     await openBreakdownLoose(page);
     await expect(cell(page, 'net_profit', 0)).toHaveText('−$2,500');
     await expect(cell(page, 'net_profit', 0)).toHaveClass(/is-loss/);
     await expect(page.locator('.finance-table .is-loss')).toHaveCount(1);
+    const tableRed = await cell(page, 'net_profit', 0).evaluate((e) => getComputedStyle(e).color);
+    await page.getByRole('tab', { name: 'Resumen' }).click();
+    // the month legend says the worst day in the loss colour
+    await page
+      .getByRole('group', { name: 'Periodo' })
+      .getByRole('button', { name: 'Mes', exact: true })
+      .click();
+    const resumenRed = await page
+      .locator('.is-loss-value')
+      .first()
+      .evaluate((e) => getComputedStyle(e).color);
+    expect(tableRed).toBe(resumenRed);
     const results = await new AxeBuilder({ page }).analyze();
     expect(results.violations).toEqual([]);
   });

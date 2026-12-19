@@ -1,6 +1,7 @@
 /* Finanzas › Resumen (#1111), option B "Héroe". Phone first: one column; two from 1024 px. */
 .finance {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 14px;
   min-width: 0;
 }
@@ -53,6 +54,12 @@
 }
 .finance-place {
   min-width: 160px;
+}
+@media (max-width: 599px) {
+  .finance-place {
+    flex: 1 1 100%;
+    min-width: 0;
+  }
 }
 .finance-grid {
   display: grid;
@@ -547,7 +554,7 @@
   padding-left: 34px;
 }
 .finance-table .is-loss {
-  color: var(--destructive);
+  color: var(--loss);
 }
 .finance-expander {
   background: none;
@@ -558,4 +565,12 @@
   font-weight: 600;
   color: inherit;
   cursor: pointer;
+}
+.finance .sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
 }
