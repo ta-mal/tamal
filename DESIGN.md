@@ -383,7 +383,7 @@ Built from shadcn/ui primitives restyled by the tokens. Icons are lucide (shadcn
 - **Error:** border to Wine with a 3px soft Wine halo and a 13px Wine message that says what to do.
 
 ### Navigation
-- **Desktop rail:** on the Forest Shell gradient; 44px items, Plus Jakarta Sans 500 16px in Rail Text (#CFEFE0), each led by its module square. Hover adds an 8% white wash; active gets Rail Lift (rgba(255,255,255,.16)), white text and the inner top highlight. Alert counts are white pills with forest text. Settings sits at the foot.
+- **Desktop rail:** on the Forest Shell gradient; 44px items, Plus Jakarta Sans 500 16px in Rail Text (#CFEFE0), each led by its module icon (lucide), drawn in the module colour. Hover adds an 8% white wash; active gets Rail Lift (rgba(255,255,255,.16)), white text and the inner top highlight. Alert counts are white pills with forest text. Settings sits at the foot.
 - **Phone:** a fixed Forest Shell bottom bar with five icon+label items (lucide icons tinted with module colours), same active treatment.
 - **Tabs:** segmented, a Grout Grey track (3px padding) with the selected tab raised to Solid White. On the POS, category tabs grow to 44px.
 
