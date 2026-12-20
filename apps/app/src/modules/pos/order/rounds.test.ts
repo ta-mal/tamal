@@ -13,7 +13,8 @@ describe('roundsOf', () => {
   it('groups lines sent a few seconds apart and splits a later send', () => {
     const rows = [
       row('a', '2026-12-20T18:00:00Z'),
-      row('b', '2026-12-20T18:00:04Z'),
+      // A bar printer that took 14 s to answer: still the same Enviar.
+      row('b', '2026-12-20T18:00:14Z'),
       row('c', '2026-12-20T18:10:00Z'),
       row('d', null),
     ];

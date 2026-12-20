@@ -1,4 +1,5 @@
 import type { RepeatResult } from '../../../local/orderRepeat';
+import { PRINT_TIMEOUT_MS } from '../../../print/queue';
 import { S } from '../../../strings';
 import { sentRows, type TicketRow } from './lines';
 
@@ -6,9 +7,10 @@ import { sentRows, type TicketRow } from './lines';
  * A sent round (#1241, design 08 section 5.2): the lines that went out in one "Enviar". Each
  * station's ticket is stamped on its own, a moment apart, so lines whose `sent_at` are within
  * this gap of the one before belong to the same round (proposed, recommended default: the
- * contract has no round id, and a new one would change it).
+ * contract has no round id, and a new one would change it). A station is stamped only after its
+ * own ticket answered, which may take the whole print timeout, so the gap is longer than that.
  */
-export const ROUND_GAP_MS = 10_000;
+export const ROUND_GAP_MS = PRINT_TIMEOUT_MS + 5_000;
 
 export interface Round {
   /** When the round first went out (the earliest `sent_at`). */

@@ -131,8 +131,19 @@ test.describe('Repetir a sent round (#1241)', () => {
     await expect(unsentLines(page)).toHaveCount(0);
     await expect(ticket(page).locator('.pos-tline.is-sent')).toHaveCount(2);
 
+    // A tap this soon after the first would count as a double tap; this one is deliberate.
+    await page.waitForTimeout(800);
     await repeat.click();
     await expect(unsentLines(page)).toHaveCount(2);
+  });
+
+  test('a double tap is one tap: the round is copied once', async ({ page }) => {
+    await sendRound(page);
+    await ticket(page)
+      .getByRole('button', { name: /^Repetir/ })
+      .dblclick();
+    await expect(unsentLines(page)).toHaveCount(2);
+    await expect(ticket(page).getByRole('button', { name: 'Enviar (3)' })).toBeVisible();
   });
 
   test('with no network the copies are made on the tablet all the same', async ({ page }) => {
@@ -147,9 +158,10 @@ test.describe('Repetir a sent round (#1241)', () => {
   });
 
   test('an older round has its own Repetir; the latest one is in the head', async ({ page }) => {
+    test.setTimeout(60_000);
     const names = await sendRound(page);
     // A later "Enviar" is a round of its own: rounds are told apart by the time they went out.
-    await page.waitForTimeout(11_000);
+    await page.waitForTimeout(21_000);
     await tapFace(page, names.taco);
     await ticket(page).getByRole('button', { name: 'Enviar (1)' }).click();
     await backToTable(page);

@@ -577,7 +577,7 @@ export const S = {
       repeatSpoken: (time: string) => `Repetir la ronda de ${time}`,
       roundOf: (time: string) => `Ronda de ${time}`,
       repeat: {
-        done: (n: number) => `Se repitieron ${n}`,
+        done: (n: number) => (n === 1 ? 'Se repitió 1' : `Se repitieron ${n}`),
         none: 'No se repitió nada',
         sold_out: (names: string, n: number) =>
           n === 1 ? `${names} está agotado` : `${names} están agotados`,

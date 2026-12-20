@@ -16,6 +16,9 @@ import { S } from '../../strings';
 import { inputOf, kilosText, steppable, ticketRows, unsentRows, wholeQty } from './order/lines';
 import { partialSend } from './sendPartial';
 
+/** #1241: taps on "Repetir" closer than this are one tap. */
+const REPEAT_DEBOUNCE_MS = 700;
+
 /** Where the order is written: an order already open, or a table that will get one. */
 export interface OrderTarget {
   orderId: string | null;
@@ -345,8 +348,14 @@ export function useOrderActions(
     [queue],
   );
 
+  const lastRepeat = useRef(Number.NEGATIVE_INFINITY);
   const repeat = useCallback<OrderActions['repeat']>(
     (lineIds, onDone) => {
+      // A double tap is one tap: a second "Repetir" a moment after the first is ignored (a
+      // deliberate one a second later is another round).
+      const at = Date.now();
+      if (at - lastRepeat.current < REPEAT_DEBOUNCE_MS) return;
+      lastRepeat.current = at;
       queue(async (cmd, now) => {
         if (now === null) return Promise.reject(new Error('no order'));
         const result = await cmd.repeatRound(now.id, lineIds);
@@ -365,7 +374,10 @@ export function useOrderActions(
         for (const key of rowKeys) {
           // A copy sent in the meantime, or already taken off, stays as it is.
           const row = rowOf(order, key);
-          if (row !== undefined) order = await cmd.removeDish(order.id, row.line.id);
+          // A copy the waiter changed since (a "+", an extra) is theirs now: it stays.
+          if (row !== undefined && row.line.id === key) {
+            order = await cmd.removeDish(order.id, row.line.id);
+          }
         }
         return order;
       });
