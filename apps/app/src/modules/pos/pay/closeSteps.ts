@@ -1,6 +1,9 @@
 import type { OrderCommands } from '../../../local/orderStore';
 
-type SendUnprinted = { stationName: string; reason: string };
+interface SendUnprinted {
+  stationName: string;
+  reason: string;
+}
 
 export type ReceiptState = 'printing' | 'ok' | 'none' | { failed: string };
 
