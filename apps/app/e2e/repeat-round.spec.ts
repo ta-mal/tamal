@@ -137,6 +137,23 @@ test.describe('Repetir a sent round (#1241)', () => {
     await expect(unsentLines(page)).toHaveCount(2);
   });
 
+  test('Deshacer leaves a copy the waiter changed since', async ({ page }) => {
+    const names = await sendRound(page);
+    await ticket(page)
+      .getByRole('button', { name: /^Repetir/ })
+      .click();
+    await expect(unsentLines(page)).toHaveCount(2);
+    // The newest copy is the selected one: one more taco, by hand.
+    await ticket(page)
+      .getByRole('button', { name: `Agregar uno de ${names.taco}` })
+      .click();
+    await expect(unsentLines(page).filter({ hasText: names.taco })).toContainText('2');
+    await page.getByTestId('added-toast').getByRole('button', { name: 'Deshacer' }).click();
+    // Only the untouched copy (the beers) went; the taco the waiter changed stays.
+    await expect(unsentLines(page)).toHaveCount(1);
+    await expect(unsentLines(page)).toContainText(names.taco);
+  });
+
   test('a double tap is one tap: the round is copied once', async ({ page }) => {
     await sendRound(page);
     await ticket(page)

@@ -30,6 +30,7 @@ describe('repeatNotice', () => {
     expect(repeatNotice({ pieces: 3, skipped: [{ name: 'Guacamole', why: 'sold_out' }] })).toBe(
       'Se repitieron 3. Guacamole está agotado.',
     );
+    expect(repeatNotice({ pieces: 1, skipped: [] })).toBe('Se repitió 1.');
     expect(
       repeatNotice({
         pieces: 0,

@@ -375,8 +375,8 @@ export function useOrderActions(
           // A copy sent in the meantime, or already taken off, stays as it is.
           const row = rowOf(order, key);
           // A copy the waiter changed since (a "+", an extra) is theirs now: it stays.
-          if (row !== undefined && row.line.id === key) {
-            order = await cmd.removeDish(order.id, row.line.id);
+          if (row?.line.id === key) {
+            order = await cmd.removeDish(order.id, key);
           }
         }
         return order;
