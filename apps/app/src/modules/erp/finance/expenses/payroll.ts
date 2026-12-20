@@ -86,3 +86,7 @@ export function groupByPeriod(entries: readonly PayrollEntry[]): PayrollGroup[] 
   }
   return [...groups.values()].sort((a, b) => b.key.localeCompare(a.key));
 }
+
+/** The confirmation title of "Eliminar" in the edit sheet. */
+export const deleteQuestion = (place: string, start: string, end: string): string =>
+  `¿Eliminar la nómina de ${place} del ${periodLabel(start, end)}?`;

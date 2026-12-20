@@ -204,11 +204,16 @@ export function ConfirmArchive({
 }) {
   const cancel = useRef<HTMLButtonElement>(null);
   const id = useId();
+  // opens on Cancelar, and back on it when a failed attempt ends (the busy button was disabled)
   useEffect(() => {
-    cancel.current?.focus();
-  }, []);
+    if (!busy) cancel.current?.focus();
+  }, [busy]);
   function keys(e: KeyboardEvent) {
-    if (e.key === 'Escape' && !busy) onCancel();
+    if (e.key !== 'Escape') return;
+    // only the question closes, not the dialog it sits in
+    e.preventDefault();
+    e.stopPropagation();
+    if (!busy) onCancel();
   }
   return (
     <div
