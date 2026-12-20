@@ -98,6 +98,66 @@ test.describe('a big tip needs a manager (#858)', () => {
     await expect(page.getByTestId('change-due')).toHaveText('Da de cambio $39.00');
   });
 
+  test('a payment that fails after a quick-cash approval is forgotten: the typed one is saved (#1155)', async ({
+    page,
+  }) => {
+    // The seam: the manager's proof is the last step before the payment is saved. When the test
+    // arms it, the next proof fails once, so the tablet's own `pay` command rejects.
+    await page.addInitScript(() => {
+      const sign = crypto.subtle.sign.bind(crypto.subtle);
+      crypto.subtle.sign = (...args: Parameters<SubtleCrypto['sign']>) => {
+        const flags = window as unknown as { failProofOnce?: boolean };
+        const [, , data] = args;
+        const bytes = ArrayBuffer.isView(data)
+          ? new Uint8Array(data.buffer, data.byteOffset, data.byteLength)
+          : new Uint8Array(data);
+        if (
+          flags.failProofOnce === true &&
+          new TextDecoder().decode(bytes).startsWith('tamal/pin-authorization/v2')
+        ) {
+          flags.failProofOnce = false;
+          return Promise.reject(new Error('e2e: the proof failed once'));
+        }
+        return sign(...args);
+      };
+    });
+    await paying(page);
+    await sheet(page).getByLabel('Monto de la propina').fill('61');
+    await sheet(page).getByLabel('Recibido').fill('100');
+    // A bill: the tap takes the payment ($300.00 handed over for $261.00) and asks the manager.
+    await sheet(page).getByRole('button', { name: '$300.00', exact: true }).click();
+    const ask = page.getByTestId('big-tip-sheet');
+    await expect(ask).toBeVisible();
+    await ask.getByRole('radio', { name: 'Marisol' }).click();
+    await page.evaluate(() => {
+      (window as unknown as { failProofOnce: boolean }).failProofOnce = true;
+    });
+    await typePin(page, '1111');
+
+    // The payment failed: nothing was saved, the sheet is back on its form with the alert.
+    await expect(page.getByTestId('big-tip-sheet')).toHaveCount(0);
+    await expect(sheet(page).getByRole('alert')).toBeVisible();
+    await expect(page.getByTestId('change-due')).toHaveCount(0);
+
+    // The cashier now types another tip and another cash: those are what must be saved, not the
+    // $300.00 the failed tap meant.
+    await sheet(page).getByLabel('Monto de la propina').fill('70');
+    await sheet(page).getByLabel('Recibido').fill('400');
+    await sheet(page).getByRole('button', { name: 'Cobrar $270.00' }).click();
+    await expect(ask).toBeVisible();
+    await ask.getByRole('radio', { name: 'Marisol' }).click();
+    await typePin(page, '1111');
+
+    // $400.00 for $270.00 is $130.00 of change (the old tap would have given $39.00).
+    await expect(page.getByTestId('change-due')).toHaveText('Da de cambio $130.00');
+    await expect(
+      page.getByRole('dialog', { name: 'Cobrado' }).locator('.pos-sheet-sub'),
+    ).toHaveText('$270.00');
+    // The sheet does not leave Mesas on its own.
+    await page.waitForTimeout(1600);
+    await expect(page.getByTestId('change-due')).toBeVisible();
+  });
+
   test('going back changes the tip with nothing saved', async ({ page }) => {
     await paying(page);
     await sheet(page).getByLabel('Monto de la propina').fill('100');
