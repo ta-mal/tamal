@@ -1,5 +1,5 @@
 import type { Order, OrderLine } from '@tamal/api-client';
-import { memo, type ReactNode, useLayoutEffect, useState } from 'react';
+import { memo, type ReactNode, useLayoutEffect, useState, useSyncExternalStore } from 'react';
 import { formatCentavos, S } from '../../../strings';
 import { Icon } from '../../../ui/Icon';
 import { isSent } from '../orders';
@@ -66,12 +66,29 @@ function discountWords(
   );
 }
 
+const TABLET = '(min-width: 721px)';
+
+/** True on a tablet (721 px and wider), where only the selected line shows its buttons (#1191). */
+function useTablet(): boolean {
+  return useSyncExternalStore(
+    (onChange) => {
+      const query = window.matchMedia(TABLET);
+      query.addEventListener('change', onChange);
+      return () => {
+        query.removeEventListener('change', onChange);
+      };
+    },
+    () => window.matchMedia(TABLET).matches,
+    () => false,
+  );
+}
+
 /** The quantity, the name and the price of a line, then what was chosen for it. */
 function LineBody({
   line,
   weight,
   discountNote,
-  pick,
+  pick: pickOnTablet,
 }: {
   line: OrderLine;
   weight: boolean;
@@ -89,6 +106,8 @@ function LineBody({
     return `${name} ${delta > 0 ? S.pos.item.extra(amount) : amount}`;
   });
   if (line.seat != null) subs.push(S.pos.item.seatN(line.seat));
+  // The phone shows every line's buttons: nothing there to select, so no button role either.
+  const pick = useTablet() ? pickOnTablet : undefined;
   const byWeight = weight;
   return (
     <span
@@ -375,7 +394,7 @@ export function Ticket({
   useLayoutEffect(() => {
     const list = scrollRef.current;
     // Tablets only: the phone shows every line's buttons, so nothing opens.
-    if (list === null || selectedKey === null || !window.matchMedia('(min-width: 721px)').matches) {
+    if (list === null || selectedKey === null || !window.matchMedia(TABLET).matches) {
       return;
     }
     const li = [...list.querySelectorAll<HTMLElement>('[data-line-key]')].find(

@@ -154,6 +154,29 @@ for (const size of SIZES) {
       expect(row?.height ?? 0).toBeLessThanOrEqual(52);
     });
 
+    test('the keyboard selects a line, and a sent line shows Descuento and Anular side by side', async ({
+      page,
+    }) => {
+      await seat(page, size, 3);
+      const lines = ticket(page).locator('.pos-tline');
+      await lines.nth(0).locator('.pos-tline-main').focus();
+      await page.keyboard.press('Enter');
+      await expect(lines.nth(0).getByRole('button', { name: /^Cambiar/ })).toBeVisible();
+      await expect(ticket(page).getByRole('button', { name: /^Cambiar/ })).toHaveCount(1);
+      await ticket(page)
+        .getByRole('button', { name: /^Enviar/ })
+        .click();
+      await expect(ticket(page).getByRole('alert')).toBeVisible();
+      await lines.nth(1).locator('.pos-tline-main').click();
+      const void1 = lines.nth(1).getByRole('button', { name: /^Anular/ });
+      const disc1 = lines.nth(1).getByRole('button', { name: /^Descuento/ });
+      await expect(void1).toBeVisible();
+      await expect(ticket(page).getByRole('button', { name: /^Anular/ })).toHaveCount(1);
+      const [a, b] = [await disc1.boundingBox(), await void1.boundingBox()];
+      expect(Math.abs((a?.y ?? 0) - (b?.y ?? 99))).toBeLessThanOrEqual(1);
+      expect(b?.height ?? 0).toBeGreaterThanOrEqual(48);
+    });
+
     test('a sent order with the no-printer notice keeps at least three lines whole', async ({
       page,
     }) => {
@@ -250,3 +273,19 @@ for (const size of SIZES) {
     expect((box?.y ?? 0) + (box?.height ?? 0)).toBeLessThanOrEqual(size.height);
   });
 }
+
+test('the phone keeps every line plain: no selecting, and its split button is the strip one (#1191)', async ({
+  page,
+}) => {
+  await seat(page, { width: 390, height: 844 }, 3);
+  const info = await page.evaluate(() => ({
+    lines: document.querySelectorAll('.pos-tline-main').length,
+    roles: document.querySelectorAll('.pos-tline-main[role]').length,
+    visibleSplit: [...document.querySelectorAll('button')].filter(
+      (b) => b.textContent === 'Dividir cuenta' && b.getClientRects().length > 0,
+    ).length,
+  }));
+  expect(info.lines).toBe(3);
+  expect(info.roles).toBe(0);
+  expect(info.visibleSplit).toBeLessThanOrEqual(1);
+});
