@@ -18,6 +18,7 @@ import {
   oldestOf,
   openOrdersOf,
   summarize,
+  tableAmountText,
   tableStage,
   totalOf,
 } from './floor';
@@ -139,6 +140,18 @@ describe('a table', () => {
     expect(tableStage([settled])).toBe('settled');
     expect(tableStage([settled, owing])).toBe('open');
     expect(tableStage([owing, settled, paying])).toBe('paying');
+  });
+
+  it('says what is left to pay when an order of the table is partly paid (#1220)', () => {
+    const plain = openOrderOf(1, { table: UNO, lines: [WATER] });
+    const partly = openOrderOf(2, { table: UNO, lines: [BEER], paid: 1000 });
+    const settled = openOrderOf(3, { table: UNO, lines: [WATER], paid: 3000 });
+    expect(tableAmountText([plain])).toBe('$30.00');
+    expect(tableAmountText([partly])).toBe('Por cobrar $35.00');
+    // A paid order nobody closed yet owes nothing: only the other order's due counts.
+    expect(tableAmountText([settled, partly])).toBe('Por cobrar $35.00');
+    expect(tableAmountText([plain, partly])).toBe('Por cobrar $65.00');
+    expect(tableAmountText([settled])).toBe('$30.00');
   });
 
   it('adds up its orders with the money rules, and keeps the clock of the oldest', () => {
