@@ -45,10 +45,12 @@ export function usePayAsk({
 
   /** Cobrar from the order screen. */
   const ask = useCallback(() => {
+    // Our own send is still out: a second tap changes nothing, the pay sheet follows it.
+    if (armed && sending) return;
     disarm();
     if (mustAsk) setAsking(true);
     else setPaying(true);
-  }, [mustAsk, setPaying, disarm]);
+  }, [armed, sending, mustAsk, setPaying, disarm]);
 
   // Cobrar from the table's sheet opens the order with the pay sheet up: once the order is
   // known, unsent dishes turn it into the question before the sheet is painted.

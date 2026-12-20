@@ -77,6 +77,23 @@ test.describe('Cobrar with dishes unsent (#1194)', () => {
     await expect(ticket(page).getByText('Todo enviado')).toBeVisible();
   });
 
+  test('a second tap on Cobrar while the dish is going out does not send the waiter to Mesas', async ({
+    page,
+  }) => {
+    await page.addInitScript(() => {
+      (window as unknown as { tamalPrinter: unknown }).tamalPrinter = {
+        print: () => new Promise((done) => setTimeout(() => done({ ok: true }), 1500)),
+      };
+    });
+    await unsentOrder(page, false);
+    const cobrar = ticket(page).getByRole('button', { name: /^Cobrar/ });
+    await cobrar.click();
+    await question(page).getByRole('button', { name: 'Enviar y cobrar' }).click();
+    await cobrar.click({ force: true });
+    await expect(pay(page)).toBeVisible({ timeout: 10_000 });
+    await expect(page.getByTestId('order-total')).toHaveText('$210.00');
+  });
+
   test('with no printer the dish is sent anyway, the notice stays up and Cobrar then opens at once', async ({
     page,
   }) => {
