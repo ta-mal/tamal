@@ -2250,7 +2250,8 @@ export function createOrderCommands(
             }
           });
         }
-        if (saveFailure !== undefined) throw saveFailure;
+        // #1148: what other stations already saved (sent without a ticket) goes with the error.
+        if (saveFailure !== undefined) throw Object.assign(saveFailure, { partial: result });
         return result;
       }
     },

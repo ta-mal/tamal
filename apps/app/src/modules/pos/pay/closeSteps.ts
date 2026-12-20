@@ -1,5 +1,7 @@
 import type { OrderCommands } from '../../../local/orderStore';
 
+type SendUnprinted = { stationName: string; reason: string };
+
 export type ReceiptState = 'printing' | 'ok' | 'none' | { failed: string };
 
 /** What already went: a retry redoes only the step that failed, never a receipt that came out. */
@@ -58,7 +60,14 @@ export async function closeSteps(
       ];
       if (parts.length > 0) kitchen = parts.join(' ');
     } catch (failure) {
-      kitchen = says.kitchenFailed(says.error(failure));
+      // A save that failed after other stations were saved as sent without a ticket: those
+      // stations are still told (`partial`, set by `sendOrder`).
+      const partial = (failure as { partial?: { unprinted?: SendUnprinted[] } }).partial;
+      const known = (done.unprinted ??= {});
+      for (const u of partial?.unprinted ?? []) {
+        known[u.stationName] = says.kitchenUnprinted(u.stationName, says.printFailure(u.reason));
+      }
+      kitchen = [says.kitchenFailed(says.error(failure)), ...Object.values(known)].join(' ');
     }
   } else {
     const known = Object.values(done.unprinted ?? {});

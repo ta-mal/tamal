@@ -323,7 +323,11 @@ describe('send to kitchen and bar', () => {
     };
     // #1148: the dish is never marked sent without its `print_failed` (one save for both), so
     // the failure is told, the bar still goes out, and the kitchen's dish stays unsent.
-    await expect(commands.sendOrder(order.id)).rejects.toThrow('disk full');
+    await expect(commands.sendOrder(order.id)).rejects.toMatchObject({
+      message: 'disk full',
+      // What the other stations saved goes with the error, so the screen can still tell it.
+      partial: { sent: [{ stationName: 'Barra' }], unprinted: [] },
+    });
     const saved = await readOrder(db, order.id);
     const bySent = Object.fromEntries((saved?.lines ?? []).map((l) => [l.name, l.sent_at != null]));
     expect(bySent).toEqual({ [TACO.name]: false, [BEBIDA.name]: true });

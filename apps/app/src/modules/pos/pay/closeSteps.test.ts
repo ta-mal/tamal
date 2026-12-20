@@ -89,6 +89,20 @@ describe('the steps after an order closed (#727)', () => {
     expect(retry.kitchen).toBe('sin ticket Cocina: paper_out');
   });
 
+  it('a send that fails to save still tells the stations it left without a ticket (#1148)', async () => {
+    const c = commands();
+    const partial = { unprinted: [{ stationName: 'Cocina', reason: 'paper_out' }] };
+    c.sendOrder.mockImplementationOnce(() =>
+      Promise.reject(Object.assign(new Error('disk full'), { partial })),
+    );
+    const done: Parameters<typeof closeSteps>[3] = { kitchen: false, receipt: false };
+    const first = await closeSteps(run(c), 'o1', true, done, says);
+    expect(first.kitchen).toBe('cocina: error sin ticket Cocina: paper_out');
+    // The retry finds Cocina's dishes sent already: it still says what is not on paper.
+    const retry = await closeSteps(run(c), 'o1', true, done, says);
+    expect(retry.kitchen).toBe('sin ticket Cocina: paper_out');
+  });
+
   it('a retry redoes only what did not go', async () => {
     const c = commands();
     await closeSteps(run(c), 'o1', true, { kitchen: true, receipt: true }, says);

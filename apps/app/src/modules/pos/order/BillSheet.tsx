@@ -87,8 +87,8 @@ export function BillSheet({
               <span>
                 {formatLineQty({ qty: row.qty, menu_item_id: row.menuItemId }, weightItems)}{' '}
                 {row.name}
-                {row.extras.map((extra) => (
-                  <small key={extra} className="pos-bill-extra">
+                {row.extras.map((extra, at) => (
+                  <small key={`${String(at)}-${extra}`} className="pos-bill-extra">
                     + {extra}
                   </small>
                 ))}
