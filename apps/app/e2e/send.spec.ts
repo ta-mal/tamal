@@ -1,5 +1,5 @@
 import AxeBuilder from '@axe-core/playwright';
-import { expect, type Page, test } from '@playwright/test';
+import { expect as baseExpect, type Page, test } from '@playwright/test';
 import { backToTable, enter, giveOwnTable, keepSalesOnTablet, pairByLink } from './helpers';
 
 /**
@@ -9,6 +9,14 @@ import { backToTable, enter, giveOwnTable, keepSalesOnTablet, pairByLink } from 
  * own dishes (names no other test uses), and what it sells stays on its tablet
  * (`keepSalesOnTablet`).
  */
+
+/**
+ * Every wait in this file allows 30 s, not the 5 s default. Sending and copying a ticket run in
+ * the tablet's one-at-a-time command chain and its local database; on a loaded CI runner (main's
+ * Firefox job, #1170) a copy was still in flight at 5 s, with its buttons disabled. Probably
+ * slowness, not a stuck app: the test fails at 30 s if the note never comes.
+ */
+const expect = baseExpect.configure({ timeout: 30_000 });
 
 const OWNER = { Authorization: 'Bearer mock-owner' };
 const unique = (base: string) => `${base} ${Math.random().toString(36).slice(2, 7)}`;
@@ -110,6 +118,9 @@ async function tap(page: Page, name: string): Promise<void> {
 const ticket = (page: Page) => page.getByRole('region', { name: 'Pedido', exact: true });
 
 test.describe('send to kitchen and bar (#166)', () => {
+  // The waits above can take 30 s each; the default 30 s for a whole test would cut them short.
+  test.describe.configure({ timeout: 90_000 });
+
   test('food and drinks print two tickets, and a second send prints only what is new', async ({
     page,
   }) => {
