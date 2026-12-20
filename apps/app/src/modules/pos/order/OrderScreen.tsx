@@ -42,7 +42,8 @@ import { ReversePaymentSheet } from './ReversePaymentSheet';
 import { SplitSheet } from './SplitSheet';
 import { VoidSheet } from './VoidSheet';
 import { messageOf, type OrderTarget, type SentReroute, useOrderActions } from '../useOrderActions';
-import { AddedToast } from './AddedToast';
+import { AddedToast, type AddedNotice } from './AddedToast';
+import { repeatNotice } from './rounds';
 import { useAddedNotice } from './useAddedNotice';
 import { ItemSheet, type ItemSheetTarget } from './ItemSheet';
 import { counts, pieces, ticketRows, unsentByItem, unsentRows, voidedRows } from './lines';
@@ -258,8 +259,34 @@ export function OrderScreen({ target, headingLevel, onLeave, onSent }: OrderScre
     set: setAdded,
     clear: clearAdded,
     undo: undoAdded,
+    undoRepeat,
     later,
-  } = useAddedNotice(actions.undoOne);
+  } = useAddedNotice(actions.undoOne, actions.undoRows);
+
+  // #1241 "Repetir": one tap copies a sent round as unsent lines; "Deshacer" takes those off.
+  const { repeat: repeatRound } = actions;
+  const repeatLines = useCallback(
+    (lineIds: readonly string[]) => {
+      setSoldOut(null);
+      // What the notice says is known only when the save lands; a "Deshacer" or a sheet opened
+      // in between still wins (`later`).
+      const box: { notice: AddedNotice } = { notice: { rowKey: '', text: '', kind: 'repeat' } };
+      const notify = later(() => box.notice);
+      repeatRound(lineIds, (result) => {
+        const text = repeatNotice(result);
+        if (result.added.length === 0) {
+          // Nothing came back: there is nothing to undo, so the reason is said where errors are.
+          setSoldOut(text);
+          return;
+        }
+        // The copies are rows of their own (new lines are never merged), keyed by their ids.
+        const first = result.added[0] ?? '';
+        box.notice = { rowKey: first, rowKeys: result.added, text, kind: 'repeat' };
+        notify(first);
+      });
+    },
+    [repeatRound, later],
+  );
 
   const tapItem = useCallback(
     (item: MenuItem) => {
@@ -652,6 +679,7 @@ export function OrderScreen({ target, headingLevel, onLeave, onSent }: OrderScre
           }}
           {...(order === null ? {} : { splitWords: splitWords(order) })}
           onVoid={setVoiding}
+          {...(canSell && order?.status === 'open' ? { onRepeat: repeatLines } : {})}
           voided={voided}
           weightItems={weightItems}
           names={voidInfo.names}
@@ -911,10 +939,18 @@ export function OrderScreen({ target, headingLevel, onLeave, onSent }: OrderScre
       <AddedToast
         // Gone with its line: once it is sent (or taken off), "Otro extra" has nothing to change.
         notice={
-          added !== null && unsentRows(rows).some((row) => row.key === added.rowKey) ? added : null
+          added !== null &&
+          unsentRows(rows).some((row) =>
+            added.kind === 'repeat'
+              ? added.rowKeys?.includes(row.key) === true
+              : row.key === added.rowKey,
+          )
+            ? added
+            : null
         }
         onAnother={anotherExtra}
         onUndo={undoAdded}
+        onUndoRepeat={undoRepeat}
         onGone={clearAdded}
       />
     </div>

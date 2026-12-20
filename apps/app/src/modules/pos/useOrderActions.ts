@@ -9,11 +9,15 @@ import {
   type VoidDishInput,
 } from '../../local/orderStore';
 import { failedVoidStations, unprintedKitchenLines } from '../../local/orderDocs';
+import type { RepeatResult } from '../../local/orderRepeat';
 import { useStations } from '../../local/useStations';
 import type { PinKeys } from '../../pin/pinCrypto';
 import { S } from '../../strings';
 import { inputOf, kilosText, steppable, ticketRows, unsentRows, wholeQty } from './order/lines';
 import { partialSend } from './sendPartial';
+
+/** #1241: taps on "Repetir" closer than this are one tap. */
+const REPEAT_DEBOUNCE_MS = 700;
 
 /** Where the order is written: an order already open, or a table that will get one. */
 export interface OrderTarget {
@@ -162,6 +166,13 @@ export interface OrderActions {
   remove: (rowKey: string) => void;
   /** "Deshacer" after a face tap: takes off one of the row, or the row when it is the last. */
   undoOne: (rowKey: string) => void;
+  /**
+   * #1241 "Repetir": copies the sent lines as new unsent lines; `onDone` hears what came back
+   * and what was left out, once it is saved.
+   */
+  repeat: (lineIds: readonly string[], onDone: (result: RepeatResult) => void) => void;
+  /** "Deshacer" after a repeat: takes off exactly those copies (the rows still not sent). */
+  undoRows: (rowKeys: readonly string[]) => void;
   /**
    * "Enviar": prints one ticket per station and marks what came out as sent. `held` are the
    * keys of the rows kept back; the lines to send are worked out from the saved order.
@@ -332,6 +343,43 @@ export function useOrderActions(
           return cmd.replaceDish(now.id, row.line.id, inputOf(row.line, count - 1));
         }
         return cmd.removeDish(now.id, row.line.id);
+      });
+    },
+    [queue],
+  );
+
+  const lastRepeat = useRef(Number.NEGATIVE_INFINITY);
+  const repeat = useCallback<OrderActions['repeat']>(
+    (lineIds, onDone) => {
+      // A double tap is one tap: a second "Repetir" a moment after the first is ignored (a
+      // deliberate one a second later is another round).
+      const at = Date.now();
+      if (at - lastRepeat.current < REPEAT_DEBOUNCE_MS) return;
+      lastRepeat.current = at;
+      queue(async (cmd, now) => {
+        if (now === null) return Promise.reject(new Error('no order'));
+        const result = await cmd.repeatRound(now.id, lineIds);
+        onDone(result);
+        return result.order;
+      });
+    },
+    [queue],
+  );
+
+  const undoRows = useCallback<OrderActions['undoRows']>(
+    (rowKeys) => {
+      queue(async (cmd, now) => {
+        if (now === null) return Promise.reject(new Error('no order'));
+        let order = now;
+        for (const key of rowKeys) {
+          // A copy sent in the meantime, or already taken off, stays as it is.
+          const row = rowOf(order, key);
+          // A copy the waiter changed since (a "+", an extra) is theirs now: it stays.
+          if (row?.line.id === key) {
+            order = await cmd.removeDish(order.id, key);
+          }
+        }
+        return order;
       });
     },
     [queue],
@@ -833,6 +881,8 @@ export function useOrderActions(
     add,
     step,
     undoOne,
+    repeat,
+    undoRows,
     replace,
     remove,
     send,

@@ -7,7 +7,10 @@ import type { AddedNotice } from './AddedToast';
  * pressed Deshacer (or opened a sheet on the line): that callback must not bring the notice back.
  * Every dismissal moves the generation on; a callback made under an older one is ignored (#1204).
  */
-export function useAddedNotice(undoOne: (rowKey: string) => void) {
+export function useAddedNotice(
+  undoOne: (rowKey: string) => void,
+  undoRows: (rowKeys: readonly string[]) => void,
+) {
   const [added, setAdded] = useState<AddedNotice | null>(null);
   const generation = useRef(0);
 
@@ -30,6 +33,15 @@ export function useAddedNotice(undoOne: (rowKey: string) => void) {
     [set, undoOne],
   );
 
+  /** "Deshacer" after "Repetir" (#1241): takes off exactly the copies it made. */
+  const undoRepeat = useCallback(
+    (rowKeys: readonly string[]) => {
+      set(null);
+      undoRows(rowKeys);
+    },
+    [set, undoRows],
+  );
+
   /**
    * The callback for a tap made now: it shows `notice(rowKey)` when its save lands, unless a
    * dismissal came in between.
@@ -41,5 +53,5 @@ export function useAddedNotice(undoOne: (rowKey: string) => void) {
     };
   }, []);
 
-  return { added, set, clear, undo, later };
+  return { added, set, clear, undo, undoRepeat, later };
 }
