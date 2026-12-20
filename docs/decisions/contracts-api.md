@@ -57,6 +57,13 @@ Status (2026-12-11): contract v0.27.0 (the stock ledger, recipes and a count's v
 
 ## Decisions
 
+### 2026-12-20 · POST /v1/files declares 413 and 415 (#1152)
+
+- Status: proposed (the user approved this contract change for #1152; not yet an answer from both founders)
+- Why: PR #1147 (#1116) made `POST /v1/files` answer `413` (over 5 MiB) and `415` (bytes not allowed for the purpose), but the contract did not list them.
+- What it means: contract v0.57.4, no field changes, no migration. `413` is `payload_too_large`. `415` is `validation_error`, the code the API already uses: no new `ErrorCode` value (`unsupported_media_type` would add an enum value every client must learn, for one route), and `validation_error` already means "the body does not match the contract". The real route and the mock declare both with the usual error body, so the conformance test now checks the API answers only declared codes.
+- Links: issue #1152, #1116, `apps/api/src/mermia_api/v1/files.py`.
+
 ### 2026-12-14 · A manager reads whether QR pay is on: `GET /v1/locations/{id}/qr-pay` (contract v0.48.0, TM-901)
 
 - Status: proposed (recommended default)

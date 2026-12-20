@@ -40,7 +40,7 @@ from starlette.types import Message
 
 from mermia_contracts import envvars
 from tamal_contracts import finance as f
-from tamal_contracts.common import ErrorCode
+from tamal_contracts.common import ErrorCode, ErrorResponse
 from tamal_contracts.permissions import Permission as P
 
 from .errors import ApiError, forbidden, not_found, unauthenticated, unavailable
@@ -260,6 +260,16 @@ def _stored(row: tuple[object, ...], url: str | None = None) -> f.StoredFile:
         " same file twice gives the same id."
     ),
     response_model=f.StoredFile,
+    responses={
+        413: {
+            "model": ErrorResponse,
+            "description": "`payload_too_large`: the file is over 5 MiB.",
+        },
+        415: {
+            "model": ErrorResponse,
+            "description": "`validation_error`: the bytes are not a kind kept for this purpose.",
+        },
+    },
 )
 def upload_file(
     s: UserSession,

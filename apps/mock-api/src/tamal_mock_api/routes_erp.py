@@ -9,7 +9,7 @@ from fastapi import APIRouter, Depends, File, Form, Query, UploadFile
 from tamal_contracts import finance as f
 from tamal_contracts import inventory as inv
 from tamal_contracts import purchasing as pu
-from tamal_contracts.common import ErrorCode, Page
+from tamal_contracts.common import ErrorCode, ErrorResponse, Page
 from tamal_contracts.permissions import Permission as P
 from tamal_mock_api import costs, demo
 from tamal_mock_api.costs import SeesCosts
@@ -861,7 +861,21 @@ def acknowledge_alert(id: UUID, body: f.AlertAck) -> f.Alert:
     tags=["Files"],
     status_code=201,
     summary="Upload a photo or a document",
-    description="Returns an id to attach to an expense or a waste entry.",
+    description=(
+        "Returns an id to attach to an expense or a waste entry. A JPEG, PNG, WebP, HEIC, PDF or"
+        " XML of up to 5 MiB, told by its bytes (`415` otherwise, `413` when it is bigger). The"
+        " same file twice gives the same id."
+    ),
+    responses={
+        413: {
+            "model": ErrorResponse,
+            "description": "`payload_too_large`: the file is over 5 MiB.",
+        },
+        415: {
+            "model": ErrorResponse,
+            "description": "`validation_error`: the bytes are not a kind kept for this purpose.",
+        },
+    },
 )
 def upload_file(
     purpose: Annotated[f.FilePurpose, Form()], file: Annotated[UploadFile, File()]
