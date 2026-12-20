@@ -142,7 +142,7 @@
   color: var(--success);
 }
 .finance-change.tone-watch {
-  color: var(--warning-foreground);
+  color: var(--rise);
 }
 .finance-change.tone-neutral {
   color: var(--muted-foreground);

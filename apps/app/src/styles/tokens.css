@@ -28,6 +28,7 @@
   --warning-line: #eed98a;
   --warning-foreground: #5c4500;
   --loss: #b5340e;
+  --rise: #dc2626; /* a cost that went up: brighter than --loss so it is seen at a glance */
   --loss-soft: #fcebe4;
 
   /* Brand: the forest shell, its lime glint and the chart colours. */
