@@ -238,7 +238,6 @@ test.describe('close and print the receipt (#174)', () => {
     const sheet = page.getByRole('dialog', { name: /^Anular / });
     await sheet.getByRole('radio', { name: 'Se capturó mal' }).click();
     await sheet.getByRole('radio', { name: 'No, no se preparó' }).click();
-    await sheet.getByRole('radio', { name: 'Marisol' }).click();
     await typePin(page, '1111');
 
     const notice = page.getByTestId('closed-notice');
@@ -294,7 +293,6 @@ test.describe('close and print the receipt (#174)', () => {
     const sheet = page.getByRole('dialog', { name: /^Anular / });
     await sheet.getByRole('radio', { name: 'Se capturó mal' }).click();
     await sheet.getByRole('radio', { name: 'No, no se preparó' }).click();
-    await sheet.getByRole('radio', { name: 'Marisol' }).click();
     await typePin(page, '1111');
 
     const notice = page.getByTestId('closed-notice');
