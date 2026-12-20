@@ -299,10 +299,12 @@
   flex-basis: 28%;
 }
 .pos-pay-tip .pos-quick {
-  flex-wrap: nowrap;
   gap: 6px;
 }
+/* More presets than fit on a row wrap onto the next one, never shrink below a readable chip. */
 .pos-pay-tip .pos-chip {
+  flex-basis: 56px;
+  min-width: 56px;
   padding: 0 2px;
   font-size: 15px;
 }

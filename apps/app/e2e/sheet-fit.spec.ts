@@ -127,6 +127,10 @@ async function measure(dialog: Locator): Promise<Report> {
       const r = el.getBoundingClientRect();
       if (r.width === 0 || r.height === 0) continue;
       if (getComputedStyle(el).clipPath !== 'none') continue;
+      // A word wider than its button spills out of it even when nothing is cut.
+      if (el.matches('button, label') && el.scrollWidth > el.clientWidth + 1) {
+        out.sideways.push(`spill ${label(el)}`);
+      }
       if (r.left < -0.5 || r.right > view.w + 0.5) out.outside.push(label(el));
       const inBody = body?.contains(el) === true;
       if (inBody && box !== undefined && r.bottom > box.bottom + 1) out.hidden.push(label(el));
@@ -206,6 +210,11 @@ for (const size of SIZES) {
       await expect(pay(page).getByRole('button', { name: 'Exacto', exact: true })).toBeInViewport({
         ratio: 1,
       });
+      // The tip's own field opens a row of its own.
+      await pay(page).getByRole('button', { name: 'Otra', exact: true }).click();
+      const tipped = await measure(pay(page));
+      expect(tipped.outside).toEqual([]);
+      expect(tipped.sideways).toEqual([]);
       await pay(page).getByRole('radio', { name: 'Tarjeta' }).check({ force: true });
       await shot(page, '23-pay-split-card');
       const card = await measure(pay(page));

@@ -472,9 +472,6 @@
   .pos-sheet-head h2 {
     font-size: 22px;
   }
-  .pos-sheet-body {
-    padding: 4px 16px 12px;
-  }
   .pos-sheet-foot {
     padding: 8px 16px max(12px, env(safe-area-inset-bottom));
   }
@@ -497,6 +494,12 @@
   gap: 12px;
   padding: 4px 20px max(20px, env(safe-area-inset-bottom));
   overflow-y: auto;
+}
+/* After the base rule above, or it would not win (#1192). */
+@media (max-height: 860px) {
+  .pos-sheet-body {
+    padding: 4px 16px 12px;
+  }
 }
 
 .pos-detail {
