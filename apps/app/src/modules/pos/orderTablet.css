@@ -178,6 +178,12 @@
   .pos-tline.is-sent > .pos-tline-main {
     grid-column: 1;
   }
+  /* A voided line (#1216): its dish, price and trail share one column; the mark sits above them,
+     so the long trail never squeezes the dish's name into a strip with the price in its middle. */
+  .pos-tline.is-voided .pos-sent-mark {
+    grid-column: 1;
+    grid-row: auto;
+  }
 
   /* The foot: "IVA incluido" sits beside "Total", and the notices take a little less room. */
   .pos-ticket-totals {

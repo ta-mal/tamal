@@ -1,6 +1,6 @@
 import type { PosStaff } from '@tamal/api-client';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import type { Authority } from '../../../pin/authority';
+import type { Asked, AskedAny, Authority } from '../../../pin/authority';
 import type { PinKeys } from '../../../pin/pinCrypto';
 import { readClock } from '../../../pin/throttle';
 import { S } from '../../../strings';
@@ -17,6 +17,8 @@ export function useManagerPin(
   managers: readonly PosStaff[],
   formReady: boolean,
   onKeys: (manager: PosStaff, keys: PinKeys) => Promise<void>,
+  /** #1216: nobody is picked; the PIN alone says who (`approverMode` is `pin`). */
+  byPin = false,
 ) {
   const [manager, setManager] = useState<PosStaff | null>(
     managers.length === 1 ? (managers[0] ?? null) : null,
@@ -29,7 +31,9 @@ export function useManagerPin(
   const [now, setNow] = useState(Date.now());
   const digits = useRef<number[]>([]);
   const waitMs = Math.max(0, waitUntil - now);
-  const ready = formReady && manager !== null;
+  const anyone = byPin && manager === null;
+  const ready = formReady && (manager !== null || anyone);
+  const padSize = manager?.pin?.digits ?? managers[0]?.pin?.digits ?? 4;
   // One reading of the clock for both: two reads a millisecond apart would show a wait of 1 ms
   // (the countdown, the pad disabled) until the next tick, when nobody is waiting (#761).
   const startWait = useCallback((at: number, ms: number) => {
@@ -79,23 +83,29 @@ export function useManagerPin(
     digits.current = [];
     setTyped(0);
     setMessage(null);
-    if (manager === null) return;
+    if (manager === null && !anyone) return;
     let stopped = false;
-    void authority.waitOf(manager).then((left) => {
+    void (manager === null ? authority.waitOfAny() : authority.waitOf(manager)).then((left) => {
       if (stopped) return;
       startWait(Date.now(), left);
     });
     return () => {
       stopped = true;
     };
-  }, [manager, authority, startWait]);
+  }, [manager, anyone, authority, startWait]);
 
   const submit = useCallback(
     async (entered: number[]) => {
-      if (manager === null) return;
+      if (manager === null && !anyone) return;
       setBusy(true);
       try {
-        const asked = await authority.ask(manager, entered);
+        const asked: Asked | AskedAny =
+          manager === null
+            ? await authority.askAny(managers, entered)
+            : await authority.ask(manager, entered);
+        const who: PosStaff | null =
+          manager ??
+          (asked.kind === 'ok' ? (asked as Extract<AskedAny, { kind: 'ok' }>).person : null);
         if (asked.kind === 'cantCheck') {
           setMessage(S.lock.cantCheck);
         } else if (asked.kind === 'blocked') {
@@ -105,9 +115,11 @@ export function useManagerPin(
           setShake(true);
           startWait(Date.now(), asked.waitMs);
           setMessage(asked.waitMs > 0 ? null : S.lock.wrong(asked.triesLeft));
+        } else if (who === null) {
+          asked.keys.proofKey.fill(0);
         } else {
           try {
-            await onKeys(manager, asked.keys);
+            await onKeys(who, asked.keys);
           } catch (error) {
             setMessage(messageOf(error));
           } finally {
@@ -124,20 +136,20 @@ export function useManagerPin(
         setBusy(false);
       }
     },
-    [authority, manager, onKeys, startWait],
+    [authority, manager, managers, anyone, onKeys, startWait],
   );
 
   const onDigit = useCallback(
     (d: number) => {
       if (!ready || busy || waitMs > 0) return;
-      const size = manager.pin?.digits ?? 4;
+      const size = padSize;
       if (digits.current.length >= size) return;
       digits.current.push(d);
       setTyped(digits.current.length);
       setShake(false);
       if (digits.current.length === size) void submit(digits.current);
     },
-    [ready, busy, waitMs, manager, submit],
+    [ready, busy, waitMs, padSize, submit],
   );
   const onErase = useCallback(() => {
     // While the PIN is being checked the digits are not touched: that would cost a wrong try.
@@ -146,5 +158,17 @@ export function useManagerPin(
     setTyped(digits.current.length);
   }, [busy]);
 
-  return { manager, setManager, ready, typed, busy, message, shake, waitMs, onDigit, onErase };
+  return {
+    manager,
+    setManager,
+    ready,
+    padSize,
+    typed,
+    busy,
+    message,
+    shake,
+    waitMs,
+    onDigit,
+    onErase,
+  };
 }

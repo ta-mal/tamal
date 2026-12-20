@@ -53,13 +53,17 @@ const ticket = (page: Page) => page.getByRole('region', { name: 'Pedido', exact:
 const sheet = (page: Page) => page.getByRole('dialog', { name: /^Anular / });
 
 /** A sent dish on a table of this test's own, as Ana the waiter. */
-async function sentDish(page: Page, push = false): Promise<string> {
+async function sentDish(
+  page: Page,
+  push = false,
+  who: { name: string; pin: string } = { name: 'Ana', pin: '3333' },
+): Promise<string> {
   const tableLabel = await giveOwnTable(page);
   const name = await makeDish(page);
   await plugPrinter(page);
   if (!push) await keepSalesOnTablet(page);
   await pairByLink(page);
-  await enter(page, 'Ana', '3333');
+  await enter(page, who.name, who.pin);
   await page
     .locator('.pos-table', {
       has: page.locator('.pos-table-label', { hasText: new RegExp(`\\s${tableLabel}$`) }),
@@ -79,7 +83,6 @@ async function sentDish(page: Page, push = false): Promise<string> {
 async function fillChoices(page: Page, reason: string, prepared: string): Promise<void> {
   await sheet(page).getByRole('radio', { name: reason }).click();
   await sheet(page).getByRole('radio', { name: prepared }).click();
-  await sheet(page).getByRole('radio', { name: 'Marisol' }).click();
 }
 
 const tableButton = (page: Page, label: string) =>
@@ -150,6 +153,215 @@ test.describe('cancelling a whole order (#168)', () => {
   });
 });
 
+/** Counts every tap that lands in the open sheet from now on (a digit of the pad is a tap). */
+async function countSheetTaps(page: Page): Promise<() => Promise<number>> {
+  await page.evaluate(() => {
+    const w = window as unknown as { sheetTaps: number };
+    w.sheetTaps = 0;
+    document.addEventListener(
+      'click',
+      (event) => {
+        if ((event.target as Element).closest('dialog[open]') !== null) w.sheetTaps += 1;
+      },
+      true,
+    );
+  });
+  return () => page.evaluate(() => (window as unknown as { sheetTaps: number }).sheetTaps);
+}
+
+/**
+ * This tablet's copy of the staff list gains a second manager, Elena, whose PIN is none a test
+ * types (a copy of Marisol's with another hash) and has `digits` digits.
+ */
+async function withSecondApprover(page: Page, digits: number): Promise<void> {
+  await page.addInitScript((size: number) => {
+    const send = window.fetch.bind(window);
+    window.fetch = async (input, init) => {
+      const response = await send(input, init);
+      const url = input instanceof Request ? input.url : String(input);
+      if (new URL(url, window.location.href).pathname !== '/v1/pos/snapshot') return response;
+      const body = (await response.json()) as {
+        staff: {
+          id: string;
+          display_name: string;
+          pin: { hash_b64: string; digits: number } | null;
+        }[];
+      };
+      const marisol = body.staff.find((p) => p.display_name === 'Marisol');
+      if (marisol?.pin == null) return new Response(JSON.stringify(body), response);
+      const hash = marisol.pin.hash_b64;
+      body.staff.push({
+        ...marisol,
+        id: '0b1c2d3e-4f50-4a6b-8c7d-9e0f1a2b3c4d',
+        display_name: 'Elena',
+        pin: {
+          ...marisol.pin,
+          digits: size,
+          hash_b64: `${hash.startsWith('A') ? 'B' : 'A'}${hash.slice(1)}`,
+        },
+      });
+      return new Response(JSON.stringify(body), {
+        status: response.status,
+        statusText: response.statusText,
+        headers: response.headers,
+      });
+    };
+  }, digits);
+}
+
+test.describe('voiding with two managers on file (#1216)', () => {
+  test('PINs of one length: nobody is picked, the PIN names the manager, a wrong one says so', async ({
+    page,
+  }) => {
+    await withSecondApprover(page, 4);
+    const name = await sentDish(page);
+    await ticket(page)
+      .getByRole('button', { name: `Anular ${name}` })
+      .click();
+    await expect(sheet(page).getByRole('radio', { name: 'Elena' })).toHaveCount(0);
+    await fillChoices(page, 'Se acabó', 'No, no se preparó');
+    await expect(sheet(page)).toContainText('Gerente, escribe tu PIN para anular.');
+    await typePin(page, '9999');
+    await expect(sheet(page)).toContainText('PIN incorrecto. Te quedan 4 intentos.');
+    await expect(ticket(page).locator('.is-voided')).toHaveCount(0);
+    await typePin(page, '1111');
+    await expect(sheet(page)).toHaveCount(0);
+    await expect(ticket(page).locator('.is-voided')).toContainText('Anuló Ana · Autorizó Marisol');
+  });
+
+  test('PINs of different lengths keep the picker, and the pad waits for a name', async ({
+    page,
+  }) => {
+    await withSecondApprover(page, 6);
+    const name = await sentDish(page);
+    await ticket(page)
+      .getByRole('button', { name: `Anular ${name}` })
+      .click();
+    await fillChoices(page, 'Se acabó', 'No, no se preparó');
+    await expect(sheet(page).locator('.pin-key').first()).toBeDisabled();
+    await sheet(page).getByRole('radio', { name: 'Marisol' }).click();
+    await typePin(page, '1111');
+    await expect(ticket(page).locator('.is-voided')).toContainText('Autorizó Marisol');
+  });
+});
+
+test("when the tablet refuses a person's own void, the PIN pad opens with the answers kept", async ({
+  page,
+}) => {
+  // The server's word says Ana may void; the staff list this tablet holds says she may not
+  // (a role changed minutes ago): the sheet must not dead-end.
+  await page.route('**/v1/me', async (route) => {
+    const answered = await route.fetch();
+    const me = (await answered.json()) as { permissions: string[] };
+    await route.fulfill({
+      response: answered,
+      json: { ...me, permissions: [...me.permissions, 'pos.void'] },
+    });
+  });
+  const name = await sentDish(page);
+  await ticket(page)
+    .getByRole('button', { name: `Anular ${name}` })
+    .click();
+  await expect(sheet(page).locator('.pin-key')).toHaveCount(0);
+  await fillChoices(page, 'Se acabó', 'No, no se preparó');
+  await expect(sheet(page)).toContainText('Esta tablet no te deja anular solo.');
+  await expect(sheet(page).getByRole('radio', { name: 'No, no se preparó' })).toBeChecked();
+  await expect(sheet(page).locator('.pin-key').first()).toBeEnabled();
+  await typePin(page, '1111');
+  await expect(sheet(page)).toHaveCount(0);
+  await expect(ticket(page).locator('.is-voided')).toContainText('Anuló Ana · Autorizó Marisol');
+});
+
+test.describe('voiding in the fewest taps (#1216)', () => {
+  test('with one manager on file there is nobody to pick: two answers, then only the PIN', async ({
+    page,
+  }) => {
+    const name = await sentDish(page);
+    await ticket(page)
+      .getByRole('button', { name: `Anular ${name}` })
+      .click();
+    const taps = await countSheetTaps(page);
+    await expect(sheet(page).getByText('Gerente que autoriza')).toHaveCount(0);
+    await expect(sheet(page).getByRole('radio', { name: 'Marisol' })).toHaveCount(0);
+    await sheet(page).getByRole('radio', { name: 'Se acabó' }).click();
+    await expect(sheet(page).locator('.pin-key').first()).toBeDisabled();
+    await sheet(page).getByRole('radio', { name: 'No, no se preparó' }).click();
+    await expect(sheet(page).locator('.pin-key').first()).toBeEnabled();
+    await expect(sheet(page)).toContainText('Marisol, escribe tu PIN para anular.');
+    await typePin(page, '1111');
+    await expect(sheet(page)).toHaveCount(0);
+    // Two answers and four digits: the line and Anular before them make it 4 taps + the PIN.
+    expect(await taps()).toBe(6);
+    await expect(ticket(page).locator('.is-voided')).toContainText('Anuló Ana · Autorizó Marisol');
+  });
+
+  test('a person who may void answers two questions and it is done: no PIN, only their own name', async ({
+    page,
+  }) => {
+    const name = await sentDish(page, false, { name: 'Marisol', pin: '1111' });
+    await ticket(page)
+      .getByRole('button', { name: `Anular ${name}` })
+      .click();
+    const taps = await countSheetTaps(page);
+    await expect(sheet(page).locator('.pin-key')).toHaveCount(0);
+    await sheet(page).getByRole('radio', { name: 'Se capturó mal' }).click();
+    await expect(sheet(page)).toBeVisible();
+    await sheet(page).getByRole('radio', { name: 'No, no se preparó' }).click();
+    await expect(sheet(page)).toHaveCount(0);
+    expect(await taps()).toBe(2);
+    const voided = ticket(page).locator('.is-voided');
+    await expect(voided).toContainText('Anuló Marisol');
+    await expect(voided).not.toContainText('Autorizó');
+    await expect(page.getByTestId('order-total')).toHaveText('$0.00');
+  });
+
+  test('a void by a person who may void reaches the server named, unflagged and with no proof', async ({
+    page,
+  }) => {
+    const name = await sentDish(page, true, { name: 'Marisol', pin: '1111' });
+    await ticket(page)
+      .getByRole('button', { name: `Anular ${name}` })
+      .click();
+    await sheet(page).getByRole('radio', { name: 'Se acabó' }).click();
+    await sheet(page).getByRole('radio', { name: 'Sí, ya se preparó (merma)' }).click();
+    await expect(ticket(page).locator('.is-voided')).toBeVisible();
+    await expect
+      .poll(
+        async () => {
+          for (const id of await listOrderIds(page.request, OWNER, 'status=open')) {
+            const answer = await page.request.get(`/v1/orders/${id}`, { headers: OWNER });
+            const body = (await answer.json()) as {
+              flags?: string[];
+              lines?: {
+                name: string;
+                void?: {
+                  by?: string | null;
+                  authorized_by?: string | null;
+                  authorization_proof?: string | null;
+                  was_prepared: boolean;
+                } | null;
+              }[];
+            };
+            const line = (body.lines ?? []).find((l) => l.name === name);
+            if (line?.void != null) {
+              return {
+                waste: line.void.was_prepared,
+                named: line.void.by != null,
+                authorizedBy: line.void.authorized_by ?? null,
+                proof: line.void.authorization_proof ?? null,
+                // The test's own dish is no longer on the menu when the push lands.
+                held: (body.flags ?? []).filter((f) => f !== 'unknown_menu_item'),
+              };
+            }
+          }
+          return null;
+        },
+        { timeout: 30_000 },
+      )
+      .toEqual({ waste: true, named: true, authorizedBy: null, proof: null, held: [] });
+  });
+});
+
 test.describe('voids with a manager PIN (#168)', () => {
   test('the note typed on a void shows under its trail', async ({ page }) => {
     const name = await sentDish(page);
@@ -179,6 +391,9 @@ test.describe('voids with a manager PIN (#168)', () => {
     await expect(voided).toContainText(name);
     await expect(voided).toContainText('Anuló Ana · Autorizó Marisol');
     await expect(voided).toContainText('Se capturó mal · Ya estaba preparado (merma)');
+    // The dish's name has the row's width, not a strip with the price in its middle (#1216).
+    const nameBox = await voided.locator('.pos-tline-name').boundingBox();
+    expect(nameBox?.width ?? 0).toBeGreaterThan(110);
     await expect(page.getByTestId('order-total')).toHaveText('$0.00');
     await expect(ticket(page).getByRole('button', { name: `Anular ${name}` })).toHaveCount(0);
   });

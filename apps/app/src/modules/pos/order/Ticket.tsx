@@ -28,6 +28,7 @@ import { payTarget } from './payTarget';
 import { RoundHead } from './RoundHead';
 import { latestRound, roundsOf } from './rounds';
 import { useRevealNewest } from './useRevealNewest';
+import { allowedName } from './voidTrail';
 
 /**
  * What Cobrar charges (#1164): the whole due, or, on a split table, the amount of the part the
@@ -598,7 +599,7 @@ export function Ticket({
                   <small className="pos-void-trail">
                     {S.pos.ticket.voidedBy(
                       names[line.void?.by ?? ''] ?? '',
-                      names[line.void?.authorized_by ?? ''] ?? '',
+                      allowedName(line.void?.authorized_by, names),
                       clockOf(line.void?.at, timeZone),
                     )}
                   </small>

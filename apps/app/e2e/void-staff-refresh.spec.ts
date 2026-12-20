@@ -68,7 +68,6 @@ test('a staff refresh while a manager types the void PIN keeps the digits typed'
     .click();
   await sheet(page).getByRole('radio', { name: 'Se acabó' }).click();
   await sheet(page).getByRole('radio', { name: 'No, no se preparó' }).click();
-  await sheet(page).getByRole('radio', { name: 'Marisol' }).click();
   await typePin(page, '111');
   await expect(sheet(page).getByRole('img', { name: '3 de 4 dígitos' })).toBeVisible();
 

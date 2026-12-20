@@ -199,10 +199,11 @@ for (const size of [...PHONES, ...BIG]) {
     await sheet.getByRole('radio', { name: 'Se acabó' }).click();
     await sheet.getByRole('radio', { name: 'No, no se preparó' }).click();
     expect(await covered()).toEqual([]);
-    await sheet.getByRole('radio', { name: 'Marisol' }).click();
+    // There is no manager to choose (#1216): no question hides behind the pad.
+    await expect(sheet.getByRole('radio', { name: 'Marisol' })).toHaveCount(0);
     await settled(page);
     await shot(page, '31-void-manager');
-    // Choosing the manager brings the pad into view: its keys are tapped with no scrolling.
+    // Answering the second question brings the pad into view: its keys are tapped with no scrolling.
     for (const digit of ['1', '5', '0']) {
       await expect(sheet.locator('.pin-key', { hasText: new RegExp(`^${digit}$`) })).toBeInViewport(
         { ratio: 1 },

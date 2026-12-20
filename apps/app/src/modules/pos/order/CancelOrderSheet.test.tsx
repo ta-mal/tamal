@@ -10,6 +10,8 @@ const authority = {
   cashApprovers: [],
   waitOf: () => Promise.resolve(0),
   ask: () => Promise.reject(new Error('not used')),
+  waitOfAny: () => Promise.resolve(0),
+  askAny: () => Promise.reject(new Error('not used')),
 } as Authority;
 
 const html = (dishesSent: boolean, hadPayment: boolean) =>

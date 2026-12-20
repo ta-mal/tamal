@@ -792,7 +792,7 @@ export function useOrderActions(
     (line, input) => {
       const orderId = known.current.id;
       if (commands === null || orderId === null) {
-        input.authorizer.keys.proofKey.fill(0);
+        input.authorizer?.keys.proofKey.fill(0);
         return Promise.reject(new PosError('not_found', 'no order to void on'));
       }
       // Behind any change still being saved, like every other change.
