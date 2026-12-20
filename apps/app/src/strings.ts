@@ -609,8 +609,9 @@ export const S = {
       void: (name: string) => `Anular ${name}`,
       voided: 'Anulados',
       voidedMark: 'Anulado',
+      // DECISION (proposed, 2026-12-20, #1216): a void by someone who may void names only them.
       voidedBy: (by: string, allowed: string, time: string) =>
-        `${time} · Anuló ${by} · Autorizó ${allowed}`,
+        allowed === '' ? `${time} · Anuló ${by}` : `${time} · Anuló ${by} · Autorizó ${allowed}`,
       voidedWhy: (reason: string, prepared: boolean) =>
         prepared ? `${reason} · Ya estaba preparado (merma)` : `${reason} · No se preparó`,
       // DECISION (proposed, 2026-12-16, #166): the copy of a kitchen ticket (design 5.8). With
@@ -862,7 +863,12 @@ export const S = {
       notePlaceholder: 'Qué pasó',
       who: 'Gerente que autoriza',
       choose: 'Elige el motivo, si ya se preparó y quién autoriza para escribir el PIN.',
-      typePin: (name: string) => `${name}, escribe tu PIN para anular.`,
+      // DECISION (proposed, 2026-12-20, #1216): with nobody to pick, the PIN says who.
+      chooseNoPick: 'Elige el motivo y si ya se preparó para escribir el PIN.',
+      subtitleSelf: 'Ya se envió a cocina.',
+      typePin: (name: string) =>
+        name === '' ? 'Gerente, escribe tu PIN para anular.' : `${name}, escribe tu PIN para anular.`,
+      waitAny: 'Se puede intentar de nuevo en',
       noManagers:
         'Nadie con permiso para anular tiene PIN en esta sucursal. Pide al dueño que lo configure.',
       noReasons: 'No hay motivos de anulación. Pide a un gerente que los agregue en Ajustes.',

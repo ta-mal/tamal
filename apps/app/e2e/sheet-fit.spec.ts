@@ -259,7 +259,6 @@ for (const size of SIZES) {
     await settled(page);
     await sheet.getByRole('radio', { name: 'Se acabó' }).click();
     await sheet.getByRole('radio', { name: 'No, no se preparó' }).click();
-    await sheet.getByRole('radio', { name: 'Marisol' }).click();
     await settled(page);
     await shot(page, '30-void');
     const report = await measure(sheet);
@@ -267,8 +266,8 @@ for (const size of SIZES) {
     expect(report.sideways).toEqual([]);
     // A tablet shows every question and the pad at once; a phone has one column with the pad last.
     if (size.width < 720) {
-      // The pad never lies over the last question's chips.
-      const chip = sheet.getByRole('radio', { name: 'Marisol' });
+      // The pad never lies over the last question (the note: no manager is picked, #1216).
+      const chip = sheet.getByLabel('Nota (opcional)');
       await chip.scrollIntoViewIfNeeded();
       const chipBox = await chip.boundingBox();
       const padBox = await sheet.locator('.pos-void-pad').boundingBox();

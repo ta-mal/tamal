@@ -356,7 +356,11 @@ export interface VoidDishInput {
   reasonCode: string;
   note: string | null;
   wasPrepared: boolean;
-  authorizer: { staffId: string; keys: PinKeys };
+  /**
+   * The manager who typed their PIN. Null (#1216) when the person voiding holds `pos.void`
+   * themselves: no one else's PIN, no proof; the void names only its `by`.
+   */
+  authorizer: { staffId: string; keys: PinKeys } | null;
 }
 
 /** What one "enviar" did, station by station. A failure never hides a station that printed. */
@@ -1457,7 +1461,22 @@ export function createOrderCommands(
     },
 
     voidDish: async (orderId, lineId, input) => {
-      const { staffId, keys } = input.authorizer;
+      const { authorizer } = input;
+      if (authorizer === null) {
+        // Their own right to void (checked on the staff list this tablet holds), no PIN.
+        const done = await onOrder(orderId, async (order, actor, db) => {
+          await requireMayVoid(db, actor.by);
+          return voidLine(
+            order,
+            lineId,
+            { ...input, authorizedBy: null, authorizationProof: null },
+            actor,
+          );
+        });
+        await printVoidsQuietly(orderId, [lineId]);
+        return (await readOrder(await writable(database), orderId)) ?? done;
+      }
+      const { staffId, keys } = authorizer;
       try {
         const done = await onOrder(orderId, async (order, actor, db) => {
           await requireMayVoid(db, staffId);

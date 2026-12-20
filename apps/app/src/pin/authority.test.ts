@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import type { PinVerifier, PosStaff } from '@tamal/api-client';
 import { describe, expect, it } from 'vitest';
-import { createAuthority } from './authority';
+import { approverMode, createAuthority } from './authority';
 import { afterWrong, NO_TRIES, type Tries } from './throttle';
 
 interface Case {
@@ -139,5 +139,75 @@ describe('asking a manager PIN (#168)', () => {
       c.verifier_key_b64,
     );
     expect((await authority.ask(person({}), digits(c.pin))).kind).toBe('blocked');
+  });
+});
+
+describe('a PIN typed with nobody named (#1216)', () => {
+  // A second approver whose PIN is not the vector's: any digits are wrong for them.
+  const other = person({
+    id: 'm2',
+    display_name: 'Beto',
+    pin: { ...c.verifier, hash_b64: 'AC/nalDGqfcfHBKbUkOhtjN/mnjwa1p+TmGdftIDj+s=' },
+  });
+  const marisol = person({});
+  const wrongDigits = () => digits(c.pin).map((d) => (d + 1) % 10);
+
+  it('names the person whose PIN it is, whoever comes first, and clears the pad count', async () => {
+    const count = counter();
+    const authority = createAuthority(count, [other, marisol], c.verifier_key_b64);
+    const typed = digits(c.pin);
+    const answer = await authority.askAny([other, marisol], typed);
+    expect(answer.kind).toBe('ok');
+    if (answer.kind === 'ok') expect(answer.person.id).toBe('m1');
+    expect(typed.every((d) => d === 0)).toBe(true);
+    expect(count.tries.wrong).toBe(0);
+  });
+
+  it('counts a wrong PIN once on the pad, not once per approver', async () => {
+    const seen: string[] = [];
+    const count = counter();
+    const authority = createAuthority(
+      {
+        ...count,
+        startTry: (id, clock) => {
+          seen.push(id);
+          return count.startTry(id, clock);
+        },
+      },
+      [other, marisol],
+      c.verifier_key_b64,
+    );
+    expect(await authority.askAny([other, marisol], wrongDigits())).toEqual({
+      kind: 'wrong',
+      triesLeft: 4,
+      waitMs: 0,
+    });
+    expect(seen).toEqual(['any-approver']);
+  });
+
+  it('tests nothing when every approver is waiting, and counts no try', async () => {
+    let waiting: Tries = NO_TRIES;
+    for (let i = 0; i < 5; i += 1) waiting = afterWrong(waiting, { wall: Date.now(), mono: performance.now(), origin: performance.timeOrigin });
+    const authority = createAuthority(
+      {
+        ...counter(),
+        readTries: () => Promise.resolve(waiting),
+        startTry: () => Promise.reject(new Error('no try may be counted')),
+      },
+      [other, marisol],
+      c.verifier_key_b64,
+    );
+    const answer = await authority.askAny([other, marisol], digits(c.pin));
+    expect(answer.kind).toBe('blocked');
+  });
+
+  it('knows who it can find from the PIN alone: one approver, equal lengths, or a picker', () => {
+    const long = person({
+      id: 'm3',
+      pin: { ...c.verifier, digits: 6 } as PinVerifier,
+    });
+    expect(approverMode([marisol])).toBe('one');
+    expect(approverMode([marisol, other])).toBe('pin');
+    expect(approverMode([marisol, long])).toBe('pick');
   });
 });
