@@ -206,6 +206,24 @@ describe('a PIN typed with nobody named (#1216)', () => {
     expect(answer.kind).toBe('blocked');
   });
 
+  it('names nobody when two approvers match the PIN', async () => {
+    const twin = person({ id: 'm9', display_name: 'Gemela' });
+    const authority = createAuthority(counter(), [marisol, twin], c.verifier_key_b64);
+    expect(await authority.askAny([marisol, twin], digits(c.pin))).toEqual({ kind: 'cantCheck' });
+  });
+
+  it('skips an approver whose PIN this tablet cannot check instead of stopping everyone', async () => {
+    const newer = person({
+      id: 'm8',
+      display_name: 'Nuevo',
+      pin: { ...c.verifier, algo: 'a-newer-scheme' } as unknown as PinVerifier,
+    });
+    const authority = createAuthority(counter(), [newer, marisol], c.verifier_key_b64);
+    const answer = await authority.askAny([newer, marisol], digits(c.pin));
+    expect(answer.kind).toBe('ok');
+    if (answer.kind === 'ok') expect(answer.person.id).toBe('m1');
+  });
+
   it('knows who it can find from the PIN alone: one approver, equal lengths, or a picker', () => {
     const long = person({
       id: 'm3',

@@ -122,7 +122,7 @@ export function createAuthority(
         let found: { person: PosStaff; keys: PinKeys } | null = null;
         for (const p of free) {
           if (p.pin === null) continue;
-          const keys = await checkPin([...digits], p.pin, fromBase64(verifierKeyB64));
+          const keys = await checkPin(digits, p.pin, fromBase64(verifierKeyB64));
           if (keys === null) continue;
           if (found === null) {
             found = { person: p, keys };

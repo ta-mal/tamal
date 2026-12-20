@@ -1,7 +1,7 @@
 import type { OrderLine } from '@tamal/api-client';
 import { useCallback, useState } from 'react';
 import type { VoidInfo } from '../../../local/queries';
-import type { VoidDishInput } from '../../../local/orderStore';
+import { PosError, type VoidDishInput } from '../../../local/orderStore';
 import { approverMode, type Authority } from '../../../pin/authority';
 import { PinPad } from '../../../screens/PinPad';
 import { clock, S } from '../../../strings';
@@ -61,8 +61,10 @@ export function VoidSheet({
           authorizer: null,
         });
       } catch (error) {
-        setOwnError(messageOf(error));
-        setOwnFailed(true);
+        const refused = error instanceof PosError && error.code === 'approver_not_allowed';
+        setOwnError(refused ? S.pos.voidSheet.ownRefused : messageOf(error));
+        // Refused by this tablet's own list: a manager's PIN takes over, the answers stay.
+        setOwnFailed(refused);
         setOwnBusy(false);
       }
     },

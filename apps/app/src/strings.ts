@@ -867,6 +867,7 @@ export const S = {
       // DECISION (proposed, 2026-12-20, #1216): with nobody to pick, the PIN says who.
       chooseNoPick: 'Elige el motivo y si ya se preparó para escribir el PIN.',
       subtitleSelf: 'Ya se envió a cocina.',
+      ownRefused: 'Esta tablet no te deja anular solo. Pide a un gerente que escriba su PIN.',
       typePin: (name: string) =>
         name === ''
           ? 'Gerente, escribe tu PIN para anular.'

@@ -194,7 +194,11 @@ async function withSecondApprover(page: Page, digits: number): Promise<void> {
         ...marisol,
         id: '0b1c2d3e-4f50-4a6b-8c7d-9e0f1a2b3c4d',
         display_name: 'Elena',
-        pin: { ...marisol.pin, digits: size, hash_b64: `A${hash.slice(1)}` },
+        pin: {
+          ...marisol.pin,
+          digits: size,
+          hash_b64: `${hash.startsWith('A') ? 'B' : 'A'}${hash.slice(1)}`,
+        },
       });
       return new Response(JSON.stringify(body), {
         status: response.status,
@@ -239,6 +243,33 @@ test.describe('voiding with two managers on file (#1216)', () => {
     await typePin(page, '1111');
     await expect(ticket(page).locator('.is-voided')).toContainText('Autorizó Marisol');
   });
+});
+
+test("when the tablet refuses a person's own void, the PIN pad opens with the answers kept", async ({
+  page,
+}) => {
+  // The server's word says Ana may void; the staff list this tablet holds says she may not
+  // (a role changed minutes ago): the sheet must not dead-end.
+  await page.route('**/v1/me', async (route) => {
+    const answered = await route.fetch();
+    const me = (await answered.json()) as { permissions: string[] };
+    await route.fulfill({
+      response: answered,
+      json: { ...me, permissions: [...me.permissions, 'pos.void'] },
+    });
+  });
+  const name = await sentDish(page);
+  await ticket(page)
+    .getByRole('button', { name: `Anular ${name}` })
+    .click();
+  await expect(sheet(page).locator('.pin-key')).toHaveCount(0);
+  await fillChoices(page, 'Se acabó', 'No, no se preparó');
+  await expect(sheet(page)).toContainText('Esta tablet no te deja anular solo.');
+  await expect(sheet(page).getByRole('radio', { name: 'No, no se preparó' })).toBeChecked();
+  await expect(sheet(page).locator('.pin-key').first()).toBeEnabled();
+  await typePin(page, '1111');
+  await expect(sheet(page)).toHaveCount(0);
+  await expect(ticket(page).locator('.is-voided')).toContainText('Anuló Ana · Autorizó Marisol');
 });
 
 test.describe('voiding in the fewest taps (#1216)', () => {

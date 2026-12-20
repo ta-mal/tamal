@@ -25,6 +25,7 @@ import {
 } from './lines';
 import { payTarget } from './payTarget';
 import { useRevealNewest } from './useRevealNewest';
+import { allowedName } from './voidTrail';
 
 /**
  * What Cobrar charges (#1164): the whole due, or, on a split table, the amount of the part the
@@ -567,11 +568,7 @@ export function Ticket({
                   <small className="pos-void-trail">
                     {S.pos.ticket.voidedBy(
                       names[line.void?.by ?? ''] ?? '',
-                      // An approver the list no longer names is still said ("un gerente"): a
-                      // void with no approver at all is the one with an empty name.
-                      line.void?.authorized_by == null
-                        ? ''
-                        : (names[line.void.authorized_by] ?? S.pos.ticket.aManager),
+                      allowedName(line.void?.authorized_by, names),
                       clockOf(line.void?.at, timeZone),
                     )}
                   </small>
