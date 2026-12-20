@@ -11,6 +11,12 @@ import { backToTable, enter, giveOwnTable, keepSalesOnTablet, pairByLink } from 
  */
 
 const OWNER = { Authorization: 'Bearer mock-owner' };
+/**
+ * A copy goes through the tablet's one-at-a-time command chain and its local database: on a CI
+ * runner with 4 browsers busy the note came after 5 s (the buttons were still disabled, the copy
+ * still in flight), so the default wait ended the test while the app was working, not stuck.
+ */
+const COPY_MS = 30_000;
 const unique = (base: string) => `${base} ${Math.random().toString(36).slice(2, 7)}`;
 
 interface Setup {
@@ -171,6 +177,7 @@ test.describe('send to kitchen and bar (#166)', () => {
     await ticket(page).getByRole('button', { name: 'Reimprimir comanda' }).click();
     await expect(ticket(page).getByRole('status')).toContainText(
       `Copia de la comanda de ${setup.barra} impresa.`,
+      { timeout: COPY_MS },
     );
     expect(await printed(page)).toHaveLength(1);
   });
@@ -192,6 +199,7 @@ test.describe('send to kitchen and bar (#166)', () => {
     await copy.click();
     await expect(ticket(page).getByRole('status')).toContainText(
       `Copia de la comanda de ${setup.cocina} impresa.`,
+      { timeout: COPY_MS },
     );
     const all = await printed(page);
     expect(all).toHaveLength(3);
@@ -207,6 +215,7 @@ test.describe('send to kitchen and bar (#166)', () => {
       .click();
     await expect(ticket(page).getByRole('alert')).toContainText(
       `No salió la copia de la comanda de ${setup.barra}`,
+      { timeout: COPY_MS },
     );
     await expect(ticket(page).getByText('Todo enviado')).toBeVisible();
   });
