@@ -343,6 +343,9 @@
     min-height: 0;
     overflow-y: auto;
     align-content: start;
+    /* Every row keeps its own height: an auto row of a grid that is shorter than its content
+       let the category tabs (an overflow box) shrink to a 2 px sliver (#1163); the menu scrolls. */
+    grid-auto-rows: max-content;
   }
 }
 
@@ -404,6 +407,8 @@
 }
 .pos-cats .pos-chip {
   flex: none;
+  /* A category tab is a 48 px tap target (design 08 section 1.7). */
+  min-height: 48px;
 }
 
 .pos-items {
