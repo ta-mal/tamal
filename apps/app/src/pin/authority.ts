@@ -16,6 +16,30 @@ export type Asked =
   | { kind: 'blocked'; waitMs: number }
   | { kind: 'cantCheck' };
 
+/** `askAny`: the same answers, and a right PIN names whose it was. */
+export type AskedAny =
+  Exclude<Asked, { kind: 'ok' }> | { kind: 'ok'; person: PosStaff; keys: PinKeys };
+
+/**
+ * The tablet's one count of wrong PINs typed with nobody named (`askAny`). A PIN checked against
+ * every approver is a guess at each of them, so the pad has one count of its own: five wrong in
+ * a row make it wait a minute, as a person's count does.
+ */
+export const ANY_APPROVER_COUNT = 'any-approver';
+
+/**
+ * Who a PIN typed with nobody named can belong to (#1216, design 5.6): when every approver's PIN
+ * has the same length (and the server keeps no two equal in a location), the PIN alone says who.
+ * `one`: one approver, named for them. `pin`: two or more of one length, the pad finds them.
+ * `pick`: lengths differ, the pad cannot know when a PIN is complete, so the picker stays.
+ */
+export function approverMode(approvers: readonly PosStaff[]): 'one' | 'pin' | 'pick' {
+  if (approvers.length <= 1) return 'one';
+  const [first] = approvers;
+  const same = approvers.every((p) => p.pin !== null && p.pin.digits === first?.pin?.digits);
+  return same ? 'pin' : 'pick';
+}
+
 export interface Authority {
   /** Active people with a PIN whose role may void (`pos.void`), in the order of the snapshot. */
   managers: readonly PosStaff[];
@@ -29,6 +53,14 @@ export interface Authority {
   waitOf(person: PosStaff): Promise<number>;
   /** `digits` is zeroed here, whatever happens. */
   ask(person: PosStaff, digits: number[]): Promise<Asked>;
+  /** Milliseconds the pad that names nobody (`askAny`) must still wait; 0 when none. */
+  waitOfAny(): Promise<number>;
+  /**
+   * #1216: checks a PIN against each of `people` (those not waiting) and says whose it is. One
+   * try is counted on the pad's own count (`ANY_APPROVER_COUNT`), never on each person's, so a
+   * right PIN costs the others nothing and a wrong one is one try, not N. `digits` is zeroed.
+   */
+  askAny(people: readonly PosStaff[], digits: number[]): Promise<AskedAny>;
 }
 
 type Counter = Pick<Tablet, 'startTry' | 'clearTries' | 'readTries'>;
@@ -51,6 +83,77 @@ export function createAuthority(
     async waitOf(person) {
       const at = clock();
       return waitLeft(await counter.readTries(person.id, at), at);
+    },
+    async waitOfAny() {
+      const at = clock();
+      return waitLeft(await counter.readTries(ANY_APPROVER_COUNT, at), at);
+    },
+    async askAny(people, digits) {
+      try {
+        // One approver whose PIN this tablet cannot check never stops the others.
+        const checkable = people.filter((p) => {
+          if (p.pin === null) return false;
+          try {
+            assertCheckable(p.pin);
+            return true;
+          } catch (error) {
+            if (error instanceof UnsupportedVerifierError) return false;
+            throw error;
+          }
+        });
+        const at = clock();
+        const free: PosStaff[] = [];
+        let soonest = Number.POSITIVE_INFINITY;
+        for (const p of checkable) {
+          const left = waitLeft(await counter.readTries(p.id, at), at);
+          if (left === 0) free.push(p);
+          else soonest = Math.min(soonest, left);
+        }
+        // Everyone is waiting (their own wrong tries, on the lock screen too): nothing to test.
+        if (free.length === 0) {
+          return checkable.length === 0
+            ? { kind: 'cantCheck' }
+            : { kind: 'blocked', waitMs: soonest };
+        }
+        const turn = await counter.startTry(ANY_APPROVER_COUNT, at);
+        if (turn.blocked) return { kind: 'blocked', waitMs: waitLeft(turn.tries, at) };
+        // Every approver is checked, a right one included, so the answer takes the same time
+        // whoever it is.
+        let found: { person: PosStaff; keys: PinKeys } | null = null;
+        for (const p of free) {
+          if (p.pin === null) continue;
+          const keys = await checkPin(digits, p.pin, fromBase64(verifierKeyB64));
+          if (keys === null) continue;
+          if (found === null) {
+            found = { person: p, keys };
+          } else {
+            // Two people with this PIN (a stale list: the server keeps no two equal): name no one.
+            keys.proofKey.fill(0);
+            found.keys.proofKey.fill(0);
+            return { kind: 'cantCheck' };
+          }
+        }
+        if (found === null) {
+          return {
+            kind: 'wrong',
+            triesLeft: triesLeft(turn.tries),
+            waitMs: waitLeft(turn.tries, at),
+          };
+        }
+        try {
+          await counter.clearTries(ANY_APPROVER_COUNT);
+          await counter.clearTries(found.person.id);
+        } catch (error) {
+          found.keys.proofKey.fill(0);
+          throw error;
+        }
+        return { kind: 'ok', person: found.person, keys: found.keys };
+      } catch (error) {
+        if (error instanceof UnsupportedVerifierError) return { kind: 'cantCheck' };
+        throw error;
+      } finally {
+        digits.fill(0);
+      }
     },
     async ask(person, digits) {
       const verifier = person.pin;

@@ -875,6 +875,7 @@ export function OrderScreen({ target, headingLevel, onLeave, onSent }: OrderScre
         <VoidSheet
           line={voiding}
           authority={pos.authority}
+          canVoid={hasPermission(pos.permissions, 'pos.void')}
           reasons={voidInfo.reasons}
           onClose={() => {
             setVoiding(null);

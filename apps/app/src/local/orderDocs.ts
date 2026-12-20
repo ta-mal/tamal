@@ -1076,9 +1076,13 @@ export interface VoidInput {
   note?: string | null;
   /** True: the kitchen already made it, so inventory counts it as waste. */
   wasPrepared: boolean;
-  authorizedBy: string;
+  /**
+   * Null with a null proof (#1216): the person voiding holds `pos.void` themselves (contract
+   * 5.1: `by` or `authorized_by` must hold it), so no one else's PIN is asked. The store checks.
+   */
+  authorizedBy: string | null;
   /** Contract 5.7: the manager's proof for this line and this instant (`void.at`). */
-  authorizationProof: string;
+  authorizationProof: string | null;
 }
 
 /**
@@ -1094,7 +1098,11 @@ export function voidLine(order: Order, lineId: string, input: VoidInput, actor: 
   if (line.sent_at == null) {
     throw new PosError('line_not_sent', `"${line.name}" was not sent: take it off the order`);
   }
-  if (input.authorizedBy === '' || input.authorizationProof === '') {
+  if (
+    input.authorizedBy === '' ||
+    input.authorizationProof === '' ||
+    (input.authorizedBy === null) !== (input.authorizationProof === null)
+  ) {
     throw new PosError(
       'authorization_needed',
       'authorization needed: a manager must allow this void with their PIN',
@@ -1108,7 +1116,9 @@ export function voidLine(order: Order, lineId: string, input: VoidInput, actor: 
       at,
       by: actor.by,
       authorized_by: input.authorizedBy,
-      authorization_proof: input.authorizationProof,
+      ...(input.authorizationProof === null
+        ? {}
+        : { authorization_proof: input.authorizationProof }),
       reason_code: input.reasonCode,
       note: textOrNull(input.note),
       was_prepared: input.wasPrepared,
