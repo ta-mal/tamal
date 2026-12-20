@@ -281,7 +281,6 @@ test.describe('close and print the receipt (#174)', () => {
     await page.getByRole('button', { name: 'Bloquear' }).click();
     await enter(page, 'Ana', '3333');
     await table(page, own).click();
-    await page.getByRole('button', { name: 'Seguir pedido' }).click();
     await page.getByRole('button', { name: `Anular ${second}` }).click();
     const sheet = page.getByRole('dialog', { name: /^Anular / });
     await sheet.getByRole('radio', { name: 'Se capturó mal' }).click();

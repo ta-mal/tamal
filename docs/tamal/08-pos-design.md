@@ -229,8 +229,9 @@ agent knows the contract part). "Today" names the file it changes.
 - **Occupied table: one tap opens the order.** The floor tile already shows what the old sheet
   showed (amount, time, unsent count, waiter), so the preview sheet goes. A table with more than
   one open order still asks which (rare).
-- Today: `floor/FloorSheet.tsx` (the free-table sheet is gone, #1134; the "Seguir pedido" step goes
-  with the occupied-table change); `order/GuestChips.tsx`.
+- Today: `floor/FloorSheet.tsx` (the free-table sheet is gone, #1134; the occupied-table sheet and
+  its "Seguir pedido" step are gone for tables, #1166; the sheet remains for a table with several
+  orders and for orders with no table); `order/GuestChips.tsx`.
 - **Para llevar / Venta rápida:** one tap on the floor's top buttons opens an order with no
   table, as today.
 

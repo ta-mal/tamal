@@ -200,7 +200,6 @@ test.describe('a revoked tablet keeps its unsent sales (#924)', () => {
     // The paid order is open (its refund read answered) when the manager un-pairs the tablet:
     // the ask for the refund is what finds out.
     await table(page, paidLabel).click();
-    await page.getByRole('button', { name: 'Seguir pedido' }).click();
     await expect(payments.getByRole('button', { name: 'Reembolsar' })).toBeVisible();
     await revoke(page, deviceId);
     await payments.getByRole('button', { name: 'Reembolsar' }).click();

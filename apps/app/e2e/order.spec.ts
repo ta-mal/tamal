@@ -229,7 +229,6 @@ test.describe('the order screen (#165)', () => {
     await leaveOrder(page);
     await expect(table(page, label)).not.toContainText('Libre');
     await table(page, label).click();
-    await page.getByRole('button', { name: 'Seguir pedido' }).click();
     await expect(ticket(page)).toContainText(water);
     await expect(total(page)).toHaveText('$70.00');
   });
@@ -367,7 +366,6 @@ test.describe('the order screen (#165)', () => {
     await page.reload();
     await enter(page, 'Ana', '3333');
     await table(page, label).click();
-    await page.getByRole('button', { name: 'Seguir pedido' }).click();
     await expect(ticket(page)).toContainText(water);
     await expect(total(page)).toHaveText('$35.00');
     // A dish added with no network is saved all the same, with nothing to wait for.

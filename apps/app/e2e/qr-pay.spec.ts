@@ -112,7 +112,6 @@ test.describe('pay at the table by QR (#880)', () => {
 
     // One tap closes it: the server never does.
     await table(page, label).click();
-    await page.getByRole('button', { name: 'Seguir pedido' }).click();
     await page.getByRole('button', { name: 'Cerrar mesa' }).click();
     await expect(page.getByTestId('closed-notice')).toBeVisible();
   });

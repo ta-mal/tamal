@@ -211,7 +211,6 @@ test.describe('two tablets on one table (#1128)', () => {
     // B sees the table taken, opens the same order and adds while offline; A adds meanwhile.
     await expect(tile(b, own.label)).toContainText('$75.00', { timeout: 20_000 });
     await tile(b, own.label).click();
-    await b.getByRole('button', { name: 'Seguir pedido' }).click();
     await expect(b.getByTestId('order-total')).toHaveText('$75.00');
     await b.context().setOffline(true);
     await add(b, gringa);
@@ -259,7 +258,6 @@ test.describe('two tablets on one table (#1128)', () => {
 
     // The cashier charges it meanwhile.
     await tile(cashier, own.label).click();
-    await cashier.getByRole('button', { name: 'Seguir pedido' }).click();
     await cashier.getByRole('button', { name: /^Cobrar/ }).click();
     const pay = cashier.getByRole('dialog', { name: 'Cobrar' });
     await pay.getByLabel('Recibido').fill('100');
@@ -304,7 +302,6 @@ test.describe('two tablets on one table (#1128)', () => {
     await add(waiter, taco);
     await expect(tile(cashier, own.label)).toContainText('$75.00', { timeout: 20_000 });
     await tile(cashier, own.label).click();
-    await cashier.getByRole('button', { name: 'Seguir pedido' }).click();
     await cashier.context().setOffline(true);
 
     await waiter.getByRole('button', { name: 'Cancelar cuenta' }).click();
@@ -343,7 +340,6 @@ test.describe('two tablets on one table (#1128)', () => {
     await add(waiter, taco);
     await expect(tile(cashier, own.label)).toContainText('$75.00', { timeout: 20_000 });
     await tile(cashier, own.label).click();
-    await cashier.getByRole('button', { name: 'Seguir pedido' }).click();
     await cashier.getByRole('button', { name: /^Cobrar/ }).click();
     const pay = cashier.getByRole('dialog', { name: 'Cobrar' });
     await pay.getByLabel('Recibido').fill('100');
@@ -382,7 +378,6 @@ test.describe('two tablets on one table (#1128)', () => {
     await add(waiter, taco);
     await expect(tile(cashier, own.label)).toContainText('$75.00', { timeout: 20_000 });
     await tile(cashier, own.label).click();
-    await cashier.getByRole('button', { name: 'Seguir pedido' }).click();
     await cashier.context().setOffline(true);
     await cashier.getByRole('button', { name: /^Cobrar/ }).click();
     const pay = cashier.getByRole('dialog', { name: 'Cobrar' });
@@ -429,7 +424,6 @@ test.describe('two tablets on one table (#1128)', () => {
     await add(waiter, taco);
     await expect(tile(cashier, own.label)).toContainText('$75.00', { timeout: 20_000 });
     await tile(cashier, own.label).click();
-    await cashier.getByRole('button', { name: 'Seguir pedido' }).click();
     await cashier.context().setOffline(true);
     await cashier.getByRole('button', { name: /^Cobrar/ }).click();
     const pay = cashier.getByRole('dialog', { name: 'Cobrar' });

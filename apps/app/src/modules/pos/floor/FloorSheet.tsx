@@ -142,10 +142,8 @@ interface FloorSheetProps {
   who: (staffId: string) => string | null;
   /** The dishes sold by weight, so a line of "2" reads "2 kg" (#749). */
   weightItems?: ReadonlySet<string> | undefined;
-  onPickOrder: (orderId: string) => void;
-  onBack: () => void;
   onClose: () => void;
-  /** "Abrir pedido" on a free table, "Seguir pedido" on an order: go to the order screen. */
+  /** "Seguir pedido" on an order, or a pick among a table's orders: go to the order screen. */
   onOrder: (target: OrderTarget) => void;
 }
 
@@ -161,8 +159,6 @@ export function FloorSheet({
   now,
   who,
   weightItems,
-  onPickOrder,
-  onBack,
   onClose,
   onOrder,
 }: FloorSheetProps) {
@@ -195,7 +191,6 @@ export function FloorSheet({
   if (picked === null || gone) return null;
 
   if (order !== undefined) {
-    const canGoBack = floorTable !== undefined && floorTable.orders.length > 1;
     return (
       <Sheet
         title={orderTitle(order)}
@@ -239,11 +234,6 @@ export function FloorSheet({
           )
         }
       >
-        {canGoBack && (
-          <button type="button" className="pos-back" onClick={onBack}>
-            {S.pos.floor.back}
-          </button>
-        )}
         <OrderDetail order={order} now={now} who={who} weightItems={weightItems} />
       </Sheet>
     );
@@ -261,7 +251,12 @@ export function FloorSheet({
               now={now}
               who={who}
               onOpen={(chosen) => {
-                onPickOrder(chosen.id);
+                // Picking one of the table's orders goes straight to it (#1166).
+                onOrder({
+                  orderId: chosen.id,
+                  tableId: floorTable.table.id,
+                  tableLabel: floorTable.table.label,
+                });
               }}
             />
           </li>
