@@ -222,7 +222,8 @@ test.describe('the face of a dish (#1174)', () => {
     await box.locator('.pos-item').click();
     const toast = page.getByTestId('added-toast');
     await expect(toast).toContainText(`1 × ${plain} en el pedido`);
-    await expect(ticket(page)).toContainText('2');
+    // Both taps are saved before Deshacer is pressed (#1204: the notice must not come back).
+    await expect(ticket(page).locator('.pos-tline')).toContainText('2 ×');
     await toast.getByRole('button', { name: 'Deshacer' }).click();
     await expect(toast.getByRole('button', { name: 'Deshacer' })).toHaveCount(0);
     await expect(ticket(page).locator('.pos-tline')).toHaveCount(1);

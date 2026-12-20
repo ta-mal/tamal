@@ -42,7 +42,8 @@ import { ReversePaymentSheet } from './ReversePaymentSheet';
 import { SplitSheet } from './SplitSheet';
 import { VoidSheet } from './VoidSheet';
 import { messageOf, type OrderTarget, type SentReroute, useOrderActions } from '../useOrderActions';
-import { AddedToast, type AddedNotice } from './AddedToast';
+import { AddedToast } from './AddedToast';
+import { useAddedNotice } from './useAddedNotice';
 import { ItemSheet, type ItemSheetTarget } from './ItemSheet';
 import { counts, pieces, ticketRows, unsentByItem, unsentRows, voidedRows } from './lines';
 import { usePrintConfig } from '../../../print/service';
@@ -240,18 +241,15 @@ export function OrderScreen({ target, headingLevel, onLeave, onSent }: OrderScre
     [catalog],
   );
 
-  const [added, setAdded] = useState<AddedNotice | null>(null);
-  const clearAdded = useCallback(() => {
-    setAdded(null);
-  }, []);
-  // "Deshacer": takes off the one the face tap added (one less of a merged line).
-  const undoAdded = useCallback(
-    (rowKey: string) => {
-      setAdded(null);
-      actions.undoOne(rowKey);
-    },
-    [actions],
-  );
+  // #1204: a save that lands after "Deshacer" (or after a sheet took the notice away) must not
+  // bring it back.
+  const {
+    added,
+    set: setAdded,
+    clear: clearAdded,
+    undo: undoAdded,
+    later,
+  } = useAddedNotice(actions.undoOne);
 
   const tapItem = useCallback(
     (item: MenuItem) => {
@@ -271,12 +269,15 @@ export function OrderScreen({ target, headingLevel, onLeave, onSent }: OrderScre
         setSheet({ item, rules, seats, mode: 'face' });
       } else {
         // A plain dish, or one with only optional groups (those are under "+ Extras"): adds one.
-        actions.add(item, {}, true, (rowKey) => {
-          setAdded({ rowKey, text: S.pos.item.addedOne(item.name), kind: 'one' });
-        });
+        actions.add(
+          item,
+          {},
+          true,
+          later((rowKey) => ({ rowKey, text: S.pos.item.addedOne(item.name), kind: 'one' })),
+        );
       }
     },
-    [catalog, actions, order, guestState.target],
+    [catalog, actions, order, guestState.target, later],
   );
 
   // #1173 (design 08 section 5.2): the tile's "+ Extras" and "Nota" open their own short sheet. A
@@ -877,17 +878,13 @@ export function OrderScreen({ target, headingLevel, onLeave, onSent }: OrderScre
               choice,
               false,
               withExtra && text !== null
-                ? (rowKey) => {
-                    setAdded({ rowKey, text, kind: 'extra' });
-                  }
+                ? later((rowKey) => ({ rowKey, text, kind: 'extra' }))
                 : chosen.mode === 'face'
-                  ? (rowKey) => {
-                      setAdded({
-                        rowKey,
-                        text: S.pos.item.addedOne(chosen.item.name),
-                        kind: 'one',
-                      });
-                    }
+                  ? later((rowKey) => ({
+                      rowKey,
+                      text: S.pos.item.addedOne(chosen.item.name),
+                      kind: 'one',
+                    }))
                   : undefined,
             );
           } else {

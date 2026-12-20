@@ -1,0 +1,45 @@
+import { useCallback, useRef, useState } from 'react';
+import type { AddedNotice } from './AddedToast';
+
+/**
+ * The "1 × ... en el pedido, Deshacer" notice (#1174) and the saves that come to show it. A tap
+ * is saved in the background, so its "added" callback can land after the waiter has already
+ * pressed Deshacer (or opened a sheet on the line): that callback must not bring the notice back.
+ * Every dismissal moves the generation on; a callback made under an older one is ignored (#1204).
+ */
+export function useAddedNotice(undoOne: (rowKey: string) => void) {
+  const [added, setAdded] = useState<AddedNotice | null>(null);
+  const generation = useRef(0);
+
+  /** Sets the notice now (or none), and drops any callback still waiting for its save. */
+  const set = useCallback((notice: AddedNotice | null) => {
+    generation.current += 1;
+    setAdded(notice);
+  }, []);
+
+  const clear = useCallback(() => {
+    set(null);
+  }, [set]);
+
+  /** "Deshacer": takes off the one the face tap added (one less of a merged line). */
+  const undo = useCallback(
+    (rowKey: string) => {
+      set(null);
+      undoOne(rowKey);
+    },
+    [set, undoOne],
+  );
+
+  /**
+   * The callback for a tap made now: it shows `notice(rowKey)` when its save lands, unless a
+   * dismissal came in between.
+   */
+  const later = useCallback((notice: (rowKey: string) => AddedNotice) => {
+    const madeUnder = generation.current;
+    return (rowKey: string) => {
+      if (madeUnder === generation.current) setAdded(notice(rowKey));
+    };
+  }, []);
+
+  return { added, set, clear, undo, later };
+}
