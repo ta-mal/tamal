@@ -115,7 +115,7 @@ function FloorBody({ floor, onOrder }: { floor: Floor; onOrder: (target: OrderTa
         });
         return;
       }
-      setPicked({ kind: 'table', tableId: floorTable.table.id, orderId: null });
+      setPicked({ kind: 'table', tableId: floorTable.table.id });
     },
     [onOrder],
   );

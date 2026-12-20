@@ -131,8 +131,7 @@ function OrderDetail({ order, now, who, weightItems }: OrderDetailProps) {
   );
 }
 
-export type Picked =
-  { kind: 'table'; tableId: string; orderId: string | null } | { kind: 'order'; orderId: string };
+export type Picked = { kind: 'table'; tableId: string } | { kind: 'order'; orderId: string };
 
 interface FloorSheetProps {
   picked: Picked | null;
@@ -168,23 +167,17 @@ export function FloorSheet({
     picked?.kind === 'table'
       ? floorTables.find(({ table }) => table.id === picked.tableId)
       : undefined;
-  let order: Order | undefined;
-  if (picked?.kind === 'order') {
-    order = elsewhere.find((each) => each.id === picked.orderId);
-  } else if (picked !== null && floorTable !== undefined) {
-    const { orders } = floorTable;
-    // The one order of the table, even when the table was free (or had two) when it was tapped.
-    order =
-      orders.find((each) => each.id === picked.orderId) ??
-      (orders.length === 1 ? orders[0] : undefined);
-  }
-  // The table or the order is gone (paid on another device, then pulled): close, so it does
-  // not reopen by itself if the same order comes back.
-  // A table that became free while its sheet was open is gone too: a free table has no sheet.
+  // The card is only for an order with no table (#1166): a table's one order opens the order
+  // screen from the tile, and its sheet only asks which of several.
+  const order =
+    picked?.kind === 'order' ? elsewhere.find((each) => each.id === picked.orderId) : undefined;
+  // The order is gone (paid on another device, then pulled): close, so it does not reopen by
+  // itself if the same order comes back. A table that has fewer than two orders left while
+  // its chooser was open has nothing to choose: close too, never turn it into a card.
   const gone =
     picked !== null &&
     order === undefined &&
-    (floorTable === undefined || floorTable.orders.length === 0);
+    (picked.kind === 'order' || floorTable === undefined || floorTable.orders.length < 2);
   useEffect(() => {
     if (gone) onClose();
   }, [gone, onClose]);
