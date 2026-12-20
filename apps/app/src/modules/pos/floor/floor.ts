@@ -1,8 +1,8 @@
 import { type Centavos, centavos, type Order } from '@tamal/api-client';
 import { cappedSum } from '@tamal/money';
 import type { Floor, FloorArea } from '../../../local/queries';
-import { type Stage, stageOf } from '../orders';
-
+import { formatCentavos, S } from '../../../strings';
+import { amountLeft, type Stage, stageOf } from '../orders';
 /**
  * What the floor screen works out from the floor on the device: the state of each table, the
  * numbers at the top and the order of the open orders. Pure functions over the documents;
@@ -31,6 +31,20 @@ export function tableStage(orders: readonly Order[], nowMs?: number): TableStage
 export function totalOf(orders: readonly Order[]): Centavos {
   // #993: orders that each fit the cap may together pass it; stop at the cap like the server.
   return cappedSum(orders.map((order) => order.totals.total));
+}
+
+/**
+ * #1220: what a table's tile says it comes to: the total, or "Por cobrar $X" when an order of it
+ * is partly paid (the other orders count at their total).
+ */
+export function tableAmountText(orders: readonly Order[]): string {
+  // An order paid in full that nobody has closed yet owes nothing: its due is 0, not its total.
+  const owed = (order: Order): Centavos =>
+    amountLeft(order) ??
+    (order.totals.paid > 0 ? centavos(Math.max(0, order.totals.due)) : order.totals.total);
+  const left = cappedSum(orders.map(owed));
+  const partly = orders.some((order) => order.totals.paid > 0) && left > 0;
+  return partly ? S.pos.pay.due(formatCentavos(left)) : formatCentavos(totalOf(orders));
 }
 
 /** The order that has been open the longest: its clock is the table's. */
