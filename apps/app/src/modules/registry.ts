@@ -143,9 +143,9 @@ export const MODULES: readonly ModuleDefinition[] = [
     // has no printer permission. Last in the list so the phone's bar keeps its places (#167).
     id: 'printers',
     group: 'pos',
-    icon: 'tablet',
+    icon: 'printer',
     navigation: 'sections',
-    sections: [{ id: 'list', anyOf: ['pos.void'], icon: 'tablet' }],
+    sections: [{ id: 'list', anyOf: ['pos.void'], icon: 'printer' }],
     load: pos,
   },
 ];
