@@ -448,10 +448,11 @@ export function OrderScreen({ target, headingLevel, onLeave, onSent }: OrderScre
         )}
         {!paying && closedHere && (
           <div className="pos-empty">
-            <ClosedNotice orderId={order.id} hasTable={order.table_id != null} />
+            {/* #1182: "Listo" sits above the notice, which grows below it as alerts arrive. */}
             <button type="button" className="btn btn-primary btn-pos" onClick={onLeave}>
               {S.pos.pay.finish}
             </button>
+            <ClosedNotice orderId={order.id} hasTable={order.table_id != null} />
           </div>
         )}
         {!paying && !closedHere && keptMoney > 0 && (
