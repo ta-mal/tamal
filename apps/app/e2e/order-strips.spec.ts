@@ -177,8 +177,10 @@ test.describe('the strips that scroll on the order screen (#986)', () => {
     await expect(list.locator('li[data-paid="true"]')).toHaveCount(6);
     // Six paid parts fit a 1024 px bar now that the split button is in the foot: a narrower
     // tablet is where they scroll (#1190).
-    await page.setViewportSize({ width: 800, height: 700 });
-    expect(await list.evaluate((ul) => ul.scrollWidth - ul.clientWidth)).toBeGreaterThan(0);
+    await page.setViewportSize({ width: 740, height: 700 });
+    await expect
+      .poll(() => list.evaluate((ul) => ul.scrollWidth - ul.clientWidth))
+      .toBeGreaterThan(0);
     await expect(list).toHaveAttribute('tabindex', '0');
     await expect(list).toHaveAttribute('aria-label', 'Cuentas');
     await tabTo(page, list);

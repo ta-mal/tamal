@@ -227,6 +227,7 @@ test.describe('close and print the receipt (#174)', () => {
     await expect(page.getByTestId('pay-left')).toHaveText('Falta cobrar $200.00');
     await page.getByRole('button', { name: 'Listo' }).click();
 
+    await page.locator('.pos-tline-main', { hasText: second }).click();
     await page.getByRole('button', { name: `Anular ${second}` }).click();
     const sheet = page.getByRole('dialog', { name: /^Anular / });
     await sheet.getByRole('radio', { name: 'Se capturó mal' }).click();
@@ -281,6 +282,8 @@ test.describe('close and print the receipt (#174)', () => {
     await page.getByRole('button', { name: 'Bloquear' }).click();
     await enter(page, 'Ana', '3333');
     await table(page, own).click();
+    // A tablet shows the buttons of the selected line only (#1191): tap the dish first.
+    await page.locator('.pos-tline-main', { hasText: second }).click();
     await page.getByRole('button', { name: `Anular ${second}` }).click();
     const sheet = page.getByRole('dialog', { name: /^Anular / });
     await sheet.getByRole('radio', { name: 'Se capturó mal' }).click();
