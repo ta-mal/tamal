@@ -157,7 +157,7 @@ test.describe('send to kitchen and bar (#166)', () => {
 
     const alert = ticket(page).getByRole('alert');
     await expect(alert).toContainText(`No se imprimió la comanda de ${setup.barra}`);
-    await expect(alert).toContainText('la impresora no responde');
+    await expect(alert).toContainText('La impresora no responde');
     await expect(alert).toContainText('avísale a cocina a mano');
     // The line counts as sent: it shows "Enviado" and there is nothing left to send.
     await expect(ticket(page).getByText(/^Enviado \d\d:\d\d$/)).toHaveCount(1);
@@ -223,7 +223,7 @@ test.describe('send to kitchen and bar (#166)', () => {
       `No se imprimió la comanda de ${setup.cocina}`,
     );
     await expect(ticket(page).getByRole('alert')).toContainText(
-      'esta tablet no tiene una impresora conectada',
+      'Esta tablet no tiene una impresora conectada',
     );
     await expect(ticket(page).getByText(/^Enviado \d\d:\d\d$/)).toHaveCount(1);
     await expect(ticket(page).getByText('Todo enviado')).toBeVisible();

@@ -1011,6 +1011,49 @@
   background: var(--destructive-soft);
   color: var(--destructive);
 }
+/* #1129: one short entry per station (its title, and its own "Reimprimir" beside it), the shared
+   reason and what to do once under them. */
+.pos-send-list {
+  display: grid;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.pos-send-item {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 2px 10px;
+  font-size: 14px;
+  line-height: 1.25;
+}
+.pos-send-item > strong {
+  flex: 1 1 13ch;
+}
+.pos-send-item > span {
+  flex: 1 0 100%;
+  order: 3;
+  font-weight: 500;
+}
+.pos-send-reprint {
+  flex: none;
+  min-height: 44px;
+  padding-inline: 14px;
+  border-color: var(--destructive-line);
+  color: var(--destructive);
+}
+.pos-send-lead,
+.pos-send-tail {
+  margin: 0 0 6px;
+  font-size: 13px;
+  font-weight: 500;
+  line-height: 1.25;
+}
+.pos-send-tail {
+  margin: 6px 0 0;
+}
 .pos-ticket-foot small {
   color: var(--muted-foreground);
 }
