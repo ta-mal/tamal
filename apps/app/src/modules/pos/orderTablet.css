@@ -266,8 +266,27 @@
     grid-column: 1 / -1;
     grid-row: 1;
   }
+  /* Never so short that the ticket has less than 440 px (the bar above it about 66): on a short
+     window the panel scrolls, and the ticket is the same size for every number of lines (#953). */
+  .panel > .pos-order {
+    min-height: 506px;
+  }
+  /* The guests' error, when there is one, is a row of its own under the bar. */
   .panel > .pos-order > .pos-detail-empty {
     grid-column: 1 / -1;
+    grid-row: 2;
+  }
+  .panel > .pos-order:has(> .pos-detail-empty) {
+    grid-template-rows: auto auto auto minmax(0, 1fr);
+  }
+  .panel > .pos-order:has(> .pos-detail-empty) > .pos-order-strips {
+    grid-row: 3;
+  }
+  .panel > .pos-order:has(> .pos-detail-empty) > .pos-order-body > .pos-menu {
+    grid-row: 4;
+  }
+  .panel > .pos-order:has(> .pos-detail-empty) > .pos-order-body > .pos-ticket {
+    grid-row: 3 / 5;
   }
   .panel > .pos-order > .pos-order-strips {
     grid-column: 1;
@@ -284,6 +303,12 @@
   }
   .panel > .pos-order:has(.pos-reopen-band) > .pos-order-body > .pos-ticket {
     grid-row: 3;
+  }
+  .panel
+    > .pos-order:has(> .pos-detail-empty):has(.pos-reopen-band)
+    > .pos-order-body
+    > .pos-ticket {
+    grid-row: 4;
   }
   /* The part's Imprimir shows its icon only on a 1024 px tablet (its word stays for a screen
      reader), and the payments' title gives way the same way the parts' one does. */

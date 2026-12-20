@@ -141,7 +141,7 @@ test.describe('the strips that scroll on the order screen (#986)', () => {
       const [a, b] = [rows[n - 1], rows[n]];
       const sameRow = Math.abs((a?.top ?? 0) - (b?.top ?? 0)) < 8;
       if (sameRow) expect((b?.left ?? 0) - (a?.right ?? 0)).toBeGreaterThanOrEqual(4);
-      else expect((b?.top ?? 0) - (a?.bottom ?? 0)).toBeGreaterThanOrEqual(0);
+      else expect((b?.top ?? 0) - (a?.bottom ?? 0)).toBeGreaterThanOrEqual(3);
     }
   });
 

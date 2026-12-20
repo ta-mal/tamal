@@ -344,6 +344,20 @@ for (const size of SIZES) {
   });
 }
 
+test('a short landscape window keeps the ticket 440 px tall (the panel scrolls instead)', async ({
+  page,
+}) => {
+  await seat(page, { width: 1180, height: 600 }, 5);
+  const box = await ticket(page).boundingBox();
+  expect(box?.height ?? 0).toBeGreaterThanOrEqual(439);
+});
+
+test('a portrait tablet keeps the ticket as a panel under the menu (#1191)', async ({ page }) => {
+  await seat(page, { width: 800, height: 1280 }, 5);
+  const [menuBox, ticketBox] = [await menu(page).boundingBox(), await ticket(page).boundingBox()];
+  expect(ticketBox?.y ?? 0).toBeGreaterThanOrEqual((menuBox?.y ?? 0) + (menuBox?.height ?? 0) - 1);
+});
+
 test('the phone keeps every line plain: no selecting, and its split button is the strip one (#1191)', async ({
   page,
 }) => {
