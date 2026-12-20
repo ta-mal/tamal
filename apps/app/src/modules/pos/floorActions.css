@@ -4,7 +4,11 @@
 
 .pos-floor-mode {
   display: flex;
+  flex: none;
   gap: 8px;
+  padding-inline-end: 8px;
+  margin-inline-end: 4px;
+  border-inline-end: 1px solid var(--border);
 }
 
 .pos-table-wrap {

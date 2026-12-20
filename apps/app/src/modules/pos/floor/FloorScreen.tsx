@@ -185,28 +185,6 @@ function FloorBody({ floor, onOrder }: { floor: Floor; onOrder: (target: OrderTa
   return (
     <div className={`pos-floor${moving ? ' is-picking' : ''}`}>
       {actions.node}
-      <div className="pos-floor-mode" role="group" aria-label={S.pos.floor.show}>
-        <button
-          type="button"
-          className="pos-chip"
-          aria-pressed={!showAll}
-          onClick={() => {
-            choose(false);
-          }}
-        >
-          {S.pos.floor.mine}
-        </button>
-        <button
-          type="button"
-          className="pos-chip"
-          aria-pressed={showAll}
-          onClick={() => {
-            choose(true);
-          }}
-        >
-          {S.pos.floor.everyone}
-        </button>
-      </div>
       <div className="pos-floor-new" role="group" aria-label={S.pos.floor.newOrder}>
         <button
           type="button"
@@ -231,6 +209,30 @@ function FloorBody({ floor, onOrder }: { floor: Floor; onOrder: (target: OrderTa
       </div>
 
       <div className="pos-floor-filters" role="group" aria-label={S.pos.floor.areas}>
+        {/* "Mis mesas / Todas" shares the areas' row (a phone's row scrolls sideways): one row
+            before the first table, not two. */}
+        <div className="pos-floor-mode" role="group" aria-label={S.pos.floor.show}>
+          <button
+            type="button"
+            className="pos-chip"
+            aria-pressed={!showAll}
+            onClick={() => {
+              choose(false);
+            }}
+          >
+            {S.pos.floor.mine}
+          </button>
+          <button
+            type="button"
+            className="pos-chip"
+            aria-pressed={showAll}
+            onClick={() => {
+              choose(true);
+            }}
+          >
+            {S.pos.floor.everyone}
+          </button>
+        </div>
         <button
           type="button"
           className="pos-chip"
