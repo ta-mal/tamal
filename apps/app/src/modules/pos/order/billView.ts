@@ -1,5 +1,5 @@
 import type { Centavos, DecimalString, Order, OrderLine } from '@tamal/api-client';
-import { tipSuggestions } from '@tamal/money';
+import { creditShares, tipSuggestions } from '@tamal/money';
 
 /** One dish of the bill on screen: what the waiter shows the guest. */
 export interface BillRow {
@@ -9,6 +9,8 @@ export interface BillRow {
   menuItemId: string;
   /** The line's own amount, as the order carries it; nothing is added up here. */
   gross: Centavos;
+  /** The modifiers that cost something, as the paper bill lists them ("2 x Queso"). */
+  extras: string[];
 }
 
 export interface BillView {
@@ -20,6 +22,16 @@ export interface BillView {
   discount: Centavos;
   tax: Centavos;
   total: Centavos;
+  /** An equal part's bill also says what the whole table comes to; null otherwise. */
+  tableTotal: Centavos | null;
+  /** "Parte 2 de 3" for a check of an equal split; null otherwise. */
+  part: { part: number; parts: number } | null;
+  /**
+   * #1058: what another check's payment covers of this check, as `creditShares` says (the rule
+   * Cobrar uses): what this check already holds paid (null when nothing), the credit and what
+   * is left to pay.
+   */
+  credit: { paid: Centavos | null; taken: Centavos; due: Centavos } | null;
   tips: { percent: DecimalString; amount: Centavos }[];
 }
 
@@ -42,6 +54,7 @@ export function billView(
   const lines =
     check === undefined || equal ? all : all.filter((line) => line.check_id === check.id);
   const totals = check === undefined ? order.totals : check.totals;
+  const share = check === undefined ? undefined : creditShares(order.checks).get(check.id);
   return {
     seq: check === undefined ? null : check.seq,
     rows: lines.map((line) => ({
@@ -50,11 +63,24 @@ export function billView(
       qty: line.qty,
       menuItemId: line.menu_item_id,
       gross: line.amounts.gross,
+      extras: (line.modifiers ?? [])
+        .filter((m) => m.price_delta !== undefined && m.price_delta !== 0)
+        .map((m) => `${m.qty !== undefined && m.qty > 1 ? `${String(m.qty)} x ` : ''}${m.name}`),
     })),
     subtotal: totals.subtotal,
     discount: totals.discount,
     tax: totals.tax,
     total: totals.total,
+    tableTotal: check !== undefined && equal ? order.totals.total : null,
+    part: check?.equal_part ? { part: check.equal_part.part, parts: check.equal_part.parts } : null,
+    credit:
+      share === undefined || share.taken <= 0
+        ? null
+        : {
+            paid: totals.paid > 0 ? totals.paid : null,
+            taken: share.taken as Centavos,
+            due: share.net as Centavos,
+          },
     tips: tipSuggestions(totals.total, tipPercents),
   };
 }

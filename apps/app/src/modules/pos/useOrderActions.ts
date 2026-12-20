@@ -13,6 +13,7 @@ import { useStations } from '../../local/useStations';
 import type { PinKeys } from '../../pin/pinCrypto';
 import { S } from '../../strings';
 import { inputOf, kilosText, steppable, ticketRows, unsentRows, wholeQty } from './order/lines';
+import { partialSend } from './sendPartial';
 
 /** Where the order is written: an order already open, or a table that will get one. */
 export interface OrderTarget {
@@ -102,6 +103,25 @@ export function stationsNote(
     })),
     tail: shared === null ? tail : `${capital(shared)} ${tail}`,
   };
+}
+
+/**
+ * #1148: the note of an Enviar whose save failed after other stations were done. The error is
+ * the lead line above the stations it left sent without a ticket (or, as for any send, the ones
+ * whose printer failed), so the kitchen still hears about them; with none, the error alone.
+ */
+export function failedSendNote(failure: unknown): SendNote {
+  const message = messageOf(failure);
+  const { failed, unprinted } = partialSend(failure);
+  const stations = failed.filter((f) => f.reason !== 'timeout');
+  const note =
+    unprinted.length > 0
+      ? stationsNote(true, unprinted)
+      : stations.length > 0
+        ? stationsNote(false, stations)
+        : null;
+  if (note === null) return { tone: 'bad', text: message };
+  return { ...note, text: `${message} ${note.text}`, lead: message };
 }
 
 /** #1070: a ticket that came out at another printer than its station's. */
@@ -405,13 +425,24 @@ export function useOrderActions(
             );
           }
         } catch (failure) {
-          setSendNote({ tone: 'bad', text: messageOf(failure) });
+          // #1148: a save that failed after other stations were saved as sent without a ticket:
+          // the error is told with those stations, so the kitchen still hears about them, and the
+          // tickets that may have come out are asked about, as after any send.
+          const partial = partialSend(failure);
+          sentRef.current = partial.sent;
+          reroutedRef.current = [];
+          const maybe = partial.failed.filter((f) => f.reason === 'timeout');
+          if (maybe.length > 0) setUnsure(maybe);
+          // Something was not saved: answering the questions never sends the waiter to Mesas.
+          failedRef.current = true;
+          setFailures(partial.unprinted.filter((f) => f.reason !== 'no_printer'));
+          setSendNote(failedSendNote(failure));
         } finally {
           setSending(false);
         }
       });
     },
-    [commands, setFailures],
+    [commands, setFailures, setUnsure],
   );
 
   /** Takes the first ticket off the questions; the last answer sends the waiter back to Mesas. */

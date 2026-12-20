@@ -60,3 +60,70 @@ describe('the bill on screen (#1131)', () => {
     expect(billView(twoDishes(), undefined, []).tips).toEqual([]);
   });
 });
+
+// #1148: the screen says what the paper bill says (`billTicket`).
+describe('the bill on screen says what the paper bill says (#1148)', () => {
+  const equalSplit = () => splitEqual(twoDishes(), 2, ana(3));
+  const checkOf = (order: Order, seq: number) => {
+    const found = order.checks.find((check) => check.seq === seq);
+    if (found === undefined) throw new Error(`no check ${String(seq)}`);
+    return found;
+  };
+
+  it('a check of an equal split shows the table total and which part it is', () => {
+    const split = equalSplit();
+    const second = checkOf(split, 2);
+    const view = billView(split, second.id, TIPS);
+    expect(view.tableTotal).toBe(split.totals.total);
+    expect(view.part).toEqual({ part: 2, parts: 2 });
+    // A whole order, and a split by dish, have neither.
+    expect(billView(split, undefined, TIPS).tableTotal).toBeNull();
+    expect(billView(twoDishes(), undefined, TIPS).part).toBeNull();
+  });
+
+  it('a check covered in part by another check payment shows what is paid, the credit and what is left', () => {
+    const split = equalSplit();
+    const first = checkOf(split, 1);
+    const second = checkOf(split, 2);
+    // Check 1 was paid 500 centavos above what it owed (#1058).
+    const over = {
+      ...split,
+      checks: split.checks.map((check) =>
+        check.id === first.id
+          ? { ...check, totals: { ...check.totals, paid: check.totals.due + 500, due: -500 } }
+          : check,
+      ),
+    } as Order;
+    const view = billView(over, second.id, TIPS);
+    expect(view.credit).toEqual({
+      paid: null,
+      taken: 500,
+      due: second.totals.due - 500,
+    });
+    // The bill of the check that is over-paid has no credit of its own to show.
+    expect(billView(over, first.id, TIPS).credit).toBeNull();
+    expect(billView(split, second.id, TIPS).credit).toBeNull();
+  });
+
+  it('lists the modifiers that cost something, with their count, and not the free ones', () => {
+    const order = twoDishes();
+    const [first, ...rest] = order.lines ?? [];
+    if (first === undefined) throw new Error('no line');
+    const withMods = {
+      ...order,
+      lines: [
+        {
+          ...first,
+          modifiers: [
+            { id: 'm1', name: 'Queso', price_delta: 1000, qty: 2 },
+            { id: 'm2', name: 'Aguacate', price_delta: 1500 },
+            { id: 'm3', name: 'Sin cebolla', price_delta: 0 },
+          ],
+        },
+        ...rest,
+      ],
+    } as unknown as Order;
+    const [row] = billView(withMods, undefined, []).rows;
+    expect(row?.extras).toEqual(['2 x Queso', 'Aguacate']);
+  });
+});

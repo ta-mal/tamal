@@ -5,7 +5,17 @@ import { openTestDb } from '../db/drivers/node.testing';
 import { migrate } from '../db/schema';
 import type { PrintDriver, PrintJob, PrintOutcome } from '../print/queue';
 import { applySnapshot } from './apply';
-import { AGUA, ANA, id, item, LOCATION_ID, PASTOR, snapshotOf } from './fixtures.testing';
+import {
+  AGUA,
+  ANA,
+  id,
+  item,
+  LOCATION_ID,
+  PASTOR,
+  snapshotOf,
+  VOID_MANAGER,
+} from './fixtures.testing';
+import { unprintedKitchenLines } from './orderDocs';
 import { createOrderCommands } from './orderStore';
 import { readOrder } from './queries';
 
@@ -51,7 +61,7 @@ async function tablet(driver: PrintDriver, stations: Station[] = [COCINA, BARRA]
     snapshotOf({
       stations,
       menu_items: [TACO, BEBIDA, SIN_ESTACION],
-      staff: [ANA],
+      staff: [ANA, VOID_MANAGER],
     }),
   );
   let clock = Date.parse('2026-12-13T18:00:00Z');
@@ -188,6 +198,46 @@ describe('send to kitchen and bar', () => {
     expect(jobs[0]?.id).not.toContain(owedId);
   });
 
+  // #1148: the ticket that carried the owed dish is on paper, but its save failed: the owed dish
+  // is not printed a third time, and its copy is recorded by the next Enviar.
+  it('an owed dish printed on a ticket whose save failed is recorded, not printed again', async () => {
+    const { jobs, driver, answers } = printer({ Cocina: { ok: false, reason: 'paper_out' } });
+    const { db, commands } = await tablet(driver);
+    let order = await commands.addDish(
+      { orderId: null, tableId: TABLE_ID },
+      { menuItemId: TACO.id },
+    );
+    const first = await commands.sendOrder(order.id);
+    const owedId = first.unprinted[0]?.lineIds[0] ?? '';
+    answers.Cocina = { ok: true };
+    order = await commands.addDish({ orderId: order.id, tableId: null }, { menuItemId: TACO.id });
+    const realBatch = db.batch.bind(db);
+    let broken = true;
+    db.batch = (...args: Parameters<typeof realBatch>) => {
+      if (broken) {
+        broken = false;
+        return Promise.reject(new Error('disk full'));
+      }
+      return realBatch(...args);
+    };
+    jobs.length = 0;
+    await expect(commands.sendOrder(order.id)).rejects.toThrow('disk full');
+    expect(jobs).toHaveLength(1);
+
+    jobs.length = 0;
+    await commands.sendOrder(order.id);
+    expect(jobs).toHaveLength(0);
+    const saved = await readOrder(db, order.id);
+    expect((saved?.lines ?? []).every((l) => l.sent_at != null)).toBe(true);
+    expect(saved === null ? null : unprintedKitchenLines(saved, COCINA.id).size).toBe(0);
+    expect((saved?.events ?? []).filter((e) => e.kind === 'reprinted')).toHaveLength(1);
+
+    order = await commands.addDish({ orderId: order.id, tableId: null }, { menuItemId: TACO.id });
+    await commands.sendOrder(order.id);
+    expect(jobs).toHaveLength(1);
+    expect(jobs[0]?.id).not.toContain(owedId);
+  });
+
   it('"Sí, salió" on a ticket that carried an owed dish clears it too (#1130)', async () => {
     const { jobs, driver, answers } = printer({ Cocina: { ok: false, reason: 'paper_out' } });
     const { commands } = await tablet(driver);
@@ -271,11 +321,59 @@ describe('send to kitchen and bar', () => {
       }
       return realBatch(...args);
     };
-    const result = await commands.sendOrder(order.id);
-    expect(result.unprinted).toMatchObject([{ stationName: 'Cocina', reason: 'offline' }]);
-    expect(result.sent.map((s) => s.stationName)).toEqual(['Barra']);
+    // #1148: the dish is never marked sent without its `print_failed` (one save for both), so
+    // the failure is told, the bar still goes out, and the kitchen's dish stays unsent.
+    await expect(commands.sendOrder(order.id)).rejects.toMatchObject({
+      message: 'disk full',
+      // What the other stations saved goes with the error, so the screen can still tell it.
+      partial: { sent: [{ stationName: 'Barra' }], unprinted: [] },
+    });
     const saved = await readOrder(db, order.id);
     const bySent = Object.fromEntries((saved?.lines ?? []).map((l) => [l.name, l.sent_at != null]));
-    expect(bySent).toEqual({ [TACO.name]: true, [BEBIDA.name]: true });
+    expect(bySent).toEqual({ [TACO.name]: false, [BEBIDA.name]: true });
+    expect((saved?.events ?? []).filter((e) => e.kind === 'print_failed')).toHaveLength(0);
+
+    // The next Enviar sends it, with its `print_failed`, so it is owed.
+    const retry = await commands.sendOrder(order.id);
+    expect(retry.unprinted).toMatchObject([{ stationName: 'Cocina', reason: 'offline' }]);
+    const after = await readOrder(db, order.id);
+    expect((after?.events ?? []).filter((e) => e.kind === 'print_failed')).toHaveLength(1);
+    expect(after === null ? null : unprintedKitchenLines(after, COCINA.id).size).toBe(1);
+  });
+
+  // #1148 (the retired browser test "a dish taken off after the failure is no longer offered"):
+  // a sent-anyway dish that is voided afterwards is not offered to another printer, and the next
+  // ticket leaves it out.
+  it('a dish voided after its ticket failed is no longer owed or reprinted', async () => {
+    const { jobs, driver, answers } = printer({ Cocina: { ok: false, reason: 'paper_out' } });
+    const { commands } = await tablet(driver);
+    let order = await commands.addDish(
+      { orderId: null, tableId: TABLE_ID },
+      { menuItemId: TACO.id },
+    );
+    const first = await commands.sendOrder(order.id);
+    const owedId = first.unprinted[0]?.lineIds[0] ?? '';
+    order = await commands.voidDish(order.id, owedId, {
+      reasonCode: 'wrong_item',
+      note: '',
+      wasPrepared: false,
+      authorizer: {
+        staffId: VOID_MANAGER.id,
+        keys: { proofKey: crypto.getRandomValues(new Uint8Array(32)) },
+      },
+    });
+    answers.Cocina = { ok: true };
+    jobs.length = 0;
+    await expect(
+      commands.rerouteKitchen(order.id, COCINA.id, [owedId], {
+        printerId: 'p',
+        name: 'Barra',
+        fromName: 'Cocina',
+      }),
+    ).rejects.toMatchObject({ code: 'nothing_to_send' });
+    order = await commands.addDish({ orderId: order.id, tableId: null }, { menuItemId: TACO.id });
+    await commands.sendOrder(order.id);
+    const ticket = jobs.find((j) => j.ticket.kind === 'kitchen' && j.ticket.copy !== true);
+    expect(ticket?.id).not.toContain(owedId);
   });
 });

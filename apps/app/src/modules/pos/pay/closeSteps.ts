@@ -1,11 +1,22 @@
 import type { OrderCommands } from '../../../local/orderStore';
 
+interface SendUnprinted {
+  stationName: string;
+  reason: string;
+}
+
 export type ReceiptState = 'printing' | 'ok' | 'none' | { failed: string };
 
 /** What already went: a retry redoes only the step that failed, never a receipt that came out. */
 export interface Done {
   kitchen: boolean;
   receipt: boolean;
+  /**
+   * #1148: what was said about dishes sent to the kitchen screen whose ticket did not come out.
+   * A retry has no kitchen step to redo, but the dishes are still not on paper: the warning
+   * stays until the cashier leaves.
+   */
+  unprinted?: Record<string, string>;
 }
 
 /** The words for what can go wrong, given by the screen so these steps need no screen. */
@@ -40,16 +51,30 @@ export async function closeSteps(
       // #1130: a ticket that did not come out still counts as sent; the alert names every such
       // station, to tell the kitchen by hand.
       if (bad === undefined) done.kitchen = true;
+      // A station's warning is kept for good: a retry sends only what is still unsent, so it
+      // never says again what an earlier try already left without a ticket.
+      const known = (done.unprinted ??= {});
+      for (const u of sent.unprinted) {
+        known[u.stationName] = says.kitchenUnprinted(u.stationName, says.printFailure(u.reason));
+      }
       const parts = [
         ...(bad === undefined ? [] : [says.kitchenFailed(says.printFailure(bad.reason))]),
-        ...sent.unprinted.map((u) =>
-          says.kitchenUnprinted(u.stationName, says.printFailure(u.reason)),
-        ),
+        ...Object.values(known),
       ];
       if (parts.length > 0) kitchen = parts.join(' ');
     } catch (failure) {
-      kitchen = says.kitchenFailed(says.error(failure));
+      // A save that failed after other stations were saved as sent without a ticket: those
+      // stations are still told (`partial`, set by `sendOrder`).
+      const partial = (failure as { partial?: { unprinted?: SendUnprinted[] } }).partial;
+      const known = (done.unprinted ??= {});
+      for (const u of partial?.unprinted ?? []) {
+        known[u.stationName] = says.kitchenUnprinted(u.stationName, says.printFailure(u.reason));
+      }
+      kitchen = [says.kitchenFailed(says.error(failure)), ...Object.values(known)].join(' ');
     }
+  } else {
+    const known = Object.values(done.unprinted ?? {});
+    kitchen = known.length > 0 ? known.join(' ') : null;
   }
   onKitchen?.(kitchen);
   if (!mayPrint) return { kitchen, receipt: 'none' };

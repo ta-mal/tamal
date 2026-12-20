@@ -41,6 +41,16 @@
 .pos-bill-sums dd {
   margin: 0;
 }
+.pos-bill-extra {
+  display: block;
+  color: var(--muted-foreground);
+  font-size: 15px;
+}
+.pos-bill-sums > .pos-bill-due {
+  color: var(--foreground);
+  font-size: 22px;
+  font-weight: 800;
+}
 .pos-bill-sums > .pos-bill-total {
   margin-top: 6px;
   padding-top: 10px;

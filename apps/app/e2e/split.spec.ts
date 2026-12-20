@@ -64,6 +64,13 @@ test.describe('split the bill (#172)', () => {
       /Parte 3 de 3 · \$333\.33 · Por cobrar/,
     ]);
 
+    // #1148: the part's bill on screen says "Parte 1 de 3", its own total and the table's.
+    await checks(page).getByRole('button', { name: 'Imprimir' }).first().click();
+    const bill = page.getByRole('dialog', { name: 'Parte 1 de 3', exact: true });
+    await expect(bill.getByTestId('bill-total')).toHaveText('$333.34');
+    await expect(bill.getByTestId('bill-table-total')).toContainText('Total de la mesa$1,000.00');
+    await bill.getByRole('button', { name: 'Listo' }).click();
+
     await openPay(page, page.getByRole('button', { name: /^Cobrar/ }));
     const pay = page.getByRole('dialog', { name: 'Cobrar' });
     await expect(pay).toContainText('Por cobrar $333.34');
