@@ -11,6 +11,7 @@ import { FloorSheet, type Picked } from './FloorSheet';
 import { OrderCard } from './OrderCard';
 import { TableTile } from './TableTile';
 import '../floor.css';
+import '../floorPhone.css';
 
 /**
  * The device's clock, read again every `stepMs` and whenever the app comes back to the front.

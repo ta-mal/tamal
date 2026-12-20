@@ -219,11 +219,18 @@
     inset: auto 12px calc(80px + env(safe-area-inset-bottom)) 12px;
   }
 }
-/* "1 × Taco en el pedido, Deshacer" (#1174): on a phone, at the top, since the foot bar holds
-   Enviar and Cobrar and a notice after every tap must not sit on them. */
+/* "1 × Taco en el pedido, Deshacer" (#1174, #1218): on the bottom edge of the menu, where
+   AddedToast measures it (--toast-*), so it lies over no control of the screen: not the search,
+   the head or the order's bar (a phone) and not the rail or the ticket (a tablet). */
+.pos-toasts.is-added {
+  inset: auto auto var(--toast-bottom, 16px) var(--toast-left, 16px);
+  max-inline-size: var(--toast-width, none);
+}
+/* With no menu to measure, a phone's notice stays over its tab bar, never on the order's bar. */
 @media (max-width: 599px) {
   .pos-toasts.is-added {
-    inset: 64px 12px auto 12px;
+    inset: auto auto var(--toast-bottom, calc(80px + env(safe-area-inset-bottom)))
+      var(--toast-left, 12px);
   }
 }
 .pos-toast-action {

@@ -297,6 +297,12 @@
 .pos-discount .pos-quick + .pos-input {
   margin-top: 8px;
 }
+/* Under the extras (#1222): says that the sheet adds at the first tap and more can follow. */
+.pos-extras-hint {
+  margin: 0;
+  color: var(--muted-foreground);
+  font-size: 14px;
+}
 .pos-discount-preview {
   margin: 0;
   padding: 10px 14px;

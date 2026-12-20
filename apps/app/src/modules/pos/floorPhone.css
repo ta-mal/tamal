@@ -1,0 +1,56 @@
+/* The floor on the waiter's phone (#1219; docs/tamal/08-pos-design.md section 7, mockup 06): the
+   tables come first. The greeting keeps only its connection chips (its words are for a screen
+   reader, as on the order screen), the module's own title is the tab bar's "Mesas", the two ways
+   in with no table share one row, and the last row of tiles clears the tab bar. Loaded after
+   floor.css. */
+
+@media (max-width: 720px) {
+  .panel:has(.pos-floor) .greeting {
+    margin-bottom: 8px;
+    gap: 0;
+  }
+  .panel:has(.pos-floor) .greeting .display,
+  .panel:has(.pos-floor) .module-head {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+  .panel:has(.pos-floor) .greeting .lead {
+    display: none;
+  }
+  .panel:has(.pos-floor) .module {
+    gap: 8px;
+  }
+  .panel:has(.pos-floor) .pane-main {
+    padding: 12px;
+  }
+  .pos-floor {
+    gap: 12px;
+  }
+  .pos-floor-new {
+    flex-wrap: nowrap;
+  }
+  .pos-floor-new .pos-new {
+    flex: 1 1 0;
+    justify-content: center;
+    min-width: 0;
+    padding: 0 10px;
+    white-space: nowrap;
+  }
+  /* The areas are one row that scrolls sideways, not two or three rows before the first table. */
+  .pos-floor-filters {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+  .pos-floor-filters .pos-chip {
+    flex: none;
+  }
+  /* The last tile is never against the tab bar's edge. */
+  .panel:has(.pos-floor) {
+    padding-bottom: 16px;
+  }
+}

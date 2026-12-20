@@ -1,4 +1,4 @@
-import { useEffect } from 'react';
+import { useEffect, useLayoutEffect, useRef } from 'react';
 import { S } from '../../../strings';
 
 /** How long "Otro extra" stays offered (design 08 section 5.2, as the 5 s of "Deshacer"). */
@@ -24,6 +24,43 @@ export function AddedToast({
   onUndo: (rowKey: string) => void;
   onGone: () => void;
 }) {
+  const region = useRef<HTMLDivElement>(null);
+
+  // #1218: the notice sits on the bottom edge of the menu, over no control: the search, the
+  // categories, the head and the order are all outside it, on a phone and a tablet alike. Its
+  // text lets taps through; only "Deshacer" and "Otro extra" take them.
+  useLayoutEffect(() => {
+    const host = region.current;
+    const menu = document.querySelector('.pos-order .pos-menu');
+    if (notice === null || host === null || menu === null) return;
+    // Measured when it shows and again whenever the pane or the window changes size (a turned
+    // screen, a keyboard, the order panel growing), so it never lingers where the pane was.
+    const place = () => {
+      const pane = menu.getBoundingClientRect();
+      // A pane with no size (hidden) gives no place: the stylesheet's own corner stays.
+      if (pane.width === 0 || pane.height === 0) {
+        for (const name of ['--toast-left', '--toast-bottom', '--toast-width']) {
+          host.style.removeProperty(name);
+        }
+        return;
+      }
+      host.style.setProperty('--toast-left', `${String(Math.round(pane.left + 8))}px`);
+      host.style.setProperty(
+        '--toast-bottom',
+        `${String(Math.round(document.documentElement.clientHeight - pane.bottom + 8))}px`,
+      );
+      host.style.setProperty('--toast-width', `${String(Math.round(pane.width - 16))}px`);
+    };
+    place();
+    window.addEventListener('resize', place);
+    const watch = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(place);
+    watch?.observe(menu);
+    return () => {
+      window.removeEventListener('resize', place);
+      watch?.disconnect();
+    };
+  }, [notice]);
+
   useEffect(() => {
     if (notice === null) return;
     const timer = window.setTimeout(onGone, ADDED_TOAST_MS);
@@ -34,7 +71,12 @@ export function AddedToast({
 
   // The live region stays mounted and empty: a screen reader announces what is added to it.
   return (
-    <div className="pos-toasts is-sent is-added" role="status" data-testid="added-toast">
+    <div
+      ref={region}
+      className="pos-toasts is-sent is-added"
+      role="status"
+      data-testid="added-toast"
+    >
       {notice !== null && (
         <p className="pos-toast">
           {notice.text}
