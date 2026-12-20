@@ -596,6 +596,32 @@
 .pos-tline.is-sent {
   color: var(--muted-foreground);
 }
+/* "Repetir" (#1241, 48 px: a thumb, not a pin): the head's, for the last round... */
+.pos-head-repeat {
+  align-self: center;
+  min-height: 48px;
+  min-width: 88px;
+  /* Reaches up into the panel's padding, so the head is no taller than a title and a button. */
+  margin-top: -4px;
+  padding: 0 14px;
+  font-weight: 600;
+}
+/* ...and the header of an older round, above its first line. */
+.pos-round {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding-top: 8px;
+  color: var(--muted-foreground);
+  font-size: 13px;
+  font-weight: 600;
+}
+.pos-round-repeat {
+  min-height: 48px;
+  min-width: 88px;
+  padding: 0 14px;
+}
 /* "Send only some" (design 5.3): a circle at the left of each unsent dish; checked = goes. */
 .pos-tline:has(> .pos-hold) {
   grid-template-columns: 44px minmax(0, 1fr);

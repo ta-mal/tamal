@@ -9,19 +9,26 @@ export interface AddedNotice {
   /** The ticket row the dish landed on. */
   rowKey: string;
   text: string;
-  /** "extra": offers "Otro extra". "one": a face tap, offers "Deshacer" (#1174). */
-  kind: 'extra' | 'one';
+  /**
+   * "extra": offers "Otro extra". "one": a face tap, offers "Deshacer" (#1174). "repeat": a
+   * round repeated (#1241), "Deshacer" takes off all its copies (`rowKeys`).
+   */
+  kind: 'extra' | 'one' | 'repeat';
+  /** For "repeat": the rows of the copies. */
+  rowKeys?: readonly string[];
 }
 
 export function AddedToast({
   notice,
   onAnother,
   onUndo,
+  onUndoRepeat,
   onGone,
 }: {
   notice: AddedNotice | null;
   onAnother: (rowKey: string) => void;
   onUndo: (rowKey: string) => void;
+  onUndoRepeat: (rowKeys: readonly string[]) => void;
   onGone: () => void;
 }) {
   const region = useRef<HTMLDivElement>(null);
@@ -84,10 +91,11 @@ export function AddedToast({
             type="button"
             className="pos-toast-action"
             onClick={() => {
-              (notice.kind === 'one' ? onUndo : onAnother)(notice.rowKey);
+              if (notice.kind === 'repeat') onUndoRepeat(notice.rowKeys ?? []);
+              else (notice.kind === 'one' ? onUndo : onAnother)(notice.rowKey);
             }}
           >
-            {notice.kind === 'one' ? S.pos.item.undo : S.pos.item.anotherExtra}
+            {notice.kind === 'extra' ? S.pos.item.anotherExtra : S.pos.item.undo}
           </button>
         </p>
       )}

@@ -53,6 +53,7 @@ import {
   uuidv7,
   voidLine,
 } from './orderDocs';
+import { repeatLines, type RepeatResult } from './orderRepeat';
 import {
   type PinKeys,
   proveAuthorization,
@@ -152,6 +153,11 @@ export interface OrderCommands {
   replaceDish(orderId: string, lineId: string, input: DishInput): Promise<Order>;
   /** A line nobody sent, taken off the order. */
   removeDish(orderId: string, lineId: string): Promise<Order>;
+  /**
+   * #1241 "Repetir": the sent lines named come back as new unsent lines with the same options,
+   * note and seat, at today's menu price; a dish sold out or gone is skipped and named.
+   */
+  repeatRound(orderId: string, lineIds: readonly string[]): Promise<RepeatResult>;
   /**
    * #169 (proposed): a discount (percent or amount) or a courtesy on one dish, sent or not, with
    * a reason. Needs `pos.discount` or a manager's PIN (`authorizer`, zeroed whatever happens).
@@ -1265,6 +1271,19 @@ export function createOrderCommands(
         return onOrder(orderId, async (order, actor, db) =>
           replaceLine(order, lineId, await lineInput(db, input, actor), actor),
         );
+      }),
+
+    repeatRound: (orderId, lineIds) =>
+      selling(async () => {
+        const held: { result?: RepeatResult } = {};
+        const order = await onOrder(orderId, async (current, actor, db) => {
+          const made = await repeatLines(current, lineIds, actor, (input, at) =>
+            lineInput(db, input, at),
+          );
+          held.result = made;
+          return made.order;
+        });
+        return { added: [], pieces: 0, skipped: [], ...held.result, order };
       }),
 
     removeDish: (orderId, lineId) =>

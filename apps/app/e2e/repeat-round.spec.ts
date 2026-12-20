@@ -1,0 +1,178 @@
+import { expect, type Page, test } from '@playwright/test';
+import {
+  backToTable,
+  enter,
+  giveOwnTable,
+  keepSalesOnTablet,
+  openOrder,
+  pairByLink,
+} from './helpers';
+
+/**
+ * "Repetir" a sent round (#1241, design 08 section 5.2): one tap copies the round as unsent
+ * lines with the same options and note, "Deshacer" takes exactly those copies off, and "Enviar"
+ * sends only them. The mock is shared and never reset: every dish here has a name of its own.
+ */
+
+const OWNER = { Authorization: 'Bearer mock-owner' };
+const unique = (base: string) => `${base} ${Math.random().toString(36).slice(2, 7)}`;
+
+async function post(page: Page, path: string, data: unknown): Promise<{ id: string }> {
+  const answer = await page.request.post(`/v1${path}`, { headers: OWNER, data });
+  expect(answer.ok()).toBe(true);
+  return (await answer.json()) as { id: string };
+}
+
+async function plugPrinter(page: Page): Promise<void> {
+  await page.addInitScript(() => {
+    const w = window as unknown as { printed: string[]; tamalPrinter: unknown };
+    w.printed = [];
+    w.tamalPrinter = {
+      print: (job: { stationName: string; ticket: { title: string } }) => {
+        w.printed.push(`${job.stationName}|${job.ticket.title}`);
+        return Promise.resolve({ ok: true });
+      },
+    };
+  });
+}
+const printed = (page: Page) =>
+  page.evaluate(() => (window as unknown as { printed: string[] }).printed);
+
+async function start(page: Page) {
+  const categories = await page.request.get('/v1/menu/categories', { headers: OWNER });
+  const [category] = ((await categories.json()) as { items: { id: string }[] }).items;
+  const stations = await page.request.get('/v1/stations', { headers: OWNER });
+  const kitchen = ((await stations.json()) as { items: { id: string; name: string }[] }).items.find(
+    (s) => s.name === 'Cocina',
+  );
+  if (category === undefined || kitchen === undefined) throw new Error('The demo has no menu.');
+  const names = { cerveza: unique('Cerveza'), taco: unique('Taco') };
+  for (const name of Object.values(names)) {
+    await post(page, '/menu/items', {
+      name,
+      category_id: category.id,
+      price: 4500,
+      station_id: kitchen.id,
+    });
+  }
+  const label = await giveOwnTable(page);
+  await plugPrinter(page);
+  await keepSalesOnTablet(page);
+  await pairByLink(page);
+  await enter(page, 'Ana', '3333');
+  await page
+    .locator('.pos-table', { has: page.locator('.pos-table-label', { hasText: label }) })
+    .click();
+  await expect(page.getByRole('heading', { name: `Mesa ${label}` })).toBeVisible();
+  return names;
+}
+
+const menu = (page: Page) => page.getByRole('region', { name: 'Menú', exact: true });
+const ticket = (page: Page) => page.getByRole('region', { name: 'Pedido', exact: true });
+const unsentLines = (page: Page) => ticket(page).locator('.pos-tline:not(.is-sent)');
+
+async function tapFace(page: Page, name: string): Promise<void> {
+  await menu(page).getByRole('searchbox', { name: 'Buscar en el menú' }).fill(name);
+  await menu(page)
+    .getByRole('button', { name: new RegExp(name) })
+    .click();
+}
+
+/** Two beers and a taco, sent: the round to repeat. */
+async function sendRound(page: Page): Promise<{ cerveza: string; taco: string }> {
+  const names = await start(page);
+  await tapFace(page, names.cerveza);
+  await tapFace(page, names.cerveza);
+  await tapFace(page, names.taco);
+  await openOrder(page);
+  await ticket(page).getByRole('button', { name: 'Enviar (3)' }).click();
+  await backToTable(page);
+  await openOrder(page);
+  await expect(ticket(page).locator('.pos-tline.is-sent')).toHaveCount(2);
+  // `TAMAL_SHOTS=<folder>` takes a picture of the round, for the taste check.
+  const out = process.env.TAMAL_SHOTS;
+  if (out !== undefined) {
+    const size = page.viewportSize();
+    await page.screenshot({ path: `${out}/repeat-${String(size?.width)}-round.png` });
+  }
+  return names;
+}
+
+test.describe('Repetir a sent round (#1241)', () => {
+  test('one tap brings the round back unsent, and Enviar sends only it', async ({ page }) => {
+    await sendRound(page);
+    const before = (await printed(page)).length;
+    await expect(unsentLines(page)).toHaveCount(0);
+
+    // The one tap.
+    await ticket(page)
+      .getByRole('button', { name: /^Repetir/ })
+      .click();
+    await expect(unsentLines(page)).toHaveCount(2);
+    await expect(page.getByTestId('added-toast')).toContainText('Se repitieron 3');
+    await expect(ticket(page).getByRole('button', { name: 'Enviar (3)' })).toBeVisible();
+    // What was sent stays as it was.
+    await expect(ticket(page).locator('.pos-tline.is-sent')).toHaveCount(2);
+
+    await ticket(page).getByRole('button', { name: 'Enviar (3)' }).click();
+    await backToTable(page);
+    await openOrder(page);
+    await expect(ticket(page).locator('.pos-tline.is-sent')).toHaveCount(4);
+    // One ticket for the kitchen again, with the copies only.
+    expect((await printed(page)).length).toBe(before + 1);
+  });
+
+  test('Deshacer takes off exactly the copies, and Repetir works again', async ({ page }) => {
+    await sendRound(page);
+    const repeat = ticket(page).getByRole('button', { name: /^Repetir/ });
+    await repeat.click();
+    await expect(unsentLines(page)).toHaveCount(2);
+    await page.getByTestId('added-toast').getByRole('button', { name: 'Deshacer' }).click();
+    await expect(unsentLines(page)).toHaveCount(0);
+    await expect(ticket(page).locator('.pos-tline.is-sent')).toHaveCount(2);
+
+    await repeat.click();
+    await expect(unsentLines(page)).toHaveCount(2);
+  });
+
+  test('with no network the copies are made on the tablet all the same', async ({ page }) => {
+    await sendRound(page);
+    await page.context().setOffline(true);
+    await ticket(page)
+      .getByRole('button', { name: /^Repetir/ })
+      .click();
+    await expect(unsentLines(page)).toHaveCount(2);
+    await expect(page.getByTestId('added-toast')).toContainText('Se repitieron 3');
+    await page.context().setOffline(false);
+  });
+
+  test('an older round has its own Repetir; the latest one is in the head', async ({ page }) => {
+    const names = await sendRound(page);
+    // A later "Enviar" is a round of its own: rounds are told apart by the time they went out.
+    await page.waitForTimeout(11_000);
+    await tapFace(page, names.taco);
+    await ticket(page).getByRole('button', { name: 'Enviar (1)' }).click();
+    await backToTable(page);
+    await openOrder(page);
+    await expect(ticket(page).getByRole('button', { name: /^Repetir/ })).toHaveCount(2);
+    await ticket(page)
+      .getByTestId('round-head')
+      .getByRole('button', { name: /^Repetir/ })
+      .click();
+    // The older round was a beer pair and a taco: three pieces come back, not the latest one.
+    await expect(page.getByTestId('added-toast')).toContainText('Se repitieron 3');
+  });
+});
+
+test.describe('Repetir on a phone', () => {
+  test.use({ viewport: { width: 390, height: 844 } });
+
+  test('the sheet has Repetir on the round, and it adds the copies', async ({ page }) => {
+    await sendRound(page);
+    await ticket(page)
+      .getByRole('button', { name: /^Repetir/ })
+      .click();
+    await expect(unsentLines(page)).toHaveCount(2);
+    await expect(ticket(page).getByRole('button', { name: 'Enviar (3)' })).toBeVisible();
+  });
+});
