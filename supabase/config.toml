@@ -119,6 +119,11 @@ enabled = true
 file_size_limit = "50MiB"
 
 # Uncomment to configure local storage buckets
+# TM-1116: the private bucket for receipts and photos (`<tenant_id>/<sha256>`); the API signs 10-minute links.
+[storage.buckets.raw-files]
+public = false
+file_size_limit = "5MiB"
+
 # [storage.buckets.images]
 # public = false
 # file_size_limit = "50MiB"

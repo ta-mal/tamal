@@ -21,6 +21,7 @@ import psycopg
 import pytest
 from conformance_rig import Account, Walk
 from contract_rig import Op
+from files_rig import MemoryStorage
 from pairing_rig import CENTRO, RETRY_SECRET, Pairing
 from push_rig import Rig
 from review_rig import Review, pinned_url
@@ -31,6 +32,7 @@ from test_contract_conformance import NOT_BUILT, REAL, WANTED
 from v1_rig import VERIFIER
 
 from mermia_api.main import app
+from mermia_api.v1.files import storage
 from mermia_api.v1.session import token_verifier
 
 pytestmark = pytest.mark.db
@@ -50,6 +52,8 @@ def seed(
         client(url, Clock(today=SALES_TODAY)) as api,
     ):
         app.dependency_overrides[token_verifier] = lambda: VERIFIER
+        bucket = MemoryStorage()  # TM-1116: CI has no Storage
+        app.dependency_overrides[storage] = lambda: bucket
         review = Review(rig=rig, api=api, admin=admin)
         qr = Pairing(api=api, admin=admin, auth=review.auth)
         for person in (OWNER, LUPITA):
@@ -62,6 +66,7 @@ def seed(
             yield review, qr, Walk(api)
         finally:
             app.dependency_overrides.pop(token_verifier, None)
+            app.dependency_overrides.pop(storage, None)
             qr.cleanup()
             review.cleanup()
 
@@ -235,13 +240,21 @@ def catalog(w: Walk, who: dict[str, str]) -> UUID:
         "PATCH", "/v1/finance/expense-categories/{id}", 200, who, id=exp_cat["id"],
         body={"kind": "fixed", "version": exp_cat["version"]},
     )  # fmt: skip
+    ticket = w.call(  # TM-1116: a receipt photo, then its private link
+        "POST", "/v1/files", 201, who,
+        files={"file": ("ticket.jpg", b"\xff\xd8\xff\xe0" + b"\x00" * 2048, "image/jpeg")},
+        form={"purpose": "expense_receipt"},
+    )  # fmt: skip
+    got = w.call("GET", "/v1/files/{id}", 200, who, id=ticket["id"])
+    assert got["url"], "the file comes with a link to download it"
     spent = w.call(
         "POST", "/v1/finance/expenses", 201, who,
         body={
             "location_id": loc["id"], "category_id": exp_cat["id"], "amount": 150000,
-            "payment_method": "transfer",
+            "payment_method": "transfer", "receipt_file_id": ticket["id"],
         },
     )  # fmt: skip
+    assert spent["receipt_file_id"] == ticket["id"]
     w.call("GET", "/v1/finance/expenses/{id}", 200, who, id=spent["id"])
     w.call("GET", "/v1/finance/expenses", 200, who)
     w.call(

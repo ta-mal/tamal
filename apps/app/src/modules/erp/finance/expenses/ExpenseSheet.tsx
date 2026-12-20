@@ -19,6 +19,8 @@ import './expenses.css';
 import { EXPENSES_ES as T } from './expensesStrings';
 import { amountText, eraseDigit, METHODS, pushDigits, topCategories } from './expenses';
 import { Keypad } from './Keypad';
+import { ReceiptPicker } from './ReceiptPicker';
+import { useReceiptPhoto } from './useReceiptPhoto';
 
 export interface SheetData {
   categories: readonly ExpenseCategory[];
@@ -43,7 +45,7 @@ export function ExpenseSheet({
   data: SheetData;
   /** The business date now: the date's default. */
   today: string;
-  onSaved: (expense: Expense) => void;
+  onSaved: (expense: Expense, options?: { keepOpen: boolean }) => void;
   /** The server already has this expense (a 409 on the same key after a lost answer). */
   onDuplicate: () => void;
   onClose: () => void;
@@ -61,6 +63,9 @@ export function ExpenseSheet({
   const [note, setNote] = useState('');
   const [supplier, setSupplier] = useState('');
   const [saving, setSaving] = useState(false);
+  const photo = useReceiptPhoto(api);
+  /** Set when the expense was saved but its photo did not go up: the sheet stays for a retry. */
+  const [without, setWithout] = useState<Expense | null>(null);
   const [failure, setFailure] = useState<string | null>(null);
   // One key per sheet: a retry of the same expense never records it twice.
   const [key] = useState(newIdempotencyKey);
@@ -80,6 +85,7 @@ export function ExpenseSheet({
     setSaving(true);
     setFailure(null);
     try {
+      const receipt = await photo.settled(); // null: no photo, or it did not go up
       const made = await api.call('createExpense', {
         body: {
           location_id: place,
@@ -90,14 +96,43 @@ export function ExpenseSheet({
           ...(date !== '' && date !== today ? { business_date: date } : {}),
           ...(note.trim() === '' ? {} : { description: note.trim() }),
           ...(supplier === '' ? {} : { supplier_id: supplier }),
+          ...(receipt === null ? {} : { receipt_file_id: receipt }),
         },
         idempotencyKey: key,
       });
-      onSaved(made);
+      if (receipt === null && photo.state.status !== 'none') {
+        // the expense matters more than its photo: it is saved, and the photo can be retried
+        setWithout(made);
+        setSaving(false);
+        onSaved(made, { keepOpen: true });
+      } else onSaved(made);
     } catch (error) {
       if (isApiError(error) && error.status === 401) onExpired();
       else if (isApiError(error) && error.code === 'idempotency_conflict') onDuplicate();
       else setFailure(isApiError(error) && !error.unreachable ? error.messageEs : T.sheet.failed);
+      setSaving(false);
+    }
+  };
+
+  const retryPhoto = async () => {
+    if (without === null) return;
+    setSaving(true);
+    setFailure(null);
+    try {
+      const id = await photo.retry();
+      if (id === null) {
+        setFailure(T.photo.failed);
+        return;
+      }
+      const updated = await api.call('updateExpense', {
+        path: { id: without.id },
+        body: { receipt_file_id: id, version: without.version },
+      });
+      onSaved(updated);
+    } catch (error) {
+      if (isApiError(error) && error.status === 401) onExpired();
+      else setFailure(T.photo.failed);
+    } finally {
       setSaving(false);
     }
   };
@@ -107,6 +142,36 @@ export function ExpenseSheet({
       {label}
     </button>
   );
+
+  if (without !== null) {
+    return (
+      <Sheet
+        title={T.sheet.title}
+        onClose={onClose}
+        footer={
+          <button type="button" className="btn btn-primary btn-block" onClick={onClose}>
+            {T.photo.done}
+          </button>
+        }
+      >
+        <div className="pos-item-form expense-form">
+          <p className="notice notice-error" role="alert">
+            {failure ?? T.photo.savedWithout}
+          </p>
+          <button
+            type="button"
+            className="btn btn-outline"
+            disabled={saving || offline}
+            onClick={() => {
+              void retryPhoto();
+            }}
+          >
+            {saving ? T.photo.uploading : T.photo.retry}
+          </button>
+        </div>
+      </Sheet>
+    );
+  }
 
   return (
     <Sheet
@@ -237,6 +302,14 @@ export function ExpenseSheet({
                 </select>
               </div>
             )}
+            <ReceiptPicker
+              state={photo.state}
+              onPick={photo.pick}
+              onRetry={() => {
+                void photo.retry();
+              }}
+              onRemove={photo.remove}
+            />
           </div>
         </details>
         {failure !== null && (

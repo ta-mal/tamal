@@ -209,7 +209,8 @@ def test_every_account_route_but_me_declares_a_permission() -> None:
         for m, p, op in _OPS
         if {"userAuth": []} in op.get("security", []) and "x-permission" not in op
     }
-    assert undeclared == {("GET", "/v1/me")}
+    # TM-1116: a file's permission is by its purpose (`files.ACCESS`), not one per route
+    assert undeclared == {("GET", "/v1/me"), ("POST", "/v1/files"), ("GET", "/v1/files/{id}")}
 
 
 def _call(client: TestClient, auth_id: UUID, method: str, path: str) -> Any:

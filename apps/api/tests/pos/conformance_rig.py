@@ -42,6 +42,8 @@ class Walk:
         *,
         params: dict[str, Any] | None = None,
         body: Any = None,
+        files: dict[str, Any] | None = None,
+        form: dict[str, str] | None = None,
         **ids: Any,
     ) -> Any:
         """Call the real app and check status and body against the contract: the status is one
@@ -51,10 +53,10 @@ class Walk:
         op = self.ops[(method, template)]
         keyed = expect < 300 and takes_key(op)
         sent = {**headers, "Idempotency-Key": f"tm589-{uuid4()}"} if keyed else headers
-        first = self._answer(method, template, url, expect, sent, params, body)
+        first = self._answer(method, template, url, expect, sent, params, body, files, form)
         if keyed:
             # the same key again: the stored answer comes back, and it too must be the contract's
-            again = self._answer(method, template, url, expect, sent, params, body)
+            again = self._answer(method, template, url, expect, sent, params, body, files, form)
             assert again == first, f"{method} {template}: the replay differs from the first answer"
             self.replays.add((method, template))
         return first
@@ -68,8 +70,12 @@ class Walk:
         headers: dict[str, str],
         params: dict[str, Any] | None,
         body: Any,
+        files: dict[str, Any] | None = None,
+        form: dict[str, str] | None = None,
     ) -> Any:
-        r = self.api.request(method, url, headers=headers, params=params, json=body)
+        r = self.api.request(
+            method, url, headers=headers, params=params, json=body, files=files, data=form
+        )
         assert r.status_code == expect, f"{method} {url}: {r.status_code} {r.text[:400]}"
         op = self.ops[(method, template)]
         code = str(r.status_code)
