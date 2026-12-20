@@ -29,7 +29,7 @@ import { S } from '../../../strings';
 import { ClosedNotice, PaySheet } from '../pay/PaySheet';
 import { usePosContext } from '../PosContext';
 import { PaymentsStrip, paymentLabel } from './PaymentsStrip';
-import { ChecksStrip, ChecksStripSpace } from './ChecksStrip';
+import { ChecksStrip, ChecksStripSpace, splitWords } from './ChecksStrip';
 import { CancelOrderSheet } from './CancelOrderSheet';
 import { DiscountSheet } from './DiscountSheet';
 import { orderBase } from './discount';
@@ -602,6 +602,10 @@ export function OrderScreen({ target, headingLevel, onLeave, onSent }: OrderScre
             setBilling({});
             actions.printBill();
           }}
+          onSplit={() => {
+            setSplitting(true);
+          }}
+          {...(order === null ? {} : { splitWords: splitWords(order) })}
           onVoid={setVoiding}
           voided={voided}
           weightItems={weightItems}

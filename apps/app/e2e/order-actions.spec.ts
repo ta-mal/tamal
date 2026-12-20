@@ -197,9 +197,9 @@ test.describe('Cobrar is whole on screen with a split check (#977)', () => {
     });
     expect(scrolled.page).toBe(0);
     expect(scrolled.panel).toBeLessThanOrEqual(1);
-    // The list itself holds the overflow: it has more parts than it shows, side by side (#1164).
+    // Four parts wrap onto a second row rather than hide behind the edge (#1190).
     const list = await checks.getByRole('list').evaluate((ul) => ul.scrollWidth - ul.clientWidth);
-    expect(list).toBeGreaterThan(0);
+    expect(list).toBeLessThanOrEqual(1);
     const before = await pay(page).boundingBox();
     await tap(page, names[0] ?? '');
     await expect(page.getByTestId('order-total')).toHaveText('$70.00');

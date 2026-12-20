@@ -10,6 +10,7 @@ Status (2026-12-07): Tamal is a POS and an ERP in one app; milestones M0, M1, M2
 - 2026-12-19: the POS guests are optional chips inside the order; a free table opens straight on the menu (#1134, this PR).
 - 2026-12-19: the waiter's phone order screen follows design section 7 (menu first, a bottom bar with Enviar and Cuenta always in view, one-row head; #1144, on main once its first PR merges); the floor tiles, the dish sheet and tablet portrait remain on #1144.
 - 2026-12-19: after a split the "Cuentas" bar shows every part and Cobrar charges one part, not the whole table (#1164, on main once its PR merges).
+- 2026-12-20: a tablet's ticket shows four or more lines, with the buttons on the selected line only, and the split button in the foot (#1191, #1190, on main once its PR merges).
 - 2026-12-19: the cashier pays from the table's sheet with one-tap Exacto and bills built from what is due (#1136, on main once its PR merges).
 - 2026-12-20: an occupied table opens straight on its order (no preview sheet); the cashier pays from the order screen's Cobrar (#1166, on main once its PR merges).
 - 2026-12-07: M1 (POS core loop, inventory, costing, finance) is in progress. Open client PRs by Guillermo (#245 to #266) are not merged.
@@ -446,3 +447,11 @@ Status (2026-12-07): Tamal is a POS and an ERP in one app; milestones M0, M1, M2
 - Why: adding a round to an open table took 5 taps (table, Seguir pedido, dessert group, dish, Enviar); the tile already shows amount, time, unsent count and waiter. Toast and PoloTab take 1 tap back into an occupied table.
 - What it means: one tap on a table with one open order opens its order screen, for every role. A table with several orders still asks which, and picking one opens it at once (the "Volver a la mesa" step is gone). Orders with no table (Para llevar) keep their card sheet. Departure: the table sheet's **Cobrar $X** (#1136) is gone for tables, because the order screen already has **Cobrar $X** for people with `pos.pay`: the cashier's count from Mesas is the same (table, Cobrar, Exacto = 3). Adding a round: 3 taps (table, dish, Enviar).
 - Links: issue #1166, `docs/tamal/08-pos-design.md` 5.1, `apps/app/src/modules/pos/floor/FloorScreen.tsx`.
+
+### 2026-12-20 · On a tablet the ticket shows four or more lines; only the selected line shows its buttons (#1191, #1190, proposed)
+
+- Status: proposed
+- Decided by: nobody yet; the blind test (round 3) found one visible line on a 1280x800 tablet and a split bar cut at the edge, and the issue asked for four lines and buttons on the selected line only, so this is the recommended default
+- Why: the guest chips, the buttons of every line, the totals and the foot left about one line of room; Toast and PoloTab show the whole check.
+- What it means: on a tablet (721 px and wider) a line is one row of words; a tap on a line selects it (the newest dish is selected until another is tapped) and only that line shows its buttons, as one 48 px row: the stepper, **Descuento**, the pencil (**Cambiar** is its icon, its name is spoken) and the bin; a sent line shows **Descuento** and **Anular** side by side. One tap more than before to act on a line that is not the newest. **Dividir cuenta** (**Cambiar división**, **Ver división**) moves to the foot, beside **Descuento a la cuenta**, so the strip above the menu is only the parts, which wrap onto a second row (more than four scroll sideways) and none is cut; "IVA incluido" sits beside "Total". The part under **Cobrar** no longer touches its word. The phone is unchanged. Departure from design 5.5, which puts Dividir in the order header or the table actions: the header has no room for it at 1024 px.
+- Links: issues #1191 and #1190, `docs/tamal/08-pos-design.md` 5.1, 5.3, 5.5, `apps/app/src/modules/pos/order/Ticket.tsx`, `apps/app/src/modules/pos/orderTablet.css`.
