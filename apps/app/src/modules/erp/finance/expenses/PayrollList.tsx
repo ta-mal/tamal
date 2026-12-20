@@ -10,6 +10,7 @@ import { failureOf, LedgerSheet, PlaceSelect, type SaveFailure } from './LedgerS
 import { LEDGER_ES as T } from './ledgerStrings';
 import {
   addDays,
+  deleteQuestion,
   groupByPeriod,
   lastWeek,
   payrollCreateBody,
@@ -133,6 +134,11 @@ export function Payroll({ admin }: { admin: AdminContextValue }) {
             setEditing(null);
             setToast(T.payroll.saved);
           }}
+          onDeleted={(gone) => {
+            change((d) => d.filter((p) => p.id !== gone.id));
+            setEditing(null);
+            setToast(T.payroll.deleted);
+          }}
         />
       )}
       <p className="expense-toast" role="status" data-empty={toast === ''}>
@@ -150,6 +156,7 @@ export function PayrollSheet({
   onClose,
   onReload,
   onSaved,
+  onDeleted,
 }: {
   admin: AdminContextValue;
   today: string;
@@ -159,6 +166,8 @@ export function PayrollSheet({
   onClose: () => void;
   onReload: () => void;
   onSaved: (made: PayrollEntry, replaced: boolean) => void;
+  /** The entry was archived. Only an existing entry has it. */
+  onDeleted?: (gone: PayrollEntry) => void;
 }) {
   const { api, onExpired, locations } = admin;
   const ids = useId();
@@ -171,6 +180,7 @@ export function PayrollSheet({
   const [end, setEnd] = useState(row?.period_end ?? prefill?.end ?? week.end);
   const [saving, setSaving] = useState(false);
   const [failure, setFailure] = useState<SaveFailure | null>(null);
+  const [deleting, setDeleting] = useState(false);
   const [key] = useState(newIdempotencyKey);
   const badPeriod = start !== '' && end !== '' && !periodOk(start, end);
   const ready = cents > 0 && place !== '' && periodOk(start, end);
@@ -199,6 +209,21 @@ export function PayrollSheet({
     }
   };
 
+  const remove = async (gone: PayrollEntry) => {
+    setDeleting(true);
+    setFailure(null);
+    try {
+      await api.call('archivePayrollEntry', { path: { id: gone.id } });
+      onDeleted?.(gone);
+    } catch (error) {
+      if (isApiError(error) && error.status === 401) onExpired();
+      else if (isApiError(error) && !error.unreachable)
+        setFailure({ kind: 'other', message: error.messageEs });
+      else setFailure({ kind: 'other', message: T.payroll.deleteFailed });
+      setDeleting(false);
+    }
+  };
+
   return (
     <LedgerSheet
       title={row === null ? T.payroll.add : T.payroll.edit}
@@ -210,6 +235,23 @@ export function PayrollSheet({
       }}
       onClose={onClose}
       onReload={onReload}
+      remove={
+        row !== null && onDeleted !== undefined
+          ? {
+              label: T.payroll.remove,
+              question: deleteQuestion(
+                locations.find((l) => l.id === row.location_id)?.name ?? '',
+                row.period_start,
+                row.period_end,
+              ),
+              body: T.payroll.removeBody,
+              busy: deleting,
+              onYes: () => {
+                void remove(row);
+              },
+            }
+          : undefined
+      }
     >
       <AmountField cents={cents} onChange={setCents} />
       {(locations.length > 1 || row !== null) && (

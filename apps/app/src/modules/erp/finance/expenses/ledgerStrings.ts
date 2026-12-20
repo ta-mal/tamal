@@ -50,6 +50,10 @@ export const LEDGER_ES = {
     start: 'Del',
     end: 'Al',
     badPeriod: 'El periodo termina antes de empezar',
+    remove: 'Eliminar',
+    removeBody: 'Ya no contará en el estado de resultados.',
+    deleted: 'Nómina eliminada',
+    deleteFailed: 'No pudimos eliminar. Intenta de nuevo.',
   },
   month: {
     prevMonth: 'Mes anterior',

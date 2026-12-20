@@ -1,7 +1,8 @@
-import type { ReactNode } from 'react';
+import { useState, type ReactNode } from 'react';
 import { isApiError, type LocationRef } from '@tamal/api-client';
 import { connectionStatus } from '../../../../connectivity/connectivity';
 import { useConnectivity } from '../../../../connectivity/store';
+import { ConfirmArchive } from '../../../admin/kit';
 import { Sheet } from '../../../pos/floor/FloorSheet';
 import '../../../pos/floor.css';
 import '../../../pos/orderSheet.css';
@@ -33,6 +34,7 @@ export function LedgerSheet({
   onSave,
   onClose,
   onReload,
+  remove,
   children,
 }: {
   title: string;
@@ -42,10 +44,14 @@ export function LedgerSheet({
   onSave: () => void;
   onClose: () => void;
   onReload: () => void;
+  /** "Eliminar" with its confirmation; disabled while offline. Left out: no delete. */
+  remove?:
+    { label: string; question: string; body: string; busy: boolean; onYes: () => void } | undefined;
   children: ReactNode;
 }) {
   const offline = connectionStatus(useConnectivity()) !== 'online';
   const conflict = failure?.kind === 'conflict';
+  const [asking, setAsking] = useState(false);
   return (
     <Sheet
       title={title}
@@ -75,6 +81,30 @@ export function LedgerSheet({
             )}
           </div>
         )}
+        {remove !== undefined &&
+          (asking ? (
+            <ConfirmArchive
+              title={remove.question}
+              body={remove.body}
+              busy={remove.busy}
+              yes={remove.label}
+              onYes={remove.onYes}
+              onCancel={() => {
+                setAsking(false);
+              }}
+            />
+          ) : (
+            <button
+              type="button"
+              className="btn btn-outline"
+              disabled={saving || offline}
+              onClick={() => {
+                setAsking(true);
+              }}
+            >
+              {remove.label}
+            </button>
+          ))}
       </div>
     </Sheet>
   );

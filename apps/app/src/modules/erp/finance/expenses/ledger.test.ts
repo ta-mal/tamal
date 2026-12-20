@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { PayrollEntry, RecurringExpense } from '@tamal/api-client';
 import { fixedCostCreateBody, fixedCostUpdateBody } from './fixedCosts';
 import {
+  deleteQuestion,
   groupByPeriod,
   lastWeek,
   payrollCreateBody,
@@ -122,5 +123,13 @@ describe('payroll periods', () => {
     const sameWeek = { ...WEEK, id: 'p2', location_id: 'other' };
     const groups = groupByPeriod([older, WEEK, sameWeek]);
     expect(groups.map((g) => g.rows.map((r) => r.id))).toEqual([['p1', 'p2'], ['p0']]);
+  });
+});
+
+describe('payroll delete question', () => {
+  it('names the branch and the dates', () => {
+    expect(deleteQuestion('Centro', '2026-11-23', '2026-11-29')).toBe(
+      '¿Eliminar la nómina de Centro del 23 nov – 29 nov 2026?',
+    );
   });
 });
