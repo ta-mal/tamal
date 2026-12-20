@@ -227,6 +227,64 @@
     transition: none;
   }
 }
+/* #1193: the manager's pad is in view without scrolling. A tablet puts the pad beside the
+   questions (a wider sheet, two columns); a phone keeps one column with a smaller pad. */
+.pos-item-form {
+  grid-template-columns: minmax(0, 1fr);
+}
+.pos-void .pos-chip {
+  min-height: 48px;
+}
+.pos-void-pad .pinpad {
+  gap: 10px;
+}
+.pos-void-pad .pin-keys {
+  gap: 8px;
+}
+.pos-void-pad .pin-key {
+  min-height: 56px;
+}
+@media (max-height: 860px) {
+  .pos-void {
+    gap: 10px;
+  }
+  .pos-void .pos-group {
+    gap: 6px;
+  }
+  .pos-void-pad {
+    padding: 8px;
+  }
+}
+@media (max-width: 719px) {
+  /* A phone cannot show the questions and the pad together: the pad stays at the bottom, in
+     reach of the thumb, and the questions scroll above it. */
+  .pos-void > .pos-void-pad {
+    position: sticky;
+    bottom: 0;
+    z-index: 1;
+    box-shadow: 0 -8px 12px -8px rgba(6, 46, 35, 0.25);
+  }
+  .pos-void-pad .pin-key {
+    min-height: 52px;
+  }
+}
+@media (min-width: 720px) {
+  .pos-sheet:has(.pos-void > .pos-void-pad) {
+    width: min(760px, 100%);
+  }
+  .pos-void {
+    grid-template-columns: minmax(0, 1fr) 300px;
+    column-gap: 24px;
+    align-items: start;
+  }
+  .pos-void > * {
+    grid-column: 1;
+  }
+  .pos-void > .pos-void-pad {
+    grid-column: 2;
+    grid-row: 1 / span 6;
+  }
+}
 
 /* A discount or courtesy (#169): the same sheet as a void, in the calm accent (a discount is
    a gift of money, not a danger); the preview says in pesos what it will do before it is done. */

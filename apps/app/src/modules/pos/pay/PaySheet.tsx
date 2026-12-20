@@ -461,7 +461,7 @@ function PayForm({ order, commands, onClose, onDone }: PayFormProps) {
           </div>
         )}
         {checks.length > 1 && (
-          <div className="pos-group" role="group" aria-label={T.check}>
+          <div className="pos-group pos-pay-checks pos-pay-lean" role="group" aria-label={T.check}>
             <div className="pos-label">
               <span>{T.check}</span>
             </div>
@@ -485,7 +485,7 @@ function PayForm({ order, commands, onClose, onDone }: PayFormProps) {
           </div>
         )}
 
-        <div className="pos-group" role="radiogroup" aria-label={T.method}>
+        <div className="pos-group pos-pay-lean" role="radiogroup" aria-label={T.method}>
           <div className="pos-label">
             <span>{T.method}</span>
           </div>
@@ -507,7 +507,7 @@ function PayForm({ order, commands, onClose, onDone }: PayFormProps) {
           </div>
         </div>
 
-        <div className="pos-group">
+        <div className="pos-group pos-pay-row">
           <label className="pos-label" htmlFor={`${formId}-amount`}>
             <span>{T.amount}</span>
             <em>{T.amountHint}</em>
@@ -539,7 +539,7 @@ function PayForm({ order, commands, onClose, onDone }: PayFormProps) {
           </div>
         </div>
 
-        <div className="pos-group" role="group" aria-label={T.tip}>
+        <div className="pos-group pos-pay-tip pos-pay-lean" role="group" aria-label={T.tip}>
           <div className="pos-label">
             <span>{T.tip}</span>
           </div>
@@ -598,7 +598,7 @@ function PayForm({ order, commands, onClose, onDone }: PayFormProps) {
         </div>
 
         {form.method === 'cash' ? (
-          <div className="pos-group">
+          <div className="pos-group pos-pay-row pos-pay-cash">
             <label className="pos-label" htmlFor={`${formId}-tendered`}>
               <span>{T.tendered}</span>
               <em>{T.tenderedHint}</em>
@@ -655,7 +655,7 @@ function PayForm({ order, commands, onClose, onDone }: PayFormProps) {
             </p>
           </div>
         ) : (
-          <div className="pos-group">
+          <div className="pos-group pos-pay-row">
             <label className="pos-label" htmlFor={`${formId}-ref`}>
               <span>{T.referenceLabel[form.method]}</span>
             </label>
