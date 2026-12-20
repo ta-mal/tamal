@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { AGUA, GRINGA, id, LOCATION_ID, PASTOR } from './fixtures.testing';
+import { AGUA, GRINGA, id, item, LOCATION_ID, PASTOR } from './fixtures.testing';
 import { type Actor, addLine, closeIfPaid, openOrder, PosError, replaceLine } from './orderDocs';
 import { addPayment } from './paymentDocs';
 import {
@@ -72,6 +72,18 @@ describe('split in equal parts', () => {
     ]);
     expect(dues(split).reduce((a, b) => a + b, 0)).toBe(split.totals.total);
     expect(split.checks.every((c) => c.status === 'open' && c.in_split)).toBe(true);
+  });
+
+  it('gives $211.01 in 2 parts as $105.51 and $105.50: the first part takes the extra centavo (#1165)', () => {
+    const empty = openOrder(
+      { location: LOCATION, folio: 'A-0003', table: { id: id(403), label: '3' } },
+      ana(),
+    );
+    const order = addLine(empty, { item: item(210, 'Cena', 21101), qty: 1 }, ana(1));
+    expect(order.totals.total).toBe(21101);
+    const split = splitEqual(order, 2, ana(10));
+    expect(dues(split)).toEqual([10551, 10550]);
+    expect(dues(split).reduce((a, b) => a + b, 0)).toBe(21101);
   });
 
   it('dates the split and leaves a trail', () => {

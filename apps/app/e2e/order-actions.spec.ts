@@ -181,10 +181,7 @@ test.describe('Cobrar is whole on screen with a split check (#977)', () => {
     const names = await seat(page);
     await page.getByRole('button', { name: 'Dividir cuenta' }).click();
     const sheet = page.getByRole('dialog', { name: 'Dividir cuenta' });
-    for (let more = 0; more < 2; more += 1) {
-      await sheet.getByRole('button', { name: 'Una parte más' }).click();
-    }
-    await sheet.getByRole('button', { name: 'Dividir', exact: true }).click();
+    await sheet.getByRole('button', { name: '4 partes' }).click();
     const checks = page.getByRole('region', { name: 'Cuentas' });
     await expect(checks.getByRole('listitem')).toHaveCount(4);
     const send = ticket(page).getByRole('button', { name: /^Enviar/ });

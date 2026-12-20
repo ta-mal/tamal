@@ -676,6 +676,9 @@ export const S = {
       byItem: 'Por platillo',
       mode: 'Cómo dividir',
       parts: 'Partes',
+      // #1165 (proposed): tapping a number splits at once (design 5.5); "Otro" opens the stepper.
+      partsChip: (count: number) => `${count} partes`,
+      other: 'Otro',
       fewer: 'Una parte menos',
       more: 'Una parte más',
       addCheck: 'Agregar cuenta',

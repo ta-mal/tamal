@@ -43,10 +43,7 @@ async function seat(page: Page, price: number, width: number, height: number): P
 async function split(page: Page, parts: number): Promise<void> {
   await page.getByRole('button', { name: 'Dividir cuenta' }).click();
   const sheet = page.getByRole('dialog', { name: 'Dividir cuenta' });
-  for (let more = 2; more < parts; more += 1) {
-    await sheet.getByRole('button', { name: 'Una parte más' }).click();
-  }
-  await sheet.getByRole('button', { name: 'Dividir', exact: true }).click();
+  await sheet.getByRole('button', { name: `${parts} partes` }).click();
   await expect(checks(page).getByRole('listitem')).toHaveCount(parts);
 }
 

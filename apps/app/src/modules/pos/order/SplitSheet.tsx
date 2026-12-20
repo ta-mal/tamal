@@ -20,6 +20,8 @@ const T = S.pos.split;
 
 type Mode = 'equal' | 'by_item';
 
+const QUICK_PARTS = [2, 3, 4, 5, 6] as const;
+
 interface Props {
   order: Order;
   weightItems?: ReadonlySet<string> | undefined;
@@ -54,6 +56,9 @@ export function SplitSheet({ order, weightItems, onEqual, onByItem, onSingle, on
   // stays where the order holds it, else on check 1 (`placeDishes`).
   const [picked, setPlacement] = useState<Record<string, number>>(() => openingChoices());
   const placement = useMemo(() => placeDishes(order, picked, count), [order, picked, count]);
+  // The quick numbers (design 5.5); "Otro" opens the stepper for 7 and up, and a split already
+  // saved with more than 6 parts opens on it.
+  const [other, setOther] = useState(order.split_mode === 'equal' && order.checks.length > 6);
   const [busy, setBusy] = useState(false);
   const [failure, setFailure] = useState<string | null>(null);
 
@@ -77,6 +82,9 @@ export function SplitSheet({ order, weightItems, onEqual, onByItem, onSingle, on
       : preview.problem === null
         ? null
         : refusalText(preview.problem);
+
+  // Equal parts with the quick numbers showing: a tap on a number is the whole split.
+  const quickParts = mode === 'equal' && !other;
 
   async function run(action: () => Promise<void>) {
     setBusy(true);
@@ -124,7 +132,7 @@ export function SplitSheet({ order, weightItems, onEqual, onByItem, onSingle, on
       subtitle={T.subtitle}
       onClose={onClose}
       footer={
-        locked ? undefined : (
+        locked || (quickParts && order.checks.length <= 1) ? undefined : (
           <>
             {order.checks.length > 1 && (
               <button
@@ -138,17 +146,19 @@ export function SplitSheet({ order, weightItems, onEqual, onByItem, onSingle, on
                 {T.single}
               </button>
             )}
-            <button
-              type="button"
-              className="btn btn-primary btn-pos pos-submit"
-              aria-disabled={busy || problem !== null}
-              onClick={() => {
-                if (busy || problem !== null) return;
-                void run(() => (mode === 'equal' ? onEqual(parts) : onByItem(count, placement)));
-              }}
-            >
-              <span>{busy ? T.saving : T.confirm}</span>
-            </button>
+            {!quickParts && (
+              <button
+                type="button"
+                className="btn btn-primary btn-pos pos-submit"
+                aria-disabled={busy || problem !== null}
+                onClick={() => {
+                  if (busy || problem !== null) return;
+                  void run(() => (mode === 'equal' ? onEqual(parts) : onByItem(count, placement)));
+                }}
+              >
+                <span>{busy ? T.saving : T.confirm}</span>
+              </button>
+            )}
           </>
         )
       }
@@ -187,7 +197,43 @@ export function SplitSheet({ order, weightItems, onEqual, onByItem, onSingle, on
             {mode === 'equal' ? (
               <div className="pos-group">
                 <span className="pos-label">{T.parts}</span>
-                {stepper(parts, setParts)}
+                {quickParts ? (
+                  <div className="pos-quick" role="group" aria-label={T.parts}>
+                    {QUICK_PARTS.map((n) => (
+                      <button
+                        key={n}
+                        type="button"
+                        aria-label={T.partsChip(n)}
+                        aria-pressed={order.split_mode === 'equal' && order.checks.length === n}
+                        className="pos-chip"
+                        disabled={busy || problem !== null}
+                        onClick={() => {
+                          if (order.split_mode === 'equal' && order.checks.length === n) {
+                            onClose();
+                            return;
+                          }
+                          setParts(n);
+                          void run(() => onEqual(n));
+                        }}
+                      >
+                        {n}
+                      </button>
+                    ))}
+                    <button
+                      type="button"
+                      className="pos-chip"
+                      disabled={busy}
+                      onClick={() => {
+                        setParts(7);
+                        setOther(true);
+                      }}
+                    >
+                      {T.other}
+                    </button>
+                  </div>
+                ) : (
+                  stepper(parts, setParts)
+                )}
               </div>
             ) : (
               <>
@@ -229,18 +275,20 @@ export function SplitSheet({ order, weightItems, onEqual, onByItem, onSingle, on
                 </ul>
               </>
             )}
-            <ol className="pos-split-preview" aria-label={T.list}>
-              {preview.totals.map((check) => (
-                <li key={check.id}>
-                  <span>
-                    {check.equal_part
-                      ? T.partOf(check.equal_part.part, check.equal_part.parts)
-                      : S.pos.pay.checkName(check.seq)}
-                  </span>
-                  <b>{formatCentavos(check.totals.total)}</b>
-                </li>
-              ))}
-            </ol>
+            {!quickParts && (
+              <ol className="pos-split-preview" aria-label={T.list}>
+                {preview.totals.map((check) => (
+                  <li key={check.id}>
+                    <span>
+                      {check.equal_part
+                        ? T.partOf(check.equal_part.part, check.equal_part.parts)
+                        : S.pos.pay.checkName(check.seq)}
+                    </span>
+                    <b>{formatCentavos(check.totals.total)}</b>
+                  </li>
+                ))}
+              </ol>
+            )}
             {(problem ?? failure) !== null && (
               <p className="pos-ticket-error" role="alert">
                 <span>{problem ?? failure}</span>
