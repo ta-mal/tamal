@@ -83,6 +83,38 @@ test.describe('split the bill (#172)', () => {
     await expect(splitSheet(page)).toContainText('Ya hay un cobro en esta mesa');
   });
 
+  test('Otro opens the stepper: 7 parts show their amounts and Dividir saves them (#1165)', async ({
+    page,
+  }) => {
+    await orderOf(page, [{ name: unique('Banquete'), price: 70000 }]);
+    await page.getByRole('button', { name: 'Dividir cuenta' }).click();
+    const sheet = splitSheet(page);
+    await sheet.getByRole('button', { name: 'Otro' }).click();
+    // Otro starts at 7.
+    await expect(sheet.getByRole('list', { name: 'Cuentas' }).getByRole('listitem')).toHaveCount(7);
+    await sheet.getByRole('button', { name: 'Dividir', exact: true }).click();
+    await expect(checks(page).getByRole('listitem')).toHaveCount(7);
+    await expect(checks(page).getByRole('listitem').first()).toContainText('Parte 1 de 7');
+  });
+
+  test('tapping the number it is already split in changes nothing and closes the sheet (#1165)', async ({
+    page,
+  }) => {
+    await orderOf(page, [{ name: unique('Banquete'), price: 10000 }]);
+    await page.getByRole('button', { name: 'Dividir cuenta' }).click();
+    await splitSheet(page).getByRole('button', { name: '2 partes' }).click();
+    await expect(checks(page).getByRole('listitem')).toHaveCount(2);
+    await page.getByRole('button', { name: 'Cambiar división' }).click();
+    const sheet = splitSheet(page);
+    await expect(sheet.getByRole('button', { name: '2 partes' })).toHaveAttribute(
+      'aria-pressed',
+      'true',
+    );
+    await sheet.getByRole('button', { name: '2 partes' }).click();
+    await expect(sheet).toHaveCount(0);
+    await expect(checks(page).getByRole('listitem')).toHaveCount(2);
+  });
+
   test('by dish: each check has its own dishes and total, and each can be printed', async ({
     page,
   }) => {

@@ -1,0 +1,67 @@
+import { renderToStaticMarkup } from 'react-dom/server';
+import { describe, expect, it } from 'vitest';
+import { id, item, LOCATION_ID } from '../../../local/fixtures.testing';
+import { addLine, openOrder } from '../../../local/orderDocs';
+import { splitEqual } from '../../../local/splitDocs';
+import { SplitSheet } from './SplitSheet';
+
+const actor = (offset = 0) => ({
+  by: id(300),
+  deviceId: id(900),
+  now: Date.parse('2026-12-20T18:00:00Z') + offset,
+});
+const empty = openOrder(
+  {
+    location: { id: LOCATION_ID, timezone: 'America/Mexico_City', business_day_cutoff: '04:00' },
+    folio: 'A-0009',
+    table: { id: id(409), label: '9' },
+  },
+  actor(),
+);
+const dinner = addLine(empty, { item: item(210, 'Cena', 21100), qty: 1 }, actor(1));
+
+const html = (order: typeof empty) =>
+  renderToStaticMarkup(
+    <SplitSheet
+      order={order}
+      onEqual={() => Promise.resolve()}
+      onByItem={() => Promise.resolve()}
+      onSingle={() => Promise.resolve()}
+      onClose={() => undefined}
+    />,
+  );
+
+describe('the split sheet (#1165)', () => {
+  it('shows the numbers 2 to 6 and Otro, and no Dividir button to press after a number', () => {
+    const markup = html(dinner);
+    for (const n of [2, 3, 4, 5, 6]) expect(markup).toContain(`aria-label="${n} partes"`);
+    expect(markup).toContain('Otro');
+    expect(markup).not.toContain('>Dividir<');
+    expect(markup).not.toContain('Volver a una cuenta');
+  });
+
+  it('marks the number the order is already split in and offers to go back to one check', () => {
+    const markup = html(splitEqual(dinner, 3, actor(10)));
+    expect(markup).toMatch(
+      /aria-label="3 partes"[^>]*aria-pressed="true"|aria-pressed="true"[^>]*aria-label="3 partes"/,
+    );
+    expect(markup).not.toMatch(/aria-label="2 partes"[^>]*aria-pressed="true"/);
+    expect(markup).toContain('Volver a una cuenta');
+  });
+
+  it('opens on the stepper, with Dividir, when the order is split in more than 6', () => {
+    const markup = html(splitEqual(dinner, 8, actor(10)));
+    expect(markup).not.toContain('aria-label="2 partes"');
+    expect(markup).toContain('Una parte más');
+    expect(markup).toContain('>Dividir<');
+  });
+
+  it('with no dish, the numbers are disabled and the sheet says why', () => {
+    const markup = html(empty);
+    expect(markup).toContain('Agrega un platillo antes de dividir la cuenta.');
+    expect(markup).toMatch(
+      /<button[^>]*aria-label="2 partes"[^>]*disabled=""|<button[^>]*disabled=""[^>]*aria-label="2 partes"/,
+    );
+    expect(markup).not.toContain('>Dividir<');
+  });
+});
