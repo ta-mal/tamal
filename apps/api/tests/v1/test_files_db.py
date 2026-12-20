@@ -167,6 +167,7 @@ def test_what_is_not_a_photo_is_refused_whatever_it_is_called(
 ) -> None:
     r = up(client, rig.a.bearer, data, name="ticket.jpg", kind="image/jpeg")  # it says it is a JPEG
     assert r.status_code == 415, r.text
+    assert r.json()["error"]["code"] == "validation_error"  # the declared 415 shape (#1152)
     assert r.json()["error"]["message_es"]
     assert rig.rows(rig.a.tenant) == [] and bucket.objects == {}
 
