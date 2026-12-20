@@ -42,3 +42,34 @@
 .pos-edit {
   white-space: nowrap;
 }
+
+/* A tablet's ticket is as tall as the screen allows (800 or 768 px with the bars above it), so
+   it spends no more room than it needs: a line with its option, its note, its stepper and its
+   three buttons is whole in the lines' box, never cut at the bottom edge (#1163), while the foot
+   keeps Cobrar in view (#953). Taps stay 44 px and over; only the gaps between them shrink. */
+@media (min-width: 721px) {
+  .panel:has(> .pos-order) {
+    padding-top: 10px;
+    padding-bottom: max(10px, env(safe-area-inset-bottom));
+  }
+  .panel > .pos-order {
+    gap: 4px;
+  }
+  .pos-ticket {
+    gap: 6px;
+    padding: 12px 14px;
+  }
+  .pos-tline {
+    gap: 4px;
+    padding: 6px 0;
+  }
+  .pos-order-discount {
+    margin: 0;
+  }
+  .pos-send {
+    margin-bottom: 4px;
+  }
+  .pos-ticket-foot {
+    padding-top: 6px;
+  }
+}
