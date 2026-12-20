@@ -53,7 +53,10 @@ def test_demo_dishes_give_the_mocks_numbers_and_a_dish_without_recipe_is_missing
     by_name = {d["name"]: d for d in listed(i)}
     checked = 0
     for item in demo.MENU_ITEMS:
-        want, got = demo.dish_cost(item), by_name[item.name]
+        want, got = (
+            demo.dish_cost(item, (demo.SETTINGS.target_food_cost_pct, "restaurant")),
+            by_name[item.name],
+        )
         assert (got["price"], got["price_net"]) == (want.price, want.price_net), item.name
         if want.cost is None:
             assert (got["cost"], got["margin"], got["food_cost_pct"]) == (None, None, None)
@@ -213,6 +216,72 @@ def test_the_target_comes_from_the_tenants_setting(own: Own) -> None:
     exact = Decimal(400) * 100 / 28 * Decimal("1.16")
     assert after["suggested_price"] % 500 == 0 and after["suggested_price"] >= exact
     assert after["suggested_price"] - exact < 500
+
+
+def test_the_target_is_the_dishs_own_else_its_categorys_else_the_restaurants(own: Own) -> None:
+    """#1236: set through the menu routes, read through the costing routes; null falls back."""
+    plato, cat = f"/v1/menu/items/{own.dish}", f"/v1/menu/categories/{own.cat}"
+
+    def target() -> tuple[Decimal, str, bool]:
+        items = own.get(f"{DISHES}?location_id={own.loc}").json()["items"]
+        d = {x["name"]: x for x in items}["Plato"]  # 30.9 % of its net price
+        return Decimal(d["target_food_cost_pct"]), d["target_source"], d["over_target"]
+
+    def patch(url: str, value: str | None, user: UUID | None = None) -> Any:
+        return own.i.call("PATCH", url, user or own.user, json={"target_food_cost_pct": value})
+
+    assert target() == (Decimal(32), "restaurant", False)
+    done = patch(cat, "28")
+    assert done.status_code == 200 and Decimal(done.json()["target_food_cost_pct"]) == 28
+    assert target() == (Decimal(28), "category", True)
+    done = patch(plato, "35")
+    assert done.status_code == 200 and Decimal(done.json()["target_food_cost_pct"]) == 35
+    assert target() == (Decimal(35), "dish", False)
+    got = own.i.call("GET", f"/v1/menu/items/{own.dish}", own.user).json()
+    assert Decimal(got["target_food_cost_pct"]) == 35
+    detail = own.get(f"{DISHES}/{own.dish}?location_id={own.loc}").json()
+    assert (Decimal(detail["target_food_cost_pct"]), detail["target_source"]) == (
+        Decimal(35),
+        "dish",
+    )
+    listed_cat = own.i.call("GET", "/v1/menu/categories", own.user).json()["items"]
+    assert [Decimal(c["target_food_cost_pct"]) for c in listed_cat] == [28]
+    assert patch(plato, None).json()["target_food_cost_pct"] is None  # null clears
+    assert target() == (Decimal(28), "category", True)
+    assert patch(cat, None).status_code == 200
+    assert target() == (Decimal(32), "restaurant", False)
+    own.target("30")
+    assert target() == (Decimal(30), "restaurant", True)
+
+
+def test_a_target_over_100_or_not_a_number_is_422_and_a_waiter_cannot_set_one(own: Own) -> None:
+    for bad in ("101", "-1", "abc"):
+        for url in (f"/v1/menu/items/{own.dish}", f"/v1/menu/categories/{own.cat}"):
+            answer = own.i.call("PATCH", url, own.user, json={"target_food_cost_pct": bad})
+            assert answer.status_code == 422, (url, bad, answer.text)
+    waiter, auth = uuid4(), uuid4()
+    a = own.i.m.qr.admin
+    a.execute(
+        "insert into public.app_user (id, name, auth_user_id) values (%s, 'Mesero', %s)",
+        (waiter, auth),
+    )
+    a.execute(
+        "insert into public.membership (tenant_id, user_id, role, location_ids, all_locations)"
+        " values (%s, %s, 'waiter', null, true)",
+        (own.tenant, waiter),
+    )
+    own.i.m.qr.auth[waiter] = auth
+    try:
+        for url in (f"/v1/menu/items/{own.dish}", f"/v1/menu/categories/{own.cat}"):
+            answer = own.i.call("PATCH", url, waiter, json={"target_food_cost_pct": "20"})
+            assert answer.status_code == 403, (url, answer.text)
+    finally:
+        a.execute("delete from public.membership where user_id = %s", (waiter,))
+        a.execute("delete from public.app_user where id = %s", (waiter,))
+    stored = own.i.m.qr.one(
+        "select target_food_cost_pct from public.menu_item where id = %s", (own.dish,)
+    )
+    assert stored is None
 
 
 def test_margin_after_card_fee_follows_only_the_card_fee_setting(own: Own) -> None:

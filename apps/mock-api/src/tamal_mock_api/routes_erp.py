@@ -25,6 +25,7 @@ from tamal_mock_api.kit import (
     perm,
     user_bearer,
 )
+from tamal_mock_api.state import STATE
 
 router = APIRouter(prefix="/v1", dependencies=[Depends(user_bearer)])
 LocationId = Annotated[UUID, Query(description="The location to answer for.")]
@@ -580,7 +581,7 @@ def list_dish_costs(
     limit: Limit = 200,
     cursor: CursorParam = None,
 ) -> Page[f.DishCost]:
-    rows = demo.dish_costs(category_id)
+    rows = demo.dish_costs(category_id, lambda m: STATE.target_of(m.id))
     return page(
         [r for r in rows if over_target is None or r.over_target is over_target], limit, cursor
     )
@@ -597,7 +598,7 @@ def get_dish_cost(
     location_id: LocationId,
     as_of: Annotated[dt.date | None, Query(description="None = today.")] = None,
 ) -> f.DishCostDetail:
-    detail = demo.dish_cost_detail_of(menu_item_id)
+    detail = demo.dish_cost_detail_of(menu_item_id, lambda m: STATE.target_of(m.id))
     if detail is None:
         raise not_found("menu item")
     return detail

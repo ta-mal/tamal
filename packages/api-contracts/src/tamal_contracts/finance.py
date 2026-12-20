@@ -8,6 +8,7 @@ Draft: Arturo owns this half of the contract.
 
 import datetime as dt
 from enum import StrEnum
+from typing import Literal
 from uuid import UUID
 
 from pydantic import AwareDatetime, Field, JsonValue
@@ -35,6 +36,10 @@ class CostConfidence(StrEnum):
     missing = "missing"  # no recipe, or an ingredient with no price
 
 
+TargetSource = Literal["dish", "category", "restaurant"]
+# dish: its own target; category: its menu category's; restaurant: the tenant setting (32 unset)
+
+
 class DishCost(Model):
     menu_item_id: UUID
     name: str
@@ -49,7 +54,13 @@ class DishCost(Model):
     food_cost_pct: Pct | None = Field(default=None, description="cost / price_net.")
     margin: Cents | None = Field(default=None, description="price_net - cost.")
     margin_after_card_fee: Cents | None = None
-    target_food_cost_pct: Pct
+    target_food_cost_pct: Pct = Field(
+        description="The dish's effective target: its own, else its category's, else the "
+        "restaurant's (since v0.58.0, #1236)."
+    )
+    target_source: TargetSource = Field(
+        description="Where `target_food_cost_pct` comes from (since v0.58.0, #1236)."
+    )
     over_target: bool
     suggested_price: NonNegativeCents | None = Field(
         default=None,

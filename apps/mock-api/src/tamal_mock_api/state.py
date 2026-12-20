@@ -15,6 +15,7 @@ the last thing it sent.
 
 import datetime as dt
 from dataclasses import dataclass, replace
+from decimal import Decimal
 from typing import Literal
 from uuid import UUID
 
@@ -94,6 +95,7 @@ class PosState:
         self.cash: dict[UUID, tuple[int, CashMovement]] = {}
         self.menu: dict[UUID, tuple[int, MenuItem]] = {}
         self.new_categories: list[MenuCategory] = []
+        self.changed_categories: dict[UUID, MenuCategory] = {}  # demo ones changed (#1236)
         # TM-158: modifier groups made or changed in the menu editor, by id (demo ones included
         # once changed), each with the number of its last change.
         self.groups: dict[UUID, tuple[int, ModifierGroup]] = {}
@@ -234,6 +236,34 @@ class PosState:
         """Remember a changed menu item. It gets a sequence number, like a pushed document, so
         the pull sends it to every device whose cursor is before it."""
         self.menu[item.id] = (self._next(), item)
+
+    def categories(self) -> list[MenuCategory]:
+        """The demo's categories, as changed, and the ones made in the menu editor."""
+        return [
+            *(self.changed_categories.get(m.id, m) for m in demo.CATEGORIES),
+            *self.new_categories,
+        ]
+
+    def change_category(self, category: MenuCategory) -> None:
+        made = [m.id for m in self.new_categories]
+        if category.id in made:
+            self.new_categories[made.index(category.id)] = category
+        else:
+            self.changed_categories[category.id] = category
+
+    def target_of(self, item_id: UUID) -> tuple[Decimal, Literal["dish", "category", "restaurant"]]:
+        """#1236: a dish's food-cost target from what the menu editor has set so far."""
+        item = next((m for m in self.menu_items() if m.id == item_id), None)
+        if item is not None and item.target_food_cost_pct is not None:
+            return item.target_food_cost_pct, "dish"
+        for category in self.categories():
+            if (
+                item is not None
+                and category.id == item.category_id
+                and category.target_food_cost_pct is not None
+            ):
+                return category.target_food_cost_pct, "category"
+        return self.settings[1].target_food_cost_pct, "restaurant"
 
     def change_location(self, location: Location) -> None:
         self.location = (self._next(), location)

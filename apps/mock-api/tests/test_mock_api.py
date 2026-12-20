@@ -1131,7 +1131,7 @@ def test_an_un_paired_device_is_told_so() -> None:
 
 def test_the_server_answers_with_no_token_at_all() -> None:
     health = Health.model_validate(client.get("/v1/health").json())
-    assert health.status == "ok" and health.api_version == SPEC["info"]["version"] == "0.57.4"
+    assert health.status == "ok" and health.api_version == SPEC["info"]["version"] == "0.58.0"
     assert health.min_app_version == "0.1.0"
 
 
@@ -1536,3 +1536,39 @@ def test_demo_dashboard_best_and_worst_dishes_are_ranked_by_margin() -> None:
     assert (len(top), len(bottom)) == (5, 5)
     assert top == sorted(top, reverse=True) and bottom == sorted(bottom)
     assert min(top) > max(bottom)
+
+
+def test_the_food_cost_target_is_per_category_with_a_dish_override() -> None:
+    """#1236: demo targets Bebidas 20, Tacos 30, Especialidades 38, Postres 25 and the Alambre de
+    res its own 40; a PATCH of a category or a dish moves the costs, and null falls back."""
+    cats = {c["name"]: c for c in client.get("/v1/menu/categories").json()["items"]}
+    assert {n: cats[n]["target_food_cost_pct"] for n in ("Bebidas", "Tacos", "Especialidades")} == {
+        "Bebidas": "20",
+        "Tacos": "30",
+        "Especialidades": "38",
+    }
+    assert cats["Postres"]["target_food_cost_pct"] == "25"
+
+    def costs() -> dict[str, tuple[str, str]]:
+        rows = client.get("/v1/costing/dishes", params={"location_id": LOC}).json()["items"]
+        return {r["name"]: (r["target_food_cost_pct"], r["target_source"]) for r in rows}
+
+    got = costs()
+    assert got["Alambre de res"] == ("40", "dish")
+    assert got["Alambre de pollo"] == ("38", "category")
+    assert got["Agua de jamaica"] == ("20", "category")
+    assert got["Platillo del día"][1] == "restaurant"  # no category
+    bebidas = cats["Bebidas"]["id"]
+    try:
+        done = client.patch(f"/v1/menu/categories/{bebidas}", json={"target_food_cost_pct": None})
+        assert done.status_code == 200 and done.json()["target_food_cost_pct"] is None
+        assert costs()["Agua de jamaica"][1] == "restaurant"
+        assert (
+            client.patch(
+                f"/v1/menu/categories/{bebidas}", json={"target_food_cost_pct": "101"}
+            ).status_code
+            == 422
+        )
+    finally:
+        client.patch(f"/v1/menu/categories/{bebidas}", json={"target_food_cost_pct": "20"})
+    assert costs()["Agua de jamaica"] == ("20", "category")

@@ -77,9 +77,22 @@ def answer_location(s: Session, item: UUID, asked: UUID | None) -> UUID:
     return location
 
 
+def _with_targets(s: Session, items: list[c.MenuItem]) -> list[c.MenuItem]:
+    """#1236: the dish's own food-cost target (the POS reader does not carry it)."""
+    rows = s.conn.execute(
+        "select id, target_food_cost_pct from public.menu_item"
+        " where tenant_id = %s and id = any(%s)",
+        (s.caller.tenant_id, [i.id for i in items]),
+    ).fetchall()
+    own = {r[0]: r[1] for r in rows}
+    return [i.model_copy(update={"target_food_cost_pct": own.get(i.id)}) for i in items]
+
+
 def read_item(s: Session, item: UUID, asked: UUID | None) -> c.MenuItem:
     location = answer_location(s, item, asked)
-    (found,) = menu_items(s.conn, s.caller.tenant_id, location, [item], unpriced=0)
+    (found,) = _with_targets(
+        s, menu_items(s.conn, s.caller.tenant_id, location, [item], unpriced=0)
+    )
     return found
 
 
@@ -127,7 +140,7 @@ def list_menu_items(
         "limit": limit + 1,
     }
     ids = [r[0] for r in s.conn.execute(_LIST, args).fetchall()]
-    rows = menu_items(s.conn, s.caller.tenant_id, location, ids, unpriced=0)
+    rows = _with_targets(s, menu_items(s.conn, s.caller.tenant_id, location, ids, unpriced=0))
     return page(rows, limit, lambda m: m.id)
 
 

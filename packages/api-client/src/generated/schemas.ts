@@ -1,5 +1,5 @@
 /**
- * Generated from packages/api-contracts/openapi/tamal.v1.json (contract 0.57.4).
+ * Generated from packages/api-contracts/openapi/tamal.v1.json (contract 0.58.0).
  * Do not edit: run `pnpm generate:api`.
  */
 export type AdjustmentKind = 'opening_balance' | 'manual_adjustment';
@@ -259,6 +259,8 @@ export interface MenuCategory {
   name: string;
   parent_id?: string | null;
   sort_order?: number;
+  /** Since v0.58.0 (#1236): the food-cost target of the dishes of the category, in percent points ('30' is 30 %), 0 to 100. The effective target of a dish is its own, else its category's, else the restaurant's (`TenantSettings.target_food_cost_pct`); `DishCost.target_source` says which. Null: none set here, the next level applies. On a PATCH, null clears it and leaving it out changes nothing. Set by who may change the menu (`catalog.write`). Read on the back-office routes only: a POS device is sent null. */
+  target_food_cost_pct?: DecimalString | null;
   version: number;
 }
 
@@ -301,6 +303,8 @@ export interface MenuItem {
   sort_order?: number;
   /** Where its ticket prints. None = nowhere. */
   station_id?: string | null;
+  /** Since v0.58.0 (#1236): the food-cost target of the dish, in percent points ('30' is 30 %), 0 to 100. The effective target of a dish is its own, else its category's, else the restaurant's (`TenantSettings.target_food_cost_pct`); `DishCost.target_source` says which. Null: none set here, the next level applies. On a PATCH, null clears it and leaving it out changes nothing. Set by who may change the menu (`catalog.write`). Read on the back-office routes only: a POS device is sent null. */
+  target_food_cost_pct?: DecimalString | null;
   /** Fraction as a decimal string: '0.16' means 16 %. From 0 to 9.9999, up to 4 decimals. */
   tax_rate: DecimalString;
   version: number;
@@ -861,6 +865,10 @@ export interface Discount {
   reason_code: string;
 }
 
+/**
+ * Where `target_food_cost_pct` comes from (since v0.58.0, #1236).
+ */
+export type DishCostTargetSource = 'dish' | 'category' | 'restaurant';
 export interface DishCost {
   /** None for a dish with no category (since v0.40.0). */
   category_id?: string | null;
@@ -881,10 +889,16 @@ export interface DishCost {
   price_net: Centavos;
   /** With IVA: the price that hits the target, rounded to a friendly number. */
   suggested_price?: Centavos | null;
-  /** Percent points as a decimal string: '34.1' means 34.1 %. */
+  /** The dish's effective target: its own, else its category's, else the restaurant's (since v0.58.0, #1236). */
   target_food_cost_pct: DecimalString;
+  /** Where `target_food_cost_pct` comes from (since v0.58.0, #1236). */
+  target_source: DishCostTargetSource;
 }
 
+/**
+ * Where `target_food_cost_pct` comes from (since v0.58.0, #1236).
+ */
+export type DishCostDetailTargetSource = 'dish' | 'category' | 'restaurant';
 export interface DishCostDetail {
   as_of: string;
   /** None for a dish with no category (since v0.40.0). */
@@ -908,8 +922,10 @@ export interface DishCostDetail {
   recipe_id?: string | null;
   /** With IVA: the price that hits the target, rounded to a friendly number. */
   suggested_price?: Centavos | null;
-  /** Percent points as a decimal string: '34.1' means 34.1 %. */
+  /** The dish's effective target: its own, else its category's, else the restaurant's (since v0.58.0, #1236). */
   target_food_cost_pct: DecimalString;
+  /** Where `target_food_cost_pct` comes from (since v0.58.0, #1236). */
+  target_source: DishCostDetailTargetSource;
 }
 
 /**
@@ -1626,6 +1642,8 @@ export interface MenuCategoryUpdate {
   name?: string | null;
   parent_id?: string | null;
   sort_order?: number | null;
+  /** Since v0.58.0 (#1236): the food-cost target of the dishes of the category, in percent points ('30' is 30 %), 0 to 100. The effective target of a dish is its own, else its category's, else the restaurant's (`TenantSettings.target_food_cost_pct`); `DishCost.target_source` says which. Null: none set here, the next level applies. On a PATCH, null clears it and leaving it out changes nothing. Set by who may change the menu (`catalog.write`). Read on the back-office routes only: a POS device is sent null. */
+  target_food_cost_pct?: DecimalString | null;
   version?: number | null;
 }
 
@@ -1680,6 +1698,8 @@ export interface MenuItemUpdate {
   sold_by_weight?: boolean | null;
   sort_order?: number | null;
   station_id?: string | null;
+  /** Since v0.58.0 (#1236): the food-cost target of the dish, in percent points ('30' is 30 %), 0 to 100. The effective target of a dish is its own, else its category's, else the restaurant's (`TenantSettings.target_food_cost_pct`); `DishCost.target_source` says which. Null: none set here, the next level applies. On a PATCH, null clears it and leaving it out changes nothing. Set by who may change the menu (`catalog.write`). Read on the back-office routes only: a POS device is sent null. */
+  target_food_cost_pct?: DecimalString | null;
   tax_rate?: DecimalString | null;
   version?: number | null;
 }
