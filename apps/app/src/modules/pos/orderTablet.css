@@ -6,9 +6,28 @@
 @media (min-width: 721px) and (max-width: 960px) and (orientation: portrait) {
   .pos-order-body {
     grid-template-columns: minmax(0, 1fr);
-    /* The panel is a fixed share of the screen, as the side ticket was a fixed size: it never
-       follows the lines, so Cobrar does not move when a dish lands (#953). */
-    grid-template-rows: minmax(0, 1fr) min(52dvh, 600px);
+    /* The panel is as tall as its head, its lines and its foot need, up to 46 % of the screen
+       (#1221): the menu gets the rest, three whole rows with a short order. It grows upward, the
+       foot stays on the bottom edge, so Cobrar does not move when a dish lands (#953), and the
+       menu keeps its top, so no tile moves. Past four lines the lines scroll on their own. */
+    grid-template-rows: minmax(0, 1fr) auto;
+  }
+  .pos-order-body > .pos-ticket {
+    max-height: min(46dvh, 580px);
+  }
+  /* Its lines count in the panel's height (an auto row), and scroll once the cap is reached. */
+  .pos-order-body > .pos-ticket > .pos-ticket-scroll {
+    flex: 0 1 auto;
+  }
+  /* Cuenta and Cobrar share a row, as on a phone: the foot is three rows, not four. */
+  .pos-ticket-actions {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 2fr);
+    column-gap: 10px;
+  }
+  .pos-ticket-actions > .pos-send,
+  .pos-ticket-actions > .pos-all-sent,
+  .pos-ticket-actions > .pos-pay-button:first-child {
+    grid-column: 1 / -1;
   }
   .pos-order-body .pos-items {
     grid-template-columns: repeat(3, minmax(0, 1fr));

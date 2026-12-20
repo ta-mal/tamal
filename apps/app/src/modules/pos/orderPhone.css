@@ -349,7 +349,21 @@
   .pos-ticket:not(.is-open) .pos-discount-lines {
     display: none;
   }
-  /* The title and count are for a screen reader; the guests' chips (before the first send) are taps. */
+  /* The title and count are for a screen reader; the guests' chips (before the first send) are
+     taps. Once a number is chosen and a dish is on the order, the row leaves the bar (#1219) and
+     the sheet has it; on an empty order there is no bar to open the sheet from, so it stays. */
+  .pos-ticket:not(.is-open):has(.pos-ticket-bar) .pos-guest-chips[data-chosen] {
+    display: none;
+  }
+  .pos-ticket:not(.is-open):has(.pos-ticket-bar)
+    > .pos-ticket-head:has(.pos-guest-chips[data-chosen]) {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
   .pos-ticket:not(.is-open) > .pos-ticket-head:not(:has(.pos-guest-chips)) {
     position: absolute;
     width: 1px;

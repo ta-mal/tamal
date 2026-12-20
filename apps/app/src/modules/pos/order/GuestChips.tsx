@@ -20,7 +20,13 @@ export function GuestChips({
 }) {
   const big = guests !== null && guests > 6;
   return (
-    <div className="pos-guest-chips" role="group" aria-label={S.pos.orderScreen.guestsAsk}>
+    <div
+      className="pos-guest-chips"
+      role="group"
+      aria-label={S.pos.orderScreen.guestsAsk}
+      // A phone's bar drops the row once a number is chosen; the order's sheet still has it (#1219).
+      data-chosen={guests === null ? undefined : ''}
+    >
       <span className="pos-guest-ask">{S.pos.orderScreen.guestsAsk}</span>
       <div className="pos-guest-row">
         {[1, 2, 3, 4, 5, 6].map((n) => (

@@ -276,7 +276,7 @@ for (const size of [
   { width: 800, height: 1280 },
   { width: 820, height: 1180 },
 ]) {
-  test(`a portrait tablet's bottom panel keeps its place when a dish lands at ${String(size.width)}x${String(size.height)}`, async ({
+  test(`a portrait tablet's bottom panel keeps its foot in place when a dish lands at ${String(size.width)}x${String(size.height)}`, async ({
     page,
   }) => {
     await page.setViewportSize(size);
@@ -298,7 +298,17 @@ for (const size of [
     }
     const pay = await page.getByRole('button', { name: /^Cobrar/ }).boundingBox();
     await addDishes(page, names.slice(1, 3));
-    expect(await panel()).toEqual(before);
+    // #1221: the panel is as tall as its lines need (up to 46 % of the screen) and grows upward:
+    // its foot, Cobrar included, stays on the same pixels, so no button moves under a finger.
+    const after = await panel();
+    expect(after?.y ?? 0).toBeLessThanOrEqual((before?.y ?? 0) + 1);
+    expect((after?.y ?? 0) + (after?.height ?? 0)).toBeCloseTo(
+      (before?.y ?? 0) + (before?.height ?? 0),
+      0,
+    );
+    expect(after?.x).toBe(before?.x);
+    expect(after?.width).toBe(before?.width);
+    expect(after?.height ?? 0).toBeLessThanOrEqual(size.height * 0.46 + 1);
     expect(await page.getByRole('button', { name: /^Cobrar/ }).boundingBox()).toEqual(pay);
   });
 }

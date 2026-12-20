@@ -191,6 +191,10 @@ export function QuickForm({
           );
         })}
 
+        {mode === 'extras' && optional.length > 0 && (
+          <p className="pos-extras-hint">{S.pos.item.extrasHint}</p>
+        )}
+
         {mode === 'note' && (
           <div className="pos-group">
             <label className="pos-label" htmlFor={`${formId}-note`}>
