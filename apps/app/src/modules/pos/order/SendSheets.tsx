@@ -39,6 +39,33 @@ export function UnsureSheet({
   );
 }
 
+/** #1194: Cobrar with dishes nobody sent: "Enviar y cobrar" is the main button. */
+export function PayUnsentSheet({
+  unsent,
+  onSendAndPay,
+  onPay,
+  onClose,
+}: {
+  unsent: number;
+  onSendAndPay: () => void;
+  onPay: () => void;
+  onClose: () => void;
+}) {
+  const T = S.pos.ticket;
+  return (
+    <Sheet onClose={onClose} title={T.leaveUnsent(unsent)}>
+      <div className="pos-item-form" data-testid="pay-unsent">
+        <button type="button" className="btn btn-primary btn-pos" onClick={onSendAndPay}>
+          {T.payUnsentSend}
+        </button>
+        <button type="button" className="btn btn-outline btn-pos" onClick={onPay}>
+          {T.payUnsentKeep}
+        </button>
+      </div>
+    </Sheet>
+  );
+}
+
 /** "Hay 3 platillos sin enviar" (design 5.3): asked once when the waiter leaves the order. */
 export function LeaveSheet({
   unsent,

@@ -1,5 +1,5 @@
 import { expect, type Locator, type Page, test } from '@playwright/test';
-import { enter, giveOwnTable, keepSalesOnTablet, pairByLink, typePin } from './helpers';
+import { enter, giveOwnTable, keepSalesOnTablet, openPay, pairByLink, typePin } from './helpers';
 
 /**
  * The two strips on the tablet order screen that scroll inside a 64 px box (#986): the payments
@@ -102,7 +102,7 @@ async function ringOutside(control: Locator, box: Locator): Promise<number> {
 
 /** Pays `amount` pesos of the open check, in cash. */
 async function payPart(page: Page, amount: number): Promise<void> {
-  await page.getByRole('button', { name: /^Cobrar/ }).click();
+  await openPay(page, page.getByRole('button', { name: /^Cobrar/ }));
   const pay = page.getByRole('dialog', { name: 'Cobrar' });
   await pay.getByLabel('Monto a cobrar').fill(String(amount));
   await pay.getByLabel('Recibido').fill(String(amount));
@@ -156,7 +156,7 @@ test.describe('the strips that scroll on the order screen (#986)', () => {
     // Six parts: the paid ones are narrow (no Imprimir), and four would still fit side by side.
     await split(page, 6);
     for (let part = 0; part < 6; part += 1) {
-      await page.getByRole('button', { name: /^Cobrar/ }).click();
+      await openPay(page, page.getByRole('button', { name: /^Cobrar/ }));
       const pay = page.getByRole('dialog', { name: 'Cobrar' });
       await pay.getByLabel('Recibido').fill('100');
       await pay.getByRole('button', { name: /^Cobrar \$/ }).click();

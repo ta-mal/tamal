@@ -4,6 +4,7 @@ import {
   enter,
   giveOwnTable,
   keepSalesOnTablet,
+  openPay,
   pairByLink,
   typePin,
 } from './helpers';
@@ -99,7 +100,7 @@ async function reopened(page: Page): Promise<string[]> {
   await enter(page, 'Beto', '2222');
   await page.locator('.pos-new', { hasText: 'Para llevar' }).click();
   await tap(page, names[0] ?? '');
-  await pay(page).click();
+  await openPay(page, pay(page));
   const dialog = page.getByRole('dialog', { name: 'Cobrar' });
   await dialog.getByLabel('Recibido').fill('300');
   await dialog.getByRole('button', { name: 'Cobrar $35.00' }).click();
@@ -319,9 +320,11 @@ for (const screen of screens) {
         await tap(page, name);
         // No waiting for the total: the finger goes to where Cobrar was.
         await page.mouse.click(spot.x, spot.y);
-        await expect(page.getByRole('dialog', { name: 'Cobrar' })).toBeVisible();
+        // The dish is unsent, so Cobrar asks first (#1194): the tap still lands on it.
+        const asked = page.getByRole('dialog', { name: /sin enviar/ });
+        await expect(asked).toBeVisible();
         await page.keyboard.press('Escape');
-        await expect(page.getByRole('dialog', { name: 'Cobrar' })).toHaveCount(0);
+        await expect(asked).toHaveCount(0);
       }
     });
   });

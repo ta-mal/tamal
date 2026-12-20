@@ -1,6 +1,6 @@
 import AxeBuilder from '@axe-core/playwright';
 import { expect, type Locator, type Page, test } from '@playwright/test';
-import { enter, keepSalesOnTablet, pairByLink, typePin } from './helpers';
+import { enter, keepSalesOnTablet, openPay, pairByLink, typePin } from './helpers';
 import { listOrderIds } from './server-orders';
 
 /**
@@ -123,7 +123,7 @@ async function paidCheck(page: Page, push = false, cashier = 'Beto'): Promise<st
   const menu = page.getByRole('region', { name: 'Menú', exact: true });
   await menu.getByRole('searchbox', { name: 'Buscar en el menú' }).fill(name);
   await menu.getByRole('button', { name: new RegExp(name) }).click();
-  await page.getByRole('button', { name: /^Cobrar/ }).click();
+  await openPay(page, page.getByRole('button', { name: /^Cobrar/ }));
   const pay = page.getByRole('dialog', { name: 'Cobrar' });
   await pay.getByLabel('Recibido').fill('300');
   await pay.getByRole('button', { name: 'Cobrar $210.00' }).click();
@@ -408,7 +408,7 @@ test.describe('reverse a payment (#803)', () => {
     await expect(strip.getByRole('button', { name: 'Revertir' })).toHaveCount(0);
 
     // The check owes the money again: charge it once more.
-    await page.getByRole('button', { name: /^Cobrar/ }).click();
+    await openPay(page, page.getByRole('button', { name: /^Cobrar/ }));
     const pay = page.getByRole('dialog', { name: 'Cobrar' });
     await pay.getByLabel('Recibido').fill('300');
     await pay.getByRole('button', { name: 'Cobrar $210.00' }).click();
@@ -473,7 +473,7 @@ test.describe('the kitchen alert (#727)', () => {
     const menu = page.getByRole('region', { name: 'Menú', exact: true });
     await menu.getByRole('searchbox', { name: 'Buscar en el menú' }).fill(name);
     await menu.getByRole('button', { name: new RegExp(name) }).click();
-    await page.getByRole('button', { name: /^Cobrar/ }).click();
+    await openPay(page, page.getByRole('button', { name: /^Cobrar/ }));
     const pay = page.getByRole('dialog', { name: 'Cobrar' });
     await pay.getByLabel('Recibido').fill('100');
     await pay.getByRole('button', { name: 'Cobrar $90.00' }).click();

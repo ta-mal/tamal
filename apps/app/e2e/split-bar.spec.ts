@@ -1,5 +1,5 @@
 import { expect, type Locator, type Page, test } from '@playwright/test';
-import { enter, giveOwnTable, keepSalesOnTablet, pairByLink } from './helpers';
+import { enter, giveOwnTable, keepSalesOnTablet, openPay, pairByLink } from './helpers';
 
 /**
  * #1164: after a split, the "Cuentas" bar shows every part whole (Parte 2 was hidden below a 64 px
@@ -97,7 +97,7 @@ test.describe('Cobrar after a split charges one part (#1164)', () => {
     await expect(cobrar(page)).toContainText('$11.67');
     await expect(cobrar(page)).toContainText('Parte 1 de 3');
     await expect(cobrar(page)).not.toContainText('$35.00');
-    await cobrar(page).click();
+    await openPay(page, cobrar(page));
     const sheet = page.getByRole('dialog', { name: 'Cobrar' });
     await expect(sheet).toContainText('Por cobrar $11.67');
     await sheet.getByRole('button', { name: /Exacto/ }).click();

@@ -48,7 +48,8 @@ import { counts, pieces, ticketRows, unsentByItem, unsentRows, voidedRows } from
 import { usePrintConfig } from '../../../print/service';
 import { RerouteOffer } from './RerouteOffer';
 import { BillSheet } from './BillSheet';
-import { LeaveSheet, UnsureSheet } from './SendSheets';
+import { LeaveSheet, PayUnsentSheet, UnsureSheet } from './SendSheets';
+import { usePayAsk } from './usePayAsk';
 import { MenuPane } from './MenuPane';
 import { isAvailable } from './menu';
 import { rulesOf } from './modifiers';
@@ -172,12 +173,15 @@ export function OrderScreen({ target, headingLevel, onLeave, onSent }: OrderScre
   const orderIdRef = useRef<string | null>(null);
   orderIdRef.current = orderId;
   const guestState = useGuests(target, order);
+  // #1194: set while "Enviar y cobrar" waits for its send: the pay sheet follows, not Mesas.
+  const payAfterSend = useRef(false);
   const actions = useOrderActions(
     guestState.target,
     order,
     setOrderId,
     weightItems,
     (names, rerouted) => {
+      if (payAfterSend.current) return;
       if (onSent === undefined || orderIdRef.current === null) return;
       onSent({ orderId: orderIdRef.current, title: titleRef.current, stations: names, rerouted });
     },
@@ -208,11 +212,29 @@ export function OrderScreen({ target, headingLevel, onLeave, onSent }: OrderScre
   const voided = useMemo(() => (order === null ? [] : voidedRows(order)), [order]);
   const unsent = useMemo(() => unsentByItem(rows), [rows]);
   const unsentCount = useMemo(() => pieces(unsentRows(rows)), [rows]);
-  // The lines this "Enviar" sends: all of them, or all but the ones held back.
-  const sendNow = useCallback(() => {
-    actions.send(held);
-  }, [held, actions]);
   const canSell = pos !== null && hasPermission(pos.permissions, 'pos.sell');
+  // #1194: Cobrar with dishes unsent asks first; "Enviar y cobrar" sends them all.
+  const sendAll = useCallback(() => {
+    actions.send();
+  }, [actions]);
+  const payAsk = usePayAsk({
+    order,
+    canSell,
+    unsentCount,
+    sending: actions.sending,
+    sendNote: actions.sendNote,
+    sendAll,
+    paying,
+    setPaying,
+    payAfterSend,
+  });
+  const { disarm } = payAsk;
+  // The lines this "Enviar" sends: all of them, or all but the ones held back. A plain Enviar
+  // ends any "Enviar y cobrar" still waiting (#1194).
+  const sendNow = useCallback(() => {
+    disarm();
+    actions.send(held);
+  }, [held, actions, disarm]);
   const items = useMemo(
     () => new Map((catalog?.sections ?? []).flatMap((s) => s.items.map((item) => [item.id, item]))),
     [catalog],
@@ -571,13 +593,7 @@ export function OrderScreen({ target, headingLevel, onLeave, onSent }: OrderScre
           onStep={actions.step}
           onEdit={edit}
           onRemove={actions.remove}
-          onPay={
-            pos !== null && hasPermission(pos.permissions, 'pos.pay')
-              ? () => {
-                  setPaying(true);
-                }
-              : undefined
-          }
+          onPay={pos !== null && hasPermission(pos.permissions, 'pos.pay') ? payAsk.ask : undefined}
           sending={actions.sending}
           // The bill sheet says it itself while it is open.
           sendNote={billing === null ? actions.sendNote : null}
@@ -630,6 +646,14 @@ export function OrderScreen({ target, headingLevel, onLeave, onSent }: OrderScre
           onClose={() => {
             setPaying(false);
           }}
+        />
+      )}
+      {payAsk.asking && (
+        <PayUnsentSheet
+          unsent={unsentCount}
+          onClose={payAsk.dismiss}
+          onPay={payAsk.payAnyway}
+          onSendAndPay={payAsk.sendAndPay}
         />
       )}
       {leaving && (

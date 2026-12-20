@@ -1,5 +1,5 @@
 import { expect, type Page, test } from '@playwright/test';
-import { enter, giveOwnTable, leaveOrder, pairByLink, typePin } from './helpers';
+import { enter, giveOwnTable, leaveOrder, openPay, pairByLink, typePin } from './helpers';
 
 /**
  * Pay at the table by QR on the waiter's tablet (#880), against the mock API: the guest's side is
@@ -123,7 +123,7 @@ test.describe('pay at the table by QR (#880)', () => {
     await startCheckout(page, guest, 0);
     await expect(page.getByTestId('qr-paying')).toBeVisible(WAIT);
 
-    await page.getByRole('button', { name: 'Cobrar $40.00' }).click();
+    await openPay(page, page.getByRole('button', { name: 'Cobrar $40.00' }));
     const sheet = page.getByRole('dialog', { name: 'Cobrar' });
     await expect(sheet.getByTestId('qr-warning')).toContainText(
       'Un cliente está pagando esta cuenta por QR. ¿Cobrar de todos modos?',

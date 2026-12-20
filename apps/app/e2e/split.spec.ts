@@ -1,5 +1,5 @@
 import { expect, type Page, test } from '@playwright/test';
-import { enter, giveOwnTable, keepSalesOnTablet, pairByLink } from './helpers';
+import { enter, giveOwnTable, keepSalesOnTablet, openPay, pairByLink } from './helpers';
 
 /**
  * Splitting the bill (#172), against the mock API: a $1,000.00 table in 3 equal parts
@@ -64,7 +64,7 @@ test.describe('split the bill (#172)', () => {
       /Parte 3 de 3 · \$333\.33 · Por cobrar/,
     ]);
 
-    await page.getByRole('button', { name: /^Cobrar/ }).click();
+    await openPay(page, page.getByRole('button', { name: /^Cobrar/ }));
     const pay = page.getByRole('dialog', { name: 'Cobrar' });
     await expect(pay).toContainText('Por cobrar $333.34');
     await pay.getByLabel('Recibido').fill('400');
