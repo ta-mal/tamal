@@ -649,6 +649,14 @@ export const S = {
       // banner says no ticket came out so the waiter tells the kitchen herself.
       unprinted: (station: string, why: string) =>
         `No se imprimió la comanda de ${station}: ${why} Quedó como enviada; avísale a cocina a mano.`,
+      // #1129: with several stations the note is one short entry per station (title + its own
+      // "Reimprimir"), and the shared tail once under them.
+      unprintedTitle: (station: string) => `No se imprimió la comanda de ${station}`,
+      unprintedTail: 'Quedó enviada; avísale a cocina a mano.',
+      sendFailedTitle: (station: string) => `No salió el ticket de ${station}`,
+      sendFailedTail:
+        'Esos artículos siguen sin enviar. Revisa la impresora y toca Enviar otra vez.',
+      reprintCopy: 'Reimprimir',
       sendFailed: (station: string, why: string) =>
         `No salió el ticket de ${station}: ${why} Esos artículos siguen sin enviar. Revisa la impresora y toca Enviar otra vez.`,
       printFailure: {

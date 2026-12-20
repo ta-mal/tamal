@@ -47,6 +47,63 @@ function lastFailure(order: Order): string {
   return typeof failed?.data?.reason === 'string' ? failed.data.reason : 'offline';
 }
 
+/** #1129: one station's entry in a send note: its own title, and "Reimprimir" when it was sent. */
+export interface SendNoteItem {
+  stationId: string;
+  stationName: string;
+  title: string;
+  /** Why, when the stations do not share one reason (the shared one is in the note's tail). */
+  why?: string;
+  reprint: boolean;
+}
+
+/** What the last send did, in words. `text` is the whole message; `items` is it per station. */
+export interface SendNote {
+  tone: 'ok' | 'bad';
+  text: string;
+  items?: readonly SendNoteItem[];
+  /** One line above the entries: what a copy just did. */
+  lead?: string;
+  /** One line under the entries, for all of them. */
+  tail?: string;
+}
+
+const capital = (text: string) => text.charAt(0).toUpperCase() + text.slice(1);
+
+/**
+ * #1129: the red note of tickets that did not come out, one short entry per station. `sent` is a
+ * ticket marked sent anyway (#1130: "Reimprimir" and tell the kitchen); otherwise its lines are
+ * still to send. A reason all of them share is said once, in the tail.
+ */
+export function stationsNote(
+  sent: boolean,
+  list: readonly { stationId: string; stationName: string; reason: string }[],
+): SendNote {
+  const reasons = new Set(list.map((f) => f.reason));
+  const shared = reasons.size === 1 ? printFailureText(list[0]?.reason ?? 'offline') : null;
+  const tail = sent ? S.pos.ticket.unprintedTail : S.pos.ticket.sendFailedTail;
+  return {
+    tone: 'bad',
+    text: list
+      .map((f) =>
+        sent
+          ? S.pos.ticket.unprinted(f.stationName, printFailureText(f.reason))
+          : S.pos.ticket.sendFailed(f.stationName, printFailureText(f.reason)),
+      )
+      .join(' '),
+    items: list.map((f) => ({
+      stationId: f.stationId,
+      stationName: f.stationName,
+      title: sent
+        ? S.pos.ticket.unprintedTitle(f.stationName)
+        : S.pos.ticket.sendFailedTitle(f.stationName),
+      ...(shared === null ? { why: capital(printFailureText(f.reason)) } : {}),
+      reprint: sent,
+    })),
+    tail: shared === null ? tail : `${capital(shared)} ${tail}`,
+  };
+}
+
 /** #1070: a ticket that came out at another printer than its station's. */
 export interface SentReroute {
   station: string;
@@ -102,7 +159,7 @@ export interface OrderActions {
   /** #1038: prints a failed ticket on another printer; said in `sendNote`. */
   reroute: (ticket: UnsureTicket, to: RerouteTarget) => void;
   /** What the last send did, in words: where it went, or which printer did not answer. */
-  sendNote: { tone: 'ok' | 'bad'; text: string } | null;
+  sendNote: SendNote | null;
   /** #166: a copy of the last ticket of a station ("Reimprimir comanda"); said in `sendNote`. */
   reprintKitchen: (stationId: string, stationName: string) => void;
   /** #1036: a copy of the last cancellation ticket of a station; said in `sendNote`. */
@@ -333,21 +390,10 @@ export function useOrderActions(
           failedRef.current = failed.length > 0 || result.unprinted.length > 0;
           setFailures(result.unprinted.filter((f) => f.reason !== 'no_printer'));
           if (result.unprinted.length > 0) {
-            const text = result.unprinted
-              .map((f) => S.pos.ticket.unprinted(f.stationName, printFailureText(f.reason)))
-              .join(' ');
-            setSendNote({ tone: 'bad', text });
+            setSendNote(stationsNote(true, result.unprinted));
           } else if (failed.length > 0) {
-            // One sentence per station: each printer has its own reason.
-            const text = failed
-              .map((f) =>
-                S.pos.ticket.sendFailed(
-                  f.stationName,
-                  S.pos.ticket.printFailure[f.reason] ?? S.pos.ticket.printFailure.offline ?? '',
-                ),
-              )
-              .join(' ');
-            setSendNote({ tone: 'bad', text });
+            // One entry per station: each printer has its own reason (#1129).
+            setSendNote(stationsNote(false, failed));
           } else if (maybe.length === 0 && result.sent.length > 0) {
             const text = S.pos.ticket.sentTo(result.sent.map((s) => s.stationName).join(', '));
             // The note is a live region: it is what a screen reader hears.
@@ -430,14 +476,16 @@ export function useOrderActions(
           // the first ticket may be on paper already, and a second one would be a double.
           failedRef.current = true;
           setUnsure(unsureRef.current.slice(1));
-          setSendNote({
-            tone: 'bad',
-            // A ticket sent to another printer is already marked sent (#1130): say so.
-            text:
-              ticket.printer === undefined
-                ? S.pos.ticket.sendFailed(ticket.stationName, printFailureText(outcome.reason))
-                : S.pos.ticket.unprinted(ticket.stationName, printFailureText(outcome.reason)),
-          });
+          // A ticket sent to another printer is already marked sent (#1130): say so.
+          setSendNote(
+            stationsNote(ticket.printer !== undefined, [
+              {
+                stationId: ticket.stationId,
+                stationName: ticket.stationName,
+                reason: outcome.reason,
+              },
+            ]),
+          );
         }
       } catch (failure) {
         setSendNote({ tone: 'bad', text: messageOf(failure) });
@@ -449,17 +497,34 @@ export function useOrderActions(
 
   const dismissUnsure = useCallback(() => {
     // Left unanswered: the lines stay unsent and the red note says so, as for any failure.
-    const text = unsureRef.current
-      .map((t) =>
-        t.printer === undefined
-          ? S.pos.ticket.sendFailed(t.stationName, printFailureText('timeout'))
-          : S.pos.ticket.unprinted(t.stationName, printFailureText('timeout')),
-      )
-      .join(' ');
+    const left = unsureRef.current;
     // Not offered another printer: that ticket may be on paper already, and a second one at
     // another printer would be a double.
     setUnsure([]);
-    if (text !== '') setSendNote({ tone: 'bad', text });
+    // One entry per station (#1129); the ones sent to another printer are marked sent, the rest not.
+    const note = (sent: boolean) =>
+      stationsNote(
+        sent,
+        left
+          .filter((t) => (t.printer !== undefined) === sent)
+          .map((t) => ({ stationId: t.stationId, stationName: t.stationName, reason: 'timeout' })),
+      );
+    const unsent = note(false);
+    const sentNote = note(true);
+    if (left.length === 0) return;
+    if (sentNote.items?.length === 0) setSendNote(unsent);
+    else if (unsent.items?.length === 0) setSendNote(sentNote);
+    else {
+      setSendNote({
+        tone: 'bad',
+        text: `${unsent.text} ${sentNote.text}`,
+        items: [...(unsent.items ?? []), ...(sentNote.items ?? [])].map((i) => ({
+          ...i,
+          why: capital(printFailureText('timeout')),
+        })),
+        tail: `${S.pos.ticket.sendFailedTail} ${S.pos.ticket.unprintedTail}`,
+      });
+    }
   }, [setUnsure]);
 
   const reroute = useCallback<OrderActions['reroute']>(
@@ -502,10 +567,15 @@ export function useOrderActions(
             setSendNote(null);
             setUnsure([...unsureRef.current, { ...ticket, printer: to }]);
           } else {
-            setSendNote({
-              tone: 'bad',
-              text: S.pos.ticket.unprinted(ticket.stationName, printFailureText(outcome.reason)),
-            });
+            setSendNote(
+              stationsNote(true, [
+                {
+                  stationId: ticket.stationId,
+                  stationName: ticket.stationName,
+                  reason: outcome.reason,
+                },
+              ]),
+            );
           }
         } catch (failure) {
           setSendNote({ tone: 'bad', text: messageOf(failure) });
@@ -522,18 +592,22 @@ export function useOrderActions(
       if (commands === null || known.current.id === null) return;
       const orderId = known.current.id;
       setSending(true);
-      setSendNote(null);
+      // #1129: the entries of the other stations stay up while this copy prints.
+      setSendNote((prev) => (prev?.items === undefined ? null : prev));
       tail.current = tail.current.then(async () => {
         try {
           const outcome = await commands.reprintKitchen(orderId, stationId);
-          setSendNote(
-            outcome.ok
-              ? { tone: 'ok', text: S.pos.ticket.reprinted(stationName) }
-              : {
-                  tone: 'bad',
-                  text: S.pos.ticket.reprintFailed(stationName, printFailureText(outcome.reason)),
-                },
-          );
+          setSendNote((prev) => {
+            const rest = (prev?.items ?? []).filter((i) => i.stationId !== stationId);
+            const said = outcome.ok
+              ? S.pos.ticket.reprinted(stationName)
+              : S.pos.ticket.reprintFailed(stationName, printFailureText(outcome.reason));
+            if (prev?.items === undefined || (outcome.ok && rest.length === 0)) {
+              return outcome.ok ? { tone: 'ok', text: said } : { tone: 'bad', text: said };
+            }
+            // Other stations are still unprinted: keep their entries, and what this copy did.
+            return { ...prev, items: outcome.ok ? rest : prev.items, lead: said };
+          });
         } catch (failure) {
           setSendNote({ tone: 'bad', text: messageOf(failure) });
         } finally {

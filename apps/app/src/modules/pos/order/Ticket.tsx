@@ -3,6 +3,7 @@ import { memo, type ReactNode } from 'react';
 import { formatCentavos, S } from '../../../strings';
 import { Icon } from '../../../ui/Icon';
 import { isSent } from '../orders';
+import type { SendNote } from '../useOrderActions';
 import { clockOf } from './clock';
 import { tagOf } from './discount';
 import {
@@ -252,7 +253,7 @@ interface TicketProps extends TicketHandlers, DiscountHandlers {
   onPay?: (() => void) | undefined;
   sending: boolean;
   /** What the last "enviar" did: where it went, or which printer did not answer. */
-  sendNote: { tone: 'ok' | 'bad'; text: string } | null;
+  sendNote: SendNote | null;
   /** #1038: under the note, the buttons that send a failed ticket to another printer. */
   offer?: ReactNode;
   onSend: () => void;
@@ -428,7 +429,7 @@ export function Ticket({
 
       <footer className="pos-ticket-foot">
         <div className="pos-ticket-sums">
-          {sendNote !== null && (
+          {sendNote?.items === undefined && sendNote !== null && (
             <p
               className={`pos-send-note is-${sendNote.tone}`}
               role={sendNote.tone === 'bad' ? 'alert' : 'status'}
@@ -436,27 +437,61 @@ export function Ticket({
               {sendNote.text}
             </p>
           )}
+          {/* #1129: tickets that did not come out, one short entry per station. */}
+          {sendNote?.items !== undefined && (
+            <div className={`pos-send-note is-${sendNote.tone}`} role="alert">
+              {sendNote.lead !== undefined && <p className="pos-send-lead">{sendNote.lead}</p>}
+              <ul className="pos-send-list">
+                {sendNote.items.map((item) => (
+                  <li key={item.stationId} className="pos-send-item">
+                    <strong>{item.title}</strong>
+                    {item.why !== undefined && <span>{item.why}</span>}
+                    {item.reprint && onReprint !== undefined && (
+                      <button
+                        type="button"
+                        className="btn btn-outline pos-send-reprint"
+                        data-testid="reprint-kitchen"
+                        aria-label={S.pos.ticket.reprintStation(item.stationName)}
+                        disabled={sending}
+                        onClick={() => {
+                          onReprint(item.stationId, item.stationName);
+                        }}
+                      >
+                        {S.pos.ticket.reprintCopy}
+                      </button>
+                    )}
+                  </li>
+                ))}
+              </ul>
+              {sendNote.tail !== undefined && <p className="pos-send-tail">{sendNote.tail}</p>}
+            </div>
+          )}
           {offer}
           {/* Reprint sits with the notes, not in the action rows: this part scrolls when the
               screen is short, so the copy never pushes Cobrar off screen (#960, #977). */}
           {onReprint !== undefined &&
-            reprints.map((ticket) => (
-              <button
-                key={ticket.stationId}
-                type="button"
-                className="btn btn-outline btn-block pos-reprint-button"
-                data-testid="reprint-kitchen"
-                disabled={sending}
-                onClick={() => {
-                  onReprint(ticket.stationId, ticket.stationName);
-                }}
-              >
-                <Icon name="receipt" />
-                {reprints.length > 1
-                  ? S.pos.ticket.reprintStation(ticket.stationName)
-                  : S.pos.ticket.reprint}
-              </button>
-            ))}
+            reprints
+              .filter(
+                (t) =>
+                  !(sendNote?.items ?? []).some((i) => i.reprint && i.stationId === t.stationId),
+              )
+              .map((ticket) => (
+                <button
+                  key={ticket.stationId}
+                  type="button"
+                  className="btn btn-outline btn-block pos-reprint-button"
+                  data-testid="reprint-kitchen"
+                  disabled={sending}
+                  onClick={() => {
+                    onReprint(ticket.stationId, ticket.stationName);
+                  }}
+                >
+                  <Icon name="receipt" />
+                  {reprints.length > 1
+                    ? S.pos.ticket.reprintStation(ticket.stationName)
+                    : S.pos.ticket.reprint}
+                </button>
+              ))}
           {onReprintVoid !== undefined &&
             voidReprints.map((ticket) => (
               <button
