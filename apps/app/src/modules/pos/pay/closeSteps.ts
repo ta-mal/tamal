@@ -11,7 +11,7 @@ export interface Done {
    * A retry has no kitchen step to redo, but the dishes are still not on paper: the warning
    * stays until the cashier leaves.
    */
-  unprinted?: string | null;
+  unprinted?: Record<string, string>;
 }
 
 /** The words for what can go wrong, given by the screen so these steps need no screen. */
@@ -46,20 +46,23 @@ export async function closeSteps(
       // #1130: a ticket that did not come out still counts as sent; the alert names every such
       // station, to tell the kitchen by hand.
       if (bad === undefined) done.kitchen = true;
-      const unprinted = sent.unprinted.map((u) =>
-        says.kitchenUnprinted(u.stationName, says.printFailure(u.reason)),
-      );
-      done.unprinted = unprinted.length > 0 ? unprinted.join(' ') : null;
+      // A station's warning is kept for good: a retry sends only what is still unsent, so it
+      // never says again what an earlier try already left without a ticket.
+      const known = (done.unprinted ??= {});
+      for (const u of sent.unprinted) {
+        known[u.stationName] = says.kitchenUnprinted(u.stationName, says.printFailure(u.reason));
+      }
       const parts = [
         ...(bad === undefined ? [] : [says.kitchenFailed(says.printFailure(bad.reason))]),
-        ...unprinted,
+        ...Object.values(known),
       ];
       if (parts.length > 0) kitchen = parts.join(' ');
     } catch (failure) {
       kitchen = says.kitchenFailed(says.error(failure));
     }
   } else {
-    kitchen = done.unprinted ?? null;
+    const known = Object.values(done.unprinted ?? {});
+    kitchen = known.length > 0 ? known.join(' ') : null;
   }
   onKitchen?.(kitchen);
   if (!mayPrint) return { kitchen, receipt: 'none' };

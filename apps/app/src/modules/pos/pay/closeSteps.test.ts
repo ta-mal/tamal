@@ -77,6 +77,18 @@ describe('the steps after an order closed (#727)', () => {
     expect(retry.kitchen).toBe('sin ticket Cocina: paper_out');
   });
 
+  it('a retry that redoes the kitchen keeps the warning of a station it will not print again (#1148)', async () => {
+    // Cocina's dish is sent without a ticket, Barra times out: the retry sends only Barra's.
+    const c = commands([{ reason: 'timeout' }], [{ stationName: 'Cocina', reason: 'paper_out' }]);
+    const done: Parameters<typeof closeSteps>[3] = { kitchen: false, receipt: false };
+    const first = await closeSteps(run(c), 'o1', true, done, says);
+    expect(first.kitchen).toContain('sin ticket Cocina: paper_out');
+    c.sendOrder.mockImplementationOnce(() => Promise.resolve({ failed: [], unprinted: [] }));
+    const retry = await closeSteps(run(c), 'o1', true, done, says);
+    expect(c.sendOrder).toHaveBeenCalledTimes(2);
+    expect(retry.kitchen).toBe('sin ticket Cocina: paper_out');
+  });
+
   it('a retry redoes only what did not go', async () => {
     const c = commands();
     await closeSteps(run(c), 'o1', true, { kitchen: true, receipt: true }, says);

@@ -198,6 +198,46 @@ describe('send to kitchen and bar', () => {
     expect(jobs[0]?.id).not.toContain(owedId);
   });
 
+  // #1148: the ticket that carried the owed dish is on paper, but its save failed: the owed dish
+  // is not printed a third time, and its copy is recorded by the next Enviar.
+  it('an owed dish printed on a ticket whose save failed is recorded, not printed again', async () => {
+    const { jobs, driver, answers } = printer({ Cocina: { ok: false, reason: 'paper_out' } });
+    const { db, commands } = await tablet(driver);
+    let order = await commands.addDish(
+      { orderId: null, tableId: TABLE_ID },
+      { menuItemId: TACO.id },
+    );
+    const first = await commands.sendOrder(order.id);
+    const owedId = first.unprinted[0]?.lineIds[0] ?? '';
+    answers.Cocina = { ok: true };
+    order = await commands.addDish({ orderId: order.id, tableId: null }, { menuItemId: TACO.id });
+    const realBatch = db.batch.bind(db);
+    let broken = true;
+    db.batch = (...args: Parameters<typeof realBatch>) => {
+      if (broken) {
+        broken = false;
+        return Promise.reject(new Error('disk full'));
+      }
+      return realBatch(...args);
+    };
+    jobs.length = 0;
+    await expect(commands.sendOrder(order.id)).rejects.toThrow('disk full');
+    expect(jobs).toHaveLength(1);
+
+    jobs.length = 0;
+    await commands.sendOrder(order.id);
+    expect(jobs).toHaveLength(0);
+    const saved = await readOrder(db, order.id);
+    expect((saved?.lines ?? []).every((l) => l.sent_at != null)).toBe(true);
+    expect(saved === null ? null : unprintedKitchenLines(saved, COCINA.id).size).toBe(0);
+    expect((saved?.events ?? []).filter((e) => e.kind === 'reprinted')).toHaveLength(1);
+
+    order = await commands.addDish({ orderId: order.id, tableId: null }, { menuItemId: TACO.id });
+    await commands.sendOrder(order.id);
+    expect(jobs).toHaveLength(1);
+    expect(jobs[0]?.id).not.toContain(owedId);
+  });
+
   it('"Sí, salió" on a ticket that carried an owed dish clears it too (#1130)', async () => {
     const { jobs, driver, answers } = printer({ Cocina: { ok: false, reason: 'paper_out' } });
     const { commands } = await tablet(driver);

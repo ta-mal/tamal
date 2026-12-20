@@ -444,6 +444,12 @@ function sendPrinted(
     byPrinter.set(to.printerId, group);
   }
   for (const { to, ids } of byPrinter.values()) after = rerouted(after, stationId, ids, to, actor);
+  // An owed dish that came out again on this station's own next ticket (no other printer): its
+  // copy is recorded too, so it is not owed, and not printed a third time.
+  const again = lineIds.filter(
+    (id) => owed.has(id) && printedNotSaved.get(printedKey(order.id, stationId, id)) === null,
+  );
+  if (again.length > 0) after = rerouted(after, stationId, again, undefined, actor);
   return after;
 }
 
@@ -2066,25 +2072,31 @@ export function createOrderCommands(
                 printedNotSaved.has(printedKey(orderId, station.id, line.id)),
               );
               const lines = stationLines.filter((line) => !onPaper.includes(line));
+              // #1148: owed dishes that were on that ticket too, whose copy was never saved.
+              const owedOnPaper = [...unprintedKitchenLines(first, station.id)].filter((lineId) =>
+                printedNotSaved.has(printedKey(orderId, station.id, lineId)),
+              );
               let current = first;
-              if (onPaper.length > 0) {
+              if (onPaper.length > 0 || owedOnPaper.length > 0) {
                 const at = clock();
-                const marked = sendPrinted(
-                  first,
-                  station.id,
-                  onPaper.map((line) => line.id),
-                  { by: who.staffId, deviceId: who.deviceId, now: at },
-                );
+                const paperIds = [...onPaper.map((line) => line.id), ...owedOnPaper];
+                const marked = sendPrinted(first, station.id, paperIds, {
+                  by: who.staffId,
+                  deviceId: who.deviceId,
+                  now: at,
+                });
                 try {
                   if (marked !== first) {
                     await db.batch(saveOrder(marked, at));
                     notifyWrite();
                     current = marked;
                   }
-                  for (const line of onPaper) {
-                    printedNotSaved.delete(printedKey(orderId, station.id, line.id));
+                  for (const lineId of paperIds) {
+                    printedNotSaved.delete(printedKey(orderId, station.id, lineId));
                   }
-                  result.sent.push({ stationName: station.name, lines: onPaper.length });
+                  if (onPaper.length > 0) {
+                    result.sent.push({ stationName: station.name, lines: onPaper.length });
+                  }
                 } catch (failure) {
                   saveFailure ??= failure instanceof Error ? failure : new Error(String(failure));
                 }
@@ -2097,6 +2109,8 @@ export function createOrderCommands(
               const owed = (current.lines ?? []).filter(
                 (line) =>
                   owedIds.has(line.id) &&
+                  // Already on paper from an earlier ticket whose save failed: never again.
+                  !printedNotSaved.has(printedKey(orderId, station.id, line.id)) &&
                   line.sent_at != null &&
                   line.void == null &&
                   line.superseded_by == null &&
@@ -2139,7 +2153,7 @@ export function createOrderCommands(
                 // The ticket is on paper: from here on, whatever fails below (even reading the
                 // order) leaves the next send to save these lines without printing them again.
                 if (outcome.ok) {
-                  for (const line of lines)
+                  for (const line of [...owed, ...lines])
                     printedNotSaved.set(printedKey(orderId, station.id, line.id), null);
                 }
                 try {
@@ -2223,7 +2237,7 @@ export function createOrderCommands(
                     await db.batch(saveOrder(after, now));
                     notifyWrite();
                   }
-                  for (const line of lines)
+                  for (const line of [...owed, ...lines])
                     printedNotSaved.delete(printedKey(orderId, station.id, line.id));
                   result.sent.push({ stationName: station.name, lines: lines.length });
                 } catch (failure) {
