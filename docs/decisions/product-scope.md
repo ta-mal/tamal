@@ -472,3 +472,43 @@ Status (2026-12-07): Tamal is a POS and an ERP in one app; milestones M0, M1, M2
 - Why: the payments strip and the parts strip sat over both columns and took their height from the ticket; the send notice and the paid rows took the rest.
 - What it means: on a landscape tablet (961 px and wider) the ticket is the right column from the order's bar to the bottom of the screen, and the strips share the left column with the menu, so a split or a payment costs the menu some room, never the lines (the menu scrolls). A reopened check's band keeps the full width above both columns. In the foot, **Pagado** and **Por cobrar** share one row, the notice's small print is 12 px, and on a 1024 px tablet a part's **Imprimir** is its icon (its name is spoken) and the payments strip drops its title. The part under **Cobrar** is 13 px, semibold, in the button's own colour. No new copy. The phone and the portrait tablet are unchanged. Departure from the mockup `02-pedido.html`, which draws no strips: they follow the design's rule of the ticket in one column at full height.
 - Links: issues #1191 and #1190, `docs/tamal/08-pos-design.md` 1.7 and 7, `apps/app/src/modules/pos/orderTablet.css`, `apps/app/e2e/ticket-lines.spec.ts`.
+
+### 2026-12-20 · D1: Waiters can charge at the table, as a per-location setting "Los meseros pueden cobrar"
+
+- Status: proposed
+- Decided by: proposed, recommended default (ERMO did not answer)
+- Why: Toast Go and PoloMini take the card at the table; a waiter cannot charge in Tamal today.
+- What it means: a per-location setting, off by default, planned for M2. It needs both devs: Arturo must agree, because it touches payments and permissions.
+- Links: issue #1250, `handoffs/pos-benchmark-toast-polotab.md` section 8.6 (D1), TM-1251.
+
+### 2026-12-20 · D2: Courses (hold and fire) are not in M1 or M2
+
+- Status: proposed
+- Decided by: proposed, recommended default (ERMO did not answer)
+- Why: a small restaurant can split a round with "send only some", which covers the common case.
+- What it means: no course field and no hold-and-fire in M1 or M2. Revisit when a pilot asks.
+- Links: `handoffs/pos-benchmark-toast-polotab.md` section 8.6 (D2), TM-1251.
+
+### 2026-12-20 · D3: A kitchen display screen is planned for v1.1
+
+- Status: proposed
+- Decided by: proposed, recommended default (ERMO did not answer)
+- Why: printers already work offline on the local network; a kitchen screen is a deliberate gap, not a pilot blocker.
+- What it means: the KDS waits for v1.1 after the pilot. If a pilot restaurant has no printer, this can move to M2.
+- Links: `handoffs/pos-benchmark-toast-polotab.md` section 8.6 (D3), TM-1251.
+
+### 2026-12-20 · D4: Marking a dish agotado from the POS needs a manager PIN every time
+
+- Status: proposed
+- Decided by: proposed, recommended default (ERMO did not answer)
+- Why: Toast asks for a manager passcode to 86 an item; no new waiter permission.
+- What it means: the POS marks a dish agotado only after a manager PIN, inline, each time; the mark syncs to all tablets.
+- Links: issue #1244, `handoffs/pos-benchmark-toast-polotab.md` section 8.6 (D4), TM-1251.
+
+### 2026-12-20 · D5: Table-less orders take an optional free-text name, with no card pre-authorization
+
+- Status: proposed
+- Decided by: proposed, recommended default (ERMO did not answer)
+- Why: a name on a bar or takeout order is enough to tell orders apart; card pre-authorization needs a payment provider.
+- What it means: an optional name chip on a table-less order, shown on its card; never required. No card pre-authorization in M1 or M2.
+- Links: issue #1246, `handoffs/pos-benchmark-toast-polotab.md` section 8.6 (D5), TM-1251.
