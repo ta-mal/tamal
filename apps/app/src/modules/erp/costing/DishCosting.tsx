@@ -174,30 +174,6 @@ function Dishes({ admin }: { admin: AdminContextValue }) {
 
   return (
     <div className="stack costing-body">
-      <div className="costing-controls">
-        {locations.length > 1 && (
-          <div className="field finance-pill">
-            <label htmlFor="costing-place" className="sr-only">
-              {T.place}
-            </label>
-            <select
-              id="costing-place"
-              value={locationId}
-              onChange={(e) => {
-                setLocationId(e.target.value);
-                setCategoryId('');
-                setOpen(null);
-              }}
-            >
-              {locations.map((l) => (
-                <option key={l.id} value={l.id}>
-                  {l.name}
-                </option>
-              ))}
-            </select>
-          </div>
-        )}
-      </div>
       {failed !== null ? (
         <div className="stack">
           <p className="notice notice-error" role="alert">
@@ -237,7 +213,7 @@ function Dishes({ admin }: { admin: AdminContextValue }) {
             </section>
           )}
           <div className="costing-toolbar">
-            <div className="costing-search">
+            <div className="field costing-search">
               <label htmlFor="costing-search" className="sr-only">
                 {T.search}
               </label>
@@ -289,6 +265,28 @@ function Dishes({ admin }: { admin: AdminContextValue }) {
                 ))}
               </select>
             </div>
+            {locations.length > 1 && (
+              <div className="field finance-pill costing-place-pick">
+                <label htmlFor="costing-place" className="sr-only">
+                  {T.place}
+                </label>
+                <select
+                  id="costing-place"
+                  value={locationId}
+                  onChange={(e) => {
+                    setLocationId(e.target.value);
+                    setCategoryId('');
+                    setOpen(null);
+                  }}
+                >
+                  {locations.map((l) => (
+                    <option key={l.id} value={l.id}>
+                      {l.name}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            )}
           </div>
           <p className="hint" aria-live="polite">
             {T.count(shown.length, data.dishes.length)}

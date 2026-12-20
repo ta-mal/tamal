@@ -18,7 +18,7 @@ export const COSTING_ES = {
   emptyFilter: 'Ningún platillo coincide con lo que buscas.',
   search: 'Buscar platillo',
   category: 'Categoría',
-  allCategories: 'Todas las categorías',
+  allCategories: 'Categorías',
   title: 'Costos',
   tabsLabel: 'Secciones de Costos',
   tabs: { dishes: 'Costo por platillo', prices: 'Precios de insumos' },

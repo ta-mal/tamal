@@ -18,13 +18,6 @@
 .costing-body {
   min-width: 0;
 }
-.costing-controls {
-  display: flex;
-  gap: 10px;
-}
-.costing-controls:empty {
-  display: none;
-}
 .costing-loading {
   display: flex;
   align-items: center;
@@ -69,22 +62,40 @@
 }
 .costing-toolbar {
   display: grid;
+  grid-template-columns: 1fr 1fr;
   gap: 10px;
 }
+/* phone: search and segments full width; category and sucursal share a row */
+.costing-search,
+.costing-seg {
+  grid-column: 1 / -1;
+}
+.costing-cat-pick:last-child {
+  grid-column: 1 / -1;
+}
+/* laptop: search · segments · (space) · category · sucursal, on one line */
 @media (min-width: 720px) {
   .costing-toolbar {
-    grid-template-columns: minmax(140px, 240px) auto minmax(0, 1fr);
+    display: flex;
+    flex-wrap: wrap;
     align-items: center;
   }
+  .costing-search {
+    flex: 0 1 260px;
+  }
   .costing-cat-pick {
-    justify-self: end;
+    margin-left: auto;
     width: 220px;
+  }
+  .costing-place-pick {
+    width: 180px;
   }
 }
 .costing-search input {
   width: 100%;
   min-height: 44px;
-  border-radius: 10px;
+  border-radius: 999px;
+  padding: 0 16px;
 }
 .costing-seg {
   display: grid;
@@ -411,4 +422,9 @@
 }
 .costing-history .chip {
   margin-left: 8px;
+}
+/* the detail's wide parts (the components table) scroll inside it; its text wraps to the screen */
+.costing > *,
+.costing-detail > * {
+  min-width: 0;
 }
