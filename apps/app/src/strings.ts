@@ -415,7 +415,7 @@ export const S = {
       newOrder: 'Pedido sin mesa',
       newTakeout: 'Para llevar',
       newQuickSale: 'Venta rápida',
-      allAreas: 'Todas',
+      allAreas: 'Todas las áreas',
       tableWord: 'Mesa',
       seats: (n: number) => (n === 1 ? '1 lugar' : `${n} lugares`),
       orders: (n: number) => `${n} pedidos`,

@@ -208,7 +208,7 @@ function FloorBody({ floor, onOrder }: { floor: Floor; onOrder: (target: OrderTa
         </button>
       </div>
 
-      <div className="pos-floor-filters" role="group" aria-label={S.pos.floor.areas}>
+      <div className="pos-floor-filters">
         {/* "Mis mesas / Todas" shares the areas' row (a phone's row scrolls sideways): one row
             before the first table, not two. */}
         <div className="pos-floor-mode" role="group" aria-label={S.pos.floor.show}>
@@ -233,29 +233,31 @@ function FloorBody({ floor, onOrder }: { floor: Floor; onOrder: (target: OrderTa
             {S.pos.floor.everyone}
           </button>
         </div>
-        <button
-          type="button"
-          className="pos-chip"
-          aria-pressed={chosenArea === null}
-          onClick={() => {
-            setAreaId(null);
-          }}
-        >
-          {S.pos.floor.allAreas} <small>{summary.tables}</small>
-        </button>
-        {floor.areas.map(({ area, tables }) => (
+        <div className="pos-floor-areas" role="group" aria-label={S.pos.floor.areas}>
           <button
-            key={area.id}
             type="button"
             className="pos-chip"
-            aria-pressed={chosenArea === area.id}
+            aria-pressed={chosenArea === null}
             onClick={() => {
-              setAreaId(area.id);
+              setAreaId(null);
             }}
           >
-            {area.name} <small>{tables.length}</small>
+            {S.pos.floor.allAreas} <small>{summary.tables}</small>
           </button>
-        ))}
+          {floor.areas.map(({ area, tables }) => (
+            <button
+              key={area.id}
+              type="button"
+              className="pos-chip"
+              aria-pressed={chosenArea === area.id}
+              onClick={() => {
+                setAreaId(area.id);
+              }}
+            >
+              {area.name} <small>{tables.length}</small>
+            </button>
+          ))}
+        </div>
       </div>
 
       <p className="pos-floor-summary">

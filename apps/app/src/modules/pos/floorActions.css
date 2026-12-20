@@ -11,6 +11,18 @@
   border-inline-end: 1px solid var(--border);
 }
 
+.pos-floor-areas {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+@media (max-width: 720px) {
+  .pos-floor-areas {
+    flex: none;
+    flex-wrap: nowrap;
+  }
+}
+
 .pos-table-wrap {
   position: relative;
 }
