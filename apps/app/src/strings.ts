@@ -572,6 +572,12 @@ export const S = {
       // waiter can turn the tablet to the guest; it prints too when a printer is there.
       billSheetTitle: 'Cuenta',
       billSheetCheck: (seq: number) => `Cuenta ${seq}`,
+      // DECISION (proposed, 2026-12-20, #1148): the screen says what the paper bill says: the
+      // table's total on one part of an equal split, and what another check's payment covers.
+      billTableTotal: 'Total de la mesa',
+      billPaid: 'Pagado',
+      billCredit: 'Abonado en otra cuenta',
+      billDue: 'Por pagar',
       billTotal: 'Total',
       billSubtotal: 'Subtotal',
       billTax: 'IVA',

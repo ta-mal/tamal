@@ -6,6 +6,12 @@ export type ReceiptState = 'printing' | 'ok' | 'none' | { failed: string };
 export interface Done {
   kitchen: boolean;
   receipt: boolean;
+  /**
+   * #1148: what was said about dishes sent to the kitchen screen whose ticket did not come out.
+   * A retry has no kitchen step to redo, but the dishes are still not on paper: the warning
+   * stays until the cashier leaves.
+   */
+  unprinted?: string | null;
 }
 
 /** The words for what can go wrong, given by the screen so these steps need no screen. */
@@ -40,16 +46,20 @@ export async function closeSteps(
       // #1130: a ticket that did not come out still counts as sent; the alert names every such
       // station, to tell the kitchen by hand.
       if (bad === undefined) done.kitchen = true;
+      const unprinted = sent.unprinted.map((u) =>
+        says.kitchenUnprinted(u.stationName, says.printFailure(u.reason)),
+      );
+      done.unprinted = unprinted.length > 0 ? unprinted.join(' ') : null;
       const parts = [
         ...(bad === undefined ? [] : [says.kitchenFailed(says.printFailure(bad.reason))]),
-        ...sent.unprinted.map((u) =>
-          says.kitchenUnprinted(u.stationName, says.printFailure(u.reason)),
-        ),
+        ...unprinted,
       ];
       if (parts.length > 0) kitchen = parts.join(' ');
     } catch (failure) {
       kitchen = says.kitchenFailed(says.error(failure));
     }
+  } else {
+    kitchen = done.unprinted ?? null;
   }
   onKitchen?.(kitchen);
   if (!mayPrint) return { kitchen, receipt: 'none' };

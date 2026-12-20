@@ -67,6 +67,16 @@ describe('the steps after an order closed (#727)', () => {
     expect(c.printReceipt).toHaveBeenCalledTimes(1);
   });
 
+  it('a retry never clears the warning of a ticket that did not come out (#1148)', async () => {
+    const c = commands([], [{ stationName: 'Cocina', reason: 'paper_out' }]);
+    const done: Parameters<typeof closeSteps>[3] = { kitchen: false, receipt: false };
+    await closeSteps(run(c), 'o1', true, done, says);
+    // The retry has no kitchen step to redo (the dish is sent), yet the dish is still not on paper.
+    const retry = await closeSteps(run(c), 'o1', true, done, says);
+    expect(c.sendOrder).toHaveBeenCalledTimes(1);
+    expect(retry.kitchen).toBe('sin ticket Cocina: paper_out');
+  });
+
   it('a retry redoes only what did not go', async () => {
     const c = commands();
     await closeSteps(run(c), 'o1', true, { kitchen: true, receipt: true }, says);

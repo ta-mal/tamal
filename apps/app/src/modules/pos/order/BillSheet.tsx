@@ -14,7 +14,6 @@ import { billView } from './billView';
  * can turn the tablet to the guest; the paper comes out too when there is a printer. Every figure
  * is one the order carries; the tip suggestions are `@tamal/money`'s.
  */
-// TODO: #1148 the paper bill also has the table total, what is left to pay and paid modifiers.
 export function BillSheet({
   order,
   checkId,
@@ -54,7 +53,13 @@ export function BillSheet({
   return (
     <Sheet
       onClose={onClose}
-      title={view.seq === null ? T.billSheetTitle : T.billSheetCheck(view.seq)}
+      title={
+        view.part !== null
+          ? S.pos.split.partOf(view.part.part, view.part.parts)
+          : view.seq === null
+            ? T.billSheetTitle
+            : T.billSheetCheck(view.seq)
+      }
       subtitle={order.folio}
       footer={
         <>
@@ -82,12 +87,23 @@ export function BillSheet({
               <span>
                 {formatLineQty({ qty: row.qty, menu_item_id: row.menuItemId }, weightItems)}{' '}
                 {row.name}
+                {row.extras.map((extra) => (
+                  <small key={extra} className="pos-bill-extra">
+                    + {extra}
+                  </small>
+                ))}
               </span>
               <span className="pos-bill-money">{formatCentavos(row.gross)}</span>
             </li>
           ))}
         </ul>
         <dl className="pos-bill-sums">
+          {view.tableTotal !== null && (
+            <div data-testid="bill-table-total">
+              <dt>{T.billTableTotal}</dt>
+              <dd className="pos-bill-money">{formatCentavos(view.tableTotal)}</dd>
+            </div>
+          )}
           {view.discount > 0 && (
             <div>
               <dt>{T.billDiscount}</dt>
@@ -108,6 +124,26 @@ export function BillSheet({
               {formatCentavos(view.total)}
             </dd>
           </div>
+          {view.credit !== null && (
+            <>
+              {view.credit.paid !== null && (
+                <div>
+                  <dt>{T.billPaid}</dt>
+                  <dd className="pos-bill-money">{formatCentavos(view.credit.paid)}</dd>
+                </div>
+              )}
+              <div>
+                <dt>{T.billCredit}</dt>
+                <dd className="pos-bill-money">−{formatCentavos(view.credit.taken)}</dd>
+              </div>
+              <div className="pos-bill-due">
+                <dt>{T.billDue}</dt>
+                <dd className="pos-bill-money" data-testid="bill-due">
+                  {formatCentavos(view.credit.due)}
+                </dd>
+              </div>
+            </>
+          )}
         </dl>
         {view.tips.length > 0 && (
           <section aria-label={T.billTips} className="pos-bill-tips" data-testid="bill-tips">

@@ -120,24 +120,26 @@ export function ClosedNotice({
               {T.receiptPrinted}
             </p>
           )}
-          {(typeof state === 'object' || kitchen !== null) && state !== 'printing' && (
-            <>
-              {typeof state === 'object' && (
-                <p className="pos-receipt-note is-bad" role="alert">
-                  {T.receiptFailed(state.failed)}
-                </p>
-              )}
-              <button
-                type="button"
-                className="btn btn-outline btn-pos"
-                onClick={() => {
-                  if (commands !== null) print(commands);
-                }}
-              >
-                {T.receiptRetry}
-              </button>
-            </>
-          )}
+          {/* #1148: dishes sent without a ticket stay warned, and there is nothing to retry for them. */}
+          {(typeof state === 'object' || (kitchen !== null && !done.current.kitchen)) &&
+            state !== 'printing' && (
+              <>
+                {typeof state === 'object' && (
+                  <p className="pos-receipt-note is-bad" role="alert">
+                    {T.receiptFailed(state.failed)}
+                  </p>
+                )}
+                <button
+                  type="button"
+                  className="btn btn-outline btn-pos"
+                  onClick={() => {
+                    if (commands !== null) print(commands);
+                  }}
+                >
+                  {T.receiptRetry}
+                </button>
+              </>
+            )}
         </div>
       </div>
     </div>

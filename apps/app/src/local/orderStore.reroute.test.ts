@@ -5,6 +5,7 @@ import { migrate } from '../db/schema';
 import type { PrintDriver, PrintJob, PrintOutcome } from '../print/queue';
 import { applySnapshot } from './apply';
 import { AGUA, ANA, id, LOCATION_ID, PASTOR, snapshotOf } from './fixtures.testing';
+import { unprintedKitchenLines } from './orderDocs';
 import { createOrderCommands } from './orderStore';
 import { readOrder } from './queries';
 
@@ -185,8 +186,8 @@ describe('send a failed kitchen ticket to another printer', () => {
     expect(jobs.filter((j) => j.stationName === 'Cocina')).toHaveLength(1);
   });
 
-  // TODO: #1148 the lines are already sent (sent anyway), so a rerouted save that
-  // failed leaves no `print_rerouted` for the next send to write; the ticket is never printed twice.
+  // #1148: the lines are already sent (sent anyway), so the next Enviar has nothing to save; it
+  // still writes the `print_rerouted` the failed save lost, and the dishes are no longer owed.
   it('does not print the rerouted ticket again when its save failed, the lines stay sent (#1070)', async () => {
     const { jobs, db, commands, order, result } = await failedKitchen();
     const lineIds = result.failed[0]?.lineIds ?? [];
@@ -213,6 +214,14 @@ describe('send a failed kitchen ticket to another printer', () => {
         .filter((l) => l.menu_item_id === TACO.id)
         .every((l) => l.sent_at != null),
     ).toBe(true);
+    const rerouted = (saved?.events ?? []).filter((e) => e.kind === 'print_rerouted');
+    expect(rerouted).toHaveLength(1);
+    expect(rerouted[0]?.data).toMatchObject({ station_id: COCINA.id, printer: 'Barra' });
+    expect(saved === null ? null : unprintedKitchenLines(saved, COCINA.id).size).toBe(0);
+    // Said once: another Enviar writes nothing more.
+    await commands.sendOrder(order.id);
+    const again = await readOrder(db, order.id);
+    expect((again?.events ?? []).filter((e) => e.kind === 'print_rerouted')).toHaveLength(1);
   });
 
   it('refuses lines that already went out and a device that may not sell', async () => {

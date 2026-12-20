@@ -427,8 +427,13 @@ function sendPrinted(
 ): Order {
   const unsent = new Set((order.lines ?? []).filter((l) => l.sent_at == null).map((l) => l.id));
   let after = sendLines(order, lineIds, stationId, actor);
+  // #1148: a dish sent anyway (its first ticket failed) whose reroute is on paper but unsaved is
+  // already sent: it still gets its `print_rerouted`, so it stops being owed.
+  const owed = unprintedKitchenLines(order, stationId);
   const marked = new Set(
-    (after.lines ?? []).filter((l) => unsent.has(l.id) && l.sent_at != null).map((l) => l.id),
+    (after.lines ?? [])
+      .filter((l) => (unsent.has(l.id) || owed.has(l.id)) && l.sent_at != null && l.void == null)
+      .map((l) => l.id),
   );
   const byPrinter = new Map<string, { to: RerouteTarget; ids: string[] }>();
   for (const id of lineIds) {
@@ -1999,7 +2004,11 @@ export function createOrderCommands(
         if (first.status !== 'open' && first.status !== 'closed') {
           throw new PosError('order_not_open', `order ${first.folio} is ${first.status}`);
         }
-        if (unsentOf(first).length === 0) return null;
+        if (unsentOf(first).length === 0) {
+          // #1148: nothing to send, but a ticket that is on paper whose save failed is saved now.
+          await settlePrinted(db, orderId);
+          return null;
+        }
         const stations = await readStations(db);
         // A dish with no station is cooked: the first kitchen station, else the first one.
         const fallback = stations.find((s) => s.kind === 'kitchen') ?? stations[0];
@@ -2139,24 +2148,6 @@ export function createOrderCommands(
                   const now = clock();
                   if (!outcome.ok) {
                     // Another printer is offered by the screen (`rerouteKitchen`, #1038).
-                    // A database error recording this station's failure must not stop the others:
-                    // its lines stay unsent and the failure is still told to the person.
-                    try {
-                      await recordFailure(
-                        db,
-                        orderId,
-                        {
-                          ticket: 'kitchen',
-                          station_id: station.id,
-                          line_ids: [...owed, ...lines].map((line) => line.id),
-                          ...(outcome.reason === 'timeout' ? {} : { sent_anyway: true as const }),
-                        },
-                        outcome.reason,
-                        current,
-                      );
-                    } catch {
-                      // Nothing to add: the lines are unsent, so the next send tries this station again.
-                    }
                     const failure = {
                       stationId: station.id,
                       stationName: station.name,
@@ -2165,17 +2156,46 @@ export function createOrderCommands(
                     };
                     // It may be on paper: the waiter is asked, nothing is marked (design 5.3).
                     if (outcome.reason === 'timeout') {
+                      // A database error recording the failure must not stop the others: its
+                      // lines stay unsent and the failure is still told to the person.
+                      try {
+                        await recordFailure(
+                          db,
+                          orderId,
+                          { ticket: 'kitchen', station_id: station.id, line_ids: failure.lineIds },
+                          outcome.reason,
+                          current,
+                        );
+                      } catch {
+                        // Nothing to add: the lines are unsent, so the next send tries again.
+                      }
                       result.failed.push(failure);
                       return;
                     }
                     // ERMO 2026-12-19 (#1130): send anyway. `sent_at` is set once, as for a
-                    // ticket that came out; the `print_failed` event above tells it did not.
+                    // ticket that came out. #1148: the `print_failed` and the "sent" are ONE
+                    // save, so a dish is never sent without the event that says it is owed; a
+                    // save that fails leaves the lines unsent and the next Enviar tries again.
                     const latest = (await readOrder(db, orderId)) ?? current;
-                    const marked = sendLines(latest, failure.lineIds, station.id, {
-                      by: who.staffId,
-                      deviceId: who.deviceId,
-                      now,
-                    });
+                    const actor = { by: who.staffId, deviceId: who.deviceId, now };
+                    const marked = sendLines(
+                      outcome.reason === 'no_printer'
+                        ? latest
+                        : recordPrintFailed(
+                            latest,
+                            {
+                              ticket: 'kitchen',
+                              station_id: station.id,
+                              line_ids: failure.lineIds,
+                              sent_anyway: true,
+                            },
+                            outcome.reason,
+                            actor,
+                          ),
+                      failure.lineIds,
+                      station.id,
+                      actor,
+                    );
                     if (marked !== latest) {
                       await db.batch(saveOrder(marked, now));
                       notifyWrite();
