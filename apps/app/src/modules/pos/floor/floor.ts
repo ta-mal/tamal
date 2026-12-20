@@ -43,7 +43,7 @@ export function tableAmountText(orders: readonly Order[]): string {
     amountLeft(order) ??
     (order.totals.paid > 0 ? centavos(Math.max(0, order.totals.due)) : order.totals.total);
   const left = cappedSum(orders.map(owed));
-  const partly = orders.some((order) => amountLeft(order) !== null);
+  const partly = orders.some((order) => order.totals.paid > 0) && left > 0;
   return partly ? S.pos.pay.due(formatCentavos(left)) : formatCentavos(totalOf(orders));
 }
 

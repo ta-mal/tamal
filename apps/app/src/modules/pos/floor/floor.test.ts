@@ -152,6 +152,8 @@ describe('a table', () => {
     expect(tableAmountText([settled, partly])).toBe('Por cobrar $35.00');
     expect(tableAmountText([plain, partly])).toBe('Por cobrar $65.00');
     expect(tableAmountText([settled])).toBe('$30.00');
+    // Paid in full next to an order nobody has paid on: only the second still owes.
+    expect(tableAmountText([settled, plain])).toBe('Por cobrar $30.00');
   });
 
   it('adds up its orders with the money rules, and keeps the clock of the oldest', () => {
