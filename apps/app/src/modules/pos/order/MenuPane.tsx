@@ -3,8 +3,11 @@ import { memo, useDeferredValue, useId, useMemo, useState } from 'react';
 import type { Catalog } from '../../../local/queries';
 import { formatCentavos, S } from '../../../strings';
 import { Icon } from '../../../ui/Icon';
-import { indexMenu, isAvailable, search } from './menu';
+import { indexMenu, isAvailable, search, TOP_SELLERS_SHOWN, topSellerItems } from './menu';
 import { type GroupRule, needsChoice, rulesOf } from './modifiers';
+
+/** The id of the "Lo más pedido" tab among the categories' ids (they are uuids). */
+const TOP_TAB = 'top';
 
 interface MenuPaneProps {
   catalog: Catalog;
@@ -149,10 +152,26 @@ export function MenuPane({ catalog, unsent, onTap, onExtras, onNote }: MenuPaneP
   );
 
   const searching = deferredQuery.trim() !== '';
-  const current = sections.find((section) => section.id === sectionId) ?? sections[0];
+  // "Lo más pedido" (#1243): the first tab and the one the menu opens on, when the device has
+  // sales to rank. The ranking is read once when the menu opens: tiles never move under a
+  // waiter's thumb because a sync landed. No sales yet: no tab, the first category is shown.
+  const [ranked] = useState(catalog.topSellers);
+  const top = useMemo(
+    () =>
+      topSellerItems(
+        ranked,
+        sections.flatMap((section) => section.items),
+        TOP_SELLERS_SHOWN,
+      ),
+    [ranked, sections],
+  );
+  const onTop = top.length > 0 && (sectionId === null || sectionId === TOP_TAB);
+  const current = onTop
+    ? undefined
+    : (sections.find((section) => section.id === sectionId) ?? sections[0]);
   const shown = useMemo(
-    () => (searching ? search(index, deferredQuery) : (current?.items ?? [])),
-    [searching, index, deferredQuery, current],
+    () => (searching ? search(index, deferredQuery) : onTop ? top : (current?.items ?? [])),
+    [searching, index, deferredQuery, current, onTop, top],
   );
 
   return (
@@ -191,6 +210,20 @@ export function MenuPane({ catalog, unsent, onTap, onExtras, onNote }: MenuPaneP
 
       {sections.length > 0 && (
         <div className="pos-cats" role="group" aria-label={S.pos.menu.categories}>
+          {top.length > 0 && (
+            <button
+              type="button"
+              className="pos-chip"
+              data-tab="top"
+              aria-pressed={!searching && onTop}
+              onClick={() => {
+                setSectionId(TOP_TAB);
+                setQuery('');
+              }}
+            >
+              {S.pos.menu.topSellers} <small>{top.length}</small>
+            </button>
+          )}
           {sections.map((section) => (
             <button
               key={section.id}

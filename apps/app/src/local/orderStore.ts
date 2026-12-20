@@ -2305,7 +2305,12 @@ function useChanges(): string {
   return `${String(changes)}:${String(writes)}`;
 }
 
-const EMPTY_CATALOG: Catalog = { sections: [], groups: {}, weightItems: new Set() };
+const EMPTY_CATALOG: Catalog = {
+  sections: [],
+  groups: {},
+  weightItems: new Set(),
+  topSellers: [],
+};
 
 export function useLocalCatalog(): { catalog: Catalog | null } {
   const { changes, hasSnapshot } = useSyncState();
