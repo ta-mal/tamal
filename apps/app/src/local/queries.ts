@@ -12,6 +12,7 @@ import {
 } from '@tamal/api-client';
 import type { TicketContext } from '@tamal/tickets';
 import type { LocalDb } from '../db/types';
+import { readTopSellers } from './topSellers';
 
 /** What screens read from the local database. Never the network: the POS answers from here. */
 
@@ -70,6 +71,8 @@ export interface Catalog {
   groups: Readonly<Record<string, ModifierGroup>>;
   /** Ids of the dishes sold by weight, archived ones too: an order may still name them (#749). */
   weightItems: ReadonlySet<string>;
+  /** Dish ids sold most in the last 14 days, most first: the "Lo más pedido" tab (#1243). */
+  topSellers: readonly string[];
 }
 
 /** The ids of every dish sold by weight in the local menu, archived ones included. */
@@ -110,6 +113,7 @@ export async function readCatalog(db: LocalDb): Promise<Catalog> {
       .filter((c) => c.items.length > 0),
     groups,
     weightItems: await readWeightItems(db),
+    topSellers: await readTopSellers(db, Date.now()),
   };
 }
 
