@@ -115,7 +115,7 @@ export function OrderScreen({ target, headingLevel, onLeave, onSent }: OrderScre
   const [sheet, setSheet] = useState<ItemSheetTarget | null>(null);
   const [soldOut, setSoldOut] = useState<string | null>(null);
   const [paying, setPaying] = useState(target.pay === true);
-  const [splitting, setSplitting] = useState(false);
+  const [splitting, setSplitting] = useState(target.split === true);
   const [voiding, setVoiding] = useState<OrderLine | null>(null);
   // #169: the dish (or null: the whole order) the discount sheet is open on.
   const [discounting, setDiscounting] = useState<{ line: OrderLine | null } | null>(null);

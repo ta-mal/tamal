@@ -1,0 +1,149 @@
+/* The table's actions on the floor (#1242; docs/tamal/08-pos-design.md sections 3 and 5.7): the
+   "⋯" on a taken tile, other waiters' tables dimmed with their initials, the pick mode of
+   "Cambiar de mesa", and the sheet of actions. Loaded after floor.css. */
+
+.pos-floor-mode {
+  display: flex;
+  flex: none;
+  gap: 8px;
+  padding-inline-end: 8px;
+  margin-inline-end: 4px;
+  border-inline-end: 1px solid var(--border);
+}
+
+.pos-floor-areas {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+@media (max-width: 720px) {
+  .pos-floor-areas {
+    flex: none;
+    flex-wrap: nowrap;
+  }
+}
+
+.pos-table-wrap {
+  position: relative;
+}
+.pos-table-wrap.has-more .pos-table-head {
+  padding-inline-end: 40px;
+}
+.pos-table-more {
+  position: absolute;
+  inset: 2px 2px auto auto;
+  inline-size: 44px;
+  block-size: 44px;
+  display: grid;
+  place-items: center;
+  border: 0;
+  border-radius: var(--radius);
+  background: transparent;
+  color: var(--muted-foreground);
+  cursor: pointer;
+}
+.pos-table-more:hover,
+.pos-table-more:focus-visible {
+  background: var(--accent);
+  color: var(--foreground);
+}
+
+/* Another waiter's table while "Mis mesas" is on: quiet, still there, with whose it is. */
+.pos-table.is-dimmed {
+  /* Not `opacity`: faded text fails the contrast check. Grey and flat reads as "not mine". */
+  --band: var(--border);
+  filter: grayscale(1);
+  background: var(--muted);
+  border-color: var(--border);
+  box-shadow: none;
+}
+.pos-table-initials {
+  position: absolute;
+  inset: 48px 10px auto auto;
+  display: grid;
+  place-items: center;
+  inline-size: 28px;
+  block-size: 28px;
+  border-radius: 50%;
+  background: var(--muted);
+  color: var(--foreground);
+  font-size: 11px;
+  font-weight: 700;
+}
+
+/* "Cambiar de mesa" is picking: free tables lift, taken ones step back and do nothing. */
+.pos-table.is-pick {
+  border-style: solid;
+  border-color: var(--primary);
+  background: var(--accent);
+  color: var(--foreground);
+  box-shadow:
+    var(--shadow-sm),
+    0 0 0 2px var(--primary);
+}
+.pos-table.is-blocked {
+  --band: var(--border);
+  filter: grayscale(1);
+  background: var(--muted);
+  box-shadow: none;
+  cursor: not-allowed;
+}
+.pos-floor.is-picking .pos-table-more {
+  visibility: hidden;
+}
+.pos-pickbar {
+  position: sticky;
+  inset-block-start: 0;
+  z-index: 5;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 10px 14px;
+  border-radius: var(--radius);
+  background: var(--primary);
+  color: var(--primary-foreground, #fff);
+  font-weight: 600;
+}
+.pos-pickbar .btn {
+  background: transparent;
+  border-color: currentcolor;
+  color: inherit;
+}
+
+.pos-actions-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 8px;
+}
+.pos-action {
+  display: grid;
+  gap: 2px;
+  inline-size: 100%;
+  min-block-size: 56px;
+  padding: 10px 16px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--card);
+  color: var(--foreground);
+  font: inherit;
+  font-size: 17px;
+  font-weight: 600;
+  text-align: start;
+  cursor: pointer;
+}
+.pos-action small {
+  color: var(--muted-foreground);
+  font-size: 13px;
+  font-weight: 400;
+}
+.pos-action:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+.pos-action.is-name {
+  min-block-size: 64px;
+  font-size: 19px;
+}

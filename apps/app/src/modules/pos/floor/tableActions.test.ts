@@ -1,0 +1,133 @@
+import { centavos, type Order, type Table } from '@tamal/api-client';
+import { describe, expect, it } from 'vitest';
+import { id, LOCATION_ID } from '../../../local/fixtures.testing';
+import type { Floor, FloorTable } from '../../../local/queries';
+import { S } from '../../../strings';
+import { ANA_ID, BETO_ID, lineOf, openOrderOf } from './orders.testing';
+import { actionRows, heldBy, initialsOf, mineFirst, undoStillApplies } from './tableActions';
+
+const A = S.pos.floor.actions;
+const table = (n: number, label: string): Table => ({
+  id: id(400 + n),
+  area_id: id(11),
+  label,
+  version: 1,
+});
+const T1 = table(1, '1');
+const T2 = table(2, '2');
+const T3 = table(3, '3');
+const DISH = lineOf(1, 'Taco', 4000);
+
+function floorOf(orders: Order[], tables = [T1, T2, T3]): Floor {
+  return {
+    areas: [
+      {
+        area: { id: id(11), location_id: LOCATION_ID, name: 'Salón', version: 1 },
+        tables: tables.map((each) => ({
+          table: each,
+          orders: orders.filter((order) => order.table_id === each.id),
+        })),
+      },
+    ],
+    elsewhere: [],
+    names: { [ANA_ID]: 'Ana Ruiz', [BETO_ID]: 'Beto' },
+    waiters: [
+      { id: ANA_ID, name: 'Ana Ruiz' },
+      { id: BETO_ID, name: 'Beto' },
+    ],
+  };
+}
+const reasons = (order: Order, floor: Floor, canSell = true) =>
+  Object.fromEntries(actionRows(order, floor, canSell).map((row) => [row.id, row.reason]));
+
+describe('who a table is', () => {
+  it('has initials of two words, or the first two letters of one', () => {
+    expect(initialsOf('Ana Ruiz')).toBe('AR');
+    expect(initialsOf('Beto')).toBe('BE');
+    expect(initialsOf('  ')).toBeNull();
+    expect(initialsOf(null)).toBeNull();
+  });
+
+  it('lists the own tables oldest first, and not the others', () => {
+    const late = openOrderOf(1, { table: T1, lines: [DISH], minutes: 30 });
+    const early = openOrderOf(2, { table: T2, lines: [DISH], minutes: 5 });
+    const theirs = openOrderOf(3, { table: T3, lines: [DISH], by: BETO_ID });
+    const floor = floorOf([late, early, theirs]);
+    const tables: FloorTable[] = floor.areas.flatMap((each) => each.tables);
+    expect(mineFirst(tables, ANA_ID).map((each) => each.table.label)).toEqual(['2', '1']);
+    const theirTable = tables.find((each) => each.table.id === T3.id);
+    expect(theirTable !== undefined && heldBy(theirTable, ANA_ID)).toBe(false);
+  });
+});
+
+describe('Deshacer', () => {
+  it('puts a move or a hand over back only while the order is still as this tablet left it', () => {
+    const order = openOrderOf(1, { table: T2, lines: [DISH], by: BETO_ID });
+    expect(undoStillApplies(order, { tableId: T2.id })).toBe(true);
+    expect(undoStillApplies(order, { staffId: BETO_ID })).toBe(true);
+    // Another tablet moved it on, or handed it to someone else, or it is gone (closed).
+    expect(undoStillApplies(order, { tableId: T3.id })).toBe(false);
+    expect(undoStillApplies(order, { staffId: ANA_ID })).toBe(false);
+    expect(undoStillApplies(undefined, { tableId: T2.id })).toBe(false);
+  });
+});
+
+describe('the actions of a table', () => {
+  it('allows all five on an ordinary order', () => {
+    const order = openOrderOf(1, { table: T1, lines: [DISH] });
+    const other = openOrderOf(2, { table: T2, lines: [DISH], by: BETO_ID });
+    expect(Object.values(reasons(order, floorOf([order, other])))).toEqual([
+      null,
+      null,
+      null,
+      null,
+      null,
+    ]);
+  });
+
+  it('says why each row is greyed: no dishes, already paid, split by dish, discounted', () => {
+    const empty = openOrderOf(1, { table: T1 });
+    expect(reasons(empty, floorOf([empty])).bill).toBe(A.noLines);
+    expect(reasons(empty, floorOf([empty])).split).toBe(A.noLines);
+
+    const paid = openOrderOf(2, { table: T1, lines: [DISH], paid: 4000 });
+    const withPayment = {
+      ...paid,
+      payments: [{ id: id(1) }],
+      totals: { ...paid.totals, due: centavos(0) },
+    } as unknown as Order;
+    const rows = reasons(withPayment, floorOf([withPayment]));
+    expect(rows.bill).toBe(A.paidAll);
+    expect(rows.merge).toBe(S.pos.transferSheet.mergePaid);
+
+    const split = {
+      ...openOrderOf(3, { table: T1, lines: [DISH] }),
+      split_mode: 'by_item',
+    } as Order;
+    expect(reasons(split, floorOf([split])).merge).toBe(S.pos.transferSheet.mergeSplit);
+
+    const discounted = {
+      ...openOrderOf(4, { table: T1, lines: [DISH] }),
+      discount: { kind: 'percent' },
+    } as unknown as Order;
+    expect(reasons(discounted, floorOf([discounted])).merge).toBe(
+      S.pos.transferSheet.mergeDiscounted,
+    );
+  });
+
+  it('greys move with no free table, join with no other check, hand over with nobody else', () => {
+    const order = openOrderOf(1, { table: T1, lines: [DISH] });
+    const full = floorOf([order], [T1]);
+    expect(reasons(order, full).move).toBe(A.noFree);
+    expect(reasons(order, full).merge).toBe(A.noMerge);
+    const alone = { ...full, waiters: [{ id: ANA_ID, name: 'Ana Ruiz' }] };
+    expect(reasons(order, alone).waiter).toBe(A.noWaiters);
+  });
+
+  it('greys everything that changes the order when the role cannot sell (permissions kept)', () => {
+    const order = openOrderOf(1, { table: T1, lines: [DISH] });
+    const rows = reasons(order, floorOf([order]), false);
+    expect(rows.bill).toBeNull();
+    for (const id of ['split', 'move', 'merge', 'waiter']) expect(rows[id]).toBe(A.noSell);
+  });
+});
