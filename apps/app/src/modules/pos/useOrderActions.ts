@@ -160,6 +160,8 @@ export interface OrderActions {
   /** Another quantity, options or note for a row not sent yet. */
   replace: (rowKey: string, input: Omit<DishInput, 'menuItemId'>) => void;
   remove: (rowKey: string) => void;
+  /** "Deshacer" after a face tap: takes off one of the row, or the row when it is the last. */
+  undoOne: (rowKey: string) => void;
   /**
    * "Enviar": prints one ticket per station and marks what came out as sent. `held` are the
    * keys of the rows kept back; the lines to send are worked out from the saved order.
@@ -313,6 +315,24 @@ export function useOrderActions(
           menuItemId: row.line.menu_item_id,
         });
       }, input.priceApproval?.keys);
+    },
+    [queue],
+  );
+
+  // #1174 "Deshacer": decided on the saved order inside the queue, so a second tap still being
+  // saved is counted: one less of a merged line, the line itself when it is the last one.
+  const undoOne = useCallback<OrderActions['undoOne']>(
+    (rowKey) => {
+      queue(async (cmd, now) => {
+        if (now === null) return Promise.reject(new Error('no order'));
+        const row = rowOf(now, rowKey);
+        if (row === undefined) return now;
+        const count = steppable(row) ? wholeQty(row.line.qty) : null;
+        if (count !== null && count > 1) {
+          return cmd.replaceDish(now.id, row.line.id, inputOf(row.line, count - 1));
+        }
+        return cmd.removeDish(now.id, row.line.id);
+      });
     },
     [queue],
   );
@@ -812,6 +832,7 @@ export function useOrderActions(
     said,
     add,
     step,
+    undoOne,
     replace,
     remove,
     send,

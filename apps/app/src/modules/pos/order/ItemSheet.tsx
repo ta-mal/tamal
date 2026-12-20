@@ -33,10 +33,11 @@ export interface ItemSheetTarget {
   rules: readonly GroupRule[];
   /**
    * #1173 (design 08 section 5.2): the tile's "+ Extras" or "Nota" button opens the short sheet of
-   * that one thing. Left out: the whole dish sheet (the face of a dish with a choice, a weight,
-   * an open price, or a line being changed).
+   * that one thing; "face" (#1174) is the face tap of a dish with a required group: only
+   * those groups. Left out: the whole dish sheet (a weight, an open price, or a line being
+   * changed).
    */
-  mode?: 'extras' | 'note';
+  mode?: 'extras' | 'note' | 'face';
   /** The row being changed, with its line as it is now. Left out: a new line. */
   editing?: { rowKey: string; line: OrderLine };
   /** The order's guests and the seats its lines already use, for the seat chooser. */
