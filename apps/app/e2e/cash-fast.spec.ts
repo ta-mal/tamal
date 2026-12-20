@@ -1,5 +1,5 @@
 import { expect, type Page, test } from '@playwright/test';
-import { enter, giveOwnTable, keepSalesOnTablet, leaveOrder, pairByLink } from './helpers';
+import { enter, giveOwnTable, keepSalesOnTablet, pairByLink } from './helpers';
 
 /**
  * Cash in few taps (#1136), against the mock API: from Mesas the cashier taps the table, "Cobrar",
@@ -54,7 +54,11 @@ async function floorWithCheck(
   await menu.getByRole('searchbox', { name: 'Buscar en el menú' }).fill(name);
   await menu.getByRole('button', { name: new RegExp(name) }).click();
   await expect(page.getByTestId('order-total')).toHaveText('$210.00');
-  await leaveOrder(page);
+  // Sent, so Cobrar from the table opens the sheet with no question (#1194, #1153).
+  await page
+    .getByRole('region', { name: 'Pedido', exact: true })
+    .getByRole('button', { name: /^Enviar/ })
+    .click();
   await expect(table(page, label)).toContainText('$210.00');
   return label;
 }

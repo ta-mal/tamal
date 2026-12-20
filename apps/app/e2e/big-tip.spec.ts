@@ -1,5 +1,5 @@
 import { expect, type Page, test } from '@playwright/test';
-import { enter, giveOwnTable, keepSalesOnTablet, pairByLink, typePin } from './helpers';
+import { enter, giveOwnTable, keepSalesOnTablet, openPay, pairByLink, typePin } from './helpers';
 
 /**
  * A big tip (#858, proposed), against the mock API: a tip over 30 % of the check needs a manager's
@@ -43,7 +43,7 @@ async function paying(page: Page): Promise<void> {
     .getByRole('button', { name: new RegExp(name) })
     .click();
   await expect(page.getByTestId('order-total')).toHaveText('$200.00');
-  await page.getByRole('button', { name: /^Cobrar/ }).click();
+  await openPay(page, page.getByRole('button', { name: /^Cobrar/ }));
   await sheet(page).getByRole('button', { name: 'Otra', exact: true }).click();
 }
 

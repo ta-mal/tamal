@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { expect, type Page } from '@playwright/test';
+import { expect, type Locator, type Page } from '@playwright/test';
 
 /** The mock's fixed pairing tokens (apps/mock-api/README.md). Never valid on a real server. */
 export const DEMO = {
@@ -128,6 +128,17 @@ export async function leaveOrder(page: Page): Promise<void> {
   await page.getByRole('button', { name: 'Volver a las mesas' }).first().click();
   const keep = page.getByRole('button', { name: 'Dejar sin enviar' });
   if (await keep.isVisible()) await keep.click();
+}
+
+/**
+ * Taps a Cobrar button and ends with the pay sheet up. With dishes nobody sent Cobrar asks first
+ * (#1194): this answers "Cobrar sin enviar", so the dishes stay as they were.
+ */
+export async function openPay(page: Page, button: Locator): Promise<void> {
+  await button.click();
+  const skip = page.getByRole('button', { name: 'Cobrar sin enviar' });
+  await expect(skip.or(page.getByRole('dialog', { name: 'Cobrar' }))).toBeVisible();
+  if (await skip.isVisible()) await skip.click();
 }
 
 /**

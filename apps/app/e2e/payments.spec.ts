@@ -1,6 +1,6 @@
 import AxeBuilder from '@axe-core/playwright';
 import { expect, type Page, test } from '@playwright/test';
-import { enter, giveOwnTable, keepSalesOnTablet, pairByLink } from './helpers';
+import { enter, giveOwnTable, keepSalesOnTablet, openPay, pairByLink } from './helpers';
 import { listOrderIds } from './server-orders';
 
 /**
@@ -90,7 +90,7 @@ test.describe('payments (#173)', () => {
     page,
   }) => {
     const own = await orderOf(page, [{ name: unique('Parrillada'), price: 43000 }]);
-    await page.getByRole('button', { name: /^Cobrar/ }).click();
+    await openPay(page, page.getByRole('button', { name: /^Cobrar/ }));
     const pay = sheet(page);
     await expect(pay).toContainText('Por cobrar $430.00');
     await expect(pay.getByLabel('Monto a cobrar')).toHaveValue('430.00');
@@ -113,7 +113,7 @@ test.describe('payments (#173)', () => {
       { name: unique('Molcajete'), price: 43000 },
       { name: unique('Costilla'), price: 15000 },
     ]);
-    await page.getByRole('button', { name: /^Cobrar/ }).click();
+    await openPay(page, page.getByRole('button', { name: /^Cobrar/ }));
     const pay = sheet(page);
     await pay.getByLabel('Monto a cobrar').fill('300');
     await pay.getByLabel('Recibido').fill('300');
@@ -137,7 +137,7 @@ test.describe('payments (#173)', () => {
 
   test('a typed tip is kept apart from the sale', async ({ page }) => {
     const own = await orderOf(page, [{ name: unique('Cabrito'), price: 20000 }]);
-    await page.getByRole('button', { name: /^Cobrar/ }).click();
+    await openPay(page, page.getByRole('button', { name: /^Cobrar/ }));
     const pay = sheet(page);
     await pay.getByRole('button', { name: 'Otra', exact: true }).click();
     await pay.getByLabel('Monto de la propina').fill('25.50');
@@ -151,7 +151,7 @@ test.describe('payments (#173)', () => {
 
   test('says what to fix when the cash is short or the amount is too much', async ({ page }) => {
     await orderOf(page, [{ name: unique('Barbacoa'), price: 43000 }]);
-    await page.getByRole('button', { name: /^Cobrar/ }).click();
+    await openPay(page, page.getByRole('button', { name: /^Cobrar/ }));
     const pay = sheet(page);
 
     await pay.getByLabel('Recibido').fill('400');
@@ -178,7 +178,7 @@ test.describe('payments (#173)', () => {
     page,
   }) => {
     const own = await orderOf(page, [{ name: unique('Cecina'), price: 30000 }]);
-    await page.getByRole('button', { name: /^Cobrar/ }).click();
+    await openPay(page, page.getByRole('button', { name: /^Cobrar/ }));
     const pay = sheet(page);
     await pay.getByLabel('Monto a cobrar').fill('200');
     // A reference belongs to its method: a card's digits do not carry over to a transfer.
@@ -205,7 +205,7 @@ test.describe('payments (#173)', () => {
 
   test('the payment sheet passes the accessibility check', async ({ page }) => {
     await orderOf(page, [{ name: unique('Pozole'), price: 9000 }]);
-    await page.getByRole('button', { name: /^Cobrar/ }).click();
+    await openPay(page, page.getByRole('button', { name: /^Cobrar/ }));
     await expect(sheet(page)).toBeVisible();
     // Not while the sheet is still fading in: the colours are blended then.
     await expect(sheet(page)).toHaveCSS('opacity', '1');
@@ -216,7 +216,7 @@ test.describe('payments (#173)', () => {
   test('the payment reaches the server with its order, once', async ({ page }) => {
     const name = unique('Tampiqueña');
     await orderOf(page, [{ name, price: 43000 }], true);
-    await page.getByRole('button', { name: /^Cobrar/ }).click();
+    await openPay(page, page.getByRole('button', { name: /^Cobrar/ }));
     const pay = sheet(page);
     await pay.getByLabel('Recibido').fill('500');
     await pay.getByRole('button', { name: 'Cobrar $430.00' }).click();

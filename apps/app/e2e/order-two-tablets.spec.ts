@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { type Browser, type BrowserContext, expect, type Page, test } from '@playwright/test';
-import { enter, leaveOrder, pairByLink } from './helpers';
+import { enter, leaveOrder, openPay, pairByLink } from './helpers';
 
 /**
  * Two tablets on one table (#1128). A restaurant has several tablets: what each adds to the
@@ -258,7 +258,7 @@ test.describe('two tablets on one table (#1128)', () => {
 
     // The cashier charges it meanwhile.
     await tile(cashier, own.label).click();
-    await cashier.getByRole('button', { name: /^Cobrar/ }).click();
+    await openPay(cashier, cashier.getByRole('button', { name: /^Cobrar/ }));
     const pay = cashier.getByRole('dialog', { name: 'Cobrar' });
     await pay.getByLabel('Recibido').fill('100');
     await pay.getByRole('button', { name: 'Cobrar $75.00' }).click();
@@ -310,7 +310,7 @@ test.describe('two tablets on one table (#1128)', () => {
       .poll(() => serverSays(waiter, own.id), { timeout: 20_000 })
       .toMatch(/^cancelled .* paid 0$/);
 
-    await cashier.getByRole('button', { name: /^Cobrar/ }).click();
+    await openPay(cashier, cashier.getByRole('button', { name: /^Cobrar/ }));
     const pay = cashier.getByRole('dialog', { name: 'Cobrar' });
     await pay.getByLabel('Recibido').fill('100');
     await pay.getByRole('button', { name: 'Cobrar $75.00' }).click();
@@ -340,7 +340,7 @@ test.describe('two tablets on one table (#1128)', () => {
     await add(waiter, taco);
     await expect(tile(cashier, own.label)).toContainText('$75.00', { timeout: 20_000 });
     await tile(cashier, own.label).click();
-    await cashier.getByRole('button', { name: /^Cobrar/ }).click();
+    await openPay(cashier, cashier.getByRole('button', { name: /^Cobrar/ }));
     const pay = cashier.getByRole('dialog', { name: 'Cobrar' });
     await pay.getByLabel('Recibido').fill('100');
     await waiter.getByRole('button', { name: 'Cancelar cuenta' }).click();
@@ -379,7 +379,7 @@ test.describe('two tablets on one table (#1128)', () => {
     await expect(tile(cashier, own.label)).toContainText('$75.00', { timeout: 20_000 });
     await tile(cashier, own.label).click();
     await cashier.context().setOffline(true);
-    await cashier.getByRole('button', { name: /^Cobrar/ }).click();
+    await openPay(cashier, cashier.getByRole('button', { name: /^Cobrar/ }));
     const pay = cashier.getByRole('dialog', { name: 'Cobrar' });
 
     // The waiter's cancel reaches the server while the cashier cannot hear it.
@@ -425,7 +425,7 @@ test.describe('two tablets on one table (#1128)', () => {
     await expect(tile(cashier, own.label)).toContainText('$75.00', { timeout: 20_000 });
     await tile(cashier, own.label).click();
     await cashier.context().setOffline(true);
-    await cashier.getByRole('button', { name: /^Cobrar/ }).click();
+    await openPay(cashier, cashier.getByRole('button', { name: /^Cobrar/ }));
     const pay = cashier.getByRole('dialog', { name: 'Cobrar' });
 
     await waiter.getByRole('button', { name: 'Cancelar cuenta' }).click();

@@ -1,5 +1,5 @@
 import { expect, type Page, test } from '@playwright/test';
-import { enter, giveOwnTable, keepSalesOnTablet, pairByLink } from './helpers';
+import { enter, giveOwnTable, keepSalesOnTablet, openPay, pairByLink } from './helpers';
 
 /**
  * The pay sheet after the last payment (#1179), against the mock API: "Listo" stays where it is
@@ -82,7 +82,7 @@ test.describe('"Listo" does not move while the receipt prints (#1179)', () => {
         await page.setViewportSize({ width: size.width, height: size.height });
         await slowPrinter(page, reason);
         await checkOnFloor(page);
-        await page.getByRole('button', { name: /^Cobrar/ }).click();
+        await openPay(page, page.getByRole('button', { name: /^Cobrar/ }));
         const pay = page.getByRole('dialog', { name: 'Cobrar' });
         // A bill over the check: change is due, so the sheet stays open for "Listo".
         await pay.getByLabel('Recibido').fill('500');
