@@ -31,6 +31,8 @@ export interface OrderTarget {
   guests?: number | null;
   /** Open the order with the pay sheet already up: "Cobrar" from the table's sheet (#1136). */
   pay?: boolean;
+  /** Open the order with the split sheet already up: "Dividir" from the table's actions (#1242). */
+  split?: boolean;
 }
 
 const ERRORS: Readonly<Record<string, string>> = S.pos.errors;

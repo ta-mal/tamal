@@ -5,11 +5,15 @@ import type { Floor, FloorTable } from '../../../local/queries';
 import { formatCentavos, S } from '../../../strings';
 import { Icon } from '../../../ui/Icon';
 import type { OrderTarget } from '../useOrderActions';
+import { hasPermission } from '@tamal/api-client';
+import { usePosContext } from '../PosContext';
 import { byAttention, filterAreas, openOrdersOf, summarize } from './floor';
 import { ClosedChecks } from './ClosedChecks';
 import { FloorSheet, type Picked } from './FloorSheet';
 import { OrderCard } from './OrderCard';
 import { TableTile } from './TableTile';
+import { heldBy, mineFirst } from './tableActions';
+import { useFloorActions } from './useFloorActions';
 import '../floor.css';
 import '../floorPhone.css';
 
@@ -81,9 +85,31 @@ function FloorBody({ floor, onOrder }: { floor: Floor; onOrder: (target: OrderTa
   const [areaId, setAreaId] = useState<string | null>(null);
   const [picked, setPicked] = useState<Picked | null>(null);
   const idBase = useId();
+  const pos = usePosContext();
+  const staffId = pos?.staffId ?? null;
+  // #1242: a waiter starts on "Mis mesas"; someone who takes no orders (a cashier) sees them all.
+  const canSell = pos !== null && hasPermission(pos.permissions, 'pos.sell');
+  const [showAll, setShowAll] = useState(!canSell);
 
   const who = useCallback((staffId: string) => floor.names[staffId] ?? null, [floor.names]);
   const areas = useMemo(() => filterAreas(floor, areaId), [floor, areaId]);
+  const actions = useFloorActions({
+    floor,
+    who,
+    weightItems: catalog?.weightItems,
+    onOrder,
+  });
+  const mine = useMemo(
+    () =>
+      showAll || staffId === null
+        ? []
+        : mineFirst(
+            areas.flatMap((each) => each.tables),
+            staffId,
+          ),
+    [showAll, staffId, areas],
+  );
+  const mineIds = useMemo(() => new Set(mine.map((each) => each.table.id)), [mine]);
   // An area archived while it was chosen: back to every area.
   const chosenArea = floor.areas.some(({ area }) => area.id === areaId) ? areaId : null;
   const summary = useMemo(() => summarize(floor), [floor]);
@@ -121,8 +147,55 @@ function FloorBody({ floor, onOrder }: { floor: Floor; onOrder: (target: OrderTa
     [onOrder],
   );
 
+  const { moving, moveTo } = actions;
+  const renderTile = (floorTable: FloorTable) => {
+    const first = floorTable.orders[0];
+    const holder = first === undefined ? null : who(first.assigned_to);
+    // Another waiter's table, while "Mis mesas" is on: dimmed, with their initials (design 3).
+    const dimmed =
+      !showAll && staffId !== null && first !== undefined && !heldBy(floorTable, staffId)
+        ? (holder ?? '?')
+        : null;
+    return (
+      <li key={floorTable.table.id}>
+        <TableTile
+          floorTable={floorTable}
+          now={now}
+          who={who}
+          onOpen={moving ? moveTo : openTable}
+          onActions={actions.open}
+          dimmedFor={dimmed}
+          pick={moving ? (floorTable.orders.length === 0 ? 'target' : 'blocked') : null}
+        />
+      </li>
+    );
+  };
+
   return (
-    <div className="pos-floor">
+    <div className={`pos-floor${moving ? ' is-picking' : ''}`}>
+      {actions.node}
+      <div className="pos-floor-mode" role="group" aria-label={S.pos.floor.show}>
+        <button
+          type="button"
+          className="pos-chip"
+          aria-pressed={!showAll}
+          onClick={() => {
+            setShowAll(false);
+          }}
+        >
+          {S.pos.floor.mine}
+        </button>
+        <button
+          type="button"
+          className="pos-chip"
+          aria-pressed={showAll}
+          onClick={() => {
+            setShowAll(true);
+          }}
+        >
+          {S.pos.floor.everyone}
+        </button>
+      </div>
       <div className="pos-floor-new" role="group" aria-label={S.pos.floor.newOrder}>
         <button
           type="button"
@@ -188,8 +261,20 @@ function FloorBody({ floor, onOrder }: { floor: Floor; onOrder: (target: OrderTa
           <span>{S.pos.floor.noAreasBody}</span>
         </div>
       )}
+      {mine.length > 0 && (
+        <section className="pos-area pos-mine" aria-labelledby={`${idBase}-mine`}>
+          <div className="pos-area-head">
+            <h3 id={`${idBase}-mine`}>{S.pos.floor.mine}</h3>
+            <span>{S.pos.floor.mineHint(mine.length)}</span>
+          </div>
+          <ul className="pos-tables">{mine.map(renderTile)}</ul>
+        </section>
+      )}
       {areas.map(({ area, tables }) => {
         const free = tables.filter((table) => table.orders.length === 0).length;
+        // Each table appears once: the ones in "Mis mesas" are not here again.
+        const rest = tables.filter((each) => !mineIds.has(each.table.id));
+        if (rest.length === 0 && tables.length > 0) return null;
         return (
           <section key={area.id} className="pos-area" aria-labelledby={`${idBase}-${area.id}`}>
             <div className="pos-area-head">
@@ -199,13 +284,7 @@ function FloorBody({ floor, onOrder }: { floor: Floor; onOrder: (target: OrderTa
             {tables.length === 0 ? (
               <p className="pos-detail-empty">{S.pos.floor.noTables}</p>
             ) : (
-              <ul className="pos-tables">
-                {tables.map((floorTable) => (
-                  <li key={floorTable.table.id}>
-                    <TableTile floorTable={floorTable} now={now} who={who} onOpen={openTable} />
-                  </li>
-                ))}
-              </ul>
+              <ul className="pos-tables">{rest.map(renderTile)}</ul>
             )}
           </section>
         );

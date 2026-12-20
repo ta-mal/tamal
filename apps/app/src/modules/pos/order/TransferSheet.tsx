@@ -11,6 +11,7 @@ import '../orderSheet.css';
 import { orderTitle } from '../orders';
 import { messageOf } from '../useOrderActions';
 import { tagOf } from './discount';
+import { candidates } from './mergeRules';
 import { useManagerPin } from './useManagerPin';
 
 const T = S.pos.transferSheet;
@@ -29,6 +30,8 @@ interface Props {
   onWaiter: (staffId: string, name: string) => Promise<void>;
   onMerge: (target: Order, authorizer?: { staffId: string; keys: PinKeys }) => Promise<void>;
   onClose: () => void;
+  /** #1242: the floor's "Unir" opens it on the join (default: the move). */
+  initialMode?: Mode;
 }
 
 /**
@@ -38,7 +41,7 @@ interface Props {
  */
 export function TransferSheet(props: Props) {
   const { order, onClose } = props;
-  const [mode, setMode] = useState<Mode>('move');
+  const [mode, setMode] = useState<Mode>(props.initialMode ?? 'move');
   const modes: Mode[] = order.table_id == null ? ['merge', 'waiter'] : ['move', 'merge', 'waiter'];
   const active = modes.includes(mode) ? mode : (modes[0] ?? 'waiter');
   return (
@@ -186,20 +189,6 @@ function WaiterPanel({ order, floor, onWaiter, onClose }: Props) {
         {picked === null ? T.modes.waiter : T.waiterConfirm(picked.name)}
       </button>
     </>
-  );
-}
-
-/** Every other open order of the location, the table's ones first: where this one can go. */
-function candidates(order: Order, floor: Floor): Order[] {
-  const all = [
-    ...floor.areas.flatMap((a) => a.tables.flatMap((t) => t.orders)),
-    ...floor.elsewhere,
-  ];
-  return all.filter(
-    (each) =>
-      each.id !== order.id &&
-      each.location_id === order.location_id &&
-      each.split_mode !== 'by_item',
   );
 }
 
