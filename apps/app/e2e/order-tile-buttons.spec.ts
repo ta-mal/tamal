@@ -120,6 +120,36 @@ test.describe('the tile buttons (#1173)', () => {
     await expect(ticket(page).locator('.pos-tline')).toHaveCount(1);
   });
 
+  test('"Otro extra": taking an extra off only marks the sheet', async ({ page }) => {
+    const { withExtras } = await start(page);
+    const box = await tile(page, withExtras);
+    await box.getByRole('button', { name: '+ Extras' }).click();
+    await page
+      .getByRole('dialog', { name: withExtras })
+      .getByLabel(/^Extra queso/)
+      .click();
+    await page.getByTestId('added-toast').getByRole('button', { name: 'Otro extra' }).click();
+    const again = page.getByRole('dialog', { name: withExtras });
+    await again.getByLabel(/^Extra queso/).click();
+    await expect(again).toBeVisible();
+    await expect(ticket(page)).toContainText('Extra queso');
+    await expect(ticket(page).locator('.pos-tline')).toHaveCount(1);
+  });
+
+  test('the notice goes away with its line once it is sent', async ({ page }) => {
+    const { withExtras } = await start(page);
+    const box = await tile(page, withExtras);
+    await box.getByRole('button', { name: '+ Extras' }).click();
+    await page
+      .getByRole('dialog', { name: withExtras })
+      .getByLabel(/^Extra queso/)
+      .click();
+    const toast = page.getByTestId('added-toast');
+    await expect(toast.getByRole('button', { name: 'Otro extra' })).toBeVisible();
+    await page.getByRole('button', { name: /^Enviar/ }).click();
+    await expect(toast.getByRole('button', { name: 'Otro extra' })).toHaveCount(0);
+  });
+
   test('a ready-made note adds the dish with it', async ({ page }) => {
     const { plain } = await start(page);
     const box = await tile(page, plain);

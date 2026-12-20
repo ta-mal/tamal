@@ -151,7 +151,11 @@ export function QuickForm({
                         onClick={(event) => {
                           if (event.detail === 0) return;
                           const next = toggle(selection, rule, option.id);
-                          if (complete(next) && chosen(next, note)) {
+                          // Only a tap that adds an option adds the dish; taking one off, or a
+                          // required choice on a line being changed, only marks the sheet.
+                          const adding = !isTaken(selection, rule, option.id);
+                          const counts = editing === undefined || rule.min === 0;
+                          if (adding && counts && complete(next) && chosen(next, note)) {
                             onSubmit(choice(next, note), target);
                           }
                         }}
@@ -191,11 +195,12 @@ export function QuickForm({
                   className="pos-chip"
                   aria-pressed={partsOf(note).includes(quick)}
                   onClick={() => {
+                    const adding = !partsOf(note).includes(quick);
                     const next = toggleNote(note, quick);
                     setNote(next);
                     // The chip that is tapped is the one that adds, once the required group is
-                    // chosen; before that it only marks the note.
-                    if (complete(selection) && next.trim() !== '') {
+                    // chosen; before that, or taking a chip off, it only marks the note.
+                    if (adding && complete(selection) && next.trim() !== '') {
                       onSubmit(choice(selection, next), target);
                     }
                   }}

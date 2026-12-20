@@ -812,17 +812,18 @@ export function OrderScreen({ target, headingLevel, onLeave, onSent }: OrderScre
         onSubmit={(choice, chosen) => {
           // An extra just added says so, with the way to add another to the same line.
           const withExtra = chosen.mode === 'extras';
-          const text = withExtra
-            ? S.pos.item.addedWith(
-                chosen.item.name,
-                chosen.rules.flatMap((rule) =>
-                  rule.options
-                    .filter((option) => choice.options.some((o) => o.optionId === option.id))
-                    .filter(() => rule.min === 0)
-                    .map((option) => option.name),
-                ),
-              )
-            : null;
+          const extraNames = chosen.rules
+            .filter((rule) => rule.min === 0)
+            .flatMap((rule) =>
+              rule.options
+                .filter((option) => choice.options.some((o) => o.optionId === option.id))
+                .map((option) => option.name),
+            );
+          // No extra left on the line (all taken off): nothing to say or to add to.
+          const text =
+            withExtra && extraNames.length > 0
+              ? S.pos.item.addedWith(chosen.item.name, extraNames)
+              : null;
           if (chosen.editing === undefined) {
             actions.add(
               chosen.item,
@@ -836,12 +837,19 @@ export function OrderScreen({ target, headingLevel, onLeave, onSent }: OrderScre
             );
           } else {
             actions.replace(chosen.editing.rowKey, choice);
-            if (withExtra && text !== null) setAdded({ rowKey: chosen.editing.rowKey, text });
+            setAdded(withExtra && text !== null ? { rowKey: chosen.editing.rowKey, text } : null);
           }
           setSheet(null);
         }}
       />
-      <AddedToast notice={added} onAnother={anotherExtra} onGone={clearAdded} />
+      <AddedToast
+        // Gone with its line: once it is sent (or taken off), "Otro extra" has nothing to change.
+        notice={
+          added !== null && unsentRows(rows).some((row) => row.key === added.rowKey) ? added : null
+        }
+        onAnother={anotherExtra}
+        onGone={clearAdded}
+      />
     </div>
   );
 }
