@@ -212,10 +212,6 @@ export function OrderScreen({ target, headingLevel, onLeave, onSent }: OrderScre
   const voided = useMemo(() => (order === null ? [] : voidedRows(order)), [order]);
   const unsent = useMemo(() => unsentByItem(rows), [rows]);
   const unsentCount = useMemo(() => pieces(unsentRows(rows)), [rows]);
-  // The lines this "Enviar" sends: all of them, or all but the ones held back.
-  const sendNow = useCallback(() => {
-    actions.send(held);
-  }, [held, actions]);
   const canSell = pos !== null && hasPermission(pos.permissions, 'pos.sell');
   // #1194: Cobrar with dishes unsent asks first; "Enviar y cobrar" sends them all.
   const sendAll = useCallback(() => {
@@ -232,6 +228,13 @@ export function OrderScreen({ target, headingLevel, onLeave, onSent }: OrderScre
     setPaying,
     payAfterSend,
   });
+  const { disarm } = payAsk;
+  // The lines this "Enviar" sends: all of them, or all but the ones held back. A plain Enviar
+  // ends any "Enviar y cobrar" still waiting (#1194).
+  const sendNow = useCallback(() => {
+    disarm();
+    actions.send(held);
+  }, [held, actions, disarm]);
   const items = useMemo(
     () => new Map((catalog?.sections ?? []).flatMap((s) => s.items.map((item) => [item.id, item]))),
     [catalog],

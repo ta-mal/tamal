@@ -37,11 +37,18 @@ export function usePayAsk({
   const checked = useRef(false);
   const mustAsk = order?.status === 'open' && canSell && unsentCount > 0;
 
+  /** Ends an "Enviar y cobrar" that is still waiting for its send. */
+  const disarm = useCallback(() => {
+    payAfterSend.current = false;
+    setArmed(false);
+  }, [payAfterSend]);
+
   /** Cobrar from the order screen. */
   const ask = useCallback(() => {
+    disarm();
     if (mustAsk) setAsking(true);
     else setPaying(true);
-  }, [mustAsk, setPaying]);
+  }, [mustAsk, setPaying, disarm]);
 
   // Cobrar from the table's sheet opens the order with the pay sheet up: once the order is
   // known, unsent dishes turn it into the question before the sheet is painted.
@@ -71,11 +78,6 @@ export function usePayAsk({
     setAsking(false);
   }, []);
 
-  const disarm = useCallback(() => {
-    payAfterSend.current = false;
-    setArmed(false);
-  }, [payAfterSend]);
-
   useEffect(() => {
     if (!armed) return;
     if (sending) {
@@ -83,12 +85,14 @@ export function usePayAsk({
       return;
     }
     if (!sawSending.current) return;
-    if (sendNote !== null && sendNote.tone !== 'ok') disarm();
+    // The send ended. A note that needs reading, or an order another tablet closed or cancelled
+    // meanwhile, keeps the cashier here. The order screen's own Enviar or Cobrar ends the wait.
+    if ((sendNote !== null && sendNote.tone !== 'ok') || order?.status !== 'open') disarm();
     else if (unsentCount === 0) {
       disarm();
       setPaying(true);
     }
-  }, [armed, sending, sendNote, unsentCount, disarm, setPaying]);
+  }, [armed, sending, sendNote, unsentCount, order, disarm, setPaying]);
 
-  return { asking, ask, sendAndPay, payAnyway, dismiss };
+  return { asking, ask, sendAndPay, payAnyway, dismiss, disarm };
 }
