@@ -1,6 +1,6 @@
 import AxeBuilder from '@axe-core/playwright';
 import { expect, type Page, test } from '@playwright/test';
-import { enter, pairByLink } from './helpers';
+import { enter, leaveOrder, pairByLink } from './helpers';
 
 /**
  * The POS floor (#164), against the mock API: tables by area with their state, read from the
@@ -38,17 +38,15 @@ test.describe('the floor on the tablet (#164)', () => {
     await expect(table(page, '4')).toHaveCount(0);
   });
 
-  test('opens the order card of a taken table, and a free table straight on its menu (#1134)', async ({
+  test('a taken table opens straight on its order, a free one on its menu (#1166, #1134)', async ({
     page,
   }) => {
     await openFloor(page);
+    // One tap, no preview sheet: the tile already says what the sheet did.
     await table(page, '4').click();
-    const sheet = page.getByRole('dialog', { name: 'Mesa 4' });
-    await expect(sheet).toBeVisible();
-    await expect(sheet).toContainText('B-0017');
-    await expect(sheet).toContainText('Por cobrar');
-    await sheet.getByRole('button', { name: 'Cerrar' }).click();
-    await expect(sheet).toBeHidden();
+    await expect(page.getByRole('dialog')).toHaveCount(0);
+    await expect(page.getByRole('heading', { name: 'Mesa 4' })).toBeVisible();
+    await leaveOrder(page);
 
     await table(page, 'T1').click();
     await expect(page.getByRole('dialog')).toHaveCount(0);
@@ -66,16 +64,16 @@ test.describe('the floor on the tablet (#164)', () => {
     await expect(table(page, '4')).toContainText('$600.00');
     await expect(table(page, 'T1')).toContainText('Libre');
     await table(page, '4').click();
-    await expect(page.getByRole('dialog', { name: 'Mesa 4' })).toContainText('B-0017');
+    await expect(page.getByRole('heading', { name: 'Mesa 4' })).toBeVisible();
   });
 
-  test('has nothing for a screen-reader audit to flag, with its card open', async ({ page }) => {
-    // No animation: contrast is measured on the final colours, not halfway through the sheet's
-    // 220 ms fade-in (the faded text read 4.21:1; at rest it is 5.1:1).
+  test('has nothing for a screen-reader audit to flag, on a taken table’s order', async ({
+    page,
+  }) => {
     await page.emulateMedia({ reducedMotion: 'reduce' });
     await openFloor(page);
     await table(page, '4').click();
-    await expect(page.getByRole('dialog', { name: 'Mesa 4' })).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Mesa 4' })).toBeVisible();
     const found = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa']).analyze();
     expect(found.violations).toEqual([]);
   });

@@ -459,8 +459,7 @@
   font-size: 24px;
   letter-spacing: -0.03em;
 }
-.pos-sheet-close,
-.pos-back {
+.pos-sheet-close {
   min-width: 44px;
   min-height: 44px;
   display: inline-grid;
@@ -471,12 +470,6 @@
   color: var(--foreground);
   font: inherit;
   cursor: pointer;
-}
-.pos-back {
-  justify-self: start;
-  padding: 0 12px 0 0;
-  color: var(--accent-foreground);
-  font-weight: 600;
 }
 .pos-sheet-body {
   display: grid;

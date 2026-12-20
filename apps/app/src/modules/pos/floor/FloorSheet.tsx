@@ -131,8 +131,7 @@ function OrderDetail({ order, now, who, weightItems }: OrderDetailProps) {
   );
 }
 
-export type Picked =
-  { kind: 'table'; tableId: string; orderId: string | null } | { kind: 'order'; orderId: string };
+export type Picked = { kind: 'table'; tableId: string } | { kind: 'order'; orderId: string };
 
 interface FloorSheetProps {
   picked: Picked | null;
@@ -142,10 +141,8 @@ interface FloorSheetProps {
   who: (staffId: string) => string | null;
   /** The dishes sold by weight, so a line of "2" reads "2 kg" (#749). */
   weightItems?: ReadonlySet<string> | undefined;
-  onPickOrder: (orderId: string) => void;
-  onBack: () => void;
   onClose: () => void;
-  /** "Abrir pedido" on a free table, "Seguir pedido" on an order: go to the order screen. */
+  /** "Seguir pedido" on an order, or a pick among a table's orders: go to the order screen. */
   onOrder: (target: OrderTarget) => void;
 }
 
@@ -161,8 +158,6 @@ export function FloorSheet({
   now,
   who,
   weightItems,
-  onPickOrder,
-  onBack,
   onClose,
   onOrder,
 }: FloorSheetProps) {
@@ -172,30 +167,23 @@ export function FloorSheet({
     picked?.kind === 'table'
       ? floorTables.find(({ table }) => table.id === picked.tableId)
       : undefined;
-  let order: Order | undefined;
-  if (picked?.kind === 'order') {
-    order = elsewhere.find((each) => each.id === picked.orderId);
-  } else if (picked !== null && floorTable !== undefined) {
-    const { orders } = floorTable;
-    // The one order of the table, even when the table was free (or had two) when it was tapped.
-    order =
-      orders.find((each) => each.id === picked.orderId) ??
-      (orders.length === 1 ? orders[0] : undefined);
-  }
-  // The table or the order is gone (paid on another device, then pulled): close, so it does
-  // not reopen by itself if the same order comes back.
-  // A table that became free while its sheet was open is gone too: a free table has no sheet.
+  // The card is only for an order with no table (#1166): a table's one order opens the order
+  // screen from the tile, and its sheet only asks which of several.
+  const order =
+    picked?.kind === 'order' ? elsewhere.find((each) => each.id === picked.orderId) : undefined;
+  // The order is gone (paid on another device, then pulled): close, so it does not reopen by
+  // itself if the same order comes back. A table that has fewer than two orders left while
+  // its chooser was open has nothing to choose: close too, never turn it into a card.
   const gone =
     picked !== null &&
     order === undefined &&
-    (floorTable === undefined || floorTable.orders.length === 0);
+    (picked.kind === 'order' || floorTable === undefined || floorTable.orders.length < 2);
   useEffect(() => {
     if (gone) onClose();
   }, [gone, onClose]);
   if (picked === null || gone) return null;
 
   if (order !== undefined) {
-    const canGoBack = floorTable !== undefined && floorTable.orders.length > 1;
     return (
       <Sheet
         title={orderTitle(order)}
@@ -239,11 +227,6 @@ export function FloorSheet({
           )
         }
       >
-        {canGoBack && (
-          <button type="button" className="pos-back" onClick={onBack}>
-            {S.pos.floor.back}
-          </button>
-        )}
         <OrderDetail order={order} now={now} who={who} weightItems={weightItems} />
       </Sheet>
     );
@@ -261,7 +244,12 @@ export function FloorSheet({
               now={now}
               who={who}
               onOpen={(chosen) => {
-                onPickOrder(chosen.id);
+                // Picking one of the table's orders goes straight to it (#1166).
+                onOrder({
+                  orderId: chosen.id,
+                  tableId: floorTable.table.id,
+                  tableLabel: floorTable.table.label,
+                });
               }}
             />
           </li>

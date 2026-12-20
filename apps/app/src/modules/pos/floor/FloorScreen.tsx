@@ -104,11 +104,18 @@ function FloorBody({ floor, onOrder }: { floor: Floor; onOrder: (target: OrderTa
         });
         return;
       }
-      setPicked({
-        kind: 'table',
-        tableId: floorTable.table.id,
-        orderId: second === undefined ? first.id : null,
-      });
+      // An occupied table with one order goes straight to it (design 5.1, #1166): the tile
+      // already shows what the preview sheet did, and the cashier's Cobrar is on the order
+      // screen, the same two taps from here. Only a table with several orders asks which.
+      if (second === undefined) {
+        onOrder({
+          orderId: first.id,
+          tableId: floorTable.table.id,
+          tableLabel: floorTable.table.label,
+        });
+        return;
+      }
+      setPicked({ kind: 'table', tableId: floorTable.table.id });
     },
     [onOrder],
   );
@@ -239,12 +246,6 @@ function FloorBody({ floor, onOrder }: { floor: Floor; onOrder: (target: OrderTa
         now={now}
         who={who}
         weightItems={catalog?.weightItems}
-        onPickOrder={(orderId) => {
-          setPicked((before) => (before?.kind === 'table' ? { ...before, orderId } : before));
-        }}
-        onBack={() => {
-          setPicked((before) => (before?.kind === 'table' ? { ...before, orderId: null } : before));
-        }}
         onClose={() => {
           setPicked(null);
         }}

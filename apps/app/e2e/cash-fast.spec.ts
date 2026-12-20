@@ -117,10 +117,13 @@ test.describe('cash in few taps (#1136)', () => {
     await expect(page.getByRole('dialog')).toBeVisible();
   });
 
-  test('a waiter has no Cobrar on the table sheet', async ({ page }) => {
+  test('a waiter opens the table straight on its order, with no Cobrar (#1166)', async ({
+    page,
+  }) => {
     const own = await floorWithCheck(page, { name: 'Ana', pin: '3333' });
     await table(page, own).click();
-    await expect(page.getByRole('button', { name: 'Seguir pedido' })).toBeVisible();
+    await expect(page.getByRole('dialog')).toHaveCount(0);
+    await expect(page.getByRole('heading', { name: `Mesa ${own}` })).toBeVisible();
     await expect(page.getByRole('button', { name: /^Cobrar/ })).toHaveCount(0);
   });
 });

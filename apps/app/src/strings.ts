@@ -452,7 +452,6 @@ export const S = {
       loading: 'Cargando las mesas…',
       continueOrder: 'Seguir pedido',
       chooseOrder: 'Esta mesa tiene más de un pedido abierto. Elige uno.',
-      back: 'Volver a la mesa',
       close: 'Cerrar',
     },
     order: {
