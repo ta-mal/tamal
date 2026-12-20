@@ -266,10 +266,13 @@
     grid-column: 1 / -1;
     grid-row: 1;
   }
-  /* Never so short that the ticket has less than 440 px (the bar above it about 66): on a short
+  /* Never so short that the ticket has less than 440 px (the bar above it about 66, a 6 px gap): on a short
      window the panel scrolls, and the ticket is the same size for every number of lines (#953). */
   .panel > .pos-order {
-    min-height: 506px;
+    min-height: 512px;
+  }
+  .panel > .pos-order:has(> .pos-detail-empty) {
+    min-height: 560px;
   }
   /* The guests' error, when there is one, is a row of its own under the bar. */
   .panel > .pos-order > .pos-detail-empty {

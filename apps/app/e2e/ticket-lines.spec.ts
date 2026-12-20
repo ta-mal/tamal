@@ -350,6 +350,10 @@ test('a short landscape window keeps the ticket 440 px tall (the panel scrolls i
   await seat(page, { width: 1180, height: 600 }, 5);
   const box = await ticket(page).boundingBox();
   expect(box?.height ?? 0).toBeGreaterThanOrEqual(439);
+  // The panel scrolls to the foot: Cobrar is reachable.
+  const pay = page.getByRole('button', { name: /^Cobrar/ });
+  await pay.scrollIntoViewIfNeeded();
+  await expect(pay).toBeInViewport({ ratio: 1 });
 });
 
 test('a portrait tablet keeps the ticket as a panel under the menu (#1191)', async ({ page }) => {
