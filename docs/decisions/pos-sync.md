@@ -2203,3 +2203,10 @@ Status (2026-12-08): `GET /v1/pos/snapshot`, `GET /v1/pos/sync/pull` and `POST /
 - DECISION (proposed, recommended default): at start the app asks the engine by feature, never by user agent: `CSS.supports('selector(:has(*))')` and `CSS.supports('container-type: inline-size')`. If either is "no", nothing else starts and the whole screen says, in Spanish: title "Hay que actualizar esta tablet"; "Tamal necesita una versión más nueva del navegador de la tablet para mostrarse bien."; steps "Abre Google Play en la tablet.", "Busca «Android System WebView» y toca Actualizar.", "Busca «Google Chrome» y toca Actualizar.", "Vuelve a abrir Tamal."; "Si no aparece Actualizar, avisa a quien administra el restaurante." There is no "continue anyway" button. If the check itself throws, the app starts. The three `dvh` heights got `vh` fallbacks, since Chrome 105 to 107 do not know `dvh`.
 - What it means: a tablet with an old webview sees clear steps instead of broken screens; current Chrome, Firefox and Safari start as before.
 - Links: issue #1207, `apps/app/src/engineCheck.ts`, `apps/app/src/EngineTooOld.tsx`, `apps/app/e2e/engine-too-old.spec.ts`.
+
+### 2026-12-20 · Phone: PIN pad last in the column, split parts in one row, tabs keep height (#1210, #1212, #1213, proposed)
+
+- Recorded by: the TM-1212 PR, author campolloram (Guillermo's agent); not decided by ERMO or Arturo.
+- Why: on a phone (390 x 844 and shorter) the manager's pad was pinned over the form and covered the manager's name; three stacked split parts (300 px) pushed Cobrar under the tab bar; the category tabs shrank to 2 px.
+- DECISION (proposed, recommended default): a departure from design section 7 (pad pinned at the bottom). On a phone the manager's PIN pad is the last block of a one-column sheet, never over a question; choosing the manager scrolls it into view. The parts of a split are one row that scrolls sideways, each with its Imprimir; the word "Cuentas" is only for a screen reader. The category tabs are a row of their own, 48 px high. No new words. A tablet is unchanged.
+- Links: issues #1210, #1212, #1213, `apps/app/e2e/phone-r4.spec.ts`.

@@ -256,20 +256,11 @@
   }
 }
 @media (max-width: 719px) {
-  /* A phone cannot show the questions and the pad together: the pad stays at the bottom, in
-     reach of the thumb, and the questions scroll above it. */
-  .pos-void > .pos-void-pad {
-    position: sticky;
-    bottom: 0;
-    z-index: 1;
-    box-shadow: 0 -8px 12px -8px rgba(6, 46, 35, 0.25);
-  }
+  /* A phone cannot show the questions and the pad together (#1212): one column, the pad last
+     and under no question (a pad pinned over the form hid the manager's name and let a tap on
+     it land on a key). Choosing the manager scrolls the pad into view (useManagerPin). */
   .pos-void-pad .pin-key {
     min-height: 52px;
-  }
-  /* A chip scrolled or tabbed to stops above the pinned pad, not under it. */
-  .pos-sheet:has(.pos-void > .pos-void-pad) .pos-sheet-body {
-    scroll-padding-bottom: 340px;
   }
 }
 @media (min-width: 720px) {

@@ -47,6 +47,19 @@ export function useManagerPin(
     };
   }, [waitMs]);
 
+  // On a phone the pad is the last thing in a column that scrolls: once the form is filled and
+  // a manager picked, bring it into view so the keys are under the thumb (#1212).
+  useEffect(() => {
+    if (!ready) return;
+    const frame = window.requestAnimationFrame(() => {
+      const pads = document.querySelectorAll('dialog[open] .pos-void-pad');
+      pads[pads.length - 1]?.scrollIntoView({ block: 'end' });
+    });
+    return () => {
+      window.cancelAnimationFrame(frame);
+    };
+  }, [ready]);
+
   // A person's wait carries over from the lock screen: read it when they are picked.
   useEffect(() => {
     digits.current = [];
