@@ -50,6 +50,9 @@ async function orderWith(
   for (const name of names) {
     await menu.getByRole('searchbox', { name: 'Buscar en el menú' }).fill(name);
     await menu.getByRole('button', { name: new RegExp(name) }).click();
+    // The dish is on the ticket (and the list has scrolled to it) before anything else is
+    // tapped: a tap on a line's button while a new dish moved the list could miss its click.
+    await expect(ticket(page).getByRole('button', { name: `Descuento en ${name}` })).toBeVisible();
   }
   return names;
 }
