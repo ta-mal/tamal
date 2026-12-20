@@ -22,6 +22,8 @@ select set_eq($$select p.proname::text from pg_proc p where p.pronamespace = 'ap
                     'open_location_days', 'missing_business_days',
                     -- MR-33: get_cost_alerts reads price moves through the shared jump rule
                     'cost_alert_settings', 'price_jumps',
+                    -- TM-1236: the effective food-cost target of a dish (invoker; the readers and the evaluator call it)
+                    'effective_food_cost_target', 'dish_food_cost_target', 'dish_breach_above',
                     -- TM-121: the role check of the policies that carry a permission
                     'has_permission', 'role_permissions',
                     -- TM-265: what a PIN session never holds
