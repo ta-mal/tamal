@@ -6,7 +6,8 @@ import { useServerData } from '../../admin/kit';
 import { type DetailRow, headers, type Row, statementRows } from './statementRows';
 import { breakdownRetry, B as T } from './breakdownStrings';
 import type { DateRange, MoneyChange, Period } from './summary';
-import { previousRange } from './summary';
+import { previousName, previousRange } from './summary';
+import { WhyChanged } from './WhyChanged';
 
 const ARROW = { up: '▲', down: '▼', same: '■' } as const;
 const whole = (c: number) =>
@@ -80,8 +81,15 @@ export function Breakdown({
   const lines = current.now.total.lines;
   if (lines.net_sales === 0 && lines.expenses === 0 && lines.payroll === 0)
     return <p className="hint finance-empty">{T.empty[period]}</p>;
+  const before = current.before.total.lines;
   return (
-    <Table rows={statementRows(lines, current.before.total.lines)} head={headers(period, range)} />
+    <div className="finance-stack finance-why-board">
+      <WhyChanged now={lines} before={before} period={period} was={previousName(range)} />
+      <section className="finance-all card card-glass" aria-label={T.all}>
+        <h2 className="finance-block-title">{T.all}</h2>
+        <Table rows={statementRows(lines, before)} head={headers(period, range)} />
+      </section>
+    </div>
   );
 }
 
@@ -98,6 +106,7 @@ function Diff({ change }: { change: MoneyChange }) {
 
 function Cells({ r, detail }: { r: Row | DetailRow; detail?: boolean }) {
   const pct = 'pct' in r ? r.pct : null;
+  const of100 = 'of100' in r ? r.of100 : null;
   return (
     <>
       <td className={`num mono${'loss' in r && r.loss ? ' is-loss' : ''}`}>{money(r.value)}</td>
@@ -105,8 +114,29 @@ function Cells({ r, detail }: { r: Row | DetailRow; detail?: boolean }) {
       <td className="num">
         <Diff change={r.change} />
       </td>
-      <td className="num mono muted">{detail ? '' : pct === null ? '—' : `${pct}%`}</td>
+      <td className="finance-of100">{detail ? '' : <Of100 pct={pct} pesos={of100} />}</td>
     </>
+  );
+}
+
+/** "De cada $100": a small bar and the whole pesos ("$31"); the exact share is its accessible name. */
+function Of100({ pct, pesos }: { pct: string | null; pesos: number | null }) {
+  if (pct === null || pesos === null) return <span className="muted">—</span>;
+  const n = Number(pct.replace('−', '-'));
+  const whole = pesos;
+  return (
+    <span className="finance-of100-cell" title={`${pct}%`}>
+      <span className="finance-of100-track" aria-hidden="true">
+        <span
+          style={{ width: `${Math.min(Math.abs(n), 100)}%` }}
+          className={n < 0 ? 'is-negative' : undefined}
+        />
+      </span>
+      <span className="mono">
+        {whole < 0 ? '−' : ''}${Math.abs(whole)}
+        <span className="sr-only"> ({pct}%)</span>
+      </span>
+    </span>
   );
 }
 
@@ -142,9 +172,7 @@ function Table({ rows, head }: { rows: Row[]; head: { current: string; previous:
             <th scope="col" className="num">
               {T.diff}
             </th>
-            <th scope="col" className="num">
-              {T.ofSales}
-            </th>
+            <th scope="col">{T.ofSales}</th>
           </tr>
         </thead>
         <tbody>

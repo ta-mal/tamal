@@ -51,12 +51,14 @@ for (const [name, size] of [
         'Esta semana',
         'Semana pasada',
         'Diferencia',
-        '% de ventas',
+        'De cada $100',
       ]);
       await expect(cell(page, 'net_sales', 0)).toHaveText('$184,500');
       await expect(cell(page, 'net_sales', 1)).toHaveText('$171,200');
       await expect(cell(page, 'net_sales', 2)).toContainText('+$13,300');
-      await expect(cell(page, 'net_sales', 3)).toHaveText('100.0%');
+      // whole pesos of every $100 on screen; the exact share is read out to a screen reader
+      await expect(cell(page, 'net_sales', 3)).toContainText('$100');
+      await expect(cell(page, 'net_sales', 3).locator('.sr-only')).toHaveText(' (100.0%)');
       // a cost that rose is amber; the word "Revisa" is only for screen readers, not on screen
       await expect(cell(page, 'cost_of_goods', 2)).toContainText('+$6,300');
       await expect(cell(page, 'cost_of_goods', 2).locator('.sr-only')).toHaveText(' · Revisa');
@@ -247,3 +249,33 @@ async function openBreakdownLoose(page: Page): Promise<void> {
   await goFinance(page);
   await page.getByRole('tab', { name: 'Desglose' }).click();
 }
+
+test.describe('desglose: qué cambió (#1234)', () => {
+  test.use({ viewport: { width: 1280, height: 800 } });
+
+  test('explains the change line by line, with the prime cost and the expenses that moved', async ({
+    page,
+  }) => {
+    await openBreakdown(page);
+    // mock week: profit $80,383.38 against $79,000
+    await expect(page.getByTestId('why-profit')).toHaveText('$80,383');
+    await expect(page.getByRole('heading', { name: '¿Por qué ganaste $1,383 más?' })).toBeVisible();
+    const why = page.getByTestId('why');
+    await expect(why.locator('[data-line="net_sales"]')).toContainText('Vendiste más');
+    await expect(why.locator('[data-line="net_sales"]')).toContainText('+$13,300');
+    await expect(why.locator('[data-line="cost_of_goods"]')).toContainText(
+      'Gastaste más en insumos',
+    );
+    // a cost that rose takes from the profit: its bar grows left and its amount is the cost colour
+    await expect(why.locator('[data-line="cost_of_goods"] .finance-why-bar')).toHaveClass(
+      /is-minus/,
+    );
+    await expect(why.locator('[data-line="cost_of_goods"] .finance-why-amount')).toHaveClass(
+      /tone-watch/,
+    );
+    await expect(why.locator('[data-line="net_profit"]')).toContainText('+$1,383');
+    await expect(page.getByRole('heading', { name: 'Costo primo' })).toBeVisible();
+    await expect(page.getByTestId('prime')).toHaveText(/^\d+\.\d%$/);
+    await expect(page.getByRole('heading', { name: 'Lo que más cambió en gastos' })).toBeVisible();
+  });
+});

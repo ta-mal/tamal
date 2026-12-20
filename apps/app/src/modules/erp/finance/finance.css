@@ -769,3 +769,342 @@
   clip: rect(0 0 0 0);
   white-space: nowrap;
 }
+
+/* ── Desglose "Qué cambió" (#1234) ─────────────────────────────────────────────────────────── */
+.finance-why-board {
+  gap: 12px;
+}
+.finance-why-hero .finance-why-of100 {
+  font-size: 1rem;
+  color: #fff;
+}
+/* the "De cada $100" bar rides inside the green card, in its light text */
+.finance-why-hero .finance-split {
+  background: none;
+  border: 0;
+  box-shadow: none;
+  backdrop-filter: none;
+  padding: 0;
+  flex: 1 1 320px;
+  max-width: 520px;
+  color: #d7f5e6;
+}
+.finance-why-hero .finance-split .finance-block-title {
+  color: #d7f5e6;
+}
+.finance-why-hero .finance-split-legend,
+.finance-why-hero .finance-split-legend .mono {
+  color: #fff;
+}
+.finance-why-grid {
+  display: grid;
+  gap: 12px;
+}
+.finance-why-side {
+  display: grid;
+  gap: 12px;
+  align-content: start;
+}
+@media (min-width: 1024px) {
+  .finance-why-grid {
+    grid-template-columns: 7fr 5fr;
+    align-items: start;
+  }
+}
+.finance-why {
+  padding: 0;
+  overflow: hidden;
+}
+.finance-why-head {
+  padding: 14px 20px 10px;
+  display: grid;
+  gap: 2px;
+}
+.finance-why-head h2,
+.finance-prime-head h2,
+.finance-moves h2,
+.finance-all h2 {
+  margin: 0;
+}
+.finance-why-head .hint {
+  margin: 0;
+}
+.finance-why-rows {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.finance-why-rows li {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(90px, 200px) auto;
+  gap: 14px;
+  align-items: center;
+  padding: 8px 20px;
+  border-top: 1px solid var(--border);
+}
+.finance-why-rows li.is-total {
+  border-top: 2px solid var(--foreground);
+  background: var(--accent);
+  padding: 10px 20px;
+}
+.finance-why-text {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+.finance-why-text strong {
+  font-weight: 600;
+}
+.finance-why-text .hint {
+  font-size: 0.8125rem;
+}
+/* a zero line in the middle: what added to profit grows right, what took from it grows left */
+.finance-why-axis {
+  position: relative;
+  height: 28px;
+  display: block;
+}
+.finance-why-axis::before {
+  content: '';
+  position: absolute;
+  left: 50%;
+  top: 0;
+  bottom: 0;
+  width: 2px;
+  background: var(--border-strong, #c9d6cd);
+}
+.finance-why-bar {
+  position: absolute;
+  top: 7px;
+  height: 14px;
+  min-width: 3px;
+  border-radius: 4px;
+}
+.finance-why-bar.is-total {
+  top: 5px;
+  height: 18px;
+}
+.finance-why-bar.is-plus {
+  left: calc(50% + 2px);
+  background: var(--success);
+}
+.finance-why-bar.is-minus {
+  right: 50%;
+  background: var(--loss);
+}
+.finance-why-amount {
+  text-align: right;
+  font-weight: 600;
+  min-width: 6ch;
+}
+.finance-why-rows li.is-total .tone-good {
+  /* the profit row sits on the light green band: a darker green keeps 4.5:1 */
+  color: #126b33;
+}
+.finance-why-amount.tone-good,
+.finance-prime-moved.tone-good,
+.finance-moves .tone-good {
+  color: var(--success);
+}
+.finance-why-amount.tone-watch,
+.finance-prime-moved.tone-watch,
+.finance-moves .tone-watch {
+  color: var(--loss);
+}
+.finance-prime,
+.finance-moves,
+.finance-all {
+  padding: 16px 20px;
+  display: grid;
+  gap: 10px;
+}
+.finance-prime p {
+  margin: 0;
+}
+.finance-prime-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 10px;
+}
+.finance-prime-band {
+  font-size: 0.8125rem;
+  font-weight: 600;
+  padding: 3px 10px;
+  border-radius: 999px;
+}
+.finance-prime-band.band-good {
+  background: #d9f5e6;
+}
+.finance-prime-band.band-watch {
+  background: #fff4cc;
+}
+.finance-prime-band.band-high {
+  background: var(--loss-soft);
+  color: var(--loss);
+}
+.finance-prime-value {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 4px 10px;
+}
+.finance-prime-value .mono {
+  font-size: 2rem;
+  font-weight: 600;
+  letter-spacing: -0.03em;
+}
+.finance-prime-moved {
+  font-size: 0.8125rem;
+  font-weight: 600;
+}
+/* 0–80 %: sano to 60, cuidado to 65, alto above; the mark is this period */
+.finance-prime-scale {
+  position: relative;
+  height: 28px;
+  display: flex;
+  gap: 2px;
+  align-items: center;
+}
+.finance-prime-scale span {
+  height: 12px;
+}
+.finance-prime-scale .band-good {
+  width: 75%;
+  background: #bfe6cf;
+  border-radius: 999px 0 0 999px;
+}
+.finance-prime-scale .band-watch {
+  width: 6.25%;
+  background: #f6d98a;
+}
+.finance-prime-scale .band-high {
+  width: 18.75%;
+  background: #f4b9a6;
+  border-radius: 0 999px 999px 0;
+}
+.finance-prime-scale i {
+  position: absolute;
+  top: 0;
+  width: 5px;
+  height: 28px;
+  margin-left: -2px;
+  border-radius: 3px;
+  background: var(--foreground);
+}
+.finance-prime-ticks {
+  display: flex;
+  justify-content: space-between;
+  font-size: 0.75rem;
+}
+.finance-moves ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 8px;
+}
+.finance-moves li {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.finance-moves-name {
+  flex: 1;
+  min-width: 0;
+}
+.finance-moves .mono {
+  font-weight: 600;
+}
+.tone-bg-watch {
+  background: var(--loss);
+}
+.tone-bg-good {
+  background: var(--success);
+}
+.finance-moves-pct {
+  font-size: 0.8125rem;
+  font-weight: 600;
+  padding: 2px 8px;
+  border-radius: 999px;
+}
+.finance-moves-pct.is-up {
+  background: var(--loss-soft);
+  color: var(--loss);
+}
+.finance-moves-pct.is-down {
+  background: #d9f5e6;
+}
+.finance-moves-pct.is-new {
+  background: #fff4cc;
+}
+.finance-all {
+  padding: 12px 0 0;
+  gap: 8px;
+  overflow: hidden;
+}
+.finance-all > h2 {
+  padding: 0 20px;
+}
+.finance-all .finance-table-wrap {
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+}
+.finance-of100-cell {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 130px;
+}
+.finance-of100-track {
+  flex: 1;
+  height: 8px;
+  border-radius: 999px;
+  background: var(--secondary);
+  overflow: hidden;
+}
+.finance-of100-track span {
+  display: block;
+  height: 100%;
+  background: var(--emerald);
+}
+.finance-of100-track span.is-negative {
+  background: var(--loss);
+}
+.finance-of100-cell .mono {
+  width: 4ch;
+  text-align: right;
+}
+/* phone: title and amount on one line, the bar on its own line under them */
+@media (max-width: 599px) {
+  .finance-why-rows li,
+  .finance-why-rows li.is-total {
+    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-areas: 'text amount' 'bar bar';
+    gap: 4px 12px;
+    padding: 10px 16px;
+  }
+  .finance-why-text {
+    grid-area: text;
+  }
+  .finance-why-amount {
+    grid-area: amount;
+    align-self: start;
+  }
+  .finance-why-axis {
+    grid-area: bar;
+    height: 20px;
+  }
+  .finance-why-bar {
+    top: 4px;
+    height: 12px;
+  }
+  .finance-why-bar.is-total {
+    top: 3px;
+    height: 14px;
+  }
+  .finance-why-head {
+    padding: 14px 16px 10px;
+  }
+}
