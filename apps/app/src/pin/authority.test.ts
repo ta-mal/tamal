@@ -187,7 +187,12 @@ describe('a PIN typed with nobody named (#1216)', () => {
 
   it('tests nothing when every approver is waiting, and counts no try', async () => {
     let waiting: Tries = NO_TRIES;
-    for (let i = 0; i < 5; i += 1) waiting = afterWrong(waiting, { wall: Date.now(), mono: performance.now(), origin: performance.timeOrigin });
+    for (let i = 0; i < 5; i += 1)
+      waiting = afterWrong(waiting, {
+        wall: Date.now(),
+        mono: performance.now(),
+        origin: performance.timeOrigin,
+      });
     const authority = createAuthority(
       {
         ...counter(),
@@ -204,7 +209,7 @@ describe('a PIN typed with nobody named (#1216)', () => {
   it('knows who it can find from the PIN alone: one approver, equal lengths, or a picker', () => {
     const long = person({
       id: 'm3',
-      pin: { ...c.verifier, digits: 6 } as PinVerifier,
+      pin: { ...c.verifier, digits: 6 },
     });
     expect(approverMode([marisol])).toBe('one');
     expect(approverMode([marisol, other])).toBe('pin');

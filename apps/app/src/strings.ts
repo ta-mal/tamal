@@ -867,7 +867,9 @@ export const S = {
       chooseNoPick: 'Elige el motivo y si ya se preparó para escribir el PIN.',
       subtitleSelf: 'Ya se envió a cocina.',
       typePin: (name: string) =>
-        name === '' ? 'Gerente, escribe tu PIN para anular.' : `${name}, escribe tu PIN para anular.`,
+        name === ''
+          ? 'Gerente, escribe tu PIN para anular.'
+          : `${name}, escribe tu PIN para anular.`,
       waitAny: 'Se puede intentar de nuevo en',
       noManagers:
         'Nadie con permiso para anular tiene PIN en esta sucursal. Pide al dueño que lo configure.',

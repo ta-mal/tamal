@@ -58,7 +58,7 @@ export function VoidSheet({ line, authority, canVoid, reasons, onConfirm, onClos
   );
 
   const confirm = useCallback(
-    async (who: { id: string }, keys: NonNullable<VoidDishInput['authorizer']>['keys'])=> {
+    async (who: { id: string }, keys: NonNullable<VoidDishInput['authorizer']>['keys']) => {
       if (reason === null || prepared === null) return;
       await onConfirm({
         reasonCode: reason,
@@ -198,11 +198,7 @@ export function VoidSheet({ line, authority, canVoid, reasons, onConfirm, onClos
               </p>
             )}
             {!canVoid && (
-              <section
-                className="pos-void-pad"
-                aria-label={S.pos.voidSheet.who}
-                data-ready={ready}
-              >
+              <section className="pos-void-pad" aria-label={S.pos.voidSheet.who} data-ready={ready}>
                 <PinPad
                   length={pin.padSize}
                   typed={pin.typed}

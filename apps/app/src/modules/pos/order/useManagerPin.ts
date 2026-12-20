@@ -104,7 +104,8 @@ export function useManagerPin(
             ? await authority.askAny(managers, entered)
             : await authority.ask(manager, entered);
         const who: PosStaff | null =
-          manager ?? (asked.kind === 'ok' ? (asked as Extract<AskedAny, { kind: 'ok' }>).person : null);
+          manager ??
+          (asked.kind === 'ok' ? (asked as Extract<AskedAny, { kind: 'ok' }>).person : null);
         if (asked.kind === 'cantCheck') {
           setMessage(S.lock.cantCheck);
         } else if (asked.kind === 'blocked') {

@@ -17,7 +17,8 @@ export type Asked =
   | { kind: 'cantCheck' };
 
 /** `askAny`: the same answers, and a right PIN names whose it was. */
-export type AskedAny = Exclude<Asked, { kind: 'ok' }> | { kind: 'ok'; person: PosStaff; keys: PinKeys };
+export type AskedAny =
+  Exclude<Asked, { kind: 'ok' }> | { kind: 'ok'; person: PosStaff; keys: PinKeys };
 
 /**
  * The tablet's one count of wrong PINs typed with nobody named (`askAny`). A PIN checked against
