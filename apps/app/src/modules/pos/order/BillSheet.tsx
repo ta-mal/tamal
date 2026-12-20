@@ -21,6 +21,7 @@ export function BillSheet({
   note,
   busy,
   onPrintAgain,
+  printLabel,
   onClose,
 }: {
   order: Order;
@@ -31,6 +32,8 @@ export function BillSheet({
   note: { tone: 'ok' | 'bad'; text: string } | null;
   busy: boolean;
   onPrintAgain: () => void;
+  /** The print button's words when the bill was not printed yet (#1242); default: "Imprimir otra vez". */
+  printLabel?: string | undefined;
   onClose: () => void;
 }) {
   const T = S.pos.ticket;
@@ -71,7 +74,7 @@ export function BillSheet({
               onClick={onPrintAgain}
               data-testid="bill-print-again"
             >
-              {T.billPrintAgain}
+              {printLabel ?? T.billPrintAgain}
             </button>
           )}
           <button type="button" className="btn btn-primary btn-pos" onClick={onClose}>

@@ -1,0 +1,102 @@
+import type { Order } from '@tamal/api-client';
+import type { Floor, FloorTable } from '../../../local/queries';
+import { S } from '../../../strings';
+import { counts } from '../order/lines';
+import { candidates } from '../order/mergeRules';
+
+/**
+ * #1242: what the floor works out for a table's actions (design 08 sections 3 and 5.7): whose
+ * table it is, and which of the five actions a given order allows, with the reason for each one
+ * that does not. Pure functions over the documents.
+ */
+
+const A = S.pos.floor.actions;
+
+export type ActionId = 'bill' | 'split' | 'move' | 'merge' | 'waiter';
+
+export interface ActionRow {
+  id: ActionId;
+  label: string;
+  /** Why the row is greyed; null: it works. */
+  reason: string | null;
+}
+
+/** "Beto Ramos" is "BR"; one name is its first two letters. */
+export function initialsOf(name: string | null): string | null {
+  if (name === null) return null;
+  const words = name
+    .trim()
+    .split(/\s+/)
+    .filter((word) => word !== '');
+  const [first, second] = words;
+  if (first === undefined) return null;
+  const letters =
+    second === undefined ? Array.from(first).slice(0, 2) : [first[0] ?? '', second[0] ?? ''];
+  return letters.join('').toLocaleUpperCase('es-MX');
+}
+
+/** Whether somebody holds the table: one of its open orders is assigned to them. */
+export function heldBy(floorTable: FloorTable, staffId: string): boolean {
+  return floorTable.orders.some((order) => order.assigned_to === staffId);
+}
+
+/** The person's own tables, the one open the longest first (design 3: "Mis mesas"). */
+export function mineFirst(tables: readonly FloorTable[], staffId: string): FloorTable[] {
+  const since = (each: FloorTable): number =>
+    Math.min(
+      ...each.orders.filter((o) => o.assigned_to === staffId).map((o) => Date.parse(o.opened_at)),
+    );
+  return tables
+    .filter((each) => heldBy(each, staffId))
+    .sort((a, b) => since(a) - since(b) || a.table.label.localeCompare(b.table.label, 'es'));
+}
+
+/**
+ * Whether "Deshacer" may still put an order back: it is still where (or with whom) this tablet
+ * left it, as far as this tablet has heard. Another tablet's newer change, or a close, wins.
+ */
+export function undoStillApplies(
+  now: Order | undefined,
+  left: { tableId: string } | { staffId: string },
+): boolean {
+  if (now === undefined) return false;
+  return 'tableId' in left ? now.table_id === left.tableId : now.assigned_to === left.staffId;
+}
+
+/** The free tables of the floor other than the order's own: where a move can go. */
+export function freeTables(floor: Floor, order: Order): FloorTable[] {
+  return floor.areas
+    .flatMap((area) => area.tables)
+    .filter((each) => each.orders.length === 0 && each.table.id !== order.table_id);
+}
+
+/** The five actions of an order, each with the reason it is greyed (paid, split by dish...). */
+export function actionRows(order: Order, floor: Floor, canSell: boolean): ActionRow[] {
+  const T = S.pos.transferSheet;
+  const dishes = (order.lines ?? []).filter(counts).length;
+  const noSell = canSell ? null : A.noSell;
+  const bill = dishes === 0 ? A.noLines : order.totals.due <= 0 ? A.paidAll : null;
+  const split = noSell ?? (dishes === 0 ? A.noLines : null);
+  const move = noSell ?? (freeTables(floor, order).length === 0 ? A.noFree : null);
+  const merge =
+    noSell ??
+    ((order.payments ?? []).length > 0
+      ? T.mergePaid
+      : order.split_mode === 'by_item'
+        ? T.mergeSplit
+        : order.discount != null
+          ? T.mergeDiscounted
+          : candidates(order, floor).length === 0
+            ? A.noMerge
+            : null);
+  const waiter =
+    noSell ??
+    (floor.waiters.every((person) => person.id === order.assigned_to) ? A.noWaiters : null);
+  return [
+    { id: 'bill', label: A.bill, reason: bill },
+    { id: 'split', label: A.split, reason: split },
+    { id: 'move', label: A.move, reason: move },
+    { id: 'merge', label: A.merge, reason: merge },
+    { id: 'waiter', label: A.waiter, reason: waiter },
+  ];
+}
