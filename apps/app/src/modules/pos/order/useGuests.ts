@@ -23,12 +23,12 @@ export interface GuestsShown {
    * The count the last finished save wrote and the guests clock it gave the order: the order read
    * before that clock still shows the older count (#1176).
    */
-  settled?: { value: number | null; clock: string | null } | null;
+  settled?: { orderId: string; value: number | null; clock: string | null } | null;
   /** Saves in flight (from a tap or a held count) and the count the last of them writes. */
   writing: { count: number; value: number | null };
   /** `undefined`: the waiter has not tapped before the order existed. */
   held: number | null | undefined;
-  order: Pick<Order, 'guests' | 'changed_at'> | null;
+  order: Pick<Order, 'id' | 'guests' | 'changed_at'> | null;
   targetGuests: number | null;
 }
 
@@ -52,6 +52,7 @@ export function shownGuests({
   if (
     settled?.clock != null &&
     order !== null &&
+    order.id === settled.orderId &&
     (order.changed_at?.guests ?? '') < settled.clock
   ) {
     return settled.value;
@@ -87,7 +88,7 @@ export function useGuests(target: OrderTarget, order: Order | null) {
       commands
         .setGuests(orderId, next)
         .then((saved) => {
-          setSettled({ value: next, clock: saved.changed_at?.guests ?? null });
+          setSettled({ orderId, value: next, clock: saved.changed_at?.guests ?? null });
         })
         .catch((failure: unknown) => {
           setSettled(null);
