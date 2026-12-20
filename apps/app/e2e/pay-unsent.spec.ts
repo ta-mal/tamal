@@ -82,7 +82,12 @@ test.describe('Cobrar with dishes unsent (#1194)', () => {
   }) => {
     await page.addInitScript(() => {
       (window as unknown as { tamalPrinter: unknown }).tamalPrinter = {
-        print: () => new Promise((done) => setTimeout(() => done({ ok: true }), 1500)),
+        print: () =>
+          new Promise((done) =>
+            setTimeout(() => {
+              done({ ok: true });
+            }, 1500),
+          ),
       };
     });
     await unsentOrder(page, false);
