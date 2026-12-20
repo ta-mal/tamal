@@ -469,6 +469,7 @@ export const S = {
       searchLabel: 'Buscar en el menú',
       clearSearch: 'Borrar búsqueda',
       categories: 'Categorías',
+      topSellers: 'Lo más pedido',
       results: (n: number) => (n === 1 ? '1 resultado' : `${n} resultados`),
       noResultsTitle: (query: string) => `Sin resultados para “${query}”`,
       noResultsBody: 'Revisa cómo está escrito o busca por categoría.',

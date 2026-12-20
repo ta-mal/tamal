@@ -13,6 +13,7 @@ import type {
   Table,
 } from '@tamal/api-client';
 import { DATA_TABLES } from '../db/schema';
+import { clearSold, pruneSold } from './topSellers';
 import type { LocalDb, SqlStatement } from '../db/types';
 import { redactCashMovement, redactOrderTexts, redactShiftTexts } from './redactText';
 import { passedOverByPull, passedOverBySnapshot, WAITING_ORDERS, WAITING_SHIFTS } from './refetch';
@@ -345,7 +346,13 @@ export async function applyPull(db: LocalDb, page: PullResponse): Promise<void> 
     ...deletions('staff', c.staff?.deleted_ids),
     ...(c.location ? [state('location', json(c.location))] : []),
     ...(c.settings ? [state('settings', json(c.settings))] : []),
-    ...(page.has_more ? [] : [pruneOrders(page.server_time), ...pruneShifts(page.server_time)]),
+    ...(page.has_more
+      ? []
+      : [
+          pruneOrders(page.server_time),
+          ...pruneShifts(page.server_time),
+          pruneSold(page.server_time),
+        ]),
     state('cursor', page.cursor),
   ]);
 }
@@ -386,5 +393,5 @@ export async function readCursor(
  * says how many stayed (`forget`).
  */
 export async function clearLocal(db: LocalDb): Promise<void> {
-  await db.batch(emptyAll());
+  await db.batch([...emptyAll(), clearSold()]);
 }
