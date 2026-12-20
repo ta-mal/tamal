@@ -8,6 +8,7 @@ import {
   ANA,
   GRINGA,
   id,
+  item,
   LOCATION_ID,
   OTHER_LOCATION_ID,
   order,
@@ -115,6 +116,40 @@ describe('the dishes this device sold most', () => {
     await clearLocal(db);
     const rows = await db.query(`SELECT COUNT(*) AS n FROM sold_line`);
     expect(Number(rows[0]?.n)).toBe(0);
+  });
+
+  it('a line from before the weight flag counts as one sale when the menu says kilos', async () => {
+    const kilo = item(210, 'Arrachera por kilo', 48000, { sold_by_weight: true });
+    const db = openTestDb();
+    await migrate(db);
+    await applySnapshot(
+      db,
+      snapshotOf({
+        menu_items: [PASTOR, kilo],
+        open_orders: [],
+        shift_orders: [
+          orderWith(501, [
+            { item: PASTOR, qty: '2' },
+            { item: kilo, qty: '0.350' },
+          ]),
+        ],
+      }),
+    );
+    expect(await readTopSellers(db, NOW)).toEqual([PASTOR.id, kilo.id]);
+  });
+
+  it('a line of an odd shape is left out and never stops the order from being saved', async () => {
+    const odd = orderWith(501, [{ item: PASTOR }]);
+    (odd.lines as unknown as Record<string, unknown>[]).push(
+      { id: null, menu_item_id: PASTOR.id, qty: '1', sent_at: daysAgo(1) },
+      { id: id(9001), menu_item_id: null, qty: '1', sent_at: daysAgo(1) },
+      { id: id(9002), menu_item_id: PASTOR.id, qty: null, sent_at: daysAgo(1) },
+      { id: id(9003), menu_item_id: PASTOR.id, qty: '1', sent_at: 12345 },
+    );
+    const db = await tablet([odd]);
+    const saved = await db.query(`SELECT COUNT(*) AS n FROM pos_order`);
+    expect(Number(saved[0]?.n)).toBe(1);
+    expect(await readTopSellers(db, NOW)).toEqual([PASTOR.id]);
   });
 
   it('a device with no sales has nothing to rank', async () => {

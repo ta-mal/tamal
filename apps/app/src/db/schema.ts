@@ -152,8 +152,11 @@ const MIGRATIONS: readonly (readonly string[])[] = [
          FROM (SELECT doc FROM pos_order
                 WHERE json_valid(doc) AND json_type(doc, '$.lines') = 'array') o,
               json_each(o.doc, '$.lines') l
-        WHERE json_extract(l.value, '$.sent_at') IS NOT NULL
-          AND json_extract(o.doc, '$.location_id') IS NOT NULL`,
+        WHERE json_type(l.value, '$.sent_at') = 'text'
+          AND json_type(l.value, '$.id') = 'text'
+          AND json_type(l.value, '$.menu_item_id') = 'text'
+          AND json_type(l.value, '$.qty') IN ('text', 'integer', 'real')
+          AND json_type(o.doc, '$.location_id') = 'text'`,
     // A document of an odd shape is left alone: it must never stop an order from being saved.
     `CREATE TRIGGER pos_order_sold AFTER INSERT ON pos_order
        WHEN json_valid(NEW.doc) AND json_type(NEW.doc, '$.lines') = 'array' BEGIN
@@ -166,8 +169,11 @@ const MIGRATIONS: readonly (readonly string[])[] = [
               json_extract(l.value, '$.void') IS NULL
                 AND json_extract(l.value, '$.superseded_by') IS NULL
          FROM json_each(NEW.doc, '$.lines') l
-        WHERE json_extract(l.value, '$.sent_at') IS NOT NULL
-          AND json_extract(NEW.doc, '$.location_id') IS NOT NULL;
+        WHERE json_type(l.value, '$.sent_at') = 'text'
+          AND json_type(l.value, '$.id') = 'text'
+          AND json_type(l.value, '$.menu_item_id') = 'text'
+          AND json_type(l.value, '$.qty') IN ('text', 'integer', 'real')
+          AND json_type(NEW.doc, '$.location_id') = 'text';
      END`,
   ],
 ];

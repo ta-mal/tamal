@@ -155,7 +155,16 @@ export function MenuPane({ catalog, unsent, onTap, onExtras, onNote }: MenuPaneP
   // "Lo más pedido" (#1243): the first tab and the one the menu opens on, when the device has
   // sales to rank. The ranking is read once when the menu opens: tiles never move under a
   // waiter's thumb because a sync landed. No sales yet: no tab, the first category is shown.
-  const [ranked] = useState(catalog.topSellers);
+  const [frozen, setFrozen] = useState({
+    ranked: catalog.topSellers,
+    withMenu: sections.length > 0,
+  });
+  // A menu that was empty when this opened (the tablet's download not landed) takes the ranking
+  // of the menu that arrives: nothing has moved under anyone's thumb yet.
+  if (!frozen.withMenu && sections.length > 0) {
+    setFrozen({ ranked: catalog.topSellers, withMenu: true });
+  }
+  const ranked = frozen.ranked;
   const top = useMemo(
     () =>
       topSellerItems(

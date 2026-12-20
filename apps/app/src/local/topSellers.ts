@@ -33,7 +33,7 @@ export async function readTopSellers(db: LocalDb, nowMs: number): Promise<string
         AND s.location_id = (SELECT value FROM local_state WHERE key = 'location_id')
         AND julianday(s.sent_at) >= julianday(?)
       GROUP BY s.menu_item_id
-      ORDER BY SUM(s.qty) DESC, COALESCE(MIN(m.sort_order), 1e9), MIN(m.name), s.menu_item_id
+      ORDER BY SUM(CASE WHEN json_extract(m.doc, '$.sold_by_weight') = 1 THEN 1.0 ELSE s.qty END) DESC, COALESCE(MIN(m.sort_order), 1e9), MIN(m.name), s.menu_item_id
       LIMIT ?`,
     [since, TOP_SELLERS_READ],
   );
