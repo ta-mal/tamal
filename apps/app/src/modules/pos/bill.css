@@ -46,6 +46,10 @@
   color: var(--muted-foreground);
   font-size: 15px;
 }
+.pos-bill-extra.pos-bill-unsent {
+  color: var(--foreground);
+  font-weight: 700;
+}
 .pos-bill-sums > .pos-bill-due {
   color: var(--foreground);
   font-size: 22px;

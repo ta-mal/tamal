@@ -649,6 +649,11 @@ export const S = {
       // is `leaveUnsent`.
       payUnsentSend: 'Enviar y cobrar',
       payUnsentKeep: 'Cobrar sin enviar',
+      // DECISION (proposed, 2026-12-20, #1214): Cuenta with dishes unsent asks the same way, and
+      // the bill on screen marks each unsent dish.
+      billUnsentSend: 'Enviar y ver cuenta',
+      billUnsentKeep: 'Ver cuenta sin enviar',
+      billRowUnsent: 'sin enviar',
       // DECISION (proposed, 2026-12-16, #1038; design 5.3 and 10): a ticket that may have come out.
       printUnsure: (station: string) =>
         `¿Salió la comanda de ${station}? No sabemos si se imprimió.`,

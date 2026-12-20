@@ -2213,3 +2213,21 @@ Status (2026-12-08): `GET /v1/pos/snapshot`, `GET /v1/pos/sync/pull` and `POST /
 - DECISION (proposed, recommended default): the feature tests above stay the only decision to stop the app. The steps are chosen by platform, for wording only: an iPhone, an iPad, or an iPad that sends the Mac user agent (a "Macintosh" agent with more than one touch point) gets Apple steps; anything else, or an unreadable agent, keeps the Android steps. New Spanish for Apple devices: "Abre Ajustes, toca General y luego Actualización de software."; "Actualiza a iPadOS 16 o iOS 16, o a una versión más nueva."; "Vuelve a abrir Tamal."; "Si el aparato no se puede actualizar, avisa a quien administra el restaurante." Title and lead are unchanged.
 - What it means: an old iPad is told to update in Settings; an Android tablet sees what it saw before.
 - Links: issue #1209, `apps/app/src/engineCheck.ts` (`updatePlatform`), `apps/app/src/EngineTooOld.tsx`, `apps/app/e2e/engine-too-old.spec.ts`.
+
+### 2026-12-20 · Cuenta with dishes unsent asks first, and the bill marks them (#1214, proposed, recommended default (ERMO did not answer))
+
+- Status: proposed
+- Recorded by: the TM-1214 PR, author campolloram (Guillermo's agent). ERMO was asked at 07:52 on 2026-12-20 and did not answer within 15 minutes, so the recommended option stands; not decided by ERMO or Arturo.
+- Why: blind-test round 4 found Cuenta showing a total with dishes the kitchen never got, with no word, while Cobrar already warns (#1194).
+- DECISION (proposed, recommended default (ERMO did not answer)): Cuenta, with dishes unsent, shows the same notice as Cobrar ("Hay N platillos sin enviar") with "Enviar y ver cuenta" as the main button (it sends under the #1146 rules, then shows the bill) and "Ver cuenta sin enviar" second. A send that leaves a notice to read (no printer, refusal) keeps the waiter on the order, as Cobrar does. The bill lists every dish, marks each unsent one "sin enviar", and its total includes them. With nothing unsent there is no extra tap.
+- What it means: a waiter who shows the guest the bill is told about unsent food first; one tap more only when something is unsent.
+- Links: issue #1214, `apps/app/src/modules/pos/order/usePayAsk.ts`, `apps/app/src/modules/pos/order/BillSheet.tsx`, `apps/app/e2e/bill-unsent.spec.ts`.
+
+### 2026-12-20 · With no printer, Enviar stays on the order (#1217, proposed, recommended default (ERMO did not answer))
+
+- Status: proposed
+- Recorded by: the TM-1214 PR, author campolloram (Guillermo's agent). ERMO was asked at 07:52 on 2026-12-20 and did not answer within 15 minutes, so the recommended option stands; not decided by ERMO or Arturo.
+- Why: with no printer Enviar keeps the waiter on the order instead of returning to Mesas (design section 12).
+- DECISION (proposed, recommended default (ERMO did not answer)): keep it. The red "no se imprimió" notice (#1130) is shown on the order, where the waiter can act on it; sending her to Mesas would hide it. With a printer Enviar still returns to Mesas. No code change, no new words.
+- What it means: nothing changes; the issue is closed.
+- Links: issue #1217, `docs/tamal/08-pos-design.md` section 12.
