@@ -60,7 +60,7 @@ export function LedgerSheet({
         <button
           type="button"
           className="btn btn-primary btn-block"
-          disabled={saving || offline || !ready || conflict}
+          disabled={saving || offline || !ready || conflict || remove?.busy === true}
           onClick={onSave}
         >
           {saving ? T.common.saving : offline ? T.common.offline : T.common.save}

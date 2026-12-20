@@ -216,7 +216,9 @@ export function PayrollSheet({
       await api.call('archivePayrollEntry', { path: { id: gone.id } });
       onDeleted?.(gone);
     } catch (error) {
-      if (isApiError(error) && error.status === 401) onExpired();
+      // already gone elsewhere: the same outcome the user asked for
+      if (isApiError(error) && error.status === 404) onDeleted?.(gone);
+      else if (isApiError(error) && error.status === 401) onExpired();
       else if (isApiError(error) && !error.unreachable)
         setFailure({ kind: 'other', message: error.messageEs });
       else setFailure({ kind: 'other', message: T.payroll.deleteFailed });

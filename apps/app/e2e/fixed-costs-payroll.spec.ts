@@ -258,3 +258,52 @@ test('offline disables Guardar and says Sin conexión', async ({ page }) => {
   await expect(sheet.getByRole('button', { name: 'Sin conexión' })).toBeDisabled();
   await page.context().setOffline(false);
 });
+
+test('Escape in the Eliminar question closes only the question, not the sheet', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await openView(page, 'Nómina');
+  await page.getByRole('button', { name: /\$28,500\.00/ }).click();
+  const sheet = page.getByRole('dialog', { name: 'Editar nómina' });
+  await settled(sheet);
+  await sheet.getByRole('button', { name: 'Eliminar' }).click();
+  await expect(sheet.getByRole('button', { name: 'Cancelar' })).toBeFocused();
+  await page.keyboard.press('Escape');
+  await expect(sheet).toBeVisible();
+  await expect(sheet).not.toContainText('¿Eliminar la nómina de');
+});
+
+test('a 404 on DELETE counts as already deleted', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await openView(page, 'Nómina');
+  await page.route('**/v1/finance/payroll/*', (route) =>
+    route.request().method() !== 'DELETE'
+      ? route.continue()
+      : route.fulfill({
+          status: 404,
+          contentType: 'application/json',
+          body: JSON.stringify({
+            error: { code: 'not_found', message: 'x', message_es: 'No existe.' },
+          }),
+        }),
+  );
+  await page.getByRole('button', { name: /\$28,500\.00/ }).click();
+  const sheet = page.getByRole('dialog', { name: 'Editar nómina' });
+  await settled(sheet);
+  await sheet.getByRole('button', { name: 'Eliminar' }).click();
+  await sheet.getByRole('button', { name: 'Eliminar' }).last().click();
+  await expect(sheet).toBeHidden();
+  await expect(page.getByRole('status').filter({ hasText: 'Nómina eliminada' })).toBeVisible();
+});
+
+test('offline disables Eliminar', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await openView(page, 'Nómina');
+  await page.getByRole('button', { name: /\$28,500\.00/ }).click();
+  const sheet = page.getByRole('dialog', { name: 'Editar nómina' });
+  await settled(sheet);
+  await page.context().setOffline(true);
+  await expect(sheet.getByRole('button', { name: 'Eliminar' })).toBeDisabled();
+  await page.context().setOffline(false);
+});
