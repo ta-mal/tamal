@@ -1,10 +1,11 @@
-import { type KeyboardEvent, useCallback, useId, useMemo, useRef, useState } from 'react';
+import { type KeyboardEvent, useCallback, useId, useMemo, useRef } from 'react';
 import { type Dashboard, type IncomeStatement, isApiError } from '@tamal/api-client';
 import { connectionStatus } from '../../../connectivity/connectivity';
 import { useConnectivity } from '../../../connectivity/store';
 import { formatCentavos } from '../../../strings';
 import type { AdminContextValue } from '../../admin/AdminContext';
 import { useServerData } from '../../admin/kit';
+import { useUrlParam } from '../../../useUrlParam';
 import { useBusinessDate } from './businessDay';
 import './finance.css';
 import {
@@ -28,6 +29,13 @@ import { SUMMARY_ES as T } from './summaryStrings';
 
 const PERIODS: readonly Period[] = ['day', 'week', 'month'];
 const ALL = '';
+// The address-bar words (#1122); anything else falls back to Semana / Todas / Resumen.
+const WORDS = { day: 'dia', week: 'semana', month: 'mes' } as const;
+type Word = (typeof WORDS)[Period];
+const parsePeriod = (raw: string): Word | null =>
+  Object.values(WORDS).find((w) => w === raw) ?? null;
+const parseTab = (raw: string): 'resumen' | 'desglose' | null => (raw === 'desglose' ? raw : null);
+const parseText = (raw: string): string => raw;
 
 /** Whole pesos when there are no centavos ("$50,650"), else with them. */
 export function pesos(centavos: number): string {
@@ -76,8 +84,9 @@ interface Loaded {
 /**
  * Finanzas › Resumen (#1111): the "Ganaste" card and the three figures, with the tabs
  * Resumen | Desglose sharing the period and the branch. The numbers are the API's
- * (`GET /v1/reports/dashboard`); this only reads and says them. The period and branch live in this
- * module's state (the app keeps no URL state for modules).
+ * (`GET /v1/reports/dashboard`); this only reads and says them. The period, branch and tab live in the
+ * address bar (`?periodo=mes&sucursal=<id>&vista=desglose`, #1122), so reload, back/forward and a
+ * shared link keep them.
  */
 export function FinanceSummary({
   admin,
@@ -88,9 +97,16 @@ export function FinanceSummary({
   onOpenExpenses?: (() => void) | undefined;
 }) {
   const { api, onExpired, locations } = admin;
-  const [tab, setTab] = useState<'summary' | 'breakdown'>('summary');
-  const [period, setPeriod] = useState<Period>('week');
-  const [place, setPlace] = useState(ALL);
+  const [tabWord, setTabWord] = useUrlParam('vista', parseTab, 'resumen');
+  const tab = tabWord === 'desglose' ? 'breakdown' : 'summary';
+  const setTab = (t: 'summary' | 'breakdown') => {
+    setTabWord(t === 'breakdown' ? 'desglose' : 'resumen');
+  };
+  const [word, setWord] = useUrlParam('periodo', parsePeriod, WORDS.week);
+  const period = PERIODS.find((p) => WORDS[p] === word) ?? 'week';
+  const [rawPlace, setPlace] = useUrlParam('sucursal', parseText, ALL);
+  // a branch the person cannot see (or one that no longer exists) is Todas, silently
+  const place = locations.some((l) => l.id === rawPlace) ? rawPlace : ALL;
   const today = useBusinessDate();
   const range = useMemo(() => periodRange(period, today), [period, today]);
   const key = `${range.start}:${range.end}:${place}`;
@@ -159,7 +175,7 @@ export function FinanceSummary({
               type="button"
               aria-pressed={period === p}
               onClick={() => {
-                setPeriod(p);
+                setWord(WORDS[p]);
               }}
             >
               {T.periods[p]}
