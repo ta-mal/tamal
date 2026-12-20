@@ -480,6 +480,11 @@ export const S = {
         waiterPick: 'Toca el nombre de quien la atiende.',
         noWaiters: 'No hay otras personas que puedan tomar cuentas.',
         back: 'Volver',
+        // DECISION (proposed, recommended default, 2026-12-20, #1242): with dishes nobody sent the
+        // bill shows on the screen and no paper comes out until the waiter asks for it.
+        unsentHeld:
+          'Hay platillos sin enviar a cocina: la cuenta no se imprimió. Envíalos desde el pedido o imprímela así.',
+        printAnyway: 'Imprimir así',
       },
       pick: {
         bar: (label: string) => `Toca la mesa nueva para Mesa ${label}`,
@@ -492,6 +497,7 @@ export const S = {
         handed: (label: string, name: string) => `Mesa ${label} ahora la atiende ${name}.`,
         undo: 'Deshacer',
         undone: 'Listo, quedó como estaba.',
+        changedMeanwhile: 'Otra tablet la cambió antes: no se deshizo.',
       },
     },
     order: {

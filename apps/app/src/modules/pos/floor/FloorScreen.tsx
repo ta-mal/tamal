@@ -5,7 +5,6 @@ import type { Floor, FloorTable } from '../../../local/queries';
 import { formatCentavos, S } from '../../../strings';
 import { Icon } from '../../../ui/Icon';
 import type { OrderTarget } from '../useOrderActions';
-import { hasPermission } from '@tamal/api-client';
 import { usePosContext } from '../PosContext';
 import { byAttention, filterAreas, openOrdersOf, summarize } from './floor';
 import { ClosedChecks } from './ClosedChecks';
@@ -16,6 +15,9 @@ import { heldBy, mineFirst } from './tableActions';
 import { useFloorActions } from './useFloorActions';
 import '../floor.css';
 import '../floorPhone.css';
+
+/** #1242: who chose "Todas" (true) or "Mis mesas" (false), kept while the app stays open. */
+const CHOSEN = new Map<string, boolean>();
 
 /**
  * The device's clock, read again every `stepMs` and whenever the app comes back to the front.
@@ -87,9 +89,19 @@ function FloorBody({ floor, onOrder }: { floor: Floor; onOrder: (target: OrderTa
   const idBase = useId();
   const pos = usePosContext();
   const staffId = pos?.staffId ?? null;
-  // #1242: a waiter starts on "Mis mesas"; someone who takes no orders (a cashier) sees them all.
-  const canSell = pos !== null && hasPermission(pos.permissions, 'pos.sell');
-  const [showAll, setShowAll] = useState(!canSell);
+  const allTables = useMemo(() => floor.areas.flatMap((each) => each.tables), [floor.areas]);
+  // #1242: "Mis mesas" is the view of whoever holds a table; a cashier or a manager with none
+  // sees them all. The person's own choice wins, and is kept while the app stays open (the floor
+  // is mounted again after every order).
+  const holdsAny = staffId !== null && allTables.some((each) => heldBy(each, staffId));
+  const [choice, setChoice] = useState<boolean | null>(() =>
+    staffId === null ? null : (CHOSEN.get(staffId) ?? null),
+  );
+  const showAll = choice ?? !holdsAny;
+  const choose = (all: boolean) => {
+    if (staffId !== null) CHOSEN.set(staffId, all);
+    setChoice(all);
+  };
 
   const who = useCallback((staffId: string) => floor.names[staffId] ?? null, [floor.names]);
   const areas = useMemo(() => filterAreas(floor, areaId), [floor, areaId]);
@@ -113,7 +125,6 @@ function FloorBody({ floor, onOrder }: { floor: Floor; onOrder: (target: OrderTa
   // An area archived while it was chosen: back to every area.
   const chosenArea = floor.areas.some(({ area }) => area.id === areaId) ? areaId : null;
   const summary = useMemo(() => summarize(floor), [floor]);
-  const allTables = useMemo(() => floor.areas.flatMap((each) => each.tables), [floor.areas]);
   const elsewhere = useMemo(() => byAttention(floor.elsewhere), [floor.elsewhere]);
   const open = useMemo(() => openOrdersOf(floor).length, [floor]);
   const occupied = S.pos.floor.occupied(summary.occupied, summary.tables);
@@ -180,7 +191,7 @@ function FloorBody({ floor, onOrder }: { floor: Floor; onOrder: (target: OrderTa
           className="pos-chip"
           aria-pressed={!showAll}
           onClick={() => {
-            setShowAll(false);
+            choose(false);
           }}
         >
           {S.pos.floor.mine}
@@ -190,7 +201,7 @@ function FloorBody({ floor, onOrder }: { floor: Floor; onOrder: (target: OrderTa
           className="pos-chip"
           aria-pressed={showAll}
           onClick={() => {
-            setShowAll(true);
+            choose(true);
           }}
         >
           {S.pos.floor.everyone}

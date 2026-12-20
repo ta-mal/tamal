@@ -2,6 +2,7 @@ import type { Order } from '@tamal/api-client';
 import { useCallback, useState } from 'react';
 import { useOrderCommands } from '../../../local/orderStore';
 import { S } from '../../../strings';
+import { unsentLines } from '../orders';
 import { messageOf, printFailureText } from '../useOrderActions';
 
 /**
@@ -43,9 +44,17 @@ export function useFloorBill() {
     [commands],
   );
 
+  // #1214: paper with dishes the kitchen never got would be a bill for food nobody is making.
+  const [held, setHeld] = useState(false);
   const show = useCallback(
     (order: Order) => {
       setShown(order.id);
+      if (unsentLines(order).length > 0) {
+        setHeld(true);
+        setNote({ tone: 'bad', text: S.pos.floor.actions.unsentHeld });
+        return;
+      }
+      setHeld(false);
       void print(order.id);
     },
     [print],
@@ -53,6 +62,14 @@ export function useFloorBill() {
   const close = useCallback(() => {
     setShown(null);
     setNote(null);
+    setHeld(false);
   }, []);
-  return { shown, busy, note, show, close, again: print };
+  const again = useCallback(
+    async (orderId: string) => {
+      setHeld(false);
+      await print(orderId);
+    },
+    [print],
+  );
+  return { shown, busy, note, held, show, close, again };
 }

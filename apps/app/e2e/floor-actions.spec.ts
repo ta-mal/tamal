@@ -90,6 +90,9 @@ for (const [name, size] of [
       await expect(bill.getByTestId('bill-total')).toHaveText('$40.00');
       await expect(bill.getByTestId('bill-row-unsent')).toBeVisible();
       expect(count()).toBe(2);
+      // Dishes nobody sent: no paper until the waiter asks for it (#1214).
+      await expect(bill).toContainText('la cuenta no se imprimió');
+      await expect(bill.getByRole('button', { name: 'Imprimir así' })).toBeVisible();
     });
 
     test('move is 3 taps, the order is on the new table, and Deshacer returns it', async ({

@@ -1,5 +1,5 @@
 import { hasPermission, type Order } from '@tamal/api-client';
-import { type ReactNode, useCallback, useEffect, useMemo, useState } from 'react';
+import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { Floor, FloorTable } from '../../../local/queries';
 import { useOrderCommands } from '../../../local/orderStore';
 import { S } from '../../../strings';
@@ -15,6 +15,8 @@ import '../floorActions.css';
 export const UNDO_MS = 5_000;
 
 const D = S.pos.floor.done;
+/** What Deshacer throws when the order is no longer as this tablet left it. */
+const STALE = 'stale-undo';
 
 interface Toast {
   text: string;
@@ -55,11 +57,21 @@ export function useFloorActions({
     ],
     [floor],
   );
+  // What Deshacer checks when it runs, 5 s after the change: the floor as it is by then.
+  const latest = useRef(allOrders);
+  latest.current = allOrders;
   const floorTable: FloorTable | null = useMemo(
     () =>
       floor.areas.flatMap((area) => area.tables).find((each) => each.table.id === tableId) ?? null,
     [floor, tableId],
   );
+  // Another tablet closed the table while its sheet was up: forget it, so that seating it again
+  // does not bring the sheet back by itself.
+  useEffect(() => {
+    if (tableId !== null && (floorTable === null || floorTable.orders.length === 0)) {
+      setTableId(null);
+    }
+  }, [tableId, floorTable]);
   const closeSheet = useCallback(() => {
     setTableId(null);
   }, []);
@@ -97,6 +109,9 @@ export function useFloorActions({
           say({
             text: D.moved(from.label, target.table.label),
             undo: async () => {
+              // Another tablet moved or closed it meanwhile: its change stays.
+              const now = latest.current.find((each) => each.id === from.order.id);
+              if (now?.table_id !== target.table.id) throw new Error(STALE);
               if (fromTable != null) await commands.moveTable(from.order.id, fromTable);
             },
           });
@@ -119,6 +134,8 @@ export function useFloorActions({
       say({
         text: D.handed(label, name),
         undo: async () => {
+          const now = latest.current.find((each) => each.id === order.id);
+          if (now?.assigned_to !== staffId) throw new Error(STALE);
           await commands.changeWaiter(order.id, before);
         },
       });
@@ -187,6 +204,7 @@ export function useFloorActions({
           weightItems={weightItems}
           note={bill.note}
           busy={bill.busy}
+          printLabel={bill.held ? S.pos.floor.actions.printAnyway : undefined}
           onPrintAgain={() => {
             void bill.again(billOrder.id);
           }}
@@ -230,7 +248,11 @@ export function useFloorActions({
                       say({ text: D.undone });
                     },
                     (error: unknown) => {
-                      setFailure(messageOf(error));
+                      setFailure(
+                        error instanceof Error && error.message === STALE
+                          ? D.changedMeanwhile
+                          : messageOf(error),
+                      );
                     },
                   );
                 }}
