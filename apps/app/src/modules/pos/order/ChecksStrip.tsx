@@ -63,16 +63,22 @@ export function ChecksStrip({ order, onPrint, onSplit, busy }: Props) {
           >
             {checks.map((check) => (
               <li key={check.id} data-paid={check.status === 'paid'}>
-                <span>
-                  {check.equal_part
-                    ? T.partOf(check.equal_part.part, check.equal_part.parts)
-                    : checks.length > 1
-                      ? T.checkOf(check.seq, checks.length)
-                      : T.checkAlone(check.seq)}
-                  {' · '}
-                  {formatCentavos(check.totals.total)}
-                  {' · '}
-                  {check.status === 'paid' ? T.paid : stillOwed(check, net)}
+                {/* Two lines on a tablet (name above, amount and state below), so a part and its
+                    Imprimir take little width and every part fits the bar (#1164). */}
+                <span className="pos-check-text">
+                  <span className="pos-check-name">
+                    {check.equal_part
+                      ? T.partOf(check.equal_part.part, check.equal_part.parts)
+                      : checks.length > 1
+                        ? T.checkOf(check.seq, checks.length)
+                        : T.checkAlone(check.seq)}
+                  </span>
+                  <span className="pos-check-sep">{' · '}</span>
+                  <span className="pos-check-state">
+                    {formatCentavos(check.totals.total)}
+                    {' · '}
+                    {check.status === 'paid' ? T.paid : stillOwed(check, net)}
+                  </span>
                 </span>
                 {check.status !== 'paid' && check.totals.total > 0 && (
                   <button

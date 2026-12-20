@@ -19,7 +19,8 @@ export function useScrollStop<T extends HTMLElement>(): {
     const list = ref.current;
     if (list === null) return;
     const measure = () => {
-      const scrolls = list.scrollHeight > list.clientHeight;
+      // Down for the payments strip, sideways for the checks strip (#1164).
+      const scrolls = list.scrollHeight > list.clientHeight || list.scrollWidth > list.clientWidth;
       // Any button counts, a busy (disabled) one too: it is a stop again a moment later, and the
       // list must not become one and take the focus from it while it is.
       setStop(scrolls && list.querySelector('button') === null);

@@ -259,15 +259,61 @@
     max-height: 64px;
     overflow-y: auto;
   }
-  /* The same for the checks of a split table (#977): 3 or more would push Cobrar out of the
-     window, so the list scrolls inside its strip, a row and a bit showing. */
+  /* The checks of a split table (#977) stay in one row, so Cobrar is never pushed out of the
+     window; what does not fit scrolls sideways (#1164). */
+  /* #1164: the parts sit side by side between "Cuentas" and Cambiar división, each whole (name
+     over amount, then its Imprimir), so "Parte 2" is as reachable as "Parte 1" (a 64 px column
+     hid it). More parts than fit scroll sideways, the next one peeking out. */
+  .pos-order-strips .pos-checks:has(ul) {
+    flex-wrap: nowrap;
+  }
   .pos-order-strips .pos-checks ul {
+    flex: 1 1 0;
+    min-width: 0;
+    max-width: 100%;
     margin: 0;
-    max-height: 64px;
-    overflow-y: auto;
+    overflow-x: auto;
+    overflow-y: hidden;
     display: flex;
-    flex-direction: column;
-    gap: 4px;
+    flex-direction: row;
+    gap: 4px 10px;
+  }
+  .pos-order-strips .pos-checks {
+    min-width: 0;
+    max-width: 100%;
+  }
+  .pos-order-strips .pos-checks li {
+    flex: 0 0 auto;
+    flex-wrap: nowrap;
+    justify-content: flex-start;
+    gap: 8px;
+    white-space: nowrap;
+  }
+  .pos-order-strips .pos-check-text {
+    display: grid;
+    line-height: 1.2;
+  }
+  .pos-order-strips .pos-checks li .btn-pos {
+    padding-inline: 14px;
+    font-size: 15px;
+  }
+  /* On a 1024 px tablet the word "Cuentas" is what two parts would not fit without: the bar
+     keeps it for a screen reader (the section is named the same) and "Parte 1 de 2" says it. */
+  @media (max-width: 1100px) {
+    .pos-order-strips .pos-checks > b {
+      position: absolute;
+      width: 1px;
+      height: 1px;
+      overflow: hidden;
+      clip-path: inset(50%);
+      white-space: nowrap;
+    }
+  }
+  .pos-order-strips .pos-check-sep {
+    display: none;
+  }
+  .pos-order-strips .pos-check-state {
+    font-size: 0.875rem;
   }
   /* The box clips what sticks out of it, so the list keeps the room of a focus ring (3 px
      outline + 2 px offset) on every side, and a focused button scrolls in with that room (#986). */
@@ -828,6 +874,22 @@
   display: grid;
   gap: 2px;
   flex: none;
+}
+/* Cobrar on a split table names the part it charges (#1164), under "Cobrar $92.50" in a line of its
+   own so the amount keeps its room. The phone's narrow button leaves it out (its aria name keeps
+   it). */
+.pos-pay-button:has(.pos-pay-part) {
+  flex-wrap: wrap;
+  align-content: center;
+  row-gap: 0;
+  line-height: 1.15;
+}
+.pos-pay-part {
+  order: 3;
+  flex-basis: 100%;
+  text-align: center;
+  font-size: 12px;
+  font-weight: 500;
 }
 /* A wide ticket puts Cuenta and Cobrar side by side, as the foot of the design does (Enviar
    above, across both): the actions take less height, so the lines keep their room (#953). */

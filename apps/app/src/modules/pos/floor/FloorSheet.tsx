@@ -5,6 +5,7 @@ import type { FloorTable } from '../../../local/queries';
 import { formatCentavos, S } from '../../../strings';
 import { Icon } from '../../../ui/Icon';
 import { counts } from '../order/lines';
+import { payTarget } from '../order/payTarget';
 import { usePosContext } from '../PosContext';
 import { minutesOpen, orderTitle, stageOf } from '../orders';
 import type { OrderTarget } from '../useOrderActions';
@@ -229,7 +230,9 @@ export function FloorSheet({
                     });
                   }}
                 >
-                  {S.pos.pay.button} {formatCentavos(order.totals.due)}
+                  {/* The part the pay sheet opens on, not the whole table (#1164). */}
+                  {S.pos.pay.button} {formatCentavos(payTarget(order).due)}
+                  {payTarget(order).part !== null && ` · ${payTarget(order).part}`}
                 </button>
               )}
             </>
