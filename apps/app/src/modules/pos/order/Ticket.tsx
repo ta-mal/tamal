@@ -1,5 +1,5 @@
 import type { Order, OrderLine } from '@tamal/api-client';
-import { memo, type ReactNode } from 'react';
+import { memo, type ReactNode, useLayoutEffect, useState, useSyncExternalStore } from 'react';
 import { formatCentavos, S } from '../../../strings';
 import { Icon } from '../../../ui/Icon';
 import { isSent } from '../orders';
@@ -66,15 +66,35 @@ function discountWords(
   );
 }
 
+const TABLET = '(min-width: 721px)';
+
+/** True on a tablet (721 px and wider), where only the selected line shows its buttons (#1191). */
+function useTablet(): boolean {
+  return useSyncExternalStore(
+    (onChange) => {
+      const query = window.matchMedia(TABLET);
+      query.addEventListener('change', onChange);
+      return () => {
+        query.removeEventListener('change', onChange);
+      };
+    },
+    () => window.matchMedia(TABLET).matches,
+    () => false,
+  );
+}
+
 /** The quantity, the name and the price of a line, then what was chosen for it. */
 function LineBody({
   line,
   weight,
   discountNote,
+  pick: pickOnTablet,
 }: {
   line: OrderLine;
   weight: boolean;
   discountNote?: string | null;
+  /** Tablet (#1191): a tap on the line selects it; only the selected line shows its buttons. */
+  pick?: { selected: boolean; onPick: () => void };
 }) {
   const modifiers = line.modifiers ?? [];
   const subs = modifiers.map((modifier) => {
@@ -86,9 +106,27 @@ function LineBody({
     return `${name} ${delta > 0 ? S.pos.item.extra(amount) : amount}`;
   });
   if (line.seat != null) subs.push(S.pos.item.seatN(line.seat));
+  // The phone shows every line's buttons: nothing there to select, so no button role either.
+  const pick = useTablet() ? pickOnTablet : undefined;
   const byWeight = weight;
   return (
-    <span className="pos-tline-main">
+    <span
+      className="pos-tline-main"
+      {...(pick === undefined
+        ? {}
+        : {
+            role: 'button',
+            tabIndex: 0,
+            'aria-expanded': pick.selected,
+            onClick: pick.onPick,
+            onKeyDown: (event: React.KeyboardEvent) => {
+              if (event.key === 'Enter' || event.key === ' ') {
+                event.preventDefault();
+                pick.onPick();
+              }
+            },
+          })}
+    >
       <span className="pos-tline-qty">
         {byWeight ? kilosText(line.qty) : line.qty}
         <span aria-hidden="true"> {S.pos.ticket.times}</span>
@@ -146,6 +184,8 @@ type RowProps = {
   discountNote: string | null;
   /** The circle of "send only some" (design 5.3): null when there is only one line to send. */
   hold: { held: boolean; onToggle: (rowKey: string) => void } | null;
+  selected: boolean;
+  onPick: (rowKey: string) => void;
 } & TicketHandlers &
   DiscountHandlers;
 
@@ -154,6 +194,8 @@ const UnsentRow = memo(function UnsentRow({
   row,
   discountNote,
   hold,
+  selected,
+  onPick,
   onStep,
   onEdit,
   onRemove,
@@ -163,7 +205,10 @@ const UnsentRow = memo(function UnsentRow({
   const { key, line } = row;
   const count = steppable(row) ? wholeQty(line.qty) : null;
   return (
-    <li className={`pos-tline${hold?.held === true ? ' is-held' : ''}`} data-line-key={key}>
+    <li
+      className={`pos-tline${hold?.held === true ? ' is-held' : ''}${selected ? ' is-selected' : ''}`}
+      data-line-key={key}
+    >
       {hold !== null && (
         <button
           type="button"
@@ -181,7 +226,17 @@ const UnsentRow = memo(function UnsentRow({
           {!hold.held && <Icon name="check" />}
         </button>
       )}
-      <LineBody line={line} weight={row.weight} discountNote={discountNote} />
+      <LineBody
+        line={line}
+        weight={row.weight}
+        discountNote={discountNote}
+        pick={{
+          selected,
+          onPick: () => {
+            onPick(key);
+          },
+        }}
+      />
       <div className="pos-tline-controls">
         {count !== null && (
           <span className="pos-stepper" role="group" aria-label={line.name}>
@@ -264,6 +319,12 @@ interface TicketProps extends TicketHandlers, DiscountHandlers {
   timeZone?: string | null;
   /** #174: prints the bill before payment. */
   onBill?: () => void;
+  /**
+   * #1190: on a tablet the split button sits in the foot, beside the discount of the whole check,
+   * so the strip above the menu holds only the parts. The phone keeps it in its strip.
+   */
+  onSplit?: () => void;
+  splitWords?: string;
   /** #166: the stations that got a ticket; each can print a copy of its last one. */
   reprints?: readonly { stationId: string; stationName: string }[];
   onReprint?: (stationId: string, stationName: string) => void;
@@ -301,6 +362,8 @@ export function Ticket({
   onToggleHold,
   timeZone = null,
   onBill,
+  onSplit,
+  splitWords,
   reprints = [],
   onReprint,
   voidReprints = [],
@@ -316,6 +379,33 @@ export function Ticket({
   ...handlers
 }: TicketProps) {
   const scrollRef = useRevealNewest<HTMLDivElement>(rows);
+  // #1191: the line whose buttons show on a tablet: the one tapped, else the newest. A dish that
+  // lands makes itself the selected one.
+  const [picked, setPicked] = useState<string | null>(null);
+  const [rowCount, setRowCount] = useState(rows.length);
+  if (rows.length !== rowCount) {
+    setRowCount(rows.length);
+    if (rows.length > rowCount) setPicked(null);
+  }
+  const last = rows[rows.length - 1]?.key ?? null;
+  const selectedKey = picked !== null && rows.some((row) => row.key === picked) ? picked : last;
+  const selectedSent = rows.some((row) => row.key === selectedKey && isSent(row.line));
+  // The selected line opens its buttons: bring all of it into the lines' box (only the box moves).
+  useLayoutEffect(() => {
+    const list = scrollRef.current;
+    // Tablets only: the phone shows every line's buttons, so nothing opens.
+    if (list === null || selectedKey === null || !window.matchMedia(TABLET).matches) {
+      return;
+    }
+    const li = [...list.querySelectorAll<HTMLElement>('[data-line-key]')].find(
+      (el) => el.dataset.lineKey === selectedKey,
+    );
+    if (li === undefined) return;
+    const box = list.getBoundingClientRect();
+    const at = li.getBoundingClientRect();
+    if (at.bottom > box.bottom) list.scrollTop += at.bottom - box.bottom;
+    if (at.top < box.top) list.scrollTop -= box.top - at.top;
+  }, [scrollRef, selectedKey, selectedSent]);
   const unsentList = unsentRows(rows);
   const unsent = pieces(unsentList);
   const heldList = unsentList.filter((row) => held?.has(row.key) === true);
@@ -353,27 +443,43 @@ export function Ticket({
           <ul className="pos-tlines">
             {rows.map((row) =>
               isSent(row.line) ? (
-                <li key={row.key} className="pos-tline is-sent" data-line-key={row.key}>
-                  <LineBody line={row.line} weight={row.weight} discountNote={noteOf(row.line)} />
+                <li
+                  key={row.key}
+                  className={`pos-tline is-sent${selectedKey === row.key ? ' is-selected' : ''}`}
+                  data-line-key={row.key}
+                >
+                  <LineBody
+                    line={row.line}
+                    weight={row.weight}
+                    discountNote={noteOf(row.line)}
+                    pick={{
+                      selected: selectedKey === row.key,
+                      onPick: () => {
+                        setPicked(row.key);
+                      },
+                    }}
+                  />
                   <span className="pos-sent-mark">
                     <Icon name="check" />
                     {S.pos.ticket.sentAt(clockOf(row.line.sent_at, timeZone))}
                   </span>
-                  <DiscountButton
-                    line={row.line}
-                    onDiscount={onDiscount}
-                    onRemoveDiscount={onRemoveDiscount}
-                  />
-                  <button
-                    type="button"
-                    className="pos-void-btn"
-                    aria-label={S.pos.ticket.void(row.line.name)}
-                    onClick={() => {
-                      onVoid(row.line);
-                    }}
-                  >
-                    {S.pos.ticket.voidButton}
-                  </button>
+                  <span className="pos-tline-actions is-sent-actions">
+                    <DiscountButton
+                      line={row.line}
+                      onDiscount={onDiscount}
+                      onRemoveDiscount={onRemoveDiscount}
+                    />
+                    <button
+                      type="button"
+                      className="pos-void-btn"
+                      aria-label={S.pos.ticket.void(row.line.name)}
+                      onClick={() => {
+                        onVoid(row.line);
+                      }}
+                    >
+                      {S.pos.ticket.voidButton}
+                    </button>
+                  </span>
                 </li>
               ) : (
                 <UnsentRow
@@ -385,6 +491,8 @@ export function Ticket({
                       ? null
                       : { held: held?.has(row.key) === true, onToggle: toggle }
                   }
+                  selected={selectedKey === row.key}
+                  onPick={setPicked}
                   onDiscount={onDiscount}
                   onRemoveDiscount={onRemoveDiscount}
                   {...handlers}
@@ -539,6 +647,11 @@ export function Ticket({
                     {S.pos.discount.remove}
                   </button>
                 </>
+              )}
+              {onSplit !== undefined && splitWords !== undefined && (
+                <button type="button" className="pos-disc-btn pos-split-foot" onClick={onSplit}>
+                  {splitWords}
+                </button>
               )}
             </div>
           )}
