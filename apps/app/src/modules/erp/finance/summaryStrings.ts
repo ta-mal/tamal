@@ -6,7 +6,6 @@ export const SUMMARY_ES = {
   periodLabel: 'Periodo',
   periods: { day: 'Día', week: 'Semana', month: 'Mes' } satisfies Record<Period, string>,
   placeLabel: 'Sucursal',
-  title: 'Finanzas',
   allPlaces: 'Todas las sucursales',
   newExpense: '+ Nuevo gasto',
   hero: 'Ganaste',

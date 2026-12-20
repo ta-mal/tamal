@@ -176,7 +176,6 @@ export function FinanceSummary({
     <div className="finance">
       <div className="finance-head">
         <div className="finance-head-left">
-          <h2 className="finance-title">{T.title}</h2>
           <div
             role="tablist"
             aria-label={T.tabs.label}

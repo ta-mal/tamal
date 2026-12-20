@@ -59,12 +59,6 @@
   gap: 10px 20px;
   align-items: center;
 }
-.finance-title {
-  margin: 0;
-  font-size: 1.5rem;
-  font-weight: 700;
-  letter-spacing: -0.03em;
-}
 /* Resumen | Desglose as the B sketch: a segmented pill, not underlined tabs (Gastos keeps its own). */
 .finance-tabs-pill {
   border-bottom: 0;
@@ -732,9 +726,27 @@
   font-weight: 700;
   border-top: 2px solid var(--border);
 }
+/* An opened line and its detail read as one group: the line tinted green, its detail on a soft
+   band, smaller, with a guide line at the indent. */
+.finance-table .is-open th,
+.finance-table .is-open td {
+  background: var(--accent);
+  border-bottom-color: transparent;
+}
+.finance-table .is-detail th,
+.finance-table .is-detail td {
+  background: var(--muted);
+  font-size: 0.925em;
+  padding-top: 9px;
+  padding-bottom: 9px;
+}
 .finance-table .is-detail th {
   font-weight: 400;
   padding-left: 34px;
+  color: var(--muted-foreground);
+  box-shadow:
+    inset 20px 0 0 var(--muted),
+    inset 22px 0 0 var(--ring);
 }
 .finance-table .is-loss {
   color: var(--loss);

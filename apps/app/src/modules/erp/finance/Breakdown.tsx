@@ -150,7 +150,10 @@ function Table({ rows, head }: { rows: Row[]; head: { current: string; previous:
         <tbody>
           {rows.map((r) => (
             <Fragment key={r.key}>
-              <tr className={r.total ? 'is-total' : undefined} data-row={r.key}>
+              <tr
+                className={r.total ? 'is-total' : open.has(r.key) ? 'is-open' : undefined}
+                data-row={r.key}
+              >
                 <th scope="row">
                   {r.detail.length > 0 ? (
                     <button
