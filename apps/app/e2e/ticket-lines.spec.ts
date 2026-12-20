@@ -1,5 +1,5 @@
 import { expect, type Page, test } from '@playwright/test';
-import { enter, giveOwnTable, keepSalesOnTablet, pairByLink } from './helpers';
+import { enter, giveOwnTable, keepSalesOnTablet, openPay, pairByLink } from './helpers';
 
 /**
  * #1191 and #1190: on a landscape tablet the ticket shows several order lines (a waiter checks the
@@ -177,21 +177,70 @@ for (const size of SIZES) {
       expect(b?.height ?? 0).toBeGreaterThanOrEqual(48);
     });
 
-    test('a sent order with the no-printer notice keeps at least three lines whole', async ({
+    test('a sent order with the no-printer notice keeps at least four lines whole', async ({
       page,
     }) => {
       await seat(page, size, 5);
-      await ticket(page)
-        .getByRole('button', { name: /^Enviar/ })
-        .click();
-      const alert = ticket(page).getByRole('alert');
-      await expect(alert).toBeVisible();
-      await expect(alert.getByRole('listitem')).toHaveCount(2);
+      await send(page);
       await shot(page, 'ticket-sent-notice');
-      expect(await wholeLines(page)).toBeGreaterThanOrEqual(3);
+      expect(await wholeLines(page)).toBeGreaterThanOrEqual(4);
+      await expectFootWhole(page);
+    });
+
+    test('a split table keeps at least four lines whole, before and after a part is paid', async ({
+      page,
+    }) => {
+      await seat(page, size, 5, 9250 * 3);
+      await split(page, 3);
+      await shot(page, 'ticket-split');
+      expect(await wholeLines(page), 'split').toBeGreaterThanOrEqual(4);
+      await expectFootWhole(page);
+      await payPart(page);
+      await shot(page, 'ticket-part-paid');
+      expect(await wholeLines(page), 'part paid').toBeGreaterThanOrEqual(4);
+      await expectFootWhole(page);
+    });
+
+    test('sent, split in 3 and one part paid (the fullest ticket): at least four lines whole', async ({
+      page,
+    }) => {
+      await seat(page, size, 5, 9250 * 3);
+      await send(page);
+      await split(page, 3);
+      await payPart(page);
+      await shot(page, 'ticket-sent-split-paid');
+      expect(await wholeLines(page)).toBeGreaterThanOrEqual(4);
       await expectFootWhole(page);
     });
   });
+}
+
+/** Enviar: the tablet has no printer, so the ticket says so, one notice per station. */
+async function send(page: Page): Promise<void> {
+  await ticket(page)
+    .getByRole('button', { name: /^Enviar/ })
+    .click();
+  const alert = ticket(page).getByRole('alert');
+  await expect(alert).toBeVisible();
+  await expect(alert.getByRole('listitem')).toHaveCount(2);
+}
+
+async function split(page: Page, parts: number): Promise<void> {
+  await page.getByRole('button', { name: 'Dividir cuenta' }).click();
+  await page
+    .getByRole('dialog', { name: 'Dividir cuenta' })
+    .getByRole('button', { name: `${String(parts)} partes` })
+    .click();
+  await expect(checks(page).getByRole('listitem')).toHaveCount(parts);
+}
+
+/** Pays the part Cobrar names, in cash, exactly. */
+async function payPart(page: Page): Promise<void> {
+  await openPay(page, page.locator('.pos-pay-button'));
+  const sheet = page.getByRole('dialog', { name: 'Cobrar' });
+  await sheet.getByRole('button', { name: /Exacto/ }).click();
+  await expect(sheet).toBeHidden();
+  await expect(page.getByRole('region', { name: 'Cobros de la cuenta' })).toBeVisible();
 }
 
 /** True when the two boxes share any area. */
@@ -271,6 +320,27 @@ for (const size of SIZES) {
     }
     const box = await pay.boundingBox();
     expect((box?.y ?? 0) + (box?.height ?? 0)).toBeLessThanOrEqual(size.height);
+
+    // The label sits inside the button with air above and below, as large as the foot's small
+    // print and in the button's own colour (white on green, not the foot's muted grey).
+    const label = await pay.evaluate((button) => {
+      const el = button.querySelector('.pos-pay-part');
+      if (el === null) return null;
+      const r = el.getBoundingClientRect();
+      const b = button.getBoundingClientRect();
+      const style = getComputedStyle(el);
+      return {
+        above: r.top - b.top,
+        below: b.bottom - r.bottom,
+        size: Number.parseFloat(style.fontSize),
+        sameColour: style.color === getComputedStyle(button).color,
+      };
+    });
+    expect(label).not.toBeNull();
+    expect(label?.below ?? 0, 'air under the label').toBeGreaterThanOrEqual(5);
+    expect(label?.above ?? 0, 'air over the label').toBeGreaterThanOrEqual(5);
+    expect(label?.size ?? 0, 'label size').toBeGreaterThanOrEqual(13);
+    expect(label?.sameColour, 'label has the colour of the button text').toBe(true);
   });
 }
 

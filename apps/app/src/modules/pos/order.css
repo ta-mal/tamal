@@ -941,6 +941,14 @@
   font-size: 12px;
   font-weight: 500;
 }
+/* #1190: the part's name reads on the green button (the foot's muted grey did not), in a size and
+   weight that read at arm's length. */
+.pos-pay-button .pos-pay-part {
+  color: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1.2;
+}
 /* A wide ticket puts Cuenta and Cobrar side by side, as the foot of the design does (Enviar
    above, across both): the actions take less height, so the lines keep their room (#953). */
 @media (min-width: 961px) {

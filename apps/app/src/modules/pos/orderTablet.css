@@ -172,8 +172,22 @@
     grid-column: 2;
     padding-bottom: 6px;
   }
+  /* What was paid and what is due share one row (a tip wraps onto a second). */
   .pos-ticket-totals > .pos-paid-lines {
     grid-column: 1 / -1;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0 20px;
+    margin-top: 2px;
+  }
+  .pos-ticket-totals > .pos-paid-lines > div {
+    flex: 1 1 auto;
+    gap: 8px;
+    align-items: baseline;
+  }
+  .pos-all-sent {
+    margin-bottom: 4px;
+    font-size: 14px;
   }
   .pos-order-discount {
     gap: 6px;
@@ -194,6 +208,11 @@
   .pos-send-lead,
   .pos-send-tail {
     margin: 2px 0 0;
+    font-size: 12px;
+    line-height: 1.15;
+  }
+  .pos-send-note {
+    padding-block: 4px;
   }
 
   /* The split button is in the foot: the strip keeps only the parts. */
@@ -223,5 +242,79 @@
     row-gap: 2px;
     padding-block: 4px;
     line-height: 1.2;
+  }
+}
+
+/* #1191: a landscape tablet's ticket is as tall as the whole screen allows, in every state. The
+   strips above the menu (payments, the parts of a split) used to sit over both columns, so each
+   one took its height from the ticket: a split table with a part paid left it 80 px of lines.
+   Now the ticket is the right column from the bar down to the bottom and the strips share the
+   left column with the menu, so what appears there costs the menu some room, never the lines.
+   The wide screen only: a portrait tablet keeps its bottom panel (orderTablet, top of file). */
+.pos-checks li .icon {
+  display: none;
+}
+@media (min-width: 961px) {
+  .panel > .pos-order {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(300px, 360px);
+    grid-template-rows: auto auto minmax(0, 1fr);
+    gap: 6px 16px;
+    align-content: stretch;
+  }
+  .panel > .pos-order > .pos-order-head {
+    grid-column: 1 / -1;
+    grid-row: 1;
+  }
+  .panel > .pos-order > .pos-detail-empty {
+    grid-column: 1 / -1;
+  }
+  .panel > .pos-order > .pos-order-strips {
+    grid-column: 1;
+    grid-row: 2;
+    min-width: 0;
+  }
+  .panel > .pos-order > .pos-order-body {
+    display: contents;
+  }
+  /* A reopened check's band keeps the whole width above both columns (its words must not be cut
+     in a narrow column), as before; the ticket then starts under it. */
+  .panel > .pos-order:has(.pos-reopen-band) > .pos-order-strips {
+    grid-column: 1 / -1;
+  }
+  .panel > .pos-order:has(.pos-reopen-band) > .pos-order-body > .pos-ticket {
+    grid-row: 3;
+  }
+  /* The part's Imprimir shows its icon only on a 1024 px tablet (its word stays for a screen
+     reader), and the payments' title gives way the same way the parts' one does. */
+  @media (max-width: 1100px) {
+    .pos-order-strips .pos-checks li .icon {
+      display: block;
+      width: 22px;
+      height: 22px;
+    }
+    .pos-checks li .btn-pos {
+      min-width: 48px;
+      padding-inline: 12px;
+    }
+    .pos-checks .pos-check-print,
+    .pos-order-strips .pos-payments:not(.pos-checks) > b {
+      position: absolute;
+      width: 1px;
+      height: 1px;
+      overflow: hidden;
+      clip-path: inset(50%);
+      white-space: nowrap;
+    }
+  }
+  .panel > .pos-order > .pos-order-body > .pos-menu {
+    grid-column: 1;
+    grid-row: 3;
+    min-height: 0;
+  }
+  .panel > .pos-order > .pos-order-body > .pos-ticket {
+    grid-column: 2;
+    grid-row: 2 / 4;
+    min-height: 0;
   }
 }
