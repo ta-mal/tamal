@@ -450,8 +450,13 @@ function ItemForm({
                         // A full group of several: the rest wait until one is taken off.
                         disabled={!taken && rule.max > 1 && isFull(selection, rule)}
                         onChange={() => {
+                          setSelection(toggle(selection, rule, option.id));
+                        }}
+                        // A tap or click adds the dish; the arrow keys only move through the
+                        // options (`detail` is 0 for a key), then "Agregar" adds it.
+                        onClick={(event) => {
+                          if (event.detail === 0) return;
                           const next = toggle(selection, rule, option.id);
-                          setSelection(next);
                           if (addsOnChoice(next)) onSubmit(choice(next), target);
                         }}
                       />
