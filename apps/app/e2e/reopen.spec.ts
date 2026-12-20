@@ -140,6 +140,34 @@ async function openReopenSheet(page: Page): Promise<void> {
 }
 
 test.describe('reopen a closed check (#727)', () => {
+  test('closing it again puts "Listo" above the notice, so what arrives later grows below (#1182)', async ({
+    page,
+  }) => {
+    await paidCheck(page);
+    await openReopenSheet(page);
+    await sheet(page).getByRole('radio', { name: 'El cliente pidió algo más' }).click();
+    await sheet(page).getByRole('radio', { name: 'Marisol' }).click();
+    await typePin(page, '1111');
+    await expect(sheet(page)).toHaveCount(0);
+    await page.locator('.pos-reopened').getByRole('button', { name: 'Cerrar de nuevo' }).click();
+    const notice = page.getByTestId('closed-notice');
+    await expect(notice).toContainText('Cuenta cerrada');
+    // The same screen on a tablet (a :has() rule, Chrome 105+, moves nothing here) and a phone.
+    for (const size of [
+      { width: 1180, height: 820 },
+      { width: 390, height: 844 },
+    ]) {
+      await page.setViewportSize(size);
+      const listo = await page.getByRole('button', { name: 'Listo' }).boundingBox();
+      const box = await notice.boundingBox();
+      expect(listo).not.toBeNull();
+      expect(box).not.toBeNull();
+      expect((listo?.y ?? 1e9) + (listo?.height ?? 0)).toBeLessThanOrEqual(box?.y ?? 0);
+    }
+    await page.getByRole('button', { name: 'Listo' }).click();
+    await expect(closedChecks(page)).toContainText('$210.00');
+  });
+
   test('a manager reopens it with a PIN and a reason, and the check can be closed again', async ({
     page,
   }) => {

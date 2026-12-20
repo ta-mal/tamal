@@ -2187,3 +2187,10 @@ Status (2026-12-08): `GET /v1/pos/snapshot`, `GET /v1/pos/sync/pull` and `POST /
 - DECISION (proposed, recommended default): no new words. While "Cuenta cerrada" shows, the pay sheet sits on the bottom edge on every screen (as on the phone, and as the anchored sheets of `docs/tamal/08-pos-design.md` section 7); the reserved room is removed. Any alert (kitchen ticket, receipt, "Intentar otra vez") grows the sheet upward, so "Listo" stays put for every order of alerts.
 - What it means: on a tablet the done sheet no longer floats in the middle of the screen; it rises from the bottom edge like the phone's.
 - Links: issues #1182 and #1183, `apps/app/src/modules/pos/pay.css`, `apps/app/src/modules/pos/pay/PaySheet.tsx`, `apps/app/e2e/pay-listo-stable.spec.ts`.
+
+### 2026-12-20 · Minimum Android webview is Chrome 105, for CSS `:has()` (#1155, proposed)
+
+- Recorded by: the TM-1155 PR, author campolloram (Guillermo's agent); not decided by ERMO or Arturo.
+- Why: PR #1200 moved "Listo" with a `:has()` rule, and the architecture file named no webview minimum. `:has()` is already used by other POS layouts.
+- DECISION (proposed, recommended default): the app's floor is Android System WebView / Chrome 105 (Safari 15.4 on Apple devices). No code fallback: a webview below the floor is meant to be stopped by the start-up webview check (`docs/tamal/04-client-stack.md`), not served a half layout. No new words. The same PR tests the order-screen "Listo" above the closed notice (`reopen.spec.ts`) and that a failed payment forgets a quick-cash tap (`big-tip.spec.ts`).
+- Links: issue #1155, `docs/tamal/01-architecture.md` (T3), `apps/app/e2e/reopen.spec.ts`, `apps/app/e2e/big-tip.spec.ts`.

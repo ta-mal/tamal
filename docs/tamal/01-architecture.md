@@ -96,6 +96,14 @@ decision (an iPad, an Android tablet and a Windows laptop printing on a real pri
 menu that feels instant) is the checklist in section 9 of the client-stack doc. If the mid-range
 Android tablet check (H2) fails, this decision is reopened before the app shell grows.
 
+**Minimum webview (proposed, 2026-12-20, #1155).** The POS screens use the CSS `:has()` selector
+(pay sheet, order screens, menu editor), which needs Android System WebView / Chrome 105 or newer
+(Safari 15.4, so every iOS the app supports). Until now this file named no minimum. The H2 check
+and the start-up webview check of the client-stack doc use **Chrome 105** as the floor. A webview
+below it only loses polish (the done sheet stays centred, so "Listo" can move when a kitchen or
+receipt alert arrives); some tablet layouts in `orderTablet.css` also use it, so the floor is
+enforced, not hoped for.
+
 Nothing in the contract depends on this choice.
 
 ## T4. Backend: FastAPI + Supabase Postgres
