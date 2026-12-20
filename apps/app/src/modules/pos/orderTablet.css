@@ -23,6 +23,11 @@
   .pos-order-body > .pos-ticket > .pos-ticket-foot {
     flex: none;
   }
+  /* A tall foot (notes, discount, many payments) scrolls in its sums, as on a phone, so it
+     never outgrows the panel and pushes Cobrar out of it. */
+  .pos-order-body > .pos-ticket .pos-ticket-sums {
+    max-height: 120px;
+  }
   /* Cuenta and Cobrar share a row, as on a phone: the foot is three rows, not four. */
   .pos-ticket-actions {
     grid-template-columns: minmax(0, 1fr) minmax(0, 2fr);
