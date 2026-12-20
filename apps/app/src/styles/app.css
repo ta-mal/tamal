@@ -41,6 +41,7 @@ p {
 /* ---- the shell: forest, a glazed panel inside it ---------------------------------------- */
 
 .shell {
+  min-height: 100vh; /* Chrome 105 to 107 do not know dvh (#1207) */
   min-height: 100dvh;
   display: flex;
   flex-direction: column;

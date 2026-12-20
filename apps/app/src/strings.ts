@@ -1558,3 +1558,17 @@ export const S = {
     serverUnreachable: 'Sin conexión con el servidor. Seguimos intentando.',
   },
 } as const;
+
+/** The screen for a browser engine too old for the layouts (#1207; `engineCheck.ts`). */
+export const ENGINE_ES = {
+  title: 'Hay que actualizar esta tablet',
+  lead: 'Tamal necesita una versión más nueva del navegador de la tablet para mostrarse bien.',
+  stepsTitle: 'Qué hacer',
+  steps: [
+    'Abre Google Play en la tablet.',
+    'Busca «Android System WebView» y toca Actualizar.',
+    'Busca «Google Chrome» y toca Actualizar.',
+    'Vuelve a abrir Tamal.',
+  ],
+  help: 'Si no aparece Actualizar, avisa a quien administra el restaurante.',
+} as const;
