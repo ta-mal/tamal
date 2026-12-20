@@ -44,15 +44,7 @@ import { VoidSheet } from './VoidSheet';
 import { messageOf, type OrderTarget, type SentReroute, useOrderActions } from '../useOrderActions';
 import { AddedToast, type AddedNotice } from './AddedToast';
 import { ItemSheet, type ItemSheetTarget } from './ItemSheet';
-import {
-  counts,
-  pieces,
-  ticketRows,
-  unsentByItem,
-  unsentRows,
-  voidedRows,
-  wholeQty,
-} from './lines';
+import { counts, pieces, ticketRows, unsentByItem, unsentRows, voidedRows } from './lines';
 import { usePrintConfig } from '../../../print/service';
 import { RerouteOffer } from './RerouteOffer';
 import { BillSheet } from './BillSheet';
@@ -256,13 +248,9 @@ export function OrderScreen({ target, headingLevel, onLeave, onSent }: OrderScre
   const undoAdded = useCallback(
     (rowKey: string) => {
       setAdded(null);
-      const row = unsentRows(rows).find((each) => each.key === rowKey);
-      const count = row === undefined ? null : wholeQty(row.line.qty);
-      if (row === undefined) return;
-      if (count !== null && count > 1) actions.step(rowKey, -1);
-      else actions.remove(rowKey);
+      actions.undoOne(rowKey);
     },
-    [rows, actions],
+    [actions],
   );
 
   const tapItem = useCallback(
@@ -328,6 +316,8 @@ export function OrderScreen({ target, headingLevel, onLeave, onSent }: OrderScre
   const edit = useCallback(
     (rowKey: string) => {
       if (catalog === null) return;
+      // The sheet changes the line: "1 × ..., Deshacer" would no longer say what it does.
+      setAdded(null);
       const row = unsentRows(rows).find((each) => each.key === rowKey);
       const item = row === undefined ? undefined : items.get(row.line.menu_item_id);
       // The dish left the menu after it was ordered: it can be taken off, not changed.
