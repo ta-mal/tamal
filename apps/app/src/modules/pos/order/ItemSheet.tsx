@@ -16,6 +16,7 @@ import {
   isSingleChoice,
   isTaken,
   missing,
+  needsChoice,
   optionsOf,
   type Selection,
   selectionOf,
@@ -211,10 +212,28 @@ function ItemForm({
     onSubmit(choice(), target);
   };
 
-  const choice = (): Choice => ({
+  // #1135 (design 08 §1 rule 3): on a new line with a fixed price, the tap on the last required
+  // choice adds the dish, with no "Agregar" after it. Weight, open price, a group that still
+  // takes more (e.g. 1 to 3) and a line being changed keep the button.
+  const addsOnChoice = (next: Selection): boolean =>
+    editing === undefined &&
+    !byWeight &&
+    !openPrice &&
+    needsChoice(rules) &&
+    missing(rules, next).length === 0 &&
+    rules.every((rule) => rule.min === 0 || isFull(next, rule));
+  // Required groups first, so the choice that adds the dish is the first thing in the sheet.
+  const shown =
+    editing === undefined
+      ? [...rules].sort((a, b) => Number(b.min > 0) - Number(a.min > 0))
+      : rules;
+  // The price can only vary for a weight or an open price; a fixed one is exact.
+  const varies = byWeight || openPrice;
+
+  const choice = (chosen: Selection = selection): Choice => ({
     ...(byWeight ? { weightKg: weightValue ?? '' } : { qty: count }),
     ...(openPrice ? { unitPrice } : {}),
-    options: optionsOf(rules, selection),
+    options: optionsOf(rules, chosen),
     note: note.trim() === '' ? null : note.trim(),
     seat,
   });
@@ -257,7 +276,13 @@ function ItemForm({
             ) : (
               <>
                 <span>{editing === undefined ? S.pos.item.add : S.pos.item.save}</span>
-                {estimate !== null && <span>{S.pos.item.estimate(formatCentavos(estimate))}</span>}
+                {estimate !== null && (
+                  <span>
+                    {varies
+                      ? S.pos.item.estimate(formatCentavos(estimate))
+                      : formatCentavos(estimate)}
+                  </span>
+                )}
               </>
             )}
           </button>
@@ -393,7 +418,7 @@ function ItemForm({
             </span>
           </div>
         )}
-        {rules.map((rule) => {
+        {shown.map((rule) => {
           const single = isSingleChoice(rule);
           const labelId = `${formId}-${rule.group.id}`;
           return (
@@ -425,7 +450,9 @@ function ItemForm({
                         // A full group of several: the rest wait until one is taken off.
                         disabled={!taken && rule.max > 1 && isFull(selection, rule)}
                         onChange={() => {
-                          setSelection((before) => toggle(before, rule, option.id));
+                          const next = toggle(selection, rule, option.id);
+                          setSelection(next);
+                          if (addsOnChoice(next)) onSubmit(choice(next), target);
                         }}
                       />
                       <span className={single ? 'pos-opt-mark' : 'pos-opt-mark is-box'}>
