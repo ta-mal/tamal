@@ -18,6 +18,7 @@ import {
 import { NOTE_MAX, partsOf, toggleNote } from './noteParts';
 import '../orderSheet.css';
 
+// TODO: #1174 quick notes from the location settings, Deshacer on the notice, the compact face sheet.
 /**
  * The short sheet behind a dish tile's "+ Extras" or "Nota" button (#1173, design 08 section
  * 5.2). The tap that chooses is the tap that adds: an extra, or a ready-made note, adds the dish
