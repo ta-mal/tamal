@@ -277,11 +277,13 @@ test.describe('the order screen (#165)', () => {
     await add.click({ force: true });
     await expect(sheet).toBeVisible();
 
-    await sheet.getByLabel(/^Harina/).check();
+    // The note and the count are optional and come first: the last required choice adds the
+    // dish (#1135, design 1 rule 3), so there is no "Agregar" after it.
     await sheet.getByRole('button', { name: 'Sin cebolla' }).click();
     await sheet.getByRole('button', { name: 'Más' }).click();
-    await expect(sheet.getByRole('button', { name: /^Agregar/ })).toContainText('$90.00');
-    await sheet.getByRole('button', { name: /^Agregar/ }).click();
+    await expect(sheet).toBeVisible();
+    // `click`, not `check`: the sheet closes on this tap, and `check` waits for it to stay.
+    await sheet.getByLabel(/^Harina/).click();
     await expect(sheet).toBeHidden();
 
     await expect(ticket(page)).toContainText('2 ×');
@@ -290,11 +292,34 @@ test.describe('the order screen (#165)', () => {
     await expect(total(page)).toHaveText('$90.00');
   });
 
+  test('the required option adds the dish: 2 taps, and a fixed price is never "Aprox." (#1135)', async ({
+    page,
+  }) => {
+    const { taco } = await startOrder(page);
+    await (await dish(page, taco)).click();
+    const sheet = page.getByRole('dialog', { name: taco });
+    await sheet.getByLabel(/^Maíz/).click();
+    await expect(sheet).toBeHidden();
+    await expect(ticket(page)).toContainText('Maíz');
+    await expect(total(page)).toHaveText('$40.00');
+
+    // Changing the line is the full sheet, with a button that names the exact amount.
+    await ticket(page)
+      .getByRole('button', { name: `Cambiar ${taco}` })
+      .click();
+    const edit = page.getByRole('dialog', { name: taco });
+    const save = edit.getByRole('button', { name: /^Guardar/ });
+    await expect(save).toContainText('$40.00');
+    await expect(save).not.toContainText('Aprox.');
+    // Picking another option there changes it; the person still taps "Guardar".
+    await edit.getByLabel(/^Harina/).check();
+    await expect(edit).toBeVisible();
+  });
+
   test('changes a line that was not sent: more, fewer, change, take off', async ({ page }) => {
     const { taco } = await startOrder(page);
     await (await dish(page, taco)).click();
-    await page.getByRole('dialog', { name: taco }).getByLabel(/^Maíz/).check();
-    await page.getByRole('button', { name: /^Agregar/ }).click();
+    await page.getByRole('dialog', { name: taco }).getByLabel(/^Maíz/).click();
     await expect(total(page)).toHaveText('$40.00');
 
     const more = ticket(page).getByRole('button', { name: `Agregar uno de ${taco}` });
@@ -356,8 +381,7 @@ test.describe('the order screen (#165)', () => {
     const { taco } = await startOrder(page);
     await page.setViewportSize({ width: 768, height: 1024 });
     await (await dish(page, taco)).click();
-    await page.getByRole('dialog', { name: taco }).getByLabel(/^Maíz/).check();
-    await page.getByRole('button', { name: /^Agregar/ }).click();
+    await page.getByRole('dialog', { name: taco }).getByLabel(/^Maíz/).click();
     await expect(total(page)).toHaveText('$40.00');
     const steps = ticket(page).locator('.pos-step');
     for (const step of await steps.all()) {
