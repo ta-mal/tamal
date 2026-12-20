@@ -142,10 +142,11 @@ export function Payroll({ admin }: { admin: AdminContextValue }) {
   );
 }
 
-function PayrollSheet({
+export function PayrollSheet({
   admin,
   today,
   row,
+  prefill,
   onClose,
   onReload,
   onSaved,
@@ -153,6 +154,8 @@ function PayrollSheet({
   admin: AdminContextValue;
   today: string;
   row: PayrollEntry | null;
+  /** A new entry that starts with these (El mes: tapping a "Falta"). */
+  prefill?: { place: string; start: string; end: string };
   onClose: () => void;
   onReload: () => void;
   onSaved: (made: PayrollEntry, replaced: boolean) => void;
@@ -162,10 +165,10 @@ function PayrollSheet({
   const week = lastWeek(today);
   const [cents, setCents] = useState(row?.amount ?? 0);
   const [place, setPlace] = useState(
-    row?.location_id ?? (locations.length === 1 ? (locations[0]?.id ?? '') : ''),
+    row?.location_id ?? prefill?.place ?? (locations.length === 1 ? (locations[0]?.id ?? '') : ''),
   );
-  const [start, setStart] = useState(row?.period_start ?? week.start);
-  const [end, setEnd] = useState(row?.period_end ?? week.end);
+  const [start, setStart] = useState(row?.period_start ?? prefill?.start ?? week.start);
+  const [end, setEnd] = useState(row?.period_end ?? prefill?.end ?? week.end);
   const [saving, setSaving] = useState(false);
   const [failure, setFailure] = useState<SaveFailure | null>(null);
   const [key] = useState(newIdempotencyKey);
