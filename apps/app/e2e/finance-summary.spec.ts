@@ -4,7 +4,7 @@ import { navigation, signInDemo } from './shell-helpers';
 
 /**
  * Finanzas › Resumen (#1111) against the mock API, which answers profit
- * $80,383.38 (+1.8%), sales $184,500, insumos $62,800, margin 66.0%. Read only.
+ * $80,383 (+1.8%; $80,383.38 in the Desglose), sales $184,500, insumos $62,800, margin 66.0%. Read only.
  * Screenshots go where SHOTS says (not committed).
  */
 const SHOTS = process.env.TAMAL_SHOTS_DIR;
@@ -30,7 +30,7 @@ async function goFinance(page: Page): Promise<void> {
 async function openSummary(page: Page): Promise<void> {
   await signInDemo(page, 'dueño');
   await goFinance(page);
-  await expect(page.getByTestId('profit')).toHaveText('$80,383.38');
+  await expect(page.getByTestId('profit')).toHaveText('$80,383');
 }
 
 for (const [name, size] of [
@@ -42,8 +42,10 @@ for (const [name, size] of [
 
     test('shows the profit and the three figures, with no horizontal scroll', async ({ page }) => {
       await openSummary(page);
-      await expect(page.getByText('Ganaste', { exact: true })).toBeVisible();
-      await expect(page.getByText('+$1,383.38 vs la semana pasada · +1.8%')).toBeVisible();
+      await expect(page.getByRole('region', { name: 'Ganaste' })).toContainText(
+        'Ganaste esta semana',
+      );
+      await expect(page.getByText('+$1,383 vs la semana pasada · +1.8%')).toBeVisible();
       await expect(page.getByText('$184,500')).toBeVisible();
       await expect(page.getByText('$62,800')).toBeVisible();
       await expect(page.getByText('66.0%')).toBeVisible();
@@ -54,9 +56,12 @@ for (const [name, size] of [
       const hero = await page.locator('.finance-hero').boundingBox();
       const figure = await page.locator('.finance-figure').first().boundingBox();
       if (hero === null || figure === null) throw new Error('missing boxes');
-      // two columns from a laptop up: the figures sit beside the hero; one column on a phone
-      if (name === 'laptop') expect(figure.x).toBeGreaterThan(hero.x + hero.width - 1);
-      else expect(figure.y).toBeGreaterThan(hero.y + hero.height - 1);
+      // the figures come under the hero; from a laptop up the three sit in one row (option B)
+      expect(figure.y).toBeGreaterThan(hero.y + hero.height - 1);
+      const third = await page.locator('.finance-figure').nth(2).boundingBox();
+      if (third === null) throw new Error('missing boxes');
+      if (name === 'laptop') expect(Math.abs(third.y - figure.y)).toBeLessThan(2);
+      else expect(third.y).toBeGreaterThan(figure.y);
       if (SHOTS !== undefined)
         await page.screenshot({ path: `${SHOTS}/resumen-${name}.png`, fullPage: true });
     });
@@ -65,16 +70,15 @@ for (const [name, size] of [
       await openSummary(page);
       const star = page.getByRole('region', { name: 'Tu estrella' });
       await expect(star.getByText('Tacos al pastor (orden de 3)')).toBeVisible();
-      await expect(star.getByText('613 vendidos')).toBeVisible();
+      await expect(star.getByText(/^dejó \$[\d,]+$/)).toBeVisible();
       const little = page.getByRole('region', { name: 'Deja poco' });
       await expect(little.getByText('Agua mineral')).toBeVisible();
-      await expect(little.getByText('54% margen · Revisa')).toBeVisible();
+      await expect(little.getByText('margen de 54%')).toBeVisible();
       const a = await star.boundingBox();
       const b = await little.boundingBox();
       if (a === null || b === null) throw new Error('missing boxes');
-      // side by side on a laptop, stacked on a phone
-      if (name === 'laptop') expect(b.x).toBeGreaterThan(a.x + a.width - 1);
-      else expect(b.y).toBeGreaterThan(a.y + a.height - 1);
+      // two small cards side by side (option B), on a phone too
+      expect(b.x).toBeGreaterThan(a.x + a.width - 1);
       const overflow = await page.evaluate(
         () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
       );
@@ -94,19 +98,13 @@ for (const [name, size] of [
 test('the tabs share the period and the branch', async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 800 });
   await openSummary(page);
-  const week = page.getByRole('group', { name: 'Periodo' }).getByRole('button', { name: 'Semana' });
-  await expect(week).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.getByLabel('Periodo')).toHaveValue('week');
   await expect(page.getByLabel('Sucursal')).toHaveValue('');
-  await page
-    .getByRole('group', { name: 'Periodo' })
-    .getByRole('button', { name: 'Mes', exact: true })
-    .click();
+  await page.getByLabel('Periodo').selectOption({ label: 'Mes' });
   await page.getByRole('tab', { name: 'Desglose' }).click();
   await expect(page.getByTestId('breakdown')).toBeVisible();
   await page.getByRole('tab', { name: 'Resumen' }).click();
-  await expect(
-    page.getByRole('group', { name: 'Periodo' }).getByRole('button', { name: 'Mes', exact: true }),
-  ).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.getByLabel('Periodo')).toHaveValue('month');
   await expect(page.getByLabel('Sucursal')).toHaveValue('');
 });
 
@@ -126,7 +124,7 @@ test('an error says so and retrying loads it', async ({ page }) => {
   await expect(page.getByRole('alert')).toBeVisible();
   fail = false;
   await page.getByRole('button', { name: 'Intentar de nuevo' }).click();
-  await expect(page.getByTestId('profit')).toHaveText('$80,383.38');
+  await expect(page.getByTestId('profit')).toHaveText('$80,383');
 });
 
 test('no sales says so', async ({ page }) => {
@@ -172,11 +170,22 @@ test('a loss says Perdiste with the amount lost, in the loss card', async ({ pag
   });
   await signInDemo(page, 'dueño');
   await goFinance(page);
-  await expect(page.getByText('Perdiste', { exact: true })).toBeVisible();
+  await expect(page.getByRole('region', { name: 'Perdiste' })).toContainText(
+    'Perdiste esta semana',
+  );
   await expect(page.getByTestId('profit')).toHaveText('$2,500');
   await expect(page.locator('.finance-hero')).toHaveClass(/is-loss/);
   const results = await new AxeBuilder({ page }).analyze();
   expect(results.violations).toEqual([]);
+});
+
+test('"+ Nuevo gasto" opens Gastos y nómina with the form open, once', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await openSummary(page);
+  await page.getByRole('button', { name: '+ Nuevo gasto' }).click();
+  await expect(page.getByRole('dialog', { name: 'Nuevo gasto' })).toBeVisible();
+  // the one-shot mark is gone: a reload does not open the form again
+  expect(new URL(page.url()).searchParams.has('gasto')).toBe(false);
 });
 
 test('Resumen is not repeated as a card title', async ({ page }) => {
@@ -185,24 +194,25 @@ test('Resumen is not repeated as a card title', async ({ page }) => {
   await expect(page.getByRole('heading', { name: 'Resumen' })).toHaveCount(0);
 });
 
-test.describe('Te faltan, ganancia por día, De cada $100 (#1113)', () => {
+test.describe('Para revisar, ganancia por día, De cada $100 (#1113)', () => {
   test.use({ viewport: { width: 1280, height: 800 } });
 
-  test('the demo week shows the pending items first, each linking where it is recorded', async ({
+  test('the demo week shows what to review beside the hero, linking where it is recorded', async ({
     page,
   }) => {
     await openSummary(page);
-    const missing = page.getByRole('region', { name: 'Te faltan 3 cosas' });
+    const missing = page.getByRole('region', { name: 'Para revisar' });
     await expect(missing).toBeVisible();
+    await expect(missing).toContainText('3 pendientes');
     await expect(
       missing.getByText('Falta la nómina del 30 de noviembre al 6 de diciembre'),
     ).toBeVisible();
-    // before the hero
+    // beside the hero on a laptop (option B)
     const m = await missing.boundingBox();
     const hero = await page.locator('.finance-hero').boundingBox();
     if (m === null || hero === null) throw new Error('missing boxes');
-    expect(m.y + m.height).toBeLessThanOrEqual(hero.y);
-    // only the missing payroll is recorded in Gastos y nómina: one link of three
+    expect(m.x).toBeGreaterThanOrEqual(hero.x + hero.width);
+    // only the missing payroll is recorded in Gastos y nómina: one "Capturar" of three
     await expect(missing.getByRole('button')).toHaveCount(1);
     await missing.getByRole('button', { name: /nómina/ }).click();
     await expect(page.getByRole('heading', { name: 'Gastos y nómina' })).toBeVisible();
@@ -225,7 +235,7 @@ test.describe('Te faltan, ganancia por día, De cada $100 (#1113)', () => {
       .evaluateAll((els) => els.map((e) => Number(e.getAttribute('data-pesos'))));
     expect(parts).toHaveLength(5);
     expect(parts.reduce((a, b) => a + b, 0)).toBe(100);
-    await expect(page.getByRole('region', { name: 'De cada $100 que vendes' })).toBeVisible();
+    await expect(page.getByRole('region', { name: 'De cada $100 que vendiste' })).toBeVisible();
     if (SHOTS !== undefined) {
       for (const [name, width] of [
         ['phone', 390],
@@ -249,7 +259,7 @@ test.describe('Te faltan, ganancia por día, De cada $100 (#1113)', () => {
     );
     await signInDemo(page, 'dueño');
     await goFinance(page);
-    await expect(page.getByTestId('profit')).toHaveText('$80,383.38');
+    await expect(page.getByTestId('profit')).toHaveText('$80,383');
     await expect(page.getByText('No pudimos cargar el detalle')).toBeVisible();
     await expect(page.getByTestId('profit-bars')).toHaveCount(0);
     await expect(page.getByTestId('split')).toHaveCount(0);
@@ -283,10 +293,7 @@ test.describe('Te faltan, ganancia por día, De cada $100 (#1113)', () => {
             await route.fulfill({ response: res, json: body });
           });
           await openSummary(page);
-          await page
-            .getByRole('group', { name: 'Periodo' })
-            .getByRole('button', { name: period, exact: true })
-            .click();
+          await page.getByLabel('Periodo').selectOption({ label: period });
           await expect(page.locator('.finance-bar.is-neg')).toHaveCount(1);
           const chart = await page.getByTestId('profit-bars').boundingBox();
           if (chart === null) throw new Error('missing chart');
@@ -325,20 +332,14 @@ test.describe('Te faltan, ganancia por día, De cada $100 (#1113)', () => {
 
   test('the day period has no chart', async ({ page }) => {
     await openSummary(page);
-    await page
-      .getByRole('group', { name: 'Periodo' })
-      .getByRole('button', { name: 'Día', exact: true })
-      .click();
+    await page.getByLabel('Periodo').selectOption({ label: 'Día' });
     await expect(page.getByTestId('profit')).toBeVisible();
     await expect(page.getByTestId('profit-bars')).toHaveCount(0);
   });
 
   test('the month has one bar per day', async ({ page }) => {
     await openSummary(page);
-    await page
-      .getByRole('group', { name: 'Periodo' })
-      .getByRole('button', { name: 'Mes', exact: true })
-      .click();
+    await page.getByLabel('Periodo').selectOption({ label: 'Mes' });
     // the clock is frozen on the mock's demo day (2026-12-01): the month so far is one day
     await expect(page.locator('.finance-bar')).toHaveCount(1);
   });
@@ -355,7 +356,7 @@ test.describe('Te faltan, ganancia por día, De cada $100 (#1113)', () => {
     await signInDemo(page, 'dueño');
     await goFinance(page);
     await expect(
-      page.getByRole('region', { name: /Perdiste \$\d+ de cada \$100 que vendes/ }),
+      page.getByRole('region', { name: /Perdiste \$\d+ de cada \$100 que vendiste/ }),
     ).toBeVisible();
     const results = await new AxeBuilder({ page }).analyze();
     expect(results.violations).toEqual([]);

@@ -197,13 +197,13 @@ export function splitOf100(l: SplitLines): Split | null {
 
 export interface DayBar {
   date: string;
-  /** Weekday initial (week), or the day number every fifth day (month). */
+  /** Short weekday ("Lun", today "Hoy") on a week, or the day number every fifth day on a month. */
   label: string;
   /** Net profit of the day, centavos; may be negative. */
   profit: number;
   today: boolean;
 }
-const INITIALS = ['D', 'L', 'M', 'M', 'J', 'V', 'S'];
+const WEEKDAY_SHORT = ['Dom', 'Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb'];
 
 /** One bar per day period of the statement, in date order. */
 export function dayBars(
@@ -222,7 +222,9 @@ export function dayBars(
             ? n === 1 || n % 5 === 0
               ? String(n)
               : ''
-            : (INITIALS[new Date(utc(p.start)).getUTCDay()] ?? ''),
+            : p.start === today
+              ? 'Hoy'
+              : (WEEKDAY_SHORT[new Date(utc(p.start)).getUTCDay()] ?? ''),
         profit: p.lines.net_profit,
         today: p.start === today,
       };

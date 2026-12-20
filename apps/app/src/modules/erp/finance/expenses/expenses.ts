@@ -73,3 +73,20 @@ export function newestFirst<E extends ExpenseLike>(rows: readonly E[]): E[] {
       b.business_date.localeCompare(a.business_date) || b.created_at.localeCompare(a.created_at),
   );
 }
+
+// "+ Nuevo gasto" on Resumen opens Gastos y nómina with the form open: a one-shot mark in the
+// address bar that the expenses screen reads once and clears.
+const NEW_MARK = 'gasto';
+export function askNewExpense(): void {
+  const url = new URL(window.location.href);
+  url.searchParams.set(NEW_MARK, 'nuevo');
+  window.history.replaceState(window.history.state, '', url);
+}
+export const newExpenseAsked = (): boolean =>
+  new URLSearchParams(window.location.search).get(NEW_MARK) === 'nuevo';
+export function clearNewExpense(): void {
+  const url = new URL(window.location.href);
+  if (!url.searchParams.has(NEW_MARK)) return;
+  url.searchParams.delete(NEW_MARK);
+  window.history.replaceState(window.history.state, '', url);
+}

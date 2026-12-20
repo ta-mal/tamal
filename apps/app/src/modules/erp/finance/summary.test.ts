@@ -210,12 +210,12 @@ describe('splitOf100', () => {
 describe('dayBars', () => {
   const day = (start: string, net_profit: number) => ({ start, end: start, lines: { net_profit } });
   const periods = [day('2026-12-14', 100), day('2026-12-15', -50), day('2026-12-16', 300)];
-  it('one bar per period with its weekday letter, today marked', () => {
+  it('one bar per period with its short weekday, today as Hoy', () => {
     const bars = dayBars(periods, '2026-12-16', 'week');
     expect(bars.map((b) => [b.date, b.label, b.profit, b.today])).toEqual([
-      ['2026-12-14', 'L', 100, false],
-      ['2026-12-15', 'M', -50, false],
-      ['2026-12-16', 'M', 300, true],
+      ['2026-12-14', 'Lun', 100, false],
+      ['2026-12-15', 'Mar', -50, false],
+      ['2026-12-16', 'Hoy', 300, true],
     ]);
   });
   it('the bars add up to the statement total', () => {

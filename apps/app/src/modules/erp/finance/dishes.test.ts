@@ -24,8 +24,8 @@ describe('unitsText', () => {
 
 describe('whyText', () => {
   it('says the margin as a whole percent', () => {
-    expect(whyText(dish({ food_cost_pct: '72.0000' }))).toBe('28% margen');
-    expect(whyText(dish({ food_cost_pct: '46.4000' }))).toBe('54% margen');
+    expect(whyText(dish({ food_cost_pct: '72.0000' }))).toBe('margen de 28%');
+    expect(whyText(dish({ food_cost_pct: '46.4000' }))).toBe('margen de 54%');
   });
   it('says a dish without a recipe', () => {
     expect(whyText(dish({ margin: null, food_cost_pct: null }))).toBe('Sin receta');

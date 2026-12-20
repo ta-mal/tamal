@@ -10,7 +10,13 @@ import { ExpenseSheet } from './ExpenseSheet';
 import { ReceiptViewer } from './ReceiptViewer';
 import { Icon } from '../../../../ui/Icon';
 import { EXPENSES_ES as T } from './expensesStrings';
-import { canRecordExpense, METHOD_NAMES, newestFirst } from './expenses';
+import {
+  canRecordExpense,
+  clearNewExpense,
+  METHOD_NAMES,
+  newExpenseAsked,
+  newestFirst,
+} from './expenses';
 import './expenses.css';
 import { toast } from 'sonner';
 
@@ -54,7 +60,9 @@ export function ExpensesScreen({ admin }: { admin: AdminContextValue }) {
   const today = useBusinessDate();
   const monthStart = useMemo(() => periodRange('month', today).start, [today]);
   const canWrite = canRecordExpense(admin.role);
-  const [open, setOpen] = useState(false);
+  // "+ Nuevo gasto" on Resumen arrives with the form open (read on mount, the mark cleared after)
+  const [open, setOpen] = useState(() => canWrite && newExpenseAsked());
+  useEffect(clearNewExpense, []);
   const [viewing, setViewing] = useState<string | null>(null);
   // the category ranking reads a small sample (two pages), apart from the list
   const [sample, setSample] = useState<Expense[]>([]);

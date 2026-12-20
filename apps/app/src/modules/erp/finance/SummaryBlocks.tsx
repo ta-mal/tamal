@@ -17,7 +17,15 @@ const spoken = (date: string): string => {
   return `${WEEKDAY[new Date(Date.UTC(y, m - 1, d)).getUTCDay()] ?? ''} ${d}`;
 };
 
-/** "Te faltan N cosas": amber, never loss red; each item links to where it is recorded. */
+/** A square's colour by what the sentence is about, as the B sketch: payroll, recipes, the rest. */
+const kindOf = (text: string): string =>
+  /nómina/i.test(text) ? 'payroll' : /receta/i.test(text) ? 'recipe' : 'other';
+
+/**
+ * "Para revisar" (option B): a card of rows with a count; amber only where something is to be
+ * recorded ("Capturar ›" opens Gastos y nómina), never loss red. A row with nowhere to go has no
+ * arrow.
+ */
 export function Missing({
   items,
   onOpen,
@@ -26,30 +34,42 @@ export function Missing({
   /** Opens Finanzas › Gastos y nómina; absent when the person cannot open it. */
   onOpen: ((section: 'expenses') => void) | undefined;
 }) {
+  const id = useId();
   if (items.length === 0) return null;
   return (
-    <section className="finance-missing" aria-label={T.missing.title(items.length)}>
-      <p className="finance-missing-title">
-        {T.missing.title(items.length)} <span className="finance-review">· {T.missing.review}</span>
-      </p>
+    <section className="finance-missing card card-glass" aria-labelledby={id}>
+      <div className="finance-missing-head">
+        {/* not a heading: El mes shows this card under its own h3/h4 */}
+        <p id={id} className="finance-missing-title">
+          {T.missing.title}
+        </p>
+        <span className="finance-missing-count">
+          <span aria-hidden="true">{items.length}</span>
+          <span className="sr-only">{T.missing.count(items.length)}</span>
+        </span>
+      </div>
       <ul>
-        {items.map((m, i) => (
-          <li key={i}>
-            <span>{m.text}</span>
-            {m.to !== null && onOpen !== undefined && (
-              <button
-                type="button"
-                className="finance-missing-link"
-                aria-label={`${T.missing.open}: ${m.text}`}
-                onClick={() => {
-                  onOpen('expenses');
-                }}
-              >
-                {T.missing.open} ›
-              </button>
-            )}
-          </li>
-        ))}
+        {items.map((m, i) => {
+          const action = m.to !== null && onOpen !== undefined;
+          return (
+            <li key={i} className={action ? 'is-action' : undefined}>
+              <span className={`finance-missing-dot kind-${kindOf(m.text)}`} aria-hidden="true" />
+              <span className="finance-missing-text">{m.text}</span>
+              {action && (
+                <button
+                  type="button"
+                  className="finance-missing-link"
+                  aria-label={`${T.missing.open}: ${m.text}`}
+                  onClick={() => {
+                    onOpen('expenses');
+                  }}
+                >
+                  {T.missing.open} ›
+                </button>
+              )}
+            </li>
+          );
+        })}
       </ul>
     </section>
   );
@@ -155,7 +175,7 @@ const PARTS = [
   ['fees', T.split.fees],
 ] as const;
 
-/** "De cada $100 que vendes": a stacked bar and its legend; a loss says "Perdiste $X de cada $100". */
+/** "De cada $100 que vendiste": a stacked bar and a one-line legend; a loss says "Perdiste $X de cada $100". */
 export function Per100({ split }: { split: Split }) {
   const id = useId();
   const loss = isLoss(split.profit);
@@ -188,7 +208,12 @@ export function Per100({ split }: { split: Split }) {
       </div>
       <ul className="finance-split-legend" data-testid="split">
         {shown.map((p) => (
-          <li key={p.k} data-part={p.k} data-pesos={p.n}>
+          <li
+            key={p.k}
+            data-part={p.k}
+            data-pesos={p.n}
+            className={p.k === 'profit' ? 'is-profit-line' : undefined}
+          >
             <span className={`finance-swatch part-${p.k}`} aria-hidden="true" />
             <span>{p.label}</span>
             <span className="mono">{T.split.of(p.n)}</span>
