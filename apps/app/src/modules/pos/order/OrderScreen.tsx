@@ -42,6 +42,7 @@ import { ReversePaymentSheet } from './ReversePaymentSheet';
 import { SplitSheet } from './SplitSheet';
 import { VoidSheet } from './VoidSheet';
 import { messageOf, type OrderTarget, type SentReroute, useOrderActions } from '../useOrderActions';
+import { AddedToast, type AddedNotice } from './AddedToast';
 import { ItemSheet, type ItemSheetTarget } from './ItemSheet';
 import { counts, pieces, ticketRows, unsentByItem, unsentRows, voidedRows } from './lines';
 import { usePrintConfig } from '../../../print/service';
@@ -234,6 +235,45 @@ export function OrderScreen({ target, headingLevel, onLeave, onSent }: OrderScre
     [catalog, actions, order, guestState.target],
   );
 
+  // #1173 (design 08 section 5.2): the tile's "+ Extras" and "Nota" open their own short sheet. A
+  // weight or an open price has to be typed, so those buttons open the whole dish sheet.
+  const openQuick = useCallback(
+    (item: MenuItem, mode: 'extras' | 'note') => {
+      if (catalog === null) return;
+      if (!isAvailable(item)) {
+        setSoldOut(S.pos.menu.soldOutToast(item.name));
+        return;
+      }
+      setSoldOut(null);
+      const rules = rulesOf(item, catalog.groups);
+      const typed = item.sold_by_weight === true || item.open_price === true;
+      setSheet({
+        item,
+        rules,
+        seats: seatsOf(order, guestState.target),
+        ...(typed ? {} : { mode }),
+      });
+    },
+    [catalog, order, guestState.target],
+  );
+  const openExtras = useCallback(
+    (item: MenuItem) => {
+      openQuick(item, 'extras');
+    },
+    [openQuick],
+  );
+  const openNote = useCallback(
+    (item: MenuItem) => {
+      openQuick(item, 'note');
+    },
+    [openQuick],
+  );
+
+  const [added, setAdded] = useState<AddedNotice | null>(null);
+  const clearAdded = useCallback(() => {
+    setAdded(null);
+  }, []);
+
   const edit = useCallback(
     (rowKey: string) => {
       if (catalog === null) return;
@@ -247,6 +287,25 @@ export function OrderScreen({ target, headingLevel, onLeave, onSent }: OrderScre
       setSheet({
         item,
         rules: rulesOf(item, catalog.groups),
+        editing: { rowKey, line: row.line },
+        seats: seatsOf(order, guestState.target),
+      });
+    },
+    [catalog, rows, items, order, guestState.target],
+  );
+
+  // "Otro extra": the extras sheet again, on the line just added (still unsent).
+  const anotherExtra = useCallback(
+    (rowKey: string) => {
+      setAdded(null);
+      if (catalog === null) return;
+      const row = unsentRows(rows).find((each) => each.key === rowKey);
+      const item = row === undefined ? undefined : items.get(row.line.menu_item_id);
+      if (row === undefined || item === undefined) return;
+      setSheet({
+        item,
+        rules: rulesOf(item, catalog.groups),
+        mode: 'extras',
         editing: { rowKey, line: row.line },
         seats: seatsOf(order, guestState.target),
       });
@@ -488,7 +547,13 @@ export function OrderScreen({ target, headingLevel, onLeave, onSent }: OrderScre
         )}
       </div>
       <div className="pos-order-body">
-        <MenuPane catalog={catalog} unsent={unsent} onTap={tapItem} />
+        <MenuPane
+          catalog={catalog}
+          unsent={unsent}
+          onTap={tapItem}
+          onExtras={openExtras}
+          onNote={openNote}
+        />
         <Ticket
           order={order}
           rows={rows}
@@ -745,11 +810,38 @@ export function OrderScreen({ target, headingLevel, onLeave, onSent }: OrderScre
           setSheet(null);
         }}
         onSubmit={(choice, chosen) => {
-          if (chosen.editing === undefined) actions.add(chosen.item, choice, false);
-          else actions.replace(chosen.editing.rowKey, choice);
+          // An extra just added says so, with the way to add another to the same line.
+          const withExtra = chosen.mode === 'extras';
+          const text = withExtra
+            ? S.pos.item.addedWith(
+                chosen.item.name,
+                chosen.rules.flatMap((rule) =>
+                  rule.options
+                    .filter((option) => choice.options.some((o) => o.optionId === option.id))
+                    .filter(() => rule.min === 0)
+                    .map((option) => option.name),
+                ),
+              )
+            : null;
+          if (chosen.editing === undefined) {
+            actions.add(
+              chosen.item,
+              choice,
+              false,
+              withExtra && text !== null
+                ? (rowKey) => {
+                    setAdded({ rowKey, text });
+                  }
+                : undefined,
+            );
+          } else {
+            actions.replace(chosen.editing.rowKey, choice);
+            if (withExtra && text !== null) setAdded({ rowKey: chosen.editing.rowKey, text });
+          }
           setSheet(null);
         }}
       />
+      <AddedToast notice={added} onAnother={anotherExtra} onGone={clearAdded} />
     </div>
   );
 }

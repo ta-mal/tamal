@@ -494,7 +494,17 @@ export const S = {
       note: 'Nota para cocina',
       optional: 'Opcional',
       notePlaceholder: 'Otra indicación',
-      quickNotes: ['Sin cebolla', 'Sin cilantro', 'Sin salsa', 'Bien dorado'],
+      quickNotes: ['Sin cebolla', 'Sin cilantro', 'Sin salsa', 'Bien dorado', 'Empacar'],
+      // DECISION (proposed, 2026-12-19, #1173; design 08 section 5.2): the two buttons under a
+      // dish's face, the sheets they open, and the notice after an extra.
+      extrasButton: '+ Extras',
+      noteButton: 'Nota',
+      extrasTitle: 'Extras',
+      pickExtra: 'Elige un extra',
+      writeNote: 'Escribe una nota',
+      anotherExtra: 'Otro extra',
+      addedWith: (name: string, extras: readonly string[]) =>
+        `${name} + ${extras.join(' + ')} en el pedido`,
       quantity: 'Cantidad',
       less: 'Menos',
       more: 'Más',

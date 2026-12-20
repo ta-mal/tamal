@@ -71,7 +71,13 @@ export interface OrderActions {
   clearError: () => void;
   /** Said to a screen reader after a dish was added. */
   said: string;
-  add: (item: MenuItem, input?: Omit<DishInput, 'menuItemId'>, merge?: boolean) => void;
+  add: (
+    item: MenuItem,
+    input?: Omit<DishInput, 'menuItemId'>,
+    merge?: boolean,
+    /** Told the ticket row the dish landed on, once it is saved (#1173: "Otro extra"). */
+    onAdded?: (rowKey: string) => void,
+  ) => void;
   /** One more or one less of a row not sent yet. */
   step: (rowKey: string, by: 1 | -1) => void;
   /** Another quantity, options or note for a row not sent yet. */
@@ -179,7 +185,7 @@ export function useOrderActions(
       : unsentRows(ticketRows(now, weightRef.current)).find((row) => row.key === rowKey);
 
   const add = useCallback<OrderActions['add']>(
-    (item, input = {}, merge = false) => {
+    (item, input = {}, merge = false, onAdded) => {
       queue(async (cmd) => {
         const saved = await cmd.addDish(
           {
@@ -194,6 +200,7 @@ export function useOrderActions(
         const row = ticketRows(saved, weightRef.current)
           .filter(({ line }) => line.menu_item_id === item.id)
           .at(-1);
+        if (row !== undefined) onAdded?.(row.key);
         const qty = row === undefined ? 1 : (wholeQty(row.line.qty) ?? 1);
         setSaid(
           row?.weight === true

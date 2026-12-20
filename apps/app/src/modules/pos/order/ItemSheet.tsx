@@ -10,6 +10,8 @@ import { Sheet } from '../floor/FloorSheet';
 import { parsePesos, pesosText } from '../pay/pesos';
 import { estimateCentavos, parseKilos, seatChoices, wholeQty } from './lines';
 import { PriceApproval } from './PriceApproval';
+import { NOTE_MAX, partsOf, toggleNote } from './noteParts';
+import { QuickForm } from './QuickSheet';
 import {
   type GroupRule,
   isFull,
@@ -25,12 +27,16 @@ import {
 } from './modifiers';
 import '../orderSheet.css';
 
-const NOTE_MAX = 80;
-
 /** What the sheet is open for: a dish to add, or a row of the ticket to change. */
 export interface ItemSheetTarget {
   item: MenuItem;
   rules: readonly GroupRule[];
+  /**
+   * #1173 (design 08 section 5.2): the tile's "+ Extras" or "Nota" button opens the short sheet of
+   * that one thing. Left out: the whole dish sheet (the face of a dish with a choice, a weight,
+   * an open price, or a line being changed).
+   */
+  mode?: 'extras' | 'note';
   /** The row being changed, with its line as it is now. Left out: a new line. */
   editing?: { rowKey: string; line: OrderLine };
   /** The order's guests and the seats its lines already use, for the seat chooser. */
@@ -65,19 +71,6 @@ interface ItemSheetProps {
   onClose: () => void;
 }
 
-/** The parts of a note, as the ready-made notes add and remove them: "Sin cebolla, Bien dorado". */
-const partsOf = (note: string) =>
-  note
-    .split(',')
-    .map((part) => part.trim())
-    .filter(Boolean);
-
-function toggleNote(note: string, quick: string): string {
-  const parts = partsOf(note);
-  const next = parts.includes(quick) ? parts.filter((part) => part !== quick) : [...parts, quick];
-  return next.join(', ').slice(0, NOTE_MAX);
-}
-
 /**
  * The sheet of a dish: its option groups (each with its rule in words), a note for the kitchen
  * and how many. The button at the bottom says what is still missing, or what it adds. The
@@ -85,6 +78,16 @@ function toggleNote(note: string, quick: string): string {
  */
 export function ItemSheet({ target, authority, onSubmit, onRemove, onClose }: ItemSheetProps) {
   if (target === null) return null;
+  if (target.mode !== undefined) {
+    return (
+      <QuickForm
+        key={`${target.mode}-${target.editing?.rowKey ?? target.item.id}`}
+        target={target}
+        onSubmit={onSubmit}
+        onClose={onClose}
+      />
+    );
+  }
   return (
     // Every dish starts with nothing chosen: a new form for each.
     <ItemForm

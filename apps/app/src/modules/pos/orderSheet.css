@@ -26,6 +26,17 @@
   display: grid;
   gap: 6px;
 }
+/* The short sheets of "+ Extras" and "Nota" (#1173): the choices as large chips. */
+.pos-opts.is-chips {
+  grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+}
+/* The price goes under the name, so a long name and a price never push each other out. */
+.pos-opts.is-chips .pos-opt-text {
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0;
+  min-width: 0;
+}
 .pos-opt {
   position: relative;
   display: flex;
