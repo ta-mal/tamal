@@ -135,8 +135,13 @@ test.describe('the strips that scroll on the order screen (#986)', () => {
       .getByRole('listitem')
       .evaluateAll((items) => items.map((li) => li.getBoundingClientRect()));
     expect(rows).toHaveLength(3);
+    // A narrow strip (the left column of a landscape tablet) wraps the parts onto rows: parts on
+    // one row have a gap between them, parts on two rows do not touch.
     for (let n = 1; n < rows.length; n += 1) {
-      expect((rows[n]?.left ?? 0) - (rows[n - 1]?.right ?? 0)).toBeGreaterThanOrEqual(4);
+      const [a, b] = [rows[n - 1], rows[n]];
+      const sameRow = Math.abs((a?.top ?? 0) - (b?.top ?? 0)) < 8;
+      if (sameRow) expect((b?.left ?? 0) - (a?.right ?? 0)).toBeGreaterThanOrEqual(4);
+      else expect((b?.top ?? 0) - (a?.bottom ?? 0)).toBeGreaterThanOrEqual(3);
     }
   });
 

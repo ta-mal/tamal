@@ -2,6 +2,7 @@ import type { Check, Order } from '@tamal/api-client';
 import { leftoverChecks, netDues } from '../../../local/leftoverChecks';
 import { splitLocked } from '../../../local/splitDocs';
 import { formatCentavos, S } from '../../../strings';
+import { Icon } from '../../../ui/Icon';
 import { useScrollStop } from './useScrollStop';
 
 const T = S.pos.split;
@@ -99,7 +100,9 @@ export function ChecksStrip({ order, onPrint, onSplit, busy }: Props) {
                       onPrint(check.id, check.seq);
                     }}
                   >
-                    {T.print}
+                    {/* A 1024 px tablet's strip is narrow: there the button is its icon alone. */}
+                    <Icon name="receipt" />
+                    <span className="pos-check-print">{T.print}</span>
                   </button>
                 )}
               </li>

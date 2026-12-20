@@ -464,3 +464,11 @@ Status (2026-12-07): Tamal is a POS and an ERP in one app; milestones M0, M1, M2
 - Why: with lines on the order the ticket took more than half of a 390x844 screen and left about 1.5 rows of dishes; the bands above the menu (reopened, payments, Dividir) took another 340 px.
 - What it means: at 720 px and narrower the ticket is a bar ("4 sin enviar", the total) over Enviar, Cobrar and Cuenta; tapping the bar opens the lines, totals and discounts as a sheet over a scrim (close with the X, the scrim or Escape). Departures from section 7: the bar has two rows, not one, so Cuenta and Cobrar stay one tap; "Dividir cuenta" moves from the strip into the sheet (one tap more on a phone); the payments and reopened bands are one row beside their button. New copy: "N sin enviar", "Ver pedido: ...", "Cerrar pedido".
 - Links: issue #1144, `docs/tamal/08-pos-design.md` section 7, `apps/app/src/modules/pos/order/Ticket.tsx`, `apps/app/src/modules/pos/orderPhone.css`.
+
+### 2026-12-20 · A landscape tablet's ticket keeps four lines in every state (#1191, #1190, round 4, proposed)
+
+- Status: proposed
+- Decided by: nobody yet; blind round 4 found 1 to 3 lines after a send, a split or a payment, so this is the recommended default
+- Why: the payments strip and the parts strip sat over both columns and took their height from the ticket; the send notice and the paid rows took the rest.
+- What it means: on a landscape tablet (961 px and wider) the ticket is the right column from the order's bar to the bottom of the screen, and the strips share the left column with the menu, so a split or a payment costs the menu some room, never the lines (the menu scrolls). A reopened check's band keeps the full width above both columns. In the foot, **Pagado** and **Por cobrar** share one row, the notice's small print is 12 px, and on a 1024 px tablet a part's **Imprimir** is its icon (its name is spoken) and the payments strip drops its title. The part under **Cobrar** is 13 px, semibold, in the button's own colour. No new copy. The phone and the portrait tablet are unchanged. Departure from the mockup `02-pedido.html`, which draws no strips: they follow the design's rule of the ticket in one column at full height.
+- Links: issues #1191 and #1190, `docs/tamal/08-pos-design.md` 1.7 and 7, `apps/app/src/modules/pos/orderTablet.css`, `apps/app/e2e/ticket-lines.spec.ts`.
