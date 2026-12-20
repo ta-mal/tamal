@@ -6,27 +6,20 @@
 @media (min-width: 721px) and (max-width: 960px) and (orientation: portrait) {
   .pos-order-body {
     grid-template-columns: minmax(0, 1fr);
-    /* The panel is as tall as its head, its lines and its foot need, up to 46 % of the screen
-       (#1221): the menu gets the rest, three whole rows with a short order. It grows upward, the
-       foot stays on the bottom edge, so Cobrar does not move when a dish lands (#953), and the
-       menu keeps its top, so no tile moves. Past four lines the lines scroll on their own. */
+    /* The panel is as tall as its head, its lines and its foot need, up to the 52 % of the
+       screen it used to be fixed at (#1221): whatever fitted in it before fits now, and the menu
+       gets the rest, three whole rows with a short order. It grows upward, the foot stays on the
+       bottom edge, so Cobrar does not move when a dish lands (#953), and the menu keeps its top,
+       so no tile moves. Past the cap the lines scroll on their own. */
     grid-template-rows: minmax(0, 1fr) auto;
   }
   .pos-order-body > .pos-ticket {
-    max-height: min(46dvh, 580px);
+    max-height: min(52dvh, 600px);
   }
-  /* Its lines count in the panel's height (an auto row), and scroll once the cap is reached. */
+  /* Its lines count in the panel's height (an auto row). At the cap they give way first, far
+     ahead of the foot (a shrink factor of 1000 against its 1), as when the panel was fixed. */
   .pos-order-body > .pos-ticket > .pos-ticket-scroll {
-    flex: 0 1 auto;
-  }
-  /* At the cap only the lines give way: the foot keeps its whole height and its place. */
-  .pos-order-body > .pos-ticket > .pos-ticket-foot {
-    flex: none;
-  }
-  /* A tall foot (notes, discount, many payments) scrolls in its sums, as on a phone, so it
-     never outgrows the panel and pushes Cobrar out of it. */
-  .pos-order-body > .pos-ticket .pos-ticket-sums {
-    max-height: 120px;
+    flex: 0 1000 auto;
   }
   /* Cuenta and Cobrar share a row, as on a phone: the foot is three rows, not four. */
   .pos-ticket-actions {

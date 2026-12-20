@@ -298,7 +298,7 @@ for (const size of [
     }
     const pay = await page.getByRole('button', { name: /^Cobrar/ }).boundingBox();
     await addDishes(page, names.slice(1, 3));
-    // #1221: the panel is as tall as its lines need (up to 46 % of the screen) and grows upward:
+    // #1221: the panel is as tall as its lines need (up to 52 % of the screen) and grows upward:
     // its foot, Cobrar included, stays on the same pixels, so no button moves under a finger.
     const after = await panel();
     expect(after?.y ?? 0).toBeLessThanOrEqual((before?.y ?? 0) + 1);
@@ -308,7 +308,7 @@ for (const size of [
     );
     expect(after?.x).toBe(before?.x);
     expect(after?.width).toBe(before?.width);
-    expect(after?.height ?? 0).toBeLessThanOrEqual(size.height * 0.46 + 1);
+    expect(after?.height ?? 0).toBeLessThanOrEqual(size.height * 0.52 + 1);
     expect(await page.getByRole('button', { name: /^Cobrar/ }).boundingBox()).toEqual(pay);
   });
 }
