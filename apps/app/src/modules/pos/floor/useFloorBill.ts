@@ -18,17 +18,20 @@ export function useFloorBill() {
 
   // The order whose bill is on the screen, and the prints still running: a print that ends after
   // the sheet closed or moved to another table must not speak for the new one.
-  const current = useRef<string | null>(null);
+  // `session` goes up every time a bill is shown or closed, so even the same table's bill opened
+  // again is a new one for a print that was already running.
+  const session = useRef(0);
   const inFlight = useRef(0);
 
   const print = useCallback(
     async (orderId: string) => {
       if (commands === null) return;
+      const mine = session.current;
       inFlight.current += 1;
       setBusy(true);
       setNote(null);
       const say = (next: { tone: 'ok' | 'bad'; text: string }) => {
-        if (current.current === orderId) setNote(next);
+        if (session.current === mine) setNote(next);
       };
       try {
         const outcome = await commands.printBill(orderId);
@@ -58,7 +61,7 @@ export function useFloorBill() {
   const [held, setHeld] = useState(false);
   const show = useCallback(
     (order: Order) => {
-      current.current = order.id;
+      session.current += 1;
       setShown(order.id);
       if (unsentLines(order).length > 0) {
         setHeld(true);
@@ -71,7 +74,7 @@ export function useFloorBill() {
     [print],
   );
   const close = useCallback(() => {
-    current.current = null;
+    session.current += 1;
     setShown(null);
     setNote(null);
     setHeld(false);

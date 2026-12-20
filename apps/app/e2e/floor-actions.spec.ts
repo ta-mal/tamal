@@ -11,14 +11,24 @@ import { enter, giveOwnTable, keepSalesOnTablet, leaveOrder, pairByLink } from '
 const OWNER = { Authorization: 'Bearer mock-owner' };
 const unique = (base: string) => `${base} ${Math.random().toString(36).slice(2, 7)}`;
 
-async function makeDish(page: Page): Promise<string> {
+// The dishes a test makes are archived when it ends, by the menu reporter (#1172).
+async function makeDish(page: Page, withStation = false): Promise<string> {
   const categories = await page.request.get('/v1/menu/categories', { headers: OWNER });
   const [category] = ((await categories.json()) as { items: { id: string }[] }).items;
   if (category === undefined) throw new Error('The demo has no categories.');
+  const stations = await page.request.get('/v1/stations', { headers: OWNER });
+  const kitchen = ((await stations.json()) as { items: { id: string; name: string }[] }).items.find(
+    (station) => station.name === 'Cocina',
+  );
   const name = unique('Taco');
   const made = await page.request.post('/v1/menu/items', {
     headers: OWNER,
-    data: { name, category_id: category.id, price: 4000 },
+    data: {
+      name,
+      category_id: category.id,
+      price: 4000,
+      ...(withStation && kitchen !== undefined ? { station_id: kitchen.id } : {}),
+    },
   });
   expect(made.ok()).toBe(true);
   return name;
@@ -192,6 +202,58 @@ test.describe('table actions from Mesas: the other ways in (#1242)', () => {
     await expect(page.getByTestId('pick-bar')).toHaveCount(0);
     await expect(tile(page, first)).toContainText('$40.00');
     await expect(tile(page, second)).toContainText('$40.00');
+  });
+
+  test('a bill still printing never speaks for the next bill that is opened', async ({ page }) => {
+    const labels = [await giveOwnTable(page), await giveOwnTable(page)] as [string, string];
+    const dish = await makeDish(page, true);
+    // The kitchen's ticket is fast; the bill's paper waits until the test lets it out.
+    await page.addInitScript(() => {
+      const w = window as unknown as {
+        tamalPrinter: unknown;
+        slowBill?: boolean;
+        letBillOut?: () => void;
+      };
+      const gate = new Promise<void>((resolve) => {
+        w.letBillOut = resolve;
+      });
+      w.tamalPrinter = {
+        print: async () => {
+          if (w.slowBill === true) await gate;
+          return { ok: true };
+        },
+      };
+    });
+    await keepSalesOnTablet(page);
+    await pairByLink(page);
+    await enter(page, 'Ana', '3333');
+    // Table A's dish goes to the kitchen; table B's stays unsent.
+    await sell(page, labels[0], dish);
+    await tile(page, labels[0]).click();
+    await page
+      .getByRole('region', { name: 'Pedido', exact: true })
+      .getByRole('button', { name: 'Enviar (1)' })
+      .click();
+    await expect(page.getByTestId('sent-toast')).toBeVisible();
+    await sell(page, labels[1], dish);
+
+    await page.evaluate(() => {
+      (window as unknown as { slowBill: boolean }).slowBill = true;
+    });
+    await more(page, labels[0]).click();
+    await actions(page, labels[0]).getByRole('button', { name: 'Imprimir cuenta' }).click();
+    const bill = page.getByRole('dialog', { name: 'Cuenta', exact: true });
+    await expect(bill).toBeVisible();
+    await bill.getByRole('button', { name: 'Listo' }).click();
+    await more(page, labels[1]).click();
+    await actions(page, labels[1]).getByRole('button', { name: 'Imprimir cuenta' }).click();
+    await expect(bill).toContainText('la cuenta no se imprimió');
+    await page.evaluate(() => {
+      (window as unknown as { letBillOut: () => void }).letBillOut();
+    });
+    await page.evaluate(() => new Promise((done) => setTimeout(done, 400)));
+    await expect(bill).not.toContainText('Cuenta impresa');
+    await expect(bill.getByRole('button', { name: 'Imprimir así' })).toBeVisible();
   });
 
   test("the start view follows who holds a table, and the waiter's own choice is kept", async ({
