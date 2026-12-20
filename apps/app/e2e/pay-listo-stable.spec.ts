@@ -72,6 +72,8 @@ const SIZES = [
   { name: '1280x800', width: 1280, height: 800 },
   { name: '1024x768', width: 1024, height: 768 },
   { name: '800x1280', width: 800, height: 1280 },
+  // Just over the width where the sheet stops being a phone's bottom sheet (floor.css, 720).
+  { name: '720x900', width: 720, height: 900 },
   { name: '390x844', width: 390, height: 844 },
   { name: '390x667', width: 390, height: 667 },
   { name: '360x640', width: 360, height: 640 },
