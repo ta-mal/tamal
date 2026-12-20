@@ -1,5 +1,13 @@
 import type { Order, OrderLine } from '@tamal/api-client';
-import { memo, type ReactNode, useLayoutEffect, useState, useSyncExternalStore } from 'react';
+import {
+  memo,
+  type ReactNode,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from 'react';
 import { formatCentavos, S } from '../../../strings';
 import { Icon } from '../../../ui/Icon';
 import { isSent } from '../orders';
@@ -387,6 +395,32 @@ export function Ticket({
     setRowCount(rows.length);
     if (rows.length > rowCount) setPicked(null);
   }
+  // #1144: on a phone the ticket is a bar that opens the order as a sheet (design section 7).
+  const [open, setOpen] = useState(false);
+  if (open && rows.length === 0) setOpen(false);
+  const barRef = useRef<HTMLButtonElement>(null);
+  const closeRef = useRef<HTMLButtonElement>(null);
+  const wasOpen = useRef(false);
+  useEffect(() => {
+    if (!open) {
+      // Closed after being open: the focus goes back to the bar that opened it.
+      if (wasOpen.current) barRef.current?.focus();
+      wasOpen.current = false;
+      return;
+    }
+    wasOpen.current = true;
+    closeRef.current?.focus();
+    const onKey = (event: KeyboardEvent) => {
+      // A dialog over the sheet (PIN pad, pay, split) takes the Escape for itself.
+      if (event.key === 'Escape' && document.querySelector('dialog[open]') === null) {
+        setOpen(false);
+      }
+    };
+    document.addEventListener('keydown', onKey);
+    return () => {
+      document.removeEventListener('keydown', onKey);
+    };
+  }, [open]);
   const last = rows[rows.length - 1]?.key ?? null;
   const selectedKey = picked !== null && rows.some((row) => row.key === picked) ? picked : last;
   const selectedSent = rows.some((row) => row.key === selectedKey && isSent(row.line));
@@ -416,11 +450,31 @@ export function Ticket({
     line.discount == null ? null : discountWords(line.discount, names, discountReasons);
   const orderDiscount = order?.discount ?? null;
   return (
-    <section className="pos-ticket" aria-label={S.pos.ticket.label}>
+    <section className={`pos-ticket${open ? ' is-open' : ''}`} aria-label={S.pos.ticket.label}>
+      {open && (
+        <div
+          className="pos-ticket-scrim"
+          aria-hidden="true"
+          onClick={() => {
+            setOpen(false);
+          }}
+        />
+      )}
       <header className="pos-ticket-head">
         {/* The guests chips take the title's row until the first send: no height of their own. */}
         <h2 className={guestChips === undefined ? undefined : 'pos-sr'}>{S.pos.ticket.label}</h2>
         {guestChips ?? (rows.length > 0 && <span>{S.pos.ticket.pieces(pieces(rows))}</span>)}
+        <button
+          type="button"
+          ref={closeRef}
+          className="pos-ticket-close"
+          onClick={() => {
+            setOpen(false);
+          }}
+        >
+          <Icon name="close" />
+          <span className="pos-sr">{S.pos.ticket.closeOrder}</span>
+        </button>
       </header>
 
       {error !== null && (
@@ -649,7 +703,15 @@ export function Ticket({
                 </>
               )}
               {onSplit !== undefined && splitWords !== undefined && (
-                <button type="button" className="pos-disc-btn pos-split-foot" onClick={onSplit}>
+                <button
+                  type="button"
+                  className="pos-disc-btn pos-split-foot"
+                  onClick={() => {
+                    // The parts show in the strip above the menu: the sheet gets out of the way.
+                    setOpen(false);
+                    onSplit();
+                  }}
+                >
                   {splitWords}
                 </button>
               )}
@@ -696,6 +758,27 @@ export function Ticket({
         </div>
         {/* The buttons sit under the sums and nothing above them can move them: the foot is
             anchored to the bottom of the ticket, and Cobrar is its last row (#953). */}
+        {rows.length > 0 && (
+          <button
+            type="button"
+            ref={barRef}
+            className="pos-ticket-bar"
+            aria-expanded={open}
+            aria-label={S.pos.ticket.seeOrder(
+              unsent > 0 ? S.pos.ticket.barUnsent(unsent) : S.pos.ticket.pieces(pieces(rows)),
+              formatCentavos(order?.totals.total ?? 0),
+            )}
+            onClick={() => {
+              setOpen(true);
+            }}
+          >
+            <span>
+              {unsent > 0 ? S.pos.ticket.barUnsent(unsent) : S.pos.ticket.pieces(pieces(rows))}
+            </span>
+            <b>{formatCentavos(order?.totals.total ?? 0)}</b>
+            <Icon name="chevronUp" />
+          </button>
+        )}
         <div className="pos-ticket-actions">
           {rows.length > 0 &&
             (unsent > 0 ? (
@@ -703,7 +786,11 @@ export function Ticket({
                 type="button"
                 className="btn btn-primary btn-pos btn-block pos-send"
                 disabled={sending || (holdable && staying >= unsent)}
-                onClick={onSend}
+                onClick={() => {
+                  // The sent notice and a send problem show over the bar, not under the sheet.
+                  setOpen(false);
+                  onSend();
+                }}
               >
                 <Icon name="send" />
                 {sending

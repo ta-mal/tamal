@@ -1,5 +1,5 @@
 import { expect, type Locator, type Page, test } from '@playwright/test';
-import { enter, giveOwnTable, keepSalesOnTablet, pairByLink, typePin } from './helpers';
+import { enter, giveOwnTable, keepSalesOnTablet, openOrder, pairByLink, typePin } from './helpers';
 
 /**
  * #1192 and #1193: the pay sheet and the manager's PIN pad (void) fit the screen: no sideways
@@ -190,6 +190,8 @@ for (const size of SIZES) {
       page,
     }) => {
       await seat(page, { name: 'Beto', pin: '2222' }, size, true, 3500);
+      // On a phone "Dividir cuenta" is in the order's sheet (design section 7).
+      await openOrder(page);
       await page.getByRole('button', { name: 'Dividir cuenta' }).click();
       await page
         .getByRole('dialog', { name: 'Dividir cuenta' })
@@ -248,6 +250,7 @@ for (const size of SIZES) {
   const tag = `${String(size.width)}x${String(size.height)}`;
   test(`void: the manager's PIN pad is whole and in view at ${tag} (#1193)`, async ({ page }) => {
     const name = await seat(page, { name: 'Ana', pin: '3333' }, size, true, 4000);
+    await openOrder(page);
     await ticket(page)
       .getByRole('button', { name: `Anular ${name}` })
       .click();
