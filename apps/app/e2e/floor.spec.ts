@@ -1,6 +1,6 @@
 import AxeBuilder from '@axe-core/playwright';
 import { expect, type Page, test } from '@playwright/test';
-import { enter, leaveOrder, pairByLink } from './helpers';
+import { enter, keepSalesOnTablet, leaveOrder, pairByLink } from './helpers';
 
 /**
  * The POS floor (#164), against the mock API: tables by area with their state, read from the
@@ -52,6 +52,48 @@ test.describe('the floor on the tablet (#164)', () => {
     await expect(page.getByRole('dialog')).toHaveCount(0);
     await expect(page.getByRole('heading', { name: 'Mesa T1' })).toBeVisible();
     await expect(page.getByRole('group', { name: '¿Cuántas personas?' })).toBeVisible();
+  });
+
+  test('the card of a split order with no table says which part Cobrar charges (#1169)', async ({
+    page,
+  }) => {
+    const OWNER = { Authorization: 'Bearer mock-owner' };
+    const categories = await page.request.get('/v1/menu/categories', { headers: OWNER });
+    const [first] = ((await categories.json()) as { items: { id: string }[] }).items;
+    if (first === undefined) throw new Error('The demo menu has no categories.');
+    const name = `Agua ${Math.random().toString(36).slice(2, 7)}`;
+    const made = await page.request.post('/v1/menu/items', {
+      headers: OWNER,
+      data: { name, category_id: first.id, price: 20000 },
+    });
+    expect(made.ok()).toBe(true);
+    await keepSalesOnTablet(page);
+    await pairByLink(page);
+    await enter(page, 'Beto', '2222');
+    await page.locator('.pos-new', { hasText: 'Para llevar' }).click();
+    const menu = page.getByRole('region', { name: 'Menú', exact: true });
+    await menu.getByRole('searchbox', { name: 'Buscar en el menú' }).fill(name);
+    await menu.getByRole('button', { name: new RegExp(name) }).click();
+    const folio = (await page.locator('.pos-folio').first().textContent()) ?? '';
+    expect(folio).not.toBe('');
+    await page.getByRole('button', { name: 'Dividir cuenta' }).click();
+    await page
+      .getByRole('dialog', { name: 'Dividir cuenta' })
+      .getByRole('button', { name: '2 partes' })
+      .click();
+    await expect(page.getByRole('region', { name: 'Cuentas' }).getByRole('listitem')).toHaveCount(
+      2,
+    );
+    await leaveOrder(page);
+
+    // The whole order is $200.00; the button names the first part, not the table's total.
+    await page
+      .getByRole('region', { name: 'Sin mesa' })
+      .locator('[data-order-id]', { has: page.locator('.pos-folio', { hasText: folio }) })
+      .click();
+    await expect(page.getByRole('dialog').getByRole('button', { name: /^Cobrar/ })).toHaveText(
+      'Cobrar $100.00 · Parte 1 de 2',
+    );
   });
 
   test('is the same with no network after a restart', async ({ page }) => {
