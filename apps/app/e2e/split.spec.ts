@@ -55,14 +55,8 @@ test.describe('split the bill (#172)', () => {
 
     await page.getByRole('button', { name: 'Dividir cuenta' }).click();
     const sheet = splitSheet(page);
-    await sheet.getByRole('button', { name: 'Una parte más' }).click();
-    const preview = sheet.getByRole('list', { name: 'Cuentas' });
-    await expect(preview.getByRole('listitem')).toHaveText([
-      /Parte 1 de 3\s*\$333\.34/,
-      /Parte 2 de 3\s*\$333\.33/,
-      /Parte 3 de 3\s*\$333\.33/,
-    ]);
-    await sheet.getByRole('button', { name: 'Dividir', exact: true }).click();
+    // #1165: tapping the number splits; there is no "Dividir" to press after it.
+    await sheet.getByRole('button', { name: '3 partes' }).click();
 
     await expect(checks(page).getByRole('listitem')).toHaveText([
       /Parte 1 de 3 · \$333\.34 · Por cobrar/,
