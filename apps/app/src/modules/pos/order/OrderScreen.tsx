@@ -44,7 +44,15 @@ import { VoidSheet } from './VoidSheet';
 import { messageOf, type OrderTarget, type SentReroute, useOrderActions } from '../useOrderActions';
 import { AddedToast, type AddedNotice } from './AddedToast';
 import { ItemSheet, type ItemSheetTarget } from './ItemSheet';
-import { counts, pieces, ticketRows, unsentByItem, unsentRows, voidedRows } from './lines';
+import {
+  counts,
+  pieces,
+  ticketRows,
+  unsentByItem,
+  unsentRows,
+  voidedRows,
+  wholeQty,
+} from './lines';
 import { usePrintConfig } from '../../../print/service';
 import { RerouteOffer } from './RerouteOffer';
 import { BillSheet } from './BillSheet';
@@ -240,6 +248,23 @@ export function OrderScreen({ target, headingLevel, onLeave, onSent }: OrderScre
     [catalog],
   );
 
+  const [added, setAdded] = useState<AddedNotice | null>(null);
+  const clearAdded = useCallback(() => {
+    setAdded(null);
+  }, []);
+  // "Deshacer": takes off the one the face tap added (one less of a merged line).
+  const undoAdded = useCallback(
+    (rowKey: string) => {
+      setAdded(null);
+      const row = unsentRows(rows).find((each) => each.key === rowKey);
+      const count = row === undefined ? null : wholeQty(row.line.qty);
+      if (row === undefined) return;
+      if (count !== null && count > 1) actions.step(rowKey, -1);
+      else actions.remove(rowKey);
+    },
+    [rows, actions],
+  );
+
   const tapItem = useCallback(
     (item: MenuItem) => {
       if (catalog === null) return;
@@ -249,10 +274,19 @@ export function OrderScreen({ target, headingLevel, onLeave, onSent }: OrderScre
       }
       setSoldOut(null);
       const rules = rulesOf(item, catalog.groups);
+      const seats = seatsOf(order, guestState.target);
       // A weight or an open price has to be typed: no tap can add it.
-      if (rules.length > 0 || item.sold_by_weight === true || item.open_price === true) {
-        setSheet({ item, rules, seats: seatsOf(order, guestState.target) });
-      } else actions.add(item, {}, true);
+      if (item.sold_by_weight === true || item.open_price === true) {
+        setSheet({ item, rules, seats });
+      } else if (rules.some((rule) => rule.min > 0)) {
+        // #1174 (design 08 section 5.2): only the required groups; the last choice adds.
+        setSheet({ item, rules, seats, mode: 'face' });
+      } else {
+        // A plain dish, or one with only optional groups (those are under "+ Extras"): adds one.
+        actions.add(item, {}, true, (rowKey) => {
+          setAdded({ rowKey, text: S.pos.item.addedOne(item.name), kind: 'one' });
+        });
+      }
     },
     [catalog, actions, order, guestState.target],
   );
@@ -290,11 +324,6 @@ export function OrderScreen({ target, headingLevel, onLeave, onSent }: OrderScre
     },
     [openQuick],
   );
-
-  const [added, setAdded] = useState<AddedNotice | null>(null);
-  const clearAdded = useCallback(() => {
-    setAdded(null);
-  }, []);
 
   const edit = useCallback(
     (rowKey: string) => {
@@ -859,13 +888,25 @@ export function OrderScreen({ target, headingLevel, onLeave, onSent }: OrderScre
               false,
               withExtra && text !== null
                 ? (rowKey) => {
-                    setAdded({ rowKey, text });
+                    setAdded({ rowKey, text, kind: 'extra' });
                   }
-                : undefined,
+                : chosen.mode === 'face'
+                  ? (rowKey) => {
+                      setAdded({
+                        rowKey,
+                        text: S.pos.item.addedOne(chosen.item.name),
+                        kind: 'one',
+                      });
+                    }
+                  : undefined,
             );
           } else {
             actions.replace(chosen.editing.rowKey, choice);
-            setAdded(withExtra && text !== null ? { rowKey: chosen.editing.rowKey, text } : null);
+            setAdded(
+              withExtra && text !== null
+                ? { rowKey: chosen.editing.rowKey, text, kind: 'extra' }
+                : null,
+            );
           }
           setSheet(null);
         }}
@@ -876,6 +917,7 @@ export function OrderScreen({ target, headingLevel, onLeave, onSent }: OrderScre
           added !== null && unsentRows(rows).some((row) => row.key === added.rowKey) ? added : null
         }
         onAnother={anotherExtra}
+        onUndo={undoAdded}
         onGone={clearAdded}
       />
     </div>

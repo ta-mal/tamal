@@ -9,15 +9,19 @@ export interface AddedNotice {
   /** The ticket row the dish landed on. */
   rowKey: string;
   text: string;
+  /** "extra": offers "Otro extra". "one": a face tap, offers "Deshacer" (#1174). */
+  kind: 'extra' | 'one';
 }
 
 export function AddedToast({
   notice,
   onAnother,
+  onUndo,
   onGone,
 }: {
   notice: AddedNotice | null;
   onAnother: (rowKey: string) => void;
+  onUndo: (rowKey: string) => void;
   onGone: () => void;
 }) {
   useEffect(() => {
@@ -30,7 +34,7 @@ export function AddedToast({
 
   // The live region stays mounted and empty: a screen reader announces what is added to it.
   return (
-    <div className="pos-toasts is-sent" role="status" data-testid="added-toast">
+    <div className="pos-toasts is-sent is-added" role="status" data-testid="added-toast">
       {notice !== null && (
         <p className="pos-toast">
           {notice.text}
@@ -38,10 +42,10 @@ export function AddedToast({
             type="button"
             className="pos-toast-action"
             onClick={() => {
-              onAnother(notice.rowKey);
+              (notice.kind === 'one' ? onUndo : onAnother)(notice.rowKey);
             }}
           >
-            {S.pos.item.anotherExtra}
+            {notice.kind === 'one' ? S.pos.item.undo : S.pos.item.anotherExtra}
           </button>
         </p>
       )}

@@ -18,8 +18,11 @@ import {
 import { NOTE_MAX, partsOf, toggleNote } from './noteParts';
 import '../orderSheet.css';
 
-// TODO: #1174 quick notes from the location settings, Deshacer on the notice, the compact face sheet.
+// TODO: #1201 quick notes from the location settings and the seat strip (need a settings contract).
 /**
+ * #1174: with mode "face" it is the compact sheet of a face tap on a dish with a required group:
+ * only those groups, and the last required choice adds the dish.
+ *
  * The short sheet behind a dish tile's "+ Extras" or "Nota" button (#1173, design 08 section
  * 5.2). The tap that chooses is the tap that adds: an extra, or a ready-made note, adds the dish
  * and closes the sheet. A dish with a required group shows it first and adds nothing until it is
@@ -54,6 +57,7 @@ export function QuickForm({
   /** What this sheet is for has been chosen: an extra, or a note. A line being changed has it. */
   const chosen = (sel: Selection, text: string) =>
     editing !== undefined ||
+    mode === 'face' ||
     (mode === 'extras'
       ? optional.some((rule) => (sel[rule.group.id] ?? []).length > 0)
       : text.trim() !== '');
@@ -93,7 +97,13 @@ export function QuickForm({
     <Sheet
       onClose={onClose}
       title={item.name}
-      subtitle={mode === 'extras' ? S.pos.item.extrasTitle : S.pos.item.note}
+      subtitle={
+        mode === 'face'
+          ? formatCentavos(item.price)
+          : mode === 'extras'
+            ? S.pos.item.extrasTitle
+            : S.pos.item.note
+      }
       footer={
         <button
           type="submit"
