@@ -11,6 +11,7 @@ Status (2026-12-07): Tamal is a POS and an ERP in one app; milestones M0, M1, M2
 - 2026-12-19: the waiter's phone order screen follows design section 7 (menu first, a bottom bar with Enviar and Cuenta always in view, one-row head; #1144, on main once its first PR merges); the floor tiles, the dish sheet and tablet portrait remain on #1144.
 - 2026-12-19: after a split the "Cuentas" bar shows every part and Cobrar charges one part, not the whole table (#1164, on main once its PR merges).
 - 2026-12-20: a tablet's ticket shows four or more lines, with the buttons on the selected line only, and the split button in the foot (#1191, #1190, on main once its PR merges).
+- 2026-12-20: on a phone the ticket is a bar (what waits to go, the total, Enviar, Cobrar, Cuenta) that opens the order as a sheet, and the strips above the menu are one row each (#1144, on main once its PR merges).
 - 2026-12-19: the cashier pays from the table's sheet with one-tap Exacto and bills built from what is due (#1136, on main once its PR merges).
 - 2026-12-20: an occupied table opens straight on its order (no preview sheet); the cashier pays from the order screen's Cobrar (#1166, on main once its PR merges).
 - 2026-12-07: M1 (POS core loop, inventory, costing, finance) is in progress. Open client PRs by Guillermo (#245 to #266) are not merged.
@@ -455,3 +456,11 @@ Status (2026-12-07): Tamal is a POS and an ERP in one app; milestones M0, M1, M2
 - Why: the guest chips, the buttons of every line, the totals and the foot left about one line of room; Toast and PoloTab show the whole check.
 - What it means: on a tablet (721 px and wider) a line is one row of words; a tap on a line selects it (the newest dish is selected until another is tapped) and only that line shows its buttons, as one 48 px row: the stepper, **Descuento**, the pencil (**Cambiar** is its icon, its name is spoken) and the bin; a sent line shows **Descuento** and **Anular** side by side. One tap more than before to act on a line that is not the newest. **Dividir cuenta** (**Cambiar división**, **Ver división**) moves to the foot, beside **Descuento a la cuenta**, so the strip above the menu is only the parts, which wrap onto a second row (more than four scroll sideways) and none is cut; "IVA incluido" sits beside "Total". The part under **Cobrar** no longer touches its word. The phone is unchanged. Departure from design 5.5, which puts Dividir in the order header or the table actions: the header has no room for it at 1024 px.
 - Links: issues #1191 and #1190, `docs/tamal/08-pos-design.md` 5.1, 5.3, 5.5, `apps/app/src/modules/pos/order/Ticket.tsx`, `apps/app/src/modules/pos/orderTablet.css`.
+
+### 2026-12-20 · On a phone the ticket is a bar that opens the order as a sheet (#1144, proposed)
+
+- Status: proposed
+- Decided by: nobody yet; design section 7 (approved by ERMO 2026-12-15) says the phone order is a bottom bar and a sheet, and blind-test rounds 2 and 3 found the menu squeezed to a sliver under the ticket
+- Why: with lines on the order the ticket took more than half of a 390x844 screen and left about 1.5 rows of dishes; the bands above the menu (reopened, payments, Dividir) took another 340 px.
+- What it means: at 720 px and narrower the ticket is a bar ("4 sin enviar", the total) over Enviar, Cobrar and Cuenta; tapping the bar opens the lines, totals and discounts as a sheet over a scrim (close with the X, the scrim or Escape). Departures from section 7: the bar has two rows, not one, so Cuenta and Cobrar stay one tap; "Dividir cuenta" moves from the strip into the sheet (one tap more on a phone); the payments and reopened bands are one row beside their button. New copy: "N sin enviar", "Ver pedido: ...", "Cerrar pedido".
+- Links: issue #1144, `docs/tamal/08-pos-design.md` section 7, `apps/app/src/modules/pos/order/Ticket.tsx`, `apps/app/src/modules/pos/orderPhone.css`.

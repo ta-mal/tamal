@@ -1,5 +1,12 @@
 import { expect, type Page, test } from '@playwright/test';
-import { backToTable, enter, giveOwnTable, keepSalesOnTablet, pairByLink } from './helpers';
+import {
+  backToTable,
+  enter,
+  giveOwnTable,
+  keepSalesOnTablet,
+  openOrder,
+  pairByLink,
+} from './helpers';
 import { navigation } from './shell-helpers';
 
 /**
@@ -138,6 +145,7 @@ for (const size of SIZES) {
     await page.setViewportSize(size);
     const { names } = await openTable(page, WAITER);
     await addDishes(page, names.slice(0, 1));
+    await openOrder(page);
     await page.getByRole('button', { name: `Cambiar ${String(names[0])}` }).click();
     const sheet = page.getByRole('dialog');
     await expect(sheet).toBeVisible();
@@ -173,6 +181,7 @@ for (const size of [
     await page.setViewportSize(size);
     const { names } = await openTable(page, WAITER);
     await addDishes(page, names.slice(0, 1));
+    await openOrder(page);
     await shot(page, '12-line');
     const edit = page.getByRole('button', { name: `Cambiar ${String(names[0])}` });
     await expect(edit).toBeVisible();
