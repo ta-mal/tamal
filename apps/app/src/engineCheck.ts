@@ -19,6 +19,26 @@ const REQUIRED_CSS: readonly string[] = [
   'container-type: inline-size',
 ];
 
+/** What the wording needs of `navigator`; a test passes a stub. */
+export interface NavigatorHints {
+  userAgent?: string;
+  maxTouchPoints?: number;
+}
+
+/**
+ * #1209: which update steps to show. Wording only: whether the app stops is decided by the
+ * feature tests above, never by this. Apple devices (iPhone, iPad, and an iPad that sends the Mac
+ * user agent, told apart by its touch points) update in Settings; everything else, and anything
+ * unknown, gets the Android steps.
+ */
+export function updatePlatform(nav?: NavigatorHints): 'apple' | 'android' {
+  const hints = nav ?? (globalThis as { navigator?: NavigatorHints }).navigator;
+  const agent = hints?.userAgent ?? '';
+  if (/\b(iPad|iPhone|iPod)\b/.test(agent)) return 'apple';
+  if (agent.includes('Macintosh') && (hints?.maxTouchPoints ?? 0) > 1) return 'apple';
+  return 'android';
+}
+
 /**
  * True when the engine lacks a feature the layouts need. An engine with no `CSS.supports` at all
  * is older than every one we ask for. Any other failure of the check means "can't tell", and the

@@ -1571,4 +1571,13 @@ export const ENGINE_ES = {
     'Vuelve a abrir Tamal.',
   ],
   help: 'Si no aparece Actualizar, avisa a quien administra el restaurante.',
+  /** The same screen on an iPad or iPhone (#1209; the Android steps do not exist there). */
+  apple: {
+    steps: [
+      'Abre Ajustes, toca General y luego Actualización de software.',
+      'Actualiza a iPadOS 16 o iOS 16, o a una versión más nueva.',
+      'Vuelve a abrir Tamal.',
+    ],
+    help: 'Si el aparato no se puede actualizar, avisa a quien administra el restaurante.',
+  },
 } as const;
