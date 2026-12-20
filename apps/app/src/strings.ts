@@ -563,6 +563,11 @@ export const S = {
       sending: 'Enviando…',
       allSent: 'Todo enviado',
       sentAt: (time: string) => `Enviado ${time}`,
+      // DECISION (proposed, 2026-12-20, #1144): on the phone the ticket is a bar (what waits to
+      // go, the total) that opens the order as a sheet, and a close button on the sheet.
+      barUnsent: (n: number) => `${n} sin enviar`,
+      seeOrder: (what: string, total: string) => `Ver pedido: ${what}, ${total}`,
+      closeOrder: 'Cerrar pedido',
       // DECISION (proposed, 2026-12-13, #174): the button that prints the bill before payment
       // and what the waiter reads after it. The check stays open either way.
       bill: 'Cuenta',

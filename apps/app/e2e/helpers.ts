@@ -148,3 +148,12 @@ export async function openPay(page: Page, button: Locator): Promise<void> {
 export async function backToTable(page: Page): Promise<void> {
   await page.getByTestId('sent-toast').getByRole('button', { name: 'Volver a la mesa' }).click();
 }
+
+/**
+ * On a phone the ticket is a bar and the order's lines are in a sheet (#1144, design section 7):
+ * this opens it. On a tablet there is no bar, so it does nothing. Call it with lines on the order.
+ */
+export async function openOrder(page: Page): Promise<void> {
+  if ((page.viewportSize()?.width ?? 1280) > 720) return;
+  await page.getByRole('button', { name: /^Ver pedido/ }).click();
+}
