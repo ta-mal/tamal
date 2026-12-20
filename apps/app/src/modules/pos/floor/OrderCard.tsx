@@ -1,8 +1,8 @@
 import type { Order } from '@tamal/api-client';
 import { memo } from 'react';
-import { formatCentavos, S } from '../../../strings';
+import { S } from '../../../strings';
 import { Icon, type IconName } from '../../../ui/Icon';
-import { minutesOpen, orderTitle, stageOf } from '../orders';
+import { amountText, minutesOpen, orderTitle, stageOf } from '../orders';
 import { OrderFacts, STAGE_PILL } from './TableTile';
 
 const CHANNEL_ICON: Readonly<Record<Order['channel'], IconName>> = {
@@ -47,7 +47,7 @@ export const OrderCard = memo(function OrderCard({ order, now, who, onOpen }: Or
         </small>
       </span>
       <span className="pos-card-end">
-        <span className="pos-card-amount">{formatCentavos(order.totals.total)}</span>
+        <span className="pos-card-amount">{amountText(order)}</span>
         {stage !== 'open' && <span className={STAGE_PILL[stage]}>{S.pos.stage[stage]}</span>}
       </span>
     </button>

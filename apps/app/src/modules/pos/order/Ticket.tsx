@@ -10,7 +10,7 @@ import {
 } from 'react';
 import { formatCentavos, S } from '../../../strings';
 import { Icon } from '../../../ui/Icon';
-import { isSent } from '../orders';
+import { amountLeft, amountText, isSent } from '../orders';
 import type { SendNote } from '../useOrderActions';
 import { clockOf } from './clock';
 import { tagOf } from './discount';
@@ -751,7 +751,9 @@ export function Ticket({
               )}
               <div>
                 <dt>{S.pos.pay.dueLabel}</dt>
-                <dd data-testid="order-due">{formatCentavos(order.totals.due)}</dd>
+                <dd data-testid="order-due">
+                  {formatCentavos(amountLeft(order) ?? order.totals.due)}
+                </dd>
               </div>
             </dl>
           )}
@@ -766,7 +768,7 @@ export function Ticket({
             aria-expanded={open}
             aria-label={S.pos.ticket.seeOrder(
               unsent > 0 ? S.pos.ticket.barUnsent(unsent) : S.pos.ticket.pieces(pieces(rows)),
-              formatCentavos(order?.totals.total ?? 0),
+              order === null ? formatCentavos(0) : amountText(order),
             )}
             onClick={() => {
               setOpen(true);
@@ -775,7 +777,9 @@ export function Ticket({
             <span>
               {unsent > 0 ? S.pos.ticket.barUnsent(unsent) : S.pos.ticket.pieces(pieces(rows))}
             </span>
-            <b>{formatCentavos(order?.totals.total ?? 0)}</b>
+            <b data-testid="order-bar-amount">
+              {order === null ? formatCentavos(0) : amountText(order)}
+            </b>
             <Icon name="chevronUp" />
           </button>
         )}

@@ -1,10 +1,10 @@
 import type { Order } from '@tamal/api-client';
 import { Fragment, memo, type ReactNode } from 'react';
 import type { FloorTable } from '../../../local/queries';
-import { formatCentavos, S } from '../../../strings';
+import { S } from '../../../strings';
 import { Icon } from '../../../ui/Icon';
 import { minutesOpen, unsentLines } from '../orders';
-import { oldestOf, type TableStage, tableStage, totalOf } from './floor';
+import { oldestOf, type TableStage, tableAmountText, tableStage } from './floor';
 import '../floor.css';
 import '../floorTiles.css';
 
@@ -116,7 +116,7 @@ export const TableTile = memo(function TableTile({ floorTable, now, who, onOpen 
               <Icon name="clock" />
               <Said seen={S.pos.elapsed(minutes)} spoken={S.pos.elapsedSpoken(minutes)} />
             </span>
-            <span className="pos-table-amount">{formatCentavos(totalOf(orders))}</span>
+            <span className="pos-table-amount">{tableAmountText(orders)}</span>
           </span>
         </>
       )}

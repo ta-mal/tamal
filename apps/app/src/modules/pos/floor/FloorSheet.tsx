@@ -7,7 +7,7 @@ import { Icon } from '../../../ui/Icon';
 import { counts } from '../order/lines';
 import { payTarget } from '../order/payTarget';
 import { usePosContext } from '../PosContext';
-import { minutesOpen, orderTitle, stageOf } from '../orders';
+import { amountLeft, minutesOpen, orderTitle, stageOf } from '../orders';
 import type { OrderTarget } from '../useOrderActions';
 import { OrderCard } from './OrderCard';
 import { OrderFacts, STAGE_PILL } from './TableTile';
@@ -124,7 +124,7 @@ function OrderDetail({ order, now, who, weightItems }: OrderDetailProps) {
         )}
         <div className="is-due">
           <dt>{S.pos.order.due}</dt>
-          <dd>{formatCentavos(order.totals.due)}</dd>
+          <dd>{formatCentavos(amountLeft(order) ?? order.totals.due)}</dd>
         </div>
       </dl>
     </article>

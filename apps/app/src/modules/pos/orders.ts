@@ -1,7 +1,8 @@
-import type { Order, OrderLine } from '@tamal/api-client';
+import type { Centavos, Order, OrderLine } from '@tamal/api-client';
+import { cappedSum, creditShares } from '@tamal/money';
 import { isPaidInFull } from '../../local/orderDocs';
 import { activeQrCheckouts, isOverpaid } from '../../local/qrPay';
-import { S } from '../../strings';
+import { formatCentavos, S } from '../../strings';
 
 /**
  * What the POS screens read off an order, beyond what the document says outright. Pure
@@ -39,6 +40,32 @@ export function billRequested(order: Order): boolean {
   }
   if (printed === Number.NEGATIVE_INFINITY) return false;
   return liveLines(order).every((line) => Date.parse(line.created_at) <= printed);
+}
+
+/**
+ * #1220: what a partly paid order still owes, by the rule Cobrar and the bill use: the sum of
+ * each check's `creditShares` net (the credit of an over-paid check taken off the checks that
+ * owe); an order with no checks owes its own `totals.due`. Null when nothing was paid yet, when
+ * all is paid, or when the figure equals the total: the screen then shows the total alone.
+ */
+export function amountLeft(order: Order): Centavos | null {
+  if (order.totals.paid <= 0) return null;
+  const left =
+    order.checks.length === 0
+      ? Math.max(0, order.totals.due)
+      : cappedSum([...creditShares(order.checks).values()].map((share) => share.net as Centavos));
+  return left > 0 && left < order.totals.total ? (left as Centavos) : null;
+}
+
+/** What an amount on the floor, a sheet or the phone bar shows: the total and, partly paid, what is left. */
+export function amountShown(order: Order): { total: Centavos; left: Centavos | null } {
+  return { total: order.totals.total, left: amountLeft(order) };
+}
+
+/** The words for it: the total, or "Por cobrar $X" when part of it is paid. */
+export function amountText(order: Order): string {
+  const { total, left } = amountShown(order);
+  return left === null ? formatCentavos(total) : S.pos.pay.due(formatCentavos(left));
 }
 
 export function stageOf(order: Order, nowMs: number = Date.now()): Stage {
