@@ -159,21 +159,21 @@ export function FixedCostSheet({
   today: string;
   categories: readonly ExpenseCategory[];
   row: RecurringExpense | null;
-  /** A new cost that starts with these (El mes: tapping a "Falta"). */
-  prefill?: { name: string; cents: number; categoryId: string; place: string };
+  /** A new cost that starts on this branch and date (El mes: tapping a "Falta"). */
+  prefill?: { place: string; from: string };
   onClose: () => void;
   onReload: () => void;
   onSaved: (made: RecurringExpense, replaced: boolean, restarted: boolean) => void;
 }) {
   const { api, onExpired, locations } = admin;
   const ids = useId();
-  const [name, setName] = useState(row?.name ?? prefill?.name ?? '');
-  const [cents, setCents] = useState(row?.amount ?? prefill?.cents ?? 0);
-  const [categoryId, setCategoryId] = useState(row?.category_id ?? prefill?.categoryId ?? '');
+  const [name, setName] = useState(row?.name ?? '');
+  const [cents, setCents] = useState(row?.amount ?? 0);
+  const [categoryId, setCategoryId] = useState(row?.category_id ?? '');
   const [place, setPlace] = useState(
     row?.location_id ?? prefill?.place ?? (locations.length === 1 ? (locations[0]?.id ?? '') : ''),
   );
-  const [from, setFrom] = useState(row?.starts_on ?? today);
+  const [from, setFrom] = useState(row?.starts_on ?? prefill?.from ?? today);
   const [endsOn, setEndsOn] = useState(row?.ends_on ?? '');
   const [saving, setSaving] = useState(false);
   const [failure, setFailure] = useState<SaveFailure | null>(null);

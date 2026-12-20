@@ -148,7 +148,8 @@
   border-top: 1px solid var(--border);
   font-weight: 700;
 }
-/* Four tabs on a 390 phone: tighter padding so the strip fits its card (it grew past it with El mes). */
-.ledger-home .finance-tab {
-  padding: 0 10px;
+.month-within {
+  font-size: 13px;
+  color: var(--muted-foreground);
+  text-align: right;
 }

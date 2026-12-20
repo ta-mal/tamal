@@ -21,6 +21,10 @@
   color: var(--muted-foreground);
   cursor: pointer;
 }
+.ledger-home .finance-tab {
+  /* four tabs on a 390 phone: tighter, so the strip fits its card */
+  padding: 0 10px;
+}
 .finance-tab[aria-selected='true'] {
   color: var(--primary);
   border-bottom-color: var(--primary);

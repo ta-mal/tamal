@@ -9,13 +9,13 @@ import { formatCentavos } from '../../../../strings';
 import type { AdminContextValue } from '../../../admin/AdminContext';
 import { useServerData } from '../../../admin/kit';
 import { useBusinessDate } from '../businessDay';
+import { missingItems } from '../summary';
+import { Missing } from '../SummaryBlocks';
 import { canRecordExpense } from './expenses';
 import { FixedCostSheet } from './FixedCostsList';
 import { LEDGER_ES as T } from './ledgerStrings';
 import {
   activeIn,
-  fixedCostPrefill,
-  missingFixedCosts,
   missingPayroll,
   monthEnd,
   monthLabel,
@@ -23,7 +23,6 @@ import {
   monthTotal,
   monthWeeks,
   shiftMonth,
-  type FixedCostGap,
   type Week,
 } from './month';
 import { PayrollSheet } from './PayrollList';
@@ -41,7 +40,7 @@ interface Loaded {
   statement: IncomeStatement | null;
 }
 
-type Adding = { kind: 'payroll'; place: string; week: Week } | { kind: 'fixed'; gap: FixedCostGap };
+type Adding = { kind: 'payroll'; place: string; week: Week } | { kind: 'fixed'; place: string };
 
 /**
  * Finanzas › Gastos y nómina › El mes (#1118): per branch, the payroll weeks and the fixed costs of
@@ -68,7 +67,7 @@ export function MonthView({ admin }: { admin: AdminContextValue }) {
       api.listAll('listPayrollEntries', {
         query: { start: weeks[0]?.start ?? month, end: monthEnd(month), limit: 200 },
       }),
-      api.listAll('listRecurringExpenses', { query: { limit: 200 } }),
+      api.listAll('listRecurringExpenses', { query: { include_inactive: true, limit: 200 } }),
       api.listAll('listExpenseCategories'),
       api.call('getIncomeStatement', {
         query: {
@@ -94,17 +93,13 @@ export function MonthView({ admin }: { admin: AdminContextValue }) {
   const current = data !== null && data.key === key ? data : null;
 
   const shown = place === ALL ? locations : locations.filter((l) => l.id === place);
-  const rows = current === null ? [] : missingPayroll(shown, weeks, current.payroll);
-  const gaps =
-    current === null
-      ? []
-      : missingFixedCosts(locations, current.costs, month).filter(
-          (g) => place === ALL || g.locationId === place,
-        );
+  const rows = current === null ? [] : missingPayroll(shown, weeks, current.payroll, month, today);
   const costsOf = (id: string) =>
     (current?.costs ?? []).filter((c) => c.location_id === id && activeIn(c, month));
-  const sentences = current?.statement?.total.quality.missing_es ?? [];
-  const placeName = (id: string) => locations.find((l) => l.id === id)?.name ?? '';
+  // only the payroll phrases are recorded here: the Resumen's rule
+  const owed = missingItems(current?.statement?.total.quality.missing_es ?? []).filter(
+    (m) => m.to === 'expenses',
+  );
   const categoryName = (id: string) => current?.categories.find((c) => c.id === id)?.name ?? '';
 
   return (
@@ -168,18 +163,8 @@ export function MonthView({ admin }: { admin: AdminContextValue }) {
       ) : (
         <>
           {current.statement !== null &&
-            (sentences.length > 0 ? (
-              <section className="finance-missing" aria-label={T.month.missing(sentences.length)}>
-                <p className="finance-missing-title">
-                  {T.month.missing(sentences.length)}{' '}
-                  <span className="finance-review">· {T.month.review}</span>
-                </p>
-                <ul>
-                  {sentences.map((s) => (
-                    <li key={s}>{s}</li>
-                  ))}
-                </ul>
-              </section>
+            (owed.length > 0 ? (
+              <Missing items={owed} onOpen={undefined} />
             ) : (
               <p className="hint" role="status">
                 {T.month.nothingMissing}
@@ -204,15 +189,9 @@ export function MonthView({ admin }: { admin: AdminContextValue }) {
                     {r.cells.map((c) => {
                       const label = periodLabel(c.week.start, c.week.end);
                       return (
-                        <li
-                          key={c.week.start}
-                          className="month-row"
-                          data-missing={c.entry === null}
-                        >
+                        <li key={c.week.start} className="month-row" data-missing={c.missing}>
                           <span>{label}</span>
-                          {c.entry !== null ? (
-                            <span className="month-amount">{formatCentavos(c.entry.amount)}</span>
-                          ) : (
+                          {c.missing ? (
                             <span className="month-gap">
                               <span className="month-falta">{T.month.falta}</span>
                               {canWrite && (
@@ -227,6 +206,16 @@ export function MonthView({ admin }: { admin: AdminContextValue }) {
                                   {T.month.capture}
                                 </button>
                               )}
+                            </span>
+                          ) : c.entry !== null ? (
+                            <span className="month-amount">{formatCentavos(c.entry.amount)}</span>
+                          ) : (
+                            <span className="month-within">
+                              {c.within === null
+                                ? ''
+                                : T.month.within(
+                                    periodLabel(c.within.period_start, c.within.period_end),
+                                  )}
                             </span>
                           )}
                         </li>
@@ -243,47 +232,42 @@ export function MonthView({ admin }: { admin: AdminContextValue }) {
               <h4 id={`${ids}-fixed`}>{T.month.fixed}</h4>
               <span>{T.month.fixedNote}</span>
             </div>
-            {shown.every((l) => costsOf(l.id).length === 0) && gaps.length === 0 ? (
-              <p className="hint month-pad">{T.month.noFixed}</p>
-            ) : (
-              <ul>
-                {shown.flatMap((l) =>
-                  costsOf(l.id).map((c) => (
-                    <li key={c.id} className="month-row">
-                      <span className="month-what">
-                        <span>
-                          {c.name} · {l.name}
+            {shown.map((l) => {
+              const own = costsOf(l.id);
+              return (
+                <div key={l.id} role="group" aria-label={l.name} className="month-branch">
+                  {shown.length > 1 && <p className="month-branch-name">{l.name}</p>}
+                  <ul>
+                    {own.map((c) => (
+                      <li key={c.id} className="month-row">
+                        <span className="month-what">
+                          <span>{c.name}</span>
+                          <small>{categoryName(c.category_id)}</small>
                         </span>
-                        <small>{categoryName(c.category_id)}</small>
-                      </span>
-                      <span className="month-amount">{formatCentavos(c.amount)}</span>
-                    </li>
-                  )),
-                )}
-                {gaps.map((g) => (
-                  <li key={`${g.locationId}:${g.name}`} className="month-row" data-missing="true">
-                    <span className="month-what">
-                      <span>
-                        {g.name} · {placeName(g.locationId)}
-                      </span>
-                      <span className="month-falta">{T.month.falta}</span>
-                    </span>
-                    {canWrite && (
-                      <button
-                        type="button"
-                        className="month-capture"
-                        aria-label={T.month.forCost(g.name, placeName(g.locationId))}
-                        onClick={() => {
-                          setAdding({ kind: 'fixed', gap: g });
-                        }}
-                      >
-                        {T.month.add}
-                      </button>
+                        <span className="month-amount">{formatCentavos(c.amount)}</span>
+                      </li>
+                    ))}
+                    {own.length === 0 && (
+                      <li className="month-row">
+                        <span>{T.month.noFixed}</span>
+                        {canWrite && (
+                          <button
+                            type="button"
+                            className="month-capture"
+                            aria-label={T.month.forCost(l.name)}
+                            onClick={() => {
+                              setAdding({ kind: 'fixed', place: l.id });
+                            }}
+                          >
+                            {T.month.add}
+                          </button>
+                        )}
+                      </li>
                     )}
-                  </li>
-                ))}
-              </ul>
-            )}
+                  </ul>
+                </div>
+              );
+            })}
           </section>
 
           {current.statement !== null && (
@@ -331,6 +315,8 @@ export function MonthView({ admin }: { admin: AdminContextValue }) {
             change((d) => ({ ...d, payroll: [made, ...d.payroll] }));
             setAdding(null);
             setToast(T.payroll.saved);
+            // the statement (and so the header) is the server's: read it again
+            reload();
           }}
         />
       )}
@@ -340,7 +326,7 @@ export function MonthView({ admin }: { admin: AdminContextValue }) {
           today={today}
           categories={current.categories}
           row={null}
-          prefill={fixedCostPrefill(adding.gap)}
+          prefill={{ place: adding.place, from: month }}
           onClose={() => {
             setAdding(null);
           }}
@@ -352,6 +338,7 @@ export function MonthView({ admin }: { admin: AdminContextValue }) {
             change((d) => ({ ...d, costs: [...d.costs, made] }));
             setAdding(null);
             setToast(T.fixed.saved);
+            reload();
           }}
         />
       )}

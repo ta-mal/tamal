@@ -1,5 +1,5 @@
 import { AxeBuilder } from '@axe-core/playwright';
-import { expect, type Page, test } from '@playwright/test';
+import { expect, type Page, type Route, test } from '@playwright/test';
 import { navigation, signInDemo } from './shell-helpers';
 
 /**
@@ -49,79 +49,86 @@ async function tall(page: Page, path: string): Promise<void> {
 const noPageScroll = (page: Page) =>
   page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
 
+interface Items {
+  items: Record<string, unknown>[];
+}
+type Rewrite = (items: Record<string, unknown>[]) => Record<string, unknown>[];
+/** Null when the test is already over (the page may still ask once more as it closes). */
+const json = async (route: Route): Promise<Items | null> => {
+  try {
+    const body = (await (await route.fetch()).json()) as Items;
+    return Array.isArray(body.items) ? body : null;
+  } catch {
+    return null;
+  }
+};
+
+/**
+ * The mock keeps no memory of a create, and the screen reads the lists again after a save: what was
+ * created is remembered here and added to the lists that come back (after `rewrite`, if given).
+ */
+async function remember(page: Page, rewrite: { payroll?: Rewrite; costs?: Rewrite } = {}) {
+  for (const [url, key] of [
+    ['**/v1/finance/payroll', 'payroll'],
+    ['**/v1/finance/recurring-expenses', 'costs'],
+  ] as const) {
+    const created: unknown[] = [];
+    await page.route(url, async (route) => {
+      if (route.request().method() !== 'POST') return route.fallback();
+      const res = await route.fetch().catch(() => null);
+      if (res === null) return;
+      created.push(await res.json());
+      return route.fulfill({ response: res });
+    });
+    await page.route(`${url}?*`, async (route) => {
+      const body = await json(route);
+      if (body === null) return;
+      const base = rewrite[key]?.(body.items) ?? body.items;
+      return route.fulfill({ json: { ...body, items: [...base, ...created] } });
+    });
+  }
+}
+
 /** Centro, Norte and Plaza; Centro and Plaza run Renta; Norte has paid only its first week. */
 async function threeBranches(page: Page): Promise<void> {
-  let centroId = '';
+  const norte = '00000000-0000-4000-8000-0000000000a1';
+  const plaza = '00000000-0000-4000-8000-0000000000a2';
+  let centro = '';
   await page.route('**/v1/locations*', async (route) => {
-    const body = (await (await route.fetch()).json()) as { items: { id: string; name: string }[] };
-    const [centro] = body.items;
-    if (centro === undefined) throw new Error('no demo location');
-    centroId = centro.id;
-    const more = (id: string, name: string) => ({ ...centro, id, name });
+    const body = await json(route);
+    const first = body?.items[0];
+    if (body === null || first === undefined) return;
+    centro = String(first.id);
+    const more = (id: string, name: string) => ({ ...first, id, name });
     await route.fulfill({
-      json: {
-        ...body,
-        items: [
-          centro,
-          more('00000000-0000-4000-8000-0000000000a1', 'Norte'),
-          more('00000000-0000-4000-8000-0000000000a2', 'Plaza'),
-        ],
-      },
+      json: { ...body, items: [first, more(norte, 'Norte'), more(plaza, 'Plaza')] },
     });
   });
-  await page.route('**/v1/finance/payroll?*', async (route) => {
-    if (route.request().method() !== 'GET') return route.continue();
-    const body = (await (await route.fetch()).json()) as { items: Record<string, unknown>[] };
-    const model = body.items[0] ?? {
-      id: '',
-      location_id: '',
-      period_start: '',
-      period_end: '',
-      amount: 0,
-      version: 1,
-    };
-    const entry = (n: number, loc: string, start: string, end: string) => ({
-      ...model,
-      id: `00000000-0000-4000-8000-00000000b00${String(n)}`,
-      location_id: loc,
-      period_start: start,
-      period_end: end,
-      amount: 2500000,
-    });
-    const centro = centroId;
-    const norte = '00000000-0000-4000-8000-0000000000a1';
-    const plaza = '00000000-0000-4000-8000-0000000000a2';
-    return route.fulfill({
-      json: {
-        ...body,
-        items: [
-          entry(1, centro, '2026-11-30', '2026-12-06'),
-          entry(2, centro, '2026-12-07', '2026-12-13'),
-          entry(3, centro, '2026-12-14', '2026-12-20'),
-          entry(4, norte, '2026-11-30', '2026-12-06'),
-          entry(5, plaza, '2026-11-30', '2026-12-06'),
-          entry(6, plaza, '2026-12-07', '2026-12-13'),
-          entry(7, plaza, '2026-12-14', '2026-12-20'),
-        ],
-      },
-    });
+  const week = (n: number, loc: string, start: string, end: string) => ({
+    id: `00000000-0000-4000-8000-00000000b00${String(n)}`,
+    location_id: loc,
+    period_start: start,
+    period_end: end,
+    amount: 2500000,
+    version: 1,
   });
-  await page.route('**/v1/finance/recurring-expenses?*', async (route) => {
-    const body = (await (await route.fetch()).json()) as { items: Record<string, unknown>[] };
-    const rent = body.items.find((c) => c.name === 'Renta del local');
-    return route.fulfill({
-      json: {
-        ...body,
-        items: [
-          ...body.items,
-          {
-            ...rent,
-            id: '00000000-0000-4000-8000-00000000c001',
-            location_id: '00000000-0000-4000-8000-0000000000a2',
-          },
-        ],
-      },
-    });
+  await remember(page, {
+    payroll: () => [
+      week(1, centro, '2026-11-30', '2026-12-06'),
+      week(2, centro, '2026-12-07', '2026-12-13'),
+      week(3, centro, '2026-12-14', '2026-12-20'),
+      week(4, norte, '2026-11-30', '2026-12-06'),
+      week(5, plaza, '2026-11-30', '2026-12-06'),
+      week(6, plaza, '2026-12-07', '2026-12-13'),
+      week(7, plaza, '2026-12-14', '2026-12-20'),
+    ],
+    costs: (items) => {
+      const rent = items.find((c) => c.name === 'Renta del local');
+      return [
+        ...items,
+        { ...rent, id: '00000000-0000-4000-8000-00000000c001', location_id: plaza },
+      ];
+    },
   });
 }
 
@@ -135,12 +142,15 @@ for (const [name, size] of [
     test('says what is missing and a payroll Falta opens the prefilled form; saving clears it', async ({
       page,
     }) => {
+      await remember(page);
       await openMonth(page);
-      // the same count as the Resumen's, for the same month
-      await expect(page.getByRole('region', { name: 'Te faltan 3 cosas' })).toBeVisible();
+      // the Resumen's payroll phrases for the same month: the mock's statement has one (30 nov - 6 dic)
+      await expect(page.getByRole('region', { name: 'Te falta 1 cosa' })).toBeVisible();
       expect(await noPageScroll(page)).toBeLessThanOrEqual(0);
       await expect(page.getByTestId('month-total')).toHaveText(/^\$[\d,]+\.\d\d$/);
-      const group = page.getByRole('group', { name: 'Centro' });
+      const group = page
+        .getByRole('region', { name: 'Nómina' })
+        .getByRole('group', { name: 'Centro' });
       const falta = group.getByRole('listitem').filter({ hasText: '30 nov – 6 dic 2026' });
       await expect(falta).toContainText('Falta');
       if (SHOTS !== undefined) await tall(page, `${SHOTS}/mes-${name}.png`);
@@ -166,39 +176,54 @@ for (const [name, size] of [
       await expect(falta).not.toContainText('Falta');
     });
 
-    test('Norte lacks two payroll weeks and Renta; each Falta opens its form', async ({ page }) => {
+    test('Norte lacks two payroll weeks; a branch with no fixed costs offers to add one', async ({
+      page,
+    }) => {
       await page.clock.setFixedTime(new Date('2026-12-19T12:00:00-06:00'));
       await threeBranches(page);
       await openMonth(page);
-      const norte = page.getByRole('group', { name: 'Norte' });
+      const payroll0 = page.getByRole('region', { name: 'Nómina' });
+      const norte = payroll0.getByRole('group', { name: 'Norte' });
       await expect(norte.getByText('Falta', { exact: true })).toHaveCount(2);
-      await expect(page.getByRole('group', { name: 'Centro' }).getByText('Falta')).toHaveCount(0);
-      await expect(page.getByRole('group', { name: 'Plaza' }).getByText('Falta')).toHaveCount(0);
+      await expect(
+        page
+          .getByRole('region', { name: 'Nómina' })
+          .getByRole('group', { name: 'Centro' })
+          .getByText('Falta'),
+      ).toHaveCount(0);
+      await expect(
+        page
+          .getByRole('region', { name: 'Nómina' })
+          .getByRole('group', { name: 'Plaza' })
+          .getByText('Falta'),
+      ).toHaveCount(0);
       const fixed = page.getByRole('region', { name: 'Costos fijos' });
-      await expect(fixed.getByText('Falta', { exact: true })).toHaveCount(1);
-      await expect(fixed.getByRole('listitem').filter({ hasText: 'Falta' })).toContainText(
-        'Renta del local · Norte',
-      );
+      // fixed costs are automatic: no Falta, only the list per branch
+      await expect(fixed.getByText('Falta', { exact: true })).toHaveCount(0);
       expect(await noPageScroll(page)).toBeLessThanOrEqual(0);
       if (SHOTS !== undefined) await tall(page, `${SHOTS}/mes-tres-${name}.png`);
-
-      await fixed.getByRole('button', { name: 'Agregar Renta del local de Norte' }).click();
+      await expect(fixed.getByRole('group', { name: 'Norte' })).toContainText('Sin costos fijos');
+      await fixed.getByRole('button', { name: 'Agregar un costo fijo de Norte' }).click();
       const sheet = page.getByRole('dialog', { name: 'Nuevo costo fijo' });
       await settled(sheet);
-      await expect(sheet.getByLabel('Nombre')).toHaveValue('Renta del local');
       await expect(sheet.getByLabel('Sucursal')).toHaveText(/Norte/);
-      await expect(sheet.getByLabel('Categoría')).not.toHaveValue('');
+      await expect(sheet.getByLabel('Desde')).toHaveValue('2026-12-01');
+      await sheet.getByLabel('Nombre').fill('Renta');
+      for (const d of ['3', '0', '0', '0', '0', '0', '0'])
+        await sheet.getByRole('button', { name: d, exact: true }).click();
+      await sheet.getByLabel('Categoría').selectOption({ index: 1 });
       const posted = page.waitForRequest(
         (r) => r.url().includes('/v1/finance/recurring-expenses') && r.method() === 'POST',
       );
       await sheet.getByRole('button', { name: 'Guardar' }).click();
       expect((await posted).postDataJSON()).toMatchObject({
-        name: 'Renta del local',
+        name: 'Renta',
         amount: 3000000,
+        starts_on: '2026-12-01',
         location_id: '00000000-0000-4000-8000-0000000000a1',
       });
       await expect(sheet).toBeHidden();
-      await expect(fixed.getByText('Falta', { exact: true })).toHaveCount(0);
+      await expect(fixed.getByRole('group', { name: 'Norte' })).toContainText('Renta');
 
       await norte.getByRole('button', { name: /Capturar la nómina de Norte, 7 dic/ }).click();
       const payroll = page.getByRole('dialog', { name: 'Nueva nómina' });

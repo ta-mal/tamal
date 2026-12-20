@@ -66,8 +66,12 @@ export function monthWeeks(month: string, today: string): Week[] {
 
 export interface PayrollCell {
   week: Week;
-  /** Null is a "Falta". */
+  /** The entry of exactly that week, for its amount. */
   entry: PayrollEntry | null;
+  /** Another period that touches the week (a fortnight): said by its dates, not by its amount. */
+  within: PayrollEntry | null;
+  /** The server's rule: some day owed this week is in no entry of the branch. */
+  missing: boolean;
 }
 export interface PayrollRow {
   place: LocationRef;
@@ -75,14 +79,18 @@ export interface PayrollRow {
 }
 
 /**
- * Branch x week. A week is recorded when an entry of that branch touches it (a fortnight records
- * both of its weeks); the entry of exactly that week wins when there are several.
+ * Branch x week, with the server's own rule for "Falta la nómina": a week is missing when any day
+ * in [max(week start, month start), min(week end, today)] lies inside no entry of that branch.
+ * shortcut: closed weekdays are not skipped (LocationRef has no closed_weekdays); upgrade when it does.
  */
 export function missingPayroll(
   places: readonly LocationRef[],
   weeks: readonly Week[],
   entries: readonly PayrollEntry[],
+  month: string,
+  today: string,
 ): PayrollRow[] {
+  const first = monthStart(month);
   return places.map((place) => {
     const own = entries.filter((e) => e.location_id === place.id);
     return {
@@ -91,78 +99,22 @@ export function missingPayroll(
         const touching = own.filter(
           (e) => e.period_start <= week.end && e.period_end >= week.start,
         );
-        const exact = touching.find(
-          (e) => e.period_start === week.start && e.period_end === week.end,
-        );
-        return { week, entry: exact ?? touching[0] ?? null };
+        const entry =
+          touching.find((e) => e.period_start === week.start && e.period_end === week.end) ?? null;
+        const last = week.end < today ? week.end : today;
+        let missing = false;
+        for (let d = week.start > first ? week.start : first; d <= last; d = addDays(d, 1)) {
+          if (!own.some((e) => e.period_start <= d && e.period_end >= d)) missing = true;
+        }
+        return { week, entry, within: entry === null ? (touching[0] ?? null) : null, missing };
       }),
     };
   });
 }
 
-const sameName = (a: string, b: string): boolean =>
-  a.trim().toLowerCase() === b.trim().toLowerCase();
-const notEnded = (c: RecurringExpense, month: string): boolean =>
-  c.ends_on === null || c.ends_on === undefined || c.ends_on >= monthStart(month);
 /** Running some day of the month. */
 export const activeIn = (c: RecurringExpense, month: string): boolean =>
-  c.starts_on <= monthEnd(month) && notEnded(c, month);
-
-export interface FixedCostGap {
-  name: string;
-  locationId: string;
-  cents: number;
-  categoryId: string;
-}
-
-/**
- * A fixed cost the branch lacks while every other branch runs it ("Renta" in two of three
- * branches: the third is missing it). A cost scheduled to start later in the branch is not missing.
- * shortcut: the API has no "expected costs", so this reads sibling branches; with one branch there
- * is nothing to compare, upgrade when the API says what each branch is expected to have.
- */
-export function missingFixedCosts(
-  places: readonly LocationRef[],
-  costs: readonly RecurringExpense[],
-  month: string,
-): FixedCostGap[] {
-  if (places.length < 2) return [];
-  const names = new Map<string, string>();
-  for (const c of costs)
-    if (activeIn(c, month)) names.set(c.name.trim().toLowerCase(), c.name.trim());
-  const gaps: FixedCostGap[] = [];
-  for (const [key, name] of names) {
-    for (const place of places) {
-      const has = costs.some(
-        (c) => c.location_id === place.id && sameName(c.name, key) && notEnded(c, month),
-      );
-      if (has) continue;
-      const others = places
-        .filter((p) => p.id !== place.id)
-        .map((p) =>
-          costs.find((c) => c.location_id === p.id && sameName(c.name, key) && activeIn(c, month)),
-        );
-      const [model] = others;
-      if (model !== undefined && others.every((c) => c !== undefined)) {
-        gaps.push({
-          name,
-          locationId: place.id,
-          cents: model.amount,
-          categoryId: model.category_id,
-        });
-      }
-    }
-  }
-  return gaps;
-}
-
-/** What the add form starts with when tapping a missing fixed cost. */
-export const fixedCostPrefill = (gap: FixedCostGap) => ({
-  name: gap.name,
-  cents: gap.cents,
-  categoryId: gap.categoryId,
-  place: gap.locationId,
-});
+  c.starts_on <= monthEnd(month) && (c.ends_on == null || c.ends_on >= monthStart(month));
 
 /** The month's money out as the statement reports it: expenses (fixed costs included) + payroll. */
 export const monthTotal = (lines: { expenses: number; payroll: number }): number =>

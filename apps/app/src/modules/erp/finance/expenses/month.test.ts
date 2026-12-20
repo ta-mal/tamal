@@ -1,8 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { LocationRef, PayrollEntry, RecurringExpense } from '@tamal/api-client';
 import {
-  fixedCostPrefill,
-  missingFixedCosts,
+  activeIn,
   missingPayroll,
   monthEnd,
   monthLabel,
@@ -85,73 +84,72 @@ describe('Falta in the payroll grid', () => {
     pay('p', '2026-12-07', '2026-12-13'),
     pay('p', '2026-12-14', '2026-12-20'),
   ];
+  const gaps = (rows: ReturnType<typeof missingPayroll>) =>
+    rows.flatMap((r) => r.cells.filter((c) => c.missing).map((c) => [r.place.name, c.week.start]));
 
   it('marks Norte weeks 2 and 3 and nothing else', () => {
-    const grid = missingPayroll([CENTRO, NORTE, PLAZA], weeks, entries);
-    expect(
-      grid.flatMap((r) =>
-        r.cells.filter((c) => c.entry === null).map((c) => [r.place.name, c.week.start]),
-      ),
-    ).toEqual([
+    const grid = missingPayroll([CENTRO, NORTE, PLAZA], weeks, entries, '2026-12-01', '2026-12-19');
+    expect(gaps(grid)).toEqual([
       ['Norte', '2026-12-07'],
       ['Norte', '2026-12-14'],
     ]);
   });
 
-  it('a period of other dates that touches the week records it', () => {
-    const fortnight = [pay('n', '2026-11-30', '2026-12-13')];
-    const grid = missingPayroll([NORTE], weeks, fortnight);
-    expect(grid[0]?.cells.map((c) => c.entry !== null)).toEqual([true, true, false]);
+  it('a partial entry (1-3 dic) leaves the week missing', () => {
+    const grid = missingPayroll(
+      [NORTE],
+      weeks,
+      [pay('n', '2026-12-01', '2026-12-03')],
+      '2026-12-01',
+      '2026-12-19',
+    );
+    expect(grid[0]?.cells[0]?.missing).toBe(true);
   });
 
-  it('prefers the entry of exactly that week', () => {
-    const both = [pay('n', '2026-11-30', '2026-12-13', 1), pay('n', '2026-12-07', '2026-12-13', 2)];
-    const cell = missingPayroll([NORTE], weeks, both)[0]?.cells[1];
-    expect(cell?.entry?.amount).toBe(2);
+  it('days before the month or after today are not owed', () => {
+    // week 30 nov-6 dic: only 1-6 dic count; a day of the next week not yet reached does not either
+    const grid = missingPayroll(
+      [NORTE],
+      weeks,
+      [pay('n', '2026-12-01', '2026-12-13')],
+      '2026-12-01',
+      '2026-12-10',
+    );
+    expect(grid[0]?.cells.map((c) => c.missing)).toEqual([false, false, false]);
+  });
+
+  it('a fortnight records both weeks and is said by its dates, not repeated as an amount', () => {
+    const grid = missingPayroll(
+      [NORTE],
+      weeks,
+      [pay('n', '2026-11-30', '2026-12-13')],
+      '2026-12-01',
+      '2026-12-13',
+    );
+    const [w1, w2] = grid[0]?.cells ?? [];
+    expect([w1?.missing, w2?.missing]).toEqual([false, false]);
+    expect([w1?.entry, w2?.entry]).toEqual([null, null]);
+    expect(w1?.within?.period_end).toBe('2026-12-13');
+  });
+
+  it('shows the amount of the entry of exactly that week', () => {
+    const grid = missingPayroll(
+      [NORTE],
+      weeks,
+      [pay('n', '2026-11-30', '2026-12-06', 7)],
+      '2026-12-01',
+      '2026-12-06',
+    );
+    expect(grid[0]?.cells[0]?.entry?.amount).toBe(7);
   });
 });
 
-describe('Falta in the fixed costs', () => {
-  const costs = [
-    cost('c', 'Renta', 3000000),
-    cost('p', 'Renta', 2400000),
-    cost('n', 'Gas', 150000),
-    cost('c', 'Gas', 155000),
-    cost('p', 'Gas', 150000),
-  ];
-
-  it('marks Renta Norte: every other branch has it and Norte has none', () => {
-    const gaps = missingFixedCosts([CENTRO, NORTE, PLAZA], costs, '2026-12-01');
-    expect(gaps).toEqual([
-      { name: 'Renta', locationId: 'n', cents: 3000000, categoryId: 'cat-renta' },
-    ]);
-  });
-
-  it('a cost that ended before the month is not there to be missing', () => {
-    const old = [...costs, cost('n', 'Renta', 1, { ends_on: '2026-10-31' })];
-    expect(missingFixedCosts([CENTRO, NORTE, PLAZA], old, '2026-12-01')).toHaveLength(1);
-  });
-
-  it('a cost that starts next month is not owed yet', () => {
-    const later = [
-      cost('c', 'Internet', 50000),
-      cost('p', 'Internet', 50000, { starts_on: '2027-01-01' }),
-    ];
-    expect(missingFixedCosts([CENTRO, PLAZA], later, '2026-12-01')).toEqual([]);
-  });
-
-  it('one branch has nothing to compare with', () => {
-    expect(missingFixedCosts([CENTRO], costs, '2026-12-01')).toEqual([]);
-  });
-
-  it('turns a gap into the add form of that cost', () => {
-    const [gap] = missingFixedCosts([CENTRO, NORTE, PLAZA], costs, '2026-12-01');
-    expect(gap && fixedCostPrefill(gap)).toEqual({
-      name: 'Renta',
-      cents: 3000000,
-      categoryId: 'cat-renta',
-      place: 'n',
-    });
+describe('fixed costs running in the month', () => {
+  it('clips to the month', () => {
+    expect(activeIn(cost('c', 'Renta', 1), '2026-12-01')).toBe(true);
+    expect(activeIn(cost('c', 'Renta', 1, { ends_on: '2026-10-31' }), '2026-12-01')).toBe(false);
+    expect(activeIn(cost('c', 'Renta', 1, { starts_on: '2027-01-01' }), '2026-12-01')).toBe(false);
+    expect(activeIn(cost('c', 'Renta', 1, { ends_on: '2026-12-01' }), '2026-12-01')).toBe(true);
   });
 });
 
