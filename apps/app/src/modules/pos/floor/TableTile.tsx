@@ -5,6 +5,8 @@ import { formatCentavos, S } from '../../../strings';
 import { Icon } from '../../../ui/Icon';
 import { minutesOpen, unsentLines } from '../orders';
 import { oldestOf, type TableStage, tableStage, totalOf } from './floor';
+import '../floor.css';
+import '../floorTiles.css';
 
 /** The pill of each state. The words say the state; the colour only repeats it. */
 export const STAGE_PILL: Readonly<Record<TableStage, string>> = {

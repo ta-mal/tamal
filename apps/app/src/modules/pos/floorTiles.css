@@ -1,0 +1,29 @@
+/* A table's tile on the floor (#1144 slice 2): whatever it holds stays inside it. A phone's tile is
+   about 150 px wide (two to a row) and a long label, a pill, "435 h 32 min" and a total do not
+   always fit side by side, so the head and the foot wrap onto a second row instead of being cut
+   by the tile's rounded edge. Loaded after floor.css. */
+
+.pos-table {
+  grid-template-columns: minmax(0, 1fr);
+}
+.pos-table-head {
+  flex-wrap: wrap;
+  row-gap: 4px;
+}
+.pos-table-label {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.pos-table-who {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.pos-table-foot {
+  flex-wrap: wrap;
+  row-gap: 2px;
+}
+/* The total keeps the right edge, alone on its row when the time takes the width. */
+.pos-table-amount {
+  margin-inline-start: auto;
+  white-space: nowrap;
+}

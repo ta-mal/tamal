@@ -358,6 +358,41 @@ function ItemForm({
             )}
           </div>
         )}
+        {/* How many comes first (#1144): on a phone the groups, the note and the seats push it
+            under the fold, and it is the one thing every dish asks. */}
+        {!byWeight && (
+          <div className="pos-stepper-row" role="group" aria-labelledby={`${formId}-qty`}>
+            <span className="pos-label" id={`${formId}-qty`}>
+              {S.pos.item.quantity}
+            </span>
+            <span className="pos-stepper">
+              <button
+                type="button"
+                className="pos-step"
+                aria-label={S.pos.item.less}
+                disabled={count <= 1}
+                onClick={() => {
+                  setCount((before) => Math.max(1, before - 1));
+                }}
+              >
+                <Icon name="minus" />
+              </button>
+              <output className="pos-stepper-value" aria-live="polite">
+                {count}
+              </output>
+              <button
+                type="button"
+                className="pos-step"
+                aria-label={S.pos.item.more}
+                onClick={() => {
+                  setCount((before) => before + 1);
+                }}
+              >
+                <Icon name="plus" />
+              </button>
+            </span>
+          </div>
+        )}
         {rules.map((rule) => {
           const single = isSingleChoice(rule);
           const labelId = `${formId}-${rule.group.id}`;
@@ -509,40 +544,6 @@ function ItemForm({
             )}
           </div>
         </div>
-
-        {!byWeight && (
-          <div className="pos-stepper-row" role="group" aria-labelledby={`${formId}-qty`}>
-            <span className="pos-label" id={`${formId}-qty`}>
-              {S.pos.item.quantity}
-            </span>
-            <span className="pos-stepper">
-              <button
-                type="button"
-                className="pos-step"
-                aria-label={S.pos.item.less}
-                disabled={count <= 1}
-                onClick={() => {
-                  setCount((before) => Math.max(1, before - 1));
-                }}
-              >
-                <Icon name="minus" />
-              </button>
-              <output className="pos-stepper-value" aria-live="polite">
-                {count}
-              </output>
-              <button
-                type="button"
-                className="pos-step"
-                aria-label={S.pos.item.more}
-                onClick={() => {
-                  setCount((before) => before + 1);
-                }}
-              >
-                <Icon name="plus" />
-              </button>
-            </span>
-          </div>
-        )}
       </form>
     </Sheet>
   );

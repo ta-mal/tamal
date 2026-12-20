@@ -90,6 +90,9 @@
        Cobrar) on a short phone make the panel scroll instead of cutting the foot. */
     min-height: 0;
     gap: 8px;
+    /* The ticket is the whole width, not as wide as what it holds: the foot's three buttons keep
+       their places when "Enviar" becomes "Todo enviado". */
+    align-items: stretch;
   }
   .pos-order-body .pos-menu {
     overflow-y: auto;
@@ -204,5 +207,66 @@
   }
   .pos-ticket-total b {
     font-size: 24px;
+  }
+
+  /* A cashier's foot is one row, not three (#1144 slice 2): Enviar, Cobrar (its amount under
+     the word) and Cuenta as the receipt icon, so on a 360 x 640 phone Cobrar is in view with
+     the tab bar and nothing scrolls to reach it. Cuenta keeps its name for a screen reader. */
+  .pos-ticket-actions:has(> .pos-pay-button) {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) 56px;
+    column-gap: 6px;
+  }
+  .pos-ticket-actions:has(> .pos-pay-button) > .pos-send,
+  .pos-ticket-actions:has(> .pos-pay-button) > .pos-all-sent {
+    grid-column: auto;
+    padding-inline: 8px;
+    font-size: 16px;
+  }
+  .pos-ticket-actions:has(> .pos-pay-button) > .pos-send .icon {
+    display: none;
+  }
+  .pos-ticket-actions:has(> .pos-pay-button) > .pos-pay-button {
+    grid-column: auto;
+    flex-direction: column;
+    justify-content: center;
+    gap: 2px;
+    margin: 0;
+    padding-inline: 6px;
+    font-size: 16px;
+    line-height: 1.1;
+  }
+  .pos-ticket-actions:has(> .pos-pay-button) > .pos-pay-button .icon {
+    display: none;
+  }
+  .pos-ticket-actions:has(> .pos-pay-button) > .pos-pay-button span {
+    margin: 0;
+    font-size: 14px;
+  }
+  .pos-ticket-actions:has(> .pos-pay-button) > .pos-bill-button {
+    order: 3;
+    grid-column: auto;
+    width: 56px;
+    padding: 0;
+    font-size: 0;
+  }
+  .pos-ticket-actions:has(> .pos-pay-button) > .pos-bill-button .icon {
+    display: block;
+    width: 24px;
+    height: 24px;
+    margin: 0;
+  }
+}
+
+/* A short phone (360 x 640): "Pedido, 4 artículos" is only for a screen reader, which gives the
+   lines and the foot (Cobrar included, after a send adds "Reimprimir comanda") the 36 px. */
+@media (max-width: 720px) and (max-height: 700px) {
+  /* Not the head that holds the guests' chips (before the first send): they are taps. */
+  .pos-ticket-head:not(:has(.pos-guest-chips)) {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
   }
 }
