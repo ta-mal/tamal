@@ -459,9 +459,26 @@
   font-size: 24px;
   letter-spacing: -0.03em;
 }
+/* #1192, #1193: on a short screen the sheet may use nearly all of it and its header, foot and
+   body padding shrink, so a form and its primary button fit without scrolling. */
+@media (max-height: 860px) {
+  .pos-sheet,
+  .pos-sheet-box {
+    max-height: 96dvh;
+  }
+  .pos-sheet-head {
+    padding: 8px 8px 4px 16px;
+  }
+  .pos-sheet-head h2 {
+    font-size: 22px;
+  }
+  .pos-sheet-foot {
+    padding: 8px 16px max(12px, env(safe-area-inset-bottom));
+  }
+}
 .pos-sheet-close {
-  min-width: 44px;
-  min-height: 44px;
+  min-width: 48px;
+  min-height: 48px;
   display: inline-grid;
   place-items: center;
   border: 0;
@@ -477,6 +494,12 @@
   gap: 12px;
   padding: 4px 20px max(20px, env(safe-area-inset-bottom));
   overflow-y: auto;
+}
+/* After the base rule above, or it would not win (#1192). */
+@media (max-height: 860px) {
+  .pos-sheet-body {
+    padding: 4px 16px 12px;
+  }
 }
 
 .pos-detail {

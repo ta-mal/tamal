@@ -208,3 +208,148 @@
   font-weight: 700;
   font-variant-numeric: tabular-nums;
 }
+
+/* #1192, #1193: the pay sheet fits a 390 px phone and a 1024 x 768 tablet with no sideways
+   overflow and no scrolling before the cash buttons. Every grid cell may shrink below its
+   content (`minmax(0, 1fr)`), the amount and the cash typed sit on one row with their label,
+   and the four methods and the tip chips each take one row. */
+.pos-pay {
+  grid-template-columns: minmax(0, 1fr);
+  gap: 12px;
+}
+.pos-pay > * {
+  min-width: 0;
+}
+.pos-pay .pos-label em {
+  display: block;
+}
+.pos-pay .pos-chip {
+  min-height: 48px;
+}
+.pos-pay .pos-methods {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+.pos-pay .pos-method {
+  min-height: 48px;
+  padding: 0 2px;
+  font-size: 15px;
+  text-align: center;
+}
+.pos-pay .pos-money {
+  min-width: 0;
+}
+.pos-pay .pos-money .pos-input {
+  width: 100%;
+}
+.pos-pay .pos-money-row {
+  min-width: 0;
+}
+/* One row: the label (and its hint) on the left, the field on the right. */
+.pos-pay-row {
+  grid-template-columns: fit-content(190px) minmax(0, 1fr);
+  align-items: center;
+  column-gap: 12px;
+}
+.pos-pay-row .pos-label {
+  display: block;
+}
+.pos-pay-row .pos-label em {
+  margin-top: 2px;
+}
+.pos-pay-row > :not(.pos-label) {
+  min-width: 0;
+}
+.pos-pay-cash > .pos-quick,
+.pos-pay-cash > .pos-change {
+  grid-column: 1 / -1;
+}
+.pos-pay-cash .pos-quick-cash .pos-chip {
+  min-width: 0;
+  min-height: 56px;
+  padding: 0 4px;
+  font-size: 17px;
+}
+.pos-pay-cash .pos-quick-cash {
+  gap: 6px;
+}
+.pos-pay-cash .pos-change {
+  min-height: 24px;
+  font-size: 16px;
+}
+.pos-pay-cash .pos-change b {
+  font-size: 22px;
+}
+/* The checks and the tip presets share a row; the amount sits under the name. */
+.pos-pay-checks .pos-chip,
+.pos-pay-tip .pos-chip {
+  display: flex;
+  flex: 1 1 0;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  min-width: 0;
+  padding: 0 6px;
+  line-height: 1.15;
+  text-align: center;
+}
+.pos-pay-checks .pos-quick {
+  flex-wrap: wrap;
+}
+.pos-pay-checks .pos-chip {
+  flex-basis: 28%;
+}
+.pos-pay-tip .pos-quick {
+  gap: 6px;
+}
+/* More presets than fit on a row wrap onto the next one, never shrink below a readable chip. */
+.pos-pay-tip .pos-chip {
+  flex-basis: 56px;
+  min-width: 56px;
+  padding: 0 2px;
+  font-size: 15px;
+}
+.pos-pay-tip .pos-chip:first-child {
+  flex-grow: 1.5;
+}
+.pos-pay-tip .pos-chip:last-child {
+  flex-grow: 0.8;
+}
+.pos-pay-tip .pos-chip small,
+.pos-pay-checks .pos-chip small {
+  margin-left: 0;
+  font-size: 13px;
+}
+@media (max-width: 719px) {
+  /* A phone: no room for the hints, the form's gaps shrink, the methods are two by two. */
+  /* The hints stay for screen readers. */
+  .pos-pay .pos-label em {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+  .pos-pay .pos-methods {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 6px;
+  }
+  .pos-pay .pos-method {
+    font-size: 17px;
+  }
+}
+/* A short screen (a phone upright or a tablet on its side): the section names are redundant next
+   to "Efectivo", "Sin propina" and the check chips, so they stay for readers only. */
+@media (max-height: 860px) {
+  .pos-pay {
+    gap: 8px;
+  }
+  .pos-pay-lean > .pos-label {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+}
