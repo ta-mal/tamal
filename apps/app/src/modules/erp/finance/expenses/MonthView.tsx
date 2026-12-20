@@ -28,6 +28,7 @@ import {
 import { PayrollSheet } from './PayrollList';
 import { periodLabel } from './payroll';
 import './month.css';
+import { toast } from 'sonner';
 
 const ALL = '';
 
@@ -55,7 +56,6 @@ export function MonthView({ admin }: { admin: AdminContextValue }) {
   const [back, setBack] = useState(0);
   const [place, setPlace] = useState(ALL);
   const [adding, setAdding] = useState<Adding | null>(null);
-  const [toast, setToast] = useState('');
   const month = shiftMonth(monthStart(today), -back);
   const weeks = useMemo(() => monthWeeks(month, today), [month, today]);
   const key = `${month}:${place}`;
@@ -314,7 +314,7 @@ export function MonthView({ admin }: { admin: AdminContextValue }) {
             // the API's own row clears the Falta, with no second read
             change((d) => ({ ...d, payroll: [made, ...d.payroll] }));
             setAdding(null);
-            setToast(T.payroll.saved);
+            toast.success(T.payroll.saved);
             // the statement (and so the header) is the server's: read it again
             reload();
           }}
@@ -337,14 +337,11 @@ export function MonthView({ admin }: { admin: AdminContextValue }) {
           onSaved={(made) => {
             change((d) => ({ ...d, costs: [...d.costs, made] }));
             setAdding(null);
-            setToast(T.fixed.saved);
+            toast.success(T.fixed.saved);
             reload();
           }}
         />
       )}
-      <p className="expense-toast" role="status" data-empty={toast === ''}>
-        {toast}
-      </p>
     </div>
   );
 }

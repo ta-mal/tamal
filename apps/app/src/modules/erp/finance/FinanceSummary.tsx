@@ -37,11 +37,9 @@ const parsePeriod = (raw: string): Word | null =>
 const parseTab = (raw: string): 'resumen' | 'desglose' | null => (raw === 'desglose' ? raw : null);
 const parseText = (raw: string): string => raw;
 
-/** Whole pesos when there are no centavos ("$50,650"), else with them. */
+/** Whole pesos, as the B sketch ("$50,650"): the Resumen reads at a glance; the Desglose keeps centavos. */
 export function pesos(centavos: number): string {
-  return centavos % 100 === 0
-    ? formatCentavos(centavos).replace(/\.00$/, '')
-    : formatCentavos(centavos);
+  return formatCentavos(Math.round(centavos / 100) * 100).replace(/\.00$/, '');
 }
 
 const ARROW = { up: '▲', down: '▼', same: '■' } as const;
@@ -58,7 +56,8 @@ function Change({
   return (
     <span className={`${className} tone-${change.tone}`} data-tone={change.tone}>
       <span aria-hidden="true">{ARROW[change.direction]}</span> {text}
-      {change.tone === 'watch' && <span className="finance-review"> · {T.review}</span>}
+      {/* the judgement is the colour on screen; a screen reader still hears it */}
+      {change.tone === 'watch' && <span className="sr-only"> · {T.review}</span>}
     </span>
   );
 }
@@ -72,6 +71,33 @@ function pctText(pct: string | null | undefined): string {
   if (pct === null || pct === undefined) return '';
   const n = Number(pct);
   return ` · ${n > 0 ? '+' : n < 0 ? '−' : ''}${Math.abs(n).toFixed(1)}%`;
+}
+
+const DAY_SHORT = ['dom', 'lun', 'mar', 'mié', 'jue', 'vie', 'sáb'];
+const MONTH_SHORT = [
+  'ene',
+  'feb',
+  'mar',
+  'abr',
+  'may',
+  'jun',
+  'jul',
+  'ago',
+  'sep',
+  'oct',
+  'nov',
+  'dic',
+];
+const dayText = (iso: string, withMonth: boolean): string => {
+  const [y = 0, m = 1, d = 1] = iso.split('-').map(Number);
+  const wd = DAY_SHORT[new Date(Date.UTC(y, m - 1, d)).getUTCDay()] ?? '';
+  return `${wd} ${String(d)}${withMonth ? ` ${MONTH_SHORT[m - 1] ?? ''}` : ''}`;
+};
+/** "lun 14 – dom 20 dic"; one day alone "dom 20 dic"; across months each day says its month. */
+export function rangeText(range: DateRange): string {
+  if (range.start === range.end) return dayText(range.end, true);
+  const sameMonth = range.start.slice(0, 7) === range.end.slice(0, 7);
+  return `${dayText(range.start, !sameMonth)} – ${dayText(range.end, true)}`;
 }
 
 interface Loaded {
@@ -91,10 +117,13 @@ interface Loaded {
 export function FinanceSummary({
   admin,
   onOpenExpenses,
+  onNewExpense,
 }: {
   admin: AdminContextValue;
   /** Opens Finanzas › Gastos y nómina; absent when the person cannot open it. */
   onOpenExpenses?: (() => void) | undefined;
+  /** Opens Gastos y nómina with "Nuevo gasto" open; absent when the person cannot record one. */
+  onNewExpense?: (() => void) | undefined;
 }) {
   const { api, onExpired, locations } = admin;
   const [tabWord, setTabWord] = useUrlParam('vista', parseTab, 'resumen');
@@ -145,61 +174,82 @@ export function FinanceSummary({
 
   return (
     <div className="finance">
-      <div role="tablist" aria-label={T.tabs.label} className="finance-tabs" onKeyDown={onTabKey}>
-        {(['summary', 'breakdown'] as const).map((t) => (
-          <button
-            key={t}
-            ref={(el) => {
-              tabs.current[t] = el;
-            }}
-            type="button"
-            role="tab"
-            id={`${ids}-${t}`}
-            aria-selected={tab === t}
-            aria-controls={`${ids}-panel`}
-            tabIndex={tab === t ? 0 : -1}
-            className="finance-tab"
-            onClick={() => {
-              setTab(t);
-            }}
+      <div className="finance-head">
+        <div className="finance-head-left">
+          <div
+            role="tablist"
+            aria-label={T.tabs.label}
+            className="finance-tabs finance-tabs-pill"
+            onKeyDown={onTabKey}
           >
-            {T.tabs[t]}
-          </button>
-        ))}
-      </div>
-      <div className="finance-controls">
-        <div role="group" aria-label={T.periodLabel} className="finance-seg">
-          {PERIODS.map((p) => (
-            <button
-              key={p}
-              type="button"
-              aria-pressed={period === p}
-              onClick={() => {
-                setWord(WORDS[p]);
+            {(['summary', 'breakdown'] as const).map((t) => (
+              <button
+                key={t}
+                ref={(el) => {
+                  tabs.current[t] = el;
+                }}
+                type="button"
+                role="tab"
+                id={`${ids}-${t}`}
+                aria-selected={tab === t}
+                aria-controls={`${ids}-panel`}
+                tabIndex={tab === t ? 0 : -1}
+                className="finance-tab"
+                onClick={() => {
+                  setTab(t);
+                }}
+              >
+                {T.tabs[t]}
+              </button>
+            ))}
+          </div>
+        </div>
+        <div className="finance-controls">
+          <div className="field finance-pill">
+            <label htmlFor={`${ids}-period`} className="sr-only">
+              {T.periodLabel}
+            </label>
+            <select
+              id={`${ids}-period`}
+              value={period}
+              onChange={(e) => {
+                const p = PERIODS.find((x) => x === e.target.value);
+                if (p !== undefined) setWord(WORDS[p]);
               }}
             >
-              {T.periods[p]}
+              {PERIODS.map((p) => (
+                <option key={p} value={p}>
+                  {T.periods[p]}
+                </option>
+              ))}
+            </select>
+          </div>
+          <div className="field finance-pill finance-place">
+            <label htmlFor={`${ids}-place`} className="sr-only">
+              {T.placeLabel}
+            </label>
+            <select
+              id={`${ids}-place`}
+              value={place}
+              onChange={(e) => {
+                setPlace(e.target.value);
+              }}
+            >
+              <option value={ALL}>{T.allPlaces}</option>
+              {locations.map((l) => (
+                <option key={l.id} value={l.id}>
+                  {l.name}
+                </option>
+              ))}
+            </select>
+          </div>
+          {onNewExpense !== undefined && (
+            <button type="button" className="btn btn-primary finance-new" onClick={onNewExpense}>
+              {T.newExpense}
             </button>
-          ))}
+          )}
+          {status !== 'online' && <span className="chip chip-warn">{T.offline}</span>}
         </div>
-        <div className="field finance-place">
-          <label htmlFor={`${ids}-place`}>{T.placeLabel}</label>
-          <select
-            id={`${ids}-place`}
-            value={place}
-            onChange={(e) => {
-              setPlace(e.target.value);
-            }}
-          >
-            <option value={ALL}>{T.allPlaces}</option>
-            {locations.map((l) => (
-              <option key={l.id} value={l.id}>
-                {l.name}
-              </option>
-            ))}
-          </select>
-        </div>
-        {status !== 'online' && <span className="chip chip-warn">{T.offline}</span>}
       </div>
       <div role="tabpanel" id={`${ids}-panel`} aria-labelledby={`${ids}-${tab}`}>
         {tab === 'breakdown' ? (
@@ -284,62 +334,63 @@ function Figures({
   const loss = isLoss(d.net_profit.value);
   const split = statement === null ? null : splitOf100(statement.total.lines);
   return (
-    <div className="finance-stack">
-      {missing}
-      <div className="finance-grid">
-        <div className="finance-col">
-          <section
-            className={loss ? 'finance-hero is-loss' : 'finance-hero'}
-            aria-label={loss ? T.heroLoss : T.hero}
-          >
-            <p className="finance-hero-label">{loss ? T.heroLoss : T.hero}</p>
+    <div className="finance-stack finance-board">
+      <div className={loss ? 'finance-lead is-loss' : 'finance-lead'}>
+        <section
+          className={loss ? 'finance-hero is-loss' : 'finance-hero'}
+          aria-label={loss ? T.heroLoss : T.hero}
+        >
+          <div className="finance-hero-main">
+            <p className="finance-hero-label">
+              {loss ? T.heroLoss : T.hero} {T.heroWhen[period]} ·{' '}
+              <span className="finance-hero-dates">{rangeText(range)}</span>
+            </p>
             <p className="finance-hero-value mono" data-testid="profit">
               {pesos(Math.abs(d.net_profit.value))}
             </p>
-            {d.net_profit.previous === null || d.net_profit.previous === undefined ? (
-              <p className="finance-hero-change">{T.noPrevious}</p>
-            ) : (
-              <Change
-                className="finance-hero-change"
-                change={profit}
-                text={moneyText(profit, name) + pctText(d.net_profit.change_pct)}
-              />
-            )}
-          </section>
-          {statement !== null && period !== 'day' && (
-            <ProfitChart
-              bars={dayBars(statement.periods, today, period)}
-              money={pesos}
-              period={period}
+          </div>
+          {d.net_profit.previous === null || d.net_profit.previous === undefined ? (
+            <p className="finance-hero-change">{T.noPrevious}</p>
+          ) : (
+            <Change
+              className="finance-hero-change"
+              change={profit}
+              text={moneyText(profit, name) + pctText(d.net_profit.change_pct)}
             />
           )}
-        </div>
-        <div className="finance-col">
-          <div className="finance-figures">
-            <Figure label={T.figures.sales} value={pesos(d.net_sales.value)}>
-              <Change className="finance-change" change={sales} text={moneyText(sales, name)} />
-            </Figure>
-            <Figure label={T.figures.cost} value={pesos(d.cost_of_goods.value)}>
-              <Change className="finance-change" change={cost} text={moneyText(cost, name)} />
-            </Figure>
-            <Figure
-              label={T.figures.margin}
-              value={marginValue === null ? '—' : `${Number(marginValue).toFixed(1)}%`}
-            >
-              <Change
-                className="finance-change"
-                change={margin}
-                text={
-                  margin.direction === 'same'
-                    ? T.same(name)
-                    : `${margin.sign}${margin.points} ${T.points} ${T.vs(name)}`
-                }
-              />
-            </Figure>
-          </div>
-          {split !== null && <Per100 split={split} />}
-        </div>
+        </section>
+        {statement !== null && period !== 'day' && (
+          <ProfitChart
+            bars={dayBars(statement.periods, today, period)}
+            money={pesos}
+            period={period}
+          />
+        )}
       </div>
+      {missing}
+      <div className="finance-figures">
+        <Figure label={T.figures.sales} value={pesos(d.net_sales.value)}>
+          <Change className="finance-change" change={sales} text={moneyText(sales, name)} />
+        </Figure>
+        <Figure label={T.figures.cost} value={pesos(d.cost_of_goods.value)}>
+          <Change className="finance-change" change={cost} text={moneyText(cost, name)} />
+        </Figure>
+        <Figure
+          label={T.figures.margin}
+          value={marginValue === null ? '—' : `${Number(marginValue).toFixed(1)}%`}
+        >
+          <Change
+            className="finance-change"
+            change={margin}
+            text={
+              margin.direction === 'same'
+                ? T.same(name)
+                : `${margin.sign}${margin.points} ${T.points} ${T.vs(name)}`
+            }
+          />
+        </Figure>
+      </div>
+      {split !== null && <Per100 split={split} />}
       <BestWorstDishes d={d} />
     </div>
   );

@@ -145,7 +145,7 @@ test('a 409 on the same key closes the sheet and says it was already saved', asy
   await sheet.getByRole('button', { name: 'Guardar' }).click();
   await expect(sheet).toBeHidden();
   await expect(
-    page.getByRole('status').filter({ hasText: 'Este gasto ya se había guardado' }),
+    page.locator('[data-sonner-toast]').filter({ hasText: 'Este gasto ya se había guardado' }),
   ).toBeVisible();
 });
 

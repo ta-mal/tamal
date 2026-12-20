@@ -16,6 +16,7 @@ import { failureOf, LedgerSheet, PlaceSelect, type SaveFailure } from './LedgerS
 import { LEDGER_ES as T } from './ledgerStrings';
 import { shortDate } from './payroll';
 import './fixedCosts.css';
+import { toast } from 'sonner';
 
 interface Loaded {
   costs: RecurringExpense[];
@@ -28,7 +29,6 @@ export function FixedCosts({ admin }: { admin: AdminContextValue }) {
   const today = useBusinessDate();
   const canWrite = canRecordExpense(admin.role);
   const [editing, setEditing] = useState<RecurringExpense | 'new' | null>(null);
-  const [toast, setToast] = useState('');
 
   const fetchIt = useCallback(async (): Promise<Loaded> => {
     const [costs, categories] = await Promise.all([
@@ -132,15 +132,12 @@ export function FixedCosts({ admin }: { admin: AdminContextValue }) {
                 : [...d.costs, made],
             }));
             setEditing(null);
-            setToast(T.fixed.saved);
+            toast.success(T.fixed.saved);
             // an amount change starts a new row on the server: read the real list again
             if (restarted) reload();
           }}
         />
       )}
-      <p className="expense-toast" role="status" data-empty={toast === ''}>
-        {toast}
-      </p>
     </div>
   );
 }

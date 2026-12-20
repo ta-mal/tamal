@@ -1,4 +1,5 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { type CSSProperties, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Toaster } from 'sonner';
 import { type Device, isApiError, type LocationRef, type Me } from '@tamal/api-client';
 import { makeApi } from '../api';
 import { destinationsFor } from '../modules/access';
@@ -494,6 +495,17 @@ export function ManagerApp({ onBack }: { onBack: () => void }) {
       <ConnectionNote tablet={false} />
       <AdminContext.Provider value={adminContext}>{screen}</AdminContext.Provider>
       {keepDevices && devices}
+      <Toaster
+        position="bottom-right"
+        style={
+          {
+            '--normal-bg': 'var(--card)',
+            '--normal-text': 'var(--foreground)',
+            '--normal-border': 'var(--border)',
+            fontFamily: 'var(--font-sans)',
+          } as CSSProperties
+        }
+      />
     </Shell>
   );
 }

@@ -90,7 +90,8 @@ function Diff({ change }: { change: MoneyChange }) {
     <span className={`finance-change tone-${change.tone}`} data-tone={change.tone}>
       <span aria-hidden="true">{ARROW[change.direction]}</span>{' '}
       {change.direction === 'same' ? T.same : `${change.sign}${whole(change.amount)}`}
-      {change.tone === 'watch' && <span className="finance-review"> · {T.review}</span>}
+      {/* the judgement is the colour on screen; a screen reader still hears it */}
+      {change.tone === 'watch' && <span className="sr-only"> · {T.review}</span>}
     </span>
   );
 }
@@ -149,7 +150,10 @@ function Table({ rows, head }: { rows: Row[]; head: { current: string; previous:
         <tbody>
           {rows.map((r) => (
             <Fragment key={r.key}>
-              <tr className={r.total ? 'is-total' : undefined} data-row={r.key}>
+              <tr
+                className={r.total ? 'is-total' : open.has(r.key) ? 'is-open' : undefined}
+                data-row={r.key}
+              >
                 <th scope="row">
                   {r.detail.length > 0 ? (
                     <button

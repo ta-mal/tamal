@@ -29,7 +29,7 @@ async function goFinance(page: Page): Promise<void> {
 async function openBreakdown(page: Page): Promise<void> {
   await signInDemo(page, 'dueño');
   await goFinance(page);
-  await expect(page.getByTestId('profit')).toHaveText('$80,383.38');
+  await expect(page.getByTestId('profit')).toHaveText('$80,383');
   await page.getByRole('tab', { name: 'Desglose' }).click();
   await expect(page.getByTestId('breakdown')).toBeVisible();
 }
@@ -57,9 +57,10 @@ for (const [name, size] of [
       await expect(cell(page, 'net_sales', 1)).toHaveText('$171,200');
       await expect(cell(page, 'net_sales', 2)).toContainText('+$13,300');
       await expect(cell(page, 'net_sales', 3)).toHaveText('100.0%');
-      // a cost that rose is amber with the word, never colour alone
+      // a cost that rose is amber; the word "Revisa" is only for screen readers, not on screen
       await expect(cell(page, 'cost_of_goods', 2)).toContainText('+$6,300');
-      await expect(cell(page, 'cost_of_goods', 2)).toContainText('Revisa');
+      await expect(cell(page, 'cost_of_goods', 2).locator('.sr-only')).toHaveText(' · Revisa');
+      await expect(cell(page, 'cost_of_goods', 2).locator('.finance-review')).toHaveCount(0);
       await expect(cell(page, 'cost_of_goods', 2).locator('.finance-change')).toHaveAttribute(
         'data-tone',
         'watch',
@@ -107,7 +108,8 @@ test.describe('desglose rules', () => {
     const api = ((await (await statement).json()) as { total: { lines: { net_profit: number } } })
       .total.lines.net_profit;
     expect(api).toBe(8038338);
-    await expect(cell(page, 'net_profit', 0)).toHaveText(ganaste);
+    // Resumen says whole pesos (option B), the Desglose keeps the centavos: the same number
+    expect(ganaste).toBe('$80,383');
     await expect(cell(page, 'net_profit', 0)).toHaveText('$80,383.38');
     await expect(cell(page, 'net_profit', 0)).not.toHaveClass(/is-loss/);
   });
@@ -129,8 +131,7 @@ test.describe('desglose rules', () => {
 
   test('a period or branch picked in one tab holds in the other', async ({ page }) => {
     await openBreakdown(page);
-    const periods = page.getByRole('group', { name: 'Periodo' });
-    await periods.getByRole('button', { name: 'Día', exact: true }).click();
+    await page.getByLabel('Periodo').selectOption({ label: 'Día' });
     await expect(page.locator('.finance-table thead th').nth(1)).toHaveText('Hoy');
     await expect(page.locator('.finance-table thead th').nth(2)).toHaveText('Martes pasado');
     const branch = page.getByLabel('Sucursal');
@@ -138,17 +139,12 @@ test.describe('desglose rules', () => {
     if (options > 1) await branch.selectOption({ index: 1 });
     const chosen = await branch.inputValue();
     await page.getByRole('tab', { name: 'Resumen' }).click();
-    await expect(periods.getByRole('button', { name: 'Día', exact: true })).toHaveAttribute(
-      'aria-pressed',
-      'true',
-    );
+    const periods = page.getByLabel('Periodo');
+    await expect(periods).toHaveValue('day');
     await expect(branch).toHaveValue(chosen);
-    await periods.getByRole('button', { name: 'Mes', exact: true }).click();
+    await periods.selectOption({ label: 'Mes' });
     await page.getByRole('tab', { name: 'Desglose' }).click();
-    await expect(periods.getByRole('button', { name: 'Mes', exact: true })).toHaveAttribute(
-      'aria-pressed',
-      'true',
-    );
+    await expect(periods).toHaveValue('month');
     await expect(page.locator('.finance-table thead th').nth(1)).toHaveText('Este mes');
     await expect(branch).toHaveValue(chosen);
   });
@@ -185,10 +181,7 @@ test.describe('desglose rules', () => {
     const tableRed = await cell(page, 'net_profit', 0).evaluate((e) => getComputedStyle(e).color);
     await page.getByRole('tab', { name: 'Resumen' }).click();
     // the month legend says the worst day in the loss colour
-    await page
-      .getByRole('group', { name: 'Periodo' })
-      .getByRole('button', { name: 'Mes', exact: true })
-      .click();
+    await page.getByLabel('Periodo').selectOption({ label: 'Mes' });
     const resumenRed = await page
       .locator('.is-loss-value')
       .first()

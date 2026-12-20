@@ -7,6 +7,7 @@ import { DishCosting } from './costing/DishCosting';
 import { ExpensesHome } from './finance/expenses/ExpensesHome';
 import { FinanceSummary } from './finance/FinanceSummary';
 import { StockScreen, type StockAccess } from './StockScreen';
+import { askNewExpense, canRecordExpense } from './finance/expenses/expenses';
 import { canOpenStock, canSeeMovements, useTabletErp } from '../../shell/tabletErp';
 
 const noop = () => undefined;
@@ -53,6 +54,14 @@ export default function ErpModule(props: ModuleScreenProps) {
         admin={admin}
         onOpenExpenses={
           canOpenExpenses && props.onSection ? () => props.onSection?.('expenses') : undefined
+        }
+        onNewExpense={
+          canOpenExpenses && props.onSection && canRecordExpense(admin.role)
+            ? () => {
+                askNewExpense();
+                props.onSection?.('expenses');
+              }
+            : undefined
         }
       />
     );

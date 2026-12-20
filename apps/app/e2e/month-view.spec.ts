@@ -145,7 +145,7 @@ for (const [name, size] of [
       await remember(page);
       await openMonth(page);
       // the Resumen's payroll phrases for the same month: the mock's statement has one (30 nov - 6 dic)
-      await expect(page.getByRole('region', { name: 'Te falta 1 cosa' })).toBeVisible();
+      await expect(page.getByRole('region', { name: 'Para revisar' })).toContainText('1 pendiente');
       expect(await noPageScroll(page)).toBeLessThanOrEqual(0);
       await expect(page.getByTestId('month-total')).toHaveText(/^\$[\d,]+\.\d\d$/);
       const group = page

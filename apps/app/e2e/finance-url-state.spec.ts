@@ -25,11 +25,12 @@ async function goTo(page: Page, name: string): Promise<void> {
     .click();
 }
 
-const period = (page: Page, name: string) =>
-  page.getByRole('group', { name: 'Periodo' }).getByRole('button', { name, exact: true });
+const VALUES: Record<string, string> = { Día: 'day', Semana: 'week', Mes: 'month' };
+const pickPeriod = (page: Page, name: string) =>
+  page.getByLabel('Periodo').selectOption({ label: name });
 
 async function expectView(page: Page, p: string, branch: string): Promise<void> {
-  await expect(period(page, p)).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.getByLabel('Periodo')).toHaveValue(VALUES[p] ?? p);
   await expect(page.getByLabel('Sucursal')).toHaveValue(branch);
 }
 
@@ -46,7 +47,7 @@ async function pickMesAndBranch(page: Page): Promise<string> {
   await signInDemo(page, 'dueño');
   await goTo(page, 'Finanzas');
   await expect(page.getByTestId('profit')).toBeVisible();
-  await period(page, 'Mes').click();
+  await pickPeriod(page, 'Mes');
   const branch = page.getByLabel('Sucursal');
   await branch.selectOption({ index: 1 });
   const id = await branch.inputValue();
