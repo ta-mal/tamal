@@ -1,3 +1,4 @@
+import { useEffect, useRef } from 'react';
 import { S } from '../../../strings';
 
 /** The count a "+" tap gives: one more than now, from 7, never past the 99 a table can hold. */
@@ -19,8 +20,27 @@ export function GuestChips({
   onChoose: (guests: number | null) => void;
 }) {
   const big = guests !== null && guests > 6;
+  const row = useRef<HTMLDivElement>(null);
+  const tapped = useRef(false);
+  // A phone's bar drops this row once a number is chosen (#1219): the tap's focus goes to the
+  // bar's button, which opens the sheet where the row is, instead of falling to the page.
+  useEffect(() => {
+    if (!tapped.current || row.current === null) return;
+    tapped.current = false;
+    const now = document.activeElement;
+    if (
+      row.current.offsetParent === null &&
+      (now === document.body || (now !== null && row.current.contains(now)))
+    ) {
+      document.querySelector<HTMLElement>('.pos-ticket-bar')?.focus();
+    }
+  }, [guests]);
   return (
     <div
+      ref={row}
+      onClickCapture={() => {
+        tapped.current = true;
+      }}
       className="pos-guest-chips"
       role="group"
       aria-label={S.pos.orderScreen.guestsAsk}

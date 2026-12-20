@@ -31,15 +31,34 @@ export function AddedToast({
   // text lets taps through; only "Deshacer" and "Otro extra" take them.
   useLayoutEffect(() => {
     const host = region.current;
-    if (notice === null || host === null) return;
-    const pane = document.querySelector('.pos-order .pos-menu')?.getBoundingClientRect();
-    if (pane === undefined) return;
-    host.style.setProperty('--toast-left', `${String(Math.round(pane.left + 8))}px`);
-    host.style.setProperty(
-      '--toast-bottom',
-      `${String(Math.round(document.documentElement.clientHeight - pane.bottom + 8))}px`,
-    );
-    host.style.setProperty('--toast-width', `${String(Math.round(pane.width - 16))}px`);
+    const menu = document.querySelector('.pos-order .pos-menu');
+    if (notice === null || host === null || menu === null) return;
+    // Measured when it shows and again whenever the pane or the window changes size (a turned
+    // screen, a keyboard, the order panel growing), so it never lingers where the pane was.
+    const place = () => {
+      const pane = menu.getBoundingClientRect();
+      // A pane with no size (hidden) gives no place: the stylesheet's own corner stays.
+      if (pane.width === 0 || pane.height === 0) {
+        for (const name of ['--toast-left', '--toast-bottom', '--toast-width']) {
+          host.style.removeProperty(name);
+        }
+        return;
+      }
+      host.style.setProperty('--toast-left', `${String(Math.round(pane.left + 8))}px`);
+      host.style.setProperty(
+        '--toast-bottom',
+        `${String(Math.round(document.documentElement.clientHeight - pane.bottom + 8))}px`,
+      );
+      host.style.setProperty('--toast-width', `${String(Math.round(pane.width - 16))}px`);
+    };
+    place();
+    window.addEventListener('resize', place);
+    const watch = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(place);
+    watch?.observe(menu);
+    return () => {
+      window.removeEventListener('resize', place);
+      watch?.disconnect();
+    };
   }, [notice]);
 
   useEffect(() => {

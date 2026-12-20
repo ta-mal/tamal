@@ -226,6 +226,13 @@
   inset: auto auto var(--toast-bottom, 16px) var(--toast-left, 16px);
   max-inline-size: var(--toast-width, none);
 }
+/* With no menu to measure, a phone's notice stays over its tab bar, never on the order's bar. */
+@media (max-width: 599px) {
+  .pos-toasts.is-added {
+    inset: auto auto var(--toast-bottom, calc(80px + env(safe-area-inset-bottom)))
+      var(--toast-left, 12px);
+  }
+}
 .pos-toast-action {
   pointer-events: auto;
   margin-inline-start: 16px;

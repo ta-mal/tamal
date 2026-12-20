@@ -135,7 +135,6 @@ for (const size of [...PHONES, ...BIG]) {
     await expect(toast).toBeVisible();
     await settled(page);
     await shot(page, '10-notice');
-    const over = await box(toast);
     const controls: Record<string, Locator> = {
       search: menu(page).getByRole('searchbox', { name: 'Buscar en el menú' }),
       categories: menu(page).getByRole('group', { name: 'Categorías' }),
@@ -143,10 +142,21 @@ for (const size of [...PHONES, ...BIG]) {
       ticket: page.locator('.pos-ticket'),
       sidebar: page.locator('.rail, .tabbar').locator('visible=true').first(),
     };
-    for (const [name, control] of Object.entries(controls)) {
-      if ((await control.count()) === 0) continue;
-      expect(meets(over, await box(control)), `the notice lies over the ${name}`).toBe(false);
-    }
+    const lies = async (when: string) => {
+      const over = await box(toast);
+      for (const [name, control] of Object.entries(controls)) {
+        if ((await control.count()) === 0) continue;
+        expect(meets(over, await box(control)), `${when}: the notice lies over the ${name}`).toBe(
+          false,
+        );
+      }
+    };
+    await lies('shown');
+    // A screen that changes size while it is up (a keyboard, a turn) moves it with the menu.
+    const was = (await box(toast)).bottom;
+    await page.setViewportSize({ width: size.width, height: size.height + 60 });
+    await expect.poll(async () => (await box(toast)).bottom).toBeGreaterThan(was + 30);
+    await lies('resized');
     // The notice stays inside the screen, and its button is whole.
     const undo = toast.getByRole('button', { name: 'Deshacer' });
     await expect(undo).toBeInViewport({ ratio: 1 });
@@ -174,13 +184,19 @@ for (const size of PHONES) {
     expect(first.bottom, 'the first table is whole above the tab bar').toBeLessThanOrEqual(
       tabs.top,
     );
-    // Scrolled to the end, the last tile is whole above the tab bar and receives a tap.
+    // Scrolled to the end, what the floor ends with is whole above the tab bar; the last tile
+    // (the mock is shared: other lists may follow it) scrolled to the bottom receives a tap.
     await page.locator('.panel').evaluate((panel) => {
       panel.scrollTop = panel.scrollHeight;
     });
     await settled(page);
     await shot(page, '21-floor-end');
+    expect((await box(page.locator('.pos-floor'))).bottom).toBeLessThanOrEqual(tabs.top + 0.5);
     const last = page.locator('.pos-table').last();
+    await last.evaluate((tile) => {
+      tile.scrollIntoView({ block: 'end' });
+    });
+    await settled(page);
     expect((await box(last)).bottom).toBeLessThanOrEqual(tabs.top + 0.5);
     expect(await onTop(last)).toBe(true);
   });
@@ -202,6 +218,8 @@ for (const size of PHONES) {
     await expect(guests).toBeHidden();
     // The room it gave goes to the menu: the bar is lower on the screen than it was.
     expect((await box(page.locator('.pos-ticket'))).top).toBeGreaterThan(before + 20);
+    // Focus does not fall to the page: it is on the bar's button, which opens the sheet.
+    await expect(page.locator('.pos-ticket-bar')).toBeFocused();
     // The sheet still has it, to change the number.
     await page.locator('.pos-ticket-bar').click();
     await expect(guests).toBeVisible();
