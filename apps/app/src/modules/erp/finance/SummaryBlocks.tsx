@@ -125,7 +125,9 @@ export function ProfitChart({
         style={{ '--up': up / span, '--down': down / span } as CSSProperties}
       >
         {bars.map((b, i) => {
-          const value = b.profit < 0 ? `−${money(-b.profit)}` : money(b.profit);
+          const amount = b.profit < 0 ? `−${money(-b.profit)}` : money(b.profit);
+          // a month's bars are thin: the hover tip names the day too
+          const value = month ? `${short(b.date)} · ${amount}` : amount;
           const cls = ['finance-bar', b.today && 'is-today', b.profit < 0 && 'is-neg'];
           if (b.today || shown.has(b.date)) cls.push('is-shown');
           return (

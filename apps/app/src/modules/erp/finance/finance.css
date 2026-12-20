@@ -601,6 +601,18 @@
 .finance-bars.is-month .finance-bar-value {
   display: none;
 }
+/* a month shows one bar's day and value on hover, as a small tip over the bars */
+.finance-bars.is-month .finance-bar:hover .finance-bar-value {
+  display: block;
+  opacity: 1;
+  background: var(--card);
+  color: var(--foreground);
+  box-shadow: var(--shadow-card);
+  padding: 2px 8px;
+}
+.finance-bars.is-month .finance-bar:hover .finance-bar-fill {
+  filter: brightness(1.15);
+}
 .finance-chart-legend {
   display: flex;
   flex-wrap: wrap;
