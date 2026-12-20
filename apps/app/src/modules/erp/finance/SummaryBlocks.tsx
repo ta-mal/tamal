@@ -157,7 +157,7 @@ export function ProfitChart({
             </span>
           </span>
           {today && (
-            <span>
+            <span className="is-today">
               Hoy:{' '}
               <span className={today.profit < 0 ? 'mono is-loss-value' : 'mono'}>
                 {signed(money, today.profit)}

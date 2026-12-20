@@ -289,6 +289,19 @@
   .finance-lead:not(.is-loss) .finance-chart-legend {
     color: rgba(255, 255, 255, 0.85);
   }
+  .finance-lead:not(.is-loss) .finance-chart-legend > span {
+    background: rgb(255 255 255 / 0.16);
+  }
+  .finance-lead:not(.is-loss) .finance-chart-legend .mono:not(.is-loss-value) {
+    color: #fff;
+  }
+  .finance-lead:not(.is-loss) .finance-chart-legend > .is-today {
+    background: #fff;
+    color: var(--foreground);
+  }
+  .finance-lead:not(.is-loss) .finance-chart-legend > .is-today .mono:not(.is-loss-value) {
+    color: var(--foreground);
+  }
   .finance-lead:not(.is-loss) .finance-bar-fill {
     background: rgba(255, 255, 255, 0.28);
   }
@@ -613,14 +626,24 @@
 .finance-bars.is-month .finance-bar:hover .finance-bar-fill {
   filter: brightness(1.15);
 }
+/* Mejor / Peor / Hoy as chips: the label soft, the value bold; Hoy marked like its bar */
 .finance-chart-legend {
   display: flex;
   flex-wrap: wrap;
-  gap: 4px 16px;
-  margin: 8px 0 0;
-  font-size: 0.8125rem;
-  font-weight: 600;
+  gap: 8px;
+  margin: 12px 0 0;
+  font-size: 0.875rem;
+  font-weight: 500;
   color: var(--muted-foreground);
+}
+.finance-chart-legend > span {
+  background: var(--secondary);
+  border-radius: 999px;
+  padding: 4px 12px;
+}
+.finance-chart-legend .mono:not(.is-loss-value) {
+  font-weight: 700;
+  color: var(--foreground);
 }
 .is-loss-value {
   color: var(--loss);
