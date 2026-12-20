@@ -7,18 +7,6 @@ import type { CostComponent, DishCost } from '@tamal/api-client';
  * arithmetic; percentages and quantities arrive as decimal strings and are shown as text.
  */
 
-export type CostSort =
-  'margin-desc' | 'margin-asc' | 'pct-desc' | 'pct-asc' | 'name' | 'price-desc';
-
-export const COST_SORTS: readonly CostSort[] = [
-  'margin-desc',
-  'margin-asc',
-  'pct-desc',
-  'pct-asc',
-  'name',
-  'price-desc',
-];
-
 /** Centavos as pesos: "$1,250.05"; a loss keeps its sign in front: "-$1.50". */
 export function pesos(centavos: number): string {
   const sign = centavos < 0 ? '-' : '';
@@ -26,6 +14,11 @@ export function pesos(centavos: number): string {
   const whole = Math.floor(abs / 100);
   const rest = String(abs - whole * 100).padStart(2, '0');
   return `${sign}$${whole.toLocaleString('en-US')}.${rest}`;
+}
+
+/** Whole pesos for what is read at a glance: "$125". */
+export function pesosRound(centavos: number): string {
+  return pesos(Math.round(centavos / 100) * 100).replace(/\.00$/, '');
 }
 
 /** "150.000000" -> "150", "0.250000" -> "0.25": a decimal string without its trailing zeros. */
@@ -44,40 +37,33 @@ export function dateEs(iso: string): string {
 const order = (value: string | null | undefined): number | null =>
   value === null || value === undefined ? null : Number(value);
 
-/** Compares two possibly-missing numbers; a missing one always goes last. */
-function byNumber(a: number | null, b: number | null, direction: 1 | -1): number {
-  if (a === null && b === null) return 0;
-  if (a === null) return 1;
-  if (b === null) return -1;
-  return (a - b) * direction;
+/** How many points a dish is over (+) or under (-) its OWN target; null with no cost. */
+function gap(d: DishCost): number | null {
+  const pct = order(d.food_cost_pct);
+  return pct === null ? null : pct - Number(d.target_food_cost_pct);
 }
 
-export function sortDishes(rows: readonly DishCost[], sort: CostSort): DishCost[] {
-  const copy = [...rows];
-  const name = (a: DishCost, b: DishCost) => a.name.localeCompare(b.name, 'es');
-  copy.sort((a, b) => {
-    switch (sort) {
-      case 'margin-desc':
-        return byNumber(a.margin ?? null, b.margin ?? null, -1) || name(a, b);
-      case 'margin-asc':
-        return byNumber(a.margin ?? null, b.margin ?? null, 1) || name(a, b);
-      case 'pct-desc':
-        return byNumber(order(a.food_cost_pct), order(b.food_cost_pct), -1) || name(a, b);
-      case 'pct-asc':
-        return byNumber(order(a.food_cost_pct), order(b.food_cost_pct), 1) || name(a, b);
-      case 'price-desc':
-        return b.price - a.price || name(a, b);
-      case 'name':
-        return name(a, b);
+/** The dishes furthest over their own target first; the ones with no cost last. */
+export function sortByUrgency(rows: readonly DishCost[]): DishCost[] {
+  return [...rows].sort((a, b) => {
+    const ga = gap(a);
+    const gb = gap(b);
+    if (ga === null || gb === null) {
+      return (ga === null ? 1 : 0) - (gb === null ? 1 : 0) || a.name.localeCompare(b.name, 'es');
     }
+    return gb - ga || a.name.localeCompare(b.name, 'es');
   });
-  return copy;
 }
+
+export type Segment = 'all' | 'over' | 'norecipe';
+
+/** No cost means no recipe (or an unpriced one): the API calls it `missing`. */
+const noRecipe = (d: DishCost) => d.confidence === 'missing';
 
 export interface CostFilter {
   text: string;
   categoryId: string;
-  onlyOver: boolean;
+  segment: Segment;
 }
 
 const plain = (s: string) =>
@@ -92,7 +78,7 @@ export function filterDishes(rows: readonly DishCost[], filter: CostFilter): Dis
     (r) =>
       (text === '' || plain(r.name).includes(text)) &&
       (filter.categoryId === '' || r.category_id === filter.categoryId) &&
-      (!filter.onlyOver || r.over_target),
+      (filter.segment === 'all' || (filter.segment === 'over' ? r.over_target : noRecipe(r))),
   );
 }
 
@@ -102,4 +88,36 @@ export function topComponents(components: readonly CostComponent[], n: number): 
     .filter((c) => c.share_pct !== null && c.share_pct !== undefined)
     .sort((a, b) => (order(b.share_pct) ?? 0) - (order(a.share_pct) ?? 0))
     .slice(0, n);
+}
+
+export function segmentCounts(rows: readonly DishCost[]): Record<Segment, number> {
+  return {
+    all: rows.length,
+    over: rows.filter((r) => r.over_target).length,
+    norecipe: rows.filter(noRecipe).length,
+  };
+}
+
+/** The dish over its own target by the most points, or null when none is over. */
+export function mostUrgent(rows: readonly DishCost[]): DishCost | null {
+  return sortByUrgency(rows.filter((r) => r.over_target))[0] ?? null;
+}
+
+/** The cost per portion that would hit the dish's target: its share of the price without IVA. */
+export function costToTarget(d: DishCost): number {
+  return Math.round((d.price_net * Number(d.target_food_cost_pct)) / 100);
+}
+
+/** A percentage with at most one decimal: "43.1%", "30%". */
+export function pct1(value: string | null | undefined): string {
+  if (value === null || value === undefined) return '—';
+  return `${String(Math.round(Number(value) * 10) / 10)}%`;
+}
+
+/** The bar's scale: 0 to 60 % of the price. A dish past it fills the bar. */
+const BAR_MAX = 60;
+const onBar = (value: string) => Math.min(100, Math.round((Number(value) / BAR_MAX) * 1000) / 10);
+
+export function barPositions(pct: string, target: string): { fill: number; mark: number } {
+  return { fill: onBar(pct), mark: onBar(target) };
 }

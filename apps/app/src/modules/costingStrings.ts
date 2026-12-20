@@ -1,5 +1,4 @@
 import type { CostConfidence, PriceSource } from '@tamal/api-client';
-import type { CostSort } from './erp/costing/costing';
 
 /**
  * The words of the dish costing screens (Mexican Spanish, tú). Part of `S.dishCosts`. Kept
@@ -19,22 +18,32 @@ export const COSTING_ES = {
   emptyFilter: 'Ningún platillo coincide con lo que buscas.',
   search: 'Buscar platillo',
   category: 'Categoría',
-  allCategories: 'Todas las categorías',
-  sortBy: 'Ordenar por',
-  sorts: {
-    'margin-desc': 'Deja más',
-    'margin-asc': 'Deja menos',
-    'pct-desc': 'Costo % más alto',
-    'pct-asc': 'Costo % más bajo',
-    name: 'Nombre',
-    'price-desc': 'Precio más alto',
-  } satisfies Record<CostSort, string>,
-  onlyOver: 'Solo los que pasan del objetivo',
-  viewLabel: 'Vista',
-  viewList: 'Lista',
-  viewTable: 'Tabla',
+  allCategories: 'Categorías',
+  title: 'Costos',
+  tabsLabel: 'Secciones de Costos',
+  tabs: { dishes: 'Costo por platillo', prices: 'Precios de insumos' },
+  pricesSoon: 'Esta pantalla todavía no existe. Aquí va a estar:',
+  pricesWhat: 'Cómo ha cambiado el precio de cada insumo.',
+  place: 'Sucursal',
+  segmentsLabel: 'Qué platillos ver',
+  segments: { all: 'Todos', over: 'Pasan de su objetivo', norecipe: 'Sin receta' },
+  stripCount: (n: number) =>
+    n === 1 ? 'platillo pasa de su objetivo' : 'platillos pasan de su objetivo',
+  stripTitle: 'Lo más urgente',
+  stripDish: (name: string, pct: string, target: string) =>
+    `${name}: ${pct} (su objetivo, ${target})`,
+  charge: (price: string) => `Cóbralo a ${price}`,
+  orLower: (cost: string) => `o baja su costo a ${cost} por plato`,
+  waysOut: 'Dos formas de volver a su objetivo',
+  noData: 'sin dato',
+  target: (t: string) => `obj. ${t}`,
+  close: 'Cerrar detalle',
+  colAction: 'Qué hacer',
+  colPctTarget: 'Costo % y su objetivo',
+  colMarginShort: 'Te deja',
+  barLabel: (pct: string, target: string) => `${pct} de costo; su objetivo, ${target}`,
   listLabel: 'Costo de cada platillo',
-  tableLabel: 'Tabla de costos por platillo',
+  tableLabel: 'Costo de cada platillo',
   count: (shown: number, total: number) =>
     shown === total
       ? `${String(total)} platillos`
@@ -42,6 +51,7 @@ export const COSTING_ES = {
   colDish: 'Platillo',
   colCategory: 'Categoría',
   colPrice: 'Precio con IVA',
+  colPriceShort: 'Precio',
   colPriceNet: 'Precio sin IVA',
   colCost: 'Costo',
   colPct: 'Costo %',
@@ -56,7 +66,7 @@ export const COSTING_ES = {
   costWord: 'Costo',
   marginWord: 'Margen',
   noCategory: 'Sin categoría',
-  overTargetBy: (target: string) => `Arriba del objetivo (${target} %)`,
+  overTargetBy: (target: string) => `Arriba del objetivo (${target})`,
   confidence: {
     confirmed: 'Confirmado',
     estimated: 'Estimado',
@@ -72,7 +82,6 @@ export const COSTING_ES = {
   detailLoading: 'Cargando el detalle…',
   detailError: 'No se pudo cargar el detalle de este platillo.',
   summary: 'Resumen',
-  suggestedHint: (price: string) => `Para llegar al objetivo, véndelo en ${price}.`,
   noSuggested: 'Con el precio actual ya cumple el objetivo.',
   components: 'De dónde sale el costo',
   componentsLabel: 'Ingredientes del platillo',

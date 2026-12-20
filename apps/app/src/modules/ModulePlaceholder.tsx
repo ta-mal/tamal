@@ -1,6 +1,6 @@
 import { type ReactNode, useEffect, useId, useRef, useState } from 'react';
 import { S } from '../strings';
-import type { ModuleScreenProps } from './types';
+import type { ModuleId, ModuleScreenProps } from './types';
 
 /**
  * What a module shows until its screens are built: its name, that it is being built, and what
@@ -20,15 +20,19 @@ export function ModulePlaceholder({
   built = {},
   glass = false,
   untitled = [],
+  bare = [],
 }: ModuleScreenProps & {
   built?: Readonly<Record<string, ReactNode>>;
   /** Frosted-glass pane: ERP and admin only; the POS stays solid (DESIGN.md). */
   glass?: boolean;
   /** Sections whose screen carries its own title (tabs): no card heading above it. */
   untitled?: readonly string[];
+  /** Modules whose one screen carries its own section tabs: no list of sections beside it. */
+  bare?: readonly ModuleId[];
 }) {
   const text = S.modules[moduleId];
   const single = sections.length === 1 && (moduleId === 'pos' || moduleId === 'printers');
+  const noList = single || bare.includes(moduleId);
   const title = single ? (text.sections[sections[0]?.id ?? '']?.label ?? text.label) : text.label;
   const [chosen, setChosen] = useState(sections[0]?.id ?? '');
   const section = sections.find((s) => s.id === (picked ?? chosen)) ?? sections[0];
@@ -55,9 +59,9 @@ export function ModulePlaceholder({
         <p className="module-lead">{single ? text.label : text.description}</p>
       </header>
       <div
-        className={single ? 'panes' : onSection ? 'panes has-list rail-owned' : 'panes has-list'}
+        className={noList ? 'panes' : onSection ? 'panes has-list rail-owned' : 'panes has-list'}
       >
-        {!single && (
+        {!noList && (
           <ul
             className={onSection ? 'pane pane-list rail-owned' : 'pane pane-list'}
             aria-label={S.shell.sectionsOf(text.label)}
