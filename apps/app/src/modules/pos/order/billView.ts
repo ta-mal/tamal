@@ -1,5 +1,6 @@
 import type { Centavos, DecimalString, Order, OrderLine } from '@tamal/api-client';
 import { creditShares, tipSuggestions } from '@tamal/money';
+import { isSent } from '../orders';
 
 /** One dish of the bill on screen: what the waiter shows the guest. */
 export interface BillRow {
@@ -11,6 +12,8 @@ export interface BillRow {
   gross: Centavos;
   /** The modifiers that cost something, as the paper bill lists them ("2 x Queso"). */
   extras: string[];
+  /** #1214: the kitchen has not received this dish; the bill says so. */
+  unsent: boolean;
 }
 
 export interface BillView {
@@ -63,6 +66,7 @@ export function billView(
       qty: line.qty,
       menuItemId: line.menu_item_id,
       gross: line.amounts.gross,
+      unsent: !isSent(line),
       extras: (line.modifiers ?? [])
         .filter((m) => m.price_delta !== undefined && m.price_delta !== 0)
         .map((m) => `${m.qty !== undefined && m.qty > 1 ? `${String(m.qty)} x ` : ''}${m.name}`),

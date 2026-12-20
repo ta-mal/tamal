@@ -46,6 +46,19 @@ describe('the bill on screen (#1131)', () => {
     expect(billView(voided, undefined, []).rows).toHaveLength(rest.length);
   });
 
+  it('marks the dishes the kitchen has not received and still counts them in the total (#1214)', () => {
+    const order = twoDishes();
+    const [first, ...rest] = order.lines ?? [];
+    if (first === undefined) throw new Error('no line');
+    const sentFirst = {
+      ...order,
+      lines: [{ ...first, sent_at: '2026-12-19T18:05:00Z' }, ...rest],
+    } as unknown as Order;
+    const view = billView(sentFirst, undefined, []);
+    expect(view.rows.map((row) => row.unsent)).toEqual([false, ...rest.map(() => true)]);
+    expect(view.total).toBe(order.totals.total);
+  });
+
   it('a check of an equal split shows every dish and its own part of the total', () => {
     const split = splitEqual(twoDishes(), 2, ana(3));
     const second = split.checks.find((check) => check.seq === 2);

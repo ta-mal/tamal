@@ -92,6 +92,11 @@ export function BillSheet({
                     + {extra}
                   </small>
                 ))}
+                {row.unsent && (
+                  <small className="pos-bill-extra pos-bill-unsent" data-testid="bill-row-unsent">
+                    {T.billRowUnsent}
+                  </small>
+                )}
               </span>
               <span className="pos-bill-money">{formatCentavos(row.gross)}</span>
             </li>
