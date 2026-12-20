@@ -1,5 +1,5 @@
 /**
- * Generated from packages/api-contracts/openapi/tamal.v1.json (contract 0.57.4).
+ * Generated from packages/api-contracts/openapi/tamal.v1.json (contract 0.58.0).
  * Do not edit: run `pnpm generate:api`.
  */
 import type {
@@ -65,6 +65,8 @@ import type {
   Ingredient,
   IngredientCreate,
   IngredientUpdate,
+  ItemAvailability,
+  ItemAvailabilityRequest,
   ListAlertsParams,
   ListAreasParams,
   ListCountsParams,
@@ -3244,6 +3246,35 @@ export const operations = {
     mock: null,
     deprecated: false,
   },
+  setItemAvailability: {
+    operationId: 'set_item_availability',
+    operationName: 'setItemAvailability',
+    method: 'PUT',
+    path: '/v1/pos/menu-items/{menu_item_id}/availability',
+    url: '/v1/pos/menu-items/{menu_item_id}/availability',
+    route: 'PUT /v1/pos/menu-items/:menuItemId/availability',
+    tag: 'pos-sync',
+    tags: ['POS sync'],
+    pathParams: [
+      {
+        name: 'menu_item_id',
+        key: 'menuItemId',
+      },
+    ],
+    queryParams: [],
+    serialization: {
+      explode: [],
+      arrayFormat: [],
+      deepObject: [],
+      explodeOnly: true,
+    },
+    body: {
+      contentType: 'application/json',
+      required: true,
+    },
+    mock: null,
+    deprecated: false,
+  },
   setStaffPin: {
     operationId: 'set_staff_pin',
     operationName: 'setStaffPin',
@@ -4882,6 +4913,14 @@ export type OperationTypes = {
     body: CutoverUpdate;
     headers: never;
     response: LocationCutover;
+    error: ErrorResponse;
+  };
+  setItemAvailability: {
+    pathParams: { menuItemId: string };
+    query: never;
+    body: ItemAvailabilityRequest;
+    headers: never;
+    response: ItemAvailability;
     error: ErrorResponse;
   };
   setStaffPin: {

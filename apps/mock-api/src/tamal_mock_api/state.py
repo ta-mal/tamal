@@ -94,6 +94,9 @@ class PosState:
         self.cash: dict[UUID, tuple[int, CashMovement]] = {}
         self.menu: dict[UUID, tuple[int, MenuItem]] = {}
         self.new_categories: list[MenuCategory] = []
+        # #1244: the clock of the change that stands for each dish's `is_available` (a manager's
+        # mark from a tablet, or the back office's PATCH at the mock's clock); none until set.
+        self.availability_clock: dict[UUID, dt.datetime] = {}
         # TM-158: modifier groups made or changed in the menu editor, by id (demo ones included
         # once changed), each with the number of its last change.
         self.groups: dict[UUID, tuple[int, ModifierGroup]] = {}

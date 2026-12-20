@@ -863,6 +863,7 @@ class MenuItemLocationRow(RowModel):
     created_at: AwareDatetime
     updated_at: AwareDatetime
     version: int
+    availability_changed_at: AwareDatetime | None = None
 
 
 class MenuItemMinWeightChangeRow(RowModel):

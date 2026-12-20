@@ -1,5 +1,5 @@
 /**
- * Generated from packages/api-contracts/openapi/tamal.v1.json (contract 0.57.4).
+ * Generated from packages/api-contracts/openapi/tamal.v1.json (contract 0.58.0).
  * Do not edit: run `pnpm generate:api`.
  */
 export type AdjustmentKind = 'opening_balance' | 'manual_adjustment';
@@ -1385,6 +1385,40 @@ export interface IngredientUpdate {
   purchase_units?: PurchaseUnit[] | null;
   version?: number | null;
   yield_pct?: DecimalString | null;
+}
+
+/**
+ * What the server holds for the dish at the location after the request, which may not be
+ * what the request asked for: a later change already stood.
+ */
+export interface ItemAvailability {
+  /** True: this request is the change that stands. False: a change with a later `changed_at` stands and this one was kept out; the tablet shows `is_available`. */
+  applied: boolean;
+  /** The clock of the change that stands; null when the back office set it before the server kept one (v0.58). */
+  changed_at: string | null;
+  is_available: boolean;
+  menu_item_id: string;
+}
+
+/**
+ * A manager's mark of one dish at the device's location. The manager types their PIN on the
+ * tablet that asks: `authorization_proof` signs `authorization_message(authorized_by, device,
+ * proof_subject(is_available), menu_item_id, changed_at)`. The person needs `pos.void`, as for
+ * every other thing a manager's PIN allows.
+ */
+export interface ItemAvailabilityRequest {
+  /**
+   * HMAC-SHA-256 in base64: proof that a PIN was typed.
+   * @minLength 44
+   * @maxLength 44
+   * @pattern ^[A-Za-z0-9+/]{42}[AEIMQUYcgkosw048]=$
+   */
+  authorization_proof: string;
+  authorized_by: string;
+  /** When the PIN was typed, by the device's clock: the fact's own clock. The change with the latest one wins. An instant ahead of the server's clock by more than the clock skew tolerance is held at the server's clock, so a wrong tablet clock cannot pin a dish for good. */
+  changed_at: string;
+  /** False: sold out ('agotado'). True: back ('hay'). */
+  is_available: boolean;
 }
 
 export interface LineAmounts {
