@@ -414,21 +414,69 @@
   grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
   gap: 10px;
 }
+/* A dish tile (#1173, design 08 section 5.2): the face, and under it "+ Extras" and "Nota". The
+   tile draws the card; the face is the button that adds the dish as it comes. */
+.pos-tile {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  overflow: hidden;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--card);
+  box-shadow: var(--shadow-sm);
+}
+.pos-tile.is-out {
+  border-style: dashed;
+  background: transparent;
+  box-shadow: none;
+}
+.pos-tile-acts {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  border-top: 1px solid var(--border);
+}
+.pos-tile-acts.is-one {
+  grid-template-columns: 1fr;
+}
+.pos-tile-act {
+  min-height: 48px;
+  padding: 0 8px;
+  border: 0;
+  background: transparent;
+  color: var(--primary);
+  font: inherit;
+  font-size: 14px;
+  font-weight: 600;
+  text-align: center;
+  cursor: pointer;
+}
+.pos-tile-act + .pos-tile-act {
+  border-left: 1px solid var(--border);
+}
+.pos-tile-act:active {
+  background: var(--accent);
+}
+.pos-tile-act:focus-visible,
+.pos-item:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: -3px;
+}
 .pos-item {
   position: relative;
   display: grid;
+  flex: 1;
   align-content: space-between;
   gap: 6px;
   width: 100%;
   min-height: 96px;
   padding: 12px 14px;
-  border: 1px solid var(--border);
-  border-radius: var(--radius);
-  background: var(--card);
+  border: 0;
+  background: transparent;
   color: var(--foreground);
   font: inherit;
   text-align: left;
-  box-shadow: var(--shadow-sm);
   cursor: pointer;
 }
 .pos-item b {
@@ -447,9 +495,6 @@
   font-weight: 700;
 }
 .pos-item.is-out {
-  border-style: dashed;
-  background: transparent;
-  box-shadow: none;
   color: var(--muted-foreground);
 }
 .pos-pill.is-out {

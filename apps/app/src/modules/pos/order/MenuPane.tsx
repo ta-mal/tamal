@@ -1,5 +1,5 @@
 import type { MenuItem } from '@tamal/api-client';
-import { memo, useDeferredValue, useMemo, useState } from 'react';
+import { memo, useDeferredValue, useId, useMemo, useState } from 'react';
 import type { Catalog } from '../../../local/queries';
 import { formatCentavos, S } from '../../../strings';
 import { Icon } from '../../../ui/Icon';
@@ -11,6 +11,10 @@ interface MenuPaneProps {
   /** How many of each dish are on the order and not sent yet, by dish id. */
   unsent: ReadonlyMap<string, number>;
   onTap: (item: MenuItem) => void;
+  /** The tile's "+ Extras" button (design 08 section 5.2). */
+  onExtras: (item: MenuItem) => void;
+  /** The tile's "Nota" button. */
+  onNote: (item: MenuItem) => void;
 }
 
 /** What a dish's button says under its name: what must be chosen, or that there are options. */
@@ -24,40 +28,85 @@ function hintOf(rules: readonly GroupRule[]): string | null {
 interface ItemCardProps {
   item: MenuItem;
   hint: string | null;
+  /** The dish has a group that is not required: it gets "+ Extras" (design 08 section 5.2). */
+  hasExtras: boolean;
   count: number;
   onTap: (item: MenuItem) => void;
+  onExtras: (item: MenuItem) => void;
+  onNote: (item: MenuItem) => void;
 }
 
-/** One dish: its name, what it asks for, its price, and how many are on the order. */
-const ItemCard = memo(function ItemCard({ item, hint, count, onTap }: ItemCardProps) {
+/**
+ * One dish: its face (name, what it asks for, price, how many are on the order) and, under it,
+ * the two 48 px buttons "+ Extras" (only when the dish has optional groups) and "Nota". A sold-out
+ * dish has the face only.
+ */
+const ItemCard = memo(function ItemCard({
+  item,
+  hint,
+  hasExtras,
+  count,
+  onTap,
+  onExtras,
+  onNote,
+}: ItemCardProps) {
   const available = isAvailable(item);
+  const nameId = useId();
   return (
-    <button
-      type="button"
-      className={available ? 'pos-item' : 'pos-item is-out'}
-      data-item-id={item.id}
-      // Still a button: tapping a sold-out dish says why nothing was added.
-      aria-disabled={!available}
-      onClick={() => {
-        onTap(item);
-      }}
-    >
-      <b>{item.name}</b>
-      {available ? (
-        hint !== null && <span className="pos-item-hint">{hint}</span>
-      ) : (
-        <span className="pos-item-hint">
-          <span className="pos-pill is-out">{S.pos.menu.soldOut}</span>
-        </span>
+    <div className={available ? 'pos-tile' : 'pos-tile is-out'}>
+      <button
+        type="button"
+        className={available ? 'pos-item' : 'pos-item is-out'}
+        data-item-id={item.id}
+        // Still a button: tapping a sold-out dish says why nothing was added.
+        aria-disabled={!available}
+        onClick={() => {
+          onTap(item);
+        }}
+      >
+        <b id={nameId}>{item.name}</b>
+        {available ? (
+          hint !== null && <span className="pos-item-hint">{hint}</span>
+        ) : (
+          <span className="pos-item-hint">
+            <span className="pos-pill is-out">{S.pos.menu.soldOut}</span>
+          </span>
+        )}
+        <span className="pos-item-price">{formatCentavos(item.price)}</span>
+        {count > 0 && (
+          <span className="pos-item-badge">
+            <span aria-hidden="true">{count}</span>
+            <span className="pos-sr">{S.pos.menu.unsentSpoken(count)}</span>
+          </span>
+        )}
+      </button>
+      {available && (
+        <div className={hasExtras ? 'pos-tile-acts' : 'pos-tile-acts is-one'}>
+          {hasExtras && (
+            <button
+              type="button"
+              className="pos-tile-act"
+              aria-describedby={nameId}
+              onClick={() => {
+                onExtras(item);
+              }}
+            >
+              {S.pos.item.extrasButton}
+            </button>
+          )}
+          <button
+            type="button"
+            className="pos-tile-act"
+            aria-describedby={nameId}
+            onClick={() => {
+              onNote(item);
+            }}
+          >
+            {S.pos.item.noteButton}
+          </button>
+        </div>
       )}
-      <span className="pos-item-price">{formatCentavos(item.price)}</span>
-      {count > 0 && (
-        <span className="pos-item-badge">
-          <span aria-hidden="true">{count}</span>
-          <span className="pos-sr">{S.pos.menu.unsentSpoken(count)}</span>
-        </span>
-      )}
-    </button>
+    </div>
   );
 });
 
@@ -66,7 +115,7 @@ const ItemCard = memo(function ItemCard({ item, hint, count, onTap }: ItemCardPr
  * (or of the search) as buttons. The list follows the text a moment later
  * (`useDeferredValue`), so typing never waits for it.
  */
-export function MenuPane({ catalog, unsent, onTap }: MenuPaneProps) {
+export function MenuPane({ catalog, unsent, onTap, onExtras, onNote }: MenuPaneProps) {
   const [query, setQuery] = useState('');
   const [sectionId, setSectionId] = useState<string | null>(null);
   const deferredQuery = useDeferredValue(query);
@@ -81,6 +130,19 @@ export function MenuPane({ catalog, unsent, onTap }: MenuPaneProps) {
       new Map(
         sections.flatMap((section) =>
           section.items.map((item) => [item.id, hintOf(rulesOf(item, catalog.groups))] as const),
+        ),
+      ),
+    [sections, catalog.groups],
+  );
+
+  // The dishes that have a group nobody must choose from: they get "+ Extras".
+  const extras = useMemo(
+    () =>
+      new Set(
+        sections.flatMap((section) =>
+          section.items
+            .filter((item) => rulesOf(item, catalog.groups).some((rule) => rule.min === 0))
+            .map((item) => item.id),
         ),
       ),
     [sections, catalog.groups],
@@ -167,8 +229,11 @@ export function MenuPane({ catalog, unsent, onTap }: MenuPaneProps) {
               <ItemCard
                 item={item}
                 hint={hints.get(item.id) ?? null}
+                hasExtras={extras.has(item.id)}
                 count={unsent.get(item.id) ?? 0}
                 onTap={onTap}
+                onExtras={onExtras}
+                onNote={onNote}
               />
             </li>
           ))}

@@ -1,0 +1,230 @@
+import { useId, useRef, useState } from 'react';
+import { formatCentavos, S } from '../../../strings';
+import { Icon } from '../../../ui/Icon';
+import { Sheet } from '../floor/FloorSheet';
+import type { Choice, ItemSheetTarget } from './ItemSheet';
+import { wholeQty } from './lines';
+import {
+  type GroupRule,
+  isFull,
+  isSingleChoice,
+  isTaken,
+  missing,
+  optionsOf,
+  type Selection,
+  selectionOf,
+  toggle,
+} from './modifiers';
+import { NOTE_MAX, partsOf, toggleNote } from './noteParts';
+import '../orderSheet.css';
+
+// TODO: #1174 quick notes from the location settings, Deshacer on the notice, the compact face sheet.
+/**
+ * The short sheet behind a dish tile's "+ Extras" or "Nota" button (#1173, design 08 section
+ * 5.2). The tap that chooses is the tap that adds: an extra, or a ready-made note, adds the dish
+ * and closes the sheet. A dish with a required group shows it first and adds nothing until it is
+ * chosen, so no path puts a line on the order without its required options. The slow path (a
+ * typed note, or the keyboard) ends with the button at the bottom.
+ */
+export function QuickForm({
+  target,
+  onSubmit,
+  onClose,
+}: {
+  target: ItemSheetTarget;
+  onSubmit: (choice: Choice, target: ItemSheetTarget) => void;
+  onClose: () => void;
+}) {
+  const formId = useId();
+  const { item, rules, editing, mode } = target;
+  const [selection, setSelection] = useState<Selection>(() =>
+    editing === undefined ? {} : selectionOf(editing.line, rules),
+  );
+  const [note, setNote] = useState(editing?.line.note ?? '');
+  const groupRefs = useRef(new Map<string, HTMLDivElement>());
+
+  const required = rules.filter((rule) => rule.min > 0);
+  const optional = rules.filter((rule) => rule.min === 0);
+  const shown: readonly GroupRule[] = mode === 'extras' ? [...required, ...optional] : required;
+  const pending = missing(rules, selection);
+
+  /** Every required group is complete, and none that still takes more is left half done. */
+  const complete = (sel: Selection) =>
+    missing(rules, sel).length === 0 && required.every((rule) => isFull(sel, rule));
+  /** What this sheet is for has been chosen: an extra, or a note. A line being changed has it. */
+  const chosen = (sel: Selection, text: string) =>
+    editing !== undefined ||
+    (mode === 'extras'
+      ? optional.some((rule) => (sel[rule.group.id] ?? []).length > 0)
+      : text.trim() !== '');
+
+  const choice = (sel: Selection, text: string): Choice => ({
+    qty: editing === undefined ? 1 : (wholeQty(editing.line.qty) ?? 1),
+    options: optionsOf(rules, sel),
+    note: text.trim() === '' ? null : text.trim(),
+    seat: editing?.line.seat ?? null,
+  });
+
+  const submit = () => {
+    const [first] = pending;
+    if (first !== undefined) {
+      // Not a dead button: it takes the person to what is missing.
+      const group = groupRefs.current.get(first.group.id);
+      group?.scrollIntoView({ block: 'center' });
+      group?.querySelector('input')?.focus();
+      return;
+    }
+    if (!chosen(selection, note)) return;
+    onSubmit(choice(selection, note), target);
+  };
+
+  const label =
+    pending.length > 0
+      ? S.pos.menu.choose(pending.map((rule) => rule.group.name))
+      : !chosen(selection, note)
+        ? mode === 'extras'
+          ? S.pos.item.pickExtra
+          : S.pos.item.writeNote
+        : editing === undefined
+          ? S.pos.item.add
+          : S.pos.item.save;
+
+  return (
+    <Sheet
+      onClose={onClose}
+      title={item.name}
+      subtitle={mode === 'extras' ? S.pos.item.extrasTitle : S.pos.item.note}
+      footer={
+        <button
+          type="submit"
+          form={formId}
+          className="btn btn-primary btn-pos pos-submit"
+          aria-disabled={pending.length > 0 || !chosen(selection, note)}
+        >
+          <span>{label}</span>
+        </button>
+      }
+    >
+      <form
+        id={formId}
+        className="pos-item-form"
+        onSubmit={(event) => {
+          event.preventDefault();
+          submit();
+        }}
+      >
+        {shown.map((rule) => {
+          const single = isSingleChoice(rule);
+          const labelId = `${formId}-${rule.group.id}`;
+          return (
+            <div
+              key={rule.group.id}
+              className="pos-group"
+              role={single ? 'radiogroup' : 'group'}
+              aria-labelledby={labelId}
+              aria-required={single ? true : undefined}
+              ref={(element) => {
+                if (element) groupRefs.current.set(rule.group.id, element);
+                else groupRefs.current.delete(rule.group.id);
+              }}
+            >
+              <div className="pos-label" id={labelId}>
+                <span>{rule.group.name}</span>
+                <em>{S.pos.item.rule(rule.min, rule.max)}</em>
+              </div>
+              <div className="pos-opts is-chips">
+                {rule.options.map((option) => {
+                  const taken = isTaken(selection, rule, option.id);
+                  const delta = option.price_delta ?? 0;
+                  return (
+                    <label key={option.id} className="pos-opt">
+                      <input
+                        type={single ? 'radio' : 'checkbox'}
+                        name={`${formId}-${rule.group.id}`}
+                        checked={taken}
+                        disabled={!taken && rule.max > 1 && isFull(selection, rule)}
+                        onChange={() => {
+                          setSelection(toggle(selection, rule, option.id));
+                        }}
+                        // A tap or click may add the dish; the arrow keys only move through the
+                        // options (`detail` is 0 for a key), then the button adds it.
+                        onClick={(event) => {
+                          if (event.detail === 0) return;
+                          const next = toggle(selection, rule, option.id);
+                          // Only a tap that adds an option adds the dish; taking one off, or a
+                          // required choice on a line being changed, only marks the sheet.
+                          const adding = !isTaken(selection, rule, option.id);
+                          const counts = editing === undefined || rule.min === 0;
+                          if (adding && counts && complete(next) && chosen(next, note)) {
+                            onSubmit(choice(next, note), target);
+                          }
+                        }}
+                      />
+                      <span className={single ? 'pos-opt-mark' : 'pos-opt-mark is-box'}>
+                        <Icon name="check" />
+                      </span>
+                      <span className="pos-opt-text">
+                        {option.name}
+                        {delta !== 0 && (
+                          <small>
+                            {delta > 0
+                              ? S.pos.item.extra(formatCentavos(delta))
+                              : formatCentavos(delta)}
+                          </small>
+                        )}
+                      </span>
+                    </label>
+                  );
+                })}
+              </div>
+            </div>
+          );
+        })}
+
+        {mode === 'note' && (
+          <div className="pos-group">
+            <label className="pos-label" htmlFor={`${formId}-note`}>
+              <span>{S.pos.item.note}</span>
+              <em>{S.pos.item.optional}</em>
+            </label>
+            <div className="pos-quick">
+              {S.pos.item.quickNotes.map((quick) => (
+                <button
+                  key={quick}
+                  type="button"
+                  className="pos-chip"
+                  aria-pressed={partsOf(note).includes(quick)}
+                  onClick={() => {
+                    const adding = !partsOf(note).includes(quick);
+                    const next = toggleNote(note, quick);
+                    setNote(next);
+                    // The chip that is tapped is the one that adds, once the required group is
+                    // chosen; before that, or taking a chip off, it only marks the note.
+                    if (adding && complete(selection) && next.trim() !== '') {
+                      onSubmit(choice(selection, next), target);
+                    }
+                  }}
+                >
+                  {quick}
+                </button>
+              ))}
+            </div>
+            <input
+              id={`${formId}-note`}
+              className="pos-input"
+              type="text"
+              value={note}
+              maxLength={NOTE_MAX}
+              placeholder={S.pos.item.notePlaceholder}
+              autoComplete="off"
+              enterKeyHint="done"
+              onChange={(event) => {
+                setNote(event.target.value);
+              }}
+            />
+          </div>
+        )}
+      </form>
+    </Sheet>
+  );
+}
