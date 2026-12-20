@@ -130,6 +130,8 @@ test.describe('the waiter phone (390x844)', () => {
     await page.keyboard.press('Escape');
     await expect(page.locator('.pos-ticket-scroll')).toBeHidden();
     await expect(bar).toBeVisible();
+    // The focus went into the sheet when it opened and is back on the bar now.
+    await expect(bar).toBeFocused();
 
     // The head is compact: the menu starts in the top third of the screen.
     const search = await menu(page).getByRole('searchbox').boundingBox();
@@ -205,6 +207,29 @@ test.describe('the waiter phone (390x844)', () => {
       }
     });
   }
+
+  test('Enviar from the open sheet closes it, and the "enviado" notice shows over the screen', async ({
+    page,
+  }) => {
+    const { names } = await openTable(page);
+    await addDishes(page, names.slice(0, 2));
+    await openOrder(page);
+    await expect(page.getByRole('button', { name: 'Cerrar pedido' })).toBeFocused();
+    await page
+      .locator('.pos-ticket')
+      .getByRole('button', { name: /^Enviar/ })
+      .click();
+    const toast = page.locator('.pos-toast');
+    await expect(toast).toBeVisible();
+    await expect(page.locator('.pos-ticket-scrim')).toHaveCount(0);
+    // Nothing is over the notice: the element at its centre is the notice itself.
+    const hit = await toast.evaluate((el) => {
+      const r = el.getBoundingClientRect();
+      const top = document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2);
+      return top !== null && el.contains(top);
+    });
+    expect(hit).toBe(true);
+  });
 
   test('a sent line shows Anular inside the lines box, and the bar stays put', async ({ page }) => {
     const { names } = await openTable(page);

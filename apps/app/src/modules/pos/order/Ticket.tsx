@@ -4,6 +4,7 @@ import {
   type ReactNode,
   useEffect,
   useLayoutEffect,
+  useRef,
   useState,
   useSyncExternalStore,
 } from 'react';
@@ -397,10 +398,23 @@ export function Ticket({
   // #1144: on a phone the ticket is a bar that opens the order as a sheet (design section 7).
   const [open, setOpen] = useState(false);
   if (open && rows.length === 0) setOpen(false);
+  const barRef = useRef<HTMLButtonElement>(null);
+  const closeRef = useRef<HTMLButtonElement>(null);
+  const wasOpen = useRef(false);
   useEffect(() => {
-    if (!open) return;
+    if (!open) {
+      // Closed after being open: the focus goes back to the bar that opened it.
+      if (wasOpen.current) barRef.current?.focus();
+      wasOpen.current = false;
+      return;
+    }
+    wasOpen.current = true;
+    closeRef.current?.focus();
     const onKey = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') setOpen(false);
+      // A dialog over the sheet (PIN pad, pay, split) takes the Escape for itself.
+      if (event.key === 'Escape' && document.querySelector('dialog[open]') === null) {
+        setOpen(false);
+      }
     };
     document.addEventListener('keydown', onKey);
     return () => {
@@ -452,6 +466,7 @@ export function Ticket({
         {guestChips ?? (rows.length > 0 && <span>{S.pos.ticket.pieces(pieces(rows))}</span>)}
         <button
           type="button"
+          ref={closeRef}
           className="pos-ticket-close"
           onClick={() => {
             setOpen(false);
@@ -746,6 +761,7 @@ export function Ticket({
         {rows.length > 0 && (
           <button
             type="button"
+            ref={barRef}
             className="pos-ticket-bar"
             aria-expanded={open}
             aria-label={S.pos.ticket.seeOrder(
@@ -770,7 +786,11 @@ export function Ticket({
                 type="button"
                 className="btn btn-primary btn-pos btn-block pos-send"
                 disabled={sending || (holdable && staying >= unsent)}
-                onClick={onSend}
+                onClick={() => {
+                  // The sent notice and a send problem show over the bar, not under the sheet.
+                  setOpen(false);
+                  onSend();
+                }}
               >
                 <Icon name="send" />
                 {sending
