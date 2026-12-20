@@ -76,11 +76,6 @@
     min-width: 0;
   }
 }
-.finance-grid {
-  display: grid;
-  gap: 14px;
-  grid-template-columns: minmax(0, 1fr);
-}
 .finance-hero {
   background: var(--hero);
   color: #fff;
@@ -176,10 +171,79 @@
     animation: none;
   }
 }
+/* The lead: the profit with its chart under it; one green card from 1024 px. */
+.finance-lead {
+  display: grid;
+  gap: 14px;
+  min-width: 0;
+}
+
+/* Desktop, option B "Héroe" laptop: the green card with its chart (2/3) beside what is missing
+   (1/3), the three figures in a row, then De cada $100 and the dishes across. A phone stays one
+   column in the same order. */
 @media (min-width: 1024px) {
-  .finance-grid {
-    grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr);
+  .finance-board {
+    grid-template-columns: minmax(0, 2fr) minmax(0, 1fr);
     align-items: start;
+  }
+  .finance-board > * {
+    grid-column: 1 / -1;
+  }
+  .finance-board > .finance-lead {
+    grid-column: 1;
+    grid-row: 1;
+  }
+  .finance-board > .finance-missing,
+  .finance-board > .finance-detail-error {
+    grid-column: 2;
+    grid-row: 1;
+  }
+  .finance-board:not(:has(> .finance-missing, > .finance-detail-error)) > .finance-lead {
+    grid-column: 1 / -1;
+  }
+  .finance-board .finance-figures {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+  .finance-lead {
+    gap: 0;
+    background: var(--hero);
+    border-radius: var(--radius);
+    box-shadow: var(--shadow-lift);
+  }
+  .finance-lead .finance-hero,
+  .finance-lead .finance-chart {
+    background: none;
+    border: 0;
+    box-shadow: none;
+    backdrop-filter: none;
+  }
+  .finance-lead .finance-chart {
+    padding: 0 20px 18px;
+  }
+  .finance-lead:not(.is-loss) .finance-block-title,
+  .finance-lead:not(.is-loss) .finance-bar-day,
+  .finance-lead:not(.is-loss) .finance-chart-legend {
+    color: rgba(255, 255, 255, 0.85);
+  }
+  .finance-lead:not(.is-loss) .finance-bar-fill {
+    background: rgba(255, 255, 255, 0.28);
+  }
+  .finance-lead:not(.is-loss) .finance-bar.is-today .finance-bar-fill {
+    background: #fff;
+  }
+  .finance-lead:not(.is-loss) .finance-bar-value,
+  .finance-lead:not(.is-loss) .finance-bar.is-neg .finance-bar-value,
+  .finance-lead:not(.is-loss) .is-loss-value {
+    background: none;
+    color: #fff;
+  }
+  .finance-lead.is-loss {
+    background: var(--loss-soft);
+    border: 1px solid var(--loss);
+    box-shadow: var(--shadow-card);
+  }
+  .finance-lead.is-loss .finance-hero {
+    border: 0;
   }
 }
 
@@ -202,12 +266,6 @@
   display: grid;
   gap: 14px;
   min-width: 0;
-}
-.finance-col {
-  display: grid;
-  gap: 14px;
-  min-width: 0;
-  align-content: start;
 }
 .finance-block-title {
   margin: 0 0 10px;

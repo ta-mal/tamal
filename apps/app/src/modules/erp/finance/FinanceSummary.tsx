@@ -284,62 +284,58 @@ function Figures({
   const loss = isLoss(d.net_profit.value);
   const split = statement === null ? null : splitOf100(statement.total.lines);
   return (
-    <div className="finance-stack">
+    <div className="finance-stack finance-board">
       {missing}
-      <div className="finance-grid">
-        <div className="finance-col">
-          <section
-            className={loss ? 'finance-hero is-loss' : 'finance-hero'}
-            aria-label={loss ? T.heroLoss : T.hero}
-          >
-            <p className="finance-hero-label">{loss ? T.heroLoss : T.hero}</p>
-            <p className="finance-hero-value mono" data-testid="profit">
-              {pesos(Math.abs(d.net_profit.value))}
-            </p>
-            {d.net_profit.previous === null || d.net_profit.previous === undefined ? (
-              <p className="finance-hero-change">{T.noPrevious}</p>
-            ) : (
-              <Change
-                className="finance-hero-change"
-                change={profit}
-                text={moneyText(profit, name) + pctText(d.net_profit.change_pct)}
-              />
-            )}
-          </section>
-          {statement !== null && period !== 'day' && (
-            <ProfitChart
-              bars={dayBars(statement.periods, today, period)}
-              money={pesos}
-              period={period}
+      <div className={loss ? 'finance-lead is-loss' : 'finance-lead'}>
+        <section
+          className={loss ? 'finance-hero is-loss' : 'finance-hero'}
+          aria-label={loss ? T.heroLoss : T.hero}
+        >
+          <p className="finance-hero-label">{loss ? T.heroLoss : T.hero}</p>
+          <p className="finance-hero-value mono" data-testid="profit">
+            {pesos(Math.abs(d.net_profit.value))}
+          </p>
+          {d.net_profit.previous === null || d.net_profit.previous === undefined ? (
+            <p className="finance-hero-change">{T.noPrevious}</p>
+          ) : (
+            <Change
+              className="finance-hero-change"
+              change={profit}
+              text={moneyText(profit, name) + pctText(d.net_profit.change_pct)}
             />
           )}
-        </div>
-        <div className="finance-col">
-          <div className="finance-figures">
-            <Figure label={T.figures.sales} value={pesos(d.net_sales.value)}>
-              <Change className="finance-change" change={sales} text={moneyText(sales, name)} />
-            </Figure>
-            <Figure label={T.figures.cost} value={pesos(d.cost_of_goods.value)}>
-              <Change className="finance-change" change={cost} text={moneyText(cost, name)} />
-            </Figure>
-            <Figure
-              label={T.figures.margin}
-              value={marginValue === null ? '—' : `${Number(marginValue).toFixed(1)}%`}
-            >
-              <Change
-                className="finance-change"
-                change={margin}
-                text={
-                  margin.direction === 'same'
-                    ? T.same(name)
-                    : `${margin.sign}${margin.points} ${T.points} ${T.vs(name)}`
-                }
-              />
-            </Figure>
-          </div>
-          {split !== null && <Per100 split={split} />}
-        </div>
+        </section>
+        {statement !== null && period !== 'day' && (
+          <ProfitChart
+            bars={dayBars(statement.periods, today, period)}
+            money={pesos}
+            period={period}
+          />
+        )}
       </div>
+      <div className="finance-figures">
+        <Figure label={T.figures.sales} value={pesos(d.net_sales.value)}>
+          <Change className="finance-change" change={sales} text={moneyText(sales, name)} />
+        </Figure>
+        <Figure label={T.figures.cost} value={pesos(d.cost_of_goods.value)}>
+          <Change className="finance-change" change={cost} text={moneyText(cost, name)} />
+        </Figure>
+        <Figure
+          label={T.figures.margin}
+          value={marginValue === null ? '—' : `${Number(marginValue).toFixed(1)}%`}
+        >
+          <Change
+            className="finance-change"
+            change={margin}
+            text={
+              margin.direction === 'same'
+                ? T.same(name)
+                : `${margin.sign}${margin.points} ${T.points} ${T.vs(name)}`
+            }
+          />
+        </Figure>
+      </div>
+      {split !== null && <Per100 split={split} />}
       <BestWorstDishes d={d} />
     </div>
   );
