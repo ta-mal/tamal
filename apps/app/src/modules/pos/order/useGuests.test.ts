@@ -27,7 +27,7 @@ describe('shownGuests (#1134)', () => {
 
   it('shows the last tap while the order is not read back with it (the count never dips)', () => {
     // The first dish just made the order (no count yet) while "7+" was held and being saved.
-    const order = { guests: null };
+    const order = { id: 'A', guests: null };
     expect(shownGuests({ writing: none, held: 7, order, targetGuests: null })).toBe(7);
     expect(
       shownGuests({ writing: { count: 1, value: 7 }, held: undefined, order, targetGuests: null }),
@@ -37,15 +37,44 @@ describe('shownGuests (#1134)', () => {
       shownGuests({
         writing: { count: 1, value: 8 },
         held: undefined,
-        order: { guests: 7 },
+        order: { id: 'A', guests: 7 },
         targetGuests: null,
       }),
     ).toBe(8);
   });
 
+  it('keeps the saved count between the save finishing and the order being read back (#1176)', () => {
+    // 7 is saved (clock ...01) but the screen still holds the order from before (clock none): a
+    // tap in that gap counted from the old 2 and saved 7 again, so "7+" never became "8+".
+    const stale = { id: 'A', guests: 2, changed_at: {} };
+    const settled = { orderId: 'A', value: 7, clock: '2026-12-19T10:00:00.001Z' };
+    expect(
+      shownGuests({ writing: none, held: undefined, order: stale, targetGuests: null, settled }),
+    ).toBe(7);
+    // Read back with the count: the order is the truth again (another device may change it).
+    const fresh = { id: 'A', guests: 7, changed_at: { guests: '2026-12-19T10:00:00.001Z' } };
+    expect(
+      shownGuests({ writing: none, held: undefined, order: fresh, targetGuests: null, settled }),
+    ).toBe(7);
+    const newer = { id: 'A', guests: 3, changed_at: { guests: '2026-12-19T10:00:05.000Z' } };
+    expect(
+      shownGuests({ writing: none, held: undefined, order: newer, targetGuests: null, settled }),
+    ).toBe(3);
+    // Another order never shows this order's saved count.
+    const other = { id: 'B', guests: 4, changed_at: {} };
+    expect(
+      shownGuests({ writing: none, held: undefined, order: other, targetGuests: null, settled }),
+    ).toBe(4);
+  });
+
   it('shows what the order has once nothing is held or being saved', () => {
     expect(
-      shownGuests({ writing: none, held: undefined, order: { guests: 3 }, targetGuests: null }),
+      shownGuests({
+        writing: none,
+        held: undefined,
+        order: { id: 'A', guests: 3 },
+        targetGuests: null,
+      }),
     ).toBe(3);
     expect(shownGuests({ writing: none, held: undefined, order: null, targetGuests: 4 })).toBe(4);
     expect(shownGuests({ writing: none, held: null, order: null, targetGuests: 4 })).toBeNull();

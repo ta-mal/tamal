@@ -19,22 +19,44 @@ export function heldGuestsToSave(
 
 /** What the chips show: see `useGuests`. */
 export interface GuestsShown {
+  /**
+   * The count the last finished save wrote and the guests clock it gave the order: the order read
+   * before that clock still shows the older count (#1176).
+   */
+  settled?: { orderId: string; value: number | null; clock: string | null } | null;
   /** Saves in flight (from a tap or a held count) and the count the last of them writes. */
   writing: { count: number; value: number | null };
   /** `undefined`: the waiter has not tapped before the order existed. */
   held: number | null | undefined;
-  order: Pick<Order, 'guests'> | null;
+  order: Pick<Order, 'id' | 'guests' | 'changed_at'> | null;
   targetGuests: number | null;
 }
 
 /**
  * The count on the chips: the last tap while its save is in flight or still held, so the chip
  * never dips back to the order's older count before the order is read back (a tap made in that
- * dip counted from nothing and was lost); otherwise what the order has.
+ * dip counted from nothing and was lost), and the last saved count until the order read back
+ * carries its clock; otherwise what the order has.
  */
-export function shownGuests({ writing, held, order, targetGuests }: GuestsShown): number | null {
+export function shownGuests({
+  writing,
+  held,
+  order,
+  targetGuests,
+  settled = null,
+}: GuestsShown): number | null {
   if (writing.count > 0) return writing.value;
   if (held !== undefined) return held;
+  // The save finished but the screen still holds the order from before it: a tap in that gap
+  // counted from the old count (a "+" saved 7 again instead of 8).
+  if (
+    settled?.clock != null &&
+    order !== null &&
+    order.id === settled.orderId &&
+    (order.changed_at?.guests ?? '') < settled.clock
+  ) {
+    return settled.value;
+  }
   return order === null ? targetGuests : (order.guests ?? null);
 }
 
@@ -51,10 +73,12 @@ export function useGuests(target: OrderTarget, order: Order | null) {
   const [held, setHeld] = useState<number | null | undefined>(undefined);
   const [error, setError] = useState<string | null>(null);
   const [writing, setWriting] = useState<GuestsShown['writing']>({ count: 0, value: null });
+  const [settled, setSettled] = useState<NonNullable<GuestsShown['settled']> | null>(null);
   const guests = shownGuests({
     writing,
     held,
     order,
+    settled,
     targetGuests: target.guests ?? null,
   });
   const save = useCallback(
@@ -63,7 +87,11 @@ export function useGuests(target: OrderTarget, order: Order | null) {
       setWriting((w) => ({ count: w.count + 1, value: next }));
       commands
         .setGuests(orderId, next)
+        .then((saved) => {
+          setSettled({ orderId, value: next, clock: saved.changed_at?.guests ?? null });
+        })
         .catch((failure: unknown) => {
+          setSettled(null);
           setError(messageOf(failure));
         })
         .finally(() => {
