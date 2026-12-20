@@ -39,13 +39,18 @@ export function UnsureSheet({
   );
 }
 
-/** #1194: Cobrar with dishes nobody sent: "Enviar y cobrar" is the main button. */
+/**
+ * #1194: Cobrar with dishes nobody sent: "Enviar y cobrar" is the main button. #1214: Cuenta
+ * asks the same way ("Enviar y ver cuenta").
+ */
 export function PayUnsentSheet({
+  kind = 'pay',
   unsent,
   onSendAndPay,
   onPay,
   onClose,
 }: {
+  kind?: 'pay' | 'bill';
   unsent: number;
   onSendAndPay: () => void;
   onPay: () => void;
@@ -54,12 +59,12 @@ export function PayUnsentSheet({
   const T = S.pos.ticket;
   return (
     <Sheet onClose={onClose} title={T.leaveUnsent(unsent)}>
-      <div className="pos-item-form" data-testid="pay-unsent">
+      <div className="pos-item-form" data-testid={kind === 'bill' ? 'bill-unsent' : 'pay-unsent'}>
         <button type="button" className="btn btn-primary btn-pos" onClick={onSendAndPay}>
-          {T.payUnsentSend}
+          {kind === 'bill' ? T.billUnsentSend : T.payUnsentSend}
         </button>
         <button type="button" className="btn btn-outline btn-pos" onClick={onPay}>
-          {T.payUnsentKeep}
+          {kind === 'bill' ? T.billUnsentKeep : T.payUnsentKeep}
         </button>
       </div>
     </Sheet>

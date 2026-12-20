@@ -66,6 +66,8 @@ test.describe('split the bill (#172)', () => {
 
     // #1148: the part's bill on screen says "Parte 1 de 3", its own total and the table's.
     await checks(page).getByRole('button', { name: 'Imprimir' }).first().click();
+    // #1214: the dish is not sent, so the bill asks first.
+    await page.getByRole('button', { name: 'Ver cuenta sin enviar' }).click();
     const bill = page.getByRole('dialog', { name: 'Parte 1 de 3', exact: true });
     await expect(bill.getByTestId('bill-total')).toHaveText('$333.34');
     await expect(bill.getByTestId('bill-table-total')).toContainText('Total de la mesa$1,000.00');
@@ -151,6 +153,7 @@ test.describe('split the bill (#172)', () => {
     ]);
     // With no printer on the tablet the answer is that there is none, never a silent success.
     await checks(page).getByRole('button', { name: 'Imprimir' }).first().click();
+    await page.getByRole('button', { name: 'Ver cuenta sin enviar' }).click();
     // #1131: the bill opens on screen as well, with the same answer.
     await expect(page.getByTestId('bill-sheet').locator('.pos-send-note')).toContainText(
       /Cuenta 1 impresa|impresora/,

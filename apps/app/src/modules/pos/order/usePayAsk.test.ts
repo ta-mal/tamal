@@ -1,0 +1,120 @@
+import type { Order } from '@tamal/api-client';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import type { SendNote } from '../useOrderActions';
+import { flushEffects, mount, render } from './hookHarness.testing';
+import { usePayAsk } from './usePayAsk';
+
+vi.mock('react', async (importOriginal) => {
+  const { hooks } = await import('./hookHarness.testing');
+  return {
+    ...(await importOriginal<typeof import('react')>()),
+    ...hooks,
+    useLayoutEffect: hooks.useEffect,
+  };
+});
+
+const CHECK = { id: 'check-2', seq: 2 };
+const open = { status: 'open' } as unknown as Order;
+
+let shown: ({ id: string; seq: number } | undefined)[] = [];
+let paid: boolean[] = [];
+let sent = 0;
+const payAfterSend = { current: false };
+
+interface Screen {
+  unsentCount: number;
+  sending: boolean;
+  sendNote: SendNote | null;
+}
+const base: Screen = { unsentCount: 1, sending: false, sendNote: null };
+const screen = (now: Partial<Screen> = {}) =>
+  render(() =>
+    usePayAsk({
+      order: open,
+      canSell: true,
+      ...base,
+      ...now,
+      sendAll: () => {
+        sent += 1;
+      },
+      paying: false,
+      setPaying: (value) => {
+        paid.push(value);
+      },
+      showBill: (check) => {
+        shown.push(check);
+      },
+      payAfterSend,
+    }),
+  );
+
+beforeEach(() => {
+  mount();
+  shown = [];
+  paid = [];
+  sent = 0;
+  payAfterSend.current = false;
+});
+
+describe('usePayAsk: Cuenta with dishes unsent (#1214)', () => {
+  it('asks first, and "Ver cuenta sin enviar" shows the bill of that check without sending', () => {
+    screen().askBill(CHECK);
+    expect(shown).toEqual([]);
+    expect(screen().asking).toEqual({ kind: 'bill', check: CHECK });
+    screen().goAnyway();
+    expect(shown).toEqual([CHECK]);
+    expect(sent).toBe(0);
+    expect(screen().asking).toBeNull();
+    expect(paid).toEqual([]);
+  });
+
+  it('with nothing unsent the bill opens at once, whole order or one check', () => {
+    screen({ unsentCount: 0 }).askBill();
+    screen({ unsentCount: 0 }).askBill(CHECK);
+    expect(shown).toEqual([undefined, CHECK]);
+    expect(screen({ unsentCount: 0 }).asking).toBeNull();
+  });
+
+  it('"Enviar y ver cuenta" sends once, then shows that check\'s bill once', () => {
+    screen().askBill(CHECK);
+    screen().sendAndGo();
+    expect(sent).toBe(1);
+    expect(payAfterSend.current).toBe(true);
+    screen({ sending: true });
+    screen({ sending: true });
+    expect(shown).toEqual([]);
+    // The send ended clean: nothing is unsent now.
+    screen({ unsentCount: 0, sendNote: { tone: 'ok', text: 'Enviado.' } });
+    flushEffects();
+    screen({ unsentCount: 0 });
+    flushEffects();
+    expect(shown).toEqual([CHECK]);
+    expect(paid).toEqual([]);
+    expect(payAfterSend.current).toBe(false);
+  });
+
+  it('a send note that needs reading keeps the waiter on the order, with no bill', () => {
+    screen().askBill();
+    screen().sendAndGo();
+    screen({ sending: true });
+    screen({ unsentCount: 0, sendNote: { tone: 'bad', text: 'No salió el ticket.' } });
+    flushEffects();
+    screen({ unsentCount: 0 });
+    flushEffects();
+    expect(shown).toEqual([]);
+    expect(payAfterSend.current).toBe(false);
+  });
+
+  it('Cobrar still waits for its own send and opens the pay sheet, not the bill', () => {
+    screen().ask();
+    expect(screen().asking).toEqual({ kind: 'pay' });
+    screen().sendAndGo();
+    screen({ sending: true });
+    screen({ unsentCount: 0, sendNote: { tone: 'ok', text: 'Enviado.' } });
+    flushEffects();
+    screen({ unsentCount: 0 });
+    flushEffects();
+    expect(paid).toEqual([true]);
+    expect(shown).toEqual([]);
+  });
+});

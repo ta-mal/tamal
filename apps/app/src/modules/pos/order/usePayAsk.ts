@@ -2,12 +2,18 @@ import { type Order } from '@tamal/api-client';
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import type { SendNote } from '../useOrderActions';
 
+/** What the waiter asked for while dishes were unsent: the pay sheet, or the bill (#1214). */
+export type UnsentAsk = { kind: 'pay' } | { kind: 'bill'; check?: { id: string; seq: number } };
+
 /**
  * #1194: Cobrar with dishes nobody sent asks once ("Hay 2 platillos sin enviar": "Enviar y
  * cobrar" or "Cobrar sin enviar"). With nothing unsent, Cobrar opens the pay sheet at once (#1153).
  * "Enviar y cobrar" sends everything (a printer that did not answer still marks the dishes sent,
  * #1146) and opens the pay sheet when the send was clean; a send note that needs reading (a ticket
  * that did not come out, a refusal) keeps the cashier on the order, where it is said.
+ *
+ * #1214: Cuenta asks the same way ("Enviar y ver cuenta" or "Ver cuenta sin enviar") and, after a
+ * clean send, opens the bill.
  */
 export function usePayAsk({
   order,
@@ -18,6 +24,7 @@ export function usePayAsk({
   sendAll,
   paying,
   setPaying,
+  showBill,
   payAfterSend,
 }: {
   order: Order | null;
@@ -28,11 +35,13 @@ export function usePayAsk({
   sendAll: () => void;
   paying: boolean;
   setPaying: (paying: boolean) => void;
+  /** Opens the bill on screen (and prints it); the whole order, or one check of a split. */
+  showBill: (check?: { id: string; seq: number }) => void;
   /** Set while "Enviar y cobrar" is waiting for its send: the screen does not leave on the send. */
   payAfterSend: { current: boolean };
 }) {
-  const [asking, setAsking] = useState(false);
-  const [armed, setArmed] = useState(false);
+  const [asking, setAsking] = useState<UnsentAsk | null>(null);
+  const [armed, setArmed] = useState<UnsentAsk | null>(null);
   const sawSending = useRef(false);
   const checked = useRef(false);
   const mustAsk = order?.status === 'open' && canSell && unsentCount > 0;
@@ -40,17 +49,29 @@ export function usePayAsk({
   /** Ends an "Enviar y cobrar" that is still waiting for its send. */
   const disarm = useCallback(() => {
     payAfterSend.current = false;
-    setArmed(false);
+    setArmed(null);
   }, [payAfterSend]);
 
   /** Cobrar from the order screen. */
   const ask = useCallback(() => {
     // Our own send is still out: a second tap changes nothing, the pay sheet follows it.
-    if (armed && sending) return;
+    if (armed?.kind === 'pay' && sending) return;
     disarm();
-    if (mustAsk) setAsking(true);
+    if (mustAsk) setAsking({ kind: 'pay' });
     else setPaying(true);
   }, [armed, sending, mustAsk, setPaying, disarm]);
+
+  /** Cuenta from the order screen (the whole order, or one check of a split). */
+  const askBill = useCallback(
+    (check?: { id: string; seq: number }) => {
+      if (armed?.kind === 'bill' && sending) return;
+      disarm();
+      const wanted: UnsentAsk = check === undefined ? { kind: 'bill' } : { kind: 'bill', check };
+      if (mustAsk) setAsking(wanted);
+      else showBill(check);
+    },
+    [armed, sending, mustAsk, showBill, disarm],
+  );
 
   // Cobrar from the table's sheet opens the order with the pay sheet up: once the order is
   // known, unsent dishes turn it into the question before the sheet is painted.
@@ -59,29 +80,32 @@ export function usePayAsk({
     checked.current = true;
     if (paying && mustAsk) {
       setPaying(false);
-      setAsking(true);
+      setAsking({ kind: 'pay' });
     }
   }, [order, paying, mustAsk, setPaying]);
 
-  const sendAndPay = useCallback(() => {
-    setAsking(false);
+  const sendAndGo = useCallback(() => {
+    if (asking === null) return;
+    setAsking(null);
     sawSending.current = false;
     payAfterSend.current = true;
-    setArmed(true);
+    setArmed(asking);
     sendAll();
-  }, [sendAll, payAfterSend]);
+  }, [asking, sendAll, payAfterSend]);
 
-  const payAnyway = useCallback(() => {
-    setAsking(false);
-    setPaying(true);
-  }, [setPaying]);
+  const goAnyway = useCallback(() => {
+    const wanted = asking;
+    setAsking(null);
+    if (wanted?.kind === 'bill') showBill(wanted.check);
+    else setPaying(true);
+  }, [asking, setPaying, showBill]);
 
   const dismiss = useCallback(() => {
-    setAsking(false);
+    setAsking(null);
   }, []);
 
   useEffect(() => {
-    if (!armed) return;
+    if (armed === null) return;
     if (sending) {
       sawSending.current = true;
       return;
@@ -92,9 +116,10 @@ export function usePayAsk({
     if ((sendNote !== null && sendNote.tone !== 'ok') || order?.status !== 'open') disarm();
     else if (unsentCount === 0) {
       disarm();
-      setPaying(true);
+      if (armed.kind === 'bill') showBill(armed.check);
+      else setPaying(true);
     }
-  }, [armed, sending, sendNote, unsentCount, order, disarm, setPaying]);
+  }, [armed, sending, sendNote, unsentCount, order, disarm, setPaying, showBill]);
 
-  return { asking, ask, sendAndPay, payAnyway, dismiss, disarm };
+  return { asking, ask, askBill, sendAndGo, goAnyway, dismiss, disarm };
 }

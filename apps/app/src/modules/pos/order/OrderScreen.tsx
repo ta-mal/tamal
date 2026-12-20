@@ -218,6 +218,15 @@ export function OrderScreen({ target, headingLevel, onLeave, onSent }: OrderScre
   const sendAll = useCallback(() => {
     actions.send();
   }, [actions]);
+  // #1131 and #1214: the bill opens on screen and prints; with dishes unsent, Cuenta asks first.
+  const { printBill } = actions;
+  const showBill = useCallback(
+    (check?: { id: string; seq: number }) => {
+      setBilling(check === undefined ? {} : { check });
+      printBill(check);
+    },
+    [printBill],
+  );
   const payAsk = usePayAsk({
     order,
     canSell,
@@ -227,6 +236,7 @@ export function OrderScreen({ target, headingLevel, onLeave, onSent }: OrderScre
     sendAll,
     paying,
     setPaying,
+    showBill,
     payAfterSend,
   });
   const { disarm } = payAsk;
@@ -580,8 +590,7 @@ export function OrderScreen({ target, headingLevel, onLeave, onSent }: OrderScre
             order={order}
             busy={actions.sending}
             onPrint={(id, seq) => {
-              setBilling({ check: { id, seq } });
-              actions.printBill({ id, seq });
+              payAsk.askBill({ id, seq });
             }}
             onSplit={() => {
               setSplitting(true);
@@ -636,8 +645,7 @@ export function OrderScreen({ target, headingLevel, onLeave, onSent }: OrderScre
           voidReprints={voidReprints}
           onReprintVoid={actions.reprintVoid}
           onBill={() => {
-            setBilling({});
-            actions.printBill();
+            payAsk.askBill();
           }}
           onSplit={() => {
             setSplitting(true);
@@ -669,12 +677,13 @@ export function OrderScreen({ target, headingLevel, onLeave, onSent }: OrderScre
           }}
         />
       )}
-      {payAsk.asking && (
+      {payAsk.asking !== null && (
         <PayUnsentSheet
+          kind={payAsk.asking.kind}
           unsent={unsentCount}
           onClose={payAsk.dismiss}
-          onPay={payAsk.payAnyway}
-          onSendAndPay={payAsk.sendAndPay}
+          onPay={payAsk.goAnyway}
+          onSendAndPay={payAsk.sendAndGo}
         />
       )}
       {leaving && (

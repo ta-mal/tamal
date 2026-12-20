@@ -44,6 +44,11 @@ const printed = (page: Page) =>
   page.evaluate(() => (window as unknown as { printed: string[] }).printed);
 /** #1131: "Cuenta" opens the bill on screen; the waiter is done with it when she taps Listo. */
 const billSheet = (page: Page) => page.getByRole('dialog', { name: 'Cuenta', exact: true });
+/** #1214: these dishes are not sent, so Cuenta asks first; the bill is shown unsent. */
+const openBill = async (page: Page) => {
+  await page.getByRole('button', { name: 'Cuenta', exact: true }).click();
+  await page.getByRole('button', { name: 'Ver cuenta sin enviar' }).click();
+};
 const closeBill = (page: Page) => billSheet(page).getByRole('button', { name: 'Listo' }).click();
 const unplug = (page: Page, reason: string | null) =>
   page.evaluate((r) => {
@@ -97,7 +102,7 @@ test.describe('close and print the receipt (#174)', () => {
     page,
   }) => {
     const own = await sit(page, unique('Arrachera'), 25000);
-    await page.getByRole('button', { name: 'Cuenta', exact: true }).click();
+    await openBill(page);
     await expect(page.getByRole('status').filter({ hasText: 'Cuenta impresa.' })).toBeVisible();
     expect((await printed(page)).filter((p) => p.startsWith('bill|'))).toHaveLength(1);
     // The bill is on the screen too: the total the guest is shown (#1131).
@@ -148,7 +153,7 @@ test.describe('close and print the receipt (#174)', () => {
     });
     await sit(page, unique('Pozole'), 25000, undefined, true);
     const blocks = () => page.evaluate(() => (window as unknown as { blocks: string[] }).blocks);
-    await page.getByRole('button', { name: 'Cuenta', exact: true }).click();
+    await openBill(page);
     await expect(page.getByRole('status').filter({ hasText: 'Cuenta impresa.' })).toBeVisible();
     expect(asked).toMatch(/\/v1\/pos\/orders\/[^/]+\/checks\/[^/]+\/pay-link$/);
     const [first = ''] = await blocks();
@@ -158,7 +163,7 @@ test.describe('close and print the receipt (#174)', () => {
     await closeBill(page);
     // The server is down: the bill still prints, with one short line instead of the QR.
     down = true;
-    await page.getByRole('button', { name: 'Cuenta', exact: true }).click();
+    await openBill(page);
     await expect.poll(async () => (await blocks()).length).toBe(2);
     const second = (await blocks())[1] ?? '';
     expect(second).not.toContain('"type":"qr"');
@@ -188,7 +193,7 @@ test.describe('close and print the receipt (#174)', () => {
   }) => {
     const own = await sit(page, unique('Suadero'), 18000);
     await unplug(page, 'paper_out');
-    await page.getByRole('button', { name: 'Cuenta', exact: true }).click();
+    await openBill(page);
     // #1131: the bill is on the screen anyway, with the reason no paper came out.
     await expect(billSheet(page).getByTestId('bill-total')).toHaveText('$180.00');
     await expect(
