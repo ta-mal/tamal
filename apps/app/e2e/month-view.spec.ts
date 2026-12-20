@@ -245,6 +245,18 @@ for (const [name, size] of [
   });
 }
 
+test('the four tabs are one line each at 390', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await openMonth(page);
+  const tabs = page.getByRole('tab');
+  await expect(tabs).toHaveCount(4);
+  const heights = await tabs.evaluateAll((els) => els.map((e) => e.getBoundingClientRect().height));
+  expect(new Set(heights).size).toBe(1);
+  expect(heights[0]).toBeGreaterThanOrEqual(48);
+  expect(heights[0]).toBeLessThanOrEqual(56);
+  expect(await noPageScroll(page)).toBeLessThanOrEqual(0);
+});
+
 test('the month steps back and cannot go past this one', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await openMonth(page);

@@ -101,7 +101,8 @@ export function missingPayroll(
         );
         const entry =
           touching.find((e) => e.period_start === week.start && e.period_end === week.end) ?? null;
-        const last = week.end < today ? week.end : today;
+        const end = week.end < monthEnd(month) ? week.end : monthEnd(month);
+        const last = end < today ? end : today;
         let missing = false;
         for (let d = week.start > first ? week.start : first; d <= last; d = addDays(d, 1)) {
           if (!own.some((e) => e.period_start <= d && e.period_end >= d)) missing = true;

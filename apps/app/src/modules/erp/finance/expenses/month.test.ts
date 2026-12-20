@@ -118,6 +118,20 @@ describe('Falta in the payroll grid', () => {
     expect(grid[0]?.cells.map((c) => c.missing)).toEqual([false, false, false]);
   });
 
+  it('a week that runs past the month end is owed only up to the month end', () => {
+    const nov = monthWeeks('2026-11-01', '2026-12-20');
+    const grid = missingPayroll(
+      [NORTE],
+      nov,
+      [pay('n', '2026-11-23', '2026-11-30')],
+      '2026-11-01',
+      '2026-12-20',
+    );
+    expect(grid[0]?.cells.at(-1)?.week.start).toBe('2026-11-30');
+    expect(grid[0]?.cells.at(-1)?.missing).toBe(false);
+    expect(grid[0]?.cells.at(-2)?.missing).toBe(false);
+  });
+
   it('a fortnight records both weeks and is said by its dates, not repeated as an amount', () => {
     const grid = missingPayroll(
       [NORTE],
