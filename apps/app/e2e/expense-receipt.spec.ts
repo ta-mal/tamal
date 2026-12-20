@@ -229,7 +229,9 @@ test('if the photo does not go up the expense is saved, and the photo can be sen
   expect(body).toMatchObject({ amount: 8500 });
   expect(body).not.toHaveProperty('receipt_file_id');
   // saved, and still open to try the photo again
-  await expect(page.getByRole('status').filter({ hasText: /^Gasto guardado$/ })).toBeVisible();
+  await expect(
+    page.locator('[data-sonner-toast]').filter({ hasText: /^Gasto guardado$/ }),
+  ).toBeVisible();
   await expect(sheet.getByRole('alert')).toContainText(
     'Gasto guardado. La foto no se subió, reintenta',
   );

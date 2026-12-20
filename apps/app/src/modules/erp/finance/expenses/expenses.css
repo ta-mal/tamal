@@ -132,26 +132,6 @@
 .expense-more {
   border-style: dashed;
 }
-.expense-toast[data-empty='true'] {
-  /* kept mounted so a screen reader announces the text when it arrives */
-  padding: 0;
-  opacity: 0;
-  pointer-events: none;
-}
-.expense-toast {
-  position: fixed;
-  left: 50%;
-  bottom: calc(148px + env(safe-area-inset-bottom));
-  transform: translateX(-50%);
-  z-index: 60;
-  margin: 0;
-  padding: 12px 20px;
-  border-radius: 999px;
-  background: var(--success);
-  color: #fff;
-  font-weight: 700;
-  box-shadow: var(--shadow-lift);
-}
 
 /* a row that has a receipt photo: the icon opens it (a 40 px target; rows without one keep the
    column, so the amounts line up) */

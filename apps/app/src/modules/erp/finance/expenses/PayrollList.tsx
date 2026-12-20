@@ -19,7 +19,7 @@ import {
   periodOk,
 } from './payroll';
 import './fixedCosts.css';
-import { useToast } from './useToast';
+import { toast } from 'sonner';
 
 /** Days back the list reaches. */
 const HISTORY_DAYS = 120;
@@ -32,7 +32,6 @@ export function Payroll({ admin }: { admin: AdminContextValue }) {
   const today = useBusinessDate();
   const canWrite = canRecordExpense(admin.role);
   const [editing, setEditing] = useState<PayrollEntry | 'new' | null>(null);
-  const [toast, setToast] = useToast();
 
   const fetchIt = useCallback(
     () =>
@@ -133,18 +132,15 @@ export function Payroll({ admin }: { admin: AdminContextValue }) {
           onSaved={(made, replaced) => {
             change((d) => (replaced ? d.map((p) => (p.id === made.id ? made : p)) : [made, ...d]));
             setEditing(null);
-            setToast(T.payroll.saved);
+            toast.success(T.payroll.saved);
           }}
           onDeleted={(gone) => {
             change((d) => d.filter((p) => p.id !== gone.id));
             setEditing(null);
-            setToast(T.payroll.deleted);
+            toast.success(T.payroll.deleted);
           }}
         />
       )}
-      <p className="expense-toast" role="status" data-empty={toast === ''}>
-        {toast}
-      </p>
     </div>
   );
 }

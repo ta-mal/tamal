@@ -12,7 +12,7 @@ import { Icon } from '../../../../ui/Icon';
 import { EXPENSES_ES as T } from './expensesStrings';
 import { canRecordExpense, METHOD_NAMES, newestFirst } from './expenses';
 import './expenses.css';
-import { useToast } from './useToast';
+import { toast } from 'sonner';
 
 /** Days back to learn which categories are used most. */
 const RANKING_DAYS = 90;
@@ -55,7 +55,6 @@ export function ExpensesScreen({ admin }: { admin: AdminContextValue }) {
   const monthStart = useMemo(() => periodRange('month', today).start, [today]);
   const canWrite = canRecordExpense(admin.role);
   const [open, setOpen] = useState(false);
-  const [toast, setToast] = useToast();
   const [viewing, setViewing] = useState<string | null>(null);
   // the category ranking reads a small sample (two pages), apart from the list
   const [sample, setSample] = useState<Expense[]>([]);
@@ -185,12 +184,12 @@ export function ExpensesScreen({ admin }: { admin: AdminContextValue }) {
               month: [made, ...d.month.filter((e) => e.id !== made.id)],
             }));
             if (options?.keepOpen !== true) setOpen(false);
-            setToast(T.saved);
+            toast.success(T.saved);
           }}
           onDuplicate={() => {
             // the first try did reach the server: show what it stored
             setOpen(false);
-            setToast(T.duplicate);
+            toast(T.duplicate);
             reload();
           }}
         />
@@ -206,12 +205,6 @@ export function ExpensesScreen({ admin }: { admin: AdminContextValue }) {
       )}
       {/* the glass pane would hold a fixed child inside itself: these go to the page */}
       {canWrite && phone && createPortal(newButton, document.body)}
-      {createPortal(
-        <p className="expense-toast" role="status" data-empty={toast === ''}>
-          {toast}
-        </p>,
-        document.body,
-      )}
     </div>
   );
 }

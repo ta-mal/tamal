@@ -57,9 +57,10 @@ for (const [name, size] of [
       await expect(cell(page, 'net_sales', 1)).toHaveText('$171,200');
       await expect(cell(page, 'net_sales', 2)).toContainText('+$13,300');
       await expect(cell(page, 'net_sales', 3)).toHaveText('100.0%');
-      // a cost that rose is amber with the word, never colour alone
+      // a cost that rose is amber; the word "Revisa" is only for screen readers, not on screen
       await expect(cell(page, 'cost_of_goods', 2)).toContainText('+$6,300');
-      await expect(cell(page, 'cost_of_goods', 2)).toContainText('Revisa');
+      await expect(cell(page, 'cost_of_goods', 2).locator('.sr-only')).toHaveText(' · Revisa');
+      await expect(cell(page, 'cost_of_goods', 2).locator('.finance-review')).toHaveCount(0);
       await expect(cell(page, 'cost_of_goods', 2).locator('.finance-change')).toHaveAttribute(
         'data-tone',
         'watch',

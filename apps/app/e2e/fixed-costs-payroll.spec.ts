@@ -203,11 +203,16 @@ test('Eliminar asks first: Cancelar keeps the entry, confirming sends DELETE and
   await expect(sheet).toBeHidden();
   await expect(row).toHaveCount(0);
   await expect(list).toHaveCount(0); // the demo's only entry: the list is empty now
-  const toast = page.locator('.expense-toast');
-  await expect(toast).toHaveText('Nómina eliminada');
-  // the notice goes away by itself and stops covering what is under it
-  await expect(toast).toHaveText('', { timeout: 6_000 });
-  await page.getByRole('button', { name: /Nueva nómina/ }).click({ timeout: 1_000 });
+  // a toast in the bottom-right corner that goes away by itself
+  const toast = page.locator('[data-sonner-toast]').filter({ hasText: 'Nómina eliminada' });
+  await expect(toast).toBeVisible();
+  const edges = await toast.evaluate((el) => {
+    const r = el.getBoundingClientRect();
+    return { right: innerWidth - r.right, bottom: innerHeight - r.bottom };
+  });
+  expect(edges.right).toBeLessThan(48);
+  expect(edges.bottom).toBeLessThan(120);
+  await expect(toast).toHaveCount(0, { timeout: 8_000 });
 });
 
 test('a failed Eliminar shows the server message and keeps the sheet', async ({ page }) => {
@@ -298,7 +303,9 @@ test('a 404 on DELETE counts as already deleted', async ({ page }) => {
   await sheet.getByRole('button', { name: 'Eliminar' }).click();
   await sheet.getByRole('button', { name: 'Eliminar' }).last().click();
   await expect(sheet).toBeHidden();
-  await expect(page.getByRole('status').filter({ hasText: 'Nómina eliminada' })).toBeVisible();
+  await expect(
+    page.locator('[data-sonner-toast]').filter({ hasText: 'Nómina eliminada' }),
+  ).toBeVisible();
 });
 
 test('offline disables Eliminar', async ({ page }) => {

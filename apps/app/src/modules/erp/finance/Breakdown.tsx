@@ -90,7 +90,8 @@ function Diff({ change }: { change: MoneyChange }) {
     <span className={`finance-change tone-${change.tone}`} data-tone={change.tone}>
       <span aria-hidden="true">{ARROW[change.direction]}</span>{' '}
       {change.direction === 'same' ? T.same : `${change.sign}${whole(change.amount)}`}
-      {change.tone === 'watch' && <span className="finance-review"> · {T.review}</span>}
+      {/* the judgement is the colour on screen; a screen reader still hears it */}
+      {change.tone === 'watch' && <span className="sr-only"> · {T.review}</span>}
     </span>
   );
 }
