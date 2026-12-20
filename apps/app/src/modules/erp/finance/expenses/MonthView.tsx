@@ -28,6 +28,7 @@ import {
 import { PayrollSheet } from './PayrollList';
 import { periodLabel } from './payroll';
 import './month.css';
+import { useToast } from './useToast';
 
 const ALL = '';
 
@@ -55,7 +56,7 @@ export function MonthView({ admin }: { admin: AdminContextValue }) {
   const [back, setBack] = useState(0);
   const [place, setPlace] = useState(ALL);
   const [adding, setAdding] = useState<Adding | null>(null);
-  const [toast, setToast] = useState('');
+  const [toast, setToast] = useToast();
   const month = shiftMonth(monthStart(today), -back);
   const weeks = useMemo(() => monthWeeks(month, today), [month, today]);
   const key = `${month}:${place}`;

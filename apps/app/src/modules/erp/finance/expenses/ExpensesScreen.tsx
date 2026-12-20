@@ -12,11 +12,11 @@ import { Icon } from '../../../../ui/Icon';
 import { EXPENSES_ES as T } from './expensesStrings';
 import { canRecordExpense, METHOD_NAMES, newestFirst } from './expenses';
 import './expenses.css';
+import { useToast } from './useToast';
 
 /** Days back to learn which categories are used most. */
 const RANKING_DAYS = 90;
 const RANKING_PAGES = 2;
-const TOAST_MS = 4_000;
 
 const PHONE = '(max-width: 719px)';
 const onPhone = () => window.matchMedia(PHONE).matches;
@@ -55,7 +55,7 @@ export function ExpensesScreen({ admin }: { admin: AdminContextValue }) {
   const monthStart = useMemo(() => periodRange('month', today).start, [today]);
   const canWrite = canRecordExpense(admin.role);
   const [open, setOpen] = useState(false);
-  const [toast, setToast] = useState('');
+  const [toast, setToast] = useToast();
   const [viewing, setViewing] = useState<string | null>(null);
   // the category ranking reads a small sample (two pages), apart from the list
   const [sample, setSample] = useState<Expense[]>([]);
@@ -98,16 +98,6 @@ export function ExpensesScreen({ admin }: { admin: AdminContextValue }) {
     onExpired,
     T.error,
   );
-
-  useEffect(() => {
-    if (toast === '') return;
-    const id = setTimeout(() => {
-      setToast('');
-    }, TOAST_MS);
-    return () => {
-      clearTimeout(id);
-    };
-  }, [toast]);
 
   const names = useMemo(() => new Map((data?.categories ?? []).map((c) => [c.id, c.name])), [data]);
   const month = useMemo(

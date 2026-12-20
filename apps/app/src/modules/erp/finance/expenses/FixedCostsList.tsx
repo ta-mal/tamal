@@ -16,6 +16,7 @@ import { failureOf, LedgerSheet, PlaceSelect, type SaveFailure } from './LedgerS
 import { LEDGER_ES as T } from './ledgerStrings';
 import { shortDate } from './payroll';
 import './fixedCosts.css';
+import { useToast } from './useToast';
 
 interface Loaded {
   costs: RecurringExpense[];
@@ -28,7 +29,7 @@ export function FixedCosts({ admin }: { admin: AdminContextValue }) {
   const today = useBusinessDate();
   const canWrite = canRecordExpense(admin.role);
   const [editing, setEditing] = useState<RecurringExpense | 'new' | null>(null);
-  const [toast, setToast] = useState('');
+  const [toast, setToast] = useToast();
 
   const fetchIt = useCallback(async (): Promise<Loaded> => {
     const [costs, categories] = await Promise.all([

@@ -19,6 +19,7 @@ import {
   periodOk,
 } from './payroll';
 import './fixedCosts.css';
+import { useToast } from './useToast';
 
 /** Days back the list reaches. */
 const HISTORY_DAYS = 120;
@@ -31,7 +32,7 @@ export function Payroll({ admin }: { admin: AdminContextValue }) {
   const today = useBusinessDate();
   const canWrite = canRecordExpense(admin.role);
   const [editing, setEditing] = useState<PayrollEntry | 'new' | null>(null);
-  const [toast, setToast] = useState('');
+  const [toast, setToast] = useToast();
 
   const fetchIt = useCallback(
     () =>

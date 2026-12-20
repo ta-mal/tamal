@@ -203,7 +203,11 @@ test('Eliminar asks first: Cancelar keeps the entry, confirming sends DELETE and
   await expect(sheet).toBeHidden();
   await expect(row).toHaveCount(0);
   await expect(list).toHaveCount(0); // the demo's only entry: the list is empty now
-  await expect(page.getByRole('status').filter({ hasText: 'Nómina eliminada' })).toBeVisible();
+  const toast = page.locator('.expense-toast');
+  await expect(toast).toHaveText('Nómina eliminada');
+  // the notice goes away by itself and stops covering what is under it
+  await expect(toast).toHaveText('', { timeout: 6_000 });
+  await page.getByRole('button', { name: /Nueva nómina/ }).click({ timeout: 1_000 });
 });
 
 test('a failed Eliminar shows the server message and keeps the sheet', async ({ page }) => {
