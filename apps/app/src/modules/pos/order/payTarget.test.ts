@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { Order } from '@tamal/api-client';
 import { computeOrder } from '@tamal/money';
 import { GRINGA, id, LOCATION_ID, PASTOR } from '../../../local/fixtures.testing';
+import { chargeableDue } from '../../../local/leftoverChecks';
 import { type Actor, addLine, openOrder } from '../../../local/orderDocs';
 import { addPayment } from '../../../local/paymentDocs';
 import { splitEqual } from '../../../local/splitDocs';
@@ -59,6 +60,38 @@ describe("payTarget: what the order screen's Cobrar charges (#1164)", () => {
       ),
     );
     expect(payTarget(paid)).toEqual({ due: second.totals.due, part: 'Parte 2 de 3' });
+  });
+
+  it('after another tablet drops a paid part, Cobrar charges the net due of the check left, not its raw due', () => {
+    const split = splitEqual(whole(), 2, ana(3));
+    const first = split.checks.find((check) => check.seq === 1);
+    const second = split.checks.find((check) => check.seq === 2);
+    if (first === undefined || second === undefined) throw new Error('missing checks');
+    const paid = addPayment(
+      split,
+      {
+        checkId: second.id,
+        method: 'cash',
+        amount: second.totals.due,
+        tip: 0,
+        tendered: second.totals.due,
+      },
+      ana(4),
+      id(700),
+    );
+    const order = computeOrder({
+      ...paid,
+      split_mode: 'by_item',
+      checks: paid.checks.map((check) => ({
+        ...check,
+        equal_part: null,
+        ...(check.seq === 2 ? { in_split: false } : {}),
+      })),
+    });
+    const target = payTarget(order);
+    // What the pay sheet would charge now: the same list, the same first check.
+    expect(target.due).toBe(chargeableDue(order, first.id));
+    expect(target.part).toBe('Cuenta 1');
   });
 
   it("parts add up to the table: the amounts are the checks' own, none is divided here", () => {

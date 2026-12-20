@@ -236,7 +236,13 @@
     line-height: 1.1;
   }
   .pos-ticket-actions:has(> .pos-pay-button) > .pos-pay-button .pos-pay-part {
-    display: none;
+    /* Visually hidden, not display:none: the button's name keeps the part for a screen reader. */
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
   }
   .pos-ticket-actions:has(> .pos-pay-button) > .pos-pay-button .icon {
     display: none;
