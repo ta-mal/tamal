@@ -1,3 +1,8 @@
+/* a dashboard, not a reading column: use the pane's whole width (68ch is for text screens) */
+.pane-main:has(> .finance) {
+  max-width: none;
+}
+
 /* Finanzas › Resumen (#1111), option B "Héroe". Phone first: one column; two from 1024 px. */
 .finance {
   display: grid;
