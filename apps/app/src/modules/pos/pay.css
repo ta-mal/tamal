@@ -319,8 +319,14 @@
 }
 @media (max-width: 719px) {
   /* A phone: no room for the hints, the form's gaps shrink, the methods are two by two. */
+  /* The hints stay for screen readers. */
   .pos-pay .pos-label em {
-    display: none;
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
   }
   .pos-pay .pos-methods {
     grid-template-columns: repeat(2, minmax(0, 1fr));

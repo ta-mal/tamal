@@ -267,17 +267,22 @@
   .pos-void-pad .pin-key {
     min-height: 52px;
   }
+  /* A chip scrolled or tabbed to stops above the pinned pad, not under it. */
+  .pos-sheet:has(.pos-void > .pos-void-pad) .pos-sheet-body {
+    scroll-padding-bottom: 340px;
+  }
 }
 @media (min-width: 720px) {
   .pos-sheet:has(.pos-void > .pos-void-pad) {
     width: min(760px, 100%);
   }
-  .pos-void {
+  /* Only a sheet that has a pad: a notice alone ("no managers") keeps the narrow sheet. */
+  .pos-void:has(> .pos-void-pad) {
     grid-template-columns: minmax(0, 1fr) 300px;
     column-gap: 24px;
     align-items: start;
   }
-  .pos-void > * {
+  .pos-void:has(> .pos-void-pad) > * {
     grid-column: 1;
   }
   .pos-void > .pos-void-pad {
