@@ -2232,3 +2232,10 @@ Status (2026-12-08): `GET /v1/pos/snapshot`, `GET /v1/pos/sync/pull` and `POST /
 - DECISION (proposed, recommended default (ERMO did not answer)): keep it. The red "no se imprimió" notice (#1130) is shown on the order, where the waiter can act on it; sending her to Mesas would hide it. With a printer Enviar still returns to Mesas. No code change, no new words.
 - What it means: nothing changes; the issue is closed.
 - Links: issue #1217, `docs/tamal/08-pos-design.md` section 12.
+
+### 2026-12-20 · Phone: PIN pad last in the column, split parts in one row, tabs keep height (#1210, #1212, #1213, proposed)
+
+- Recorded by: the TM-1212 PR, author campolloram (Guillermo's agent); not decided by ERMO or Arturo.
+- Why: on a phone (390 x 844 and shorter) the manager's pad was pinned over the form and covered the manager's name; three stacked split parts (300 px) pushed Cobrar under the tab bar; the category tabs shrank to 2 px.
+- DECISION (proposed, recommended default): a departure from design section 7 (pad pinned at the bottom). On a phone the manager's PIN pad is the last block of a one-column sheet, never over a question; choosing the manager scrolls it into view. The parts of a split are one row that scrolls sideways, each with its Imprimir; the word "Cuentas" is only for a screen reader. The category tabs are a row of their own, 48 px high. No new words. A tablet is unchanged.
+- Links: issues #1210, #1212, #1213, `apps/app/e2e/phone-r4.spec.ts`.

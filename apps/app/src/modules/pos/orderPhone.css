@@ -97,6 +97,13 @@
   .pos-order-body .pos-menu {
     overflow-y: auto;
     align-content: start;
+    /* Every row keeps its own height (#1210): an auto row of a grid shorter than its content
+       let the category tabs (an overflow box) shrink to a 2 px sliver; the menu scrolls. */
+    grid-auto-rows: max-content;
+  }
+  .pos-cats {
+    flex: none;
+    min-height: 48px;
   }
   /* The menu keeps at least its search, its categories and the top of a row of dishes; the
      ticket gives way to it, and its own lines scroll. */
@@ -151,6 +158,61 @@
   }
   .pos-order-strips .btn-pos {
     min-height: 48px;
+  }
+  /* The parts of a split (#1213) sit in one row that scrolls sideways, each whole (name over
+     amount, then its Imprimir), the next one peeking out: three stacked parts were 300 px and
+     pushed Cobrar under the tab bar. The word "Cuentas" is for a screen reader. */
+  .pos-order-strips .pos-checks:has(ul) {
+    flex-wrap: nowrap;
+    align-items: center;
+    gap: 8px;
+    margin: 0;
+    padding: 2px 10px;
+  }
+  .pos-order-strips .pos-checks > b {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+  .pos-order-strips .pos-checks ul {
+    flex: 1 1 0;
+    min-width: 0;
+    margin: 0;
+    padding: 5px;
+    scroll-padding: 5px;
+    display: flex;
+    flex-direction: row;
+    gap: 4px 10px;
+    overflow-x: auto;
+    overflow-y: hidden;
+  }
+  .pos-order-strips .pos-checks ul:focus-visible {
+    outline-offset: -3px;
+  }
+  .pos-order-strips .pos-checks li {
+    flex: 0 0 auto;
+    flex-wrap: nowrap;
+    justify-content: flex-start;
+    gap: 8px;
+    padding: 0;
+    white-space: nowrap;
+  }
+  .pos-order-strips .pos-check-text {
+    display: grid;
+    line-height: 1.2;
+  }
+  .pos-order-strips .pos-check-sep {
+    display: none;
+  }
+  .pos-order-strips .pos-check-state {
+    font-size: 0.875rem;
+  }
+  .pos-order-strips .pos-checks li .btn-pos {
+    padding-inline: 14px;
+    font-size: 15px;
   }
   /* A line not sent yet: the hold circle shares the dish's row, so the stepper and the three
      actions get the whole width of the next one, and "Cambiar" is its pencil (its name is the

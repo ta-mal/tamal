@@ -265,10 +265,9 @@ for (const size of SIZES) {
     const report = await measure(sheet);
     expect(report.outside).toEqual([]);
     expect(report.sideways).toEqual([]);
-    // A tablet shows every question and the pad at once; a phone keeps the pad pinned at the
-    // bottom and scrolls the questions above it.
+    // A tablet shows every question and the pad at once; a phone has one column with the pad last.
     if (size.width < 720) {
-      // The pinned pad never hides the last question's chips.
+      // The pad never lies over the last question's chips.
       const chip = sheet.getByRole('radio', { name: 'Marisol' });
       await chip.scrollIntoViewIfNeeded();
       const chipBox = await chip.boundingBox();

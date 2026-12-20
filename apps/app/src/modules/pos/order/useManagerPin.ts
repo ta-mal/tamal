@@ -47,6 +47,33 @@ export function useManagerPin(
     };
   }, [waitMs]);
 
+  // On a phone the pad is the last thing in a column that scrolls: once the form is filled and
+  // a manager picked, bring it into view so the keys are under the thumb (#1212).
+  const wasReady = useRef(ready);
+  useEffect(() => {
+    // Only when it turns ready, not when the sheet opens ready (one manager): the questions stay
+    // where they are. (A ref set every run, so StrictMode's second run reads the same.)
+    const before = wasReady.current;
+    wasReady.current = ready;
+    if (!ready || before) return;
+    const frame = window.requestAnimationFrame(() => {
+      // Not while a field is being typed in (a discount's amount turns the form valid).
+      if (document.activeElement?.matches('input, textarea') === true) return;
+      const pads = document.querySelectorAll('dialog[open] .pos-void-pad');
+      const pad = pads[pads.length - 1];
+      if (pad === undefined) return;
+      const box = pad.getBoundingClientRect();
+      const view = pad.closest('.pos-sheet-body')?.getBoundingClientRect();
+      const top = Math.max(0, view?.top ?? 0);
+      const bottom = Math.min(window.innerHeight, view?.bottom ?? window.innerHeight);
+      if (box.top >= top && box.bottom <= bottom) return;
+      pad.scrollIntoView({ block: 'end' });
+    });
+    return () => {
+      window.cancelAnimationFrame(frame);
+    };
+  }, [ready]);
+
   // A person's wait carries over from the lock screen: read it when they are picked.
   useEffect(() => {
     digits.current = [];
