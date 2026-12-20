@@ -1,11 +1,28 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import {
+  type KeyboardEvent,
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from 'react';
 import type { DishCost, MenuCategory } from '@tamal/api-client';
 import { S } from '../../../strings';
 import { Spinner } from '../../../ui/Shell';
 import type { AdminContextValue } from '../../admin/AdminContext';
-import { LocationPicker, useServerData } from '../../admin/kit';
+import { useServerData } from '../../admin/kit';
 import './costing.css';
-import { COST_SORTS, type CostSort, filterDishes, sortDishes } from './costing';
+import {
+  costToTarget,
+  filterDishes,
+  mostUrgent,
+  pct1,
+  pesosRound,
+  type Segment,
+  segmentCounts,
+  sortByUrgency,
+} from './costing';
 import { DishDetail } from './DishDetail';
 import { DishRows } from './DishRows';
 
@@ -16,20 +33,95 @@ interface Loaded {
   categories: MenuCategory[];
 }
 
+const SEGMENTS: readonly Segment[] = ['all', 'over', 'norecipe'];
+const TABS = ['dishes', 'prices'] as const;
+
+/** A media query as state; `window.matchMedia` is the one source. */
+function useMedia(query: string): boolean {
+  const subscribe = useCallback(
+    (cb: () => void) => {
+      const q = window.matchMedia(query);
+      q.addEventListener('change', cb);
+      return () => {
+        q.removeEventListener('change', cb);
+      };
+    },
+    [query],
+  );
+  return useSyncExternalStore(subscribe, () => window.matchMedia(query).matches);
+}
+
 /**
- * The costing section "Costo por platillo" (#191): every dish ordered by what it leaves, the
- * ones above their target food cost marked, and a detail with where the cost comes from. The
- * numbers are the API's (`GET /v1/costing/dishes`); this screen only orders and filters them.
+ * Costos (#1237, "Lista clara"): the screen's two sections as pill tabs, a one-line toolbar, a
+ * strip with what is most urgent and a lean list, most over its own target first. Tapping a
+ * dish opens its detail beside the list on a laptop and over it on a phone. The numbers are the
+ * API's (`GET /v1/costing/dishes`); this screen only orders and filters them.
  */
 export function DishCosting({ admin }: { admin: AdminContextValue }) {
+  const T = S.dishCosts;
+  const [tab, setTab] = useState<(typeof TABS)[number]>('dishes');
+  const tabs = useRef<Record<string, HTMLButtonElement | null>>({});
+  const onTabKey = (e: KeyboardEvent) => {
+    if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return;
+    const next = tab === 'dishes' ? 'prices' : 'dishes';
+    setTab(next);
+    tabs.current[next]?.focus();
+  };
+  return (
+    <div className="costing">
+      <div className="costing-head">
+        <div
+          role="tablist"
+          aria-label={T.tabsLabel}
+          className="finance-tabs finance-tabs-pill"
+          onKeyDown={onTabKey}
+        >
+          {TABS.map((t) => (
+            <button
+              key={t}
+              ref={(el) => {
+                tabs.current[t] = el;
+              }}
+              type="button"
+              role="tab"
+              id={`costing-tab-${t}`}
+              aria-selected={tab === t}
+              aria-controls="costing-panel"
+              tabIndex={tab === t ? 0 : -1}
+              className="finance-tab"
+              onClick={() => {
+                setTab(t);
+              }}
+            >
+              {T.tabs[t]}
+            </button>
+          ))}
+        </div>
+      </div>
+      <div role="tabpanel" id="costing-panel" aria-labelledby={`costing-tab-${tab}`}>
+        {tab === 'dishes' ? (
+          <Dishes admin={admin} />
+        ) : (
+          <>
+            <p className="hint">{T.pricesSoon}</p>
+            <p>{T.pricesWhat}</p>
+          </>
+        )}
+      </div>
+    </div>
+  );
+}
+
+function Dishes({ admin }: { admin: AdminContextValue }) {
   const { api, onExpired, locations } = admin;
+  const T = S.dishCosts;
   const [locationId, setLocationId] = useState(locations[0]?.id ?? '');
   const [text, setText] = useState('');
   const [categoryId, setCategoryId] = useState('');
-  const [onlyOver, setOnlyOver] = useState(false);
-  const [sort, setSort] = useState<CostSort>('margin-desc');
-  const [view, setView] = useState<'list' | 'table'>('list');
+  const [segment, setSegment] = useState<Segment>('all');
   const [open, setOpen] = useState<DishCost | null>(null);
+  const phone = useMedia('(max-width: 719px)');
+  const wide = useMedia('(min-width: 1024px)');
   // The dish whose detail was just closed: the keyboard goes back to its row.
   const [back, setBack] = useState<string | null>(null);
   useEffect(() => {
@@ -46,53 +138,42 @@ export function DishCosting({ admin }: { admin: AdminContextValue }) {
     ]);
     return { dishes, categories, locationId };
   }, [api, locationId]);
-  const { data, failed, reload } = useServerData(
-    fetchAll,
-    locationId,
-    onExpired,
-    S.dishCosts.loadError,
-  );
+  const { data, failed, reload } = useServerData(fetchAll, locationId, onExpired, T.loadError);
 
   const shown = useMemo(
     () =>
-      data === null
-        ? []
-        : sortDishes(filterDishes(data.dishes, { text, categoryId, onlyOver }), sort),
-    [data, text, categoryId, onlyOver, sort],
+      data === null ? [] : sortByUrgency(filterDishes(data.dishes, { text, categoryId, segment })),
+    [data, text, categoryId, segment],
   );
+  const counts = useMemo(() => segmentCounts(data?.dishes ?? []), [data]);
+  const urgent = useMemo(() => (data === null ? null : mostUrgent(data.dishes)), [data]);
   const categoryNames = useMemo(
     () => new Map((data?.categories ?? []).map((c) => [c.id, c.name])),
     [data],
   );
-  const T = S.dishCosts;
 
   if (locationId === '') return <p className="hint">{T.noPlace}</p>;
 
-  if (open !== null) {
-    return (
+  const close = () => {
+    if (open !== null) setBack(open.menu_item_id);
+    setOpen(null);
+  };
+  const detail =
+    open === null ? null : (
       <DishDetail
+        key={open.menu_item_id}
         admin={admin}
         locationId={locationId}
         dish={open}
-        onBack={() => {
-          setBack(open.menu_item_id);
-          setOpen(null);
-        }}
+        onBack={close}
+        side={wide}
       />
     );
-  }
+  // Full screen (phone, tablet): the detail replaces the list, as before.
+  if (detail !== null && !wide) return detail;
 
   return (
-    <div className="stack costing">
-      <LocationPicker
-        locations={locations}
-        value={locationId}
-        disabled={false}
-        onChange={(id) => {
-          setLocationId(id);
-          setCategoryId('');
-        }}
-      />
+    <div className="stack costing-body">
       {failed !== null ? (
         <div className="stack">
           <p className="notice notice-error" role="alert">
@@ -108,21 +189,67 @@ export function DishCosting({ admin }: { admin: AdminContextValue }) {
         </p>
       ) : (
         <>
+          {urgent !== null && (
+            <section className="costing-strip" aria-label={T.stripTitle}>
+              <p className="costing-strip-count">
+                <span className="costing-strip-n">{counts.over}</span> {T.stripCount(counts.over)}
+              </p>
+              <div className="costing-strip-top">
+                <p className="costing-strip-label">{T.stripTitle}</p>
+                <p className="costing-strip-dish">
+                  {T.stripDish(
+                    urgent.name,
+                    pct1(urgent.food_cost_pct),
+                    pct1(urgent.target_food_cost_pct),
+                  )}
+                </p>
+                {urgent.suggested_price !== null && urgent.suggested_price !== undefined && (
+                  <p>
+                    <strong>{T.charge(pesosRound(urgent.suggested_price))}</strong>{' '}
+                    {T.orLower(pesosRound(costToTarget(urgent)))}
+                  </p>
+                )}
+              </div>
+            </section>
+          )}
           <div className="costing-toolbar">
-            <div className="field">
-              <label htmlFor="costing-search">{T.search}</label>
+            <div className="field costing-search">
+              <label htmlFor="costing-search" className="sr-only">
+                {T.search}
+              </label>
               <input
                 id="costing-search"
                 type="search"
                 autoComplete="off"
+                placeholder={T.search}
                 value={text}
                 onChange={(e) => {
                   setText(e.target.value);
                 }}
               />
             </div>
-            <div className="field">
-              <label htmlFor="costing-category">{T.category}</label>
+            <div className="costing-seg" role="group" aria-label={T.segmentsLabel}>
+              {SEGMENTS.map((s) => (
+                <button
+                  key={s}
+                  type="button"
+                  aria-pressed={segment === s}
+                  data-segment={s}
+                  onClick={() => {
+                    setSegment(s);
+                  }}
+                >
+                  {T.segments[s]}
+                  <span className="costing-seg-n" data-over={s === 'over' && counts.over > 0}>
+                    {counts[s]}
+                  </span>
+                </button>
+              ))}
+            </div>
+            <div className="field finance-pill costing-cat-pick">
+              <label htmlFor="costing-category" className="sr-only">
+                {T.category}
+              </label>
               <select
                 id="costing-category"
                 value={categoryId}
@@ -138,49 +265,28 @@ export function DishCosting({ admin }: { admin: AdminContextValue }) {
                 ))}
               </select>
             </div>
-            <div className="field">
-              <label htmlFor="costing-sort">{T.sortBy}</label>
-              <select
-                id="costing-sort"
-                value={sort}
-                onChange={(e) => {
-                  setSort(e.target.value as CostSort);
-                }}
-              >
-                {COST_SORTS.map((s) => (
-                  <option key={s} value={s}>
-                    {T.sorts[s]}
-                  </option>
-                ))}
-              </select>
-            </div>
-          </div>
-          <div className="costing-bar">
-            <label className="costing-check">
-              <input
-                type="checkbox"
-                checked={onlyOver}
-                onChange={(e) => {
-                  setOnlyOver(e.target.checked);
-                }}
-              />
-              {T.onlyOver}
-            </label>
-            <div className="menu-tabs" role="group" aria-label={T.viewLabel}>
-              {(['list', 'table'] as const).map((v) => (
-                <button
-                  key={v}
-                  type="button"
-                  className="menu-tab"
-                  aria-pressed={view === v}
-                  onClick={() => {
-                    setView(v);
+            {locations.length > 1 && (
+              <div className="field finance-pill costing-place-pick">
+                <label htmlFor="costing-place" className="sr-only">
+                  {T.place}
+                </label>
+                <select
+                  id="costing-place"
+                  value={locationId}
+                  onChange={(e) => {
+                    setLocationId(e.target.value);
+                    setCategoryId('');
+                    setOpen(null);
                   }}
                 >
-                  {v === 'list' ? T.viewList : T.viewTable}
-                </button>
-              ))}
-            </div>
+                  {locations.map((l) => (
+                    <option key={l.id} value={l.id}>
+                      {l.name}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            )}
           </div>
           <p className="hint" aria-live="polite">
             {T.count(shown.length, data.dishes.length)}
@@ -190,7 +296,16 @@ export function DishCosting({ admin }: { admin: AdminContextValue }) {
           ) : shown.length === 0 ? (
             <p className="hint">{T.emptyFilter}</p>
           ) : (
-            <DishRows rows={shown} view={view} categoryNames={categoryNames} onOpen={setOpen} />
+            <div className={detail !== null ? 'costing-split costing-split-open' : 'costing-split'}>
+              <DishRows
+                rows={shown}
+                mode={phone ? 'cards' : 'table'}
+                categoryNames={categoryNames}
+                selectedId={open?.menu_item_id ?? null}
+                onOpen={setOpen}
+              />
+              {detail !== null && <aside className="costing-side card">{detail}</aside>}
+            </div>
           )}
         </>
       )}

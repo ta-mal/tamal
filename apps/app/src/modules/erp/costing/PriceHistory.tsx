@@ -28,7 +28,7 @@ export function PriceHistory({
   );
   return (
     <div className="costing-history">
-      <h5>{T.historyOf(component.name)}</h5>
+      <h4>{T.historyOf(component.name)}</h4>
       {failed !== null ? (
         <p className="hint">{failed}</p>
       ) : data === null ? (
