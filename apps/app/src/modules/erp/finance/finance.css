@@ -1076,3 +1076,35 @@
   width: 4ch;
   text-align: right;
 }
+/* phone: title and amount on one line, the bar on its own line under them */
+@media (max-width: 599px) {
+  .finance-why-rows li,
+  .finance-why-rows li.is-total {
+    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-areas: 'text amount' 'bar bar';
+    gap: 4px 12px;
+    padding: 10px 16px;
+  }
+  .finance-why-text {
+    grid-area: text;
+  }
+  .finance-why-amount {
+    grid-area: amount;
+    align-self: start;
+  }
+  .finance-why-axis {
+    grid-area: bar;
+    height: 20px;
+  }
+  .finance-why-bar {
+    top: 4px;
+    height: 12px;
+  }
+  .finance-why-bar.is-total {
+    top: 3px;
+    height: 14px;
+  }
+  .finance-why-head {
+    padding: 14px 16px 10px;
+  }
+}
