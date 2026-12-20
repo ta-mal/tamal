@@ -1,5 +1,6 @@
 import type { Order, OrderLine } from '@tamal/api-client';
 import {
+  Fragment,
   memo,
   type ReactNode,
   useEffect,
@@ -24,6 +25,8 @@ import {
   wholeQty,
 } from './lines';
 import { payTarget } from './payTarget';
+import { RoundHead } from './RoundHead';
+import { latestRound, roundsOf } from './rounds';
 import { useRevealNewest } from './useRevealNewest';
 import { allowedName } from './voidTrail';
 
@@ -342,6 +345,8 @@ interface TicketProps extends TicketHandlers, DiscountHandlers {
   onReprintVoid?: (stationId: string, stationName: string) => void;
   /** A line the kitchen has, to void (#168). */
   onVoid: (line: OrderLine) => void;
+  /** #1241 "Repetir": the lines of a sent round, to copy as unsent. Left out: no button. */
+  onRepeat?: (lineIds: readonly string[]) => void;
   /** Lines voided after they were sent: shown crossed out, with who, why and when. */
   voided: readonly OrderLine[];
   /** The ids of the dishes sold by weight: a voided "2" of one of them is 2 kg. */
@@ -378,6 +383,7 @@ export function Ticket({
   voidReprints = [],
   onReprintVoid,
   onVoid,
+  onRepeat,
   voided,
   weightItems,
   names,
@@ -441,6 +447,8 @@ export function Ticket({
     if (at.bottom > box.bottom) list.scrollTop += at.bottom - box.bottom;
     if (at.top < box.top) list.scrollTop -= box.top - at.top;
   }, [scrollRef, selectedKey, selectedSent]);
+  const rounds = roundsOf(rows);
+  const latest = latestRound(rounds);
   const unsentList = unsentRows(rows);
   const unsent = pieces(unsentList);
   const heldList = unsentList.filter((row) => held?.has(row.key) === true);
@@ -465,6 +473,19 @@ export function Ticket({
         {/* The guests chips take the title's row until the first send: no height of their own. */}
         <h2 className={guestChips === undefined ? undefined : 'pos-sr'}>{S.pos.ticket.label}</h2>
         {guestChips ?? (rows.length > 0 && <span>{S.pos.ticket.pieces(pieces(rows))}</span>)}
+        {/* #1241: "Repetir" for the round that went out last, one tap from the head. */}
+        {latest !== undefined && onRepeat !== undefined && (
+          <button
+            type="button"
+            className="btn btn-outline pos-head-repeat"
+            aria-label={S.pos.ticket.repeatSpoken(clockOf(latest.at, timeZone))}
+            onClick={() => {
+              onRepeat(latest.lineIds);
+            }}
+          >
+            {S.pos.ticket.repeatButton}
+          </button>
+        )}
         <button
           type="button"
           ref={closeRef}
@@ -496,46 +517,56 @@ export function Ticket({
           </div>
         ) : (
           <ul className="pos-tlines">
-            {rows.map((row) =>
-              isSent(row.line) ? (
-                <li
-                  key={row.key}
-                  className={`pos-tline is-sent${selectedKey === row.key ? ' is-selected' : ''}`}
-                  data-line-key={row.key}
-                >
-                  <LineBody
-                    line={row.line}
-                    weight={row.weight}
-                    discountNote={noteOf(row.line)}
-                    pick={{
-                      selected: selectedKey === row.key,
-                      onPick: () => {
-                        setPicked(row.key);
-                      },
-                    }}
-                  />
-                  <span className="pos-sent-mark">
-                    <Icon name="check" />
-                    {S.pos.ticket.sentAt(clockOf(row.line.sent_at, timeZone))}
-                  </span>
-                  <span className="pos-tline-actions is-sent-actions">
-                    <DiscountButton
-                      line={row.line}
-                      onDiscount={onDiscount}
-                      onRemoveDiscount={onRemoveDiscount}
-                    />
-                    <button
-                      type="button"
-                      className="pos-void-btn"
-                      aria-label={S.pos.ticket.void(row.line.name)}
-                      onClick={() => {
-                        onVoid(row.line);
+            {rows.map((row) => {
+              const round = rounds.get(row.key);
+              return isSent(row.line) ? (
+                <Fragment key={row.key}>
+                  {round !== undefined && round !== latest && onRepeat !== undefined && (
+                    <RoundHead
+                      time={clockOf(round.at, timeZone)}
+                      onRepeat={() => {
+                        onRepeat(round.lineIds);
                       }}
-                    >
-                      {S.pos.ticket.voidButton}
-                    </button>
-                  </span>
-                </li>
+                    />
+                  )}
+                  <li
+                    className={`pos-tline is-sent${selectedKey === row.key ? ' is-selected' : ''}`}
+                    data-line-key={row.key}
+                  >
+                    <LineBody
+                      line={row.line}
+                      weight={row.weight}
+                      discountNote={noteOf(row.line)}
+                      pick={{
+                        selected: selectedKey === row.key,
+                        onPick: () => {
+                          setPicked(row.key);
+                        },
+                      }}
+                    />
+                    <span className="pos-sent-mark">
+                      <Icon name="check" />
+                      {S.pos.ticket.sentAt(clockOf(row.line.sent_at, timeZone))}
+                    </span>
+                    <span className="pos-tline-actions is-sent-actions">
+                      <DiscountButton
+                        line={row.line}
+                        onDiscount={onDiscount}
+                        onRemoveDiscount={onRemoveDiscount}
+                      />
+                      <button
+                        type="button"
+                        className="pos-void-btn"
+                        aria-label={S.pos.ticket.void(row.line.name)}
+                        onClick={() => {
+                          onVoid(row.line);
+                        }}
+                      >
+                        {S.pos.ticket.voidButton}
+                      </button>
+                    </span>
+                  </li>
+                </Fragment>
               ) : (
                 <UnsentRow
                   key={row.key}
@@ -552,8 +583,8 @@ export function Ticket({
                   onRemoveDiscount={onRemoveDiscount}
                   {...handlers}
                 />
-              ),
-            )}
+              );
+            })}
           </ul>
         )}
 

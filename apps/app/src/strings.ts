@@ -571,6 +571,21 @@ export const S = {
       sending: 'Enviando…',
       allSent: 'Todo enviado',
       sentAt: (time: string) => `Enviado ${time}`,
+      // DECISION (proposed, recommended default, 2026-12-20, #1241; design 08 section 5.2): the
+      // button on each sent round and what the waiter reads after it.
+      repeatButton: 'Repetir',
+      repeatSpoken: (time: string) => `Repetir la ronda de ${time}`,
+      roundOf: (time: string) => `Ronda de ${time}`,
+      repeat: {
+        done: (n: number) => (n === 1 ? 'Se repitió 1' : `Se repitieron ${n}`),
+        none: 'No se repitió nada',
+        sold_out: (names: string, n: number) =>
+          n === 1 ? `${names} está agotado` : `${names} están agotados`,
+        gone: (names: string, n: number) =>
+          n === 1 ? `${names} ya no está en el menú` : `${names} ya no están en el menú`,
+        other: (names: string, n: number) =>
+          n === 1 ? `${names} no se pudo repetir` : `${names} no se pudieron repetir`,
+      },
       // DECISION (proposed, 2026-12-20, #1144): on the phone the ticket is a bar (what waits to
       // go, the total) that opens the order as a sheet, and a close button on the sheet.
       barUnsent: (n: number) => `${n} sin enviar`,
