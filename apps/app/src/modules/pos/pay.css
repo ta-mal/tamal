@@ -56,6 +56,28 @@
   border-radius: 10px;
   border: 1px solid var(--border);
 }
+/* #1179: the receipt's note and its outcome share one box that is as tall as the worst outcome
+   (alert and retry button), so the sheet never resizes and "Listo" never moves. The ghost is
+   unseen and out of reach; its words come from `data-reserve`, so no reader or test finds them. */
+.pos-receipt-zone {
+  display: grid;
+}
+.pos-receipt-zone > * {
+  grid-area: 1 / 1;
+  display: grid;
+  gap: 8px;
+  align-content: start;
+}
+.pos-receipt-reserve {
+  visibility: hidden;
+  pointer-events: none;
+}
+.pos-receipt-reserve > [data-reserve]::before {
+  content: attr(data-reserve);
+}
+.pos-receipt-reserve > .btn {
+  justify-content: center;
+}
 .pos-receipt-note.is-bad {
   border-color: var(--destructive-line);
   background: var(--destructive-soft);
