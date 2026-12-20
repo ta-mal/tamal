@@ -2207,8 +2207,9 @@ Status (2026-12-08): `GET /v1/pos/snapshot`, `GET /v1/pos/sync/pull` and `POST /
 
 ### 2026-12-20 · The update screen has steps for Apple devices (#1209, proposed)
 
+- Status: proposed
 - Recorded by: the TM-1209 PR, author campolloram (Guillermo's agent); not decided by ERMO or Arturo.
-- Why: container queries need Safari 16, so an iPad or iPhone on iOS/iPadOS 15.4 to 15.6 also gets the screen of the entry above, with Android steps that do not exist there.
+- Why: container queries need Safari 16, so an iPad or iPhone on iOS/iPadOS 15.4 to 15.6 also gets the screen of the entry "Start-up check of the browser engine (#1207)" above, with Android steps that do not exist there.
 - DECISION (proposed, recommended default): the feature tests above stay the only decision to stop the app. The steps are chosen by platform, for wording only: an iPhone, an iPad, or an iPad that sends the Mac user agent (a "Macintosh" agent with more than one touch point) gets Apple steps; anything else, or an unreadable agent, keeps the Android steps. New Spanish for Apple devices: "Abre Ajustes, toca General y luego Actualización de software."; "Actualiza a iPadOS 16 o iOS 16, o a una versión más nueva."; "Vuelve a abrir Tamal."; "Si el aparato no se puede actualizar, avisa a quien administra el restaurante." Title and lead are unchanged.
 - What it means: an old iPad is told to update in Settings; an Android tablet sees what it saw before.
 - Links: issue #1209, `apps/app/src/engineCheck.ts` (`updatePlatform`), `apps/app/src/EngineTooOld.tsx`, `apps/app/e2e/engine-too-old.spec.ts`.
