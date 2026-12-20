@@ -84,11 +84,9 @@ test.describe('the tap that adds a dish with required options (#1135)', () => {
     await page.keyboard.press('ArrowDown');
     await expect(sheet.getByLabel(/^Harina/)).toBeChecked();
     await expect(sheet).toBeVisible();
-    // The button then says what it adds, exactly, and adds it.
-    const add = sheet.getByRole('button', { name: /^Agregar/ });
-    await expect(add).toContainText('$50.00');
-    await expect(add).not.toContainText('Aprox.');
-    await add.click();
+    // The compact sheet (#1174) shows the price under the name; the button adds the dish.
+    await expect(sheet).toContainText('$50.00');
+    await sheet.getByRole('button', { name: /^Agregar/ }).click();
     await expect(sheet).toBeHidden();
     await expect(ticket(page)).toContainText('Harina');
   });

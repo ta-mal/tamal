@@ -240,6 +240,19 @@ export function OrderScreen({ target, headingLevel, onLeave, onSent }: OrderScre
     [catalog],
   );
 
+  const [added, setAdded] = useState<AddedNotice | null>(null);
+  const clearAdded = useCallback(() => {
+    setAdded(null);
+  }, []);
+  // "Deshacer": takes off the one the face tap added (one less of a merged line).
+  const undoAdded = useCallback(
+    (rowKey: string) => {
+      setAdded(null);
+      actions.undoOne(rowKey);
+    },
+    [actions],
+  );
+
   const tapItem = useCallback(
     (item: MenuItem) => {
       if (catalog === null) return;
@@ -249,10 +262,19 @@ export function OrderScreen({ target, headingLevel, onLeave, onSent }: OrderScre
       }
       setSoldOut(null);
       const rules = rulesOf(item, catalog.groups);
+      const seats = seatsOf(order, guestState.target);
       // A weight or an open price has to be typed: no tap can add it.
-      if (rules.length > 0 || item.sold_by_weight === true || item.open_price === true) {
-        setSheet({ item, rules, seats: seatsOf(order, guestState.target) });
-      } else actions.add(item, {}, true);
+      if (item.sold_by_weight === true || item.open_price === true) {
+        setSheet({ item, rules, seats });
+      } else if (rules.some((rule) => rule.min > 0)) {
+        // #1174 (design 08 section 5.2): only the required groups; the last choice adds.
+        setSheet({ item, rules, seats, mode: 'face' });
+      } else {
+        // A plain dish, or one with only optional groups (those are under "+ Extras"): adds one.
+        actions.add(item, {}, true, (rowKey) => {
+          setAdded({ rowKey, text: S.pos.item.addedOne(item.name), kind: 'one' });
+        });
+      }
     },
     [catalog, actions, order, guestState.target],
   );
@@ -291,14 +313,11 @@ export function OrderScreen({ target, headingLevel, onLeave, onSent }: OrderScre
     [openQuick],
   );
 
-  const [added, setAdded] = useState<AddedNotice | null>(null);
-  const clearAdded = useCallback(() => {
-    setAdded(null);
-  }, []);
-
   const edit = useCallback(
     (rowKey: string) => {
       if (catalog === null) return;
+      // The sheet changes the line: "1 × ..., Deshacer" would no longer say what it does.
+      setAdded(null);
       const row = unsentRows(rows).find((each) => each.key === rowKey);
       const item = row === undefined ? undefined : items.get(row.line.menu_item_id);
       // The dish left the menu after it was ordered: it can be taken off, not changed.
@@ -859,13 +878,25 @@ export function OrderScreen({ target, headingLevel, onLeave, onSent }: OrderScre
               false,
               withExtra && text !== null
                 ? (rowKey) => {
-                    setAdded({ rowKey, text });
+                    setAdded({ rowKey, text, kind: 'extra' });
                   }
-                : undefined,
+                : chosen.mode === 'face'
+                  ? (rowKey) => {
+                      setAdded({
+                        rowKey,
+                        text: S.pos.item.addedOne(chosen.item.name),
+                        kind: 'one',
+                      });
+                    }
+                  : undefined,
             );
           } else {
             actions.replace(chosen.editing.rowKey, choice);
-            setAdded(withExtra && text !== null ? { rowKey: chosen.editing.rowKey, text } : null);
+            setAdded(
+              withExtra && text !== null
+                ? { rowKey: chosen.editing.rowKey, text, kind: 'extra' }
+                : null,
+            );
           }
           setSheet(null);
         }}
@@ -876,6 +907,7 @@ export function OrderScreen({ target, headingLevel, onLeave, onSent }: OrderScre
           added !== null && unsentRows(rows).some((row) => row.key === added.rowKey) ? added : null
         }
         onAnother={anotherExtra}
+        onUndo={undoAdded}
         onGone={clearAdded}
       />
     </div>

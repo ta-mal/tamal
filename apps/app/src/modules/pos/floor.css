@@ -219,6 +219,13 @@
     inset: auto 12px calc(80px + env(safe-area-inset-bottom)) 12px;
   }
 }
+/* "1 × Taco en el pedido, Deshacer" (#1174): on a phone, at the top, since the foot bar holds
+   Enviar and Cobrar and a notice after every tap must not sit on them. */
+@media (max-width: 599px) {
+  .pos-toasts.is-added {
+    inset: 64px 12px auto 12px;
+  }
+}
 .pos-toast-action {
   pointer-events: auto;
   margin-inline-start: 16px;

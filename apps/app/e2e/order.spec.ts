@@ -194,14 +194,18 @@ test.describe('the order screen (#165)', () => {
 
   test('the first dish already offers a seat for each guest tapped (#819)', async ({ page }) => {
     const label = await giveOwnTable(page);
-    const { taco } = await makeDishes(page);
+    const { water } = await makeDishes(page);
     await keepSalesOnTablet(page);
     await pairByLink(page);
     await enter(page, 'Ana', '3333');
     await table(page, label).click();
     await page.getByRole('button', { name: '6 personas' }).click();
     await expect(page.getByRole('heading', { name: `Mesa ${label}` })).toBeVisible();
-    await (await dish(page, taco)).click();
+    // A face tap adds the dish (#1174); the seats are on the line's own sheet.
+    await (await dish(page, water)).click();
+    await ticket(page)
+      .getByRole('button', { name: `Cambiar ${water}` })
+      .click();
     await expect(page.getByRole('dialog').getByRole('button', { name: 'Asiento 6' })).toBeVisible();
   });
 
@@ -276,17 +280,25 @@ test.describe('the order screen (#165)', () => {
     await add.click({ force: true });
     await expect(sheet).toBeVisible();
 
-    // The note and the count are optional and come first: the last required choice adds the
-    // dish (#1135, design 1 rule 3), so there is no "Agregar" after it.
-    await sheet.getByRole('button', { name: 'Sin cebolla' }).click();
-    await sheet.getByRole('button', { name: 'Más' }).click();
-    await expect(sheet).toBeVisible();
+    // The face sheet (#1174) has only the required group: no note, no count. The last required
+    // choice adds the dish (#1135), with no "Agregar" after it.
+    await expect(sheet.getByRole('button', { name: 'Sin cebolla' })).toHaveCount(0);
+    await expect(sheet.getByRole('button', { name: 'Más' })).toHaveCount(0);
     // `click`, not `check`: the sheet closes on this tap, and `check` waits for it to stay.
     await sheet.getByLabel(/^Harina/).click();
     await expect(sheet).toBeHidden();
-
-    await expect(ticket(page)).toContainText('2 ×');
     await expect(ticket(page)).toContainText('Harina');
+    await expect(total(page)).toHaveText('$45.00');
+
+    // The note and the count are on the line's own sheet.
+    await ticket(page)
+      .getByRole('button', { name: `Cambiar ${taco}` })
+      .click();
+    const edit = page.getByRole('dialog', { name: taco });
+    await edit.getByRole('button', { name: 'Sin cebolla' }).click();
+    await edit.getByRole('button', { name: 'Más' }).click();
+    await edit.getByRole('button', { name: /^Guardar/ }).click();
+    await expect(ticket(page)).toContainText('2 ×');
     await expect(ticket(page)).toContainText('Sin cebolla');
     await expect(total(page)).toHaveText('$90.00');
   });

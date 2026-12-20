@@ -502,6 +502,10 @@ export const S = {
       pickExtra: 'Elige un extra',
       writeNote: 'Escribe una nota',
       anotherExtra: 'Otro extra',
+      // DECISION (proposed, recommended default, 2026-12-20, #1174; design 08 section 5.2): the
+      // notice after a face tap, with the way to take that one off for 5 s.
+      addedOne: (name: string) => `1 × ${name} en el pedido`,
+      undo: 'Deshacer',
       addedWith: (name: string, extras: readonly string[]) =>
         `${name} + ${extras.join(' + ')} en el pedido`,
       quantity: 'Cantidad',

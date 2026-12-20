@@ -219,7 +219,8 @@ test.describe('the waiter phone (390x844)', () => {
       .locator('.pos-ticket')
       .getByRole('button', { name: /^Enviar/ })
       .click();
-    const toast = page.locator('.pos-toast');
+    // Not the "1 × ... en el pedido" notice (#1174) of the dishes just added.
+    const toast = page.getByTestId('sent-toast').locator('.pos-toast');
     await expect(toast).toBeVisible();
     await expect(page.locator('.pos-ticket-scrim')).toHaveCount(0);
     // Nothing is over the notice: the element at its centre is the notice itself.
