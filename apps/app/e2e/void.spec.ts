@@ -169,6 +169,78 @@ async function countSheetTaps(page: Page): Promise<() => Promise<number>> {
   return () => page.evaluate(() => (window as unknown as { sheetTaps: number }).sheetTaps);
 }
 
+/**
+ * This tablet's copy of the staff list gains a second manager, Elena, whose PIN is none a test
+ * types (a copy of Marisol's with another hash) and has `digits` digits.
+ */
+async function withSecondApprover(page: Page, digits: number): Promise<void> {
+  await page.addInitScript((size: number) => {
+    const send = window.fetch.bind(window);
+    window.fetch = async (input, init) => {
+      const response = await send(input, init);
+      const url = input instanceof Request ? input.url : String(input);
+      if (new URL(url, window.location.href).pathname !== '/v1/pos/snapshot') return response;
+      const body = (await response.json()) as {
+        staff: {
+          id: string;
+          display_name: string;
+          pin: { hash_b64: string; digits: number } | null;
+        }[];
+      };
+      const marisol = body.staff.find((p) => p.display_name === 'Marisol');
+      if (marisol?.pin == null) return new Response(JSON.stringify(body), response);
+      const hash = marisol.pin.hash_b64;
+      body.staff.push({
+        ...marisol,
+        id: '0b1c2d3e-4f50-4a6b-8c7d-9e0f1a2b3c4d',
+        display_name: 'Elena',
+        pin: { ...marisol.pin, digits: size, hash_b64: `A${hash.slice(1)}` },
+      });
+      return new Response(JSON.stringify(body), {
+        status: response.status,
+        statusText: response.statusText,
+        headers: response.headers,
+      });
+    };
+  }, digits);
+}
+
+test.describe('voiding with two managers on file (#1216)', () => {
+  test('PINs of one length: nobody is picked, the PIN names the manager, a wrong one says so', async ({
+    page,
+  }) => {
+    await withSecondApprover(page, 4);
+    const name = await sentDish(page);
+    await ticket(page)
+      .getByRole('button', { name: `Anular ${name}` })
+      .click();
+    await expect(sheet(page).getByRole('radio', { name: 'Elena' })).toHaveCount(0);
+    await fillChoices(page, 'Se acabó', 'No, no se preparó');
+    await expect(sheet(page)).toContainText('Gerente, escribe tu PIN para anular.');
+    await typePin(page, '9999');
+    await expect(sheet(page)).toContainText('PIN incorrecto. Te quedan 4 intentos.');
+    await expect(ticket(page).locator('.is-voided')).toHaveCount(0);
+    await typePin(page, '1111');
+    await expect(sheet(page)).toHaveCount(0);
+    await expect(ticket(page).locator('.is-voided')).toContainText('Anuló Ana · Autorizó Marisol');
+  });
+
+  test('PINs of different lengths keep the picker, and the pad waits for a name', async ({
+    page,
+  }) => {
+    await withSecondApprover(page, 6);
+    const name = await sentDish(page);
+    await ticket(page)
+      .getByRole('button', { name: `Anular ${name}` })
+      .click();
+    await fillChoices(page, 'Se acabó', 'No, no se preparó');
+    await expect(sheet(page).locator('.pin-key').first()).toBeDisabled();
+    await sheet(page).getByRole('radio', { name: 'Marisol' }).click();
+    await typePin(page, '1111');
+    await expect(ticket(page).locator('.is-voided')).toContainText('Autorizó Marisol');
+  });
+});
+
 test.describe('voiding in the fewest taps (#1216)', () => {
   test('with one manager on file there is nobody to pick: two answers, then only the PIN', async ({
     page,

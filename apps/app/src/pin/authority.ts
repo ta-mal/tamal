@@ -90,8 +90,17 @@ export function createAuthority(
     },
     async askAny(people, digits) {
       try {
-        const checkable = people.filter((p) => p.pin !== null);
-        for (const p of checkable) if (p.pin !== null) assertCheckable(p.pin);
+        // One approver whose PIN this tablet cannot check never stops the others.
+        const checkable = people.filter((p) => {
+          if (p.pin === null) return false;
+          try {
+            assertCheckable(p.pin);
+            return true;
+          } catch (error) {
+            if (error instanceof UnsupportedVerifierError) return false;
+            throw error;
+          }
+        });
         const at = clock();
         const free: PosStaff[] = [];
         let soonest = Number.POSITIVE_INFINITY;
@@ -115,8 +124,14 @@ export function createAuthority(
           if (p.pin === null) continue;
           const keys = await checkPin([...digits], p.pin, fromBase64(verifierKeyB64));
           if (keys === null) continue;
-          if (found === null) found = { person: p, keys };
-          else keys.proofKey.fill(0);
+          if (found === null) {
+            found = { person: p, keys };
+          } else {
+            // Two people with this PIN (a stale list: the server keeps no two equal): name no one.
+            keys.proofKey.fill(0);
+            found.keys.proofKey.fill(0);
+            return { kind: 'cantCheck' };
+          }
         }
         if (found === null) {
           return {

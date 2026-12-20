@@ -609,6 +609,7 @@ export const S = {
       void: (name: string) => `Anular ${name}`,
       voided: 'Anulados',
       voidedMark: 'Anulado',
+      aManager: 'un gerente',
       // DECISION (proposed, 2026-12-20, #1216): a void by someone who may void names only them.
       voidedBy: (by: string, allowed: string, time: string) =>
         allowed === '' ? `${time} · Anuló ${by}` : `${time} · Anuló ${by} · Autorizó ${allowed}`,

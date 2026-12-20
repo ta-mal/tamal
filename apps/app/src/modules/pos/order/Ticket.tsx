@@ -567,7 +567,11 @@ export function Ticket({
                   <small className="pos-void-trail">
                     {S.pos.ticket.voidedBy(
                       names[line.void?.by ?? ''] ?? '',
-                      names[line.void?.authorized_by ?? ''] ?? '',
+                      // An approver the list no longer names is still said ("un gerente"): a
+                      // void with no approver at all is the one with an empty name.
+                      line.void?.authorized_by == null
+                        ? ''
+                        : (names[line.void.authorized_by] ?? S.pos.ticket.aManager),
                       clockOf(line.void?.at, timeZone),
                     )}
                   </small>

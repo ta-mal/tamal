@@ -29,7 +29,18 @@ const NOTE_MAX = 200;
  * manager's PIN. The PIN is typed on the pad, checked on the tablet and turned into one proof
  * for this void; the digits are zeroed right after and never shown or kept.
  */
-export function VoidSheet({ line, authority, canVoid, reasons, onConfirm, onClose }: Props) {
+export function VoidSheet({
+  line,
+  authority,
+  canVoid: mayVoid,
+  reasons,
+  onConfirm,
+  onClose,
+}: Props) {
+  // The tablet's staff list can say otherwise than the screen (a role changed minutes ago): when
+  // it refuses the person's own void, the sheet falls back to a manager's PIN.
+  const [ownFailed, setOwnFailed] = useState(false);
+  const canVoid = mayVoid && !ownFailed;
   const [reason, setReason] = useState<string | null>(null);
   const [prepared, setPrepared] = useState<boolean | null>(null);
   const [note, setNote] = useState('');
@@ -51,6 +62,7 @@ export function VoidSheet({ line, authority, canVoid, reasons, onConfirm, onClos
         });
       } catch (error) {
         setOwnError(messageOf(error));
+        setOwnFailed(true);
         setOwnBusy(false);
       }
     },
@@ -192,7 +204,7 @@ export function VoidSheet({ line, authority, canVoid, reasons, onConfirm, onClos
                 </div>
               </div>
             )}
-            {canVoid && ownError !== null && (
+            {ownError !== null && (
               <p className="pos-ticket-error" role="alert">
                 <span>{ownError}</span>
               </p>
