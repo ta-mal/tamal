@@ -19,6 +19,10 @@
   .pos-order-body > .pos-ticket > .pos-ticket-scroll {
     flex: 0 1 auto;
   }
+  /* At the cap only the lines give way: the foot keeps its whole height and its place. */
+  .pos-order-body > .pos-ticket > .pos-ticket-foot {
+    flex: none;
+  }
   /* Cuenta and Cobrar share a row, as on a phone: the foot is three rows, not four. */
   .pos-ticket-actions {
     grid-template-columns: minmax(0, 1fr) minmax(0, 2fr);
