@@ -19,7 +19,9 @@ export default defineConfig({
   fullyParallel: true,
   workers: 4,
   retries: 0,
-  reporter: process.env.CI ? 'github' : 'line',
+  // The second reporter archives each test's dishes when it ends, so the shared mock's menu
+  // stays small (#1172).
+  reporter: [[process.env.CI ? 'github' : 'line'], ['./e2e/menu-reporter.ts']],
   use: { baseURL, locale: 'es-MX', trace: 'retain-on-failure' },
   projects: [
     {

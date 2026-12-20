@@ -29,6 +29,18 @@ const table = (page: Page, label: string) =>
   page.locator('.pos-table', {
     has: page.locator('.pos-table-label', { hasText: new RegExp(`(^|\\s)${label}$`) }),
   });
+/**
+ * "Listo" of a check that just closed. The sheet's receipt note changes from "Imprimiendo el
+ * recibo…" to its outcome (here: no printer) a moment after "Cuenta cerrada", and the centred
+ * sheet moves when it does: a tap on "Listo" while it moves can land beside the button (#1172).
+ * So the tap waits for the receipt to be settled.
+ */
+async function leaveClosed(page: Page): Promise<void> {
+  const notice = page.getByTestId('closed-notice');
+  await expect(notice).toContainText('Cuenta cerrada');
+  await expect(notice).not.toContainText('Imprimiendo el recibo');
+  await page.getByRole('button', { name: 'Listo' }).click();
+}
 const menu = (page: Page) => page.getByRole('region', { name: 'Menú', exact: true });
 const sheet = (page: Page) => page.getByRole('dialog', { name: 'Cobrar' });
 
@@ -90,8 +102,7 @@ test.describe('payments (#173)', () => {
     await expect(page.getByTestId('change-due')).toHaveText('Da de cambio $70.00');
     await expect(page.getByTestId('pay-left')).toHaveText('La cuenta está pagada.');
     // The last payment closes the check (#174): "Listo" goes back to the tables, table free.
-    await expect(page.getByTestId('closed-notice')).toContainText('Cuenta cerrada');
-    await page.getByRole('button', { name: 'Listo' }).click();
+    await leaveClosed(page);
     await expect(table(page, own)).toContainText('Libre');
   });
 
@@ -120,7 +131,7 @@ test.describe('payments (#173)', () => {
     await pay.getByLabel(/Últimos 4 dígitos/).fill('4242');
     await pay.getByRole('button', { name: 'Cobrar $338.00' }).click();
     await expect(page.getByTestId('pay-left')).toHaveText('La cuenta está pagada.');
-    await page.getByRole('button', { name: 'Listo' }).click();
+    await leaveClosed(page);
     await expect(table(page, own)).toContainText('Libre');
   });
 
@@ -134,7 +145,7 @@ test.describe('payments (#173)', () => {
     await expect(page.getByTestId('change-preview')).toContainText('Cambio $74.50');
     await pay.getByRole('button', { name: 'Cobrar $225.50' }).click();
     await expect(page.getByTestId('change-due')).toHaveText('Da de cambio $74.50');
-    await page.getByRole('button', { name: 'Listo' }).click();
+    await leaveClosed(page);
     await expect(table(page, own)).toContainText('Libre');
   });
 
@@ -188,7 +199,7 @@ test.describe('payments (#173)', () => {
     await pay.getByLabel(/^Qué es/).fill('Vale 123');
     await pay.getByRole('button', { name: 'Cobrar $100.00' }).click();
     await expect(page.getByTestId('pay-left')).toHaveText('La cuenta está pagada.');
-    await page.getByRole('button', { name: 'Listo' }).click();
+    await leaveClosed(page);
     await expect(table(page, own)).toContainText('Libre');
   });
 
