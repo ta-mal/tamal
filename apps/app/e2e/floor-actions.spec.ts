@@ -251,9 +251,46 @@ test.describe('table actions from Mesas: the other ways in (#1242)', () => {
     await page.evaluate(() => {
       (window as unknown as { letBillOut: () => void }).letBillOut();
     });
-    await page.evaluate(() => new Promise((done) => setTimeout(done, 400)));
+    // The button is enabled again once the slow print has ended: only then is the check fair.
+    await expect(bill.getByRole('button', { name: 'Imprimir así' })).toBeEnabled();
     await expect(bill).not.toContainText('Cuenta impresa');
-    await expect(bill.getByRole('button', { name: 'Imprimir así' })).toBeVisible();
+  });
+
+  test('the same bill opened again is not answered by the print of the one closed', async ({
+    page,
+  }) => {
+    const [label] = [await giveOwnTable(page)] as [string];
+    const dish = await makeDish(page);
+    await page.addInitScript(() => {
+      const w = window as unknown as {
+        tamalPrinter: unknown;
+        letBillOut?: () => void;
+      };
+      const gate = new Promise<void>((resolve) => {
+        w.letBillOut = resolve;
+      });
+      w.tamalPrinter = { print: async () => (await gate, { ok: true }) };
+    });
+    await keepSalesOnTablet(page);
+    await pairByLink(page);
+    await enter(page, 'Ana', '3333');
+    await sell(page, label, dish);
+    const bill = page.getByRole('dialog', { name: 'Cuenta', exact: true });
+    const open = async () => {
+      await more(page, label).click();
+      await actions(page, label).getByRole('button', { name: 'Imprimir cuenta' }).click();
+      await expect(bill).toContainText('la cuenta no se imprimió');
+    };
+    // "Imprimir así" starts a print that waits; the sheet is closed and the same bill opened again.
+    await open();
+    await bill.getByRole('button', { name: 'Imprimir así' }).click();
+    await bill.getByRole('button', { name: 'Listo' }).click();
+    await open();
+    await page.evaluate(() => {
+      (window as unknown as { letBillOut: () => void }).letBillOut();
+    });
+    await expect(bill.getByRole('button', { name: 'Imprimir así' })).toBeEnabled();
+    await expect(bill).not.toContainText('Cuenta impresa');
   });
 
   test("the start view follows who holds a table, and the waiter's own choice is kept", async ({
