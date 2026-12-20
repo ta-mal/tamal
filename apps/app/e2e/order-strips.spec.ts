@@ -121,7 +121,8 @@ test.describe('the strips that scroll on the order screen (#986)', () => {
     await seat(page);
     await split(page, 3);
     const list = checks(page).getByRole('list');
-    expect(await list.evaluate((ul) => ul.scrollHeight - ul.clientHeight)).toBeGreaterThan(0);
+    // The parts sit side by side (#1164): three do not fit a 1024 px tablet and scroll sideways.
+    expect(await list.evaluate((ul) => ul.scrollWidth - ul.clientWidth)).toBeGreaterThan(0);
     const prints = checks(page).getByRole('button', { name: 'Imprimir' });
     await expect(prints).toHaveCount(3);
     for (let n = 0; n < 3; n += 1) {
@@ -130,7 +131,7 @@ test.describe('the strips that scroll on the order screen (#986)', () => {
     }
   });
 
-  test('checks: the Imprimir rows have a gap between them', async ({ page }) => {
+  test('checks: the parts have a gap between them', async ({ page }) => {
     await seat(page);
     await split(page, 3);
     const rows = await checks(page)
@@ -138,7 +139,7 @@ test.describe('the strips that scroll on the order screen (#986)', () => {
       .evaluateAll((items) => items.map((li) => li.getBoundingClientRect()));
     expect(rows).toHaveLength(3);
     for (let n = 1; n < rows.length; n += 1) {
-      expect((rows[n]?.top ?? 0) - (rows[n - 1]?.bottom ?? 0)).toBeGreaterThanOrEqual(4);
+      expect((rows[n]?.left ?? 0) - (rows[n - 1]?.right ?? 0)).toBeGreaterThanOrEqual(4);
     }
   });
 
@@ -155,14 +156,15 @@ test.describe('the strips that scroll on the order screen (#986)', () => {
     page,
   }) => {
     await seat(page);
-    await split(page, 4);
-    for (let part = 0; part < 4; part += 1) {
+    // Six parts: the paid ones are narrow (no Imprimir), and four would still fit side by side.
+    await split(page, 6);
+    for (let part = 0; part < 6; part += 1) {
       await page.getByRole('button', { name: /^Cobrar/ }).click();
       const pay = page.getByRole('dialog', { name: 'Cobrar' });
       await pay.getByLabel('Recibido').fill('100');
       await pay.getByRole('button', { name: /^Cobrar \$/ }).click();
       await expect(page.getByTestId('pay-left')).toBeVisible();
-      if (part < 3) await page.getByRole('button', { name: 'Listo' }).click();
+      if (part < 5) await page.getByRole('button', { name: 'Listo' }).click();
     }
     // A paid table closes; a manager reopens it (#727) and every check is still paid.
     await page.getByRole('button', { name: 'Cerrar' }).click();
@@ -175,14 +177,14 @@ test.describe('the strips that scroll on the order screen (#986)', () => {
     await expect(page.locator('.pos-reopened')).toBeVisible();
     const list = page.locator('.pos-checks ul');
     await expect(list.locator('button')).toHaveCount(0);
-    await expect(list.locator('li[data-paid="true"]')).toHaveCount(4);
-    expect(await list.evaluate((ul) => ul.scrollHeight - ul.clientHeight)).toBeGreaterThan(0);
+    await expect(list.locator('li[data-paid="true"]')).toHaveCount(6);
+    expect(await list.evaluate((ul) => ul.scrollWidth - ul.clientWidth)).toBeGreaterThan(0);
     await expect(list).toHaveAttribute('tabindex', '0');
     await expect(list).toHaveAttribute('aria-label', 'Cuentas');
     await tabTo(page, list);
-    await page.keyboard.press('End');
-    // The browser animates a keyboard scroll, so scrollTop is 0 for a few frames (#1020).
-    await expect.poll(() => list.evaluate((ul) => ul.scrollTop)).toBeGreaterThan(0);
+    await page.keyboard.press('ArrowRight');
+    // The browser animates a keyboard scroll, so scrollLeft is 0 for a few frames (#1020).
+    await expect.poll(() => list.evaluate((ul) => ul.scrollLeft)).toBeGreaterThan(0);
   });
 
   test('payments: with every payment reversed the strip scrolls and the keyboard reaches it', async ({

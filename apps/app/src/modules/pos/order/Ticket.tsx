@@ -14,7 +14,22 @@ import {
   unsentRows,
   wholeQty,
 } from './lines';
+import { payTarget } from './payTarget';
 import { useRevealNewest } from './useRevealNewest';
+
+/**
+ * What Cobrar charges (#1164): the whole due, or, on a split table, the amount of the part the
+ * pay sheet opens on, with that part's name beside it (hidden on the phone's narrow button).
+ */
+function PayAmount({ order }: { order: Order }) {
+  const target = payTarget(order);
+  return (
+    <>
+      {target.part !== null && <small className="pos-pay-part">{target.part}</small>}
+      <span>{formatCentavos(target.due)}</span>
+    </>
+  );
+}
 
 export interface TicketHandlers {
   onStep: (rowKey: string, by: 1 | -1) => void;
@@ -575,7 +590,7 @@ export function Ticket({
             >
               <Icon name="cash" />
               {S.pos.pay.button}
-              <span>{formatCentavos(order.totals.due)}</span>
+              <PayAmount order={order} />
             </button>
           )}
         </div>

@@ -55,7 +55,12 @@ async function inside(inner: Locator, outer: Locator): Promise<boolean> {
   const a = await inner.boundingBox();
   const b = await outer.boundingBox();
   if (a === null || b === null) return false;
-  return a.x >= b.x - 1 && a.y >= b.y - 1 && a.x + a.width <= b.x + b.width + 1 && a.y + a.height <= b.y + b.height + 1;
+  return (
+    a.x >= b.x - 1 &&
+    a.y >= b.y - 1 &&
+    a.x + a.width <= b.x + b.width + 1 &&
+    a.y + a.height <= b.y + b.height + 1
+  );
 }
 
 for (const [width, height] of [

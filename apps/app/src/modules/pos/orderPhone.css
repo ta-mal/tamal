@@ -235,6 +235,9 @@
     font-size: 16px;
     line-height: 1.1;
   }
+  .pos-ticket-actions:has(> .pos-pay-button) > .pos-pay-button .pos-pay-part {
+    display: none;
+  }
   .pos-ticket-actions:has(> .pos-pay-button) > .pos-pay-button .icon {
     display: none;
   }

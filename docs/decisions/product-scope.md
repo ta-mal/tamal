@@ -9,6 +9,7 @@ Status (2026-12-07): Tamal is a POS and an ERP in one app; milestones M0, M1, M2
 - 2026-12-07: M0 (contracts and foundations) is mostly on main: contract v0.4 (#278), ERP tables (#279), design system (#281), `/v1` skeleton (#301), demo restaurant (#299), POS flows wireframe (#303).
 - 2026-12-19: the POS guests are optional chips inside the order; a free table opens straight on the menu (#1134, this PR).
 - 2026-12-19: the waiter's phone order screen follows design section 7 (menu first, a bottom bar with Enviar and Cuenta always in view, one-row head; #1144, on main once its first PR merges); the floor tiles, the dish sheet and tablet portrait remain on #1144.
+- 2026-12-19: after a split the "Cuentas" bar shows every part and Cobrar charges one part, not the whole table (#1164, on main once its PR merges).
 - 2026-12-19: the cashier pays from the table's sheet with one-tap Exacto and bills built from what is due (#1136, on main once its PR merges).
 - 2026-12-07: M1 (POS core loop, inventory, costing, finance) is in progress. Open client PRs by Guillermo (#245 to #266) are not merged.
 - 2026-12-13: the menu editor's first slice (dishes: list, create, edit, duplicate, archive) is on main (#679); the second slice (modifier groups, the groups a dish asks, "Agotado" per location) is on main once TM-158's second PR merges. Per-location prices and bulk prices (#134) are still open on #158. 2026-12-14: the third slice (the dish's tax rate and station) is on main once TM-158's third PR merges.
@@ -45,6 +46,14 @@ Status (2026-12-07): Tamal is a POS and an ERP in one app; milestones M0, M1, M2
 - 2026-12-14: each now has a recommended default, proposed (entry "Pay-at-table QR: recommended defaults for the twelve questions"). Still open until the founders confirm them; the provider choice also waits on Stripe sales' answer (TM-868 founder story).
 
 ## Decisions
+
+### 2026-12-19 · After a split, the bar shows every part and Cobrar charges one part (#1164, proposed)
+
+- Status: proposed
+- Decided by: nobody yet; the blind test found two bugs and this is the recommended default, with no departure from design section 6
+- Why: with the table split, the "Cuentas" bar hid "Parte 2" in a 64 px column, and the big green Cobrar still said the whole table ($185.00 while Parte 1 was $92.50), so the cashier did not know what it would charge.
+- What it means: on a tablet the parts sit side by side between "Cuentas" and "Cambiar división", each as two lines (name, then amount and state) with its Imprimir; more parts than fit scroll sideways, the next one peeking out. At 1100 px or less the word "Cuentas" is kept for screen readers only, so two parts fit a 1024 px tablet. The order screen's Cobrar charges the first part that still owes (the one the pay sheet opens on): it says that part's amount with a small "Parte 1 de 2" under it (new text: none beyond the existing part names; the phone's narrow button leaves the name out), and moves to the next part once one is paid. A table that is not split keeps "Cobrar $total". Amounts are each check's own due; nothing is divided or added on the screen. Tap count is unchanged (#1165 asks for fewer split taps; not part of this change).
+- Links: issue #1164, `apps/app/src/modules/pos/order/payTarget.ts`, `ChecksStrip.tsx`, `Ticket.tsx`, `apps/app/e2e/split-bar.spec.ts`.
 
 ### 2026-12-19 · The waiter's phone order screen: menu on top, a bar at the bottom (#1144, proposed)
 

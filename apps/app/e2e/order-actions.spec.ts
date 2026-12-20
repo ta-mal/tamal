@@ -200,8 +200,8 @@ test.describe('Cobrar is whole on screen with a split check (#977)', () => {
     });
     expect(scrolled.page).toBe(0);
     expect(scrolled.panel).toBeLessThanOrEqual(1);
-    // The list itself holds the overflow: it has more rows than it shows.
-    const list = await checks.getByRole('list').evaluate((ul) => ul.scrollHeight - ul.clientHeight);
+    // The list itself holds the overflow: it has more parts than it shows, side by side (#1164).
+    const list = await checks.getByRole('list').evaluate((ul) => ul.scrollWidth - ul.clientWidth);
     expect(list).toBeGreaterThan(0);
     const before = await pay(page).boundingBox();
     await tap(page, names[0] ?? '');
