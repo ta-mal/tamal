@@ -45,9 +45,6 @@ const SAYS: Says = {
   error: messageOf,
 };
 
-/** The longest reason a printer gives: the space kept for a failed receipt is sized by it. */
-const RESERVED_WHY = printFailureText('no_printer');
-
 /**
  * The receipt of an order the last payment just closed: it prints once on its own, and a
  * printer that fails leaves the close as it is with a button to try again.
@@ -97,50 +94,39 @@ export function ClosedNotice({
           {kitchen}
         </p>
       )}
-      {/* #1179: the room of the worst outcome (alert and retry button) is kept from the first
-          frame, so "Listo" does not move when "Imprimiendo el recibo…" turns into its outcome. */}
-      <div className="pos-receipt-zone">
-        {mayPrint && (
-          <div className="pos-receipt-reserve" aria-hidden="true">
-            <span
-              className="pos-receipt-note is-bad"
-              data-reserve={T.receiptFailed(RESERVED_WHY)}
-            />
-            <span className="btn btn-outline btn-pos" data-reserve={T.receiptRetry} />
-          </div>
+      {/* #1179, #1182, #1183: nothing is reserved. The sheet sits on the bottom edge while it
+          shows this notice (pay.css), so whatever shows up grows it upward and "Listo" stays. */}
+      <div className="pos-receipt-live">
+        {state === 'printing' && (
+          <p className="pos-receipt-note" role="status">
+            {T.receiptPrinting}
+          </p>
         )}
-        <div className="pos-receipt-live">
-          {state === 'printing' && (
-            <p className="pos-receipt-note" role="status">
-              {T.receiptPrinting}
-            </p>
+        {state === 'ok' && (
+          <p className="pos-receipt-note" role="status">
+            {T.receiptPrinted}
+          </p>
+        )}
+        {/* #1148: dishes sent without a ticket stay warned, and there is nothing to retry for them. */}
+        {(typeof state === 'object' || (kitchen !== null && !done.current.kitchen)) &&
+          state !== 'printing' && (
+            <>
+              {typeof state === 'object' && (
+                <p className="pos-receipt-note is-bad" role="alert">
+                  {T.receiptFailed(state.failed)}
+                </p>
+              )}
+              <button
+                type="button"
+                className="btn btn-outline btn-pos"
+                onClick={() => {
+                  if (commands !== null) print(commands);
+                }}
+              >
+                {T.receiptRetry}
+              </button>
+            </>
           )}
-          {state === 'ok' && (
-            <p className="pos-receipt-note" role="status">
-              {T.receiptPrinted}
-            </p>
-          )}
-          {/* #1148: dishes sent without a ticket stay warned, and there is nothing to retry for them. */}
-          {(typeof state === 'object' || (kitchen !== null && !done.current.kitchen)) &&
-            state !== 'printing' && (
-              <>
-                {typeof state === 'object' && (
-                  <p className="pos-receipt-note is-bad" role="alert">
-                    {T.receiptFailed(state.failed)}
-                  </p>
-                )}
-                <button
-                  type="button"
-                  className="btn btn-outline btn-pos"
-                  onClick={() => {
-                    if (commands !== null) print(commands);
-                  }}
-                >
-                  {T.receiptRetry}
-                </button>
-              </>
-            )}
-        </div>
       </div>
     </div>
   );

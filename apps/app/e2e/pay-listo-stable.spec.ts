@@ -17,24 +17,25 @@ const table = (page: Page, label: string) =>
   });
 
 /**
- * A printer that answers after 400 ms, so the "Imprimiendo" frame lasts and can be measured. The
- * kitchen ticket (its first document) comes out; the receipt (the second) fails with `reason`.
+ * A printer that answers after 400 ms, so the "Imprimiendo" frame lasts and can be measured. Its
+ * documents come out in order: the kitchen ticket first, the receipt second. `fails` says, for
+ * each document, the reason it fails with, or null when it comes out.
  */
-async function slowPrinter(page: Page, reason: string | null): Promise<void> {
-  await page.addInitScript((why) => {
+async function slowPrinter(page: Page, fails: (string | null)[]): Promise<void> {
+  await page.addInitScript((plan) => {
     let calls = 0;
     (window as unknown as { tamalPrinter: unknown }).tamalPrinter = {
       print: () => {
+        const why = plan[calls] ?? null;
         calls += 1;
-        const fails = why !== null && calls > 1;
         return new Promise((resolve) => {
           setTimeout(() => {
-            resolve(fails ? { ok: false, reason: why } : { ok: true });
+            resolve(why === null ? { ok: true } : { ok: false, reason: why });
           }, 400);
         });
       },
     };
-  }, reason);
+  }, fails);
 }
 
 async function checkOnFloor(page: Page): Promise<string> {
@@ -72,15 +73,26 @@ const SIZES = [
   { name: '1024x768', width: 1024, height: 768 },
   { name: '800x1280', width: 800, height: 1280 },
   { name: '390x844', width: 390, height: 844 },
+  { name: '390x667', width: 390, height: 667 },
   { name: '360x640', width: 360, height: 640 },
 ];
 
-test.describe('"Listo" does not move while the receipt prints (#1179)', () => {
+/** Every order of alerts: the kitchen ticket (first document) and the receipt (second). */
+const CASES: { name: string; fails: (string | null)[]; receiptOk: boolean }[] = [
+  { name: 'receipt printed', fails: [null, null], receiptOk: true },
+  { name: 'receipt failed', fails: [null, 'offline'], receiptOk: false },
+  // #1182: the kitchen alert arrives first, before the receipt's note.
+  { name: 'kitchen ticket failed, receipt printed', fails: ['offline', null], receiptOk: true },
+  { name: 'kitchen ticket and receipt failed', fails: ['offline', 'offline'], receiptOk: false },
+];
+
+test.describe('"Listo" does not move while the receipt prints (#1179, #1182, #1183)', () => {
   for (const size of SIZES) {
-    for (const reason of ['offline', null]) {
-      test(`${size.name}, receipt ${reason === null ? 'printed' : 'failed'}`, async ({ page }) => {
+    for (const scene of CASES) {
+      const reason = scene.receiptOk ? null : 'offline';
+      test(`${size.name}, ${scene.name}`, async ({ page }) => {
         await page.setViewportSize({ width: size.width, height: size.height });
-        await slowPrinter(page, reason);
+        await slowPrinter(page, scene.fails);
         await checkOnFloor(page);
         await openPay(page, page.getByRole('button', { name: /^Cobrar/ }));
         const pay = page.getByRole('dialog', { name: 'Cobrar' });
@@ -138,6 +150,15 @@ test.describe('"Listo" does not move while the receipt prints (#1179)', () => {
         // The button is on screen, and one tap at its centre reaches it.
         const listo = page.getByRole('button', { name: 'Listo' });
         await expect(listo).toBeInViewport();
+        // #1183: when everything printed there is no dead gap between the line and the button
+        // (the foot's own padding and the body's are all that is left).
+        if (scene.fails.every((each) => each === null)) {
+          const line = await page.getByText('Recibo impreso.').boundingBox();
+          const button = await listo.boundingBox();
+          expect(line).not.toBeNull();
+          expect(button).not.toBeNull();
+          expect((button?.y ?? 0) - ((line?.y ?? 0) + (line?.height ?? 0))).toBeLessThan(60);
+        }
         await listo.click({ timeout: 2000 });
         await expect(page.getByRole('dialog')).toHaveCount(0);
       });
