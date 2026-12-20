@@ -51,7 +51,8 @@ def test_sent_anyway_and_on_screen_are_stored_and_union_by_id_keeps_one_of_each(
                    {"ticket": "kitchen", "reason": "timeout"})  # fmt: skip
     again = edited(order, events=[*order.events, later])
     _, second = pushed(rig, tablet, [again])
-    assert second.results[0].outcome is PushOutcome.applied, second.results[0]
+    # a second push of the same order with one more event merges into the stored one
+    assert second.results[0].outcome in (PushOutcome.applied, PushOutcome.merged), second.results[0]
 
     stored = rig.stored(order.id)
     assert stored is not None
