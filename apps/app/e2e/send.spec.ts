@@ -362,6 +362,8 @@ test.describe('send to kitchen and bar (#166)', () => {
     await ticket(page)
       .getByRole('checkbox', { name: `No enviar ${setup.agua} todavía` })
       .click();
+    // A tablet shows the buttons of the selected line only (#1191): tap the dish first.
+    await ticket(page).locator('.pos-tline-main', { hasText: setup.taco }).click();
     await ticket(page)
       .getByRole('button', { name: `Quitar ${setup.taco}` })
       .click();

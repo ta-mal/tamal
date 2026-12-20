@@ -34,6 +34,11 @@
   }
 }
 
+/* The phone keeps "Dividir cuenta" in its strip (#1190): the foot's copy is for tablets. */
+.pos-split-foot {
+  display: none;
+}
+
 /* A line's controls (stepper, Descuento, Cambiar, Anular) wrap onto a second row in a narrow
    ticket instead of running past its edge, so "Cambiar" is never cut. */
 .pos-tline-actions {
@@ -71,5 +76,152 @@
   }
   .pos-ticket-foot {
     padding-top: 6px;
+  }
+}
+
+/* #1191 and #1190: a tablet's ticket shows the order at a glance (four or more lines), as Toast
+   and PoloTab do. Only the selected line (the tapped one, else the newest) shows its buttons, as
+   one 48 px row; the other lines are one row of words. The split button sits in the foot beside
+   the discount of the whole check, so the strip above the menu is only the parts of a split
+   table, which wrap onto a second row rather than hide behind the edge. */
+@media (min-width: 721px) {
+  .pos-ticket {
+    gap: 4px;
+    padding-top: 8px;
+  }
+  .pos-tline {
+    gap: 2px;
+    padding: 3px 0;
+  }
+  .pos-tline-main {
+    cursor: pointer;
+  }
+  .pos-tline-main:focus-visible {
+    outline: 3px solid var(--accent);
+    outline-offset: 2px;
+    border-radius: var(--radius-sm);
+  }
+  .pos-tline.is-selected > .pos-tline-main {
+    font-weight: 600;
+  }
+  .pos-tline:not(.is-selected) > .pos-tline-controls,
+  .pos-tline.is-sent:not(.is-selected) > .pos-tline-actions {
+    display: none;
+  }
+  /* The hold circle shares the dish's row; the buttons take the whole width of the row under it. */
+  .pos-tline:has(> .pos-hold) > .pos-hold {
+    grid-row: 1;
+  }
+  .pos-tline:has(> .pos-hold) > .pos-tline-controls {
+    grid-column: 1 / -1;
+  }
+  .pos-tline-controls {
+    flex-wrap: nowrap;
+    gap: 4px;
+  }
+  .pos-tline-controls .pos-tline-actions {
+    flex-wrap: nowrap;
+    gap: 2px;
+  }
+  .pos-tline-controls .pos-disc-btn {
+    padding: 0 10px;
+  }
+  /* "Cambiar" is its pencil: the stepper, Descuento, the pencil and the bin fit one 330 px row. */
+  .pos-tline .pos-edit {
+    min-width: 44px;
+    gap: 0;
+    padding: 0;
+    font-size: 0;
+  }
+  /* A line sent: when it was sent beside the dish, Descuento and Anular side by side below. */
+  .pos-tline.is-sent {
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: start;
+    column-gap: 8px;
+  }
+  .pos-tline.is-sent > .pos-tline-actions {
+    grid-column: 1 / -1;
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
+  }
+  .pos-tline.is-sent > .pos-tline-actions > button {
+    min-height: 48px;
+  }
+  .pos-tline .pos-sent-mark {
+    grid-column: 2;
+    grid-row: 1;
+    font-size: 13px;
+    white-space: nowrap;
+  }
+  .pos-tline.is-sent > .pos-tline-main {
+    grid-column: 1;
+  }
+
+  /* The foot: "IVA incluido" sits beside "Total", and the notices take a little less room. */
+  .pos-ticket-totals {
+    grid-template-columns: auto 1fr auto;
+    align-items: end;
+    column-gap: 8px;
+  }
+  .pos-ticket-totals > .pos-ticket-total {
+    display: contents;
+  }
+  .pos-ticket-totals > small {
+    grid-row: 1;
+    grid-column: 2;
+    padding-bottom: 6px;
+  }
+  .pos-ticket-totals > .pos-paid-lines {
+    grid-column: 1 / -1;
+  }
+  .pos-order-discount {
+    gap: 6px;
+    flex-wrap: wrap;
+    justify-content: flex-start;
+  }
+  .pos-order-discount .pos-disc-btn {
+    padding: 0 12px;
+    font-size: 14px;
+  }
+  .pos-send-note {
+    margin: 0 0 4px;
+    padding: 6px 10px;
+  }
+  .pos-send-list {
+    gap: 2px;
+  }
+  .pos-send-lead,
+  .pos-send-tail {
+    margin: 2px 0 0;
+  }
+
+  /* The split button is in the foot: the strip keeps only the parts. */
+  .pos-split-foot {
+    display: inline-block;
+  }
+  .pos-order-strips .pos-checks:not(:has(ul)),
+  .pos-order-strips .pos-checks .pos-split-open {
+    display: none;
+  }
+  .pos-order-strips .pos-checks ul {
+    flex-wrap: wrap;
+    overflow: visible;
+  }
+  /* Five parts or more would be three rows tall: they stay in one row that scrolls sideways,
+     the next one peeking out (#1164, #986). */
+  .pos-order-strips .pos-checks ul:has(> li:nth-child(5)) {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    overflow-y: hidden;
+  }
+  .pos-order-strips .pos-checks:has(ul) {
+    padding-block: 2px;
+  }
+  /* "Cobrar $92.50" and, under it, the part it charges, in two rows that never touch (#1190). */
+  .pos-pay-button:has(.pos-pay-part) {
+    row-gap: 2px;
+    padding-block: 4px;
+    line-height: 1.2;
   }
 }

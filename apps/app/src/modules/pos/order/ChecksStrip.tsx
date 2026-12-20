@@ -45,10 +45,20 @@ function stillOwed(check: Check, net: Map<string, number>): string {
  * own "Imprimir"; with "Dividir cuenta" before the split. The amounts are the checks' own totals;
  what is still owed comes after the credit of a dropped check (#1058).
  */
+function isSplit(order: Order): boolean {
+  const checks = order.checks.filter((c) => c.in_split !== false);
+  return checks.length > 1 || leftoverChecks(order).length > 0;
+}
+
+/** What the button that opens the split sheet says: Dividir, Cambiar or Ver división. */
+export function splitWords(order: Order): string {
+  return isSplit(order) ? (splitLocked(order) ? T.view : T.change) : T.button;
+}
+
 export function ChecksStrip({ order, onPrint, onSplit, busy }: Props) {
   const checks = order.checks.filter((c) => c.in_split !== false).sort((a, b) => a.seq - b.seq);
   const leftover = leftoverChecks(order);
-  const split = checks.length > 1 || leftover.length > 0;
+  const split = isSplit(order);
   const net = netDues(order);
   const scroll = useScrollStop<HTMLUListElement>();
   return (
@@ -108,7 +118,7 @@ export function ChecksStrip({ order, onPrint, onSplit, busy }: Props) {
         </>
       )}
       <button type="button" className="btn btn-outline btn-pos pos-split-open" onClick={onSplit}>
-        {split ? (splitLocked(order) ? T.view : T.change) : T.button}
+        {splitWords(order)}
       </button>
     </section>
   );

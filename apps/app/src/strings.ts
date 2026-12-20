@@ -636,6 +636,10 @@ export const S = {
         n === 1 ? 'Hay 1 platillo sin enviar' : `Hay ${n} platillos sin enviar`,
       leaveSend: 'Enviar',
       leaveKeep: 'Dejar sin enviar',
+      // DECISION (proposed, 2026-12-20, #1194): Cobrar with dishes unsent asks once; the title
+      // is `leaveUnsent`.
+      payUnsentSend: 'Enviar y cobrar',
+      payUnsentKeep: 'Cobrar sin enviar',
       // DECISION (proposed, 2026-12-16, #1038; design 5.3 and 10): a ticket that may have come out.
       printUnsure: (station: string) =>
         `¿Salió la comanda de ${station}? No sabemos si se imprimió.`,

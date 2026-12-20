@@ -97,6 +97,10 @@ test.describe('discounts and courtesies (#169)', () => {
     page,
   }) => {
     const [name, other] = await orderWith(page, { name: 'Marisol', pin: '1111' }, [4000, 2500]);
+    // A tablet shows the buttons of the selected line only (#1191): tap the dish first.
+    await ticket(page)
+      .locator('.pos-tline-main', { hasText: name ?? '' })
+      .click();
     await ticket(page)
       .getByRole('button', { name: `Descuento en ${name}` })
       .click();
@@ -112,6 +116,9 @@ test.describe('discounts and courtesies (#169)', () => {
     await expect(line).toContainText('Cortesía de la casa');
     await expect(line).toContainText('Lo dio Marisol');
     await expect(line).not.toContainText('Autorizó');
+    await ticket(page)
+      .locator('.pos-tline-main', { hasText: other ?? '' })
+      .click();
     await expect(ticket(page).getByRole('button', { name: `Descuento en ${other}` })).toBeVisible();
   });
 
