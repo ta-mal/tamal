@@ -49,12 +49,13 @@ export function useManagerPin(
 
   // On a phone the pad is the last thing in a column that scrolls: once the form is filled and
   // a manager picked, bring it into view so the keys are under the thumb (#1212).
-  const opened = useRef(true);
+  const wasReady = useRef(ready);
   useEffect(() => {
-    // Not when the sheet opens already ready (one manager): the questions stay where they are.
-    const onMount = opened.current;
-    opened.current = false;
-    if (!ready || onMount) return;
+    // Only when it turns ready, not when the sheet opens ready (one manager): the questions stay
+    // where they are. (A ref set every run, so StrictMode's second run reads the same.)
+    const before = wasReady.current;
+    wasReady.current = ready;
+    if (!ready || before) return;
     const frame = window.requestAnimationFrame(() => {
       // Not while a field is being typed in (a discount's amount turns the form valid).
       if (document.activeElement?.matches('input, textarea') === true) return;

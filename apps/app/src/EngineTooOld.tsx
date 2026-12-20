@@ -1,4 +1,5 @@
 import type { CSSProperties } from 'react';
+import { updatePlatform } from './engineCheck';
 import { ENGINE_ES } from './strings';
 
 /**
@@ -19,6 +20,9 @@ const TITLE: CSSProperties = { margin: '0 0 12px', fontSize: 32, lineHeight: 1.2
 const BLOCK: CSSProperties = { maxWidth: 560, margin: '0 auto' };
 
 export function EngineTooOld() {
+  const apple = updatePlatform() === 'apple';
+  const steps = apple ? ENGINE_ES.apple.steps : ENGINE_ES.steps;
+  const help = apple ? ENGINE_ES.apple.help : ENGINE_ES.help;
   return (
     <main style={PAGE} role="alert" aria-labelledby="engine-title">
       <div style={BLOCK}>
@@ -28,11 +32,11 @@ export function EngineTooOld() {
         <p>{ENGINE_ES.lead}</p>
         <h2 style={{ fontSize: 22, margin: '24px 0 8px' }}>{ENGINE_ES.stepsTitle}</h2>
         <ol style={{ paddingLeft: 28 }}>
-          {ENGINE_ES.steps.map((step) => (
+          {steps.map((step) => (
             <li key={step}>{step}</li>
           ))}
         </ol>
-        <p>{ENGINE_ES.help}</p>
+        <p>{help}</p>
       </div>
     </main>
   );
