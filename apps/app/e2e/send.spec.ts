@@ -118,6 +118,9 @@ async function tap(page: Page, name: string): Promise<void> {
 const ticket = (page: Page) => page.getByRole('region', { name: 'Pedido', exact: true });
 
 test.describe('send to kitchen and bar (#166)', () => {
+  // The waits above can take 30 s each; the default 30 s for a whole test would cut them short.
+  test.describe.configure({ timeout: 90_000 });
+
   test('food and drinks print two tickets, and a second send prints only what is new', async ({
     page,
   }) => {
