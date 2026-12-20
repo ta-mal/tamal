@@ -13,6 +13,7 @@ import { useStations } from '../../local/useStations';
 import type { PinKeys } from '../../pin/pinCrypto';
 import { S } from '../../strings';
 import { inputOf, kilosText, steppable, ticketRows, unsentRows, wholeQty } from './order/lines';
+import { partialUnprinted } from './sendPartial';
 
 /** Where the order is written: an order already open, or a table that will get one. */
 export interface OrderTarget {
@@ -405,7 +406,17 @@ export function useOrderActions(
             );
           }
         } catch (failure) {
-          setSendNote({ tone: 'bad', text: messageOf(failure) });
+          // #1148: a save that failed after other stations were saved as sent without a ticket:
+          // the error is told with those stations, so the kitchen still hears about them.
+          const unprinted = partialUnprinted(failure);
+          if (unprinted.length > 0) {
+            failedRef.current = true;
+            setFailures(unprinted.filter((f) => f.reason !== 'no_printer'));
+            const note = stationsNote(true, unprinted);
+            setSendNote({ ...note, text: `${messageOf(failure)} ${note.text}` });
+          } else {
+            setSendNote({ tone: 'bad', text: messageOf(failure) });
+          }
         } finally {
           setSending(false);
         }
