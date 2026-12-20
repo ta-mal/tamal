@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { moreGuests } from './GuestChips';
-import { heldGuestsToSave } from './useGuests';
+import { heldGuestsToSave, shownGuests } from './useGuests';
 
 const open = { status: 'open', table_id: 'T1' } as const;
 
@@ -19,6 +19,36 @@ describe('heldGuestsToSave (#1134)', () => {
     expect(heldGuestsToSave(null, { ...open, guests: null })).toBeUndefined();
     expect(heldGuestsToSave(4, { status: 'closed', table_id: 'T1', guests: null })).toBeUndefined();
     expect(heldGuestsToSave(4, { status: 'open', table_id: null, guests: null })).toBeUndefined();
+  });
+});
+
+describe('shownGuests (#1134)', () => {
+  const none = { count: 0, value: null };
+
+  it('shows the last tap while the order is not read back with it (the count never dips)', () => {
+    // The first dish just made the order (no count yet) while "7+" was held and being saved.
+    const order = { guests: null };
+    expect(shownGuests({ writing: none, held: 7, order, targetGuests: null })).toBe(7);
+    expect(
+      shownGuests({ writing: { count: 1, value: 7 }, held: undefined, order, targetGuests: null }),
+    ).toBe(7);
+    // The waiter taps "+" again: 8 shows at once, though the order still reads 7.
+    expect(
+      shownGuests({
+        writing: { count: 1, value: 8 },
+        held: undefined,
+        order: { guests: 7 },
+        targetGuests: null,
+      }),
+    ).toBe(8);
+  });
+
+  it('shows what the order has once nothing is held or being saved', () => {
+    expect(
+      shownGuests({ writing: none, held: undefined, order: { guests: 3 }, targetGuests: null }),
+    ).toBe(3);
+    expect(shownGuests({ writing: none, held: undefined, order: null, targetGuests: 4 })).toBe(4);
+    expect(shownGuests({ writing: none, held: null, order: null, targetGuests: 4 })).toBeNull();
   });
 });
 

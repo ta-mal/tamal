@@ -17,6 +17,27 @@ export function heldGuestsToSave(
   return (order.guests ?? null) === held ? undefined : held;
 }
 
+/** What the chips show: see `useGuests`. */
+export interface GuestsShown {
+  /** Saves in flight (from a tap or a held count) and the count the last of them writes. */
+  writing: { count: number; value: number | null };
+  /** `undefined`: the waiter has not tapped before the order existed. */
+  held: number | null | undefined;
+  order: Pick<Order, 'guests'> | null;
+  targetGuests: number | null;
+}
+
+/**
+ * The count on the chips: the last tap while its save is in flight or still held, so the chip
+ * never dips back to the order's older count before the order is read back (a tap made in that
+ * dip counted from nothing and was lost); otherwise what the order has.
+ */
+export function shownGuests({ writing, held, order, targetGuests }: GuestsShown): number | null {
+  if (writing.count > 0) return writing.value;
+  if (held !== undefined) return held;
+  return order === null ? targetGuests : (order.guests ?? null);
+}
+
 /**
  * The optional guests of a table (#1134): the count shown on the chips, what a tap does, and
  * the target the first dish opens the order with. Before the order exists a tap is held and
@@ -29,13 +50,25 @@ export function useGuests(target: OrderTarget, order: Order | null) {
   // `undefined`: the waiter has not tapped, the target's count stands.
   const [held, setHeld] = useState<number | null | undefined>(undefined);
   const [error, setError] = useState<string | null>(null);
-  const guests =
-    order === null ? (held === undefined ? (target.guests ?? null) : held) : (order.guests ?? null);
+  const [writing, setWriting] = useState<GuestsShown['writing']>({ count: 0, value: null });
+  const guests = shownGuests({
+    writing,
+    held,
+    order,
+    targetGuests: target.guests ?? null,
+  });
   const save = useCallback(
     (orderId: string, next: number | null) => {
-      commands?.setGuests(orderId, next).catch((failure: unknown) => {
-        setError(messageOf(failure));
-      });
+      if (commands === null) return;
+      setWriting((w) => ({ count: w.count + 1, value: next }));
+      commands
+        .setGuests(orderId, next)
+        .catch((failure: unknown) => {
+          setError(messageOf(failure));
+        })
+        .finally(() => {
+          setWriting((w) => ({ ...w, count: w.count - 1 }));
+        });
     },
     [commands],
   );

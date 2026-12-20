@@ -89,13 +89,29 @@ interface ServerOrder {
   totals: { total: number };
 }
 
-/** Every order the server holds on `table`, read the way a tablet reads changes. */
+/**
+ * Every order the server holds on `table`, read the way a tablet reads changes: page after
+ * page until `has_more` ends. The mock is shared and never reset, so by the time this test runs
+ * the other specs have made far more than one page of changes (menu items and orders); reading
+ * only the first page found none of this test's orders.
+ */
 async function serverOrders(page: Page, table: string): Promise<ServerOrder[]> {
-  const answer = await page.request.get(
-    `/v1/pos/sync/pull?location_id=${LOCATION}&cursor=0&limit=500`,
-  );
-  const body = (await answer.json()) as { changes: { orders: ServerOrder[] } };
-  return body.changes.orders.filter((o) => o.table_id === table);
+  const found: ServerOrder[] = [];
+  let cursor = '0';
+  for (let pages = 0; pages < 1000; pages += 1) {
+    const answer = await page.request.get(
+      `/v1/pos/sync/pull?location_id=${LOCATION}&cursor=${cursor}&limit=500`,
+    );
+    const body = (await answer.json()) as {
+      changes: { orders: ServerOrder[] };
+      cursor: string;
+      has_more: boolean;
+    };
+    found.push(...body.changes.orders.filter((o) => o.table_id === table));
+    if (!body.has_more) return found;
+    cursor = body.cursor;
+  }
+  throw new Error('The mock never ended its pages.');
 }
 
 /** What the server holds on the table, in a few words a failing test prints. */
