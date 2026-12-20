@@ -1415,7 +1415,7 @@ export interface ItemAvailabilityRequest {
    */
   authorization_proof: string;
   authorized_by: string;
-  /** When the PIN was typed, by the device's clock: the fact's own clock. The change with the latest one wins. An instant ahead of the server's clock by more than the clock skew tolerance is held at the server's clock, so a wrong tablet clock cannot pin a dish for good. */
+  /** When the PIN was typed, by the device's clock: the fact's own clock. The change with the latest one wins. At an equal clock, sold out wins. An instant ahead of the server's clock by more than the clock skew tolerance is refused (422), never moved, so a wrong tablet clock cannot pin a dish for good. */
   changed_at: string;
   /** False: sold out ('agotado'). True: back ('hay'). */
   is_available: boolean;

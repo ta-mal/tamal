@@ -17,7 +17,8 @@
 --    The sync_catalog trigger of menu_item_location puts the dish in every device's next pull.
 --
 -- A clock ahead of the server's by more than 5 minutes (the contract's clock skew tolerance) is
--- held at the server's now() + 5 minutes, so a wrong tablet clock cannot pin a dish for good.
+-- refused (22023, answered 422), never moved, so a wrong tablet clock cannot pin a dish for good.
+-- At an equal clock "sold out" wins, so the outcome never depends on the order of arrival.
 
 alter table public.menu_item_location add column availability_changed_at timestamptz;
 
@@ -74,14 +75,19 @@ begin
     raise exception 'menu item % is not sold at this location', p_item_id using errcode = 'P0002';
   end if;
 
-  at_ := least(p_changed_at, now() + interval '5 minutes');
+  -- A clock ahead of the server's is refused, never moved: a proof for a far date would
+  -- otherwise be held at "now + 5 minutes" on every resend and beat each later mark.
+  if p_changed_at > now() + interval '5 minutes' then
+    raise exception 'changed_at % is ahead of the server clock', p_changed_at using errcode = '22023';
+  end if;
+  at_ := p_changed_at;
   select * into held from public.menu_item_location l
   where l.tenant_id = t and l.menu_item_id = p_item_id and l.location_id = loc
   for update;
   was := coalesce(held.is_available, true);
   if held.availability_changed_at is not null
      and (at_ < held.availability_changed_at
-          or (at_ = held.availability_changed_at and was is distinct from p_available)) then
+          or (at_ = held.availability_changed_at and p_available and not was)) then
     is_available := was;
     changed_at := held.availability_changed_at;
     applied := false;

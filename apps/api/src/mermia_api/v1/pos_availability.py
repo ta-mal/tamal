@@ -13,6 +13,7 @@
 - Like the push it never answers `426`: a mark made offline with an old app must still arrive.
 """
 
+import datetime as dt
 import logging
 from typing import Annotated
 from uuid import UUID
@@ -24,9 +25,9 @@ from mermia_api.pos import push_store
 from mermia_api.server_secret import UnknownSecretVersion
 from tamal_contracts import pin
 from tamal_contracts.availability import ItemAvailability, ItemAvailabilityRequest, proof_subject
-from tamal_contracts.common import ErrorResponse
+from tamal_contracts.common import ErrorCode, ErrorResponse
 
-from .errors import forbidden, not_found, unauthenticated, unavailable
+from .errors import ApiError, forbidden, not_found, unauthenticated, unavailable
 from .pos_device import (
     BACKEND_ROLE,
     PosConnection,
@@ -51,7 +52,18 @@ _BUSY = (
     psycopg.errors.SerializationFailure,
 )
 
+CLOCK_SKEW = dt.timedelta(minutes=5)
+
 router = APIRouter(prefix="/pos", tags=["POS sync"])
+
+
+def _clock_ahead() -> ApiError:
+    return ApiError(
+        422,
+        ErrorCode.validation_error,
+        "changed_at is more than 5 minutes ahead of the server's clock.",
+        "La hora de la tablet va adelantada. Corrígela e inténtalo de nuevo.",
+    )
 
 
 def set_item_availability(
@@ -64,7 +76,9 @@ def set_item_availability(
 ) -> ItemAvailability:
     """The person in `authorized_by` needs `pos.void` and a proof for this dish, this value and
     `changed_at`. The latest `changed_at` wins, whatever the order of arrival; safe to send
-    twice. A `changed_at` more than 5 minutes ahead of the server's clock is held there."""
+    twice. A `changed_at` more than 5 minutes ahead of the server's clock is refused (`422`)."""
+    if body.changed_at > dt.datetime.now(dt.UTC) + CLOCK_SKEW:
+        raise _clock_ahead()
     try:
         with conn.transaction():
             conn.execute(f"set local role {BACKEND_ROLE}")
@@ -92,6 +106,8 @@ def set_item_availability(
         raise device_revoked() from None
     except UnknownSecretVersion:
         raise secret_version_missing(device) from None
+    except psycopg.errors.InvalidParameterValue:  # a clock ahead of the server's
+        raise _clock_ahead() from None
     except psycopg.errors.InsufficientPrivilege:  # a person who may not, or not at this place
         raise forbidden() from None
     except psycopg.errors.NoDataFound:  # the dish is not sold here, or the device was un-paired
@@ -117,6 +133,10 @@ router.add_api_route(
             "description": "`forbidden`: the person may not, or the proof does not check.",
         },
         404: {"model": ErrorResponse, "description": "`not_found`: not sold at this location."},
+        422: {
+            "model": ErrorResponse,
+            "description": "`validation_error`: `changed_at` is over 5 minutes ahead.",
+        },
         429: {"model": ErrorResponse, "description": "`rate_limited`: wait `Retry-After`."},
         503: {"model": ErrorResponse, "description": "Nothing changed: retry after `Retry-After`."},
     },

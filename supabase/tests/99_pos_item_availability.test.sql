@@ -4,7 +4,7 @@
 -- writes one audit row and puts the dish in the devices' next pull, and a back-office change of the
 -- flag is stamped at the server's clock.
 begin;
-select plan(18);
+select plan(22);
 set constraints all immediate;
 
 \set T '''f1244000-0000-7000-8000-000000000000'''
@@ -83,11 +83,12 @@ select is((select applied from app.pos_set_item_availability(
       'f1244000-0000-7000-8000-0000000000d1', 'f1244000-0000-7000-8000-0000000000b2', false,
       now() - interval '1 hour', 'f1244000-0000-7000-8000-0000000000f1')), false, 'so an older mark is kept out');
 
--- a clock far ahead is held at the server's -------------------------------------------------------
-select ok((select changed_at from app.pos_set_item_availability(
-      'f1244000-0000-7000-8000-0000000000d1', 'f1244000-0000-7000-8000-0000000000b1', false,
-      now() + interval '3 days', 'f1244000-0000-7000-8000-0000000000f1')) <= now() + interval '6 minutes',
-  'a clock days ahead is held at the server''s now plus the tolerance');
+-- a clock far ahead is refused -------------------------------------------------------
+select throws_ok(
+  $$select * from app.pos_set_item_availability('f1244000-0000-7000-8000-0000000000d1',
+      'f1244000-0000-7000-8000-0000000000b1', false, now() + interval '3 days',
+      'f1244000-0000-7000-8000-0000000000f1')$$,
+  '22023', null, 'a clock days ahead is refused, not moved, so its proof cannot be replayed later');
 
 -- who may, and what ------------------------------------------------------------------------------
 select throws_ok(
@@ -104,11 +105,36 @@ select throws_ok(
   'P0002', null, 'a dish of another location is not found');
 
 -- a back-office change of the flag is stamped at the server's clock ------------------------------
+-- (two fresh dishes with no clock yet, so only the trigger can have stamped them)
+insert into public.menu_item (tenant_id, id, location_id, name, category_id, kind) values
+  (:T, 'f1244000-0000-7000-8000-0000000000b4', :L1, 'Caldo', :CAT, 'dish'),
+  (:T, 'f1244000-0000-7000-8000-0000000000b5', :L1, 'Flan', :CAT, 'dish');
+insert into public.menu_item_location (tenant_id, location_id, menu_item_id, is_available) values
+  (:T, :L1, 'f1244000-0000-7000-8000-0000000000b4', true);
+select is((select availability_changed_at from public.menu_item_location
+           where menu_item_id = 'f1244000-0000-7000-8000-0000000000b4'), null,
+  'a row inserted available has no clock');
 update public.menu_item_location set is_available = false
-where menu_item_id = :OTRO and location_id = :L1;
+where menu_item_id = 'f1244000-0000-7000-8000-0000000000b4' and location_id = :L1;
 select ok((select availability_changed_at from public.menu_item_location
-           where menu_item_id = :OTRO and location_id = :L1) >= now() - interval '1 minute',
+           where menu_item_id = 'f1244000-0000-7000-8000-0000000000b4') >= now() - interval '1 minute',
   'the back office''s change counts at the server''s clock');
+select is((select applied from app.pos_set_item_availability(
+      'f1244000-0000-7000-8000-0000000000d1', 'f1244000-0000-7000-8000-0000000000b4', true,
+      now() - interval '1 minute', 'f1244000-0000-7000-8000-0000000000f1')), false,
+  'so a stale offline mark made before that edit loses to it');
+insert into public.menu_item_location (tenant_id, location_id, menu_item_id, is_available) values
+  (:T, :L1, 'f1244000-0000-7000-8000-0000000000b5', false);
+select ok((select availability_changed_at from public.menu_item_location
+           where menu_item_id = 'f1244000-0000-7000-8000-0000000000b5') is not null,
+  'a row inserted sold out is stamped too');
+-- at an equal clock, sold out wins whatever arrived first
+select is((select applied from app.pos_set_item_availability(
+      'f1244000-0000-7000-8000-0000000000d1', 'f1244000-0000-7000-8000-0000000000b5', true,
+      (select availability_changed_at from public.menu_item_location
+        where menu_item_id = 'f1244000-0000-7000-8000-0000000000b5'),
+      'f1244000-0000-7000-8000-0000000000f1')), false,
+  'a "hay" at the very clock of an "agotado" loses');
 
 select * from finish();
 rollback;

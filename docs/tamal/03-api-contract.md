@@ -2483,10 +2483,12 @@ a manager's PIN every time, no new waiter permission.
 - **The clock decides.** `changed_at` is when the PIN was typed, by the device's clock, and it is this
   fact's own clock (like `changed_at` of an order's facts, section 5): the change with the latest one
   wins, whatever the order of arrival. A change with an older clock than the one that stands answers
-  `applied: false` with what stands, and the tablet shows that. An equal clock with another value loses.
-  The back office's `PATCH /v1/menu/items/{id}` counts as a change at the server's clock. A `changed_at`
-  more than 5 minutes ahead of the server's clock is held at the server's clock plus 5 minutes, so a
-  wrong tablet clock cannot pin a dish for good. There is no limit on how old a `changed_at` may be: a
+  `applied: false` with what stands, and the tablet shows that. At an equal clock, sold out wins,
+  so the answer does not depend on the order of arrival. The back office's `PATCH /v1/menu/items/{id}`
+  counts as a change at the server's clock. A `changed_at` more than 5 minutes ahead of the server's
+  clock is refused with `422 validation_error`, never moved to the server's clock (a moved clock would
+  let one old proof beat every later mark each time it is resent), so a wrong tablet clock cannot pin a
+  dish for good. There is no limit on how old a `changed_at` may be: a
   mark made offline goes whenever the tablet is back, and may lose.
 - **Safe to send twice** (the same change gives the same answer); no `Idempotency-Key`. Every applied
   change of the value writes one audit row (`menu_item.availability_set`: who authorized it, on which
@@ -2496,8 +2498,8 @@ a manager's PIN every time, no new waiter permission.
   manager's proof, until the server answers (any `200`, applied or not: the answer's `is_available`
   stands), sending it with the other pending work, one request at a time per dish in clock order. It
   keeps showing its own mark over a pull's older copy while the mark waits. A dish already on an unsent
-  order stays on it (only new additions are refused). An answer of `403` or `404` drops the mark and
-  tells the person; a network or `5xx` failure keeps it for the next cycle. Limit: 60 requests a minute
+  order stays on it (only new additions are refused). An answer of `403`, `404` or `422` drops the mark
+  and puts the dish back as it was, telling the person; a network or `5xx` failure keeps it for the next cycle. Limit: 60 requests a minute
   per device (`429` with `Retry-After`).
 - Not a push fact: the sale facts and their merge (`merge_push`) are unchanged.
 

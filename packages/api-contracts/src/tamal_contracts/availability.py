@@ -44,9 +44,10 @@ class ItemAvailabilityRequest(Model):
     is_available: bool = Field(description="False: sold out ('agotado'). True: back ('hay').")
     changed_at: AwareDatetime = Field(
         description="When the PIN was typed, by the device's clock: the fact's own clock. The "
-        "change with the latest one wins. An instant ahead of the server's clock by more than "
-        "the clock skew tolerance is held at the server's clock, so a wrong tablet clock cannot "
-        "pin a dish for good."
+        "change with the latest one wins. At an equal "
+        "clock, sold out wins. An instant ahead of the server's clock by more than the clock "
+        "skew tolerance is refused (422), never moved, so a wrong tablet clock cannot pin a "
+        "dish for good."
     )
     authorized_by: UUID
     authorization_proof: Proof

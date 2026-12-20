@@ -119,12 +119,28 @@ def test_a_dish_that_is_not_on_the_menu_is_not_found() -> None:
     assert _put(uuid4(), False, NOW).status_code == 404
 
 
-def test_a_clock_ahead_of_the_server_is_held_at_the_servers_clock() -> None:
+def test_a_clock_ahead_of_the_server_is_refused_and_changes_nothing() -> None:
     item = LAST
     try:
         far = dt.datetime.now(dt.UTC) + dt.timedelta(days=3)
-        got = ItemAvailability.model_validate(_put(item, False, far).json())
-        # Held at the server's clock (plus the skew tolerance), not days ahead.
-        assert got.changed_at is not None and got.changed_at < far - dt.timedelta(days=2)
+        answer = _put(item, False, far)
+        assert answer.status_code == 422
+        assert answer.json()["error"]["code"] == "validation_error"
+        # Nothing was stored: an honest mark right after is applied.
+        got = ItemAvailability.model_validate(_put(item, False, NOW).json())
+        assert got.applied is True
+    finally:
+        _restore(item)
+
+
+def test_at_an_equal_clock_sold_out_wins_in_any_order() -> None:
+    item = LAST
+    at = dt.datetime.now(dt.UTC) - dt.timedelta(minutes=1)
+    try:
+        assert ItemAvailability.model_validate(_put(item, True, at).json()).applied is True
+        out = ItemAvailability.model_validate(_put(item, False, at).json())
+        assert (out.is_available, out.applied) == (False, True)
+        back = ItemAvailability.model_validate(_put(item, True, at).json())
+        assert (back.is_available, back.applied) == (False, False)
     finally:
         _restore(item)

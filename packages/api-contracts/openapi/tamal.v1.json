@@ -4129,7 +4129,7 @@
             "type": "string"
           },
           "changed_at": {
-            "description": "When the PIN was typed, by the device's clock: the fact's own clock. The change with the latest one wins. An instant ahead of the server's clock by more than the clock skew tolerance is held at the server's clock, so a wrong tablet clock cannot pin a dish for good.",
+            "description": "When the PIN was typed, by the device's clock: the fact's own clock. The change with the latest one wins. At an equal clock, sold out wins. An instant ahead of the server's clock by more than the clock skew tolerance is refused (422), never moved, so a wrong tablet clock cannot pin a dish for good.",
             "format": "date-time",
             "title": "Changed At",
             "type": "string"
@@ -30624,7 +30624,7 @@
     },
     "/v1/pos/menu-items/{menu_item_id}/availability": {
       "put": {
-        "description": "The person in `authorized_by` needs `pos.void` and a proof for this dish, this value and\n`changed_at`. The latest `changed_at` wins, whatever the order of arrival: an older one\nanswers `applied: false` with what stands. Safe to send twice. A `changed_at` ahead of the\nserver's clock by more than 5 minutes is held at the server's clock.",
+        "description": "The person in `authorized_by` needs `pos.void` and a proof for this dish, this value and\n`changed_at`. The latest `changed_at` wins, whatever the order of arrival: an older one\nanswers `applied: false` with what stands. Safe to send twice. A `changed_at` ahead of the\nserver's clock by more than 5 minutes is refused (`422`).",
         "operationId": "set_item_availability",
         "parameters": [
           {
@@ -30717,7 +30717,7 @@
                 }
               }
             },
-            "description": "The request does not match the contract."
+            "description": "`validation_error`: `changed_at` is over 5 minutes ahead."
           },
           "426": {
             "content": {

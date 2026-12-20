@@ -110,6 +110,22 @@ def test_the_latest_clock_wins_in_any_order_of_arrival(pins: Pins) -> None:
     assert available(pins) is True and audits(pins) == 0  # an un-86 of a dish never marked
 
 
+def test_a_clock_far_ahead_is_refused_each_time_and_never_beats_a_later_mark(pins: Pins) -> None:
+    far = now() + dt.timedelta(days=3)
+    assert put(pins, False, far).status_code == 422
+    assert put(pins, True, now() - dt.timedelta(minutes=1)).json()["applied"] is True
+    assert put(pins, False, far).status_code == 422  # the same proof, sent again later
+    assert available(pins) is True and audits(pins) == 0
+
+
+def test_at_an_equal_clock_sold_out_wins_in_any_order(pins: Pins) -> None:
+    at = now() - dt.timedelta(minutes=2)
+    assert put(pins, True, at).json()["applied"] is True
+    assert put(pins, False, at).json()["applied"] is True
+    assert put(pins, True, at).json()["applied"] is False
+    assert available(pins) is False
+
+
 def test_a_proof_that_does_not_check_changes_nothing(pins: Pins) -> None:
     at = now()
     for refused in (
