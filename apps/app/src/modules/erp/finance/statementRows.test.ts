@@ -36,6 +36,16 @@ describe('statementRows', () => {
   const rows = statementRows(lines(), previous);
   const row = (key: string) => rows.find((r) => r.key === key);
 
+  it('give each line its whole pesos of every $100, the costs and profit adding up to 100', () => {
+    const of = (k: string) => row(k)?.of100 ?? 0;
+    expect(of('net_sales')).toBe(100);
+    expect(
+      of('cost_of_goods') + of('expenses') + of('payroll') + of('card_fees') + of('net_profit'),
+    ).toBe(100);
+    expect(of('gross_profit')).toBe(100 - of('cost_of_goods'));
+    expect(statementRows(lines({ net_sales: 0 }), previous)[0]?.of100).toBeNull();
+  });
+
   it('are the statement lines in P&L order, ending in Ganancia', () => {
     expect(rows.map((r) => r.label)).toEqual([
       'Ventas',
