@@ -8,7 +8,7 @@
 --
 -- 1. The column, and a trigger that stamps the back office's own changes at the server's clock
 --    (app.update_menu_item and the menu_item_* writers need no change: any write to is_available
---    that does not come through the function below is stamped now()).
+--    that is not the function below's own second write is stamped now()).
 -- 2. app.pos_set_item_availability: the one write from a device. The API has already checked the
 --    manager's PIN proof (it holds the server secret); this function checks everything the database
 --    knows: the device is paired, the person works at its location and holds pos.void (the "manager"
@@ -26,9 +26,6 @@ create function app.stamp_item_availability() returns trigger
 language plpgsql set search_path = ''
 as $$
 begin
-  if coalesce(current_setting('app.availability_clock', true), '') <> '' then
-    return new; -- app.pos_set_item_availability writes the device's clock itself
-  end if;
   if tg_op = 'INSERT' then
     if new.is_available is false and new.availability_changed_at is null then
       new.availability_changed_at := now();
@@ -94,12 +91,14 @@ begin
     return;
   end if;
 
-  perform set_config('app.availability_clock', at_::text, true);
-  insert into public.menu_item_location (tenant_id, location_id, menu_item_id, is_available, availability_changed_at)
-  values (t, loc, p_item_id, p_available, at_)
+  -- The trigger stamps a change of the value at the server's clock; the second write puts the
+  -- device's own clock over it (the value is unchanged then, so nothing stamps it again).
+  insert into public.menu_item_location (tenant_id, location_id, menu_item_id, is_available)
+  values (t, loc, p_item_id, p_available)
   on conflict (tenant_id, menu_item_id, location_id)
-    do update set is_available = excluded.is_available, availability_changed_at = excluded.availability_changed_at;
-  perform set_config('app.availability_clock', '', true);
+    do update set is_available = excluded.is_available;
+  update public.menu_item_location l set availability_changed_at = at_
+  where l.tenant_id = t and l.menu_item_id = p_item_id and l.location_id = loc;
 
   if was is distinct from p_available then
     insert into public.audit_log (tenant_id, actor_kind, channel, action, entity_type, entity_id, before, after)
