@@ -24,7 +24,7 @@ import { activeQrCheckouts } from '../../../local/qrPay';
 import { useLocalFloor } from '../../../local/store';
 import { useStations } from '../../../local/useStations';
 import { lastTickets, lastVoidTickets } from './lastTickets';
-import { lostUnderSheetBody } from './lostUnderSheet';
+import { lostUnderSheetBody, moneyKeptOn } from './lostUnderSheet';
 import { S } from '../../../strings';
 import { ClosedNotice, PaySheet } from '../pay/PaySheet';
 import { usePosContext } from '../PosContext';
@@ -324,21 +324,23 @@ export function OrderScreen({ target, headingLevel, onLeave, onSent }: OrderScre
   // sheet was open (a pull usually prunes it at once, so it is gone). The sheet goes and the
   // cashier is told before taking any cash. An order this sheet closed keeps its receipt.
   if (closedHere) paidHere.current = true;
-  // TODO: #1142 a cancelled order with a live payment (a part payment the cancelling tablet had
-  // not pulled) keeps the pay sheet open over it; it should say so too.
+  // #1142: a cancelled order that still holds a live payment (a part payment the cancelling
+  // tablet had not pulled) goes the same way, but money WAS taken: the alert says how much.
+  const keptMoney = order?.status === 'cancelled' ? moneyKeptOn(order) : 0;
   const lostUnderSheet =
-    paying &&
-    !paidHere.current &&
-    (order === null ||
-      (order.status === 'cancelled' && !(order.payments ?? []).some((p) => p.reversal == null)));
+    paying && !paidHere.current && (order === null || order.status === 'cancelled');
   if (unavailable !== null) {
     return (
       <div className="pos-order">
         {header}
         {lostUnderSheet && (
           <div className="pos-empty" role="alert">
-            <b>{S.pos.orderScreen.lostWhilePayingTitle}</b>
-            <span>{lostUnderSheetBody(lastOpen.current, Date.now())}</span>
+            <b>
+              {keptMoney > 0
+                ? S.pos.orderScreen.cancelledPaidTitle
+                : S.pos.orderScreen.lostWhilePayingTitle}
+            </b>
+            <span>{lostUnderSheetBody(lastOpen.current, Date.now(), order)}</span>
             <button type="button" className="btn btn-primary btn-pos" onClick={onLeave}>
               {S.pos.orderScreen.back}
             </button>
@@ -352,7 +354,18 @@ export function OrderScreen({ target, headingLevel, onLeave, onSent }: OrderScre
             </button>
           </div>
         )}
-        {!paying && !closedHere && (
+        {!paying && !closedHere && keptMoney > 0 && (
+          // #1158: the same words as under the pay sheet, wherever the cashier is.
+          <div className="pos-empty" role="alert">
+            <b>{S.pos.orderScreen.cancelledPaidTitle}</b>
+            <span>{lostUnderSheetBody(null, Date.now(), order)}</span>
+            {cancelUnprinted !== null && <span role="alert">{cancelUnprinted}</span>}
+            <button type="button" className="btn btn-primary btn-pos" onClick={onLeave}>
+              {S.pos.orderScreen.back}
+            </button>
+          </div>
+        )}
+        {!paying && !closedHere && keptMoney === 0 && (
           <div className="pos-empty" role="status">
             <b>{order?.status === 'closed' ? S.pos.reopen.closedTitle : unavailable.title}</b>
             <span>{order?.status === 'closed' ? S.pos.reopen.closedBody : unavailable.body}</span>

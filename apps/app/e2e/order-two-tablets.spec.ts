@@ -350,4 +350,100 @@ test.describe('two tablets on one table (#1128)', () => {
     await expect(tile(cashier, own.label)).toContainText('Libre');
     expect(await serverSays(cashier, own.id)).toMatch(/^cancelled .* paid 0$/);
   });
+
+  test('another tablet cancels an order the cashier part-paid offline: money was taken, the cashier is told (#1142)', async ({
+    page,
+    browser,
+    baseURL,
+  }) => {
+    const own = { id: randomUUID(), label: `M${Math.random().toString(36).slice(2, 7)}` };
+    const taco = unique('Taco');
+    await makeDish(page, taco, 7500);
+    const cashier = await tablet(browser, baseURL, own, { name: 'Beto', pin: '2222' });
+    const waiter = await tablet(browser, baseURL, own, { name: 'Ana', pin: '3333' });
+    await tile(waiter, own.label).click();
+    await waiter.getByRole('button', { name: '3 personas' }).click();
+    await add(waiter, taco);
+    await expect(tile(cashier, own.label)).toContainText('$75.00', { timeout: 20_000 });
+    await tile(cashier, own.label).click();
+    await cashier.getByRole('button', { name: 'Seguir pedido' }).click();
+    await cashier.context().setOffline(true);
+    await cashier.getByRole('button', { name: /^Cobrar/ }).click();
+    const pay = cashier.getByRole('dialog', { name: 'Cobrar' });
+
+    // The waiter's cancel reaches the server while the cashier cannot hear it.
+    await waiter.getByRole('button', { name: 'Cancelar cuenta' }).click();
+    await waiter.getByRole('button', { name: 'Sí, cancelar la cuenta' }).click();
+    await expect
+      .poll(() => serverSays(waiter, own.id), { timeout: 20_000 })
+      .toMatch(/^cancelled .* paid 0$/);
+
+    await pay.getByLabel('Monto a cobrar').fill('30');
+    await pay.getByLabel('Recibido').fill('30');
+    await pay.getByRole('button', { name: 'Cobrar $30.00' }).click();
+    await expect(cashier.getByTestId('pay-left')).toHaveText('Falta cobrar $45.00');
+    await cashier.context().setOffline(false);
+
+    // The pull brings the cancelled order with the payment: the sheet goes and the screen says
+    // money was taken. Before #1142 the pay sheet stayed open over it with no message.
+    const alert = cashier
+      .getByRole('alert')
+      .filter({ hasText: 'Cuenta cancelada, pero con un cobro' });
+    await expect(alert).toBeVisible({ timeout: 30_000 });
+    await expect(alert).toContainText(
+      'Se cobraron $30.00 y el cobro sigue registrado. No cobres más.',
+    );
+    await expect(alert).not.toContainText('no se cobró nada');
+    await expect(pay).toHaveCount(0);
+    expect(await serverSays(cashier, own.id)).toMatch(/^cancelled .* paid 30$/);
+  });
+
+  test('the cashier on the order screen with no pay sheet is told money was taken on a cancelled order (#1158)', async ({
+    page,
+    browser,
+    baseURL,
+  }) => {
+    const own = { id: randomUUID(), label: `M${Math.random().toString(36).slice(2, 7)}` };
+    const taco = unique('Taco');
+    await makeDish(page, taco, 7500);
+    const cashier = await tablet(browser, baseURL, own, { name: 'Beto', pin: '2222' });
+    const waiter = await tablet(browser, baseURL, own, { name: 'Ana', pin: '3333' });
+    await tile(waiter, own.label).click();
+    await waiter.getByRole('button', { name: '3 personas' }).click();
+    await add(waiter, taco);
+    await expect(tile(cashier, own.label)).toContainText('$75.00', { timeout: 20_000 });
+    await tile(cashier, own.label).click();
+    await cashier.getByRole('button', { name: 'Seguir pedido' }).click();
+    await cashier.context().setOffline(true);
+    await cashier.getByRole('button', { name: /^Cobrar/ }).click();
+    const pay = cashier.getByRole('dialog', { name: 'Cobrar' });
+
+    await waiter.getByRole('button', { name: 'Cancelar cuenta' }).click();
+    await waiter.getByRole('button', { name: 'Sí, cancelar la cuenta' }).click();
+    await expect
+      .poll(() => serverSays(waiter, own.id), { timeout: 20_000 })
+      .toMatch(/^cancelled .* paid 0$/);
+
+    await pay.getByLabel('Monto a cobrar').fill('30');
+    await pay.getByLabel('Recibido').fill('30');
+    await pay.getByRole('button', { name: 'Cobrar $30.00' }).click();
+    await expect(cashier.getByTestId('pay-left')).toHaveText('Falta cobrar $45.00');
+    // The cashier shuts the sheet: the order screen is up with no pay sheet open.
+    await cashier.getByRole('dialog').getByRole('button', { name: 'Listo' }).click();
+    await expect(cashier.getByRole('dialog')).toHaveCount(0);
+    await cashier.context().setOffline(false);
+
+    // The pull brings the cancelled order with the payment. Before #1158 this screen said only
+    // "Este pedido ya no está abierto", with no word that money was taken.
+    const alert = cashier
+      .getByRole('alert')
+      .filter({ hasText: 'Cuenta cancelada, pero con un cobro' });
+    await expect(alert).toBeVisible({ timeout: 30_000 });
+    await expect(alert).toContainText(
+      'Se cobraron $30.00 y el cobro sigue registrado. No cobres más.',
+    );
+    await expect(cashier.getByText('Este pedido ya no está abierto')).toHaveCount(0);
+    await alert.getByRole('button', { name: 'Volver a las mesas' }).click();
+    expect(await serverSays(cashier, own.id)).toMatch(/^cancelled .* paid 30$/);
+  });
 });
