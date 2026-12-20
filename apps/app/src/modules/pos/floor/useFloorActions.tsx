@@ -8,6 +8,7 @@ import { TransferSheet } from '../order/TransferSheet';
 import { usePosContext } from '../PosContext';
 import { messageOf, type OrderTarget } from '../useOrderActions';
 import { ActionsSheet } from './ActionsSheet';
+import { undoStillApplies } from './tableActions';
 import { useFloorBill } from './useFloorBill';
 import '../floorActions.css';
 
@@ -111,7 +112,7 @@ export function useFloorActions({
             undo: async () => {
               // Another tablet moved or closed it meanwhile: its change stays.
               const now = latest.current.find((each) => each.id === from.order.id);
-              if (now?.table_id !== target.table.id) throw new Error(STALE);
+              if (!undoStillApplies(now, { tableId: target.table.id })) throw new Error(STALE);
               if (fromTable != null) await commands.moveTable(from.order.id, fromTable);
             },
           });
@@ -135,7 +136,7 @@ export function useFloorActions({
         text: D.handed(label, name),
         undo: async () => {
           const now = latest.current.find((each) => each.id === order.id);
-          if (now?.assigned_to !== staffId) throw new Error(STALE);
+          if (!undoStillApplies(now, { staffId })) throw new Error(STALE);
           await commands.changeWaiter(order.id, before);
         },
       });

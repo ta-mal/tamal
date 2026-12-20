@@ -1,5 +1,5 @@
 import type { Order } from '@tamal/api-client';
-import { useCallback, useState } from 'react';
+import { useCallback, useRef, useState } from 'react';
 import { useOrderCommands } from '../../../local/orderStore';
 import { S } from '../../../strings';
 import { unsentLines } from '../orders';
@@ -16,18 +16,27 @@ export function useFloorBill() {
   const [busy, setBusy] = useState(false);
   const [note, setNote] = useState<{ tone: 'ok' | 'bad'; text: string } | null>(null);
 
+  // The order whose bill is on the screen, and the prints still running: a print that ends after
+  // the sheet closed or moved to another table must not speak for the new one.
+  const current = useRef<string | null>(null);
+  const inFlight = useRef(0);
+
   const print = useCallback(
     async (orderId: string) => {
       if (commands === null) return;
+      inFlight.current += 1;
       setBusy(true);
       setNote(null);
+      const say = (next: { tone: 'ok' | 'bad'; text: string }) => {
+        if (current.current === orderId) setNote(next);
+      };
       try {
         const outcome = await commands.printBill(orderId);
         // Not on a `timeout`: the bill may have come out (see useOrderActions.printBill).
         if (!outcome.ok && outcome.reason !== 'timeout') {
           await commands.billShown(orderId).catch(() => undefined);
         }
-        setNote(
+        say(
           outcome.ok
             ? { tone: 'ok', text: S.pos.ticket.billPrinted }
             : {
@@ -36,9 +45,10 @@ export function useFloorBill() {
               },
         );
       } catch (failure) {
-        setNote({ tone: 'bad', text: messageOf(failure) });
+        say({ tone: 'bad', text: messageOf(failure) });
       } finally {
-        setBusy(false);
+        inFlight.current -= 1;
+        setBusy(inFlight.current > 0);
       }
     },
     [commands],
@@ -48,6 +58,7 @@ export function useFloorBill() {
   const [held, setHeld] = useState(false);
   const show = useCallback(
     (order: Order) => {
+      current.current = order.id;
       setShown(order.id);
       if (unsentLines(order).length > 0) {
         setHeld(true);
@@ -60,6 +71,7 @@ export function useFloorBill() {
     [print],
   );
   const close = useCallback(() => {
+    current.current = null;
     setShown(null);
     setNote(null);
     setHeld(false);

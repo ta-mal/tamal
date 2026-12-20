@@ -4,7 +4,7 @@ import { id, LOCATION_ID } from '../../../local/fixtures.testing';
 import type { Floor, FloorTable } from '../../../local/queries';
 import { S } from '../../../strings';
 import { ANA_ID, BETO_ID, lineOf, openOrderOf } from './orders.testing';
-import { actionRows, heldBy, initialsOf, mineFirst } from './tableActions';
+import { actionRows, heldBy, initialsOf, mineFirst, undoStillApplies } from './tableActions';
 
 const A = S.pos.floor.actions;
 const table = (n: number, label: string): Table => ({
@@ -57,6 +57,18 @@ describe('who a table is', () => {
     expect(mineFirst(tables, ANA_ID).map((each) => each.table.label)).toEqual(['2', '1']);
     const theirTable = tables.find((each) => each.table.id === T3.id);
     expect(theirTable !== undefined && heldBy(theirTable, ANA_ID)).toBe(false);
+  });
+});
+
+describe('Deshacer', () => {
+  it('puts a move or a hand over back only while the order is still as this tablet left it', () => {
+    const order = openOrderOf(1, { table: T2, lines: [DISH], by: BETO_ID });
+    expect(undoStillApplies(order, { tableId: T2.id })).toBe(true);
+    expect(undoStillApplies(order, { staffId: BETO_ID })).toBe(true);
+    // Another tablet moved it on, or handed it to someone else, or it is gone (closed).
+    expect(undoStillApplies(order, { tableId: T3.id })).toBe(false);
+    expect(undoStillApplies(order, { staffId: ANA_ID })).toBe(false);
+    expect(undoStillApplies(undefined, { tableId: T2.id })).toBe(false);
   });
 });
 

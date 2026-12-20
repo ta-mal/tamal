@@ -51,6 +51,18 @@ export function mineFirst(tables: readonly FloorTable[], staffId: string): Floor
     .sort((a, b) => since(a) - since(b) || a.table.label.localeCompare(b.table.label, 'es'));
 }
 
+/**
+ * Whether "Deshacer" may still put an order back: it is still where (or with whom) this tablet
+ * left it, as far as this tablet has heard. Another tablet's newer change, or a close, wins.
+ */
+export function undoStillApplies(
+  now: Order | undefined,
+  left: { tableId: string } | { staffId: string },
+): boolean {
+  if (now === undefined) return false;
+  return 'tableId' in left ? now.table_id === left.tableId : now.assigned_to === left.staffId;
+}
+
 /** The free tables of the floor other than the order's own: where a move can go. */
 export function freeTables(floor: Floor, order: Order): FloorTable[] {
   return floor.areas

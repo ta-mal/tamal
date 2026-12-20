@@ -194,6 +194,36 @@ test.describe('table actions from Mesas: the other ways in (#1242)', () => {
     await expect(tile(page, second)).toContainText('$40.00');
   });
 
+  test("the start view follows who holds a table, and the waiter's own choice is kept", async ({
+    page,
+  }) => {
+    const labels = [await giveOwnTable(page)];
+    const dish = await makeDish(page);
+    await keepSalesOnTablet(page);
+    await pairByLink(page);
+    // Beto holds no table yet: he sees them all, not a floor of greyed tables.
+    await enter(page, 'Beto', '2222');
+    const view = page.getByRole('group', { name: 'Mostrar' });
+    await expect(view.getByRole('button', { name: 'Todas' })).toHaveAttribute(
+      'aria-pressed',
+      'true',
+    );
+    // Once he holds one, Mis mesas is the start view.
+    await sell(page, labels[0] ?? '', dish);
+    await expect(view.getByRole('button', { name: 'Mis mesas' })).toHaveAttribute(
+      'aria-pressed',
+      'true',
+    );
+    // His own choice stays after an order (the floor is mounted again).
+    await view.getByRole('button', { name: 'Todas' }).click();
+    await tile(page, labels[0] ?? '').click();
+    await leaveOrder(page);
+    await expect(view.getByRole('button', { name: 'Todas' })).toHaveAttribute(
+      'aria-pressed',
+      'true',
+    );
+  });
+
   test('Dividir opens the order on the split sheet; Unir opens the join', async ({ page }) => {
     const { labels, dish } = await tablet(page);
     const [first, second] = labels;
