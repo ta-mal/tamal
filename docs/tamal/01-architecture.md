@@ -98,11 +98,11 @@ Android tablet check (H2) fails, this decision is reopened before the app shell 
 
 **Minimum webview (proposed, 2026-12-20, #1155).** The POS screens use the CSS `:has()` selector
 (pay sheet, order screens, menu editor), which needs Android System WebView / Chrome 105 or newer
-(Safari 15.4, so every iOS the app supports). Until now this file named no minimum. The H2 check
-and the start-up webview check of the client-stack doc use **Chrome 105** as the floor. A webview
-below it only loses polish (the done sheet stays centred, so "Listo" can move when a kitchen or
-receipt alert arrives); some tablet layouts in `orderTablet.css` also use it, so the floor is
-enforced, not hoped for.
+(Safari 15.4 on Apple devices). Until now this file named no minimum. The proposed floor for the
+H2 check and for the start-up webview check of the client-stack doc is **Chrome 105**. **That
+check is not built yet** (#1207): until it is, a tablet with an older webview (for example one
+without Google Play) loses the `:has()` rules, which are layout rules in `orderTablet.css` and
+`pay.css`, and screens can look wrong.
 
 Nothing in the contract depends on this choice.
 
