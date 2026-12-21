@@ -1,0 +1,234 @@
+/* #1191, round 5 (third time): the ticket's lines take the height the foot leaves, in every state.
+   Real dishes have long names and a note under them, and a sent table adds its notices, the
+   whole-check buttons and the part paid; each of those used to be a block of its own, so three
+   lines was all the room that was left. Loaded after orderTablet.css. Taps stay 44 px and over;
+   what shrinks is words, gaps and what repeats. Tablets only: the phone's ticket is a sheet. */
+
+@media (min-width: 721px) {
+  /* A dish's name is at most two rows, so one long name never takes a quarter of the list. */
+  .pos-tline:not(.is-voided) .pos-tline-name {
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    line-clamp: 2;
+    overflow: hidden;
+  }
+  /* A sent line is marked with its check alone: "Enviado 17:43" took a third of the line's width
+     and made the dish's name wrap. The words stay in the line for a screen reader, which is why
+     they are not removed; the time of a round is in its head ("Ronda de 17:43") and in Repetir. */
+  .pos-tline.is-sent > .pos-sent-mark {
+    gap: 0;
+    font-size: 0;
+  }
+  .pos-tline.is-sent > .pos-sent-mark .icon {
+    flex: none;
+  }
+  /* A line is as tall as its words: dish, then its note or option, with 2 px of air. */
+  .pos-tline:not(.is-voided) {
+    padding-block: 1px;
+  }
+  .pos-tline-main {
+    row-gap: 0;
+    line-height: 1.25;
+  }
+  .pos-tline-sub {
+    font-size: 13px;
+    line-height: 1.25;
+  }
+  .pos-ticket-totals > .pos-paid-lines {
+    margin-top: 0;
+  }
+
+  /* Repetir (the head's, the older rounds') is a 44 px tap, and the head is no taller than it. */
+  .pos-head-repeat,
+  .pos-round-repeat {
+    min-height: 44px;
+  }
+  .pos-head-repeat {
+    margin-top: -2px;
+  }
+  .pos-round {
+    padding-top: 0;
+  }
+
+  /* The foot: its notes share rows, and the notice keeps its words in less room. */
+  .pos-ticket-foot {
+    padding-top: 4px;
+  }
+  .pos-ticket-sums {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px 8px;
+  }
+  .pos-ticket-sums > * {
+    flex: 1 1 100%;
+    min-width: 0;
+    margin: 0;
+  }
+  /* "Reimprimir comanda" and "Reimprimir cancelación" side by side, not two full rows. */
+  .pos-ticket-sums > .pos-reprint-button {
+    flex: 1 1 calc(50% - 4px);
+    padding-inline: 8px;
+    font-size: 14px;
+    white-space: normal;
+    line-height: 1.15;
+  }
+  .pos-ticket-sums > .pos-reprint-button .icon {
+    display: none;
+  }
+  .pos-send-note {
+    padding: 2px 8px;
+  }
+  .pos-send-list {
+    gap: 0;
+  }
+  .pos-send-item {
+    flex-wrap: nowrap;
+    gap: 8px;
+    font-size: 13px;
+  }
+  .pos-send-item > strong {
+    flex: 1 1 auto;
+  }
+  .pos-send-item > span {
+    flex: 0 1 auto;
+    order: 0;
+  }
+  .pos-send-reprint {
+    padding-inline: 10px;
+  }
+  .pos-send-lead,
+  .pos-send-tail {
+    font-size: 12px;
+    line-height: 1.2;
+  }
+  .pos-send-tail {
+    margin: 0;
+  }
+  .pos-send-reprint {
+    min-width: 0;
+    padding-inline: 8px;
+    font-size: 13px;
+  }
+  .pos-ticket-totals > .pos-ticket-total b {
+    font-size: 26px;
+  }
+
+  /* "Todo enviado" is one low row (Cobrar and Cuenta do not move when it replaces Enviar, #953). */
+  .pos-all-sent {
+    margin: 0 0 2px;
+    font-size: 13px;
+    line-height: 1.2;
+  }
+  .pos-ticket {
+    padding: 8px 12px;
+  }
+}
+
+/* #1260, the phone: the bar over the menu is one row of notice, not a block. The printer notice
+   is one row of "Cocina [Reimprimir]" per station side by side; its reason, the reprint buttons
+   and the rest of the foot's notes wait in the sheet that the bar opens. The station's name is
+   the title's own attribute, so the words "No se imprimió la comanda de ..." stay in the page for
+   a screen reader and in the sheet. */
+@media (max-width: 720px) {
+  .pos-ticket:not(.is-open) .pos-send-lead,
+  .pos-ticket:not(.is-open) .pos-send-tail,
+  .pos-ticket:not(.is-open) .pos-reprint-button {
+    display: none;
+  }
+  .pos-ticket:not(.is-open) .pos-send-note {
+    margin: 0 0 6px;
+    padding: 4px 8px;
+  }
+  .pos-ticket:not(.is-open) .pos-send-list {
+    display: flex;
+    gap: 8px;
+  }
+  .pos-ticket:not(.is-open) .pos-send-item {
+    flex: 1 1 0;
+    min-width: 0;
+    flex-wrap: nowrap;
+    gap: 6px;
+  }
+  .pos-ticket:not(.is-open) .pos-send-item > strong {
+    flex: 1 1 auto;
+    min-width: 0;
+    overflow: hidden;
+    font-size: 0;
+  }
+  .pos-ticket:not(.is-open) .pos-send-item > strong::after {
+    content: attr(data-station);
+    font-size: 14px;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+  }
+  .pos-ticket:not(.is-open) .pos-send-item > span {
+    display: none;
+  }
+  .pos-ticket:not(.is-open) .pos-send-reprint {
+    padding-inline: 10px;
+    font-size: 13px;
+  }
+  /* The parts of a split: a fade at the edge says the row goes on, so a part cut there reads as
+     "scroll", not as clipped words (#1260). */
+  .pos-order-strips .pos-checks ul:has(> li:nth-child(3)) {
+    -webkit-mask-image: linear-gradient(to right, #000 calc(100% - 32px), transparent);
+    mask-image: linear-gradient(to right, #000 calc(100% - 32px), transparent);
+  }
+}
+
+/* The category tabs say they go on: a fade at the right edge while there are more to scroll to,
+   so a tab cut there reads as "scroll", not as clipped words (#1263). */
+.pos-cats[data-more] {
+  -webkit-mask-image: linear-gradient(to right, #000 calc(100% - 40px), transparent);
+  mask-image: linear-gradient(to right, #000 calc(100% - 40px), transparent);
+}
+
+/* A wide tablet gives the ticket the room the menu's empty edge had, so a name is one row. */
+@media (min-width: 961px) {
+  .panel > .pos-order {
+    grid-template-columns: minmax(0, 1fr) clamp(340px, 36vw, 440px);
+  }
+}
+
+/* A 1024 px tablet: the printer notice's stations are side by side, "Cocina [Reimprimir]", the
+   reason under them; the title's full words stay in the page for a screen reader (#1191). */
+@media (min-width: 721px) and (max-width: 1100px) {
+  .pos-send-list {
+    display: flex;
+    gap: 8px;
+  }
+  .pos-send-item {
+    flex: 1 1 0;
+    min-width: 0;
+  }
+  .pos-send-item > strong {
+    overflow: hidden;
+    font-size: 0;
+  }
+  .pos-send-item > strong::after {
+    content: attr(data-station);
+    font-size: 14px;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+  }
+}
+
+/* A 1024 px tablet has no room beside the menu for the bar (back, table, move) to share the row
+   with its buttons whole, so the bar keeps the full width there and the ticket starts under it. */
+@media (min-width: 961px) and (max-width: 1100px) {
+  .panel > .pos-order > .pos-order-head {
+    grid-column: 1 / -1;
+  }
+  .panel > .pos-order > .pos-order-body > .pos-ticket {
+    grid-row: 2 / 4;
+  }
+}
+
+/* A portrait tablet's panel may take more of the screen: when the lines were cut at 52 % there
+   were 340 px of empty menu above them. */
+@media (min-width: 721px) and (max-width: 960px) and (orientation: portrait) {
+  .pos-order-body > .pos-ticket {
+    max-height: min(64dvh, 820px);
+  }
+}

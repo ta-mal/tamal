@@ -15,6 +15,7 @@ import { heldBy, mineFirst } from './tableActions';
 import { useFloorActions } from './useFloorActions';
 import '../floor.css';
 import '../floorPhone.css';
+import '../floorFit.css';
 
 /** #1242: who chose "Todas" (true) or "Mis mesas" (false), kept while the app stays open. */
 const CHOSEN = new Map<string, boolean>();
@@ -111,15 +112,19 @@ function FloorBody({ floor, onOrder }: { floor: Floor; onOrder: (target: OrderTa
     weightItems: catalog?.weightItems,
     onOrder,
   });
+  // Picking a table to move an order to (#1263): every area's free tables are in the first
+  // screen, so "Mis mesas" gives way to the whole floor while it lasts.
+  const moving = actions.moving;
+  const listAll = showAll || moving;
   const mine = useMemo(
     () =>
-      showAll || staffId === null
+      listAll || staffId === null
         ? []
         : mineFirst(
             areas.flatMap((each) => each.tables),
             staffId,
           ),
-    [showAll, staffId, areas],
+    [listAll, staffId, areas],
   );
   const mineIds = useMemo(() => new Set(mine.map((each) => each.table.id)), [mine]);
   // An area archived while it was chosen: back to every area.
@@ -158,13 +163,13 @@ function FloorBody({ floor, onOrder }: { floor: Floor; onOrder: (target: OrderTa
     [onOrder],
   );
 
-  const { moving, moveTo } = actions;
+  const { moveTo } = actions;
   const renderTile = (floorTable: FloorTable) => {
     const first = floorTable.orders[0];
     const holder = first === undefined ? null : who(first.assigned_to);
     // Another waiter's table, while "Mis mesas" is on: dimmed, with their initials (design 3).
     const dimmed =
-      !showAll && staffId !== null && first !== undefined && !heldBy(floorTable, staffId)
+      !listAll && staffId !== null && first !== undefined && !heldBy(floorTable, staffId)
         ? (holder ?? '?')
         : null;
     return (
@@ -215,7 +220,7 @@ function FloorBody({ floor, onOrder }: { floor: Floor; onOrder: (target: OrderTa
           <button
             type="button"
             className="pos-chip"
-            aria-pressed={!showAll}
+            aria-pressed={!listAll}
             onClick={() => {
               choose(false);
             }}
@@ -225,7 +230,7 @@ function FloorBody({ floor, onOrder }: { floor: Floor; onOrder: (target: OrderTa
           <button
             type="button"
             className="pos-chip"
-            aria-pressed={showAll}
+            aria-pressed={listAll}
             onClick={() => {
               choose(true);
             }}
@@ -306,7 +311,10 @@ function FloorBody({ floor, onOrder }: { floor: Floor; onOrder: (target: OrderTa
       })}
 
       {(floor.areas.length > 0 || open > 0) && (
-        <section className="pos-area" aria-labelledby={`${idBase}-elsewhere`}>
+        <section
+          className={`pos-area pos-elsewhere${elsewhere.length > 0 ? ' has-orders' : ''}`}
+          aria-labelledby={`${idBase}-elsewhere`}
+        >
           <div className="pos-area-head">
             <h3 id={`${idBase}-elsewhere`}>{S.pos.floor.elsewhere}</h3>
             {elsewhere.length > 0 && <span>{S.pos.floor.elsewhereCount(elsewhere.length)}</span>}
