@@ -1,5 +1,6 @@
 import { expect, type Page, test } from '@playwright/test';
 import { enter, giveOwnTable, keepSalesOnTablet, pairByLink } from './helpers';
+import { withLocationLock } from './locationLock';
 
 /**
  * #1201: the quick notes are the location's own (contract v0.61.0). The owner sets them; the note
@@ -7,11 +8,10 @@ import { enter, giveOwnTable, keepSalesOnTablet, pairByLink } from './helpers';
  * "Nota", the chip, two taps. A location with none of its own shows the app's starter list.
  *
  * The mock has one location that every spec shares, so the notes it is given here keep the
- * starter five (other specs tap "Sin cebolla") and add one nobody else uses, and the location is
- * put back when the test ends. The specs of this file run one after the other for that reason.
+ * starter five (other specs tap "Sin cebolla") and add one nobody else uses, the test holds the
+ * location lock (`locationLock.ts`: Chromium and Firefox run at once) and the location is put back
+ * when the test ends.
  */
-
-test.describe.configure({ mode: 'serial' });
 
 const OWNER = { Authorization: 'Bearer mock-owner' };
 const STARTERS = ['Sin cebolla', 'Sin cilantro', 'Sin salsa', 'Bien dorado', 'Empacar'];
@@ -23,26 +23,9 @@ async function locationUrl(page: Page): Promise<string> {
   return `/v1/locations/${first.id}`;
 }
 
-async function notesOf(page: Page, url: string): Promise<string[]> {
-  const answer = await page.request.get(url, { headers: OWNER });
-  return ((await answer.json()) as { quick_notes: string[] }).quick_notes;
-}
-
 async function setNotes(page: Page, url: string, notes: string[]) {
   const done = await page.request.patch(url, { headers: OWNER, data: { quick_notes: notes } });
   expect(done.ok()).toBe(true);
-}
-
-/** Chromium and Firefox run at once on one location: each adds and takes off only its own note. */
-async function addNote(page: Page, url: string, note: string) {
-  const own = await notesOf(page, url);
-  await setNotes(page, url, [...(own.length > 0 ? own : STARTERS), note]);
-}
-
-async function removeNote(page: Page, url: string, note: string) {
-  const left = (await notesOf(page, url)).filter((each) => each !== note);
-  const onlyStarters = left.length === STARTERS.length && STARTERS.every((s) => left.includes(s));
-  await setNotes(page, url, onlyStarters ? [] : left);
 }
 
 /** A plain dish no other run uses: no required group, so a chip adds it. */
@@ -77,22 +60,25 @@ async function openNoteSheet(page: Page) {
 }
 
 test('the location’s own note is a chip, and the chip adds the dish: 2 taps', async ({ page }) => {
-  const url = await locationUrl(page);
-  const mine = `Sin picante ${Math.random().toString(36).slice(2, 6)}`;
-  await addNote(page, url, mine);
-  try {
-    const { first, dish } = await openNoteSheet(page);
-    await first.getByRole('button', { name: 'Nota' }).click(); // tap 1
-    const sheet = page.getByRole('dialog', { name: dish });
-    // The chips are the location's list: its own notes, not only the app's starter five.
-    await expect(sheet.getByRole('button', { name: mine })).toBeVisible();
-    await expect(sheet.getByRole('button', { name: 'Sin cebolla' })).toBeVisible();
-    await sheet.getByRole('button', { name: mine }).click(); // tap 2
-    await expect(sheet).toBeHidden();
-    const ticket = page.getByRole('region', { name: 'Pedido', exact: true });
-    await expect(ticket.locator('.pos-tline')).toHaveCount(1);
-    await expect(ticket).toContainText(mine);
-  } finally {
-    await removeNote(page, url, mine);
-  }
+  // The test may wait for the other browser's turn on the location before its own 30 s start.
+  test.setTimeout(150_000);
+  await withLocationLock(async () => {
+    const url = await locationUrl(page);
+    const mine = `Sin picante ${Math.random().toString(36).slice(2, 6)}`;
+    await setNotes(page, url, [...STARTERS, mine]);
+    try {
+      const { first, dish } = await openNoteSheet(page);
+      await first.getByRole('button', { name: 'Nota' }).click(); // tap 1
+      const sheet = page.getByRole('dialog', { name: dish });
+      // The chips are the location's list: its own notes, not only the app's starter five.
+      await expect(sheet.locator('.pos-quick .pos-chip')).toHaveText([...STARTERS, mine]);
+      await sheet.getByRole('button', { name: mine }).click(); // tap 2
+      await expect(sheet).toBeHidden();
+      const ticket = page.getByRole('region', { name: 'Pedido', exact: true });
+      await expect(ticket.locator('.pos-tline')).toHaveCount(1);
+      await expect(ticket).toContainText(mine);
+    } finally {
+      await setNotes(page, url, []);
+    }
+  });
 });
