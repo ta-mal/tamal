@@ -33,7 +33,7 @@ from tamal_pos_core.auto_join import NO_AUTO_JOIN, AutoJoin
 from tamal_pos_core.cancel_cycle import came_to_nothing
 from tamal_pos_core.context import DEFAULT_CLOCK_SKEW_TOLERANCE, PushContext
 from tamal_pos_core.replaced import families_with_two_standing
-from tamal_pos_core.undo_charge import UndoCharge, undo_charge_of
+from tamal_pos_core.undo_charge import undo_charge_of
 
 Staff = Mapping[UUID, Collection[Permission]]
 
@@ -147,7 +147,10 @@ def order_staff(order: Order) -> list[UUID | None]:
 
 
 def _order_has_permissions(
-    order: Order, staff: Staff, auto: AutoJoin = NO_AUTO_JOIN, undo_ok: bool = True
+    order: Order,
+    staff: Staff,
+    auto: AutoJoin = NO_AUTO_JOIN,
+    unvouched: frozenset[UUID] = frozenset(),
 ) -> bool:
     """What `pos.void`, `pos.discount`, `pos.reopen`, `pos.pay` and `pos.sell` cover in the
     permission table. A payment has no authorizer: the person who took it needs `pos.pay`. A
@@ -177,9 +180,9 @@ def _order_has_permissions(
         if line.void is not None and line.sent_at is not None and line.id not in auto.lines:
             needs.append((Permission.pos_void, line.void.by, line.void.authorized_by))
     # A charger's undo of their own whole cash payment, seconds old, needs no manager (#1287).
-    # Not on an order whose clock the server found off (#1334: `clock_skew`, which a late undo
-    # raises and keeps): then the dates that bound it are no word to take.
-    undo = undo_charge_of(order) if undo_ok else UndoCharge()
+    # Not one the server received too long after the payment (#1334, `unvouched`): the dates
+    # that bound it are the tablet's word.
+    undo = undo_charge_of(order, unvouched)
     for payment in order.payments:
         if payment.reversal is not None and payment.id not in undo.payments:
             reversal = payment.reversal
@@ -288,7 +291,10 @@ def needs_a_person(order: Order, tolerance: dt.timedelta = DEFAULT_CLOCK_SKEW_TO
 
 
 def state_flags_of_order(
-    order: Order, ctx: PushContext, auto: AutoJoin = NO_AUTO_JOIN, undo_ok: bool = True
+    order: Order,
+    ctx: PushContext,
+    auto: AutoJoin = NO_AUTO_JOIN,
+    unvouched: frozenset[UUID] = frozenset(),
 ) -> set[SyncFlag]:
     """Flags that depend only on the document as stored and on the catalog (and, for the one
     exception to `pos.void`, on the other bill of an automatic join, #1271: `auto`)."""
@@ -309,7 +315,7 @@ def state_flags_of_order(
     if ctx.staff is not None:
         if not _known(order_staff(order), ctx.staff):
             flags.add(SyncFlag.unknown_staff)
-        if not _order_has_permissions(order, ctx.staff, auto, undo_ok):
+        if not _order_has_permissions(order, ctx.staff, auto, unvouched):
             flags.add(SyncFlag.permission_missing)
     return flags
 

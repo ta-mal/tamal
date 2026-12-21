@@ -108,6 +108,7 @@ class PosState:
         # (#383). The demo's own documents have none (stored from the start). One map per kind:
         # a device picks the ids.
         self.payments_received: dict[UUID, dt.datetime] = {}
+        self.reversals_received: dict[UUID, dt.datetime] = {}  # #1334, by payment id
         self.events_received: dict[UUID, dt.datetime] = {}
         self.shifts_received: dict[UUID, dt.datetime] = {}
         self.closes_received: dict[UUID, dt.datetime] = {}
@@ -174,7 +175,8 @@ class PosState:
             shifts={key: shift for key, (_, shift) in self.shifts.items()},
             cash_movements={key: movement for key, (_, movement) in self.cash.items()},
             pin_sessions=self.pin_sessions,
-            payments_received=self.payments_received,  # #1334: bounds a no-PIN undo
+            payments_received=self.payments_received,  # #1334: bound a no-PIN undo
+            reversals_received=self.reversals_received,
         )
         context = replace(
             _CONTEXT,
@@ -201,6 +203,8 @@ class PosState:
             if received_at is not None:
                 for pay in order.payments:
                     self.payments_received.setdefault(pay.id, received_at)
+                    if pay.reversal is not None:
+                        self.reversals_received.setdefault(pay.id, received_at)
                 for event in order.events:
                     self.events_received.setdefault(event.id, received_at)
                 self._stamp_end(order, previous, received_at)

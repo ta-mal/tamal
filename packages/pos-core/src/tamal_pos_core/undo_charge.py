@@ -40,32 +40,35 @@ CLOSE_SLACK = dt.timedelta(seconds=5)
 
 
 RECEIPT_BOUND = dt.timedelta(seconds=60)
-"""#1334: a reversal that follows a payment the server already stored is exempt only when the
-server received it at most this long after it received the payment (the server's clock, not
-the tablet's)."""
+"""#1334: a no-PIN reversal is exempt only when the server received it at most this long after it
+received the payment (the server's clock, not the tablet's)."""
 
 
-def late_undo(stored: Order | None, merged: Order, ctx: PushContext) -> bool:
-    """#1334 (proposed, recommended default): `merged` brings a no-PIN `undo_charge` reversal
-    the server received too long after the payment. The dates on the reversal are the tablet's
-    word; the server's own receipt of the payment and of the reversal is not. A payment that
-    arrives in the same push as its reversal (offline) has no earlier receipt: the tablet's
-    dates, at most `WINDOW` apart, are all there is, as before. No server clock (`received_at`
-    None): not asked. No receipt of a stored payment: not vouched for."""
+def unvouched_undos(stored: Order | None, merged: Order, ctx: PushContext) -> frozenset[UUID]:
+    """#1334 (proposed, recommended default): the payments of `merged` whose no-PIN
+    `undo_charge` reversal the server received more than `RECEIPT_BOUND` after the payment.
+    The dates on the reversal are the tablet's word; the server's own receipts are not: each
+    is the instant it first stored the payment and its reversal (`ctx.payments_received`,
+    `ctx.reversals_received`); one it has no receipt for is being stored by this push, so
+    `ctx.received_at`. A payment and its reversal that arrive together (offline) are 0 apart:
+    the tablet's dates, at most `WINDOW`, are all there is, as before. Worked out again from the
+    stored receipts on every push, so the verdict does not depend on who pushes later. No
+    server clock (`received_at` None): not asked."""
     if ctx.received_at is None:
-        return False
+        return frozenset()
     held = {payment.id: payment for payment in stored.payments} if stored is not None else {}
+    late: set[UUID] = set()
     for payment in merged.payments:
         back = payment.reversal
         if back is None or back.reason_code != UNDO_CHARGE_REASON or back.authorized_by is not None:
             continue
+        paid_at = ctx.payments_received.get(payment.id, ctx.received_at)
         known = held.get(payment.id)
-        if known is None or known.reversal == back:  # same push, or judged when it arrived
-            continue
-        receipt = ctx.payments_received.get(payment.id)
-        if receipt is None or ctx.received_at - receipt > RECEIPT_BOUND:
-            return True
-    return False
+        stored_back = known is not None and known.reversal == back
+        undone_at = ctx.reversals_received.get(payment.id) if stored_back else None
+        if (ctx.received_at if undone_at is None else undone_at) - paid_at > RECEIPT_BOUND:
+            late.add(payment.id)
+    return frozenset(late)
 
 
 @dataclass(frozen=True, slots=True)
@@ -76,8 +79,9 @@ class UndoCharge:
     events: frozenset[UUID] = frozenset()
 
 
-def undo_charge_of(order: Order) -> UndoCharge:
-    """The acts of `order` (as merged now) that are a charger's undo; empty when none."""
+def undo_charge_of(order: Order, unvouched: frozenset[UUID] = frozenset()) -> UndoCharge:
+    """The acts of `order` (as merged now) that are a charger's undo; empty when none. The
+    payments in `unvouched` (`unvouched_undos`, #1334) are not."""
     closes = [e.at for e in order.events if e.kind is OrderEventKind.closed]
     if order.closed_at is not None:
         closes.append(order.closed_at)
@@ -86,6 +90,8 @@ def undo_charge_of(order: Order) -> UndoCharge:
     events: set[UUID] = set()
     for payment in order.payments:
         back = payment.reversal
+        if payment.id in unvouched:
+            continue
         if not (
             back is not None
             and back.reason_code == UNDO_CHARGE_REASON

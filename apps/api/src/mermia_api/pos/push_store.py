@@ -80,6 +80,8 @@ class Stored:
     and the server keeps it as it is."""
     payments_received: dict[UUID, dt.datetime] = field(default_factory=dict)
     """#1334: when the server first stored each payment of the pushed orders (its own clock)."""
+    reversals_received: dict[UUID, dt.datetime] = field(default_factory=dict)
+    """#1334: and each payment's reversal, by payment id."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -258,14 +260,16 @@ def load_documents(
 
 def load_payment_receipts(
     conn: Conn, device_id: UUID, orders: Iterable[UUID]
-) -> dict[UUID, dt.datetime]:
-    """#1334: when the server first stored each payment of these orders, by its own clock. The
-    merge bounds a no-PIN undo that arrives in a later push than its payment by it."""
+) -> tuple[dict[UUID, dt.datetime], dict[UUID, dt.datetime]]:
+    """#1334: when the server first stored each payment of these orders and its reversal (by
+    payment id), by its own clock. The merge bounds a no-PIN undo by the gap between them."""
     rows = conn.execute(
-        "select id, received_at from app.pos_push_payment_receipts(%s, %s)",
+        "select id, received_at, reversal_received_at from app.pos_push_payment_receipts(%s, %s)",
         (device_id, list(orders)),
     ).fetchall()
-    return {payment_id: received for payment_id, received in rows}
+    paid = {payment_id: received for payment_id, received, _ in rows}
+    undone = {payment_id: back for payment_id, _, back in rows if back is not None}
+    return paid, undone
 
 
 def _permissions(role: str) -> frozenset[Permission]:

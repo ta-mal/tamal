@@ -47,7 +47,7 @@ def test_an_undo_received_an_hour_after_the_payment_needs_a_manager(rig: Rig) ->
     hour_later = dt.datetime.now(dt.UTC) + dt.timedelta(hours=1)
     answer = rig.push(tablet, orders=[undone(order, cashier)], sent=hour_later)
     flags = answer.results[0].flags
-    assert SyncFlag.permission_missing in flags and SyncFlag.clock_skew in flags
+    assert SyncFlag.permission_missing in flags
     stored = rig.stored(order.id)
     assert stored is not None and stored.payments[0].reversal is not None  # stored, never refused
 

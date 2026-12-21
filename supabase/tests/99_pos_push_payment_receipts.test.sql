@@ -44,6 +44,30 @@ select is((select r.received_at from app.pos_push_payment_receipts(:D1, array[:O
 select isnt((select r.received_at from app.pos_push_payment_receipts(:D1, array[:O1::uuid]) r where r.id = :P1),
             (select y.created_at_device from public.pos_payment y where y.id = :P1), 'never the tablet''s date');
 select is((select count(*) from app.pos_push_payment_receipts(:D1, '{}')), 0::bigint, 'no order named, nothing read');
+
+-- The reversal's receipt: set once, with the reversal, by the server's clock, never by a device.
+select is((select r.reversal_received_at from app.pos_push_payment_receipts(:D1, array[:O1::uuid]) r where r.id = :P1),
+          null::timestamptz, 'a payment with no reversal has no reversal receipt');
+update public.pos_payment set reversal_at = now() - interval '1 hour', reversal_by = :U1,
+  reversal_reason_code = 'undo_charge' where id = :P1;
+select is((select y.reversal_received_at from public.pos_payment y where y.id = :P1), now(),
+          'the reversal is received now, whatever date the tablet put on it');
+select throws_ok($$update public.pos_payment set reversal_received_at = '2000-01-01 00:00:00+00'
+                    where id = 'ababab01-0000-7000-8000-000000000001'$$, '42501', null,
+                 'a writer cannot move it afterwards');
+select is((select r.reversal_received_at from app.pos_push_payment_receipts(:D1, array[:O1::uuid]) r where r.id = :P1),
+          now(), 'and the function gives it');
+select lives_ok($$update public.pos_payment set updated_at = now() where id = 'ababab01-0000-7000-8000-000000000001'$$,
+                'a later write of the row');
+select is((select y.reversal_received_at from public.pos_payment y where y.id = :P1), now(),
+          'does not move it');
+insert into public.pos_payment (id, tenant_id, location_id, order_id, check_id, shift_id, method, amount, tip,
+                                created_at_device, created_by, device_id, reversal_at, reversal_by, reversal_reason_code,
+                                reversal_received_at)
+values ('ababab01-0000-7000-8000-000000000003', :TA, :A1, :O1, :C1, :S1, 'cash', 500, 0, now(), :U1, :U1,
+        now(), :U1, 'undo_charge', '2000-01-01 00:00:00+00');
+select is((select y.reversal_received_at from public.pos_payment y where y.id = 'ababab01-0000-7000-8000-000000000003'),
+          now(), 'a payment stored with its reversal gets the receipt too');
 select ok(has_function_privilege('service_role', 'app.pos_push_payment_receipts(uuid, uuid[])', 'execute'),
           'the backend runs it');
 select ok(not has_function_privilege('authenticated', 'app.pos_push_payment_receipts(uuid, uuid[])', 'execute')
