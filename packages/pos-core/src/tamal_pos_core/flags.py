@@ -33,6 +33,7 @@ from tamal_pos_core.auto_join import NO_AUTO_JOIN, AutoJoin
 from tamal_pos_core.cancel_cycle import came_to_nothing
 from tamal_pos_core.context import DEFAULT_CLOCK_SKEW_TOLERANCE, PushContext
 from tamal_pos_core.replaced import families_with_two_standing
+from tamal_pos_core.undo_charge import undo_charge_of
 
 Staff = Mapping[UUID, Collection[Permission]]
 
@@ -173,8 +174,10 @@ def _order_has_permissions(order: Order, staff: Staff, auto: AutoJoin = NO_AUTO_
         # (#1271, `auto_join`).
         if line.void is not None and line.sent_at is not None and line.id not in auto.lines:
             needs.append((Permission.pos_void, line.void.by, line.void.authorized_by))
+    # A charger's undo of their own whole cash payment, seconds old, needs no manager (#1287).
+    undo = undo_charge_of(order)
     for payment in order.payments:
-        if payment.reversal is not None:
+        if payment.reversal is not None and payment.id not in undo.payments:
             reversal = payment.reversal
             needs.append((Permission.pos_void, reversal.by, reversal.authorized_by))
     # Cancelling an order nothing came of takes nothing back: no station received a line of
@@ -185,7 +188,7 @@ def _order_has_permissions(order: Order, staff: Staff, auto: AutoJoin = NO_AUTO_
         if event.kind is OrderEventKind.cancelled:
             if not nothing and event.id not in auto.events:
                 needs.append((Permission.pos_void, event.by, event.authorized_by))
-        elif event.kind is OrderEventKind.reopened:
+        elif event.kind is OrderEventKind.reopened and event.id not in undo.events:
             needs.append((Permission.pos_reopen, event.by, event.authorized_by))
     # A reopening with no `reopened` event has nobody to check for `pos.reopen` (#837). More
     # events than the count is fine: two devices reopening one check merge to one count.

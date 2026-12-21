@@ -11,6 +11,10 @@ open http://127.0.0.1:8600/docs
 It refuses to start unless `TAMAL_ENV=development`: its device tokens, pairing codes and
 signing secret are fixed and public, so it must never be deployed.
 
+Started like that, the demo's orders are recent (#1137): the open table (Mesa 4) was opened 25
+minutes ago and everything else keeps its distance from it. `TAMAL_MOCK_DEMO_CLOCK=fixed` keeps the
+demo's own fixed day (the browser suite and the unit tests do).
+
 What it does:
 
 - **Answers from the demo restaurant** (`mermia_fixtures.demo`, built from the fixture in

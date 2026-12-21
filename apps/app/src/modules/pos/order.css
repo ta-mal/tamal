@@ -415,6 +415,8 @@
   .pos-order-body .pos-menu {
     min-height: 0;
     overflow-y: auto;
+    /* #1287: room at the foot to scroll the last row clear of the "added" toast (as on a phone). */
+    padding-block-end: 72px;
     align-content: start;
     /* Every row keeps its own height: an auto row of a grid that is shorter than its content
        let the category tabs (an overflow box) shrink to a 2 px sliver (#1163); the menu scrolls. */
@@ -725,11 +727,17 @@
   block-size: 44px;
   display: grid;
   place-items: center;
+  /* #1287: a dish still to send is a hollow ring (pending), never a solid green disc: that read
+     as "done" next to the small tick of a sent dish. */
   border: 2px solid var(--primary);
   border-radius: 50%;
-  background: var(--primary);
-  color: var(--primary-foreground, #fff);
+  background: transparent;
+  color: var(--primary);
   padding: 0;
+}
+.pos-hold .icon {
+  inline-size: 18px;
+  block-size: 18px;
 }
 .pos-tline.is-held .pos-hold {
   background: transparent;

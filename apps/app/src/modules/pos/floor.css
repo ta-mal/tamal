@@ -212,9 +212,19 @@
 .pos-toasts.is-sent {
   inset: auto auto 16px 16px;
 }
+/* "Deshacer cobro" (#1287): bottom centre, over the Cobrado sheet's scrim too (z-index above it). */
+.pos-toasts.is-undo {
+  z-index: 70;
+  inset: auto 16px 16px 16px;
+  justify-items: center;
+}
+.pos-toast.is-bad {
+  background: var(--danger, #b3261e);
+}
 /* A phone's tab bar is at the bottom: the notices sit over it, never on "Mesas" (#1144). */
 @media (max-width: 599px) {
   .pos-toasts,
+  .pos-toasts.is-undo,
   .pos-toasts.is-sent {
     inset: auto 12px calc(80px + env(safe-area-inset-bottom)) 12px;
   }

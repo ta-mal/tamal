@@ -66,8 +66,9 @@
    under the cashier's finger with no empty room kept for notes that may never come. */
 @media (min-width: 720px) {
   .pos-sheet:has(.pos-closed) {
-    margin: auto auto 0;
-    border-radius: var(--radius-panel) var(--radius-panel) 0 0;
+    /* #1287: it floats 24 px above the edge, so "Listo" is never on the bottom edge. */
+    margin: auto auto 24px;
+    border-radius: var(--radius-panel);
   }
 }
 .pos-receipt-note.is-bad {
@@ -263,6 +264,16 @@
 }
 .pos-pay-cash .pos-quick-cash {
   gap: 6px;
+}
+/* #1287: "$1,000.00" fits its chip on a 390 px phone with air on both sides (it touched the
+   edge at 17 px); a chip never wraps and never grows past its cell. */
+@media (max-width: 440px) {
+  .pos-pay-cash .pos-quick-cash .pos-chip {
+    padding: 0 2px;
+    font-size: 15px;
+    white-space: nowrap;
+    overflow: hidden;
+  }
 }
 .pos-pay-cash .pos-change {
   min-height: 24px;
