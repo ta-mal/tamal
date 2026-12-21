@@ -19,24 +19,47 @@ export function doubledTables(floor: Floor): Map<string, Order[]> {
 /**
  * #1259: the tablet joins by itself the bills it made that fold with nobody's PIN (`planJoin`).
  * It tries again only when the bills of a table change, so a pair that stays apart (dishes
- * already sent, a payment) is not retried in a loop. Runs where the floor is shown.
+ * already sent, a payment) is not retried in a loop. Runs on the floor and on a bill (the other
+ * tablet's bill usually arrives while a waiter is still adding dishes, before anything is sent).
+ * `paused` holds it while a sheet or a payment is open on the bill; `onJoined` gets the bill that
+ * stays, so the screen can follow its dishes.
  */
-export function useAutoJoin(floor: Floor): void {
+export function useAutoJoin(
+  floor: Floor | null,
+  {
+    paused = false,
+    only,
+    onJoined,
+  }: {
+    paused?: boolean;
+    /** One table only (a bill's screen: its own); null: none; left out: every table. */
+    only?: string | null | undefined;
+    onJoined?: (stays: string) => void;
+  } = {},
+): void {
   const commands = useOrderCommands();
   const deviceId = usePosContext()?.deviceId ?? null;
   const tried = useRef(new Set<string>());
+  const joined = useRef(onJoined);
+  joined.current = onJoined;
   useEffect(() => {
-    if (commands === null || deviceId === null) return;
+    if (commands === null || deviceId === null || floor === null || paused) return;
     for (const [tableId, orders] of doubledTables(floor)) {
+      if (only !== undefined && only !== tableId) continue;
       const plan = planJoin(orders);
       if (!plan?.folded.some((order) => order.device_id === deviceId)) continue;
       const key = `${tableId}:${orders.map((order) => order.id).join(',')}`;
       if (tried.current.has(key)) continue;
       tried.current.add(key);
       // A failure leaves the bills as they were: the "Unir" band is still there.
-      commands.joinTableBills(tableId, 'auto').catch(() => undefined);
+      commands.joinTableBills(tableId, 'auto').then(
+        (stays) => {
+          if (stays !== null) joined.current?.(stays);
+        },
+        () => undefined,
+      );
     }
-  }, [floor, commands, deviceId]);
+  }, [floor, commands, deviceId, paused, only]);
 }
 
 /**

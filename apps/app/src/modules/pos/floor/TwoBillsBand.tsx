@@ -25,6 +25,7 @@ export function TwoBillsBand({
   return (
     <div className="pos-twobills" role="status" data-testid="two-bills">
       <span>{S.pos.floor.twoBills(label, count)}</span>
+      {!canJoin && <small>{S.pos.floor.otherJoins}</small>}
       {canJoin && (
         <button
           type="button"

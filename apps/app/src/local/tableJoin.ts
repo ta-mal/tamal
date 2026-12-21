@@ -33,7 +33,7 @@ export function foldsFreely(source: Order, target: Order): boolean {
 }
 
 export interface JoinPlan {
-  /** The bill that stays: the one with a payment, else the oldest. */
+  /** The bill that stays: the oldest. */
   survivor: Order;
   /** The bills that fold into it, newest first. Each one folds freely. */
   folded: Order[];
@@ -41,18 +41,19 @@ export interface JoinPlan {
 
 /**
  * What to do about the open bills of one table, or null when nothing joins by itself: fewer than
- * two bills, a discount or a split on any, or payments on more than one (those stay for a person).
- * Exactly one paid bill survives and the unpaid ones fold into it; with none paid the oldest
- * survives. A bill that cannot fold freely (dishes already sent) is left out of `folded`.
+ * two bills, or a discount or a split on any (those stay for a person). The oldest bill stays
+ * (its payments and all) and the newer ones fold into it. A bill that cannot fold freely
+ * (dishes already sent, a payment, a failed ticket) is left out of `folded`.
  */
 export function planJoin(orders: readonly Order[]): JoinPlan | null {
   const open = orders.filter((order) => order.status === 'open' && order.table_id != null);
   if (open.length < 2) return null;
   if (open.some((order) => order.discount != null || order.split_mode !== 'none')) return null;
-  const paid = open.filter((order) => (order.payments ?? []).length > 0);
-  if (paid.length > 1) return null;
-  const survivor =
-    paid[0] ?? open.reduce((first, order) => (earlier(order, first) ? order : first));
+  // The oldest bill always stays, paid or not: it is decided by facts set once, which every tablet
+  // reads the same. A payment (which a tablet may not have pulled yet) never turns the direction
+  // around: that could have two tablets fold each other's bill and cancel both. A newer bill
+  // with a payment cannot fold (`mergeBlock`), so it stays for the band and the join sheet.
+  const survivor = open.reduce((first, order) => (earlier(order, first) ? order : first));
   const folded = open
     .filter((order) => order.id !== survivor.id && foldsFreely(order, survivor))
     .sort((a, b) => (earlier(a, b) ? 1 : -1));

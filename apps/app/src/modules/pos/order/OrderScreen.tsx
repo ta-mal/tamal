@@ -58,6 +58,7 @@ import { rulesOf } from './modifiers';
 import { GuestChips } from './GuestChips';
 import { OrderHeader } from './OrderHeader';
 import { OrderTwoBills } from './OrderTwoBills';
+import { useAutoJoin } from '../floor/useJoinBills';
 import { useGuests } from './useGuests';
 import { ReopenBand } from './ReopenBand';
 import { latestReopenTrail } from './reopenTrail';
@@ -122,6 +123,8 @@ export function OrderScreen({ target, headingLevel, onLeave, onSent }: OrderScre
   const [discounting, setDiscounting] = useState<{ line: OrderLine | null } | null>(null);
   const [reopening, setReopening] = useState(false);
   const [transferring, setTransferring] = useState(false);
+  // #1259: the join sheet was opened from the "Unir" band: it starts on "Unir cuentas".
+  const [fromBand, setFromBand] = useState(false);
   const [cancelling, setCancelling] = useState(false);
   const { floor } = useLocalFloor();
   const [reversing, setReversing] = useState<Payment | null>(null);
@@ -201,6 +204,25 @@ export function OrderScreen({ target, headingLevel, onLeave, onSent }: OrderScre
   }, []);
   // Leaving with dishes unsent asks once (design 5.3).
   const [leaving, setLeaving] = useState(false);
+  // #1259: the other tablet's bill of this table usually arrives while dishes are still being
+  // added, before anything is sent: this tablet folds its own bill into the older one now, and
+  // the screen follows the dishes. Held while a sheet or a payment is open on the bill.
+  useAutoJoin(floor, {
+    only: order?.table_id ?? null,
+    paused:
+      sheet !== null ||
+      paying ||
+      splitting ||
+      voiding !== null ||
+      discounting !== null ||
+      reopening ||
+      transferring ||
+      cancelling ||
+      leaving,
+    onJoined: (stays) => {
+      setOrderId((current) => (current === null || current === stays ? current : stays));
+    },
+  });
   // #1131: "Cuenta" opens the bill on screen (the whole order, or one check of a split) and
   // prints it too when a printer is there.
   const [billing, setBilling] = useState<{ check?: { id: string; seq: number } } | null>(null);
@@ -570,6 +592,7 @@ export function OrderScreen({ target, headingLevel, onLeave, onSent }: OrderScre
           onSheet={(sourceId) => {
             // The sheet joins the bill on screen into another: start from the one that can go.
             if (sourceId !== order.id) setOrderId(sourceId);
+            setFromBand(true);
             setTransferring(true);
           }}
           onJoined={setOrderId}
@@ -820,7 +843,9 @@ export function OrderScreen({ target, headingLevel, onLeave, onSent }: OrderScre
           authority={pos.authority}
           canVoid={hasPermission(pos.permissions, 'pos.void')}
           canDiscount={hasPermission(pos.permissions, 'pos.discount')}
+          {...(fromBand ? { initialMode: 'merge' as const } : {})}
           onClose={() => {
+            setFromBand(false);
             setTransferring(false);
           }}
           onMove={async (tableId) => {

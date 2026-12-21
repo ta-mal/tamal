@@ -422,10 +422,12 @@ export const S = {
       // DECISION (proposed, recommended default, 2026-12-20, #1259): two tablets that opened one
       // free table made two bills. The tablet that made the newer one joins it by itself when
       // nothing was sent, paid or discounted; otherwise the table and the bill say it, with a
-      // one-tap "Unir". New Spanish: "2 cuentas", "Mesa 6 tiene 2 cuentas", "Unir", the failure.
+      // one-tap "Unir". New Spanish: "2 cuentas", "Mesa 6 tiene 2 cuentas", "Unir", "La otra tablet las
+      // unirá.", the failure.
       accounts: (n: number) => `${n} cuentas`,
       twoBills: (label: string, n: number) => `Mesa ${label} tiene ${n} cuentas`,
       joinBills: 'Unir',
+      otherJoins: 'La otra tablet las unirá.',
       joinBillsFor: (label: string) => `Unir las cuentas de Mesa ${label}`,
       joinFailed: 'No se pudieron unir las cuentas. Toca Unir otra vez.',
       occupied: (taken: number, tables: number) => ({

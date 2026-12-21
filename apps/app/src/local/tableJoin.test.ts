@@ -136,27 +136,44 @@ describe('two bills on one table join by themselves (#1259)', () => {
     });
   });
 
-  it('the bill with a payment stays and the unpaid one folds into it, the payment untouched', async () => {
+  it('an older bill with a payment stays and the newer one folds into it, the payment untouched', async () => {
     const { db, a, b, billOfA, billOfB, open } = await tablets();
     const older = await billOfA(1);
     const newer = await billOfB(2);
-    // The newer bill is paid in part by B's tablet; the older, unpaid one is A's.
-    const paid = await b.pay(newer.id, {
+    const paid = await a.pay(older.id, {
+      checkId: older.checks[0]?.id ?? '',
+      method: 'cash',
+      amount: 1000,
+      tip: 0,
+      tendered: 1000,
+    });
+    expect(await a.joinTableBills(TABLE, 'auto')).toBeNull();
+    expect(await b.joinTableBills(TABLE, 'auto')).toBe(older.id);
+    expect(await open()).toBe(1);
+    const stays = await readOrder(db, older.id);
+    expect(stays?.payments).toEqual(paid.payments);
+    expect(stays?.totals.paid).toBe(paid.totals.paid);
+    expect(stays?.totals.total).toBe(older.totals.total + newer.totals.total);
+    expect((await readOrder(db, newer.id))?.merged_into_order_id).toBe(older.id);
+  });
+
+  it('a newer bill with a payment never folds, and the older one never folds into it', async () => {
+    const { a, b, billOfA, billOfB, open } = await tablets();
+    const older = await billOfA(1);
+    const newer = await billOfB(2);
+    await b.pay(newer.id, {
       checkId: newer.checks[0]?.id ?? '',
       method: 'cash',
       amount: 1000,
       tip: 0,
       tendered: 1000,
     });
-    // A made the unpaid bill: A folds it, B (whose bill stays) does nothing.
+    // If a tablet that had not pulled the payment folded the other way, both bills could end
+    // cancelled: the oldest bill stays whatever is paid, and a paid bill is left to the sheet.
+    expect(await a.joinTableBills(TABLE, 'auto')).toBeNull();
     expect(await b.joinTableBills(TABLE, 'auto')).toBeNull();
-    expect(await a.joinTableBills(TABLE, 'auto')).toBe(newer.id);
-    expect(await open()).toBe(1);
-    const stays = await readOrder(db, newer.id);
-    expect(stays?.payments).toEqual(paid.payments);
-    expect(stays?.totals.paid).toBe(paid.totals.paid);
-    expect(stays?.totals.total).toBe(older.totals.total + newer.totals.total);
-    expect((await readOrder(db, older.id))?.merged_into_order_id).toBe(newer.id);
+    expect(await open()).toBe(2);
+    expect(older.id).not.toBe(newer.id);
   });
 
   it('the party two tablets opened is counted once: the larger count of guests, not the sum', async () => {
@@ -227,12 +244,13 @@ describe('which bills join (#1259)', () => {
     ).toBeNull();
   });
 
-  it('exactly one paid bill survives even when it is the newer one', async () => {
+  it('the oldest stays whatever is paid: a payment never turns the direction around', async () => {
     const { older, newer } = await base();
     const payment = { id: id(1), amount: 100 } as unknown as NonNullable<Order['payments']>[number];
-    const plan = planJoin([older, { ...newer, payments: [payment] }]);
-    expect(plan?.survivor.id).toBe(newer.id);
-    expect(plan?.folded.map((order) => order.id)).toEqual([older.id]);
+    const olderPaid = planJoin([{ ...older, payments: [payment] }, newer]);
+    expect(olderPaid?.survivor.id).toBe(older.id);
+    expect(olderPaid?.folded.map((order) => order.id)).toEqual([newer.id]);
+    expect(planJoin([older, { ...newer, payments: [payment] }])).toBeNull();
   });
 
   it('a sent dish does not fold freely; it needs the sheet and a PIN', async () => {
