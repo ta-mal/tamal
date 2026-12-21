@@ -1,0 +1,40 @@
+/* #1282: the name of an order with no table is what tells two takeouts apart, so on a phone and a
+   portrait tablet it is the last thing to give way. The folio goes first, then the words of the
+   buttons ("Volver", "Cambiar nombre", "Mover o unir" become their icons, their names stay for a
+   screen reader); what is left of the row is the title, cut with an ellipsis, never to one letter. */
+@media (max-width: 960px) {
+  .pos-order-head.has-name {
+    flex-wrap: nowrap;
+  }
+  .pos-order-head.has-name h1,
+  .pos-order-head.has-name h2 {
+    flex: 1 1 0;
+    min-width: 6ch;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .pos-order-head.has-name .pos-folio {
+    display: none;
+  }
+  .pos-order-head.has-name .pos-back-button > span,
+  .pos-order-head.has-name .pos-transfer-button:not(.pos-cancel-button) > span,
+  .pos-order-head.has-name .pos-name-chip > span {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+  .pos-order-head.has-name .pos-back-button,
+  .pos-order-head.has-name .pos-transfer-button:not(.pos-cancel-button),
+  .pos-order-head.has-name .pos-name-chip {
+    flex: none;
+    justify-content: center;
+    width: 48px;
+    min-height: 48px;
+    margin-left: 0;
+    padding: 0;
+  }
+}

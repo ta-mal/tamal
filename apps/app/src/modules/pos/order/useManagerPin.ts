@@ -158,8 +158,13 @@ export function useManagerPin(
     setTyped(digits.current.length);
   }, [busy]);
 
+  // #1278: a name is said only when the person at the screen picked it. With one manager the
+  // tablet picked for them, and the prompt would hand a waiter someone else's name.
+  const pickedName = managers.length > 1 && !byPin ? (manager?.display_name ?? '') : '';
+
   return {
     manager,
+    pickedName,
     setManager,
     ready,
     padSize,
