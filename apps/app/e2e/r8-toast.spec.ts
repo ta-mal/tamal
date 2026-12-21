@@ -10,6 +10,10 @@ import { ticket } from './ticket-helpers';
  * lies over nothing: the pane or the sheet's list gives up the band the notice takes.
  */
 
+/** The face of the first dish with no options: one tap adds it (a dish with required options opens its sheet). */
+const plainFace = (page: Page) =>
+  page.locator('.pos-order .pos-tile:not(:has(.pos-item-hint)) .pos-item').first();
+
 /** What the notice overlaps: dishes in the menu's window and lines in the sheet's or list's window. */
 async function covered(page: Page): Promise<string[]> {
   return page.evaluate(() => {
@@ -54,7 +58,7 @@ for (const size of SIZES.filter(isPhone)) {
     test.setTimeout(120_000);
     await fullTable(page, size, [2, 2]);
     await clearSearch(page);
-    await page.locator('.pos-order .pos-tile .pos-item').first().click();
+    await plainFace(page).click();
     await expect(page.getByTestId('added-toast').locator('.pos-toast')).toBeVisible();
     await openOrder(page);
     expect(await covered(page), 'sheet opened under the notice').toEqual([]);
@@ -75,7 +79,7 @@ for (const size of SIZES) {
     await fullTable(page, size, [2, 2]);
     await clearSearch(page);
     // A face tap: the first dish of the category is added, "Deshacer" is offered.
-    await page.locator('.pos-order .pos-tile .pos-item').first().click();
+    await plainFace(page).click();
     await expect(page.getByTestId('added-toast').locator('.pos-toast')).toBeVisible();
     await shot(page, 'r8-toast-face');
     expect(await covered(page), 'after a dish tap').toEqual([]);
