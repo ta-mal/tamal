@@ -281,27 +281,30 @@ export function OrderScreen({ target, headingLevel, onLeave, onSent }: OrderScre
   // away leaves this one's dishes as they were, so it says nothing.
   const tableId = order?.table_id ?? null;
   const thisId = order?.id ?? null;
-  const lineCount = order?.lines?.length ?? 0;
-  const otherBill =
-    tableId === null || floor === null
-      ? null
-      : (doubledTables(floor)
-          .get(tableId)
-          ?.find((each) => each.id !== thisId)?.id ?? null);
-  const watching = useRef<{ id: string; lines: number; bills: number } | null>(null);
+  const tableBills =
+    tableId === null || floor === null ? [] : (doubledTables(floor).get(tableId) ?? []);
+  const otherBill = tableBills.find((each) => each.id !== thisId)?.id ?? null;
+  const billCount = tableBills.length;
+  const watching = useRef<{ order: string; other: string; bills: number } | null>(null);
   const { joined: sayJoined } = joinNotice;
   useEffect(() => {
+    if (thisId === null) return;
+    if (watching.current !== null && watching.current.order !== thisId) watching.current = null;
     if (otherBill !== null) {
-      if (watching.current?.id !== otherBill) {
-        watching.current = { id: otherBill, lines: lineCount, bills: 2 };
-      }
+      watching.current = { order: thisId, other: otherBill, bills: billCount };
       return;
     }
     const seen = watching.current;
-    if (seen === null || thisId === null || tableId === null) return;
-    watching.current = null;
-    if (lineCount > seen.lines) sayJoined(tableId, seen.bills);
-  }, [otherBill, lineCount, thisId, tableId, sayJoined]);
+    if (seen === null || tableId === null) return;
+    // Only a real join leaves its mark on this bill ("merged_in", from the other bill).
+    const mark = order?.events?.some(
+      (event) => event.kind === 'merged_in' && event.data?.from_order_id === seen.other,
+    );
+    if (mark === true) {
+      watching.current = null;
+      sayJoined(tableId, seen.bills);
+    }
+  }, [otherBill, billCount, thisId, tableId, order, sayJoined]);
   useAutoJoin(floor, {
     onNotice: joinNotice.joined,
     only: order?.table_id ?? null,
