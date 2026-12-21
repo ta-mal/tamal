@@ -56,6 +56,8 @@ test.describe('Deshacer cobro in words, and the closed account (#1319, #1326)', 
     await closed.click();
     const account = page.getByTestId('closed-account');
     await expect(account).toBeVisible();
+    // The 10-second undo toast gives the screen back: it would sit over "Reabrir cuenta".
+    await expect(page.getByTestId('undo-charge')).toHaveCount(0);
     await expect(account.getByTestId('closed-lines')).toContainText(dish);
     await expect(account.getByTestId('closed-total')).toHaveText('$210.00');
     const details = account.getByRole('listitem').filter({ hasText: 'Efectivo $210.00' });
@@ -83,6 +85,13 @@ test.describe('Deshacer cobro for a part payment (TM-1319)', () => {
     await page.getByTestId('undo-charge-sheet').click();
     // Back on the form, owing the whole check again.
     await expect(pay(page).getByLabel('Monto a cobrar')).toHaveValue(/300/);
+    // A second part, then the sheet away: no toast over the bar of the order still open.
+    await pay(page).getByLabel('Monto a cobrar').fill('50');
+    await pay(page).getByLabel('Recibido').fill('50');
+    await pay(page).getByRole('button', { name: 'Cobrar $50.00' }).click();
+    await page.getByRole('button', { name: 'Listo', exact: true }).click();
+    await expect(page.getByTestId('undo-charge')).toHaveCount(0);
+    await openPay(page, page.getByRole('button', { name: /^Cobrar/ }));
     await pay(page).getByRole('button', { name: 'Cerrar' }).click();
     await expect(page.getByRole('region', { name: 'Cobros de la cuenta' })).toContainText(
       'Cobro deshecho.',
