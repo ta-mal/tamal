@@ -634,6 +634,13 @@ export const S = {
       seatN: (n: number) => `Asiento ${n}`,
       seatSpoken: (n: number) => `Asiento ${n}`,
       moreSeats: 'Otro asiento',
+      // DECISION (proposed, recommended default, #1201, design 08 section 5.2): the seat strip
+      // "Mesa · 1 · 2 · 3 · 4" above the order's lines, only when the location turned seats on.
+      // The seat tapped is the seat of every dish added after it; "Mesa" is no seat (the whole
+      // table). Text: "Asiento", "Mesa", "Toda la mesa", "Otro asiento".
+      seatStripLabel: 'Asiento',
+      seatStripTable: 'Mesa',
+      seatStripTableSpoken: 'Toda la mesa, sin asiento',
     },
     ticket: {
       label: 'Pedido',

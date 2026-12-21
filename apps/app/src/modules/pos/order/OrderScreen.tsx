@@ -56,6 +56,7 @@ import { MenuPane } from './MenuPane';
 import { isAvailable } from './menu';
 import { rulesOf } from './modifiers';
 import { quickNotesOf } from './quickNotes';
+import { SeatStrip } from './SeatStrip';
 import { GuestChips } from './GuestChips';
 import { OrderHeader } from './OrderHeader';
 import { OrderTwoBills } from './OrderTwoBills';
@@ -98,12 +99,13 @@ interface OrderScreenProps {
 function seatsOf(
   order: Order | null,
   target: OrderTarget,
-): { guests: number | null; used: number[] } {
+  current: number | null,
+): { guests: number | null; used: number[]; current: number | null } {
   const used = (order?.lines ?? [])
     .filter(counts)
     .map((line) => line.seat)
     .filter((seat): seat is number => seat != null);
-  return { guests: order?.guests ?? target.guests ?? null, used };
+  return { guests: order?.guests ?? target.guests ?? null, used, current };
 }
 
 /**
@@ -229,6 +231,11 @@ export function OrderScreen({ target, headingLevel, onLeave, onSent }: OrderScre
   // hold would drop without a sign, so this tablet's own join waits while one is held (#1259).
   const holding = useMemo(() => unsentRows(rows).some((row) => held.has(row.key)), [rows, held]);
   const canSell = pos !== null && hasPermission(pos.permissions, 'pos.sell');
+  // #1201: the seat strip (only when the location turned seats on). The seat tapped on it is the
+  // seat of every dish added until another is tapped: no extra tap per dish.
+  const [pickedSeat, setPickedSeat] = useState<number | null>(null);
+  const seatStrip = voidInfo.seatsEnabled && canSell && (order === null || order.status === 'open');
+  const seatNow = seatStrip ? pickedSeat : null;
   // #1194: Cobrar with dishes unsent asks first; "Enviar y cobrar" sends them all.
   const sendAll = useCallback(() => {
     actions.send();
@@ -336,7 +343,7 @@ export function OrderScreen({ target, headingLevel, onLeave, onSent }: OrderScre
       }
       setSoldOut(null);
       const rules = rulesOf(item, catalog.groups);
-      const seats = seatsOf(order, guestState.target);
+      const seats = seatsOf(order, guestState.target, seatNow);
       // A weight or an open price has to be typed: no tap can add it.
       if (item.sold_by_weight === true || item.open_price === true) {
         setSheet({ item, rules, seats });
@@ -347,13 +354,13 @@ export function OrderScreen({ target, headingLevel, onLeave, onSent }: OrderScre
         // A plain dish, or one with only optional groups (those are under "+ Extras"): adds one.
         actions.add(
           item,
-          {},
+          seatNow === null ? {} : { seat: seatNow },
           true,
           later((rowKey) => ({ rowKey, text: S.pos.item.addedOne(item.name), kind: 'one' })),
         );
       }
     },
-    [catalog, actions, order, guestState.target, later],
+    [catalog, actions, order, guestState.target, later, seatNow],
   );
 
   // #1173 (design 08 section 5.2): the tile's "+ Extras" and "Nota" open their own short sheet. A
@@ -371,11 +378,11 @@ export function OrderScreen({ target, headingLevel, onLeave, onSent }: OrderScre
       setSheet({
         item,
         rules,
-        seats: seatsOf(order, guestState.target),
+        seats: seatsOf(order, guestState.target, seatNow),
         ...(typed ? {} : { mode }),
       });
     },
-    [catalog, order, guestState.target],
+    [catalog, order, guestState.target, seatNow],
   );
   const openExtras = useCallback(
     (item: MenuItem) => {
@@ -406,10 +413,10 @@ export function OrderScreen({ target, headingLevel, onLeave, onSent }: OrderScre
         item,
         rules: rulesOf(item, catalog.groups),
         editing: { rowKey, line: row.line },
-        seats: seatsOf(order, guestState.target),
+        seats: seatsOf(order, guestState.target, seatNow),
       });
     },
-    [catalog, rows, items, order, guestState.target],
+    [catalog, rows, items, order, guestState.target, seatNow],
   );
 
   // "Otro extra": the extras sheet again, on the line just added (still unsent).
@@ -425,10 +432,10 @@ export function OrderScreen({ target, headingLevel, onLeave, onSent }: OrderScre
         rules: rulesOf(item, catalog.groups),
         mode: 'extras',
         editing: { rowKey, line: row.line },
-        seats: seatsOf(order, guestState.target),
+        seats: seatsOf(order, guestState.target, seatNow),
       });
     },
-    [catalog, rows, items, order, guestState.target],
+    [catalog, rows, items, order, guestState.target, seatNow],
   );
 
   const fallbackTitle =
@@ -713,6 +720,11 @@ export function OrderScreen({ target, headingLevel, onLeave, onSent }: OrderScre
             // Steps aside while a send problem is on the ticket: that is what needs the room.
             guestState.offered && canSell && actions.sendNote?.tone !== 'bad' ? (
               <GuestChips guests={guestState.guests} onChoose={guestState.choose} />
+            ) : undefined
+          }
+          seatStrip={
+            seatStrip ? (
+              <SeatStrip {...seatsOf(order, guestState.target, seatNow)} onChoose={setPickedSeat} />
             ) : undefined
           }
           error={actions.error ?? soldOut}
