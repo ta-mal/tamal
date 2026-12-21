@@ -242,6 +242,11 @@ test('portrait 800x1280: a short order leaves three whole menu rows, Nota includ
   const lines = page.locator('.pos-ticket-scroll .pos-tline');
 
   const rowsWhole = async (why: string) => {
+    // Round 8 (#1306): the "added" notice takes its band from the menu while it shows, instead of
+    // lying over a row; the three rows are read once it has gone.
+    await expect(page.getByTestId('added-toast').locator('.pos-toast')).toBeHidden({
+      timeout: 15_000,
+    });
     await search.fill('');
     // "Lo más pedido" holds only what the shared mock sold so far (as few as 7 tiles once other
     // specs have sold), so the rows are read in a category with a full menu.

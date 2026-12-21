@@ -1,6 +1,6 @@
 import { expect, type Page, test } from '@playwright/test';
 import { enter, giveOwnTable, keepSalesOnTablet, openOrder, pairByLink } from './helpers';
-import { navigation } from './shell-helpers';
+import { bottomEdge, navigation } from './shell-helpers';
 
 /**
  * #1144: the waiter's phone (390x844) is the design's phone layout (docs/tamal/08-pos-design.md
@@ -173,13 +173,11 @@ test.describe('the waiter phone (390x844)', () => {
     await page.setViewportSize({ width: 390, height: 667 });
     const { names } = await openTable(page);
     await addDishes(page, names);
-    const nav = await navigation(page).boundingBox();
+    const nav = await bottomEdge(page);
     for (const name of [/^Enviar/, 'Cuenta']) {
       const button = page.getByRole('button', { name, exact: typeof name === 'string' });
       const box = await button.boundingBox();
-      expect((box?.y ?? 0) + (box?.height ?? 0), String(name)).toBeLessThanOrEqual(
-        (nav?.y ?? 0) + 1,
-      );
+      expect((box?.y ?? 0) + (box?.height ?? 0), String(name)).toBeLessThanOrEqual(nav.y + 1);
     }
     expect(await page.evaluate(() => window.scrollY)).toBe(0);
   });
@@ -195,15 +193,13 @@ test.describe('the waiter phone (390x844)', () => {
       await page.setViewportSize({ width: size.width, height: size.height });
       const { names } = await openTable(page, size.who);
       await addDishes(page, names);
-      const nav = await navigation(page).boundingBox();
+      const nav = await bottomEdge(page);
       // A cashier's Cobrar sits beside Enviar (#1144 slice 2), so it never leaves either.
       const foot = size.who ? [/^Enviar/, 'Cuenta', /^Cobrar/] : [/^Enviar/, 'Cuenta'];
       for (const name of foot) {
         const button = page.getByRole('button', { name, exact: typeof name === 'string' });
         const box = await button.boundingBox();
-        expect((box?.y ?? 0) + (box?.height ?? 0), String(name)).toBeLessThanOrEqual(
-          (nav?.y ?? 0) + 1,
-        );
+        expect((box?.y ?? 0) + (box?.height ?? 0), String(name)).toBeLessThanOrEqual(nav.y + 1);
       }
     });
   }

@@ -46,7 +46,7 @@ function stillOwed(check: Check, net: Map<string, number>): string {
  * own "Imprimir"; with "Dividir cuenta" before the split. The amounts are the checks' own totals;
  what is still owed comes after the credit of a dropped check (#1058).
  */
-function isSplit(order: Order): boolean {
+export function isSplit(order: Order): boolean {
   const checks = order.checks.filter((c) => c.in_split !== false);
   return checks.length > 1 || leftoverChecks(order).length > 0;
 }

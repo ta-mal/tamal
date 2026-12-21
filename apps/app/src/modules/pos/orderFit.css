@@ -198,6 +198,10 @@
   .panel > .pos-order {
     grid-template-columns: minmax(0, 1fr) clamp(340px, 33vw, 440px);
   }
+}
+/* From 961 px (#1303, round 8): a 1024 px tablet's ticket starts at the top beside the bar, as at
+   1280, instead of under it: the bar's 66 px were the ticket's lines (two lines left after a send). */
+@media (min-width: 961px) and (max-width: 1439px) {
   .pos-order-head .pos-back-button,
   .pos-order-head .pos-transfer-button:not(.pos-cancel-button) {
     justify-content: center;
@@ -263,14 +267,67 @@
   }
 }
 
-/* A 1024 px tablet has no room beside the menu for the bar (back, table, move) to share the row
-   with its buttons whole, so the bar keeps the full width there and the ticket starts under it. */
+/* A 1024 px tablet's bar shares the row with its buttons as their icons only (above), and the
+   folio, the table's name's neighbour, gives way: the title has the room. */
 @media (min-width: 961px) and (max-width: 1100px) {
-  .panel > .pos-order > .pos-order-head {
-    grid-column: 1 / -1;
+  .pos-order-head .pos-folio {
+    display: none;
   }
-  .panel > .pos-order > .pos-order-body > .pos-ticket {
-    grid-row: 2 / 4;
+  /* The bar is one column wide now (it was the whole width): a takeout's name keeps all its
+     words, on a row of their own under the buttons, in a smaller title (#1306). */
+  .panel .pos-order-head.has-name {
+    flex-wrap: wrap;
+    gap: 2px 10px;
+    padding-bottom: 4px;
+  }
+  .panel .pos-order-head.has-name h1,
+  .panel .pos-order-head.has-name h2 {
+    flex: 1 0 100%;
+    order: 9;
+    font-size: 16px;
+    line-height: 1.2;
+  }
+  /* #1303, round 8: the rows that are not lines give back what they can, so a ticket 618 px
+     tall (the bar no longer over it) keeps four lines with the seats' strip, a notice and a part
+     paid: the strip and the round's header lose their padding (their taps stay 44 px), the
+     notice its padding and a line of its text's leading. */
+  .pos-seat-strip {
+    padding-block: 0;
+  }
+  /* The notice over the dishes ("1 x Taco en el pedido", "Deshacer") is two rows in this column:
+     slimmer, so the menu behind it keeps its second row of dishes. */
+  .pos-toasts.is-added .pos-toast {
+    padding: 4px 14px;
+  }
+  .pos-toasts.is-added .pos-toast-action {
+    min-block-size: 40px;
+  }
+  /* The menu's column is 350 px wide: the tabs wrapped in three rows (130 px of the menu). They
+     are one row that scrolls, as on a phone, with its fade and arrow. */
+  .pos-cats-bar > .pos-cats {
+    min-height: 48px;
+    align-items: center;
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    scrollbar-width: none;
+    gap: 6px;
+  }
+  .pos-cats .pos-chip {
+    min-height: 44px;
+    padding-inline: 10px;
+    font-size: 15px;
+  }
+  .pos-round {
+    padding-top: 0;
+    min-height: 44px;
+  }
+  .pos-send-note {
+    padding-block: 2px;
+  }
+  .pos-send-lead,
+  .pos-send-tail {
+    font-size: 11px;
+    line-height: 1.1;
   }
 }
 

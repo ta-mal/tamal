@@ -7,7 +7,7 @@ import {
   openOrder,
   pairByLink,
 } from './helpers';
-import { navigation } from './shell-helpers';
+import { bottomEdge } from './shell-helpers';
 
 /**
  * #1144 slice 2: the floor's tiles are whole, the dish sheet shows its quantity without
@@ -253,12 +253,12 @@ test('the guests chips of a new order are still there to tap on a short phone (3
 
 /** Each named button is whole, over the tab bar, tappable (56 px for Enviar and Cobrar). */
 async function expectFootInView(page: Page, names: (string | RegExp)[]): Promise<void> {
-  const nav = await navigation(page).boundingBox();
+  const nav = await bottomEdge(page);
   for (const name of names) {
     const button = page.getByRole('button', { name, exact: typeof name === 'string' });
     const box = await button.boundingBox();
     expect(box, String(name)).not.toBeNull();
-    expect((box?.y ?? 0) + (box?.height ?? 0), String(name)).toBeLessThanOrEqual((nav?.y ?? 0) + 1);
+    expect((box?.y ?? 0) + (box?.height ?? 0), String(name)).toBeLessThanOrEqual(nav.y + 1);
     expect(box?.height ?? 0, String(name)).toBeGreaterThanOrEqual(
       typeof name === 'string' ? 48 : 56,
     );

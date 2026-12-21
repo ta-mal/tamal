@@ -91,6 +91,7 @@ function FloorBody({ floor, onOrder }: { floor: Floor; onOrder: (target: OrderTa
   const { catalog } = useLocalCatalog();
   const [areaId, setAreaId] = useState<string | null>(null);
   const [picked, setPicked] = useState<Picked | null>(null);
+  const [allElsewhere, setAllElsewhere] = useState(false);
   const idBase = useId();
   const pos = usePosContext();
   const staffId = pos?.staffId ?? null;
@@ -330,12 +331,29 @@ function FloorBody({ floor, onOrder }: { floor: Floor; onOrder: (target: OrderTa
 
       {(floor.areas.length > 0 || open > 0) && (
         <section
-          className={`pos-area pos-elsewhere${elsewhere.length > 0 ? ' has-orders' : ''}`}
+          className={`pos-area pos-elsewhere${elsewhere.length > 0 ? ' has-orders' : ''}${allElsewhere ? ' is-all' : ''}`}
           aria-labelledby={`${idBase}-elsewhere`}
         >
           <div className="pos-area-head">
             <h3 id={`${idBase}-elsewhere`}>{S.pos.floor.elsewhere}</h3>
             {elsewhere.length > 0 && <span>{S.pos.floor.elsewhereCount(elsewhere.length)}</span>}
+            {/* #1300: the list shows the first two cards (CSS), one row, so the tables stay in the
+                first screen; this button, in the head so it takes no row, opens the rest in place
+                and is there only past two. */}
+            {elsewhere.length > 2 && (
+              <button
+                type="button"
+                className="btn btn-outline pos-elsewhere-all"
+                aria-expanded={allElsewhere}
+                onClick={() => {
+                  setAllElsewhere(!allElsewhere);
+                }}
+              >
+                {allElsewhere
+                  ? S.pos.floor.elsewhereFewer
+                  : S.pos.floor.elsewhereAll(elsewhere.length)}
+              </button>
+            )}
           </div>
           {elsewhere.length === 0 ? (
             <p className="pos-detail-empty">{S.pos.floor.elsewhereEmpty}</p>
