@@ -116,6 +116,11 @@ export function mergeNeedsManager(source: Order, canVoid: boolean): boolean {
 }
 
 export interface MergeInput {
+  /**
+   * #1259: the tablet joined two bills of one table by itself (nobody tapped Unir). Both
+   * events say so in their `data`, so the audit trail tells the two kinds of join apart.
+   */
+  automatic?: boolean;
   /** Who allowed the voids of the dishes the kitchen has, when the actor may not (a manager's PIN). */
   authorizedBy?: string | null;
   /** That manager's proof for each such line (`void`, the line id, the instant of the merge). */
@@ -308,7 +313,10 @@ export function mergeOrders(
       cancelled_at: cancelledAt,
     },
     [
-      eventOf('merged_out', actor, at, { into_order_id: target.id }),
+      eventOf('merged_out', actor, at, {
+        into_order_id: target.id,
+        ...(input.automatic === true ? { automatic: true } : {}),
+      }),
       // #1090: the cycle the merge's cancel ends, or the server holds a merge of sent dishes.
       // #1093: a merge a manager's PIN allowed signs this cancel too (its id, kind, order,
       // cycle and instant), so it counts in any cycle.
@@ -345,7 +353,13 @@ export function mergeOrders(
       ...(guestsChange ? { guests: sumGuests } : {}),
       ...(note === null ? {} : { note }),
     },
-    [eventOf('merged_in', actor, at, { from_order_id: source.id, line_count: copies.length })],
+    [
+      eventOf('merged_in', actor, at, {
+        from_order_id: source.id,
+        line_count: copies.length,
+        ...(input.automatic === true ? { automatic: true } : {}),
+      }),
+    ],
   );
   return { source: mergedSource, target: mergedTarget };
 }

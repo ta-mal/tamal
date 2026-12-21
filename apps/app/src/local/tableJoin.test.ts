@@ -1,0 +1,223 @@
+import type { Order, Permission, Shift, Station } from '@tamal/api-client';
+import { centavos } from '@tamal/api-client';
+import { describe, expect, it } from 'vitest';
+import { openTestDb } from '../db/drivers/node.testing';
+import { migrate } from '../db/schema';
+import { applySnapshot } from './apply';
+import { ANA, id, LOCATION_ID, PASTOR, snapshotOf, T0 } from './fixtures.testing';
+import { createOrderCommands } from './orderStore';
+import type { PrintDriver } from '../print/queue';
+import { readOrder } from './queries';
+import { foldsFreely, joinsInOneTap, planJoin } from './tableJoin';
+
+const PERMISSIONS: Permission[] = ['pos.sell', 'pos.pay'];
+const TABLE = id(401);
+const OTHER = id(402);
+const DEVICE_A = id(900);
+const DEVICE_B = id(901);
+
+const COCINA: Station = {
+  id: id(701),
+  name: 'Cocina',
+  kind: 'kitchen',
+  location_id: LOCATION_ID,
+  version: 1,
+};
+const driver: PrintDriver = { print: () => Promise.resolve({ ok: true }) };
+
+const shift: Shift = {
+  id: id(700),
+  location_id: LOCATION_ID,
+  device_id: DEVICE_A,
+  business_date: '2026-12-13',
+  opened_at: T0,
+  opened_by: id(300),
+  opening_float: centavos(100000),
+  status: 'open',
+  close: null,
+  updated_at: T0,
+  flags: [],
+};
+
+/** Two tablets over one local database: the test stands in for the pull that brings the other's bill. */
+async function tablets() {
+  const memory = openTestDb();
+  const db = Object.create(memory, { persistent: { value: true } }) as typeof memory;
+  await migrate(db);
+  await applySnapshot(
+    db,
+    snapshotOf({
+      stations: [COCINA],
+      menu_items: [{ ...PASTOR, station_id: COCINA.id }],
+      open_shifts: [shift],
+      tables: [
+        { id: TABLE, area_id: id(400), label: '6', version: 1 },
+        { id: OTHER, area_id: id(400), label: '7', version: 1 },
+      ],
+      open_orders: [],
+    }),
+  );
+  let clock = Date.parse('2026-12-13T18:00:00Z');
+  const make = (deviceId: string) =>
+    createOrderCommands(
+      () => Promise.resolve(db),
+      {
+        staffId: ANA.id,
+        deviceId,
+        folioPrefix: deviceId === DEVICE_A ? 'A' : 'B',
+        permissions: PERMISSIONS,
+      },
+      () => (clock += 1000),
+      () => driver,
+    );
+  const a = make(DEVICE_A);
+  const b = make(DEVICE_B);
+  /** Tablet B's bill on table 6, as if it had opened it before it knew about A's. */
+  const billOfB = async (qty: number) => {
+    const made = await b.addDish({ orderId: null, tableId: OTHER }, { menuItemId: PASTOR.id, qty });
+    const doc = { ...made, table_id: TABLE, table_label: '6' };
+    await db.batch([
+      {
+        sql: `UPDATE pos_order SET table_id = ?, doc = ? WHERE id = ?`,
+        params: [TABLE, JSON.stringify(doc), made.id],
+      },
+    ]);
+    return doc;
+  };
+  const open = async () => {
+    const rows = await db.query(`SELECT id FROM pos_order WHERE status = 'open' AND table_id = ?`, [
+      TABLE,
+    ]);
+    return rows.length;
+  };
+  /** Tablet A's bill on table 6. */
+  const billOfA = (qty: number) =>
+    a.addDish({ orderId: null, tableId: TABLE }, { menuItemId: PASTOR.id, qty });
+  return { db, a, b, billOfA, billOfB, open };
+}
+
+const lines = (order: Order | null) => (order?.lines ?? []).filter((line) => line.void == null);
+
+describe('two bills on one table join by themselves (#1259)', () => {
+  it('the tablet that made the newer bill folds it into the older one: no dish lost, none twice', async () => {
+    const { db, a, b, billOfA, billOfB, open } = await tablets();
+    const first = await billOfA(2);
+    const second = await billOfB(3);
+    expect(await open()).toBe(2);
+
+    // The tablet of the older bill does nothing: only the newer bill's tablet joins it.
+    expect(await a.joinTableBills(TABLE, 'auto')).toBe(0);
+    expect(await open()).toBe(2);
+
+    expect(await b.joinTableBills(TABLE, 'auto')).toBe(1);
+    expect(await b.joinTableBills(TABLE, 'auto')).toBe(0);
+    expect(await open()).toBe(1);
+    const stays = await readOrder(db, first.id);
+    expect(
+      lines(stays)
+        .map((line) => line.qty)
+        .sort(),
+    ).toEqual(['2', '3']);
+    expect(stays?.totals.total).toBe(first.totals.total + second.totals.total);
+    const gone = await readOrder(db, second.id);
+    expect(gone).toMatchObject({ status: 'cancelled', merged_into_order_id: first.id });
+    // The audit trail says nobody tapped Unir.
+    expect(gone?.events?.find((event) => event.kind === 'merged_out')?.data).toMatchObject({
+      automatic: true,
+    });
+    expect(stays?.events?.find((event) => event.kind === 'merged_in')?.data).toMatchObject({
+      automatic: true,
+    });
+  });
+
+  it('the bill with a payment stays and the unpaid one folds into it, the payment untouched', async () => {
+    const { db, a, b, billOfA, billOfB, open } = await tablets();
+    const older = await billOfA(1);
+    const newer = await billOfB(2);
+    // The newer bill is paid in part by B's tablet; the older, unpaid one is A's.
+    const paid = await b.pay(newer.id, {
+      checkId: newer.checks[0]?.id ?? '',
+      method: 'cash',
+      amount: 1000,
+      tip: 0,
+      tendered: 1000,
+    });
+    // A made the unpaid bill: A folds it, B (whose bill stays) does nothing.
+    expect(await b.joinTableBills(TABLE, 'auto')).toBe(0);
+    expect(await a.joinTableBills(TABLE, 'auto')).toBe(1);
+    expect(await open()).toBe(1);
+    const stays = await readOrder(db, newer.id);
+    expect(stays?.payments).toEqual(paid.payments);
+    expect(stays?.totals.paid).toBe(paid.totals.paid);
+    expect(stays?.totals.total).toBe(older.totals.total + newer.totals.total);
+    expect((await readOrder(db, older.id))?.merged_into_order_id).toBe(newer.id);
+  });
+
+  it('a bill with sent dishes does not join by itself, and the tap path leaves it too', async () => {
+    const { b, billOfA, billOfB, open } = await tablets();
+    await billOfA(1);
+    const newer = await billOfB(1);
+    await b.sendOrder(newer.id);
+    expect(await b.joinTableBills(TABLE, 'auto')).toBe(0);
+    expect(await b.joinTableBills(TABLE, 'tap')).toBe(0);
+    expect(await open()).toBe(2);
+  });
+
+  it('"Unir" folds the bills of the other tablet too', async () => {
+    const { a, billOfA, billOfB, open } = await tablets();
+    await billOfA(1);
+    await billOfB(1);
+    expect(await a.joinTableBills(TABLE, 'tap')).toBe(1);
+    expect(await open()).toBe(1);
+  });
+});
+
+describe('which bills join (#1259)', () => {
+  const base = async () => {
+    const { billOfA, billOfB } = await tablets();
+    const older = await billOfA(1);
+    const newer = await billOfB(1);
+    return { older, newer };
+  };
+
+  it('the oldest survives when none is paid; fewer than two bills is nothing', async () => {
+    const { older, newer } = await base();
+    const plan = planJoin([newer, older]);
+    expect(plan?.survivor.id).toBe(older.id);
+    expect(plan?.folded.map((order) => order.id)).toEqual([newer.id]);
+    expect(joinsInOneTap([newer, older])).toBe(true);
+    expect(planJoin([older])).toBeNull();
+  });
+
+  it('a discount, a split or two paid bills leave everything to a person', async () => {
+    const { older, newer } = await base();
+    const payment = { id: id(1), amount: 100 } as unknown as NonNullable<Order['payments']>[number];
+    const discount = { kind: 'courtesy' } as unknown as NonNullable<Order['discount']>;
+    expect(planJoin([older, { ...newer, discount }])).toBeNull();
+    expect(planJoin([older, { ...newer, split_mode: 'equal' }])).toBeNull();
+    expect(
+      planJoin([
+        { ...older, payments: [payment] },
+        { ...newer, payments: [payment] },
+      ]),
+    ).toBeNull();
+  });
+
+  it('exactly one paid bill survives even when it is the newer one', async () => {
+    const { older, newer } = await base();
+    const payment = { id: id(1), amount: 100 } as unknown as NonNullable<Order['payments']>[number];
+    const plan = planJoin([older, { ...newer, payments: [payment] }]);
+    expect(plan?.survivor.id).toBe(newer.id);
+    expect(plan?.folded.map((order) => order.id)).toEqual([older.id]);
+  });
+
+  it('a sent dish does not fold freely; it needs the sheet and a PIN', async () => {
+    const { older, newer } = await base();
+    const sent = {
+      ...newer,
+      lines: (newer.lines ?? []).map((line) => ({ ...line, sent_at: T0 })),
+    };
+    expect(foldsFreely(sent, older)).toBe(false);
+    expect(joinsInOneTap([older, sent])).toBe(false);
+  });
+});

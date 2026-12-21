@@ -10,6 +10,7 @@ import { messageOf, type OrderTarget } from '../useOrderActions';
 import { ActionsSheet } from './ActionsSheet';
 import { undoStillApplies } from './tableActions';
 import { useFloorBill } from './useFloorBill';
+import { useJoinBills } from './useJoinBills';
 import '../floorActions.css';
 
 /** How long "Deshacer" stays offered (design 5.7). */
@@ -50,6 +51,7 @@ export function useFloorActions({
   const [toast, setToast] = useState<Toast | null>(null);
   const [failure, setFailure] = useState<string | null>(null);
   const bill = useFloorBill();
+  const joiner = useJoinBills(setJoining);
 
   const allOrders = useMemo(
     () => [
@@ -266,5 +268,13 @@ export function useFloorActions({
       </div>
     </>
   );
-  return { open, moving: moving !== null, moveTo, node };
+  return {
+    open,
+    moving: moving !== null,
+    moveTo,
+    node,
+    join: joiner.join,
+    joinBusy: joiner.busy,
+    joinFailed: joiner.failed,
+  };
 }

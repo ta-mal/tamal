@@ -88,6 +88,7 @@ import {
   type VoidInfo,
 } from './queries';
 import { redactOrderTexts } from './redactText';
+import { joinTableBills } from './tableJoin';
 import { localDb, localSync, useSyncState } from './store';
 import { localWrites, notifyWrite } from './writes';
 
@@ -324,6 +325,13 @@ export interface OrderCommands {
     targetId: string,
     authorizer?: { staffId: string; keys: PinKeys },
   ): Promise<Order>;
+  /**
+   * #1259: joins the open bills of one table that fold with nobody's PIN (nothing sent, paid or
+   * discounted; `tableJoin.planJoin`). `auto` is the tablet's own tidy-up (only the bills this
+   * device made, logged as automatic); `tap` is the "Unir" button (every bill that folds
+   * freely). Returns how many bills were folded.
+   */
+  joinTableBills(tableId: string, how: 'auto' | 'tap'): Promise<number>;
 }
 
 export type PayCommandInput = Omit<PaymentInput, 'tipApproval' | 'fixed' | 'mayAllowBigTip'> & {
@@ -1691,6 +1699,27 @@ export function createOrderCommands(
       } finally {
         authorizer?.keys.proofKey.fill(0);
       }
+    },
+
+    joinTableBills: async (tableId, how) => {
+      requireSell(who);
+      const folded = await serially(async () => {
+        const db = await writable(database);
+        const now = clock();
+        return joinTableBills(
+          {
+            db,
+            actor: { by: who.staffId, deviceId: who.deviceId, now },
+            settle: (orderId) => settlePrinted(db, orderId),
+            read: (orderId) => readOrder(db, orderId),
+            save: saveOrder,
+          },
+          tableId,
+          how,
+        );
+      });
+      if (folded > 0) notifyWrite();
+      return folded;
     },
 
     // A reopen another device made too is merged by the server into one step; the tablet counts

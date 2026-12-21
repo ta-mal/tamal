@@ -147,3 +147,19 @@
   min-block-size: 64px;
   font-size: 19px;
 }
+
+/* #1259: "Mesa 6 tiene 2 cuentas · Unir", under a tile and at the top of a bill. */
+.pos-twobills {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-block-start: 4px;
+  padding: 6px 10px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--muted);
+  color: var(--foreground);
+  font-weight: 600;
+}

@@ -1,0 +1,123 @@
+import type { Order } from '@tamal/api-client';
+import type { LocalDb, SqlStatement } from '../db/types';
+import type { Actor } from './orderDocs';
+import { discountedToCopy, mergeBlock, mergeNeedsManager, mergeOrders } from './transferDocs';
+
+/**
+ * #1259 (proposed, recommended default): two tablets that open one free table make two bills.
+ * The tablet that made the folded bill joins it into the surviving one by itself, when that
+ * needs nobody's PIN; everything else stays with the "Unir" banner. Pure rules first, then the
+ * one command that reads, joins and saves in a single batch.
+ */
+
+const earlier = (a: Order, b: Order): boolean =>
+  Date.parse(a.opened_at) !== Date.parse(b.opened_at)
+    ? Date.parse(a.opened_at) < Date.parse(b.opened_at)
+    : a.id < b.id;
+
+/** Whether `source` can fold into `target` with no one's PIN: nothing sent, paid or discounted. */
+export function foldsFreely(source: Order, target: Order): boolean {
+  return (
+    mergeBlock(source, target) === null &&
+    !mergeNeedsManager(source, false) &&
+    discountedToCopy(source).length === 0
+  );
+}
+
+export interface JoinPlan {
+  /** The bill that stays: the one with a payment, else the oldest. */
+  survivor: Order;
+  /** The bills that fold into it, newest first. Each one folds freely. */
+  folded: Order[];
+}
+
+/**
+ * What to do about the open bills of one table, or null when nothing joins by itself: fewer than
+ * two bills, a discount or a split on any, or payments on more than one (those stay for a person).
+ * Exactly one paid bill survives and the unpaid ones fold into it; with none paid the oldest
+ * survives. A bill that cannot fold freely (dishes already sent) is left out of `folded`.
+ */
+export function planJoin(orders: readonly Order[]): JoinPlan | null {
+  const open = orders.filter((order) => order.status === 'open' && order.table_id != null);
+  if (open.length < 2) return null;
+  if (open.some((order) => order.discount != null || order.split_mode !== 'none')) return null;
+  const paid = open.filter((order) => (order.payments ?? []).length > 0);
+  if (paid.length > 1) return null;
+  const survivor =
+    paid[0] ?? open.reduce((first, order) => (earlier(order, first) ? order : first));
+  const folded = open
+    .filter((order) => order.id !== survivor.id && foldsFreely(order, survivor))
+    .sort((a, b) => (earlier(a, b) ? 1 : -1));
+  return folded.length === 0 ? null : { survivor, folded };
+}
+
+/** Whether the "Unir" of a table's banner joins at one tap (true) or opens the join sheet. */
+export function joinsInOneTap(orders: readonly Order[]): boolean {
+  const open = orders.filter((order) => order.status === 'open');
+  const plan = planJoin(open);
+  return plan !== null && plan.folded.length === open.length - 1;
+}
+
+/** The bill the join sheet starts from when "Unir" cannot join at one tap: the newest unpaid one. */
+export function foldSource(orders: readonly Order[]): Order | undefined {
+  const newestFirst = [...orders].sort((a, b) => (earlier(a, b) ? 1 : -1));
+  return newestFirst.find((order) => (order.payments ?? []).length === 0) ?? newestFirst[0];
+}
+
+export interface JoinDeps {
+  db: LocalDb;
+  actor: Actor;
+  /** Waits for a ticket on its way to the printer for the order. */
+  settle: (orderId: string) => Promise<void>;
+  read: (orderId: string) => Promise<Order | null>;
+  save: (order: Order, nowMs: number) => SqlStatement[];
+}
+
+/**
+ * Joins the open bills of one table as `planJoin` says. `auto`: only the bills this device made
+ * (so a dish is never copied twice) and the join is logged as automatic. `tap`: every bill that
+ * folds freely, for the "Unir" button. Returns how many bills were folded.
+ */
+export async function joinTableBills(
+  deps: JoinDeps,
+  tableId: string,
+  how: 'auto' | 'tap',
+): Promise<number> {
+  const { db, actor } = deps;
+  const rows = await db.query(`SELECT id FROM pos_order WHERE status = 'open' AND table_id = ?`, [
+    tableId,
+  ]);
+  const orders: Order[] = [];
+  for (const row of rows) {
+    await deps.settle(String(row.id));
+    const order = await deps.read(String(row.id));
+    if (order !== null) orders.push(order);
+  }
+  const plan = planJoin(orders);
+  if (plan === null) return 0;
+  const mine = plan.folded.filter((order) => how === 'tap' || order.device_id === actor.deviceId);
+  if (mine.length === 0) return 0;
+  let survivor = plan.survivor;
+  const statements: SqlStatement[] = [];
+  const pairs: [string, string][] = [];
+  mine.forEach((source, index) => {
+    // Each join is a millisecond-spaced step of its own: a clock only moves forward.
+    const step: Actor = { ...actor, now: actor.now + index * 10 };
+    const joined = mergeOrders(source, survivor, step, { automatic: how === 'auto' });
+    statements.push(...deps.save(joined.source, actor.now));
+    pairs.push([joined.source.id, joined.target.id]);
+    survivor = joined.target;
+  });
+  statements.push(...deps.save(survivor, actor.now));
+  for (const [from, into] of pairs) {
+    // Queue both as one, at the older waiting time of the two (#1014).
+    statements.push({
+      sql: `UPDATE order_pending SET queued_at = (
+              SELECT MIN(queued_at) FROM order_pending WHERE order_id IN (?, ?)
+            ) WHERE order_id IN (?, ?)`,
+      params: [from, into, from, into],
+    });
+  }
+  await db.batch(statements);
+  return mine.length;
+}

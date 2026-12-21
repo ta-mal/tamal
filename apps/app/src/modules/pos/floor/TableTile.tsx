@@ -187,7 +187,7 @@ function TileBody({
         <>
           <span className="pos-table-who">
             {orders.length > 1 ? (
-              S.pos.floor.orders(orders.length)
+              S.pos.floor.accounts(orders.length)
             ) : (
               <OrderFacts order={first} who={who(first.assigned_to)} />
             )}
