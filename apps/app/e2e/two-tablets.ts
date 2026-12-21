@@ -83,6 +83,7 @@ export interface ServerOrder {
   status: string;
   table_id: string | null;
   merged_into_order_id: string | null;
+  flags: string[];
   lines: { name: string; qty: string; void: unknown }[];
   totals: { total: number };
 }

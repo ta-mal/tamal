@@ -42,6 +42,9 @@ class MergeSight:
     held: Mapping[UUID, Order] = field(default_factory=dict)
     """What the server held for those ids before the push: its lines are no new copies, and
     its voids were no part of this push's merge."""
+    stored: Mapping[UUID, Order] = field(default_factory=dict)
+    """#1271: the orders the pushed ones are merged into that the push does not bring, as the
+    server holds them (`auto_join`)."""
 
 
 def _is_copy(copy: OrderLine, line: OrderLine, tolerance: dt.timedelta) -> bool:

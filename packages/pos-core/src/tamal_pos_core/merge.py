@@ -56,6 +56,7 @@ from tamal_contracts.pos import (
     SyncFlag,
 )
 from tamal_contracts.sync import PushEntity, PushOutcome, PushRejection, PushResult
+from tamal_pos_core.auto_join import NO_AUTO_JOIN, auto_join_of
 from tamal_pos_core.cancel_cycle import approver_lost_void, cancelled_with_no_event
 from tamal_pos_core.context import UNCHECKED, PushContext
 from tamal_pos_core.flags import (
@@ -664,7 +665,8 @@ def merge_order(
         # it by `permission_missing` alone, which ends when the permission comes back.
         if ctx.proof_keys is not UNCHECKED and not approver_lost_void(stored, merged, ctx.staff):
             flags.add(SyncFlag.identity_unverified)
-    flags |= state_flags_of_order(merged, ctx)
+    auto = auto_join_of(merged, sight, ctx.clock_skew_tolerance) if sight else NO_AUTO_JOIN
+    flags |= state_flags_of_order(merged, ctx, auto)
     # #879: only the server makes a `qr` payment, its events or its reversal (section 5.10).
     # The mark `device_qr_fact` is sticky (carried from `stored` by `_finish`) and the hold rides
     # on it, so it ends with its own cause and no other (#903).

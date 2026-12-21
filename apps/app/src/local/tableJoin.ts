@@ -19,14 +19,42 @@ const earlier = (a: Order, b: Order): boolean =>
     ? Date.parse(a.opened_at) < Date.parse(b.opened_at)
     : a.id < b.id;
 
+/** #1271: the server accepts an automatic join of sent dishes when the bills were opened this close. */
+const AUTO_JOIN_WINDOW_MS = 5 * 60 * 1000;
+
 /**
- * Whether `source` can fold into `target` with no one's PIN: nothing sent, paid or discounted,
- * and no ticket that failed to print (a dish that may be on paper must not be copied unsent).
+ * #1271 (proposed, recommended default): two bills of one table, opened at most 5 minutes apart,
+ * neither with a payment, a discount (the order's or a dish's) or a split, join with no PIN even
+ * when dishes were already sent, and the join says so (`automatic`). The server checks the same
+ * facts (contract 5.1 rule 2d), so keep the two in step. A bill that was ever reopened still needs
+ * a manager, as the server asks for its cancel.
+ */
+export function joinsWithSentDishes(source: Order, target: Order): boolean {
+  const apart = Math.abs(Date.parse(source.opened_at) - Date.parse(target.opened_at));
+  const plain = (order: Order) =>
+    (order.payments ?? []).length === 0 &&
+    order.discount == null &&
+    order.split_mode === 'none' &&
+    (order.lines ?? []).every((line) => line.discount == null);
+  return (
+    source.table_id != null &&
+    source.table_id === target.table_id &&
+    apart <= AUTO_JOIN_WINDOW_MS &&
+    plain(source) &&
+    plain(target) &&
+    !mergeNeedsManager(source, true)
+  );
+}
+
+/**
+ * Whether `source` can fold into `target` with no one's PIN: nothing paid or discounted, no ticket
+ * that failed to print (a dish that may be on paper must not be copied unsent), and either
+ * nothing sent or the sent-dish exception above.
  */
 export function foldsFreely(source: Order, target: Order): boolean {
   return (
     mergeBlock(source, target) === null &&
-    !mergeNeedsManager(source, false) &&
+    (!mergeNeedsManager(source, false) || joinsWithSentDishes(source, target)) &&
     discountedToCopy(source).length === 0 &&
     !(source.events ?? []).some((event) => event.kind === 'print_failed')
   );
@@ -123,7 +151,9 @@ export async function joinTableBills(
     // Each join is a millisecond-spaced step of its own: a clock only moves forward.
     const step: Actor = { ...deps.who, now: now + index * 10 };
     const joined = mergeOrders(source, survivor, step, {
-      automatic: how === 'auto',
+      // A join of sent dishes with no PIN is the automatic rule's, even when a tap runs it:
+      // the server accepts it only when it is marked so (#1271).
+      automatic: how === 'auto' || mergeNeedsManager(source, false),
       sameParty: true,
     });
     statements.push(...deps.save(joined.source, now));

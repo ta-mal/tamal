@@ -279,3 +279,11 @@ Status (2026-12-11): contract v0.27.0 (the stock ledger, recipes and a count's v
 - Why: no POS path set `MenuItem.is_available`; see the `pos-sync.md` entry of the same title.
 - What it means: additive. New `PUT /v1/pos/menu-items/{menu_item_id}/availability`, models `ItemAvailabilityRequest` and `ItemAvailability` (`tamal_contracts.availability`), two PIN proof subjects (`item_sold_out`, `item_available`), contract section 5.11. Migration `20261220100000_pos_item_availability.sql` adds `menu_item_location.availability_changed_at` and `app.pos_set_item_availability`; `MenuItem` itself gets no new field.
 - Links: issue #1244, `docs/tamal/03-api-contract.md` section 5.11.
+
+### 2026-12-20 · Contract v0.59.0: an automatic join of sent dishes needs no manager's PIN (#1271, proposed, recommended default)
+
+- Status: proposed
+- Decided by: proposed, recommended default (ERMO did not answer; he owns `/v1/pos/*`). Contract PRs do not wait for Arturo.
+- Why: see the `pos-sync.md` entry "Auto-join of sent dishes needs no PIN".
+- What it means: additive, behaviour only. No field, route or migration change; `OrderEvent.data` of `merged_out` and `merged_in` carries `automatic: true`, and with the narrow conditions of contract section 5.1 rule 2d the server does not ask `pos.void` for the join's voids of sent dishes and its cancel.
+- Links: issue #1271, `docs/tamal/03-api-contract.md` section 5.1 rule 2d.
