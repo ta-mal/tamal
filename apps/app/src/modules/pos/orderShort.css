@@ -287,9 +287,11 @@
   }
 }
 
-/* A short phone (667 and 640 px tall): the app's bar is on the floor, not on an order, and the
-   rest of the chrome gives up the pixels it can, so the foot and two whole rows of dishes fit. */
-@media (max-width: 720px) and (max-height: 700px) {
+/* A short phone (667 and 640 px tall; up to 760, so a screen that grows by a keyboard's height
+   keeps the same layout instead of swapping the app's bar back in): the app's bar is on the
+   floor, not on an order, and the rest of the chrome gives up the pixels it can, so the foot and
+   two whole rows of dishes fit. */
+@media (max-width: 720px) and (max-height: 760px) {
   .shell:has(.pos-order) > .shell-bar {
     display: none;
   }

@@ -63,8 +63,11 @@ for (const size of SIZES) {
         .click();
       const who = `Guadalupe Hernandez Villalobos ${Math.random().toString(36).slice(2, 5)}`;
       await page.getByRole('button', { name: 'Nombre (opcional)' }).click();
-      await page.keyboard.type(who);
-      await page.keyboard.press('Enter');
+      const box = page.getByRole('textbox', { name: 'Nombre' });
+      await expect(box).toBeFocused();
+      await box.fill(who);
+      await expect(box).toHaveValue(who);
+      await box.press('Enter');
       await expect(page.getByRole('dialog')).toHaveCount(0);
       const title = page.getByRole('heading', { name: new RegExp(who) });
       await expect(title).toBeVisible();
@@ -76,7 +79,13 @@ for (const size of SIZES) {
         );
       expect(await cut(), 'the name is not cut').toBeLessThanOrEqual(1);
       await twoRows(page, 'takeout, empty');
-      for (const dish of dishes) await addDish(page, dish, false);
+      let total = 0;
+      for (const dish of dishes) {
+        await addDish(page, dish, false);
+        // The next tap and the send wait for the line to land: a send before that takes one line.
+        total += 45;
+        await expect(page.getByTestId('order-total')).toHaveText(`$${total.toFixed(2)}`);
+      }
       await clearSearch(page);
       await shot(page, 'takeout-dish');
       // Seats are the chairs of a table: a takeout has none, though the location uses them.
