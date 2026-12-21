@@ -531,6 +531,9 @@ export const S = {
       searchLabel: 'Buscar en el menú',
       clearSearch: 'Borrar búsqueda',
       categories: 'Categorías',
+      // DECISION (proposed, 2026-12-21, #1284): the arrow at the right of the tabs when some
+      // are cut off.
+      moreCategories: 'Ver más categorías',
       topSellers: 'Lo más pedido',
       results: (n: number) => (n === 1 ? '1 resultado' : `${n} resultados`),
       noResultsTitle: (query: string) => `Sin resultados para “${query}”`,

@@ -72,8 +72,9 @@ import '../floor.css';
 import '../order.css';
 import '../orderTablet.css';
 import '../orderFit.css';
-import '../orderName.css';
 import '../orderPhone.css';
+import '../orderName.css';
+import '../orderStrip.css';
 
 interface OrderScreenProps {
   /** An order to continue, or the table that gets one with its first dish. */

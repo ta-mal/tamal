@@ -18,6 +18,7 @@ import { useAutoJoin } from './useJoinBills';
 import '../floor.css';
 import '../floorPhone.css';
 import '../floorFit.css';
+import '../floorMove.css';
 
 /** #1242: who chose "Todas" (true) or "Mis mesas" (false), kept while the app stays open. */
 const CHOSEN = new Map<string, boolean>();
