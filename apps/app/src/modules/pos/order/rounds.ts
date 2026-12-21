@@ -81,8 +81,8 @@ export function roundsOf(rows: readonly TicketRow[]): Map<string, Round> {
 
 /**
  * The round that went out last: the one "otra ronda" means. The latest first send wins; two
- * rounds sent at one instant (two tablets) are told apart by their last send, then by their
- * first line's id, so every tablet picks the same one.
+ * rounds sent at one instant (two tablets) are told apart by their later last send, then by the
+ * smaller id of their first line, so every tablet picks the same one.
  */
 export function latestRound(rounds: ReadonlyMap<string, Round>): Round | undefined {
   let latest: Round | undefined;
@@ -96,7 +96,7 @@ function laterThan(a: Round, b: Round): boolean {
   const byAt = Date.parse(a.at) - Date.parse(b.at);
   if (byAt !== 0) return byAt > 0;
   if (a.last !== b.last) return a.last > b.last;
-  return (a.lineIds[0] ?? '').localeCompare(b.lineIds[0] ?? '') > 0;
+  return (a.lineIds[0] ?? '').localeCompare(b.lineIds[0] ?? '') < 0;
 }
 
 /** The names as a sentence part: "A", "A y B", "A, B y C". */

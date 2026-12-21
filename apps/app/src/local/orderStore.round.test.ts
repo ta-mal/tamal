@@ -73,6 +73,46 @@ describe('the round id of a send', () => {
     expect(more?.round_id).not.toBe(food?.round_id);
   });
 
+  it('keeps one round when a slow printer is confirmed after the tap (the bar timed out)', async () => {
+    const memory = openTestDb();
+    const db = Object.create(memory, { persistent: { value: true } }) as typeof memory;
+    await migrate(db);
+    await applySnapshot(
+      db,
+      snapshotOf({ stations: [COCINA, BARRA], menu_items: [TACO, BEBIDA], staff: [ANA] }),
+    );
+    let now = Date.parse('2026-12-16T18:00:00Z');
+    const slowBar: PrintDriver = {
+      print: (job) =>
+        Promise.resolve(
+          job.stationName === 'Barra' ? { ok: false, reason: 'timeout' } : { ok: true },
+        ),
+    };
+    const commands = createOrderCommands(
+      () => Promise.resolve(db),
+      WHO,
+      () => (now += 1000),
+      () => slowBar,
+    );
+    let order = await commands.addDish(
+      { orderId: null, tableId: TABLE_ID },
+      { menuItemId: TACO.id },
+    );
+    order = await commands.addDish({ orderId: order.id, tableId: null }, { menuItemId: BEBIDA.id });
+    const result = await commands.sendOrder(order.id);
+    expect(result.failed).toHaveLength(1);
+    // Minutes later the waiter saw the drinks ticket come out: "Sí, salió".
+    now += 120_000;
+    await commands.confirmSent(order.id, BARRA.id, result.failed[0]?.lineIds ?? []);
+
+    const lines = (await readOrder(db, order.id))?.lines ?? [];
+    const food = lines.find((l) => l.menu_item_id === TACO.id);
+    const drink = lines.find((l) => l.menu_item_id === BEBIDA.id);
+    expect(drink?.sent_at).not.toBeNull();
+    expect(food?.round_id).toMatch(UUID);
+    expect(drink?.round_id).toBe(food?.round_id);
+  });
+
   it('a repeated copy has no round until it is sent, and then has one of its own', async () => {
     const { db, commands } = await tablet();
     const first = await commands.addDish(

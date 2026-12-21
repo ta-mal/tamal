@@ -60,3 +60,17 @@ def test_a_round_is_not_set_on_a_line_nobody_sent() -> None:
     base = order([line(1)])
     other = edit(base, 10, note="Sin prisa")
     assert same_in_any_order(base, other).round_id is None
+
+
+def test_a_round_id_with_no_send_is_dropped_whatever_the_order_of_arrival() -> None:
+    base = order([line(1)])
+    odd = edit(base, 10, lines=with_line(base, L1, round_id=ROUND_A))
+    plain = edit(base, 20, note="Sin prisa")
+    assert same_in_any_order(odd, plain).round_id is None
+
+
+def test_the_same_instant_with_a_round_on_one_side_keeps_the_round() -> None:
+    base = order([line(1)])
+    a = edit(base, 10, lines=with_line(base, L1, sent_at=at(10)))
+    b = edit(base, 11, lines=with_line(base, L1, sent_at=at(10), round_id=ROUND_B))
+    assert same_in_any_order(a, b).round_id == ROUND_B

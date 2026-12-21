@@ -305,6 +305,8 @@ def _sent_round(old: OrderLine, new: OrderLine) -> UUID | None:
     """The round id travels with `sent_at` (#1261): the side that sent first keeps its round
     (the same instant: the smaller id, a side with one before a side with none), so every order
     of arrival ends with the same one."""
+    if old.sent_at is None and new.sent_at is None:
+        return None  # a round id with no send means nothing: arrival order must not matter
     if old.sent_at is None or new.sent_at is None:
         return (old if new.sent_at is None else new).round_id
     if old.sent_at != new.sent_at:

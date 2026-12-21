@@ -442,6 +442,29 @@ const printedKey = (orderId: string, stationId: string, lineId: string): string 
   `${orderId}:${stationId}:${lineId}`;
 
 /**
+ * #1261: the round id of the "Enviar" that tried to send a line (by line id), kept until the
+ * line is marked sent. A station whose ticket timed out is confirmed, reprinted or rerouted
+ * minutes later: its lines still belong to the round of that tap, so "Repetir" does not cut one
+ * tap in two. Lost with the page: those lines then make a round of their own.
+ */
+const tapRounds = new Map<string, string>();
+
+/** `sendLines` in the round of the tap that first tried these lines (or the given one). */
+function sendInRound(
+  order: Order,
+  lineIds: readonly string[],
+  stationId: string | null,
+  actor: Actor,
+  roundId?: string,
+): Order {
+  const round =
+    roundId ?? lineIds.map((lineId) => tapRounds.get(lineId)).find((r) => r !== undefined);
+  const after = sendLines(order, lineIds, stationId, actor, round);
+  for (const lineId of lineIds) tapRounds.delete(lineId);
+  return after;
+}
+
+/**
  * Marks lines sent whose ticket is on paper but was never saved (`printedNotSaved`). A ticket
  * that came out at another printer also gets its `print_rerouted` (#1070), only for the lines
  * this call marked.
@@ -453,7 +476,7 @@ function sendPrinted(
   actor: Actor,
 ): Order {
   const unsent = new Set((order.lines ?? []).filter((l) => l.sent_at == null).map((l) => l.id));
-  let after = sendLines(order, lineIds, stationId, actor);
+  let after = sendInRound(order, lineIds, stationId, actor);
   // #1148: a dish sent anyway (its first ticket failed) whose reroute is on paper but unsaved is
   // already sent: it still gets its `print_rerouted`, so it stops being owed.
   const owed = unprintedKitchenLines(order, stationId);
@@ -1908,7 +1931,7 @@ export function createOrderCommands(
         }
         const now = clock();
         const actor = { by: who.staffId, deviceId: who.deviceId, now };
-        const after = sendLines(current, lineIds, stationId, actor);
+        const after = sendInRound(current, lineIds, stationId, actor);
         // #1130: lines sent anyway whose ticket did not come out count as this call's too.
         const owed = unprintedKitchenLines(current, stationId);
         if (after !== current || lineIds.some((id) => owed.has(id))) {
@@ -1996,7 +2019,7 @@ export function createOrderCommands(
           const current = (await readOrder(db, orderId)) ?? first;
           const at = clock();
           const actor = { by: who.staffId, deviceId: who.deviceId, now: at };
-          const marked = sendLines(current, ids, stationId, actor);
+          const marked = sendInRound(current, ids, stationId, actor);
           await db.batch(saveOrder(rerouted(marked, stationId, ids, to, actor), at));
           notifyWrite();
           for (const id of ids) printedNotSaved.delete(printedKey(orderId, stationId, id));
@@ -2074,7 +2097,7 @@ export function createOrderCommands(
           const current = (await readOrder(db, orderId)) ?? first;
           const at = clock();
           const actor = { by: who.staffId, deviceId: who.deviceId, now: at };
-          const marked = sendLines(current, ids, stationId, actor);
+          const marked = sendInRound(current, ids, stationId, actor);
           await db.batch(saveOrder(rerouted(marked, stationId, ids, to, actor), at));
           notifyWrite();
           return { ok: true };
@@ -2125,6 +2148,9 @@ export function createOrderCommands(
       const { stations, fallback, context, wanted, tapped } = setup;
       // #1261: one id for this "Enviar", on every line it sends, whatever the station.
       const roundId = uuidv7(clock());
+      // A line a station could not confirm keeps this tap's round until it is marked sent
+      // (a line left from an earlier tap keeps that tap's: `sendInRound`).
+      for (const lineId of tapped) if (!tapRounds.has(lineId)) tapRounds.set(lineId, roundId);
       {
         const result: SendResult = { sent: [], failed: [], unprinted: [] };
         let saveFailure: Error | undefined;
@@ -2281,7 +2307,7 @@ export function createOrderCommands(
                     // save that fails leaves the lines unsent and the next Enviar tries again.
                     const latest = (await readOrder(db, orderId)) ?? current;
                     const actor = { by: who.staffId, deviceId: who.deviceId, now };
-                    const marked = sendLines(
+                    const marked = sendInRound(
                       outcome.reason === 'no_printer'
                         ? latest
                         : recordPrintFailed(
@@ -2308,7 +2334,7 @@ export function createOrderCommands(
                     return;
                   }
                   const actor = { by: who.staffId, deviceId: who.deviceId, now };
-                  const sentNow = sendLines(
+                  const sentNow = sendInRound(
                     current,
                     lines.map((line) => line.id),
                     station.id,
