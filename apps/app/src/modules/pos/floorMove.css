@@ -9,14 +9,19 @@
 .pos-table-amount {
   white-space: nowrap;
 }
-.pos-table-initials > [aria-hidden] {
-  display: none;
-}
-.pos-table-initials {
-  inset: auto;
-  inline-size: 1px;
-  block-size: 1px;
-  overflow: hidden;
+@media (min-width: 721px) and (max-width: 1100px) {
+  /* Where the tile is narrow the owner is named by the screen reader's words and the tile's
+     dimmed look; the floating circle covered the state. */
+  .pos-table-initials > [aria-hidden] {
+    display: none;
+  }
+  .pos-table-initials {
+    inset: auto;
+    inline-size: 1px;
+    block-size: 1px;
+    overflow: hidden;
+    background: none;
+  }
 }
 /* A tablet no taller than 800 px: as on a phone, the greeting keeps only its connection chips (its
    words are for a screen reader) and a free table is a low tile, so two and a half rows of tables

@@ -267,28 +267,41 @@ export function OrderScreen({ target, headingLevel, onLeave, onSent }: OrderScre
   const { joinedAway } = joinNotice;
   // #1283: the other tablet folded the bill on this screen into an older one: follow it, and say so.
   const foldedInto = order?.merged_into_order_id ?? null;
-  const foldedTable = order?.table_id ?? null;
+  // Not while a payment is open or money was taken on this bill: those screens have their own
+  // alerts (#1128, #1142), which following the bill would hide.
+  const holdsMoney = order !== null && moneyKeptOn(order) > 0;
   useEffect(() => {
-    if (foldedInto === null) return;
+    if (foldedInto === null || paying || holdsMoney) return;
     setOrderId((current) => (current === null ? current : foldedInto));
-    joinedAway(foldedTable);
-  }, [foldedInto, foldedTable, joinedAway]);
-  // The bill that stays: its table had two bills and now has one, and this tablet did not do it.
-  const billsHere =
-    foldedTable === null || floor === null
-      ? undefined
-      : doubledTables(floor).get(foldedTable)?.length;
-  const sawBills = useRef<{ table: string; count: number } | null>(null);
+    joinedAway(null);
+  }, [foldedInto, paying, holdsMoney, joinedAway]);
+  // The bill that stays: while its table has two bills the other one is watched. The waiter is
+  // told when that bill is gone from this device (a pull prunes a folded bill) or says it was
+  // folded into this one, AND this bill gained dishes meanwhile; a bill that was paid or moved
+  // away leaves this one's dishes as they were, so it says nothing.
+  const tableId = order?.table_id ?? null;
+  const thisId = order?.id ?? null;
+  const lineCount = order?.lines?.length ?? 0;
+  const otherBill =
+    tableId === null || floor === null
+      ? null
+      : (doubledTables(floor)
+          .get(tableId)
+          ?.find((each) => each.id !== thisId)?.id ?? null);
+  const watching = useRef<{ id: string; lines: number; bills: number } | null>(null);
   const { joined: sayJoined } = joinNotice;
   useEffect(() => {
-    if (foldedTable === null || foldedInto !== null) return;
-    if (billsHere !== undefined) {
-      sawBills.current = { table: foldedTable, count: billsHere };
-    } else if (sawBills.current?.table === foldedTable) {
-      sayJoined(foldedTable, sawBills.current.count);
-      sawBills.current = null;
+    if (otherBill !== null) {
+      if (watching.current?.id !== otherBill) {
+        watching.current = { id: otherBill, lines: lineCount, bills: 2 };
+      }
+      return;
     }
-  }, [billsHere, foldedTable, foldedInto, sayJoined]);
+    const seen = watching.current;
+    if (seen === null || thisId === null || tableId === null) return;
+    watching.current = null;
+    if (lineCount > seen.lines) sayJoined(tableId, seen.bills);
+  }, [otherBill, lineCount, thisId, tableId, sayJoined]);
   useAutoJoin(floor, {
     onNotice: joinNotice.joined,
     only: order?.table_id ?? null,

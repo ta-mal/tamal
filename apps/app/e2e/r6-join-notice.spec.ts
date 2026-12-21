@@ -36,18 +36,20 @@ test.describe('two tablets, one table: both waiters are told of the join (#1283)
     await a.context().setOffline(false);
     await b.context().setOffline(false);
 
+    // The notice stays 9 seconds: both tablets are watched at the same time.
+    await Promise.all(
+      [a, b].map(async (each) => {
+        await expect(each.getByTestId('join-notice')).toContainText(
+          `Mesa ${own.label} tenía 2 cuentas: se unieron en una.`,
+          { timeout: 40_000 },
+        );
+      }),
+    );
     for (const each of [a, b]) {
       await expect(each.getByTestId('order-total')).toHaveText('$150.00', { timeout: 40_000 });
-      await expect(each.getByTestId('join-notice')).toContainText(`Mesa ${own.label}`, {
-        timeout: 20_000,
-      });
     }
     await expect
       .poll(() => billsOnServer(a, own.id), { timeout: 40_000 })
       .toMatchObject({ open: 1 });
-    const texts = await Promise.all(
-      [a, b].map((each) => each.getByTestId('join-notice').innerText()),
-    );
-    for (const text of texts) expect(text).toContain(`tenía 2 cuentas: se unieron en una`);
   });
 });
