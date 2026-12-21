@@ -461,17 +461,9 @@
 .pos-sheet::backdrop {
   background: rgba(6, 46, 35, 0.45);
 }
-.pos-sheet[open] {
-  animation: pos-sheet-up 160ms var(--ease-out);
-}
-/* A fade, not a slide (TM-1319): a button that moves under a finger loses the tap (the finger
-   goes down on it and comes up beside it, so no click). The sheet is where it will stay from the
-   first frame, and every button is interactive at once. */
-@keyframes pos-sheet-up {
-  from {
-    opacity: 0;
-  }
-}
+/* No slide or fade on open (TM-1319, #1332): a button that moves or changes under a finger loses
+   the tap (the finger goes down on it and comes up beside it, so no click). The sheet is where
+   it will stay from the first frame, and every button is interactive at once. */
 @media (min-width: 720px) {
   .pos-sheet {
     margin: auto;
