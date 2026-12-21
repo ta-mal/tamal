@@ -71,9 +71,7 @@ for (const size of SIZES) {
       await page.waitForTimeout(21_000);
       await addDish(page, names[0] ?? '', true);
       await addDish(page, names[1] ?? '', true);
-      await ticket(page)
-        .getByRole('button', { name: /^Enviar/ })
-        .click();
+      await send(page);
       await expect(ticket(page).getByTestId('round-head')).toHaveCount(1);
       await shot(page, 'real-two-rounds');
       expect(await wholeLines(page), 'two rounds').toBeGreaterThanOrEqual(4);
