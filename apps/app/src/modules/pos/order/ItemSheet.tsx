@@ -41,7 +41,7 @@ export interface ItemSheetTarget {
   /** The row being changed, with its line as it is now. Left out: a new line. */
   editing?: { rowKey: string; line: OrderLine };
   /** The order's guests and the seats its lines already use, for the seat chooser. */
-  seats?: { guests: number | null; used: readonly number[] };
+  seats?: { guests: number | null; used: readonly number[]; current?: number | null };
 }
 
 /** What the person chose: what `addDish` and `replaceDish` take, apart from the dish. */
@@ -139,7 +139,10 @@ function ItemForm({
   const [priceText, setPriceText] = useState(() =>
     editing !== undefined && openPrice ? pesosText(editing.line.price) : '',
   );
-  const [seat, setSeat] = useState<number | null>(editing?.line.seat ?? null);
+  // A new dish takes the seat chosen on the order's seat strip (#1201); a line keeps its own.
+  const [seat, setSeat] = useState<number | null>(
+    editing === undefined ? (target.seats?.current ?? null) : (editing.line.seat ?? null),
+  );
   const [tried, setTried] = useState(false);
   // #750 (proposed): the PIN pad of the manager who allows a price under the floor.
   const [asking, setAsking] = useState(false);

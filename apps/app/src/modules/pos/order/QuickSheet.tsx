@@ -68,7 +68,7 @@ export function QuickForm({
     qty: editing === undefined ? 1 : (wholeQty(editing.line.qty) ?? 1),
     options: optionsOf(rules, sel),
     note: text.trim() === '' ? null : text.trim(),
-    seat: editing?.line.seat ?? null,
+    seat: editing === undefined ? (target.seats?.current ?? null) : (editing.line.seat ?? null),
   });
 
   const submit = () => {

@@ -641,6 +641,13 @@ export const S = {
       seatN: (n: number) => `Asiento ${n}`,
       seatSpoken: (n: number) => `Asiento ${n}`,
       moreSeats: 'Otro asiento',
+      // DECISION (proposed, recommended default, #1201, design 08 section 5.2): the seat strip
+      // "Mesa · 1 · 2 · 3 · 4" above the order's lines, only when the location turned seats on.
+      // The seat tapped is the seat of every dish added after it; "Mesa" is no seat (the whole
+      // table). Text: "Asiento", "Mesa", "Toda la mesa", "Otro asiento".
+      seatStripLabel: 'Asiento',
+      seatStripTable: 'Mesa',
+      seatStripTableSpoken: 'Toda la mesa, sin asiento',
     },
     ticket: {
       label: 'Pedido',
@@ -822,6 +829,14 @@ export const S = {
       list: 'Cuentas',
       equal: 'En partes iguales',
       byItem: 'Por platillo',
+      // DECISION (proposed, recommended default, #1201, design 08 section 5.5): "Por asiento", 1
+      // tap, one check per seat in use, shown only when the location turned seats on. A dish with
+      // no seat cannot be shared between checks (the contract has no such split), so it starts on
+      // check 1 and the sheet says so. Text: "Por asiento", "2 asientos", "Sin asiento: ...".
+      bySeat: 'Por asiento',
+      bySeatCount: (count: number) => `${count} asientos`,
+      unseated: (names: readonly string[]) =>
+        `Sin asiento: ${names.join(', ')}. Empiezan en la cuenta 1: cámbialos aquí abajo si no es así.`,
       mode: 'Cómo dividir',
       parts: 'Partes',
       // #1165 (proposed): tapping a number splits at once (design 5.5); "Otro" opens the stepper.
