@@ -6783,6 +6783,19 @@
             "description": "The line this one was made to replace (another quantity, other options): how a line that was not sent yet is changed. Part of what the line is: fixed.",
             "title": "Replaces Line Id"
           },
+          "round_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Since v0.64.0 (#1261, proposed): the round this line went out in. The device makes one id per \"Enviar\" and stamps it, with `sent_at`, on every line that tap sends (every station). Set once and travels with `sent_at`: the earliest `sent_at` stands, and its round id with it (the same instant: the smaller id). \"Repetir\" and the round headers group by it. Absent or null (a line from before, or sent by an older device): the app groups it by the time of `sent_at`, as before.",
+            "title": "Round Id"
+          },
           "seat": {
             "anyOf": [
               {
@@ -15453,7 +15466,7 @@
   "info": {
     "description": "\nOne API for the Tamal app: the POS and the ERP are two modules over the same data.\n\n**Conventions** (full text in `docs/tamal/03-api-contract.md`):\n- Money is an integer number of **centavos**. Quantities, unit prices, percentages and rates\n  are **decimal strings** (`\"1.5\"`). Instants carry a UTC offset.\n- Every error has the same body: `{\"error\": {\"code\", \"message\", \"message_es\", ...}}`.\n- Lists are paged: `{\"items\": [...], \"next_cursor\": \"...\"}`.\n- `x-permission` on an operation is the permission the caller needs, and `x-role-permissions`\n  at the top of this document is what each role may do (`tamal_contracts.permissions`).\n- `userAuth` is a person's session (their account, or a PIN typed on a paired device);\n  `deviceAuth` is a paired POS device.\n",
     "title": "Tamal API",
-    "version": "0.63.0"
+    "version": "0.65.0"
   },
   "openapi": "3.1.0",
   "paths": {
