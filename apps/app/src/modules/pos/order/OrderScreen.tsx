@@ -218,6 +218,9 @@ export function OrderScreen({ target, headingLevel, onLeave, onSent }: OrderScre
   const voided = useMemo(() => (order === null ? [] : voidedRows(order)), [order]);
   const unsent = useMemo(() => unsentByItem(rows), [rows]);
   const unsentCount = useMemo(() => pieces(unsentRows(rows)), [rows]);
+  // A dish held back from the send goes by its line's id: a join copies it with a new id and the
+  // hold would drop without a sign, so this tablet's own join waits while one is held (#1259).
+  const holding = useMemo(() => unsentRows(rows).some((row) => held.has(row.key)), [rows, held]);
   const canSell = pos !== null && hasPermission(pos.permissions, 'pos.sell');
   // #1194: Cobrar with dishes unsent asks first; "Enviar y cobrar" sends them all.
   const sendAll = useCallback(() => {
@@ -247,10 +250,12 @@ export function OrderScreen({ target, headingLevel, onLeave, onSent }: OrderScre
   const { disarm } = payAsk;
   // #1259: the other tablet's bill of this table usually arrives while dishes are still being
   // added, before anything is sent: this tablet folds its own bill into the older one now, and
-  // the screen follows the dishes. Held while a sheet, a send, a bill or a payment is open.
+  // the screen follows the dishes. Held while a sheet, a send, a bill or a payment is open, and
+  // while a dish is held back from the send.
   useAutoJoin(floor, {
     only: order?.table_id ?? null,
     paused:
+      holding ||
       sheet !== null ||
       paying ||
       splitting ||

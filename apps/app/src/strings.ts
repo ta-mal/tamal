@@ -705,6 +705,11 @@ export const S = {
       // DECISION (proposed, 2026-12-16, #168): the note typed on a void, under its trail.
       voidedNote: (note: string) => `Nota: ${note}`,
       sentTo: (stations: string) => `Enviado a ${stations}.`,
+      // DECISION (proposed, recommended default, 2026-12-20, #1259): "Enviar" tapped while the
+      // tablet joined this bill into the table's older one sends nothing; the screen is on the
+      // bill that stays, with this note, so the waiter checks it and taps Enviar again.
+      joinedBeforeSend:
+        'Esta cuenta se unió con la otra de la mesa. Revisa y toca Enviar otra vez.',
       // DECISION (proposed, 2026-12-16, #1038; design 5.3): after "Enviar" the waiter is back on
       // Mesas, a toast says where it went for 5 s with a way back to the table.
       sentToast: (table: string, stations: string) => `${table}: enviado a ${stations}`,

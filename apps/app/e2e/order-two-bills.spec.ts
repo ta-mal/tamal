@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { type BrowserContext, expect, test } from '@playwright/test';
 import { leaveOrder } from './helpers';
-import { add, billsOnServer, cell, makeDish, tablet, tile, unique } from './two-tablets';
+import { add, billsOnServer, cell, makeDish, nextPull, tablet, tile, unique } from './two-tablets';
 
 /**
  * Two tablets open one free table at the same time (#1259): each makes its own bill. The tablet
@@ -44,11 +44,12 @@ test.describe('two tablets, one free table, two bills (#1259)', () => {
     await expect
       .poll(() => billsOnServer(a, own.id), { timeout: 40_000 })
       .toMatchObject({ open: 1, dishes: [gringa, taco].sort(), total: 15000 });
+    // The tile shows $150.00 while the table still has two $75.00 bills: the band is gone only
+    // once each tablet has pulled the join the server now holds.
     for (const each of [a, b]) {
-      await expect(tile(each, own.label)).toContainText('$150.00', { timeout: 30_000 });
-      await expect(cell(each, own.label).getByTestId('two-bills')).toHaveCount(0, {
-        timeout: 30_000,
-      });
+      await nextPull(each);
+      await expect(tile(each, own.label)).toContainText('$150.00');
+      await expect(cell(each, own.label).getByTestId('two-bills')).toHaveCount(0);
     }
   });
 

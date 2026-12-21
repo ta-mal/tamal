@@ -135,9 +135,28 @@ export async function tablet(
   opened.push(context);
   await shareTable(context, own);
   const page = await context.newPage();
+  // The table comes with the tablet's first snapshot, which starts once it is paired: wait for
+  // that answer, however long the shared mock takes under load, then for the tile it brings.
+  const snapshot = page.waitForResponse(
+    (r) => new URL(r.url()).pathname.endsWith('/v1/pos/snapshot') && r.ok(),
+    { timeout: 60_000 },
+  );
   await pairByLink(page);
   await enter(page, 'Ana', '3333');
-  // Two tablets per test and four tests at a time: the first snapshot can take a while.
-  await expect(tile(page, own.label)).toBeVisible({ timeout: 30_000 });
+  await snapshot;
+  await expect(tile(page, own.label)).toBeVisible();
   return page;
+}
+
+/**
+ * Waits until a pull this tablet asks for after the call has its answer: what the server held at
+ * the call has then reached the tablet (it asks every 5 seconds). `page.request` calls, such as
+ * `serverOrders`, are not the tablet's and do not count.
+ */
+export async function nextPull(page: Page): Promise<void> {
+  const asked = await page.waitForRequest(
+    (r) => new URL(r.url()).pathname.endsWith('/v1/pos/sync/pull'),
+    { timeout: 30_000 },
+  );
+  await asked.response();
 }

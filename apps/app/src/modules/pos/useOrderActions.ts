@@ -459,15 +459,22 @@ export function useOrderActions(
   const send = useCallback<OrderActions['send']>(
     (held) => {
       if (commands === null || known.current.id === null) return;
+      const tapped = known.current.id;
       setSending(true);
       setSendNote(null);
       setFailures([]);
       // Behind any change still being saved: what was just tapped goes in this send.
       tail.current = tail.current.then(async () => {
         try {
-          // Read when its turn comes: a join made while it waited moved the dishes to another bill.
+          // A join made while it waited (#1259) moved the dishes to the bill that stays, with new
+          // line ids: the holds no longer match and that bill may have the other tablet's dishes.
+          // Nothing goes to the kitchen; the waiter looks at the bill that stays and sends again.
           const orderId = known.current.id;
           if (orderId === null) return;
+          if (orderId !== tapped) {
+            setSendNote({ tone: 'bad', text: S.pos.ticket.joinedBeforeSend });
+            return;
+          }
           // The lines to send are worked out from the order as saved by now: a dish tapped just
           // before "Enviar" is in it. Holds only count while two or more dishes are unsent.
           const saved = known.current.order;
