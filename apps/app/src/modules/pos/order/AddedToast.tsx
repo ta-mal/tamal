@@ -5,6 +5,10 @@ import { S } from '../../../strings';
 export const ADDED_TOAST_MS = 5_000;
 /** The strip under the menu that the notice takes while it shows: its 44 px button, padding, air. */
 const TOAST_ROOM = 72;
+/** Under this much room the strip is not worth taking (the toast needs its 44 px button). */
+const TOAST_FIT = 56;
+/** The menu's own minimum height on a phone (`order.css`): it never gives up more than that. */
+const MENU_MIN = 160;
 
 /** "Gringa + queso en el pedido", with the way to add another extra to that same line. */
 export interface AddedNotice {
@@ -47,14 +51,34 @@ export function AddedToast({
     // #1287: the toast has a strip of its own under the menu. The pane gives up its last
     // `TOAST_ROOM` px while the notice shows, so the toast covers no dish the waiter is tapping
     // (the dishes above do not move: only the bottom of the pane is cut).
-    if (menu instanceof HTMLElement) menu.style.marginBlockEnd = `${String(TOAST_ROOM)}px`;
+    // A short screen keeps the menu its minimum (`MENU_MIN` px): the strip is only as tall as
+    // that leaves, and none at all under the toast's own height (the toast then lies over the
+    // menu's foot, as before), so the order's panel never starts to scroll because of it.
+    const before = menu.getBoundingClientRect().height;
+    const spare = Math.floor(before - MENU_MIN);
+    let room = spare >= TOAST_FIT ? Math.min(TOAST_ROOM, spare) : 0;
+    if (menu instanceof HTMLElement && room > 0) {
+      menu.style.marginBlockEnd = `${String(room)}px`;
+    }
     const place = () => {
+      // The strip must not make the panel scroll (the ticket's foot stays in view): whenever it
+      // does, it is given back and the toast lies over the menu's foot, as before.
+      const panel = menu.closest('.panel');
+      if (
+        room > 0 &&
+        menu instanceof HTMLElement &&
+        panel instanceof HTMLElement &&
+        panel.scrollHeight - panel.clientHeight > 1
+      ) {
+        menu.style.removeProperty('margin-block-end');
+        room = 0;
+      }
       const rect = menu.getBoundingClientRect();
       const pane = {
         left: rect.left,
         width: rect.width,
         height: rect.height,
-        bottom: rect.bottom + TOAST_ROOM,
+        bottom: rect.bottom + room,
       };
       // A pane with no size (hidden) gives no place: the stylesheet's own corner stays.
       if (pane.width === 0 || pane.height === 0) {
