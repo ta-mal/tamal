@@ -19,6 +19,7 @@ import { formatCentavos, S } from '../../../strings';
 import { Icon } from '../../../ui/Icon';
 import { usePosContext } from '../PosContext';
 import { MarkSheet } from './MarkSheet';
+import { useCatsFade } from './useCatsFade';
 import { indexMenu, isAvailable, search, TOP_SELLERS_SHOWN, topSellerItems } from './menu';
 import { type GroupRule, needsChoice, rulesOf } from './modifiers';
 
@@ -307,6 +308,8 @@ export function MenuPane({ catalog, unsent, onTap, onExtras, onNote }: MenuPaneP
   const current = onTop
     ? undefined
     : (sections.find((section) => section.id === sectionId) ?? sections[0]);
+  const catsRow = useRef<HTMLDivElement>(null);
+  useCatsFade(catsRow, searching ? '' : onTop ? TOP_TAB : (current?.id ?? ''));
   const shown = useMemo(
     () => (searching ? search(index, deferredQuery) : onTop ? top : (current?.items ?? [])),
     [searching, index, deferredQuery, current, onTop, top],
@@ -364,7 +367,7 @@ export function MenuPane({ catalog, unsent, onTap, onExtras, onNote }: MenuPaneP
       )}
 
       {sections.length > 0 && (
-        <div className="pos-cats" role="group" aria-label={S.pos.menu.categories}>
+        <div ref={catsRow} className="pos-cats" role="group" aria-label={S.pos.menu.categories}>
           {top.length > 0 && (
             <button
               type="button"

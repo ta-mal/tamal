@@ -1,5 +1,16 @@
-import { expect, type Page, test } from '@playwright/test';
-import { enter, giveOwnTable, keepSalesOnTablet, openPay, pairByLink } from './helpers';
+import { expect, test } from '@playwright/test';
+import {
+  checks,
+  expectFootWhole,
+  menu,
+  payPart,
+  seat,
+  send,
+  shot,
+  split,
+  ticket,
+  wholeLines,
+} from './ticket-helpers';
 
 /**
  * #1191 and #1190: on a landscape tablet the ticket shows several order lines (a waiter checks the
@@ -9,115 +20,10 @@ import { enter, giveOwnTable, keepSalesOnTablet, openPay, pairByLink } from './h
  * `TAMAL_SHOTS=<folder>` also takes pictures (`TAMAL_SHOT_TAG` names them: before, after).
  */
 
-const OWNER = { Authorization: 'Bearer mock-owner' };
-const OUT = process.env.TAMAL_SHOTS;
-const TAG = process.env.TAMAL_SHOT_TAG ?? 'after';
 const SIZES = [
   { width: 1280, height: 800 },
   { width: 1024, height: 768 },
 ];
-
-const menu = (page: Page) => page.getByRole('region', { name: 'Menú', exact: true });
-const ticket = (page: Page) => page.getByRole('region', { name: 'Pedido', exact: true });
-const checks = (page: Page) => page.getByRole('region', { name: 'Cuentas' });
-
-async function shot(page: Page, name: string): Promise<void> {
-  if (OUT === undefined) return;
-  const size = page.viewportSize();
-  await page.screenshot({
-    path: `${OUT}/${TAG}-${String(size?.width)}x${String(size?.height)}-${name}.png`,
-  });
-}
-
-/**
- * A table of its own with `count` dishes of `price` centavos on its order (the first two on
- * different stations, so a tablet with no printer has two notices to give after Enviar).
- */
-async function seat(
-  page: Page,
-  size: { width: number; height: number },
-  count: number,
-  price = 3500,
-): Promise<string[]> {
-  await page.setViewportSize(size);
-  const label = await giveOwnTable(page);
-  const stations = await page.request.get('/v1/stations', { headers: OWNER });
-  const list = ((await stations.json()) as { items: { id: string; name: string }[] }).items;
-  const categories = await page.request.get('/v1/menu/categories', { headers: OWNER });
-  const [category] = ((await categories.json()) as { items: { id: string }[] }).items;
-  const kitchen = list.find((s) => s.name === 'Cocina');
-  const bar = list.find((s) => s.name === 'Barra');
-  if (category === undefined || kitchen === undefined || bar === undefined) {
-    throw new Error('The demo has no categories and no Cocina and Barra stations.');
-  }
-  const stamp = Math.random().toString(36).slice(2, 7);
-  const names: string[] = [];
-  for (let i = 0; i < count; i += 1) {
-    const name = `Plato${String(i + 1)}${stamp}`;
-    names.push(name);
-    const made = await page.request.post('/v1/menu/items', {
-      headers: OWNER,
-      data: {
-        name,
-        category_id: category.id,
-        price,
-        station_id: i % 2 === 0 ? kitchen.id : bar.id,
-      },
-    });
-    expect(made.ok()).toBe(true);
-  }
-  await keepSalesOnTablet(page);
-  await pairByLink(page);
-  await enter(page, 'Beto', '2222');
-  await page
-    .locator('.pos-table', { has: page.locator('.pos-table-label', { hasText: label }) })
-    .click();
-  await expect(page.getByRole('heading', { name: `Mesa ${label}` })).toBeVisible();
-  for (const name of names) {
-    await menu(page).getByRole('searchbox', { name: 'Buscar en el menú' }).fill(name);
-    await menu(page)
-      .getByRole('button', { name: new RegExp(name) })
-      .click();
-  }
-  await expect(ticket(page).locator('.pos-tline')).toHaveCount(count);
-  return names;
-}
-
-/** How many lines lie whole inside the lines' box, with the box scrolled to its top. */
-async function wholeLines(page: Page): Promise<number> {
-  return page.evaluate(() => {
-    const box = document.querySelector('.pos-ticket-scroll');
-    if (box === null) return 0;
-    box.scrollTop = 0;
-    const view = box.getBoundingClientRect();
-    return [...box.querySelectorAll('.pos-tline:not(.is-voided)')].filter((line) => {
-      const r = line.getBoundingClientRect();
-      return r.top >= view.top - 1 && r.bottom <= view.bottom + 1;
-    }).length;
-  });
-}
-
-/** The ticket's foot is in the window and nothing in it overlaps the next thing. */
-async function expectFootWhole(page: Page): Promise<void> {
-  const view = page.viewportSize();
-  const geometry = await page.evaluate(() => {
-    const rect = (el: Element | null) => el?.getBoundingClientRect() ?? null;
-    const buttons = [...document.querySelectorAll('.pos-ticket-actions button')].map((b) => {
-      const r = b.getBoundingClientRect();
-      return { name: b.textContent, top: r.top, bottom: r.bottom, left: r.left, right: r.right };
-    });
-    const lines = rect(document.querySelector('.pos-ticket-scroll'));
-    const foot = rect(document.querySelector('.pos-ticket-foot'));
-    return { buttons, linesBottom: lines?.bottom ?? 0, footTop: foot?.top ?? 0 };
-  });
-  expect(geometry.buttons.length).toBeGreaterThan(0);
-  for (const b of geometry.buttons) {
-    expect(b.bottom, `${b.name} is in the window`).toBeLessThanOrEqual(view?.height ?? 0);
-  }
-  expect(geometry.linesBottom, 'the lines end above the foot').toBeLessThanOrEqual(
-    geometry.footTop + 1,
-  );
-}
 
 for (const size of SIZES) {
   const tag = `${String(size.width)}x${String(size.height)}`;
@@ -190,7 +96,7 @@ for (const size of SIZES) {
     test('a split table keeps at least four lines whole, before and after a part is paid', async ({
       page,
     }) => {
-      await seat(page, size, 5, 9250 * 3);
+      await seat(page, size, 5, { price: 9250 * 3 });
       await split(page, 3);
       await shot(page, 'ticket-split');
       expect(await wholeLines(page), 'split').toBeGreaterThanOrEqual(4);
@@ -204,7 +110,7 @@ for (const size of SIZES) {
     test('sent, split in 3 and one part paid (the fullest ticket): at least four lines whole', async ({
       page,
     }) => {
-      await seat(page, size, 5, 9250 * 3);
+      await seat(page, size, 5, { price: 9250 * 3 });
       await send(page);
       await split(page, 3);
       await payPart(page);
@@ -213,34 +119,6 @@ for (const size of SIZES) {
       await expectFootWhole(page);
     });
   });
-}
-
-/** Enviar: the tablet has no printer, so the ticket says so, one notice per station. */
-async function send(page: Page): Promise<void> {
-  await ticket(page)
-    .getByRole('button', { name: /^Enviar/ })
-    .click();
-  const alert = ticket(page).getByRole('alert');
-  await expect(alert).toBeVisible();
-  await expect(alert.getByRole('listitem')).toHaveCount(2);
-}
-
-async function split(page: Page, parts: number): Promise<void> {
-  await page.getByRole('button', { name: 'Dividir cuenta' }).click();
-  await page
-    .getByRole('dialog', { name: 'Dividir cuenta' })
-    .getByRole('button', { name: `${String(parts)} partes` })
-    .click();
-  await expect(checks(page).getByRole('listitem')).toHaveCount(parts);
-}
-
-/** Pays the part Cobrar names, in cash, exactly. */
-async function payPart(page: Page): Promise<void> {
-  await openPay(page, page.locator('.pos-pay-button'));
-  const sheet = page.getByRole('dialog', { name: 'Cobrar' });
-  await sheet.getByRole('button', { name: /Exacto/ }).click();
-  await expect(sheet).toBeHidden();
-  await expect(page.getByRole('region', { name: 'Cobros de la cuenta' })).toBeVisible();
 }
 
 /** True when the two boxes share any area. */
@@ -257,7 +135,7 @@ for (const size of SIZES) {
   test(`a table split in 3 at ${tag}: every part and Imprimir whole, the part label clear of Cobrar (#1190)`, async ({
     page,
   }) => {
-    await seat(page, size, 1, 9250 * 3);
+    await seat(page, size, 1, { price: 9250 * 3 });
     await page.getByRole('button', { name: 'Dividir cuenta' }).click();
     const sheet = page.getByRole('dialog', { name: 'Dividir cuenta' });
     await sheet.getByRole('button', { name: '3 partes' }).click();

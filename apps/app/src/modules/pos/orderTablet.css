@@ -289,8 +289,10 @@
     gap: 6px 16px;
     align-content: stretch;
   }
+  /* The bar (back, table, move) is the left column's: the ticket starts at the top, beside it,
+     so its lines have the bar's 60 px too (#1191, round 5). */
   .panel > .pos-order > .pos-order-head {
-    grid-column: 1 / -1;
+    grid-column: 1;
     grid-row: 1;
   }
   /* Never so short that the ticket has less than 440 px (the bar above it about 66, a 6 px gap): on a short
@@ -369,7 +371,7 @@
   }
   .panel > .pos-order > .pos-order-body > .pos-ticket {
     grid-column: 2;
-    grid-row: 2 / 4;
+    grid-row: 1 / 4;
     min-height: 0;
   }
 }
