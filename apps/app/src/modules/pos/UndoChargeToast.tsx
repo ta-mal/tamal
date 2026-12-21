@@ -118,16 +118,21 @@ export function UndoChargeToast({ onOpen }: { onOpen: (target: OrderTarget) => v
     <div className="pos-toasts is-undo" role="status" data-testid="undo-toast">
       {offer !== null && (
         <p className="pos-toast">
-          {T.shown(offer.label)}
+          {offer.closed ? T.shown(offer.label) : T.shownPart(offer.label)}
           <button
             type="button"
             className="pos-toast-action"
             disabled={busy}
             data-testid="undo-charge"
             onClick={() => {
-              const { label, orderId, tableId, tableLabel } = offer;
+              const { label, orderId, tableId, tableLabel, closed } = offer;
               void undo().then((ok) => {
-                if (ok) setDone({ target: { orderId, tableId, tableLabel }, text: T.done(label) });
+                if (ok) {
+                  setDone({
+                    target: { orderId, tableId, tableLabel },
+                    text: closed ? T.done(label) : T.donePart(label),
+                  });
+                }
               });
             }}
           >

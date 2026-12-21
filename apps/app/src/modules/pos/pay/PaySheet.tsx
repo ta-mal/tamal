@@ -21,6 +21,7 @@ import { closeSteps, type ReceiptState, type Says } from './closeSteps';
 import { type Draft, type Form, readDraft, tipOf, totalDue } from './draft';
 import { parsePesos, pesosText } from './pesos';
 import { quickCash } from './quickCash';
+import { seatCheckName } from '../order/seatChecks';
 import '../orderSheet.css';
 import '../pay.css';
 
@@ -141,6 +142,16 @@ export function PaySheet({ order, onClose }: PaySheetProps) {
   const [round, setRound] = useState(0);
   const [clean, setClean] = useState(false);
   const current = done?.order ?? order;
+  // TM-1319: a part payment taken back on this sheet asks for the payment again, once the order
+  // on screen shows it reversed (the form reads what is due when it opens).
+  const [undone, setUndone] = useState<string | null>(null);
+  useEffect(() => {
+    if (undone === null) return;
+    if (!(order.payments ?? []).some((p) => p.id === undone && p.reversal != null)) return;
+    setUndone(null);
+    setDone(null);
+    setRound((n) => n + 1);
+  }, [undone, order]);
   // #1136: "Exacto" that closed the check, with the receipt out and nothing to tell: the cashier
   // sees "Cuenta cerrada" for a moment and is back on Mesas with no "Listo" tap.
   const autoLeave =
@@ -184,9 +195,15 @@ export function PaySheet({ order, onClose }: PaySheetProps) {
               </button>
             )}
             {/* #1287: beside "Listo", so the sheet does not grow. */}
-            {done.order.status === 'closed' && (
-              <UndoOnSheet paymentId={payment.id} onUndone={onClose} />
-            )}
+            <UndoOnSheet
+              paymentId={payment.id}
+              onUndone={() => {
+                // A bill that closed is open again and the sheet goes; one that never closed
+                // asks for the payment again, so a wrong chip is fixed in place.
+                if (done.order.status === 'closed') onClose();
+                else setUndone(payment.id);
+              }}
+            />
             <button type="button" className="btn btn-primary btn-pos pos-submit" onClick={onClose}>
               {T.finish}
             </button>
@@ -231,9 +248,10 @@ export function PaySheet({ order, onClose }: PaySheetProps) {
       onClose={onClose}
       onDone={(payment, next, quick) => {
         setClean(false);
-        // #1287: a whole cash payment that closed the bill can be taken back for 10 seconds.
-        if (next.status === 'closed' && payment.method === 'cash') {
+        // #1287: a cash payment can be taken back for 10 seconds, a part payment too (TM-1319).
+        if (payment.method === 'cash') {
           offerUndo({
+            closed: next.status === 'closed',
             orderId: next.id,
             paymentId: payment.id,
             by: payment.created_by,
@@ -484,7 +502,9 @@ function PayForm({ order, commands, onClose, onDone }: PayFormProps) {
                     set({ amountText: pesosText(each.totals.due), tip: 'none', tenderedText: '' });
                   }}
                 >
-                  {each.in_split === false ? T.previousCheck : T.checkName(each.seq)}
+                  {each.in_split === false
+                    ? T.previousCheck
+                    : (seatCheckName(order, each) ?? T.checkName(each.seq))}
                   <small>{formatCentavos(each.totals.due)}</small>
                 </button>
               ))}

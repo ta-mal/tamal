@@ -93,7 +93,7 @@ describe('usePayAsk: Cuenta with dishes unsent (#1214)', () => {
     expect(payAfterSend.current).toBe(false);
   });
 
-  it('a send note that needs reading keeps the waiter on the order, with no bill', () => {
+  it('a kitchen ticket that did not come out still opens the bill, the dishes being sent (#1322)', () => {
     screen().askBill();
     screen().sendAndGo();
     screen({ sending: true });
@@ -101,8 +101,34 @@ describe('usePayAsk: Cuenta with dishes unsent (#1214)', () => {
     flushEffects();
     screen({ unsentCount: 0 });
     flushEffects();
+    expect(shown).toEqual([undefined]);
+    expect(payAfterSend.current).toBe(false);
+  });
+
+  it('Cobrar after a ticket that did not come out stays on the order to read it', () => {
+    screen().ask();
+    screen().sendAndGo();
+    screen({ sending: true });
+    screen({ unsentCount: 0, sendNote: { tone: 'bad', text: 'No salió el ticket.' } });
+    flushEffects();
+    screen({ unsentCount: 0 });
+    flushEffects();
+    expect(paid).toEqual([]);
     expect(shown).toEqual([]);
     expect(payAfterSend.current).toBe(false);
+  });
+
+  it('dishes still unsent after a failed send: no bill', () => {
+    vi.useFakeTimers();
+    screen().askBill();
+    screen().sendAndGo();
+    screen({ sending: true });
+    screen({ unsentCount: 1, sendNote: { tone: 'bad', text: 'No se guardó.' } });
+    flushEffects();
+    vi.advanceTimersByTime(3_100);
+    expect(shown).toEqual([]);
+    expect(payAfterSend.current).toBe(false);
+    vi.useRealTimers();
   });
 
   it('Cobrar still waits for its own send and opens the pay sheet, not the bill', () => {

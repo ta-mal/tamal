@@ -888,6 +888,10 @@ export const S = {
       fewer: 'Una parte menos',
       more: 'Una parte más',
       addCheck: 'Agregar cuenta',
+      // DECISION (proposed, 2026-12-21, #1321): a split by seat names its checks "Asiento 1",
+      // "Asiento 3" (the seat of its dishes), on the strip, in Cobrar and on the printed note.
+      seatName: (seat: number) => `Asiento ${seat}`,
+      seatPrinted: (name: string) => `${name} impresa.`,
       checkOf: (seq: number, count: number) => `Cuenta ${seq} de ${count}`,
       partOf: (part: number, parts: number) => `Parte ${part} de ${parts}`,
       // #1054: one check left in the split (another one was dropped): no "de 1".
@@ -981,6 +985,10 @@ export const S = {
         button: 'Deshacer cobro',
         shown: (table: string) => `${table}: cobro cerrado.`,
         done: (table: string) => `${table}: cobro deshecho. La cuenta está abierta otra vez.`,
+        // DECISION (proposed, recommended default, 2026-12-21, TM-1319): the same button for a
+        // part or split-part cash payment, on the Cobrado sheet and on the toast.
+        shownPart: (table: string) => `${table}: cobro registrado.`,
+        donePart: (table: string) => `${table}: cobro deshecho. Lo cobrado volvió a la cuenta.`,
         open: 'Abrir cuenta',
       },
       giveChange: (amount: string) => `Da de cambio ${amount}`,
@@ -1219,6 +1227,15 @@ export const S = {
     reversePayment: {
       list: 'Cobros de la cuenta',
       button: 'Revertir',
+      // DECISION (proposed, 2026-12-21, #1319): "Deshacer cobro" shows as "Cobro deshecho", never
+      // as its internal code; any other code that looks internal reads "Otro motivo".
+      // DECISION (proposed, 2026-12-21, #1326): a closed account shows what was paid and how:
+      // "Cobró Beto · 11:10 · Cambio $345.00".
+      chargedBy: (who: string) => `Cobró ${who}`,
+      changeGiven: (amount: string) => `Cambio ${amount}`,
+      undoneReason: 'Cobro deshecho',
+      undone: 'Cobro deshecho.',
+      otherReason: 'Otro motivo',
       reversed: (reason: string, who: string | null) =>
         who === null ? `Revertido: ${reason}.` : `Revertido: ${reason}. Autorizó ${who}.`,
       methods: {
@@ -1250,6 +1267,13 @@ export const S = {
       button: 'Reabrir cuenta',
       closedTitle: 'Cuenta cerrada',
       closedBody: 'Ya está pagada. Para cambiarla, un gerente puede reabrirla con su PIN.',
+      // DECISION (proposed, 2026-12-21, #1326): a closed account is read on screen: the dishes,
+      // the total, the payments with who charged and the change, "Reimprimir recibo" and, for a
+      // manager's PIN, "Reabrir cuenta". Text: "Cerrada a las 11:14", "Cobros", "Platillos".
+      closedAt: (time: string) => `Cerrada a las ${time}`,
+      closedDishes: 'Platillos',
+      closedPayments: 'Cobros',
+      closedNoDishes: 'Esta cuenta no tiene platillos.',
       reopenedNote: 'Cuenta reabierta. Agrega o corrige lo necesario y vuelve a cobrar.',
       paidNote: 'La cuenta reabierta ya está pagada. Ciérrala para liberar la mesa.',
       closeAgain: 'Cerrar de nuevo',
@@ -1284,6 +1308,12 @@ export const S = {
         quick: ['Barra 1', 'Barra 2', 'Barra 3'] as readonly string[],
         save: 'Guardar',
         clear: 'Quitar nombre',
+        // DECISION (proposed, 2026-12-21, #1325): the limit of 40 stays; the bar and the floor
+        // already show a name whole (up to three lines, #1306), so the field counts the letters
+        // left once 30 are typed and says when there is no room. Text: "8 letras más" /
+        // "1 letra más" / "Ya no caben más letras".
+        left: (n: number) =>
+          n === 0 ? 'Ya no caben más letras' : n === 1 ? '1 letra más' : `${n} letras más`,
       },
       back: 'Volver a las mesas',
       loading: 'Abriendo el pedido…',

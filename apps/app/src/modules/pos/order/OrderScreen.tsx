@@ -53,6 +53,7 @@ import { RerouteOffer } from './RerouteOffer';
 import { BillSheet } from './BillSheet';
 import { LeaveSheet, PayUnsentSheet, UnsureSheet } from './SendSheets';
 import { usePayAsk } from './usePayAsk';
+import { ClosedAccount } from './ClosedAccount';
 import { MenuPane } from './MenuPane';
 import { isAvailable } from './menu';
 import { rulesOf } from './modifiers';
@@ -232,6 +233,21 @@ export function OrderScreen({ target, headingLevel, onLeave, onSent }: OrderScre
   const voided = useMemo(() => (order === null ? [] : voidedRows(order)), [order]);
   const unsent = useMemo(() => unsentByItem(rows), [rows]);
   const unsentCount = useMemo(() => pieces(unsentRows(rows)), [rows]);
+  // #1330: "Volver" while a send is still out waits for it; and a question that was up when the
+  // last dish went out is never left asking about "0 platillos": the screen leaves instead.
+  const [leaveAfter, setLeaveAfter] = useState(false);
+  const leave = useRef(onLeave);
+  leave.current = onLeave;
+  useEffect(() => {
+    if (leaving && unsentCount === 0) {
+      setLeaving(false);
+      leave.current();
+    } else if (leaveAfter && !actions.sending) {
+      setLeaveAfter(false);
+      if (unsentCount === 0) leave.current();
+      else setLeaving(true);
+    }
+  }, [leaving, leaveAfter, unsentCount, actions.sending]);
   // A dish held back from the send goes by its line's id: a join copies it with a new id and the
   // hold would drop without a sign, so this tablet's own join waits while one is held (#1259).
   const holding = useMemo(() => unsentRows(rows).some((row) => held.has(row.key)), [rows, held]);
@@ -511,8 +527,11 @@ export function OrderScreen({ target, headingLevel, onLeave, onSent }: OrderScre
       }
       onBack={() => {
         // Dishes nobody sent: ask once, so a forgotten comanda is one tap (design 5.3).
-        if (order?.status === 'open' && canSell && unsentCount > 0) setLeaving(true);
-        else onLeave();
+        // #1330: a send still in flight settles first; the question comes only if dishes remain.
+        if (order?.status === 'open' && canSell && unsentCount > 0) {
+          if (actions.sending) setLeaveAfter(true);
+          else setLeaving(true);
+        } else onLeave();
       }}
       headingLevel={headingLevel}
       onTransfer={
@@ -607,10 +626,23 @@ export function OrderScreen({ target, headingLevel, onLeave, onSent }: OrderScre
             </button>
           </div>
         )}
-        {!paying && !closedHere && keptMoney === 0 && (
+        {!paying && !closedHere && keptMoney === 0 && order?.status === 'closed' && (
+          <>
+            {cancelUnprinted !== null && <span role="alert">{cancelUnprinted}</span>}
+            <ClosedAccount
+              order={order}
+              names={voidInfo.names}
+              weightItems={weightItems}
+              onReopen={() => {
+                setReopening(true);
+              }}
+            />
+          </>
+        )}
+        {!paying && !closedHere && keptMoney === 0 && order?.status !== 'closed' && (
           <div className="pos-empty" role="status">
-            <b>{order?.status === 'closed' ? S.pos.reopen.closedTitle : unavailable.title}</b>
-            <span>{order?.status === 'closed' ? S.pos.reopen.closedBody : unavailable.body}</span>
+            <b>{unavailable.title}</b>
+            <span>{unavailable.body}</span>
             {cancelUnprinted !== null && (
               <>
                 <span role="alert">{cancelUnprinted}</span>
@@ -618,17 +650,6 @@ export function OrderScreen({ target, headingLevel, onLeave, onSent }: OrderScre
                   {S.pos.cancelSheet.done}
                 </button>
               </>
-            )}
-            {order?.status === 'closed' && pos !== null && (
-              <button
-                type="button"
-                className="btn btn-outline btn-pos"
-                onClick={() => {
-                  setReopening(true);
-                }}
-              >
-                {S.pos.reopen.button}
-              </button>
             )}
           </div>
         )}
@@ -754,6 +775,8 @@ export function OrderScreen({ target, headingLevel, onLeave, onSent }: OrderScre
       <div className="pos-order-body">
         <MenuPane
           catalog={catalog}
+          entryOrderId={target.orderId}
+          orderId={orderId}
           unsent={unsent}
           onTap={tapItem}
           onExtras={openExtras}

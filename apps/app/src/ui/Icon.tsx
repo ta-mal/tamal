@@ -1,4 +1,5 @@
 import {
+  ArrowLeftRight,
   Banknote,
   Bell,
   BookOpen,
@@ -64,6 +65,7 @@ const ICONS = {
   back: ChevronLeft,
   chevronUp: ChevronUp,
   edit: Pencil,
+  swap: ArrowLeftRight,
   receipt: Receipt,
   bag: ShoppingBag,
   bolt: Zap,

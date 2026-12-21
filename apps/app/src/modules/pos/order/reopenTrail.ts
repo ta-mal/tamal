@@ -1,5 +1,15 @@
 import type { Order } from '@tamal/api-client';
 import { S } from '../../../strings';
+import { UNDO_CHARGE_REASON as UNDO_REASON } from '../../../local/undoCharge';
+
+/**
+ * A reason code as a waiter may read it (#1319): an internal code such as `undo_charge` never
+ * reaches the screen. A code that looks like one (snake_case) reads "Otro motivo"; free words
+ * a manager typed stay as they are.
+ */
+export function readableReason(code: string): string {
+  return /^[a-z0-9]+(_[a-z0-9]+)+$/.test(code) ? S.pos.reversePayment.otherReason : code;
+}
 
 /** The latest reopening of a check, as the words the band under the header shows (#174). */
 export interface ReopenTrail {
@@ -32,6 +42,7 @@ export function latestReopenTrail(
   }
   if (latest === null) return null;
   const labels = new Map(S.pos.reopenSheet.reasons.map((r) => [r.code, r.label]));
+  labels.set(UNDO_REASON, S.pos.reversePayment.undoneReason);
   const code = latest.reason_code ?? null;
   const when = new Date(latest.at);
   return {
@@ -40,7 +51,7 @@ export function latestReopenTrail(
     time: Number.isNaN(when.getTime())
       ? ''
       : when.toLocaleTimeString('es-MX', { hour: '2-digit', minute: '2-digit', hour12: false }),
-    reason: code === null ? null : (labels.get(code) ?? code),
+    reason: code === null ? null : (labels.get(code) ?? readableReason(code)),
     note: latest.note ?? null,
   };
 }

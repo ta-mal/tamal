@@ -5,6 +5,8 @@ import { Sheet } from '../floor/FloorSheet';
 import '../orderSheet.css';
 
 const T = S.pos.orderScreen.name;
+/** From this many letters the field says how many are left. */
+const NEAR = 30;
 
 interface Props {
   /** The name now, or null when the order has none. */
@@ -65,10 +67,21 @@ export function NameSheet({ name, onSave, onClose }: Props) {
             autoComplete="off"
             enterKeyHint="done"
             ref={field}
+            aria-describedby={`${formId}-left`}
             onChange={(event) => {
               setText(event.target.value);
             }}
           />
+          {/* #1325: the field stops at the limit; near it, say how many letters are left, so a
+              name is never cut without the waiter seeing it. */}
+          <small
+            id={`${formId}-left`}
+            className="pos-name-left"
+            role="status"
+            data-testid="name-left"
+          >
+            {text.length >= NEAR ? T.left(MAX_ORDER_NAME - text.length) : ''}
+          </small>
         </div>
         <div className="pos-group">
           <div className="pos-quick">

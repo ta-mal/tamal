@@ -3,6 +3,7 @@ import { leftoverChecks, netDues } from '../../../local/leftoverChecks';
 import { splitLocked } from '../../../local/splitDocs';
 import { formatCentavos, S } from '../../../strings';
 import { Icon } from '../../../ui/Icon';
+import { seatCheckName } from './seatChecks';
 import { useScrollStop } from './useScrollStop';
 
 const T = S.pos.split;
@@ -95,13 +96,18 @@ export function ChecksStrip({ order, onPrint, onSplit, busy }: Props) {
                   <span className="pos-check-name">
                     <CheckName
                       text={
-                        check.equal_part
+                        seatCheckName(order, check) ??
+                        (check.equal_part
                           ? T.partOf(check.equal_part.part, check.equal_part.parts)
                           : checks.length > 1
                             ? T.checkOf(check.seq, checks.length)
-                            : T.checkAlone(check.seq)
+                            : T.checkAlone(check.seq))
                       }
-                      of={check.equal_part?.parts ?? (checks.length > 1 ? checks.length : null)}
+                      of={
+                        seatCheckName(order, check) !== null
+                          ? null
+                          : (check.equal_part?.parts ?? (checks.length > 1 ? checks.length : null))
+                      }
                     />
                   </span>
                   <span className="pos-check-sep">{' · '}</span>

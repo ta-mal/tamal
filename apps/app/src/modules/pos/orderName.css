@@ -40,3 +40,9 @@
     padding: 0;
   }
 }
+
+/* #1325: the letters left under the name field (the bar itself shows the name whole, #1306). */
+.pos-name-left {
+  min-height: 1.2em;
+  color: var(--muted-foreground);
+}

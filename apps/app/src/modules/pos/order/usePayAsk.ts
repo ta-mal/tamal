@@ -2,6 +2,9 @@ import { type Order } from '@tamal/api-client';
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import type { SendNote } from '../useOrderActions';
 
+/** How long a bill waits for the order on screen to show a send that saved (#1322). */
+const BILL_GRACE_MS = 3_000;
+
 /** What the waiter asked for while dishes were unsent: the pay sheet, or the bill (#1214). */
 export type UnsentAsk = { kind: 'pay' } | { kind: 'bill'; check?: { id: string; seq: number } };
 
@@ -111,14 +114,33 @@ export function usePayAsk({
       return;
     }
     if (!sawSending.current) return;
-    // The send ended. A note that needs reading, or an order another tablet closed or cancelled
-    // meanwhile, keeps the cashier here. The order screen's own Enviar or Cobrar ends the wait.
-    if ((sendNote !== null && sendNote.tone !== 'ok') || order?.status !== 'open') disarm();
-    else if (unsentCount === 0) {
+    // The send ended. An order another tablet closed or cancelled meanwhile keeps the cashier
+    // here. The order screen's own Enviar or Cobrar ends the wait.
+    if (order?.status !== 'open') {
       disarm();
-      if (armed.kind === 'bill') showBill(armed.check);
-      else setPaying(true);
+      return;
     }
+    const bad = sendNote !== null && sendNote.tone !== 'ok';
+    if (unsentCount === 0) {
+      disarm();
+      // #1322: the dishes went out (a kitchen ticket that did not come out still marks them
+      // sent), so the bill the waiter asked for opens, and carries the notice. Cobrar keeps the
+      // cashier on the order, where the note needs reading before any cash is taken.
+      if (armed.kind === 'bill') showBill(armed.check);
+      else if (!bad) setPaying(true);
+      return;
+    }
+    if (!bad) return;
+    // Dishes still unsent after a failed send: the cashier stays. A bill waits a moment first,
+    // in case the order on screen has not caught up with a send that did save.
+    if (armed.kind === 'pay') {
+      disarm();
+      return;
+    }
+    const timer = setTimeout(disarm, BILL_GRACE_MS);
+    return () => {
+      clearTimeout(timer);
+    };
   }, [armed, sending, sendNote, unsentCount, order, disarm, setPaying, showBill]);
 
   return { asking, ask, askBill, sendAndGo, goAnyway, dismiss, disarm };

@@ -122,16 +122,74 @@ describe('Deshacer cobro (#1287)', () => {
     });
   });
 
-  it('is refused for a card payment, a part payment and a payment of somebody else', async () => {
+  it('takes a part payment back too: the reversal alone, the bill was open already (TM-1319)', async () => {
+    const { db, commands, closed } = await charged('cash', true);
+    expect(closed.status).toBe('open');
+    const paid = closed.totals.paid;
+    expect(paid).toBeGreaterThan(0);
+    const paymentId = closed.payments?.[0]?.id ?? '';
+    const after = await commands.undoCharge(closed.id, paymentId);
+    expect(after.status).toBe('open');
+    expect(after.reopen_count).toBe(0);
+    expect(after.events?.some((e) => e.kind === 'reopened')).toBe(false);
+    expect(after.payments).toHaveLength(1);
+    expect(after.payments?.[0]?.reversal).toMatchObject({
+      by: ANA.id,
+      authorized_by: null,
+      reason_code: 'undo_charge',
+    });
+    expect(after.totals.paid).toBe(0);
+    expect(after.totals.due).toBe(closed.totals.total);
+    expect((await readOrder(db, closed.id))?.payments?.[0]?.reversal).not.toBeNull();
+    // Waiting to be pushed, like any act made offline.
+    const [pending] = await db.query(`SELECT rev FROM order_pending WHERE order_id = ?`, [
+      closed.id,
+    ]);
+    expect(Number(pending?.rev)).toBeGreaterThan(1);
+  });
+
+  it('takes one part of a split back while the other stays paid', async () => {
+    const { commands, closed, time } = await charged();
+    await commands.undoCharge(closed.id, closed.payments?.[0]?.id ?? '');
+    const split = await commands.splitEqual(closed.id, 2);
+    const [one, two] = split.checks;
+    const first = await commands.pay(closed.id, {
+      checkId: one?.id ?? '',
+      method: 'cash',
+      amount: one?.totals.due ?? 0,
+      tip: 0,
+      tendered: one?.totals.due ?? 0,
+    });
+    expect(first.status).toBe('open');
+    time.now += 500;
+    const second = await commands.pay(closed.id, {
+      checkId: two?.id ?? '',
+      method: 'cash',
+      amount: two?.totals.due ?? 0,
+      tip: 0,
+      tendered: two?.totals.due ?? 0,
+    });
+    expect(second.status).toBe('closed');
+    // The first part is no longer the newest of a closed bill: refused; the closing one is not.
+    const [firstPayment, secondPayment] = (second.payments ?? []).filter((p) => p.reversal == null);
+    await expect(commands.undoCharge(closed.id, firstPayment?.id ?? '')).rejects.toMatchObject({
+      code: 'undo_not_last',
+    });
+    const after = await commands.undoCharge(closed.id, secondPayment?.id ?? '');
+    expect(after.status).toBe('open');
+    expect(after.totals.paid).toBe(first.totals.paid);
+    // Now the first part, the bill being open, can be taken back by itself.
+    const alone = await commands.undoCharge(closed.id, firstPayment?.id ?? '');
+    expect(alone.totals.paid).toBe(0);
+    // Two reopenings so far (the first whole undo, then the closing part's); this one adds none.
+    expect(alone.reopen_count).toBe(2);
+  });
+
+  it('is refused for a card payment and a payment of somebody else', async () => {
     const card = await charged('card');
     await expect(
       card.commands.undoCharge(card.closed.id, card.closed.payments?.[0]?.id ?? ''),
     ).rejects.toMatchObject({ code: 'undo_not_cash' });
-    const part = await charged('cash', true);
-    expect(part.closed.status).toBe('open');
-    await expect(
-      part.commands.undoCharge(part.closed.id, part.closed.payments?.[0]?.id ?? ''),
-    ).rejects.toMatchObject({ code: 'undo_not_closed' });
     const other = await charged();
     const stranger = other.make({ ...WHO, staffId: id(399) });
     await expect(
@@ -172,7 +230,7 @@ describe('Deshacer cobro (#1287)', () => {
     const paymentId = closed.payments?.[0]?.id ?? '';
     await commands.undoCharge(closed.id, paymentId);
     await expect(commands.undoCharge(closed.id, paymentId)).rejects.toMatchObject({
-      code: 'undo_not_closed',
+      code: 'undo_reversed',
     });
   });
 });

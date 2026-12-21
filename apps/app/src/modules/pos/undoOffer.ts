@@ -2,8 +2,8 @@ import { useEffect, useSyncExternalStore } from 'react';
 import { UNDO_CHARGE_WINDOW_MS } from '../../local/undoCharge';
 
 /**
- * #1287: the one charge the tablet still offers to undo ("Deshacer cobro"). A whole cash payment
- * that closed a bill is offered for `UNDO_CHARGE_WINDOW_MS`, on the Cobrado sheet and on a toast
+ * #1287: the one charge the tablet still offers to undo ("Deshacer cobro"). A cash payment, whole
+ * or a part (TM-1319), is offered for `UNDO_CHARGE_WINDOW_MS`, on the Cobrado sheet and on a toast
  * wherever the waiter went after it. Only the latest charge is offered; the window is counted
  * from the payment's own `created_at`, the instant the server counts it from.
  */
@@ -19,6 +19,8 @@ export interface UndoOffer {
   tableLabel: string | null;
   /** When the payment was taken, in ms. */
   at: number;
+  /** True when this payment closed the bill; false for a part payment on a bill still open. */
+  closed: boolean;
 }
 
 let current: UndoOffer | null = null;
