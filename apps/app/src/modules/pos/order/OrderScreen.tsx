@@ -61,7 +61,7 @@ import { GuestChips } from './GuestChips';
 import { OrderHeader } from './OrderHeader';
 import { OrderTwoBills } from './OrderTwoBills';
 import { JoinNotice, useJoinNotice } from '../floor/JoinNotice';
-import { doubledTables, useAutoJoin } from '../floor/useJoinBills';
+import { useAutoJoin } from '../floor/useJoinBills';
 import { NameSheet } from './NameSheet';
 import { useGuests } from './useGuests';
 import { useOrderName } from './useOrderName';
@@ -275,36 +275,25 @@ export function OrderScreen({ target, headingLevel, onLeave, onSent }: OrderScre
     setOrderId((current) => (current === null ? current : foldedInto));
     joinedAway(null);
   }, [foldedInto, paying, holdsMoney, joinedAway]);
-  // The bill that stays: while its table has two bills the other one is watched. The waiter is
-  // told when that bill is gone from this device (a pull prunes a folded bill) AND this bill
-  // holds the join's "merged_in" mark from it; a bill that was paid, cancelled or moved leaves
-  // no mark, so it says nothing.
+  // The bill that stays: a join leaves a "merged_in" mark on it. The marks it already had when
+  // this screen first read it are old news; a new one is a join made while the waiter looks, and
+  // they are told (a bill that was paid, cancelled or moved leaves no mark, so it says nothing).
   const tableId = order?.table_id ?? null;
   const thisId = order?.id ?? null;
-  const tableBills =
-    tableId === null || floor === null ? [] : (doubledTables(floor).get(tableId) ?? []);
-  const otherBill = tableBills.find((each) => each.id !== thisId)?.id ?? null;
-  const billCount = tableBills.length;
-  const watching = useRef<{ order: string; other: string; bills: number } | null>(null);
+  const marks = useRef<{ order: string; known: Set<string> } | null>(null);
   const { joined: sayJoined } = joinNotice;
   useEffect(() => {
-    if (thisId === null) return;
-    if (watching.current !== null && watching.current.order !== thisId) watching.current = null;
-    if (otherBill !== null) {
-      watching.current = { order: thisId, other: otherBill, bills: billCount };
+    if (thisId === null || order === null) return;
+    const now = (order.events ?? []).filter((event) => event.kind === 'merged_in');
+    if (marks.current?.order !== thisId) {
+      marks.current = { order: thisId, known: new Set(now.map((event) => event.id)) };
       return;
     }
-    const seen = watching.current;
-    if (seen === null || tableId === null) return;
-    // Only a real join leaves its mark on this bill ("merged_in", from the other bill).
-    const mark = order?.events?.some(
-      (event) => event.kind === 'merged_in' && event.data?.from_order_id === seen.other,
-    );
-    if (mark === true) {
-      watching.current = null;
-      sayJoined(tableId, seen.bills);
-    }
-  }, [otherBill, billCount, thisId, tableId, order, sayJoined]);
+    const fresh = now.filter((event) => !marks.current?.known.has(event.id));
+    if (fresh.length === 0) return;
+    for (const event of fresh) marks.current.known.add(event.id);
+    if (tableId !== null) sayJoined(tableId, fresh.length + 1);
+  }, [order, thisId, tableId, sayJoined]);
   useAutoJoin(floor, {
     onNotice: joinNotice.joined,
     only: order?.table_id ?? null,

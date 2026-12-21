@@ -53,8 +53,9 @@ for (const size of SIZES) {
         .getByRole('button', { name: 'Para llevar' })
         .click();
       await page.getByRole('button', { name: 'Nombre (opcional)' }).click();
-      await page.keyboard.type(`${name} ${unique('')}`.trim());
-      await page.keyboard.press('Enter');
+      await page.getByRole('textbox', { name: 'Nombre' }).fill(`${name} ${unique('')}`.trim());
+      await page.getByRole('button', { name: 'Guardar' }).click();
+      await expect(page.getByRole('dialog', { name: 'Nombre del pedido' })).toHaveCount(0);
       await tapFace(page, dish);
       await leaveOrder(page);
     }

@@ -69,8 +69,11 @@ test.describe('the name of a takeout is the last thing to give way (#1282)', () 
         .getByRole('button', { name: 'Para llevar' })
         .click();
       await page.getByRole('button', { name: 'Nombre (opcional)' }).click();
-      await page.keyboard.type('Pedro');
-      await page.keyboard.press('Enter');
+      // Fill the box (it may open late on a slow machine), then save: typing blind could land
+      // in the menu search.
+      await page.getByRole('textbox', { name: 'Nombre' }).fill('Pedro');
+      await page.getByRole('button', { name: 'Guardar' }).click();
+      await expect(page.getByRole('dialog', { name: 'Nombre del pedido' })).toHaveCount(0);
       await tapFace(page, dish);
       await tapFace(page, dish);
       await openOrder(page);
