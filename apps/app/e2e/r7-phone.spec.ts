@@ -104,7 +104,7 @@ for (const size of PHONES) {
       const close = page.getByRole('button', { name: 'Cerrar pedido' });
       if (await close.isVisible()) await close.click();
       await shot(page, 'phone-split');
-      // TODO: the split strip, the printer notice and the cashier's foot leave a short phone
+      // TODO: #1260 the split strip, the printer notice and the cashier's foot leave a short phone
       // (667, 640) no whole row of dishes after a split; the sent order above holds it. Until
       // then a short phone must still show at least 40 px of the first row (41 at 360x640).
       if (size.height >= 800) expect(await dishRows(page)).toBeGreaterThanOrEqual(1);
