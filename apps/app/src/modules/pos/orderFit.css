@@ -187,7 +187,30 @@
 /* A wide tablet gives the ticket the room the menu's empty edge had, so a name is one row. */
 @media (min-width: 961px) {
   .panel > .pos-order {
-    grid-template-columns: minmax(0, 1fr) clamp(340px, 36vw, 440px);
+    grid-template-columns: minmax(0, 1fr) clamp(340px, 33vw, 440px);
+  }
+}
+
+/* The bar is a column narrower than before: the title gives way (an ellipsis) and the folio and
+   buttons keep their size, so the bar is one row before and after the first dish, and the menu
+   under it does not move when the folio appears (#895, #1191). */
+@media (min-width: 961px) {
+  .pos-order-head {
+    gap: 10px;
+  }
+  .pos-order-head h1,
+  .pos-order-head h2 {
+    flex: 1 1 0;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .pos-order-head .pos-folio,
+  .pos-order-head .pos-back-button,
+  .pos-order-head .pos-transfer-button {
+    flex: none;
+    white-space: nowrap;
   }
 }
 
