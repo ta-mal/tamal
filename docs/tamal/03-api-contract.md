@@ -981,8 +981,10 @@ The details:
    dated 0 to 30 seconds after the payment's `created_at` (the tablet offers the button for
    10); and either (a) the bill did not close with this payment (no `closed` event or
    `closed_at` from 5 seconds before it up to the reversal with no `reopened` event between
-   that close and the payment: a part payment, a split part with others still owing, an undo
-   after an earlier cycle's close only): the reversal alone is the undo, the bill being open
+   that close and the reversal, the undo of the payment that closed the bill included: a part
+   payment, a split part with others still owing, an undo after an earlier cycle's close or
+   after a reopening lifted this payment's close; the dates are the tablet's word, like every
+   fact): the reversal alone is the undo, the bill being open
    already, and a `reopened` event naming it is not exempt; or (b) it closed the bill: no
    other payment was taken from this payment's moment up to the reversal (it is the one that
    closed the bill), and the event is by the same person at the same instant and names the

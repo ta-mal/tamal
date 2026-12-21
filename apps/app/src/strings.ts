@@ -891,7 +891,7 @@ export const S = {
       // DECISION (proposed, 2026-12-21, #1321): a split by seat names its checks "Asiento 1",
       // "Asiento 3" (the seat of its dishes), on the strip, in Cobrar and on the printed note.
       seatName: (seat: number) => `Asiento ${seat}`,
-      seatPrinted: (name: string) => `${name} impresa.`,
+      seatPrinted: (name: string) => `Cuenta del ${name.toLowerCase()} impresa.`,
       checkOf: (seq: number, count: number) => `Cuenta ${seq} de ${count}`,
       partOf: (part: number, parts: number) => `Parte ${part} de ${parts}`,
       // #1054: one check left in the split (another one was dropped): no "de 1".
@@ -988,7 +988,7 @@ export const S = {
         // DECISION (proposed, recommended default, 2026-12-21, TM-1319): the same button for a
         // part or split-part cash payment, on the Cobrado sheet and on the toast.
         shownPart: (table: string) => `${table}: cobro registrado.`,
-        donePart: (table: string) => `${table}: cobro deshecho. Lo cobrado volvió a la cuenta.`,
+        donePart: (table: string) => `${table}: cobro deshecho. Ese monto vuelve a deberse.`,
         open: 'Abrir cuenta',
       },
       giveChange: (amount: string) => `Da de cambio ${amount}`,

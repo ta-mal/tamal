@@ -77,11 +77,14 @@ def undo_charge_of(order: Order) -> UndoCharge:
         }
         # The bill closed at this payment's own moment: from `CLOSE_SLACK` before it up to the
         # reversal, with nothing reopening it in between (an earlier cycle's close, kept on a
-        # reopened bill, is not this payment's close).
+        # reopened bill, is not this payment's close; nor is a close that a reopening, such as
+        # the undo of the payment that closed it, or a manager's, has since lifted: the bill is
+        # open then, so this reversal alone is the undo). The marks are the tablet's word, like
+        # every fact: a reversal dated before a later close is read as taken before it.
         closed_with_it = any(
             payment.created_at - CLOSE_SLACK <= close <= back.at
             and not any(
-                close <= event.at <= payment.created_at
+                close <= event.at < back.at or close <= event.at <= payment.created_at
                 for event in reopenings
                 if event.id not in paired
             )

@@ -267,6 +267,63 @@ def test_only_the_payment_that_closed_the_bill_is_undone_with_no_manager() -> No
     assert SyncFlag.permission_missing not in flags_of(honest)
 
 
+def test_a_close_that_a_reopening_lifted_leaves_the_payment_an_undo_by_the_reversal_alone() -> None:
+    """The bill closed at t=100 with the payment and a manager reopened it at t=103: the bill is
+    open, so the charger's reversal at t=106 is the undo, with no second reopening (TM-1319)."""
+    base = order([line(1, qty="2")])
+    full = payment(1, base.totals.total, t=100, method="cash")
+    reopened_by_manager = edit(
+        base,
+        103,
+        payments=[full],
+        status=p.OrderStatus.open,
+        closed_at=at(100),
+        reopen_count=1,
+        events=[
+            event(1, "closed", t=100, by=CASHIER),
+            event(3, "reopened", t=103, by=MANAGER, authorized_by=MANAGER, cycle=1),
+        ],
+    )
+    back = reversal(106, by=CASHIER).model_copy(update={"reason_code": "undo_charge"})
+    alone = edit(
+        reopened_by_manager,
+        106,
+        payments=with_payment(reopened_by_manager, full.id, reversal=back),
+    )
+    assert SyncFlag.permission_missing not in flags_of(alone)
+
+
+def test_a_part_taken_back_after_the_closing_payment_was_undone_stays_clean() -> None:
+    """Half at t=100, the rest at t=103 closes; the rest is undone at t=106 (reversal plus
+    reopening) and then the first half alone at t=108, the bill being open."""
+    base = order([line(1, qty="2")])
+    half = base.totals.total // 2
+    first, second = (
+        payment(1, half, t=100, method="cash"),
+        payment(2, base.totals.total - half, t=103, method="cash"),
+    )
+    closed = edit(
+        base,
+        103,
+        payments=[first, second],
+        status=p.OrderStatus.closed,
+        closed_at=at(103),
+        events=[event(1, "closed", t=103, by=CASHIER)],
+    )
+    back2, reopened2 = _undo_marks(106, 2, 1, second.id)
+    after_second = edit(
+        closed,
+        106,
+        payments=with_payment(closed, second.id, reversal=back2),
+        status=p.OrderStatus.open,
+        reopen_count=1,
+        events=[*closed.events, reopened2],
+    )
+    back1 = reversal(108, by=CASHIER).model_copy(update={"reason_code": "undo_charge"})
+    last = edit(after_second, 108, payments=with_payment(after_second, first.id, reversal=back1))
+    assert SyncFlag.permission_missing not in flags_of(last)
+
+
 def test_an_undo_then_a_part_payment_then_a_crafted_undo_is_flagged() -> None:
     """Closed at t=100 and honestly undone at t=102; a part payment at t=104 is then reversed
     at t=106 with the same marks: the close at 100 is still in range, the reopening at 102 sits

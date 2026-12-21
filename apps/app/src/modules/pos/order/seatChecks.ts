@@ -29,7 +29,7 @@ export function seatCheckName(order: Order, check: Check): string | null {
   return seat === undefined ? null : S.pos.split.seatName(seat);
 }
 
-/** "Asiento 3 impresa." or "Cuenta 2 impresa." for the note after a check's bill is printed. */
+/** "Cuenta del asiento 3 impresa." or "Cuenta 2 impresa." for the note after a check's bill is printed. */
 export function seatPrinted(order: Order | null, check: { id: string; seq: number }): string {
   const name =
     order === null
