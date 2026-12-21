@@ -47,6 +47,7 @@ import {
   reopenOrder,
   saved,
   requireClosed,
+  liveLineIds,
   replaceLine,
   sendLines,
   unprintedKitchenLines,
@@ -1884,7 +1885,9 @@ export function createOrderCommands(
             .filter((e) => e.kind === 'sent' && e.data?.station_id === stationId)
             .sort((a, b) => a.at.localeCompare(b.at))
             .at(-1);
-          const wanted = new Set(
+          // #1302: a dish part-voided since stands as the line that holds the rest.
+          const wanted = liveLineIds(
+            first,
             Array.isArray(sent?.data?.line_ids) ? (sent.data.line_ids as string[]) : [],
           );
           // #1130: dishes sent anyway whose ticket never came out go on the copy too, and the
@@ -2084,7 +2087,7 @@ export function createOrderCommands(
           }
           const stations = await readStations(db);
           const station = stations.find((s) => s.id === stationId);
-          const wanted = new Set(lineIds);
+          const wanted = liveLineIds(first, lineIds);
           const unprinted = unprintedKitchenLines(first, stationId);
           const lines = (first.lines ?? []).filter(
             (line) =>

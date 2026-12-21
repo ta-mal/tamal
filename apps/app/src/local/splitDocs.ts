@@ -40,12 +40,16 @@ export function splitLocked(order: Order): boolean {
  * tablet does not make that split.
  */
 function dropsPaidCheck(order: Order, count: number): boolean {
-  const dropped = new Set(
-    seqOrdered(order)
+  const all = seqOrdered(order);
+  // A new split keeps the first `count` checks of the split and leaves out every other one,
+  // those the server already kept outside the split too (`checksOf`).
+  const dropped = new Set([
+    ...all.filter((check) => check.in_split === false).map((check) => check.id),
+    ...all
       .filter((check) => check.in_split !== false)
       .slice(count)
       .map((check) => check.id),
-  );
+  ]);
   return (order.payments ?? []).some((payment) => dropped.has(payment.check_id));
 }
 

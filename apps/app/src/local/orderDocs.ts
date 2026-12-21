@@ -1050,7 +1050,8 @@ export function unprintedKitchenLines(order: Order, stationId: string): Set<stri
       for (const id of ids) open.delete(id);
     }
   }
-  return open;
+  // A dish part-voided since (#1302) is owed as the line that holds the rest.
+  return liveLineIds(order, open);
 }
 
 /** The order must be closed (a receipt is for a sale that happened). */
@@ -1129,16 +1130,46 @@ export function wholeUnits(line: OrderLine): number | null {
   return /^\d+$/.test(line.qty) ? Number(line.qty) : null;
 }
 
-/** The line a partial void left in place of the voided one: made the same instant, sent already. */
+/**
+ * The line a partial void left in place of the voided one. The contract (5.3 rule 2) has it
+ * without `replaces_line_id`, so it is found by what it shares with the voided line: made the
+ * instant of the void, by the same person, the same dish sent in the same instant and round.
+ */
 function remainderOf(order: Order, voided: OrderLine): OrderLine | undefined {
   if (voided.void == null) return undefined;
   const at = Date.parse(voided.void.at);
   return (order.lines ?? []).find(
     (each) =>
-      each.replaces_line_id === voided.id &&
+      each.id !== voided.id &&
       each.sent_at != null &&
+      each.sent_at === voided.sent_at &&
+      each.round_id === voided.round_id &&
+      each.menu_item_id === voided.menu_item_id &&
+      each.created_by === voided.void?.by &&
       Date.parse(each.created_at) === at,
   );
+}
+
+/**
+ * The dishes that stand where these line ids were sent: a line a partial void took part of is
+ * replaced by the line that holds the rest (#1302), so a ticket that never came out, or a copy of
+ * one, lists the rest and not the voided line (the kitchen never saw the new id).
+ */
+export function liveLineIds(order: Order, ids: Iterable<string>): Set<string> {
+  const byId = new Map((order.lines ?? []).map((line) => [line.id, line] as const));
+  const out = new Set<string>();
+  for (const id of ids) {
+    let current = byId.get(id);
+    const seen = new Set<string>();
+    while (current?.void != null && !seen.has(current.id)) {
+      seen.add(current.id);
+      const rest = remainderOf(order, current);
+      if (rest === undefined) break;
+      current = rest;
+    }
+    out.add(current?.id ?? id);
+  }
+  return out;
 }
 
 /**
@@ -1216,9 +1247,10 @@ export function voidLine(order: Order, lineId: string, input: VoidInput, actor: 
     },
   });
   // TODO: #1309 the corte's voided list and a prepared void's waste still count the whole line.
-  // #1302: a part of the line stays. The kitchen made it already, so the rest is a new line that
-  // names the voided one, sent at the same instant and in the same round: no ticket goes out
-  // for it, and "Repetir" and the round header still list it.
+  // #1302: a part of the line stays. The kitchen made it already, so the rest is a new line
+  // (no `replaces_line_id`: contract 5.3 rule 2) sent at the same instant and in the same round
+  // and on the same check: no ticket goes out for it, and "Repetir" and the round header still
+  // list it.
   const rest: OrderLine[] =
     keep === 0
       ? []
@@ -1227,12 +1259,12 @@ export function voidLine(order: Order, lineId: string, input: VoidInput, actor: 
             ...line,
             id: uuidv7(actor.now),
             qty: String(keep) as DecimalString,
-            replaces_line_id: line.id,
+            replaces_line_id: null,
             superseded_by: null,
             created_at: at,
             created_by: actor.by,
             device_id: actor.deviceId,
-            changed_at: { check: null, discount: null },
+            changed_at: { check: line.changed_at?.check ?? null, discount: null },
             amounts: { gross: ZERO, discount: ZERO, net: ZERO, tax: ZERO },
           },
         ];

@@ -3,6 +3,7 @@ import { id, LOCATION_ID, PASTOR } from './fixtures.testing';
 import {
   type Actor,
   addLine,
+  liveLineIds,
   openOrder,
   PosError,
   sendLines,
@@ -71,7 +72,8 @@ describe('voiding one unit of a sent line of two (#1302)', () => {
     expect(voided?.void?.reason_code).toBe('customer_changed_mind');
     expect(rest).toMatchObject({
       qty: '1',
-      replaces_line_id: line?.id,
+      // Contract 5.3 rule 2: the rest is a new line, never a replacement.
+      replaces_line_id: null,
       void: null,
       superseded_by: null,
       sent_at: line?.sent_at,
@@ -93,6 +95,18 @@ describe('voiding one unit of a sent line of two (#1302)', () => {
     expect(second.totals.total).toBe(0);
     expect((second.lines ?? []).every((l) => l.void != null)).toBe(true);
     expect(voidedQty(second, second.lines?.[1] ?? ({} as never))).toBe('1');
+  });
+
+  it('stands a ticket that never came out on the line that holds the rest', () => {
+    const order = twoTacos();
+    const first = order.lines?.[0]?.id ?? '';
+    const after = voidLine(order, first, { ...base, qty: 1 }, ana(50));
+    const rest = after.lines?.[1]?.id ?? '';
+    expect([...liveLineIds(after, [first])]).toEqual([rest]);
+    // Voided again: nothing is left to stand for it.
+    const again = voidLine(after, rest, { ...base, qty: 1 }, ana(60));
+    expect([...liveLineIds(again, [first])]).toEqual([again.lines?.[1]?.id]);
+    expect([...liveLineIds(order, [first])]).toEqual([first]);
   });
 
   it('voids all of it when asked for all, or when no count is given, with no new line', () => {

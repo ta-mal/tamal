@@ -158,6 +158,19 @@ describe('split in equal parts', () => {
     expect(splitLocked(again)).toBe(true);
   });
 
+  it('does not drop a check outside the split that a reversed payment points at', () => {
+    const split = splitEqual(thousand(), 3, ana(10));
+    const third = [...split.checks].sort((a, b) => a.seq - b.seq)[2]?.id ?? '';
+    const paid = addPayment(split, cash(third, 10000), ana(20), SHIFT);
+    const undone = reversePayment(paid, paid.payments?.[0]?.id ?? '', REVERSAL, ana(25));
+    // The server kept that check outside the split (`in_split: false`); a new split would lose it.
+    const kept = {
+      ...undone,
+      checks: undone.checks.map((c) => (c.id === third ? { ...c, in_split: false } : c)),
+    };
+    expect(refusal(() => splitEqual(kept, 4, ana(30)))).toBe('split_locked');
+  });
+
   it('refuses fewer than 2 parts, too many, or nothing to split', () => {
     expect(refusal(() => splitEqual(thousand(), 1, ana(10)))).toBe('invalid_parts');
     expect(refusal(() => splitEqual(thousand(), 1.5, ana(10)))).toBe('invalid_parts');

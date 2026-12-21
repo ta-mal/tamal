@@ -75,7 +75,7 @@ describe('voiding one of two (#1302)', () => {
     expect(after.totals.total).toBe(2500);
     const live = (after.lines ?? []).filter((l) => l.void == null);
     expect(live).toHaveLength(1);
-    expect(live[0]).toMatchObject({ qty: '1', replaces_line_id: line?.id });
+    expect(live[0]).toMatchObject({ qty: '1', replaces_line_id: null });
     expect(live[0]?.sent_at).toBe(line?.sent_at);
     expect(live[0]?.round_id).toBe(line?.round_id);
     // The cancellation names the one unit, and nothing else prints for the unit that stays.
@@ -84,5 +84,23 @@ describe('voiding one of two (#1302)', () => {
     expect(text(jobs[0])).not.toContain('2 x');
     const stored = await readOrder(db, order.id);
     expect(stored?.totals.total).toBe(2500);
+  });
+
+  it('a copy of the kitchen ticket after the void lists the unit that stays', async () => {
+    const { commands, order, jobs } = await sentPair();
+    const line = order.lines?.[0];
+    const after = await commands.voidDish(order.id, line?.id ?? '', {
+      reasonCode: 'wrong_item',
+      note: null,
+      wasPrepared: false,
+      qty: 1,
+      authorizer: { staffId: MANAGER, keys: keys() },
+    });
+    jobs.length = 0;
+    // Before the fix this said `nothing_sent`: the sent event names only the voided line.
+    await commands.reprintKitchen(after.id, COCINA.id);
+    expect(jobs).toHaveLength(1);
+    expect(text(jobs[0])).toContain('taco');
+    expect(text(jobs[0])).toContain('1 x');
   });
 });
