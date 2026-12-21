@@ -456,6 +456,7 @@ const TAP_ROUNDS_KEPT = 2000;
  * A round that no line of the order went out in does not exist yet: a tap whose every station
  * timed out left nothing behind, so the next tap takes its lines into its own round. A round
  * that exists (another station of that tap printed) is kept for the lines it left unconfirmed.
+ * TODO: #1296 a tap still printing counts as existing (two overlapping taps share a round).
  */
 function rememberTap(order: Order, lineIds: Iterable<string>, roundId: string): void {
   const exists = (round: string): boolean =>
