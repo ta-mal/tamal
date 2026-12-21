@@ -3,12 +3,8 @@ import { S } from '../../../strings';
 
 /** How long "Otro extra" stays offered (design 08 section 5.2, as the 5 s of "Deshacer"). */
 export const ADDED_TOAST_MS = 5_000;
-/** The strip under the menu that the notice takes while it shows: its 44 px button, padding, air. */
+/** The scroll room at the menu's foot while the notice shows: its 44 px button, padding, air. */
 const TOAST_ROOM = 72;
-/** Under this much room the strip is not worth taking (the toast needs its 44 px button). */
-const TOAST_FIT = 56;
-/** The menu's own minimum height on a phone (`order.css`): it never gives up more than that. */
-const MENU_MIN = 160;
 
 /** "Gringa + queso en el pedido", with the way to add another extra to that same line. */
 export interface AddedNotice {
@@ -48,37 +44,17 @@ export function AddedToast({
     if (notice === null || host === null || menu === null) return;
     // Measured when it shows and again whenever the pane or the window changes size (a turned
     // screen, a keyboard, the order panel growing), so it never lingers where the pane was.
-    // #1287: the toast has a strip of its own under the menu. The pane gives up its last
-    // `TOAST_ROOM` px while the notice shows, so the toast covers no dish the waiter is tapping
-    // (the dishes above do not move: only the bottom of the pane is cut).
-    // A short screen keeps the menu its minimum (`MENU_MIN` px): the strip is only as tall as
-    // that leaves, and none at all under the toast's own height (the toast then lies over the
-    // menu's foot, as before), so the order's panel never starts to scroll because of it.
-    const before = menu.getBoundingClientRect().height;
-    const spare = Math.floor(before - MENU_MIN);
-    let room = spare >= TOAST_FIT ? Math.min(TOAST_ROOM, spare) : 0;
-    if (menu instanceof HTMLElement && room > 0) {
-      menu.style.marginBlockEnd = `${String(room)}px`;
-    }
+    // #1287: the menu scrolls, so while the notice shows it gets `TOAST_ROOM` px of padding at
+    // its foot: the waiter can scroll the last row clear of the toast. The padding is inside
+    // the pane's own box, so nothing around it moves (the ticket's foot stays in view).
+    if (menu instanceof HTMLElement) menu.style.paddingBlockEnd = `${String(TOAST_ROOM)}px`;
     const place = () => {
-      // The strip must not make the panel scroll (the ticket's foot stays in view): whenever it
-      // does, it is given back and the toast lies over the menu's foot, as before.
-      const panel = menu.closest('.panel');
-      if (
-        room > 0 &&
-        menu instanceof HTMLElement &&
-        panel instanceof HTMLElement &&
-        panel.scrollHeight - panel.clientHeight > 1
-      ) {
-        menu.style.removeProperty('margin-block-end');
-        room = 0;
-      }
       const rect = menu.getBoundingClientRect();
       const pane = {
         left: rect.left,
         width: rect.width,
         height: rect.height,
-        bottom: rect.bottom + room,
+        bottom: rect.bottom,
       };
       // A pane with no size (hidden) gives no place: the stylesheet's own corner stays.
       if (pane.width === 0 || pane.height === 0) {
@@ -101,7 +77,7 @@ export function AddedToast({
     return () => {
       window.removeEventListener('resize', place);
       watch?.disconnect();
-      if (menu instanceof HTMLElement) menu.style.removeProperty('margin-block-end');
+      if (menu instanceof HTMLElement) menu.style.removeProperty('padding-block-end');
     };
   }, [notice]);
 
