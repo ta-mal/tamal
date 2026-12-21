@@ -162,6 +162,47 @@ test.describe('two tablets, one free table, two bills (#1259)', () => {
       .toMatchObject({ open: 1, dishes: [gringa, taco].sort(), total: 15000 });
   });
 
+  test('a dish held back from the send pauses the join until it is released', async ({
+    page,
+    browser,
+    baseURL,
+  }) => {
+    const own = ownTable();
+    const [taco, gringa, mole] = [unique('Taco'), unique('Gringa'), unique('Mole')];
+    await makeDish(page, taco, 7500);
+    await makeDish(page, gringa, 7500);
+    await makeDish(page, mole, 2500);
+    const a = await tablet(browser, baseURL, own, opened);
+    const b = await tablet(browser, baseURL, own, opened);
+    await b.context().setOffline(true);
+    await tile(a, own.label).click();
+    await add(a, taco);
+    await leaveOrder(a);
+    await expect
+      .poll(() => billsOnServer(a, own.id), { timeout: 20_000 })
+      .toMatchObject({ open: 1 });
+    // B makes the newer bill with two dishes and holds one back from the send.
+    await tile(b, own.label).click();
+    await add(b, gringa);
+    await add(b, mole);
+    await b.getByTestId('hold-line').first().click();
+    await b.context().setOffline(false);
+
+    // B has pulled A's bill (A's band shows) and still has not joined: the held dish's line id
+    // would change in a join and the hold would drop without a sign.
+    const band = cell(a, own.label).getByTestId('two-bills');
+    await expect(band).toContainText(`Mesa ${own.label} tiene 2 cuentas`, { timeout: 40_000 });
+    await nextPull(b);
+    await expect(b.getByTestId('order-total')).toHaveText('$100.00');
+    expect((await billsOnServer(a, own.id)).open).toBe(2);
+    // The hold is released: the join goes through and the screen follows the dishes.
+    await b.getByTestId('hold-line').first().click();
+    await expect(b.getByTestId('order-total')).toHaveText('$175.00', { timeout: 30_000 });
+    await expect
+      .poll(() => billsOnServer(a, own.id), { timeout: 40_000 })
+      .toMatchObject({ open: 1, dishes: [gringa, mole, taco].sort(), total: 17500 });
+  });
+
   test('a bill with a dish already sent is not joined by itself: Unir opens the join sheet', async ({
     page,
     browser,
