@@ -5,7 +5,7 @@ import {
   type OrderLine,
   type Payment,
 } from '@tamal/api-client';
-import { useCallback, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   cameToNothing,
   canCloseAgain,
@@ -61,6 +61,7 @@ import { SeatStrip } from './SeatStrip';
 import { GuestChips } from './GuestChips';
 import { OrderHeader } from './OrderHeader';
 import { OrderTwoBills } from './OrderTwoBills';
+import { JoinNotice, useJoinNotice } from '../floor/JoinNotice';
 import { useAutoJoin } from '../floor/useJoinBills';
 import { NameSheet } from './NameSheet';
 import { useGuests } from './useGuests';
@@ -73,8 +74,9 @@ import '../floor.css';
 import '../order.css';
 import '../orderTablet.css';
 import '../orderFit.css';
-import '../orderName.css';
 import '../orderPhone.css';
+import '../orderName.css';
+import '../orderStrip.css';
 
 interface OrderScreenProps {
   /** An order to continue, or the table that gets one with its first dish. */
@@ -268,7 +270,44 @@ export function OrderScreen({ target, headingLevel, onLeave, onSent }: OrderScre
   // added, before anything is sent: this tablet folds its own bill into the older one now, and
   // the screen follows the dishes. Held while a sheet, a send, a bill or a payment is open, and
   // while a dish is held back from the send.
+  const joinNotice = useJoinNotice(floor);
+  const { joinedAway } = joinNotice;
+  // #1283: the other tablet folded the bill on this screen into an older one: follow it, and say so.
+  const foldedInto = order?.merged_into_order_id ?? null;
+  // Not while a payment is open or money was taken on this bill: those screens have their own
+  // alerts (#1128, #1142), which following the bill would hide.
+  const holdsMoney = order !== null && moneyKeptOn(order) > 0;
+  useEffect(() => {
+    if (foldedInto === null || paying || holdsMoney) return;
+    setOrderId((current) => (current === null ? current : foldedInto));
+    joinedAway(null);
+  }, [foldedInto, paying, holdsMoney, joinedAway]);
+  // The bill that stays: a join leaves a "merged_in" mark on it. The marks it already had when
+  // this screen first read it are old news; a new one is a join made while the waiter looks, and
+  // they are told (a bill that was paid, cancelled or moved leaves no mark, so it says nothing).
+  const thisId = order?.id ?? null;
+  const marks = useRef<{ order: string; known: Set<string> } | null>(null);
+  const { joinedInto: sayJoinedInto } = joinNotice;
+  const deviceId = pos?.deviceId ?? null;
+  useEffect(() => {
+    if (thisId === null || order === null) return;
+    const now = (order.events ?? []).filter((event) => event.kind === 'merged_in');
+    if (marks.current?.order !== thisId) {
+      marks.current = { order: thisId, known: new Set(now.map((event) => event.id)) };
+      return;
+    }
+    const fresh = now.filter((event) => !marks.current?.known.has(event.id));
+    if (fresh.length === 0) return;
+    for (const event of fresh) marks.current.known.add(event.id);
+    // A join this tablet made itself is told by its own words (the floor's and the bill's
+    // `useAutoJoin` notice, or the Unir sheet), never "otra tablet".
+    if (fresh.every((event) => event.device_id === deviceId)) return;
+    // The folded bill may have been of another table (a join from the move sheet), so the words
+    // do not name a table.
+    sayJoinedInto();
+  }, [order, thisId, deviceId, sayJoinedInto]);
   useAutoJoin(floor, {
+    onNotice: joinNotice.joined,
     only: order?.table_id ?? null,
     paused:
       holding ||
@@ -622,6 +661,7 @@ export function OrderScreen({ target, headingLevel, onLeave, onSent }: OrderScre
   return (
     <div className="pos-order">
       {header}
+      <JoinNotice text={joinNotice.text} />
       {order !== null && (
         <OrderTwoBills
           order={order}

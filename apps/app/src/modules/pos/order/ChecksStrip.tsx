@@ -51,6 +51,21 @@ function isSplit(order: Order): boolean {
   return checks.length > 1 || leftoverChecks(order).length > 0;
 }
 
+/**
+ * "Parte 1 de 3", with " de 3" in a span of its own: a phone's strip draws "Parte 1" (three parts
+ * and their Imprimir fit one row) and keeps the rest for a screen reader (#1260).
+ */
+function CheckName({ text, of }: { text: string; of: number | null }) {
+  const tail = of === null ? '' : ` de ${String(of)}`;
+  if (tail === '' || !text.endsWith(tail)) return <>{text}</>;
+  return (
+    <>
+      {text.slice(0, -tail.length)}
+      <span className="pos-check-of">{tail}</span>
+    </>
+  );
+}
+
 /** What the button that opens the split sheet says: Dividir, Cambiar or Ver división. */
 export function splitWords(order: Order): string {
   return isSplit(order) ? (splitLocked(order) ? T.view : T.change) : T.button;
@@ -78,11 +93,16 @@ export function ChecksStrip({ order, onPrint, onSplit, busy }: Props) {
                     Imprimir take little width and every part fits the bar (#1164). */}
                 <span className="pos-check-text">
                   <span className="pos-check-name">
-                    {check.equal_part
-                      ? T.partOf(check.equal_part.part, check.equal_part.parts)
-                      : checks.length > 1
-                        ? T.checkOf(check.seq, checks.length)
-                        : T.checkAlone(check.seq)}
+                    <CheckName
+                      text={
+                        check.equal_part
+                          ? T.partOf(check.equal_part.part, check.equal_part.parts)
+                          : checks.length > 1
+                            ? T.checkOf(check.seq, checks.length)
+                            : T.checkAlone(check.seq)
+                      }
+                      of={check.equal_part?.parts ?? (checks.length > 1 ? checks.length : null)}
+                    />
                   </span>
                   <span className="pos-check-sep">{' · '}</span>
                   <span className="pos-check-state">

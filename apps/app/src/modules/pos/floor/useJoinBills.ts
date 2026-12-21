@@ -30,7 +30,10 @@ export function useAutoJoin(
     paused = false,
     only,
     onJoined,
+    onNotice,
   }: {
+    /** #1283: said to the waiter once the tablet joined `count` bills of a table by itself. */
+    onNotice?: (tableId: string, count: number) => void;
     paused?: boolean;
     /** One table only (a bill's screen: its own); null: none; left out: every table. */
     only?: string | null | undefined;
@@ -42,6 +45,8 @@ export function useAutoJoin(
   const tried = useRef(new Set<string>());
   const joined = useRef(onJoined);
   joined.current = onJoined;
+  const noticed = useRef(onNotice);
+  noticed.current = onNotice;
   useEffect(() => {
     if (commands === null || deviceId === null || floor === null || paused) return;
     for (const [tableId, orders] of doubledTables(floor)) {
@@ -54,7 +59,9 @@ export function useAutoJoin(
       // A failure leaves the bills as they were: the "Unir" band is still there.
       commands.joinTableBills(tableId, 'auto').then(
         (stays) => {
-          if (stays !== null) joined.current?.(stays);
+          if (stays === null) return;
+          noticed.current?.(tableId, orders.length);
+          joined.current?.(stays);
         },
         () => undefined,
       );

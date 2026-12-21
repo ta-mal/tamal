@@ -1,11 +1,13 @@
-import { type RefObject, useEffect } from 'react';
+import { type RefObject, useEffect, useState } from 'react';
 
 /**
  * The category tabs scroll sideways; a tab cut at the edge with nothing to say so looks like
  * clipped words (#1263). While there is more to the right, the row gets `data-more`, which fades
  * its right edge (orderFit.css); and the chosen tab is brought into view, whole, when it changes.
  */
-export function useCatsFade(row: RefObject<HTMLElement | null>, chosen: string): void {
+export function useCatsFade(row: RefObject<HTMLElement | null>, chosen: string): boolean {
+  // #1284: true while tabs are cut at the right; the menu draws an arrow button then.
+  const [hasMore, setHasMore] = useState(false);
   useEffect(() => {
     const el = row.current;
     if (el === null) return;
@@ -13,6 +15,7 @@ export function useCatsFade(row: RefObject<HTMLElement | null>, chosen: string):
       const more = el.scrollWidth - el.clientWidth - el.scrollLeft > 2;
       if (more) el.setAttribute('data-more', '');
       else el.removeAttribute('data-more');
+      setHasMore(more);
     };
     update();
     el.addEventListener('scroll', update, { passive: true });
@@ -35,4 +38,5 @@ export function useCatsFade(row: RefObject<HTMLElement | null>, chosen: string):
       el.scrollLeft = left + tab.offsetWidth - el.clientWidth + 8;
     }
   }, [row, chosen]);
+  return hasMore;
 }
