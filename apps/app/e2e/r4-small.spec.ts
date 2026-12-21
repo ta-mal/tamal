@@ -301,7 +301,7 @@ for (const size of [{ width: 1280, height: 800 }]) {
     await expect(button).toBeVisible();
     await expect(button).toHaveAttribute('aria-disabled', 'true');
     // The sheet says that more can follow.
-    await expect(sheet).toContainText('“Otro extra” suma más');
+    await expect(sheet).toContainText('después puedes sumar otro');
     await sheet.getByLabel(/^Extra queso/).click();
     await expect(sheet).toBeHidden();
     const added = page.getByTestId('added-toast');

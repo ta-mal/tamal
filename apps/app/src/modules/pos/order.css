@@ -748,20 +748,30 @@
   block-size: 44px;
   display: grid;
   place-items: center;
-  /* #1287: a dish still to send is a hollow ring (pending), never a solid green disc: that read
-     as "done" next to the small tick of a sent dish. */
-  border: 2px solid var(--primary);
-  border-radius: 50%;
+  /* #1287: a dish still to send is a small square box to tick (a checkbox, what "send this one"
+     is), never a round green disc with a tick: that read as "done" next to the small tick of a
+     sent dish. The tap area stays 44 px; the box drawn is 22. */
+  position: relative;
+  border: 0;
   background: transparent;
   color: var(--primary);
   padding: 0;
 }
-.pos-hold .icon {
-  inline-size: 18px;
-  block-size: 18px;
+.pos-hold::before {
+  content: '';
+  position: absolute;
+  inset: 11px;
+  border: 2px solid var(--primary);
+  border-radius: 6px;
+  background: var(--card);
 }
-.pos-tline.is-held .pos-hold {
-  background: transparent;
+.pos-hold .icon {
+  position: relative;
+  inline-size: 14px;
+  block-size: 14px;
+  stroke-width: 3;
+}
+.pos-tline.is-held .pos-hold::before {
   border-color: var(--border);
 }
 .pos-tline.is-held .pos-tline-main {

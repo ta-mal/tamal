@@ -627,7 +627,9 @@ export const S = {
       // an extra is picked the button says what a tap on one does, and a line under the extras
       // says that more can follow; it replaces "Elige un extra".
       pickExtra: 'Toca un extra para agregarlo',
-      extrasHint: 'Cada extra se agrega al momento; “Otro extra” suma más.',
+      // DECISION (proposed, recommended default, 2026-12-21, #1306): the hint no longer names a
+      // button that does not exist yet ("Otro extra" appears in the notice after the first extra).
+      extrasHint: 'Cada extra se agrega al momento; después puedes sumar otro.',
       writeNote: 'Escribe una nota',
       anotherExtra: 'Otro extra',
       // DECISION (proposed, recommended default, 2026-12-20, #1174; design 08 section 5.2): the

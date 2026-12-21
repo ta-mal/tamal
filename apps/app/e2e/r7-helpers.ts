@@ -1,6 +1,6 @@
 import { expect, type Page } from '@playwright/test';
 import { enter, giveOwnTable, keepSalesOnTablet, pairByLink } from './helpers';
-import { addDish, send, ticket } from './ticket-helpers';
+import { addDish, menu, send, ticket } from './ticket-helpers';
 
 /**
  * Blind round 7, the layout issues (#1303 to #1306, #1260, #1287): a table of its own with real
@@ -162,4 +162,81 @@ export async function ordered(
   }
   await expect(ticket(page).locator('.pos-tline')).toHaveCount(total);
   return names;
+}
+
+/** Rows of whole dish tiles in view in the menu's box (a phone's order bar covers its foot). */
+export async function dishRows(page: Page): Promise<number> {
+  return page.evaluate(() => {
+    const pane = document.querySelector('.pos-order .pos-menu')?.getBoundingClientRect();
+    if (pane === undefined) return -1;
+    const bar = document.querySelector('.pos-ticket')?.getBoundingClientRect();
+    // On a phone the ticket is a bar under the menu; on a tablet it is a column beside it.
+    const under = bar !== undefined && bar.top >= pane.bottom - 4 ? bar.top : Infinity;
+    const bottom = Math.min(pane.bottom, under, window.innerHeight);
+    const tops = new Set<number>();
+    for (const tile of document.querySelectorAll('.pos-order .pos-tile')) {
+      const r = tile.getBoundingClientRect();
+      // 6 px of slack: CI's fonts are a few px taller than a Mac's, and a row that fits by a hair
+      // here is cut off there.
+      if (r.top >= pane.top && r.bottom <= bottom - 6) tops.add(Math.round(r.top));
+    }
+    return tops.size;
+  });
+}
+
+/** Where the pieces of the order screen stand, for the message of a failed row count. */
+async function where(page: Page): Promise<string> {
+  return page.evaluate(() => {
+    const out: string[] = [];
+    for (const sel of [
+      '.pos-order-head',
+      '.pos-search',
+      '.pos-cats-bar',
+      '.pos-tile',
+      '.pos-ticket',
+    ]) {
+      const r = document.querySelector(sel)?.getBoundingClientRect();
+      const at =
+        r === undefined ? 'none' : `${String(Math.round(r.top))}-${String(Math.round(r.bottom))}`;
+      out.push(`${sel} ${at}`);
+    }
+    return out.join(', ');
+  });
+}
+
+/** The menu shows at least two whole rows of dishes (ERMO 2026-12-20), whatever state the order is in. */
+export async function twoRows(page: Page, state: string): Promise<void> {
+  expect(await dishRows(page), `${state}: ${await where(page)}`).toBeGreaterThanOrEqual(2);
+}
+
+/** The whole menu again (the search box empty), waited for: the list re-ranks as it settles. */
+export async function clearSearch(page: Page): Promise<void> {
+  await menu(page).getByRole('searchbox', { name: 'Buscar en el menú' }).fill('');
+  await expect.poll(() => page.locator('.pos-order .pos-tile').count()).toBeGreaterThan(3);
+}
+
+/**
+ * This tablet's location uses seats (or not), whatever the shared mock says: the page's own
+ * `fetch` changes the download, as `giveOwnTable` does, so no other test sees it (and the seats of
+ * another test never reach this one). Call it before the page loads the app.
+ */
+export async function seatsOnThisTablet(page: Page, on: boolean): Promise<void> {
+  await page.addInitScript((seats) => {
+    const send = window.fetch.bind(window);
+    window.fetch = async (input, init) => {
+      const response = await send(input, init);
+      const url = input instanceof Request ? input.url : String(input);
+      if (!new URL(url, window.location.href).pathname.endsWith('/v1/pos/snapshot')) {
+        return response;
+      }
+      if (!response.ok) return response;
+      const body = (await response.clone().json()) as { location: Record<string, unknown> };
+      body.location.seats_enabled = seats;
+      return new Response(JSON.stringify(body), {
+        status: response.status,
+        statusText: response.statusText,
+        headers: response.headers,
+      });
+    };
+  }, on);
 }

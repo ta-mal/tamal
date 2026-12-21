@@ -1,0 +1,358 @@
+/* Round 7 leftovers (#1260, #1306): the menu keeps two whole rows of dishes in every state of the
+   order (before a send, after it, after a split) on every phone and tablet. Loaded after
+   orderPhone.css and orderStrip.css, so it has the last word on the room the strips and the foot
+   take. */
+
+/* ---- a phone's dish tile: the price shares the row of Nota and "..." ----------------------- */
+@media (max-width: 720px) {
+  /* The face is the name (its box ends where the buttons' row begins); the price is drawn in that
+     row, at the left of Nota and "...", so a tile is a name and one row, not a name, a price and
+     a row of buttons: 84 px instead of 147 (two whole rows of them above the order's bar). The
+     price stays inside the face's button, so a tap on it adds the dish. */
+  .pos-order-body .pos-tile {
+    --act: 44px;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: minmax(0, 1fr) var(--act);
+    position: relative;
+  }
+  .pos-order-body .pos-tile > .pos-item {
+    /* Not positioned: the price below is placed against the tile, in the buttons' row. */
+    position: static;
+    min-height: 0;
+    padding: 6px 10px 4px;
+    align-content: start;
+    gap: 0;
+    font-size: 14px;
+  }
+  .pos-order-body .pos-tile > .pos-item b {
+    line-height: 1.2;
+  }
+  .pos-order-body .pos-tile > .pos-item .pos-item-price {
+    position: absolute;
+    bottom: 0;
+    left: 10px;
+    display: flex;
+    align-items: center;
+    height: var(--act);
+  }
+  .pos-order-body .pos-tile > .pos-tile-acts {
+    grid-row: 2;
+    justify-self: end;
+    display: flex;
+    border-top: 0;
+  }
+  .pos-order-body .pos-tile-act {
+    min-width: 44px;
+    min-height: var(--act);
+    padding: 0 10px;
+  }
+  .pos-order-body .pos-tile-act + .pos-tile-act {
+    border-left: 0;
+  }
+  .pos-order-body .pos-tile-act.is-more {
+    padding: 0;
+  }
+  /* A dish with "+ Extras" has three buttons: they do not fit beside the price, so they take a
+     row of their own under it, as before. */
+  .pos-order-body .pos-tile:has(> .pos-tile-acts > :nth-child(3)) {
+    grid-template-rows: minmax(0, 1fr) var(--act) var(--act);
+  }
+  .pos-order-body .pos-tile:has(> .pos-tile-acts > :nth-child(3)) > .pos-item .pos-item-price {
+    bottom: var(--act);
+  }
+  .pos-order-body .pos-tile > .pos-tile-acts:has(> :nth-child(3)) {
+    grid-row: 3;
+    justify-self: stretch;
+    display: grid;
+    grid-template-columns: 1fr 1fr 48px;
+    border-top: 1px solid var(--border);
+  }
+  /* A dish with a hint ("Con opciones") keeps it, between the name and the price's row. */
+  .pos-order-body .pos-tile > .pos-item .pos-item-hint {
+    font-size: 12px;
+  }
+
+  /* The parts of a split are one row of 44 px on every phone, not two: a part is its name and
+     amount stacked and its Imprimir icon beside them. A part not paid yet shows its amount only
+     ("Por cobrar" stays for a screen reader); a paid one says "Pagado" (#1260). */
+  .pos-order-strips .pos-checks:has(ul) {
+    padding-block: 0;
+  }
+  .pos-order-strips .pos-checks li .btn-pos {
+    grid-row: 1 / span 2;
+    align-self: center;
+    width: 40px;
+    min-height: 40px;
+  }
+  .pos-order-strips .pos-checks li .pos-check-state {
+    grid-column: 1;
+  }
+  .pos-order-strips .pos-checks ul:not(:has(> li:nth-child(4))) {
+    padding: 2px 4px;
+  }
+  .pos-order-strips .pos-checks .pos-check-owed {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+}
+
+/* #1306: the manager's keypad of a void is whole in a phone's window: the questions above it are
+   a little tighter, and its keys are 44 px, so all four rows (0 and Borrar too) show. */
+@media (max-width: 719px) {
+  .pos-void {
+    gap: 8px;
+  }
+  .pos-void .pos-group {
+    gap: 4px;
+  }
+  .pos-void .pos-quick {
+    gap: 6px;
+  }
+  .pos-void .pos-chip {
+    min-height: 44px;
+    padding-inline: 12px;
+    font-size: 15px;
+  }
+  .pos-void-pad {
+    padding: 6px;
+  }
+  .pos-void-pad .pinpad {
+    gap: 6px;
+  }
+  .pos-void-pad .pin-dots {
+    min-height: 18px;
+    gap: 14px;
+  }
+  .pos-void-pad .pin-dots i {
+    width: 18px;
+    height: 18px;
+  }
+  .pos-void-pad .pin-message {
+    min-height: 0;
+    margin-top: 0;
+    font-size: 14px;
+    line-height: 1.25;
+  }
+  .pos-void-pad .pin-keys {
+    gap: 6px;
+  }
+  .pos-void-pad .pin-key {
+    min-height: 44px;
+    font-size: 24px;
+  }
+}
+
+/* #1306: a takeout's name is shown whole, in as many lines as it needs (three at most), never cut
+   with an ellipsis: it is what tells the orders apart. */
+.pos-order-head.has-name h1,
+.pos-order-head.has-name h2 {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+  line-clamp: 3;
+  white-space: normal;
+  text-overflow: clip;
+  overflow-wrap: anywhere;
+  line-height: 1.15;
+}
+@media (max-width: 720px) {
+  /* On a phone the buttons keep the first row, the name has the whole width of the second. */
+  .pos-order-head.has-name {
+    flex-wrap: wrap;
+    row-gap: 2px;
+  }
+  .pos-order-head.has-name h1,
+  .pos-order-head.has-name h2 {
+    order: 9;
+    flex: 1 1 100%;
+    font-size: 19px;
+  }
+  .pos-order-head.has-name .pos-name-chip {
+    margin-left: auto;
+  }
+}
+
+/* A landscape tablet: the parts of a split share one row, as on a portrait tablet and a phone
+   (orderStrip.css), with Imprimir as its icon. Three of them stacked were 165 px and left the
+   menu less than two rows at 1280 x 800. */
+@media (min-width: 961px) {
+  .pos-order-strips .pos-checks:has(ul) {
+    flex-wrap: nowrap;
+    padding: 2px 6px;
+  }
+  /* The word "Cuentas" is for a screen reader: the parts say what they are. */
+  .pos-order-strips .pos-checks > b {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+  /* Side by side while they fit, onto a second row (never behind the edge) when they do not;
+     five or more scroll sideways in one row. Padding enough for a focus ring to show whole. */
+  .pos-order-strips .pos-checks ul {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px 14px;
+    margin: 0;
+    overflow: visible;
+    padding: 6px;
+  }
+  .pos-order-strips .pos-checks ul:has(> li:nth-child(5)) {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    overflow-y: hidden;
+  }
+  .pos-order-strips .pos-checks li {
+    flex: 0 0 auto;
+    display: grid;
+    grid-template-columns: auto auto;
+    align-items: center;
+    column-gap: 6px;
+    min-width: 0;
+  }
+  .pos-order-strips .pos-checks li .pos-check-text {
+    display: contents;
+  }
+  .pos-order-strips .pos-checks li .pos-check-name {
+    grid-column: 1;
+    grid-row: 1;
+    min-width: 0;
+    font-weight: 600;
+  }
+  .pos-order-strips .pos-checks li .pos-check-sep {
+    display: none;
+  }
+  .pos-order-strips .pos-checks li .pos-check-state {
+    grid-column: 1;
+    grid-row: 2;
+    min-width: 0;
+    font-size: 0.8125rem;
+    line-height: 1.2;
+    white-space: nowrap;
+  }
+  .pos-order-strips .pos-checks li .btn-pos {
+    grid-column: 2;
+    grid-row: 1 / span 2;
+    justify-content: center;
+    width: 44px;
+    min-height: 44px;
+    padding: 0;
+  }
+  .pos-order-strips .pos-checks li .icon {
+    display: block;
+    width: 20px;
+    height: 20px;
+  }
+  .pos-order-strips .pos-checks .pos-check-print {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+}
+
+/* A 1024 px tablet's parts are narrow: a part not paid yet shows its amount, "Por cobrar" is for a
+   screen reader (the same as a short phone). */
+@media (min-width: 961px) and (max-width: 1100px) {
+  /* Parts share the row (no wrap: a second row costs a row of dishes). */
+  .pos-order-strips .pos-checks ul:not(:has(> li:nth-child(5))) {
+    flex-wrap: nowrap;
+    gap: 6px 8px;
+  }
+  .pos-order-strips .pos-checks ul:not(:has(> li:nth-child(5))) > li {
+    flex: 1 1 0;
+    min-width: 0;
+  }
+  .pos-order-strips .pos-checks .pos-check-text {
+    min-width: 0;
+    overflow: hidden;
+  }
+  .pos-order-strips .pos-checks .pos-check-of,
+  .pos-order-strips .pos-checks .pos-check-owed {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+}
+
+/* A short phone (667 and 640 px tall; up to 760, so a screen that grows by a keyboard's height
+   keeps the same layout instead of swapping the app's bar back in): the app's bar is on the
+   floor, not on an order, and the rest of the chrome gives up the pixels it can, so the foot and
+   two whole rows of dishes fit. */
+@media (max-width: 720px) and (max-height: 760px) {
+  .shell:has(.pos-order) > .shell-bar {
+    display: none;
+  }
+  .tabbar {
+    padding-block: 2px max(2px, env(safe-area-inset-bottom));
+  }
+  .tabbar .nav-item {
+    min-height: 48px;
+    padding-block: 2px;
+    gap: 0;
+  }
+  .panel:has(> .pos-order) {
+    padding-top: 6px;
+  }
+  .pos-order-head {
+    padding-bottom: 0;
+  }
+  .pos-order-head .pos-back-button,
+  .pos-order-head .pos-transfer-button:not(.pos-cancel-button),
+  .pos-order-head .pos-cancel-button,
+  .pos-order-head .pos-name-chip {
+    width: 44px;
+    min-height: 44px;
+  }
+  .pos-order .pos-search {
+    min-height: 44px;
+  }
+  .pos-order .pos-search input {
+    min-height: 40px;
+  }
+  .pos-order-body .pos-menu {
+    gap: 6px;
+  }
+  .panel > .pos-order > .pos-order-body {
+    gap: 4px;
+  }
+  .pos-order-body .pos-tile {
+    --act: 40px;
+  }
+  .pos-order-body .pos-items {
+    gap: 6px;
+  }
+  /* CI's fonts are a few px taller than a Mac's: keep slack under the second row. */
+  .pos-order-body .pos-tile > .pos-item {
+    padding: 4px 10px 2px;
+  }
+  .pos-ticket {
+    padding: 6px 10px;
+    gap: 3px;
+  }
+  .pos-ticket:not(.is-open) .pos-ticket-bar {
+    min-height: 44px;
+    margin-bottom: 4px;
+  }
+  .pos-ticket-actions > button {
+    min-height: 48px;
+  }
+  .pos-ticket:not(.is-open) .pos-send-reprint {
+    min-height: 40px;
+  }
+  .pos-ticket:not(.is-open) .pos-send-note {
+    margin-bottom: 4px;
+  }
+}

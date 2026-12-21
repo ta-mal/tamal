@@ -34,17 +34,6 @@ async function dishRows(page: Page): Promise<number> {
   });
 }
 
-/** How many px of the first row of dishes show between the categories and the order's bar. */
-async function firstRowShown(page: Page): Promise<number> {
-  return page.evaluate(() => {
-    const pane = document.querySelector('.pos-order .pos-menu')?.getBoundingClientRect();
-    const bar = document.querySelector('.pos-ticket')?.getBoundingClientRect();
-    const tile = document.querySelector('.pos-order .pos-tile')?.getBoundingClientRect();
-    if (pane === undefined || bar === undefined || tile === undefined) return -1;
-    return Math.min(tile.bottom, pane.bottom, bar.top) - Math.max(tile.top, pane.top);
-  });
-}
-
 /** The whole menu again (the search box empty), waited for: the list re-ranks as it settles. */
 async function clearSearch(page: Page): Promise<void> {
   await menu(page).getByRole('searchbox', { name: 'Buscar en el menú' }).fill('');
@@ -53,12 +42,9 @@ async function clearSearch(page: Page): Promise<void> {
 
 for (const size of PHONES) {
   const tag = `${String(size.width)}x${String(size.height)}`;
-  // A tall phone shows two whole rows under the search and the categories, a 667 px one a whole
-  // row; a 640 px one most of a row (90 px: CI's fonts differ from a Mac's by a few px).
-  const rowsWanted = size.height >= 800 ? 2 : size.height >= 667 ? 1 : 0;
+  // Every phone shows two whole rows under the search and the categories (#1260, ERMO 2026-12-20).
   const rowsShown = async (page: Page) => {
-    if (rowsWanted > 0) expect(await dishRows(page)).toBeGreaterThanOrEqual(rowsWanted);
-    else expect(await firstRowShown(page)).toBeGreaterThanOrEqual(90);
+    expect(await dishRows(page)).toBeGreaterThanOrEqual(2);
   };
 
   test.describe(`phone order at ${tag}`, () => {
@@ -109,11 +95,9 @@ for (const size of PHONES) {
       const close = page.getByRole('button', { name: 'Cerrar pedido' });
       if (await close.isVisible()) await close.click();
       await shot(page, 'phone-split');
-      // TODO: #1260 the split strip, the printer notice and the cashier's foot leave a short phone
-      // (667, 640) no whole row of dishes after a split; the sent order above holds it. Until
-      // then a short phone must still show at least 25 px of the first row (34 to 41 at 360x640).
-      if (size.height >= 800) expect(await dishRows(page)).toBeGreaterThanOrEqual(1);
-      else expect(await firstRowShown(page)).toBeGreaterThanOrEqual(25);
+      // #1260: after a split too, every phone keeps two whole rows (the dish tile is a name and
+      // one row of buttons, the parts of the split are one row of 44 px).
+      expect(await dishRows(page)).toBeGreaterThanOrEqual(2);
       expect(await layoutProblems(page, '.pos-order-strips')).toEqual([]);
       // "Todo enviado" is one line, beside Cobrar (#1306 item 5).
       const textHeight = await ticket(page)
