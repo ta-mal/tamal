@@ -32,6 +32,17 @@ export function AddedToast({
   onGone: () => void;
 }) {
   const region = useRef<HTMLDivElement>(null);
+  // The dish tile last touched: a tap focuses no button on every device, so focus is no witness.
+  const touched = useRef<Element | null>(null);
+  useEffect(() => {
+    const note = (event: Event) => {
+      touched.current = event.target instanceof Element ? event.target.closest('.pos-tile') : null;
+    };
+    document.addEventListener('pointerdown', note, true);
+    return () => {
+      document.removeEventListener('pointerdown', note, true);
+    };
+  }, []);
 
   // #1218: the notice sits on the bottom edge of the menu, over no control: the search, the
   // categories, the head and the order are all outside it, on a phone and a tablet alike. Its
@@ -57,6 +68,7 @@ export function AddedToast({
         for (const name of ['--toast-left', '--toast-bottom', '--toast-width']) {
           host.style.removeProperty(name);
         }
+        delete host.dataset.at;
         return;
       }
       host.style.setProperty('--toast-left', `${String(Math.round(pane.left + 8))}px`);
@@ -65,14 +77,43 @@ export function AddedToast({
         `${String(Math.round(document.documentElement.clientHeight - pane.bottom + 4))}px`,
       );
       host.style.setProperty('--toast-width', `${String(Math.round(pane.width - 16))}px`);
+      // #1306, #1287: the notice never lies over what was just tapped or over the order's sums.
+      // An open order sheet (a phone) takes it at the top of its lines; a dish whose tile is where
+      // the bottom edge would put it moves the notice to the top of the dishes.
+      const height = host.firstElementChild?.getBoundingClientRect().height ?? 0;
+      const lines = document.querySelector('.pos-ticket.is-open .pos-ticket-scroll');
+      const tile = (
+        touched.current ?? document.activeElement?.closest('.pos-tile')
+      )?.getBoundingClientRect();
+      const cats = menu.querySelector('.pos-cats')?.getBoundingClientRect();
+      let top: number | null = null;
+      if (lines !== null) {
+        const box = lines.getBoundingClientRect();
+        top = box.top + 4;
+        host.style.setProperty('--toast-left', `${String(Math.round(box.left + 8))}px`);
+        host.style.setProperty('--toast-width', `${String(Math.round(box.width - 16))}px`);
+      } else if (tile !== undefined && tile.bottom > pane.bottom - 4 - height) {
+        top = Math.max(rect.top, cats?.bottom ?? 0) + 4;
+      }
+      if (top === null) {
+        delete host.dataset.at;
+      } else {
+        host.dataset.at = 'top';
+        host.style.setProperty('--toast-top', `${String(Math.round(top))}px`);
+      }
     };
     place();
     window.addEventListener('resize', place);
     const watch = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(place);
     watch?.observe(menu);
+    // The order sheet of a phone opening or closing while the notice shows moves its place.
+    const sheet = document.querySelector('.pos-ticket');
+    const classes = typeof MutationObserver === 'undefined' ? null : new MutationObserver(place);
+    if (sheet !== null) classes?.observe(sheet, { attributes: true, attributeFilter: ['class'] });
     return () => {
       window.removeEventListener('resize', place);
       watch?.disconnect();
+      classes?.disconnect();
     };
   }, [notice]);
 

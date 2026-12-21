@@ -290,6 +290,12 @@
   .pos-ticket-actions:has(> .pos-pay-button) > .pos-send .icon {
     display: none;
   }
+  /* #1306: "Todo enviado" is one line (the tick, then two words), not "Todo / enviado". */
+  .pos-ticket-actions:has(> .pos-pay-button) > .pos-all-sent {
+    padding-inline: 0;
+    font-size: 14px;
+    white-space: nowrap;
+  }
   .pos-ticket-actions:has(> .pos-pay-button) > .pos-pay-button {
     grid-column: auto;
     flex-direction: column;
@@ -528,6 +534,13 @@
 /* A short phone (360 x 640): "Pedido, 4 artículos" is only for a screen reader, which gives the
    lines and the foot (Cobrar included, after a send adds "Reimprimir comanda") the 36 px. */
 @media (max-width: 720px) and (max-height: 700px) {
+  /* #1260: a dish's tile is as short as it can be, so a whole row shows above the order's bar
+     (the notice of a printer, the sums and the buttons take the rest of this short screen). */
+  .pos-order-body .pos-item {
+    min-height: 64px;
+    padding: 8px 12px;
+    gap: 2px;
+  }
   /* Not the head that holds the guests' chips (before the first send): they are taps. */
   .pos-ticket:not(.is-open) > .pos-ticket-head:not(:has(.pos-guest-chips)) {
     position: absolute;

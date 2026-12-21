@@ -88,6 +88,21 @@
   padding: 0 12px;
   font-size: 15px;
 }
+/* #1305: a 1024 px tablet's ticket is 340 px: with the word "Asiento" the last chip, "+", was cut at
+   the edge. The chips say "Mesa", "1", "2"; the group's name stays for a screen reader. */
+@media (min-width: 721px) and (max-width: 1100px) {
+  .pos-seat-ask {
+    display: none;
+  }
+  .pos-seat-strip {
+    padding-inline: 0;
+  }
+  .pos-seat-row .pos-chip {
+    flex: 1 1 auto;
+    min-width: 44px;
+    padding: 0 8px;
+  }
+}
 @media (max-width: 720px) {
   /* The chips say "Mesa", "1", "2"...; the word "Asiento" would cost a chip of the width. */
   .pos-seat-ask {
@@ -327,10 +342,16 @@
     display: flex;
     flex-direction: column;
     gap: 4px;
-    /* Many payments scroll inside the strip, never push the ticket down: a row and a bit, so
-       the next one peeks out and shows there is more. */
-    max-height: 64px;
+    /* Many payments scroll inside the strip, never push the ticket down. Room for two rows with
+       a reversal each (its words take two lines): a reversed payment and the one that replaced
+       it are whole (#1305, it was 64 px and showed the second one cut in half); a third scrolls,
+       its row stopping at the top edge. */
+    max-height: 112px;
     overflow-y: auto;
+    scroll-snap-type: y proximity;
+  }
+  .pos-order-strips .pos-payments:not(.pos-checks) li {
+    scroll-snap-align: start;
   }
   /* The checks of a split table (#977) stay in one row, so Cobrar is never pushed out of the
      window; what does not fit scrolls sideways (#1164). */

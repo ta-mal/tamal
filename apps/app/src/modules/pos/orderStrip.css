@@ -133,4 +133,15 @@
     clip-path: inset(50%);
     white-space: nowrap;
   }
+  /* #1260, #1306: a part's amount and state are one line ("$30.00 · Por cobrar"), not two: three
+     parts side by side stood 135 px tall and left the menu 1.3 rows. */
+  .pos-order-strips .pos-checks ul:not(:has(> li:nth-child(4))) li .pos-check-state {
+    font-size: 0.75rem;
+    white-space: nowrap;
+    letter-spacing: -0.01em;
+  }
+  .pos-order-strips .pos-checks ul:not(:has(> li:nth-child(4))) {
+    padding: 3px 4px;
+    gap: 4px;
+  }
 }

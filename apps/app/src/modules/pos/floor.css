@@ -244,6 +244,22 @@
     inset: auto auto var(--toast-bottom, calc(80px + env(safe-area-inset-bottom)))
       var(--toast-left, 12px);
   }
+  /* One row: the words and "Deshacer" side by side, so the notice covers as little as it can. */
+  .pos-toasts.is-added .pos-toast {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    padding: 4px 6px 4px 14px;
+  }
+  .pos-toasts.is-added .pos-toast-action {
+    flex: none;
+    margin-inline-start: 0;
+  }
+}
+/* #1306: at the top of the dishes or of an open order's lines, when the bottom would cover them. */
+.pos-toasts.is-added[data-at='top'] {
+  inset: var(--toast-top) auto auto var(--toast-left);
 }
 .pos-toast-action {
   pointer-events: auto;
