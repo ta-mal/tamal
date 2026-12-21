@@ -11,7 +11,7 @@ import { ClosedChecks } from './ClosedChecks';
 import { FloorSheet, type Picked } from './FloorSheet';
 import { OrderCard } from './OrderCard';
 import { TableTile } from './TableTile';
-import { JoinNotice, useJoinNotice } from './JoinNotice';
+import { JoinNotice, useFloorJoinWatch, useJoinNotice } from './JoinNotice';
 import { TwoBillsBand } from './TwoBillsBand';
 import { heldBy, mineFirst } from './tableActions';
 import { useFloorActions } from './useFloorActions';
@@ -118,6 +118,7 @@ function FloorBody({ floor, onOrder }: { floor: Floor; onOrder: (target: OrderTa
   });
   const joinNotice = useJoinNotice(floor);
   useAutoJoin(floor, { onNotice: joinNotice.joined });
+  useFloorJoinWatch(floor, pos?.deviceId ?? null, joinNotice.joinedOnFloor);
   // Picking a table to move an order to (#1263): every area's free tables are in the first
   // screen, so "Mis mesas" gives way to the whole floor while it lasts.
   const moving = actions.moving;

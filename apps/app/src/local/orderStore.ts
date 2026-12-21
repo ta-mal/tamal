@@ -456,10 +456,14 @@ const TAP_ROUNDS_KEPT = 2000;
  * A round that no line of the order went out in does not exist yet: a tap whose every station
  * timed out left nothing behind, so the next tap takes its lines into its own round. A round
  * that exists (another station of that tap printed) is kept for the lines it left unconfirmed.
- * TODO: #1296 a tap still printing counts as existing (two overlapping taps share a round).
+ * #1296: a tap still printing (`roundsInFlight`) counts as existing, so a second tap made while
+ * the first one's ticket is at the printer does not take its lines into its own round.
  */
+const roundsInFlight = new Set<string>();
+
 function rememberTap(order: Order, lineIds: Iterable<string>, roundId: string): void {
   const exists = (round: string): boolean =>
+    roundsInFlight.has(round) ||
     (order.lines ?? []).some((line) => line.round_id === round && line.sent_at != null);
   for (const lineId of lineIds) {
     const known = tapRounds.get(lineId);
@@ -2173,7 +2177,10 @@ export function createOrderCommands(
       // by another tap (a line left from an earlier tap keeps that tap's round when that round
       // went out: `rememberTap`).
       rememberTap(atTheTap, tapped, roundId);
-      {
+      // #1296: until its stations are done this round exists, so an overlapping tap's setup does
+      // not take its lines into its own round.
+      roundsInFlight.add(roundId);
+      try {
         const result: SendResult = { sent: [], failed: [], unprinted: [] };
         let saveFailure: Error | undefined;
         const driver = printer();
@@ -2392,6 +2399,8 @@ export function createOrderCommands(
         // #1148: what other stations already saved (sent without a ticket) goes with the error.
         if (saveFailure !== undefined) throw Object.assign(saveFailure, { partial: result });
         return result;
+      } finally {
+        roundsInFlight.delete(roundId);
       }
     },
   };

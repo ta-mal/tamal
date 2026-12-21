@@ -124,7 +124,7 @@ export function ReversePaymentSheet({ folio, what, authority, onConfirm, onClose
                   pin.busy
                     ? S.lock.checking
                     : ready
-                      ? (pin.message ?? T.typePin(manager?.display_name ?? ''))
+                      ? (pin.message ?? T.typePin(pin.pickedName))
                       : T.choose
                 }
                 wait={

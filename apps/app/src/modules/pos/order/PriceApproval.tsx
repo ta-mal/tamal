@@ -59,7 +59,7 @@ export function PriceApproval({ authority, onApproved }: Props) {
             pin.busy
               ? S.lock.checking
               : ready
-                ? (pin.message ?? T.approvalTypePin(manager?.display_name ?? ''))
+                ? (pin.message ?? T.approvalTypePin(pin.pickedName))
                 : T.approvalChoose
           }
           wait={
