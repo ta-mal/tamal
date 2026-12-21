@@ -85,6 +85,7 @@ function waiterAt(order: Order, atMs: number): string {
         : [];
     })
     .sort((a, b) => a.at - b.at || (a.id < b.id ? -1 : 1));
+  // TODO: #1275 after the last hand-over, answer `order.assigned_to` (a fast clock can misorder events).
   const first = moves[0];
   if (first === undefined) return order.assigned_to;
   let who = first.from;
