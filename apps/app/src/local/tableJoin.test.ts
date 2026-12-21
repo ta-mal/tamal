@@ -184,14 +184,37 @@ describe('two bills on one table join by themselves (#1259)', () => {
     expect((await readOrder(db, first.id))?.guests).toBe(4);
   });
 
-  it('a bill with sent dishes does not join by itself, and the tap path leaves it too', async () => {
-    const { b, billOfA, billOfB, open } = await tablets();
-    await billOfA(1);
+  it('a bill with sent dishes joins by itself too, marked automatic, with no manager (#1271)', async () => {
+    const { db, a, b, billOfA, billOfB, open } = await tablets();
+    const first = await billOfA(1);
+    const newer = await billOfB(1);
+    await a.sendOrder(first.id);
+    await b.sendOrder(newer.id);
+    expect(await b.joinTableBills(TABLE, 'auto')).toBe(first.id);
+    expect(await open()).toBe(1);
+    const stays = await readOrder(db, first.id);
+    expect(lines(stays)).toHaveLength(2);
+    expect(stays?.events?.find((event) => event.kind === 'merged_in')?.data).toMatchObject({
+      automatic: true,
+    });
+    const folded = await readOrder(db, newer.id);
+    expect(folded?.events?.find((event) => event.kind === 'merged_out')?.data).toMatchObject({
+      automatic: true,
+    });
+    const voids = (folded?.lines ?? []).map((line) => line.void);
+    expect(voids.every((v) => v != null && v.authorized_by == null)).toBe(true);
+  });
+
+  it('a tap on a join of sent dishes is marked automatic too: the server accepts it only so', async () => {
+    const { db, b, billOfA, billOfB } = await tablets();
+    const first = await billOfA(1);
     const newer = await billOfB(1);
     await b.sendOrder(newer.id);
-    expect(await b.joinTableBills(TABLE, 'auto')).toBeNull();
-    expect(await b.joinTableBills(TABLE, 'tap')).toBeNull();
-    expect(await open()).toBe(2);
+    expect(await b.joinTableBills(TABLE, 'tap')).toBe(first.id);
+    const stays = await readOrder(db, first.id);
+    expect(stays?.events?.find((event) => event.kind === 'merged_in')?.data).toMatchObject({
+      automatic: true,
+    });
   });
 
   it('"Unir" folds only the bills this tablet made: a bill is never folded by two tablets', async () => {
@@ -253,14 +276,37 @@ describe('which bills join (#1259)', () => {
     expect(planJoin([older, { ...newer, payments: [payment] }])).toBeNull();
   });
 
-  it('a sent dish does not fold freely; it needs the sheet and a PIN', async () => {
+  const sentOf = (order: Order): Order => ({
+    ...order,
+    lines: (order.lines ?? []).map((line) => ({ ...line, sent_at: T0 })),
+  });
+  const minutesLater = (order: Order, minutes: number): Order => ({
+    ...order,
+    opened_at: new Date(Date.parse(order.opened_at) + minutes * 60_000).toISOString(),
+  });
+  const payment = { id: id(1), amount: 100 } as unknown as NonNullable<Order['payments']>[number];
+
+  it('a sent dish folds freely only for bills of one table opened within 5 minutes, none paid, discounted or split (#1271)', async () => {
     const { older, newer } = await base();
-    const sent = {
-      ...newer,
-      lines: (newer.lines ?? []).map((line) => ({ ...line, sent_at: T0 })),
-    };
-    expect(foldsFreely(sent, older)).toBe(false);
-    expect(joinMode([older, sent], DEVICE_B)).toBe('sheet');
+    const sent = sentOf(newer);
+    expect(foldsFreely(sent, older)).toBe(true);
+    expect(joinMode([older, sent], DEVICE_B)).toBe('tap');
+    const apart = (minutes: number): Order =>
+      sentOf({ ...minutesLater(older, minutes), id: newer.id });
+    expect(foldsFreely(apart(5), older)).toBe(true);
+    // otherwise it needs the sheet and a PIN, as before
+    expect(foldsFreely(apart(5.1), older)).toBe(false);
+    expect(foldsFreely(sent, { ...older, table_id: OTHER })).toBe(false);
+    expect(foldsFreely(sent, { ...older, table_id: null })).toBe(false);
+    expect(foldsFreely(sent, { ...older, payments: [payment] })).toBe(false);
+    expect(foldsFreely({ ...sent, payments: [payment] }, older)).toBe(false);
+    const courtesy = { kind: 'courtesy' } as unknown as NonNullable<Order['discount']>;
+    expect(foldsFreely({ ...sent, discount: courtesy }, older)).toBe(false);
+    expect(foldsFreely(sent, { ...older, discount: courtesy })).toBe(false);
+    expect(foldsFreely(sent, { ...older, split_mode: 'equal' })).toBe(false);
+    expect(joinMode([older, minutesLater(sent, 6)], DEVICE_B)).toBe('sheet');
+    // a bill that was reopened needs a manager for its cancel
+    expect(foldsFreely({ ...sent, reopen_count: 1 }, older)).toBe(false);
   });
 
   it('a bill whose ticket failed to print does not fold freely: its dish may be on paper', async () => {
@@ -284,11 +330,8 @@ describe('which bills join (#1259)', () => {
     const { older, newer } = await base();
     expect(joinMode([older, newer], DEVICE_B)).toBe('tap');
     expect(joinMode([older, newer], DEVICE_A)).toBe('wait');
-    const sent = {
-      ...newer,
-      lines: (newer.lines ?? []).map((line) => ({ ...line, sent_at: T0 })),
-    };
-    expect(joinMode([older, sent], DEVICE_A)).toBe('sheet');
-    expect(joinMode([older, sent], DEVICE_B)).toBe('sheet');
+    const late = sentOf(minutesLater(newer, 6));
+    expect(joinMode([older, late], DEVICE_A)).toBe('sheet');
+    expect(joinMode([older, late], DEVICE_B)).toBe('sheet');
   });
 });

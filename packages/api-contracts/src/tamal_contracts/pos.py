@@ -396,6 +396,8 @@ class OrderEventKind(StrEnum):
     table_changed = "table_changed"
     waiter_changed = "waiter_changed"
     split_changed = "split_changed"
+    # Since v0.59.0 (#1271, proposed): both events' `data.automatic: true` marks a join the
+    # tablet's own rule made; with the conditions of section 5.1 rule 2d it needs no manager's PIN.
     merged_in = "merged_in"  # another order was merged into this one
     merged_out = "merged_out"  # this order was merged into another and is now empty
     precheck_printed = "precheck_printed"

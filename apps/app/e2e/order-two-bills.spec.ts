@@ -1,11 +1,22 @@
 import { randomUUID } from 'node:crypto';
-import { type BrowserContext, expect, test } from '@playwright/test';
+import { type BrowserContext, expect, type Page, test } from '@playwright/test';
 import { leaveOrder } from './helpers';
-import { add, billsOnServer, cell, makeDish, nextPull, tablet, tile, unique } from './two-tablets';
+import {
+  add,
+  billsOnServer,
+  cell,
+  makeDish,
+  nextPull,
+  serverOrders,
+  tablet,
+  tile,
+  unique,
+} from './two-tablets';
 
 /**
  * Two tablets open one free table at the same time (#1259): each makes its own bill. The tablet
- * that made the newer one folds it into the older by itself (nothing sent, paid or discounted);
+ * that made the newer one folds it into the older by itself (nothing paid, discounted or split;
+ * dishes already sent too, #1271, when the bills were opened within 5 minutes);
  * where it did not, the table and the bill say "Mesa tiene 2 cuentas" with a one-tap "Unir".
  * Each test has a table and dishes of its own in the shared mock.
  */
@@ -203,7 +214,17 @@ test.describe('two tablets, one free table, two bills (#1259)', () => {
       .toMatchObject({ open: 1, dishes: [gringa, mole, taco].sort(), total: 17500 });
   });
 
-  test('a bill with a dish already sent is not joined by itself: Unir opens the join sheet', async ({
+  // #1271: both tablets sent their dish before they knew of each other's bill. The newer bill
+  // still joins by itself with nobody's PIN (the bills were opened seconds apart, nothing paid,
+  // discounted or split), and the server does not hold it for review.
+  const noHeldBill = async (page: Page, table: string) => {
+    const held = (await serverOrders(page, table)).filter((o) =>
+      o.flags.includes('permission_missing'),
+    );
+    expect(held).toHaveLength(0);
+  };
+
+  test('both tablets sent a dish before the join: still one bill, both dishes, nobody held (online)', async ({
     page,
     browser,
     baseURL,
@@ -217,21 +238,57 @@ test.describe('two tablets, one free table, two bills (#1259)', () => {
     await b.context().setOffline(true);
     await tile(a, own.label).click();
     await add(a, taco);
+    await a.getByRole('button', { name: 'Enviar (1)' }).click();
     await leaveOrder(a);
     await expect
       .poll(() => billsOnServer(a, own.id), { timeout: 20_000 })
       .toMatchObject({ open: 1 });
     await tile(b, own.label).click();
     await add(b, gringa);
-    // B sends its dish to the kitchen before it knows of A's bill: folding it needs a PIN.
     await b.getByRole('button', { name: 'Enviar (1)' }).click();
+    await leaveOrder(b);
     await b.context().setOffline(false);
 
-    const band = cell(a, own.label).getByTestId('two-bills');
-    await expect(band).toContainText(`Mesa ${own.label} tiene 2 cuentas`, { timeout: 40_000 });
-    await band.getByRole('button', { name: 'Unir' }).click();
-    await expect(a.getByRole('dialog', { name: new RegExp(`Mesa ${own.label}`) })).toBeVisible();
-    // Nothing joined by itself: two bills stay on the server.
-    expect((await billsOnServer(a, own.id)).open).toBe(2);
+    await expect
+      .poll(() => billsOnServer(a, own.id), { timeout: 40_000 })
+      .toMatchObject({ open: 1, dishes: [gringa, taco].sort(), total: 15000 });
+    await noHeldBill(a, own.id);
+    await expect(tile(a, own.label)).toContainText('$150.00', { timeout: 30_000 });
+    await expect(tile(b, own.label)).toContainText('$150.00', { timeout: 30_000 });
+  });
+
+  test('both tablets offline sent a dish, then sync: one bill, both dishes, nobody held', async ({
+    page,
+    browser,
+    baseURL,
+  }) => {
+    const own = ownTable();
+    const [taco, gringa] = [unique('Taco'), unique('Gringa')];
+    await makeDish(page, taco, 7500);
+    await makeDish(page, gringa, 7500);
+    const a = await tablet(browser, baseURL, own, opened);
+    const b = await tablet(browser, baseURL, own, opened);
+    await a.context().setOffline(true);
+    await b.context().setOffline(true);
+    await tile(a, own.label).click();
+    await add(a, taco);
+    await a.getByRole('button', { name: 'Enviar (1)' }).click();
+    await leaveOrder(a);
+    await tile(b, own.label).click();
+    await add(b, gringa);
+    await b.getByRole('button', { name: 'Enviar (1)' }).click();
+    await leaveOrder(b);
+    await a.context().setOffline(false);
+    await b.context().setOffline(false);
+
+    await expect
+      .poll(() => billsOnServer(a, own.id), { timeout: 40_000 })
+      .toMatchObject({ open: 1, dishes: [gringa, taco].sort(), total: 15000 });
+    await noHeldBill(a, own.id);
+    for (const each of [a, b]) {
+      await nextPull(each);
+      await expect(tile(each, own.label)).toContainText('$150.00');
+      await expect(cell(each, own.label).getByTestId('two-bills')).toHaveCount(0);
+    }
   });
 });
