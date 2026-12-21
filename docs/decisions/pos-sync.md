@@ -2383,3 +2383,15 @@ Status (2026-12-08): `GET /v1/pos/snapshot`, `GET /v1/pos/sync/pull` and `POST /
 - Spanish text (quoted): "Nombre (opcional)", "Cambiar nombre", "Nombre del pedido", "Para distinguirlo de los demás. No es obligatorio.", "Nombre", "Ej. Ana o Barra 2", "Barra 1", "Barra 2", "Barra 3", "Guardar", "Quitar nombre", "El nombre puede tener hasta 40 caracteres.", "Las cuentas con mesa se llaman por su mesa."
 - What it means: Ana orders takeout for a customer and taps "Nombre (opcional)", types "Lupe", Enter: the card on Mesas reads "Lupe · Para llevar", the cook's ticket "Para llevar · Lupe", and the other tablet shows it within seconds. Without a name nothing changes.
 - Links: issue #1246, `apps/app/src/modules/pos/order/NameSheet.tsx`, `apps/app/src/local/transferDocs.ts` (`setName`), `apps/app/e2e/order-name.spec.ts`.
+
+### 2026-12-21 · Quick notes from the location (#1201 slice 1, proposed, recommended default)
+
+- Status: proposed
+- Decided by: proposed, recommended default (ERMO did not answer; design 08 section 5.2 says the chips come "from the location settings", seats are off by default, decision Q7, 2026-12-15).
+- Why: the note chips were a fixed list in the app; a restaurant has its own ("sin cebolla", "bien dorado", "término medio").
+- DECISION (proposed): the list is a field of the location, `Location.quick_notes` (contract v0.61.0; up to 12 notes of 1 to 40 characters, no comma because the order's note joins them with commas, none twice whatever the case, trimmed). Empty (the default) means the app's starter list, so a location that never sets any still has chips. The note sheet and the dish sheet show the list in the owner's order; the chip that is tapped adds the dish (2 taps: "Nota", the chip), unchanged.
+- DECISION (proposed): it lives on the location, not in `PosSettings`, because notes differ by kitchen; it is written with the existing `PATCH /v1/locations/{id}` (`settings.manage`, Arturo's area) and read-only on the POS. No admin screen is built here: until the ERP settings screen has the field, an owner sets it through the API. A change reaches devices in the next pull (the location's sync trigger watches both new columns).
+- DECISION (proposed): `Location.seats_enabled` (default false) rides with it for the seat strip (slice 2); migration `20261220120000_location_pos_options.sql` adds both columns.
+- Spanish text (quoted): none new in this slice (the starter notes "Sin cebolla", "Sin cilantro", "Sin salsa", "Bien dorado", "Empacar" are unchanged).
+- What it means: the owner sets "Sin picante" and "Término medio"; the waiter taps "Nota" on a dish, then "Sin picante": the dish is on the order with that note, 2 taps.
+- Links: issue #1201, `packages/api-contracts/src/tamal_contracts/identity.py`, `apps/app/src/modules/pos/order/quickNotes.ts`, `apps/app/e2e/quick-notes.spec.ts`.

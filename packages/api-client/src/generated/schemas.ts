@@ -1,5 +1,5 @@
 /**
- * Generated from packages/api-contracts/openapi/tamal.v1.json (contract 0.60.0).
+ * Generated from packages/api-contracts/openapi/tamal.v1.json (contract 0.61.0).
  * Do not edit: run `pnpm generate:api`.
  */
 export type AdjustmentKind = 'opening_balance' | 'manual_adjustment';
@@ -1535,7 +1535,11 @@ export interface Location {
    * @maxLength 120
    */
   name: string;
+  /** The one-tap notes of the POS note sheet ('Sin cebolla'), in order. Up to 12, 1 to 40 characters, no comma. Empty: the app offers its starter list. */
+  quick_notes?: string[];
   receipt?: ReceiptHeader;
+  /** The POS order shows the seat strip (1, 2, 3...) and the split by seat. */
+  seats_enabled?: boolean;
   timezone: string;
   version: number;
 }
@@ -1553,7 +1557,9 @@ export interface LocationCreate {
    * @maxLength 120
    */
   name: string;
+  quick_notes?: string[];
   receipt?: ReceiptHeader;
+  seats_enabled?: boolean;
   timezone: string;
 }
 
@@ -1600,7 +1606,10 @@ export interface LocationUpdate {
   business_day_cutoff?: string | null;
   closed_weekdays?: number[] | null;
   name?: string | null;
+  /** Send `[]` to go back to the app's starter list. */
+  quick_notes?: string[] | null;
   receipt?: ReceiptHeader | null;
+  seats_enabled?: boolean | null;
   timezone?: string | null;
   /** Send it to get a 409 instead of overwriting. */
   version?: number | null;
