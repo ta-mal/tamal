@@ -69,6 +69,8 @@ export function syncApiOf(api: ApiClient, deviceId: string): SyncApi {
         idempotencyKey: key,
         timeoutMs: 30_000,
       }),
+    putAvailability: (itemId, body) =>
+      api.call('setItemAvailability', { path: { menuItemId: itemId }, body, timeoutMs: 30_000 }),
     pushCash: (locationId, docs, key) =>
       api.call('pushPosChanges', {
         body: {
