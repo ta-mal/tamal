@@ -1184,7 +1184,18 @@ export function voidedQty(order: Order, voided: OrderLine): string {
   const rest = remainderOf(order, voided);
   const whole = wholeUnits(voided);
   const kept = rest === undefined ? null : wholeUnits(rest);
-  return whole === null || kept === null ? voided.qty : String(whole - kept);
+  // A rest bigger than the line (a malformed document) is no partial void: the line as it is.
+  return whole === null || kept === null || kept > whole ? voided.qty : String(whole - kept);
+}
+
+/**
+ * #1309: what the units a void took are worth: the line's gross, or for a partial void the taken
+ * units at the line's price, rounded once (`tamal_pos_core.voided_qty.voided_gross`).
+ */
+export function voidedGross(order: Order, voided: OrderLine): Centavos {
+  const taken = voidedQty(order, voided);
+  if (taken === voided.qty) return voided.amounts.gross;
+  return lineGross({ ...voided, qty: taken as OrderLine['qty'] });
 }
 
 /**
@@ -1250,7 +1261,8 @@ export function voidLine(order: Order, lineId: string, input: VoidInput, actor: 
       was_prepared: false,
     },
   });
-  // TODO: #1309 the corte's voided list and a prepared void's waste still count the whole line.
+  // #1309: the corte counts the units a void took (`voidedGross`); the stock's waste of a
+  // prepared void still counts the whole line (TODO: #1312, Arturo's depletion SQL).
   // #1302: a part of the line stays. The kitchen made it already, so the rest is a new line
   // (no `replaces_line_id`: contract 5.3 rule 2) sent at the same instant and in the same round
   // and on the same check: no ticket goes out for it, and "Repetir" and the round header still
