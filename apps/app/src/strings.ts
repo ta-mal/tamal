@@ -1485,6 +1485,8 @@ export const S = {
       undo_reversed: 'Ese cobro ya se revirtió.',
       undo_not_cash: 'Solo se deshace un cobro en efectivo. Un gerente puede revertir este.',
       undo_not_yours: 'Solo quien hizo el cobro puede deshacerlo. Un gerente puede revertirlo.',
+      undo_not_last:
+        'Solo se deshace el cobro que cerró la cuenta. Un gerente puede revertir este.',
       undo_not_found: 'No encontramos ese cobro en la cuenta.',
       qr_refund_only: 'Un cobro por QR no se revierte: un gerente lo reembolsa.',
       not_found: 'No encontramos ese platillo en el pedido.',

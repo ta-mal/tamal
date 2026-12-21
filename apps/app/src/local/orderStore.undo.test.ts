@@ -129,6 +129,25 @@ describe('Deshacer cobro (#1287)', () => {
     ).rejects.toMatchObject({ code: 'undo_not_yours' });
   });
 
+  it('is refused for a payment that did not close the bill, though the bill is closed', async () => {
+    const { commands, closed } = await charged('cash', true);
+    const first = closed.payments?.[0]?.id ?? '';
+    const rest = await commands.pay(closed.id, {
+      checkId: closed.checks[0]?.id ?? '',
+      method: 'cash',
+      amount: closed.totals.due,
+      tip: 0,
+      tendered: closed.totals.due,
+    });
+    expect(rest.status).toBe('closed');
+    await expect(commands.undoCharge(closed.id, first)).rejects.toMatchObject({
+      code: 'undo_not_last',
+    });
+    // The payment that closed it can be undone.
+    const last = rest.payments?.find((p) => p.id !== first)?.id ?? '';
+    expect((await commands.undoCharge(closed.id, last)).status).toBe('open');
+  });
+
   it('works offline: it only writes to the tablet and waits to be pushed', async () => {
     const { db, commands, closed } = await charged();
     await commands.undoCharge(closed.id, closed.payments?.[0]?.id ?? '');

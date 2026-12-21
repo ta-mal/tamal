@@ -191,6 +191,73 @@ def test_an_earlier_cycles_close_does_not_make_a_part_payment_an_undo() -> None:
     assert SyncFlag.permission_missing in flags_of(undone_part)
 
 
+def _undo_marks(t: float, n: int, cycle: int, paid: UUID) -> tuple[p.PaymentReversal, p.OrderEvent]:
+    back = reversal(t, by=CASHIER).model_copy(update={"reason_code": "undo_charge"})
+    reopened = event(n, "reopened", t=t, by=CASHIER, cycle=cycle).model_copy(
+        update={"reason_code": "undo_charge", "data": {"cycle": cycle, "payment_id": str(paid)}}
+    )
+    return back, reopened
+
+
+def test_only_the_payment_that_closed_the_bill_is_undone_with_no_manager() -> None:
+    """Half paid at t=100, the rest at t=103 closes the bill: reversing the FIRST half is not the
+    undo of the closing payment, though the close at 103 is in range."""
+    base = order([line(1, qty="2")])
+    half = base.totals.total // 2
+    first, second = (
+        payment(1, half, t=100, method="cash"),
+        payment(2, base.totals.total - half, t=103, method="cash"),
+    )
+    closed = edit(
+        base,
+        103,
+        payments=[first, second],
+        status=p.OrderStatus.closed,
+        closed_at=at(103),
+        events=[event(1, "closed", t=103, by=CASHIER)],
+    )
+    back, reopened = _undo_marks(106, 2, 1, first.id)
+    crafted = edit(
+        closed,
+        106,
+        payments=with_payment(closed, first.id, reversal=back),
+        status=p.OrderStatus.open,
+        reopen_count=1,
+        events=[*closed.events, reopened],
+    )
+    assert SyncFlag.permission_missing in flags_of(crafted)
+    # The closing payment's own undo, in the same bill, is the honest one.
+    back2, reopened2 = _undo_marks(106, 2, 1, second.id)
+    honest = edit(
+        closed,
+        106,
+        payments=with_payment(closed, second.id, reversal=back2),
+        status=p.OrderStatus.open,
+        reopen_count=1,
+        events=[*closed.events, reopened2],
+    )
+    assert SyncFlag.permission_missing not in flags_of(honest)
+
+
+def test_an_undo_then_a_part_payment_then_a_crafted_undo_is_flagged() -> None:
+    """Closed at t=100 and honestly undone at t=102; a part payment at t=104 is then reversed
+    at t=106 with the same marks: the close at 100 is still in range, the reopening at 102 sits
+    between it and the part payment."""
+    done = undone(t=102)
+    base = [*done.payments]
+    part = payment(2, 500, t=104, method="cash")
+    back, reopened = _undo_marks(106, 3, 2, part.id)
+    with_part = edit(done, 104, payments=[*base, part], reopen_count=1)
+    crafted = edit(
+        with_part,
+        106,
+        payments=with_payment(with_part, part.id, reversal=back),
+        reopen_count=2,
+        events=[*with_part.events, reopened],
+    )
+    assert SyncFlag.permission_missing in flags_of(crafted)
+
+
 def test_a_manager_authorizing_it_stays_clean_as_before() -> None:
     document = charged()
     back = reversal(105, by=CASHIER, authorized_by=MANAGER)

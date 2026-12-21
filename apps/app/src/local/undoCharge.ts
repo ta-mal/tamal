@@ -18,7 +18,15 @@ export function whyNotUndo(
   paymentId: string,
   by: string,
   nowMs: number,
-): 'not_closed' | 'not_found' | 'not_yours' | 'not_cash' | 'reversed' | 'expired' | null {
+):
+  | 'not_closed'
+  | 'not_found'
+  | 'not_yours'
+  | 'not_cash'
+  | 'not_last'
+  | 'reversed'
+  | 'expired'
+  | null {
   const payment = (order.payments ?? []).find((p) => p.id === paymentId);
   if (payment === undefined) return 'not_found';
   // Only a payment that closed the bill: a part payment is taken back with a manager (Revertir).
@@ -26,6 +34,11 @@ export function whyNotUndo(
   if (payment.reversal != null) return 'reversed';
   if (payment.created_by !== by) return 'not_yours';
   if (payment.method !== 'cash') return 'not_cash';
+  // Only the payment that closed the bill (the newest one): the server exempts no other.
+  const taken = Date.parse(payment.created_at);
+  if ((order.payments ?? []).some((p) => p.id !== paymentId && Date.parse(p.created_at) >= taken)) {
+    return 'not_last';
+  }
   if (nowMs - Date.parse(payment.created_at) > UNDO_CHARGE_WINDOW_MS) return 'expired';
   return null;
 }

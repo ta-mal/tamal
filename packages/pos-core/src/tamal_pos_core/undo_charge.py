@@ -10,9 +10,11 @@ old rule and is stored and flagged `permission_missing`, never refused):
 
 - the payment is cash and was taken by the person who reverses it (`reversal.by`);
 - the reversal has the reason `undo_charge`, no `authorized_by`, and is dated at most `WINDOW`
-  after the payment (never before it), and the bill closed (a `closed` event or `closed_at`)
-  from `CLOSE_SLACK` before the payment up to the reversal: a part payment's reversal is not an
-  undo, and neither is one after an earlier cycle's close;
+  after the payment (never before it);
+- the payment is the newest of the bill (it is the one that closed it: a part payment, or one
+  before the closing payment, is not an undo) and the bill closed (a `closed` event or
+  `closed_at`) from `CLOSE_SLACK` before the payment up to the reversal, with no reopening
+  between that close and the payment (an earlier cycle's close does not count);
 - the `reopened` event has the same reason, no `authorized_by`, the same person, the same
   instant, and names the payment in `data.payment_id`.
 
@@ -47,6 +49,7 @@ def undo_charge_of(order: Order) -> UndoCharge:
     closes = [e.at for e in order.events if e.kind is OrderEventKind.closed]
     if order.closed_at is not None:
         closes.append(order.closed_at)
+    reopenings = [e for e in order.events if e.kind is OrderEventKind.reopened]
     payments: set[UUID] = set()
     events: set[UUID] = set()
     for payment in order.payments:
@@ -58,23 +61,39 @@ def undo_charge_of(order: Order) -> UndoCharge:
             and payment.method is PaymentMethod.cash
             and back.by == payment.created_by
             and dt.timedelta(0) <= back.at - payment.created_at <= WINDOW
-            # The undo of a payment that closed the bill: a close of this payment's own moment
-            # (an earlier cycle's close does not count): a part payment's reversal keeps the rule.
-            and any(payment.created_at - CLOSE_SLACK <= close <= back.at for close in closes)
+            # The payment that closed the bill is the newest of the bill: one taken after it
+            # was not the one that closed it, whatever was reversed (a part payment, or a
+            # payment before the closing one, keeps the manager rule).
+            and all(
+                other.created_at < payment.created_at
+                for other in order.payments
+                if other.id != payment.id
+            )
         ):
             continue
         # Both acts or neither: the reversal needs its own `reopened` event, and vice versa.
         paired = {
             event.id
-            for event in order.events
-            if event.kind is OrderEventKind.reopened
-            and event.reason_code == UNDO_CHARGE_REASON
+            for event in reopenings
+            if event.reason_code == UNDO_CHARGE_REASON
             and event.authorized_by is None
             and event.by == back.by
             and event.at == back.at
             and event.data.get("payment_id") == str(payment.id)
         }
-        if paired:
+        # The bill closed at this payment's own moment: from `CLOSE_SLACK` before it up to the
+        # reversal, with nothing reopening it in between (an earlier cycle's close, kept on a
+        # reopened bill, is not this payment's close).
+        closed_with_it = any(
+            payment.created_at - CLOSE_SLACK <= close <= back.at
+            and not any(
+                close < event.at <= payment.created_at
+                for event in reopenings
+                if event.id not in paired
+            )
+            for close in closes
+        )
+        if paired and closed_with_it:
             payments.add(payment.id)
             events |= paired
     return UndoCharge(payments=frozenset(payments), events=frozenset(events))
