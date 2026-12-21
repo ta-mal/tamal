@@ -95,19 +95,33 @@ for (const size of SIZES) {
     }
 
     // Two and a half rows: the third row of tiles shows at least half its height.
-    const rows = await page.evaluate(() => {
-      const seen = new Map<number, { top: number; height: number }>();
-      for (const el of document.querySelectorAll('.pos-table')) {
-        const r = el.getBoundingClientRect();
-        if (r.width > 0) seen.set(Math.round(r.top), { top: r.top, height: r.height });
-      }
-      return [...seen.values()]
-        .sort((a, b) => a.top - b.top)
-        .map((row) => (window.innerHeight - row.top) / row.height);
-    });
-    // `rows[i]` is how much of row i (as a share of its height) is above the bottom edge.
-    const shown = rows.reduce((sum, share) => sum + Math.min(1, Math.max(0, share)), 0);
-    expect(shown, 'rows of tables in the first screen').toBeGreaterThanOrEqual(
+    // The mock is shared: a join that another test makes reaches this idle floor as a notice
+    // ("Otra tablet unió cuentas…", about 9 s, #1294) that pushes the tiles down by its own height.
+    // That is the notice's doing, not the layout's, so the measure waits for a moment with no
+    // notice, and looks for the notice and measures in the same synchronous step.
+    const measured: { shown: number | null } = { shown: null };
+    await expect
+      .poll(
+        async () => {
+          measured.shown = await page.evaluate(() => {
+            if (document.querySelector('[data-testid="join-notice"]') !== null) return null;
+            const seen = new Map<number, { top: number; height: number }>();
+            for (const el of document.querySelectorAll('.pos-table')) {
+              const r = el.getBoundingClientRect();
+              if (r.width > 0) seen.set(Math.round(r.top), { top: r.top, height: r.height });
+            }
+            // Each row's share (of its height) above the bottom edge, capped to one whole row.
+            return [...seen.values()]
+              .sort((a, b) => a.top - b.top)
+              .map((row) => (window.innerHeight - row.top) / row.height)
+              .reduce((sum, share) => sum + Math.min(1, Math.max(0, share)), 0);
+          });
+          return measured.shown !== null;
+        },
+        { message: 'the floor without a join notice', timeout: 20_000 },
+      )
+      .toBe(true);
+    expect(measured.shown, 'rows of tables in the first screen').toBeGreaterThanOrEqual(
       size.width < 721 ? 2 : 2.5,
     );
   });
