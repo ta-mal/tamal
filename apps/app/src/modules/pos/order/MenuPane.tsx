@@ -399,51 +399,51 @@ export function MenuPane({ catalog, unsent, onTap, onExtras, onNote }: MenuPaneP
 
       {sections.length > 0 && (
         <div className="pos-cats-bar">
-        <div ref={catsRow} className="pos-cats" role="group" aria-label={S.pos.menu.categories}>
-          {top.length > 0 && (
+          <div ref={catsRow} className="pos-cats" role="group" aria-label={S.pos.menu.categories}>
+            {top.length > 0 && (
+              <button
+                type="button"
+                className="pos-chip"
+                data-tab="top"
+                aria-pressed={!searching && onTop}
+                onClick={() => {
+                  setSectionId(TOP_TAB);
+                  setQuery('');
+                }}
+              >
+                {S.pos.menu.topSellers} <small>{top.length}</small>
+              </button>
+            )}
+            {sections.map((section) => (
+              <button
+                key={section.id}
+                type="button"
+                className="pos-chip"
+                aria-pressed={!searching && section.id === current?.id}
+                onClick={() => {
+                  setSectionId(section.id);
+                  setQuery('');
+                }}
+              >
+                {section.name} <small>{section.items.length}</small>
+              </button>
+            ))}
+          </div>
+          {/* #1284: tabs cut at the right say so with an arrow; one tap brings the next ones. */}
+          {moreCats && (
             <button
               type="button"
-              className="pos-chip"
-              data-tab="top"
-              aria-pressed={!searching && onTop}
+              className="pos-cats-next"
+              data-testid="cats-next"
+              aria-label={S.pos.menu.moreCategories}
               onClick={() => {
-                setSectionId(TOP_TAB);
-                setQuery('');
+                const row = catsRow.current;
+                row?.scrollBy({ left: Math.max(120, row.clientWidth * 0.7), behavior: 'smooth' });
               }}
             >
-              {S.pos.menu.topSellers} <small>{top.length}</small>
+              <Icon name="back" />
             </button>
           )}
-          {sections.map((section) => (
-            <button
-              key={section.id}
-              type="button"
-              className="pos-chip"
-              aria-pressed={!searching && section.id === current?.id}
-              onClick={() => {
-                setSectionId(section.id);
-                setQuery('');
-              }}
-            >
-              {section.name} <small>{section.items.length}</small>
-            </button>
-          ))}
-        </div>
-        {/* #1284: tabs cut at the right say so with an arrow; one tap brings the next ones. */}
-        {moreCats && (
-          <button
-            type="button"
-            className="pos-cats-next"
-            data-testid="cats-next"
-            aria-label={S.pos.menu.moreCategories}
-            onClick={() => {
-              const row = catsRow.current;
-              row?.scrollBy({ left: Math.max(120, row.clientWidth * 0.7), behavior: 'smooth' });
-            }}
-          >
-            <Icon name="back" />
-          </button>
-        )}
         </div>
       )}
 

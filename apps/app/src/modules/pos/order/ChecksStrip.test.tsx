@@ -101,7 +101,7 @@ describe('the checks strip shows what a check still owes (#1058)', () => {
       ana(3),
     );
     const markup = html(plain);
-    expect(markup).toContain('Parte 1 de 2');
+    expect(markup).toContain('Parte 1<span class="pos-check-of"> de 2</span>');
     expect(markup).toContain('Por cobrar');
     expect(markup).not.toContain('Por cobrar $');
   });
