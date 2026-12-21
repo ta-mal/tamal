@@ -94,8 +94,13 @@ export async function addDish(page: Page, name: string, withNote: boolean): Prom
   await menu(page).getByRole('searchbox', { name: 'Buscar en el menú' }).fill(name);
   if (withNote) {
     const tile = page.locator('.pos-tile', { has: page.locator('.pos-item', { hasText: name }) });
-    await tile.getByRole('button', { name: 'Nota' }).click();
-    await page.getByRole('dialog', { name }).getByRole('button', { name: 'Sin cebolla' }).click();
+    const sheet = page.getByRole('dialog', { name });
+    // The menu re-ranks as the search settles: a tap that landed on the old tile is repeated.
+    await expect(async () => {
+      await tile.getByRole('button', { name: 'Nota' }).click();
+      await expect(sheet).toBeVisible({ timeout: 3000 });
+    }).toPass({ timeout: 20_000 });
+    await sheet.getByRole('button', { name: 'Sin cebolla' }).click();
     return;
   }
   await menu(page).getByRole('button', { name }).click();

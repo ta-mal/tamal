@@ -31,6 +31,8 @@ async function blockShare(page: Page): Promise<number> {
 /** How many rows of dishes lie whole in the menu's window (the search is cleared first). */
 async function menuRows(page: Page): Promise<number> {
   await page.getByRole('searchbox', { name: 'Buscar en el menú' }).fill('');
+  // "Lo más pedido" holds only what this mock sold so far: a category with a full menu.
+  await page.locator('.pos-cats .pos-chip:not([data-tab="top"])').first().click();
   await expect.poll(() => page.locator('.pos-tile').count()).toBeGreaterThan(5);
   return page.evaluate(() => {
     const box = document.querySelector('.pos-menu')?.getBoundingClientRect();
