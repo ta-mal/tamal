@@ -287,3 +287,11 @@ Status (2026-12-11): contract v0.27.0 (the stock ledger, recipes and a count's v
 - Why: see the `pos-sync.md` entry "Auto-join of sent dishes needs no PIN".
 - What it means: additive, behaviour only. No field, route or migration change; `OrderEvent.data` of `merged_out` and `merged_in` carries `automatic: true`, and with the narrow conditions of contract section 5.1 rule 2d the server does not ask `pos.void` for the join's voids of sent dishes and its cancel.
 - Links: issue #1271, `docs/tamal/03-api-contract.md` section 5.1 rule 2d.
+
+### 2026-12-20 · Contract v0.60.0: an order with no table takes an optional name (#1246, proposed, recommended default)
+
+- Status: proposed
+- Decided by: proposed, recommended default (ERMO did not answer; he owns `/v1/pos/*`). Contract PRs do not wait for Arturo.
+- Why: see the `pos-sync.md` entry "Optional name on orders with no table" and D5 in `product-scope.md`.
+- What it means: additive. `Order.name` (1 to 40 characters, not blank, null when none) and its own clock `Order.changed_at.name`; migration `20261220110000_pos_order_name.sql` adds `pos_order.name` and `name_changed_at` and carries them in the document read and the push write. The merge treats it as a fact with a clock (`tamal_pos_core.merge`); a card number typed into it is masked like any note. OpenAPI and the TypeScript client are regenerated. Older tablets ignore the field.
+- Links: issue #1246, `docs/tamal/03-api-contract.md` section 5.

@@ -3,6 +3,7 @@ import { counts } from '@tamal/money';
 import {
   type Actor,
   cancelCycle,
+  cleanName,
   eventOf,
   instantOf,
   PosError,
@@ -68,6 +69,24 @@ export function setGuests(order: Order, guests: number | null, actor: Actor): Or
   return saved(order, instantOf(actor.now), {
     guests,
     changed_at: { ...order.changed_at, guests: later(order.changed_at?.guests, actor.now) },
+  });
+}
+
+/**
+ * #1246 (proposed, recommended default): the optional name of an open order with no table
+ * ("Ana", "Barra 2"). Blank or null clears it; the name fact has its own clock and no event
+ * (contract section 5). The same name changes nothing.
+ */
+export function setName(order: Order, name: string | null, actor: Actor): Order {
+  requireOpen(order);
+  if (order.table_id != null) {
+    throw new PosError('not_table_less', 'an order with a table has no name: the table is it');
+  }
+  const clean = cleanName(name);
+  if ((order.name ?? null) === clean) return order;
+  return saved(order, instantOf(actor.now), {
+    name: clean,
+    changed_at: { ...order.changed_at, name: later(order.changed_at?.name, actor.now) },
   });
 }
 

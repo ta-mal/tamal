@@ -75,6 +75,7 @@ import {
   moveTable,
   sentToMove,
   setGuests,
+  setName,
 } from './transferDocs';
 import {
   type Catalog,
@@ -147,6 +148,8 @@ export interface OrderCommands {
       tableId: string | null;
       channel?: 'takeout' | 'counter';
       guests?: number | null;
+      /** #1246: the name an order with no table opens with (said before the first dish). */
+      name?: string | null;
     },
     input: DishInput,
     options?: { merge?: boolean },
@@ -313,6 +316,11 @@ export interface OrderCommands {
   moveTable(orderId: string, tableId: string): Promise<Order>;
   /** #1134: the guests of an open table order, one tap on a chip (1 to 99), or null to clear. */
   setGuests(orderId: string, guests: number | null): Promise<Order>;
+  /**
+   * #1246: the optional name of an open order with no table; blank or null clears it. It has
+   * its own clock (`changed_at.name`) and never blocks sending or paying.
+   */
+  setName(orderId: string, name: string | null): Promise<Order>;
   /** #170: hands an open order to an active person who may sell. Writes `waiter_changed`. */
   changeWaiter(orderId: string, staffId: string): Promise<Order>;
   /**
@@ -1261,6 +1269,7 @@ export function createOrderCommands(
               table: table === null ? null : { id: table.id, label: table.label },
               ...(target.channel === undefined ? {} : { channel: target.channel }),
               guests: table === null ? null : (target.guests ?? null),
+              name: table === null ? (target.name ?? null) : null,
             },
             actor,
           );
@@ -1558,6 +1567,9 @@ export function createOrderCommands(
 
     setGuests: (orderId, guests) =>
       selling(() => onOrder(orderId, (order, actor) => setGuests(order, guests, actor))),
+
+    setName: (orderId, name) =>
+      selling(() => onOrder(orderId, (order, actor) => setName(order, name, actor))),
 
     changeWaiter: (orderId, staffId) =>
       selling(() =>

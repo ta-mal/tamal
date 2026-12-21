@@ -79,12 +79,19 @@ export function stageOf(order: Order, nowMs: number = Date.now()): Stage {
 }
 
 /** "Mesa 4", "Para llevar", "Venta rápida": what the order is called on every screen. */
-export function orderTitle(order: Pick<Order, 'channel' | 'table_label'>): string {
+export function orderTitle(order: Pick<Order, 'channel' | 'table_label' | 'name'>): string {
   const text = S.pos.orderTitle;
   if (order.table_label != null) return text.table(order.table_label);
-  if (order.channel === 'takeout') return text.takeout;
-  if (order.channel === 'counter') return text.counter;
-  if (order.channel === 'delivery') return text.delivery;
+  const base = channelTitle(order.channel);
+  // #1246: the name of an order with no table comes first, so a card tells it from the others.
+  return order.name == null || order.name === '' ? base : `${order.name} · ${base}`;
+}
+
+function channelTitle(channel: Order['channel']): string {
+  const text = S.pos.orderTitle;
+  if (channel === 'takeout') return text.takeout;
+  if (channel === 'counter') return text.counter;
+  if (channel === 'delivery') return text.delivery;
   return text.noTable;
 }
 

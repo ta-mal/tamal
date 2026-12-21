@@ -59,7 +59,9 @@ import { GuestChips } from './GuestChips';
 import { OrderHeader } from './OrderHeader';
 import { OrderTwoBills } from './OrderTwoBills';
 import { useAutoJoin } from '../floor/useJoinBills';
+import { NameSheet } from './NameSheet';
 import { useGuests } from './useGuests';
+import { useOrderName } from './useOrderName';
 import { ReopenBand } from './ReopenBand';
 import { latestReopenTrail } from './reopenTrail';
 import { Ticket } from './Ticket';
@@ -179,10 +181,13 @@ export function OrderScreen({ target, headingLevel, onLeave, onSent }: OrderScre
   const orderIdRef = useRef<string | null>(null);
   orderIdRef.current = orderId;
   const guestState = useGuests(target, order);
+  // #1246: the optional name of an order with no table.
+  const nameState = useOrderName(guestState.target, order);
+  const [naming, setNaming] = useState(false);
   // #1194: set while "Enviar y cobrar" waits for its send: the pay sheet follows, not Mesas.
   const payAfterSend = useRef(false);
   const actions = useOrderActions(
-    guestState.target,
+    nameState.target,
     order,
     setOrderId,
     weightItems,
@@ -263,6 +268,7 @@ export function OrderScreen({ target, headingLevel, onLeave, onSent }: OrderScre
       discounting !== null ||
       reopening ||
       transferring ||
+      naming ||
       cancelling ||
       leaving ||
       billing !== null ||
@@ -436,7 +442,19 @@ export function OrderScreen({ target, headingLevel, onLeave, onSent }: OrderScre
     <OrderHeader
       order={order}
       foldGuests={!guestState.offered}
-      fallbackTitle={fallbackTitle}
+      fallbackTitle={
+        nameState.name === null ? fallbackTitle : `${nameState.name} · ${fallbackTitle}`
+      }
+      nameChip={
+        canSell && nameState.offered
+          ? {
+              name: nameState.name,
+              onOpen: () => {
+                setNaming(true);
+              },
+            }
+          : undefined
+      }
       onBack={() => {
         // Dishes nobody sent: ask once, so a forgotten comanda is one tap (design 5.3).
         if (order?.status === 'open' && canSell && unsentCount > 0) setLeaving(true);
@@ -606,10 +624,19 @@ export function OrderScreen({ target, headingLevel, onLeave, onSent }: OrderScre
           onJoined={setOrderId}
         />
       )}
-      {guestState.error !== null && (
+      {(guestState.error ?? nameState.error) !== null && (
         <p role="alert" className="pos-detail-empty">
-          {guestState.error}
+          {guestState.error ?? nameState.error}
         </p>
+      )}
+      {naming && (
+        <NameSheet
+          name={nameState.name}
+          onSave={nameState.choose}
+          onClose={() => {
+            setNaming(false);
+          }}
+        />
       )}
       {/* The strips share rows on a tablet, so a reopened check keeps the ticket in view (#960). */}
       <div className="pos-order-strips">

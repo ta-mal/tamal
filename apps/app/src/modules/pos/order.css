@@ -95,6 +95,37 @@
   font-weight: 600;
   cursor: pointer;
 }
+/* #1246: "Nombre (opcional)" of an order with no table; it pushes itself to the right, so the
+   button after it keeps its place next to it. */
+.pos-name-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
+  margin-left: auto;
+  padding: 0 16px 0 12px;
+  border: 1px dashed var(--border);
+  border-radius: 999px;
+  background: transparent;
+  color: var(--muted-foreground);
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+.pos-name-chip .icon {
+  width: 20px;
+  height: 20px;
+}
+.pos-name-chip:active {
+  transform: scale(0.97);
+}
+.pos-name-chip:focus-visible {
+  outline: 3px solid var(--ring);
+  outline-offset: 2px;
+}
+.pos-name-chip + .pos-transfer-button {
+  margin-left: 8px;
+}
 /* Two buttons at the end of the bar: only the first pushes itself to the right (#168). */
 .pos-transfer-button + .pos-cancel-button {
   margin-left: 0;
