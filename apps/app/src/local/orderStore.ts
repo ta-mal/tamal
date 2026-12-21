@@ -442,6 +442,50 @@ const printedKey = (orderId: string, stationId: string, lineId: string): string 
   `${orderId}:${stationId}:${lineId}`;
 
 /**
+ * #1261: the round id of the first "Enviar" that tried to send a line (by line id). A station
+ * whose ticket timed out is confirmed, reprinted, rerouted or simply tapped again minutes later:
+ * its lines still belong to the round of that first tap, so "Repetir" does not cut one tap in
+ * two. A line that is already sent is never sent again, so the entry is never needed to be
+ * removed (and stays if the save of a send fails); the oldest go when the map grows. Lost with
+ * the page: those lines then make a round of their own.
+ */
+const tapRounds = new Map<string, string>();
+const TAP_ROUNDS_KEPT = 2000;
+
+/**
+ * A round that no line of the order went out in does not exist yet: a tap whose every station
+ * timed out left nothing behind, so the next tap takes its lines into its own round. A round
+ * that exists (another station of that tap printed) is kept for the lines it left unconfirmed.
+ * TODO: #1296 a tap still printing counts as existing (two overlapping taps share a round).
+ */
+function rememberTap(order: Order, lineIds: Iterable<string>, roundId: string): void {
+  const exists = (round: string): boolean =>
+    (order.lines ?? []).some((line) => line.round_id === round && line.sent_at != null);
+  for (const lineId of lineIds) {
+    const known = tapRounds.get(lineId);
+    if (known === undefined || !exists(known)) tapRounds.set(lineId, roundId);
+  }
+  for (const oldest of tapRounds.keys()) {
+    if (tapRounds.size <= TAP_ROUNDS_KEPT) break;
+    tapRounds.delete(oldest);
+  }
+}
+
+/**
+ * `sendLines` in the round of the tap that first tried each line; `roundId` (this tap's) for a
+ * line no tap tried before, a round of its own when none is given.
+ */
+function sendInRound(
+  order: Order,
+  lineIds: readonly string[],
+  stationId: string | null,
+  actor: Actor,
+  roundId?: string,
+): Order {
+  return sendLines(order, lineIds, stationId, actor, (lineId) => tapRounds.get(lineId) ?? roundId);
+}
+
+/**
  * Marks lines sent whose ticket is on paper but was never saved (`printedNotSaved`). A ticket
  * that came out at another printer also gets its `print_rerouted` (#1070), only for the lines
  * this call marked.
@@ -453,7 +497,7 @@ function sendPrinted(
   actor: Actor,
 ): Order {
   const unsent = new Set((order.lines ?? []).filter((l) => l.sent_at == null).map((l) => l.id));
-  let after = sendLines(order, lineIds, stationId, actor);
+  let after = sendInRound(order, lineIds, stationId, actor);
   // #1148: a dish sent anyway (its first ticket failed) whose reroute is on paper but unsaved is
   // already sent: it still gets its `print_rerouted`, so it stops being owed.
   const owed = unprintedKitchenLines(order, stationId);
@@ -1908,7 +1952,7 @@ export function createOrderCommands(
         }
         const now = clock();
         const actor = { by: who.staffId, deviceId: who.deviceId, now };
-        const after = sendLines(current, lineIds, stationId, actor);
+        const after = sendInRound(current, lineIds, stationId, actor);
         // #1130: lines sent anyway whose ticket did not come out count as this call's too.
         const owed = unprintedKitchenLines(current, stationId);
         if (after !== current || lineIds.some((id) => owed.has(id))) {
@@ -1996,7 +2040,7 @@ export function createOrderCommands(
           const current = (await readOrder(db, orderId)) ?? first;
           const at = clock();
           const actor = { by: who.staffId, deviceId: who.deviceId, now: at };
-          const marked = sendLines(current, ids, stationId, actor);
+          const marked = sendInRound(current, ids, stationId, actor);
           await db.batch(saveOrder(rerouted(marked, stationId, ids, to, actor), at));
           notifyWrite();
           for (const id of ids) printedNotSaved.delete(printedKey(orderId, stationId, id));
@@ -2074,7 +2118,7 @@ export function createOrderCommands(
           const current = (await readOrder(db, orderId)) ?? first;
           const at = clock();
           const actor = { by: who.staffId, deviceId: who.deviceId, now: at };
-          const marked = sendLines(current, ids, stationId, actor);
+          const marked = sendInRound(current, ids, stationId, actor);
           await db.batch(saveOrder(rerouted(marked, stationId, ids, to, actor), at));
           notifyWrite();
           return { ok: true };
@@ -2119,10 +2163,16 @@ export function createOrderCommands(
         // And only the lines unsent at the tap: a dish added while a ticket is out waits for the
         // next Enviar.
         const tapped = new Set(unsentOf(first).map((line) => line.id));
-        return { stations, fallback, context, wanted, tapped };
+        return { stations, fallback, context, wanted, tapped, first };
       });
       if (setup === null) return { sent: [], failed: [], unprinted: [] };
-      const { stations, fallback, context, wanted, tapped } = setup;
+      const { stations, fallback, context, wanted, tapped, first: atTheTap } = setup;
+      // #1261: one id for this "Enviar", on every line it sends, whatever the station.
+      const roundId = uuidv7(clock());
+      // A line a station could not confirm keeps this tap's round when it is sent later, also
+      // by another tap (a line left from an earlier tap keeps that tap's round when that round
+      // went out: `rememberTap`).
+      rememberTap(atTheTap, tapped, roundId);
       {
         const result: SendResult = { sent: [], failed: [], unprinted: [] };
         let saveFailure: Error | undefined;
@@ -2279,7 +2329,7 @@ export function createOrderCommands(
                     // save that fails leaves the lines unsent and the next Enviar tries again.
                     const latest = (await readOrder(db, orderId)) ?? current;
                     const actor = { by: who.staffId, deviceId: who.deviceId, now };
-                    const marked = sendLines(
+                    const marked = sendInRound(
                       outcome.reason === 'no_printer'
                         ? latest
                         : recordPrintFailed(
@@ -2296,6 +2346,7 @@ export function createOrderCommands(
                       failure.lineIds,
                       station.id,
                       actor,
+                      roundId,
                     );
                     if (marked !== latest) {
                       await db.batch(saveOrder(marked, now));
@@ -2305,11 +2356,12 @@ export function createOrderCommands(
                     return;
                   }
                   const actor = { by: who.staffId, deviceId: who.deviceId, now };
-                  const sentNow = sendLines(
+                  const sentNow = sendInRound(
                     current,
                     lines.map((line) => line.id),
                     station.id,
                     actor,
+                    roundId,
                   );
                   // The owed dishes came out with this ticket: they are no longer owed.
                   const after =

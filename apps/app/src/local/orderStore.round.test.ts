@@ -1,0 +1,215 @@
+import { type Permission, type Station } from '@tamal/api-client';
+import { describe, expect, it } from 'vitest';
+import { openTestDb } from '../db/drivers/node.testing';
+import { migrate } from '../db/schema';
+import type { PrintDriver } from '../print/queue';
+import { applySnapshot } from './apply';
+import { ANA, AGUA, id, LOCATION_ID, PASTOR, snapshotOf } from './fixtures.testing';
+import { createOrderCommands } from './orderStore';
+import { readOrder } from './queries';
+
+// #1261: every "Enviar" makes one round id and stamps it, with `sent_at`, on every line it sends.
+const WHO = {
+  staffId: ANA.id,
+  deviceId: id(900),
+  folioPrefix: 'A',
+  permissions: ['pos.sell'] as Permission[],
+};
+const TABLE_ID = id(401);
+const station = (n: number, name: string, kind: Station['kind']): Station => ({
+  id: id(n),
+  name,
+  kind,
+  location_id: LOCATION_ID,
+  version: 1,
+});
+const COCINA = station(700, 'Cocina', 'kitchen');
+const BARRA = station(701, 'Barra', 'bar');
+const TACO = { ...PASTOR, station_id: COCINA.id };
+const BEBIDA = { ...AGUA, station_id: BARRA.id };
+const driver: PrintDriver = { print: () => Promise.resolve({ ok: true }) };
+
+async function tablet() {
+  const memory = openTestDb();
+  const db = Object.create(memory, { persistent: { value: true } }) as typeof memory;
+  await migrate(db);
+  await applySnapshot(
+    db,
+    snapshotOf({ stations: [COCINA, BARRA], menu_items: [TACO, BEBIDA], staff: [ANA] }),
+  );
+  let clock = Date.parse('2026-12-16T18:00:00Z');
+  const commands = createOrderCommands(
+    () => Promise.resolve(db),
+    WHO,
+    () => (clock += 1000),
+    () => driver,
+  );
+  return { db, commands };
+}
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
+
+describe('the round id of a send', () => {
+  it('is one id for every line of a tap, whatever its station, and a new one for the next tap', async () => {
+    const { db, commands } = await tablet();
+    let order = await commands.addDish(
+      { orderId: null, tableId: TABLE_ID },
+      { menuItemId: TACO.id, qty: 2 },
+    );
+    order = await commands.addDish({ orderId: order.id, tableId: null }, { menuItemId: BEBIDA.id });
+    await commands.sendOrder(order.id);
+    await commands.addDish({ orderId: order.id, tableId: null }, { menuItemId: BEBIDA.id, qty: 3 });
+    await commands.sendOrder(order.id);
+
+    const lines = (await readOrder(db, order.id))?.lines ?? [];
+    const [food, drink, more] = [
+      lines.find((l) => l.menu_item_id === TACO.id),
+      lines.find((l) => l.menu_item_id === BEBIDA.id && l.qty === '1'),
+      lines.find((l) => l.menu_item_id === BEBIDA.id && l.qty === '3'),
+    ];
+    expect(food?.round_id).toMatch(UUID);
+    expect(drink?.round_id).toBe(food?.round_id);
+    expect(more?.round_id).toMatch(UUID);
+    expect(more?.round_id).not.toBe(food?.round_id);
+  });
+
+  it('keeps one round when a slow printer is confirmed after the tap (the bar timed out)', async () => {
+    const memory = openTestDb();
+    const db = Object.create(memory, { persistent: { value: true } }) as typeof memory;
+    await migrate(db);
+    await applySnapshot(
+      db,
+      snapshotOf({ stations: [COCINA, BARRA], menu_items: [TACO, BEBIDA], staff: [ANA] }),
+    );
+    let now = Date.parse('2026-12-16T18:00:00Z');
+    const slowBar: PrintDriver = {
+      print: (job) =>
+        Promise.resolve(
+          job.stationName === 'Barra' ? { ok: false, reason: 'timeout' } : { ok: true },
+        ),
+    };
+    const commands = createOrderCommands(
+      () => Promise.resolve(db),
+      WHO,
+      () => (now += 1000),
+      () => slowBar,
+    );
+    let order = await commands.addDish(
+      { orderId: null, tableId: TABLE_ID },
+      { menuItemId: TACO.id },
+    );
+    order = await commands.addDish({ orderId: order.id, tableId: null }, { menuItemId: BEBIDA.id });
+    const result = await commands.sendOrder(order.id);
+    expect(result.failed).toHaveLength(1);
+    // Minutes later the waiter saw the drinks ticket come out: "Sí, salió".
+    now += 120_000;
+    await commands.confirmSent(order.id, BARRA.id, result.failed[0]?.lineIds ?? []);
+
+    const lines = (await readOrder(db, order.id))?.lines ?? [];
+    const food = lines.find((l) => l.menu_item_id === TACO.id);
+    const drink = lines.find((l) => l.menu_item_id === BEBIDA.id);
+    expect(drink?.sent_at).not.toBeNull();
+    expect(food?.round_id).toMatch(UUID);
+    expect(drink?.round_id).toBe(food?.round_id);
+  });
+
+  it('keeps one round when the tap is simply tapped again after the bar timed out', async () => {
+    const memory = openTestDb();
+    const db = Object.create(memory, { persistent: { value: true } }) as typeof memory;
+    await migrate(db);
+    await applySnapshot(
+      db,
+      snapshotOf({ stations: [COCINA, BARRA], menu_items: [TACO, BEBIDA], staff: [ANA] }),
+    );
+    let now = Date.parse('2026-12-16T18:00:00Z');
+    let barWorks = false;
+    const bar: PrintDriver = {
+      print: (job) =>
+        Promise.resolve(
+          job.stationName === 'Barra' && !barWorks
+            ? { ok: false, reason: 'timeout' }
+            : { ok: true },
+        ),
+    };
+    const commands = createOrderCommands(
+      () => Promise.resolve(db),
+      WHO,
+      () => (now += 1000),
+      () => bar,
+    );
+    let order = await commands.addDish(
+      { orderId: null, tableId: TABLE_ID },
+      { menuItemId: TACO.id },
+    );
+    order = await commands.addDish({ orderId: order.id, tableId: null }, { menuItemId: BEBIDA.id });
+    expect((await commands.sendOrder(order.id)).failed).toHaveLength(1);
+    // The waiter ignores the question and taps Enviar again; a new drink goes with it.
+    barWorks = true;
+    await commands.addDish({ orderId: order.id, tableId: null }, { menuItemId: BEBIDA.id, qty: 3 });
+    await commands.sendOrder(order.id);
+
+    const lines = (await readOrder(db, order.id))?.lines ?? [];
+    const food = lines.find((l) => l.menu_item_id === TACO.id);
+    const drink = lines.find((l) => l.menu_item_id === BEBIDA.id && l.qty === '1');
+    const extra = lines.find((l) => l.menu_item_id === BEBIDA.id && l.qty === '3');
+    expect(drink?.sent_at).not.toBeNull();
+    expect(drink?.round_id).toBe(food?.round_id);
+    expect(extra?.round_id).toMatch(UUID);
+    expect(extra?.round_id).not.toBe(food?.round_id);
+  });
+
+  it('a tap that sent nothing leaves no round behind: the next tap is one round (one station)', async () => {
+    const memory = openTestDb();
+    const db = Object.create(memory, { persistent: { value: true } }) as typeof memory;
+    await migrate(db);
+    await applySnapshot(db, snapshotOf({ stations: [COCINA], menu_items: [TACO], staff: [ANA] }));
+    let now = Date.parse('2026-12-16T18:00:00Z');
+    let works = false;
+    const kitchen: PrintDriver = {
+      print: () => Promise.resolve(works ? { ok: true } : { ok: false, reason: 'timeout' }),
+    };
+    const commands = createOrderCommands(
+      () => Promise.resolve(db),
+      WHO,
+      () => (now += 1000),
+      () => kitchen,
+    );
+    let order = await commands.addDish(
+      { orderId: null, tableId: TABLE_ID },
+      { menuItemId: TACO.id },
+    );
+    expect((await commands.sendOrder(order.id)).failed).toHaveLength(1);
+    works = true;
+    order = await commands.addDish(
+      { orderId: order.id, tableId: null },
+      { menuItemId: TACO.id, qty: 3 },
+    );
+    await commands.sendOrder(order.id);
+
+    const lines = (await readOrder(db, order.id))?.lines ?? [];
+    expect(lines).toHaveLength(2);
+    expect(lines[0]?.round_id).toMatch(UUID);
+    expect(lines[1]?.round_id).toBe(lines[0]?.round_id);
+  });
+
+  it('a repeated copy has no round until it is sent, and then has one of its own', async () => {
+    const { db, commands } = await tablet();
+    const first = await commands.addDish(
+      { orderId: null, tableId: TABLE_ID },
+      { menuItemId: TACO.id },
+    );
+    await commands.sendOrder(first.id);
+    const sent = (await readOrder(db, first.id))?.lines ?? [];
+    const result = await commands.repeatRound(
+      first.id,
+      sent.map((line) => line.id),
+    );
+    const copy = (await readOrder(db, first.id))?.lines?.find((l) => l.id === result.added[0]);
+    expect(copy?.round_id ?? null).toBeNull();
+    await commands.sendOrder(first.id);
+    const after = (await readOrder(db, first.id))?.lines ?? [];
+    const sentCopy = after.find((l) => l.id === result.added[0]);
+    expect(sentCopy?.round_id).toMatch(UUID);
+    expect(sentCopy?.round_id).not.toBe(sent[0]?.round_id);
+  });
+});

@@ -288,8 +288,13 @@ describe('sending lines to a station', () => {
     const lines = sent.lines ?? [];
     expect(lines[0]?.sent_at).toBe(new Date(T + 10).toISOString());
     expect(lines[1]?.sent_at).toBeNull();
-    // A line is never rewritten: only the sent fact is new.
-    expect({ ...lines[0], sent_at: null }).toEqual({ ...first, sent_at: null });
+    // A line is never rewritten: only the sent fact is new (#1261: with the round it went in).
+    expect(lines[0]?.round_id).toMatch(/^[0-9a-f-]{36}$/);
+    expect({ ...lines[0], sent_at: null, round_id: null }).toEqual({
+      ...first,
+      sent_at: null,
+      round_id: null,
+    });
     expect(lines[1]).toEqual(second);
     const events = (sent.events ?? []).filter((e) => e.kind === 'sent');
     expect(events).toHaveLength(1);

@@ -174,11 +174,38 @@ test.describe('Repetir a sent round (#1241)', () => {
     await page.context().setOffline(false);
   });
 
+  test('after three rounds in the same minute, Repetir repeats exactly the last one (#1261)', async ({
+    page,
+  }) => {
+    const names = await sendRound(page); // round 1: two beers and a taco (3 pieces)
+    // Round 2: one taco. Round 3: two beers. All within seconds of each other.
+    await tapFace(page, names.taco);
+    await ticket(page).getByRole('button', { name: 'Enviar (1)' }).click();
+    await backToTable(page);
+    await openOrder(page);
+    await tapFace(page, names.cerveza);
+    await tapFace(page, names.cerveza);
+    await ticket(page).getByRole('button', { name: 'Enviar (2)' }).click();
+    await backToTable(page);
+    await openOrder(page);
+    await expect(ticket(page).locator('.pos-tline.is-sent')).toHaveCount(4);
+
+    // The head button is round 3 only: two beers, one line.
+    await ticket(page)
+      .getByRole('button', { name: /^Repetir/ })
+      .first()
+      .click();
+    await expect(page.getByTestId('added-toast')).toContainText('Se repitieron 2');
+    await expect(unsentLines(page)).toHaveCount(1);
+    await expect(unsentLines(page)).toContainText(names.cerveza);
+    await expect(ticket(page).getByRole('button', { name: 'Enviar (2)' })).toBeVisible();
+    // Round 3 is the latest: only the two older rounds carry a header button of their own.
+    await expect(ticket(page).getByTestId('round-head')).toHaveCount(2);
+  });
+
   test('an older round has its own Repetir; the latest one is in the head', async ({ page }) => {
-    test.setTimeout(60_000);
     const names = await sendRound(page);
-    // A later "Enviar" is a round of its own: rounds are told apart by the time they went out.
-    await page.waitForTimeout(21_000);
+    // A later "Enviar" is a round of its own, even seconds later: it has its own round id.
     await tapFace(page, names.taco);
     await ticket(page).getByRole('button', { name: 'Enviar (1)' }).click();
     await backToTable(page);
