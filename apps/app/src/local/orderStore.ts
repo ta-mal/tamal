@@ -89,6 +89,7 @@ import {
 } from './queries';
 import { redactOrderTexts } from './redactText';
 import { markWrites } from './availability';
+import { joinTableBills } from './tableJoin';
 import { localDb, localSync, useSyncState } from './store';
 import { localWrites, notifyWrite } from './writes';
 
@@ -325,6 +326,13 @@ export interface OrderCommands {
     targetId: string,
     authorizer?: { staffId: string; keys: PinKeys },
   ): Promise<Order>;
+  /**
+   * #1259: joins the open bills of one table that fold with nobody's PIN (nothing sent, paid or
+   * discounted; `tableJoin.planJoin`), only the bills this device made: a bill is only ever
+   * folded by the tablet that made it, so a dish is never copied twice. `auto` is the tablet's
+   * own tidy-up (logged as automatic); `tap` is the "Unir" button. Returns the id of the bill that stays, or null when nothing folded.
+   */
+  joinTableBills(tableId: string, how: 'auto' | 'tap'): Promise<string | null>;
 }
 
 export type PayCommandInput = Omit<PaymentInput, 'tipApproval' | 'fixed' | 'mayAllowBigTip'> & {
@@ -1692,6 +1700,34 @@ export function createOrderCommands(
       } finally {
         authorizer?.keys.proofKey.fill(0);
       }
+    },
+
+    joinTableBills: async (tableId, how) => {
+      requireSell(who);
+      // Like `mergeOrders`, it waits for a ticket on its way to the printer for any bill of the table.
+      const rows = await (
+        await writable(database)
+      ).query(`SELECT id FROM pos_order WHERE status = 'open' AND table_id = ?`, [tableId]);
+      const stays = await serially(
+        async () => {
+          const db = await writable(database);
+          return joinTableBills(
+            {
+              db,
+              who: { by: who.staffId, deviceId: who.deviceId },
+              clock,
+              settle: (orderId) => settlePrinted(db, orderId),
+              read: (orderId) => readOrder(db, orderId),
+              save: saveOrder,
+            },
+            tableId,
+            how,
+          );
+        },
+        rows.map((row) => String(row.id)),
+      );
+      if (stays !== null) notifyWrite();
+      return stays;
     },
 
     // A reopen another device made too is merged by the server into one step; the tablet counts

@@ -240,9 +240,13 @@ export function useOrderActions(
     id: target.orderId,
     order,
   });
-  // The saved order of a change that just finished is newer than what the screen has read.
+  // The saved order of a change that just finished is newer than what the screen has read. When
+  // the screen moves to another order (a join made the dishes go to the bill that stays, #1259),
+  // the next tap and "Enviar" go to that one, not to the order that was cancelled.
+  const latest = useRef(order);
+  latest.current = order;
   useEffect(() => {
-    if (waiting.current === 0 && order !== null) known.current.order = order;
+    if (waiting.current === 0 && order !== null) known.current = { id: order.id, order };
   }, [order]);
 
   const queue = useCallback(
@@ -265,6 +269,13 @@ export function useOrderActions(
         } finally {
           keys?.proofKey.fill(0);
           waiting.current -= 1;
+          // A change that failed on a bill that was joined meanwhile (#1259) leaves the screen's
+          // order as it was: the effect above skipped it while this change waited. Go to the order
+          // the screen shows now, so the next tap and "Enviar" do not fail on the cancelled one.
+          const shown = latest.current;
+          if (waiting.current === 0 && shown !== null && shown.id !== known.current.id) {
+            known.current = { id: shown.id, order: shown };
+          }
         }
       });
     },
@@ -448,13 +459,22 @@ export function useOrderActions(
   const send = useCallback<OrderActions['send']>(
     (held) => {
       if (commands === null || known.current.id === null) return;
-      const orderId = known.current.id;
+      const tapped = known.current.id;
       setSending(true);
       setSendNote(null);
       setFailures([]);
       // Behind any change still being saved: what was just tapped goes in this send.
       tail.current = tail.current.then(async () => {
         try {
+          // A join made while it waited (#1259) moved the dishes to the bill that stays, with new
+          // line ids: the holds no longer match and that bill may have the other tablet's dishes.
+          // Nothing goes to the kitchen; the waiter looks at the bill that stays and sends again.
+          const orderId = known.current.id;
+          if (orderId === null) return;
+          if (orderId !== tapped) {
+            setSendNote({ tone: 'bad', text: S.pos.ticket.joinedBeforeSend });
+            return;
+          }
           // The lines to send are worked out from the order as saved by now: a dish tapped just
           // before "Enviar" is in it. Holds only count while two or more dishes are unsent.
           const saved = known.current.order;

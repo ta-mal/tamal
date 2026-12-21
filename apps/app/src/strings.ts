@@ -419,6 +419,17 @@ export const S = {
       tableWord: 'Mesa',
       seats: (n: number) => (n === 1 ? '1 lugar' : `${n} lugares`),
       orders: (n: number) => `${n} pedidos`,
+      // DECISION (proposed, recommended default, 2026-12-20, #1259): two tablets that opened one
+      // free table made two bills. The tablet that made the newer one joins it by itself when
+      // nothing was sent, paid or discounted; otherwise the table and the bill say it, with a
+      // one-tap "Unir". New Spanish: "2 cuentas", "Mesa 6 tiene 2 cuentas", "Unir", "La otra tablet las
+      // unirá.", the failure.
+      accounts: (n: number) => `${n} cuentas`,
+      twoBills: (label: string, n: number) => `Mesa ${label} tiene ${n} cuentas`,
+      joinBills: 'Unir',
+      otherJoins: 'La otra tablet las unirá.',
+      joinBillsFor: (label: string) => `Unir las cuentas de Mesa ${label}`,
+      joinFailed: 'No se pudieron unir las cuentas. Toca Unir otra vez.',
       occupied: (taken: number, tables: number) => ({
         figure: `${taken} de ${tables}`,
         rest: tables === 1 ? 'mesa ocupada' : 'mesas ocupadas',
@@ -715,6 +726,11 @@ export const S = {
       // DECISION (proposed, 2026-12-16, #168): the note typed on a void, under its trail.
       voidedNote: (note: string) => `Nota: ${note}`,
       sentTo: (stations: string) => `Enviado a ${stations}.`,
+      // DECISION (proposed, recommended default, 2026-12-20, #1259): "Enviar" tapped while the
+      // tablet joined this bill into the table's older one sends nothing; the screen is on the
+      // bill that stays, with this note, so the waiter checks it and taps Enviar again.
+      joinedBeforeSend:
+        'Esta cuenta se unió con la otra de la mesa. Revisa y toca Enviar otra vez.',
       // DECISION (proposed, 2026-12-16, #1038; design 5.3): after "Enviar" the waiter is back on
       // Mesas, a toast says where it went for 5 s with a way back to the table.
       sentToast: (table: string, stations: string) => `${table}: enviado a ${stations}`,
