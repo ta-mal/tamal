@@ -11,6 +11,9 @@
 
 .pos-floor {
   display: grid;
+  /* One column no wider than the screen: a column sized by its content grew to the widest card of
+     the "Sin mesa" list and pushed the tables off the right edge of a phone. */
+  grid-template-columns: minmax(0, 1fr);
   gap: 18px;
   font-variant-numeric: tabular-nums;
 }
@@ -367,7 +370,11 @@
   margin: 0;
   padding: 0;
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 8px;
+}
+.pos-card-list > li {
+  min-width: 0;
 }
 .pos-card {
   display: flex;
@@ -415,6 +422,7 @@
 .pos-card-text {
   flex: 1;
   min-width: 0;
+  overflow-wrap: anywhere;
   display: grid;
   gap: 2px;
 }
