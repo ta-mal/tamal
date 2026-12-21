@@ -34,6 +34,17 @@ async function dishRows(page: Page): Promise<number> {
   });
 }
 
+/** How many px of the first row of dishes show between the categories and the order's bar. */
+async function firstRowShown(page: Page): Promise<number> {
+  return page.evaluate(() => {
+    const pane = document.querySelector('.pos-order .pos-menu')?.getBoundingClientRect();
+    const bar = document.querySelector('.pos-ticket')?.getBoundingClientRect();
+    const tile = document.querySelector('.pos-order .pos-tile')?.getBoundingClientRect();
+    if (pane === undefined || bar === undefined || tile === undefined) return -1;
+    return Math.min(tile.bottom, pane.bottom, bar.top) - Math.max(tile.top, pane.top);
+  });
+}
+
 /** The whole menu again (the search box empty), waited for: the list re-ranks as it settles. */
 async function clearSearch(page: Page): Promise<void> {
   await menu(page).getByRole('searchbox', { name: 'Buscar en el menú' }).fill('');
@@ -94,8 +105,10 @@ for (const size of PHONES) {
       if (await close.isVisible()) await close.click();
       await shot(page, 'phone-split');
       // TODO: the split strip, the printer notice and the cashier's foot leave a short phone
-      // (667, 640) no whole row of dishes after a split; the sent order above holds it.
-      expect(await dishRows(page)).toBeGreaterThanOrEqual(size.height >= 800 ? 1 : 0);
+      // (667, 640) no whole row of dishes after a split; the sent order above holds it. Until
+      // then a short phone must still show at least 40 px of the first row (41 at 360x640).
+      if (size.height >= 800) expect(await dishRows(page)).toBeGreaterThanOrEqual(1);
+      else expect(await firstRowShown(page)).toBeGreaterThanOrEqual(40);
       expect(await layoutProblems(page, '.pos-order-strips')).toEqual([]);
       // "Todo enviado" is one line, beside Cobrar (#1306 item 5).
       const textHeight = await ticket(page)

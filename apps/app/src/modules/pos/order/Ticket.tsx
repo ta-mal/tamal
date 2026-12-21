@@ -434,6 +434,7 @@ export function Ticket({
   const last = rows[rows.length - 1]?.key ?? null;
   const selectedKey = picked !== null && rows.some((row) => row.key === picked) ? picked : last;
   const selectedSent = rows.some((row) => row.key === selectedKey && isSent(row.line));
+  const tablet = useTablet();
   // The selected line opens its buttons: bring all of it into the lines' box (only the box moves).
   useLayoutEffect(() => {
     const list = scrollRef.current;
@@ -450,8 +451,8 @@ export function Ticket({
     if (at.bottom > box.bottom) list.scrollTop += at.bottom - box.bottom;
     if (at.top < box.top) list.scrollTop -= box.top - at.top;
     // The newest line is the list's end: the buttons that end it (#1303) come into view with it.
-    if (selectedKey === last) list.scrollTop = list.scrollHeight;
-  }, [scrollRef, selectedKey, selectedSent, last]);
+    if (tablet && selectedKey === last) list.scrollTop = list.scrollHeight;
+  }, [scrollRef, selectedKey, selectedSent, last, tablet]);
   const rounds = roundsOf(rows);
   const latest = latestRound(rounds);
   const unsentList = unsentRows(rows);
@@ -466,7 +467,6 @@ export function Ticket({
   // #1303: on a tablet the whole-check buttons (Descuento a la cuenta, Dividir cuenta) end the
   // list of lines, where a receipt has them, and cost the foot no row; on a phone they stay in
   // the sheet's foot.
-  const tablet = useTablet();
   const allSent = (Tag: 'p' | 'span') => (
     <Tag className="pos-all-sent">
       <Icon name="check" />
