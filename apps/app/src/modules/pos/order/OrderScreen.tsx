@@ -276,9 +276,9 @@ export function OrderScreen({ target, headingLevel, onLeave, onSent }: OrderScre
     joinedAway(null);
   }, [foldedInto, paying, holdsMoney, joinedAway]);
   // The bill that stays: while its table has two bills the other one is watched. The waiter is
-  // told when that bill is gone from this device (a pull prunes a folded bill) or says it was
-  // folded into this one, AND this bill gained dishes meanwhile; a bill that was paid or moved
-  // away leaves this one's dishes as they were, so it says nothing.
+  // told when that bill is gone from this device (a pull prunes a folded bill) AND this bill
+  // holds the join's "merged_in" mark from it; a bill that was paid, cancelled or moved leaves
+  // no mark, so it says nothing.
   const tableId = order?.table_id ?? null;
   const thisId = order?.id ?? null;
   const tableBills =
