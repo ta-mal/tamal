@@ -65,6 +65,28 @@ export function AddedToast({
         `${String(Math.round(document.documentElement.clientHeight - pane.bottom + 4))}px`,
       );
       host.style.setProperty('--toast-width', `${String(Math.round(pane.width - 16))}px`);
+      // #1306, #1287: the notice never lies over what was just tapped or over the order's sums.
+      // An open order sheet (a phone) takes it at the top of its lines; a dish whose tile is where
+      // the bottom edge would put it moves the notice to the top of the dishes.
+      const height = host.firstElementChild?.getBoundingClientRect().height ?? 0;
+      const lines = document.querySelector('.pos-ticket.is-open .pos-ticket-scroll');
+      const tile = document.activeElement?.closest('.pos-tile')?.getBoundingClientRect();
+      const cats = menu.querySelector('.pos-cats')?.getBoundingClientRect();
+      let top: number | null = null;
+      if (lines !== null) {
+        const box = lines.getBoundingClientRect();
+        top = box.top + 4;
+        host.style.setProperty('--toast-left', `${String(Math.round(box.left + 8))}px`);
+        host.style.setProperty('--toast-width', `${String(Math.round(box.width - 16))}px`);
+      } else if (tile !== undefined && tile.bottom > pane.bottom - 4 - height) {
+        top = Math.max(rect.top, cats?.bottom ?? 0) + 4;
+      }
+      if (top === null) {
+        delete host.dataset.at;
+      } else {
+        host.dataset.at = 'top';
+        host.style.setProperty('--toast-top', `${String(Math.round(top))}px`);
+      }
     };
     place();
     window.addEventListener('resize', place);
