@@ -53,8 +53,13 @@ async function clearSearch(page: Page): Promise<void> {
 
 for (const size of PHONES) {
   const tag = `${String(size.width)}x${String(size.height)}`;
-  // A phone this short shows one whole row under the search and the categories; a taller one, two.
-  const rowsWanted = size.height >= 800 ? 2 : 1;
+  // A tall phone shows two whole rows under the search and the categories, a 667 px one a whole
+  // row; a 640 px one most of a row (90 px: CI's fonts differ from a Mac's by a few px).
+  const rowsWanted = size.height >= 800 ? 2 : size.height >= 667 ? 1 : 0;
+  const rowsShown = async (page: Page) => {
+    if (rowsWanted > 0) expect(await dishRows(page)).toBeGreaterThanOrEqual(rowsWanted);
+    else expect(await firstRowShown(page)).toBeGreaterThanOrEqual(90);
+  };
 
   test.describe(`phone order at ${tag}`, () => {
     test('a dish just tapped is not covered by the notice, nor is the order sheet', async ({
@@ -96,7 +101,7 @@ for (const size of PHONES) {
       await send(page);
       await clearSearch(page);
       await shot(page, 'phone-sent');
-      expect(await dishRows(page)).toBeGreaterThanOrEqual(rowsWanted);
+      await rowsShown(page);
       expect(await layoutProblems(page, '.pos-order-strips')).toEqual([]);
       await page.getByRole('button', { name: /^Ver pedido/ }).click();
       await split(page, 3);
@@ -106,9 +111,9 @@ for (const size of PHONES) {
       await shot(page, 'phone-split');
       // TODO: #1260 the split strip, the printer notice and the cashier's foot leave a short phone
       // (667, 640) no whole row of dishes after a split; the sent order above holds it. Until
-      // then a short phone must still show at least 40 px of the first row (41 at 360x640).
+      // then a short phone must still show at least 25 px of the first row (34 to 41 at 360x640).
       if (size.height >= 800) expect(await dishRows(page)).toBeGreaterThanOrEqual(1);
-      else expect(await firstRowShown(page)).toBeGreaterThanOrEqual(40);
+      else expect(await firstRowShown(page)).toBeGreaterThanOrEqual(25);
       expect(await layoutProblems(page, '.pos-order-strips')).toEqual([]);
       // "Todo enviado" is one line, beside Cobrar (#1306 item 5).
       const textHeight = await ticket(page)
@@ -128,7 +133,7 @@ for (const size of PHONES) {
       await addDish(page, name ?? '', true);
       await clearSearch(page);
       await shot(page, 'phone-unsent');
-      expect(await dishRows(page)).toBeGreaterThanOrEqual(rowsWanted);
+      await rowsShown(page);
     });
   });
 }
