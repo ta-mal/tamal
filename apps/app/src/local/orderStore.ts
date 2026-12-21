@@ -452,8 +452,18 @@ const printedKey = (orderId: string, stationId: string, lineId: string): string 
 const tapRounds = new Map<string, string>();
 const TAP_ROUNDS_KEPT = 2000;
 
-function rememberTap(lineIds: Iterable<string>, roundId: string): void {
-  for (const lineId of lineIds) if (!tapRounds.has(lineId)) tapRounds.set(lineId, roundId);
+/**
+ * A round that no line of the order went out in does not exist yet: a tap whose every station
+ * timed out left nothing behind, so the next tap takes its lines into its own round. A round
+ * that exists (another station of that tap printed) is kept for the lines it left unconfirmed.
+ */
+function rememberTap(order: Order, lineIds: Iterable<string>, roundId: string): void {
+  const exists = (round: string): boolean =>
+    (order.lines ?? []).some((line) => line.round_id === round && line.sent_at != null);
+  for (const lineId of lineIds) {
+    const known = tapRounds.get(lineId);
+    if (known === undefined || !exists(known)) tapRounds.set(lineId, roundId);
+  }
   for (const oldest of tapRounds.keys()) {
     if (tapRounds.size <= TAP_ROUNDS_KEPT) break;
     tapRounds.delete(oldest);
@@ -2152,15 +2162,16 @@ export function createOrderCommands(
         // And only the lines unsent at the tap: a dish added while a ticket is out waits for the
         // next Enviar.
         const tapped = new Set(unsentOf(first).map((line) => line.id));
-        return { stations, fallback, context, wanted, tapped };
+        return { stations, fallback, context, wanted, tapped, first };
       });
       if (setup === null) return { sent: [], failed: [], unprinted: [] };
-      const { stations, fallback, context, wanted, tapped } = setup;
+      const { stations, fallback, context, wanted, tapped, first: atTheTap } = setup;
       // #1261: one id for this "Enviar", on every line it sends, whatever the station.
       const roundId = uuidv7(clock());
       // A line a station could not confirm keeps this tap's round when it is sent later, also
-      // by another tap (a line left from an earlier tap keeps that tap's: `sendInRound`).
-      rememberTap(tapped, roundId);
+      // by another tap (a line left from an earlier tap keeps that tap's round when that round
+      // went out: `rememberTap`).
+      rememberTap(atTheTap, tapped, roundId);
       {
         const result: SendResult = { sent: [], failed: [], unprinted: [] };
         let saveFailure: Error | undefined;

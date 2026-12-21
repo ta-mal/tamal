@@ -158,6 +158,40 @@ describe('the round id of a send', () => {
     expect(extra?.round_id).not.toBe(food?.round_id);
   });
 
+  it('a tap that sent nothing leaves no round behind: the next tap is one round (one station)', async () => {
+    const memory = openTestDb();
+    const db = Object.create(memory, { persistent: { value: true } }) as typeof memory;
+    await migrate(db);
+    await applySnapshot(db, snapshotOf({ stations: [COCINA], menu_items: [TACO], staff: [ANA] }));
+    let now = Date.parse('2026-12-16T18:00:00Z');
+    let works = false;
+    const kitchen: PrintDriver = {
+      print: () => Promise.resolve(works ? { ok: true } : { ok: false, reason: 'timeout' }),
+    };
+    const commands = createOrderCommands(
+      () => Promise.resolve(db),
+      WHO,
+      () => (now += 1000),
+      () => kitchen,
+    );
+    let order = await commands.addDish(
+      { orderId: null, tableId: TABLE_ID },
+      { menuItemId: TACO.id },
+    );
+    expect((await commands.sendOrder(order.id)).failed).toHaveLength(1);
+    works = true;
+    order = await commands.addDish(
+      { orderId: order.id, tableId: null },
+      { menuItemId: TACO.id, qty: 3 },
+    );
+    await commands.sendOrder(order.id);
+
+    const lines = (await readOrder(db, order.id))?.lines ?? [];
+    expect(lines).toHaveLength(2);
+    expect(lines[0]?.round_id).toMatch(UUID);
+    expect(lines[1]?.round_id).toBe(lines[0]?.round_id);
+  });
+
   it('a repeated copy has no round until it is sent, and then has one of its own', async () => {
     const { db, commands } = await tablet();
     const first = await commands.addDish(
