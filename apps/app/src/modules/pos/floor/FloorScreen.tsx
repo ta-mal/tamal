@@ -11,8 +11,10 @@ import { ClosedChecks } from './ClosedChecks';
 import { FloorSheet, type Picked } from './FloorSheet';
 import { OrderCard } from './OrderCard';
 import { TableTile } from './TableTile';
+import { TwoBillsBand } from './TwoBillsBand';
 import { heldBy, mineFirst } from './tableActions';
 import { useFloorActions } from './useFloorActions';
+import { useAutoJoin } from './useJoinBills';
 import '../floor.css';
 import '../floorPhone.css';
 import '../floorFit.css';
@@ -112,6 +114,7 @@ function FloorBody({ floor, onOrder }: { floor: Floor; onOrder: (target: OrderTa
     weightItems: catalog?.weightItems,
     onOrder,
   });
+  useAutoJoin(floor);
   // Picking a table to move an order to (#1263): every area's free tables are in the first
   // screen, so "Mis mesas" gives way to the whole floor while it lasts.
   const moving = actions.moving;
@@ -183,6 +186,16 @@ function FloorBody({ floor, onOrder }: { floor: Floor; onOrder: (target: OrderTa
           dimmedFor={dimmed}
           pick={moving ? (floorTable.orders.length === 0 ? 'target' : 'blocked') : null}
         />
+        {floorTable.orders.length > 1 && !moving && (
+          <TwoBillsBand
+            label={floorTable.table.label}
+            count={floorTable.orders.length}
+            {...actions.bandOf(floorTable.orders)}
+            onJoin={() => {
+              actions.join(floorTable.orders);
+            }}
+          />
+        )}
       </li>
     );
   };

@@ -57,6 +57,8 @@ import { isAvailable } from './menu';
 import { rulesOf } from './modifiers';
 import { GuestChips } from './GuestChips';
 import { OrderHeader } from './OrderHeader';
+import { OrderTwoBills } from './OrderTwoBills';
+import { useAutoJoin } from '../floor/useJoinBills';
 import { useGuests } from './useGuests';
 import { ReopenBand } from './ReopenBand';
 import { latestReopenTrail } from './reopenTrail';
@@ -122,6 +124,8 @@ export function OrderScreen({ target, headingLevel, onLeave, onSent }: OrderScre
   const [discounting, setDiscounting] = useState<{ line: OrderLine | null } | null>(null);
   const [reopening, setReopening] = useState(false);
   const [transferring, setTransferring] = useState(false);
+  // #1259: the join sheet was opened from the "Unir" band: it starts on "Unir cuentas".
+  const [fromBand, setFromBand] = useState(false);
   const [cancelling, setCancelling] = useState(false);
   const { floor } = useLocalFloor();
   const [reversing, setReversing] = useState<Payment | null>(null);
@@ -215,6 +219,9 @@ export function OrderScreen({ target, headingLevel, onLeave, onSent }: OrderScre
   const voided = useMemo(() => (order === null ? [] : voidedRows(order)), [order]);
   const unsent = useMemo(() => unsentByItem(rows), [rows]);
   const unsentCount = useMemo(() => pieces(unsentRows(rows)), [rows]);
+  // A dish held back from the send goes by its line's id: a join copies it with a new id and the
+  // hold would drop without a sign, so this tablet's own join waits while one is held (#1259).
+  const holding = useMemo(() => unsentRows(rows).some((row) => held.has(row.key)), [rows, held]);
   const canSell = pos !== null && hasPermission(pos.permissions, 'pos.sell');
   // #1194: Cobrar with dishes unsent asks first; "Enviar y cobrar" sends them all.
   const sendAll = useCallback(() => {
@@ -242,6 +249,30 @@ export function OrderScreen({ target, headingLevel, onLeave, onSent }: OrderScre
     payAfterSend,
   });
   const { disarm } = payAsk;
+  // #1259: the other tablet's bill of this table usually arrives while dishes are still being
+  // added, before anything is sent: this tablet folds its own bill into the older one now, and
+  // the screen follows the dishes. Held while a sheet, a send, a bill or a payment is open, and
+  // while a dish is held back from the send.
+  useAutoJoin(floor, {
+    only: order?.table_id ?? null,
+    paused:
+      holding ||
+      sheet !== null ||
+      paying ||
+      splitting ||
+      voiding !== null ||
+      discounting !== null ||
+      reopening ||
+      transferring ||
+      cancelling ||
+      leaving ||
+      billing !== null ||
+      actions.sending ||
+      payAsk.asking !== null,
+    onJoined: (stays) => {
+      setOrderId((current) => (current === null || current === stays ? current : stays));
+    },
+  });
   // The lines this "Enviar" sends: all of them, or all but the ones held back. A plain Enviar
   // ends any "Enviar y cobrar" still waiting (#1194).
   const sendNow = useCallback(() => {
@@ -563,6 +594,19 @@ export function OrderScreen({ target, headingLevel, onLeave, onSent }: OrderScre
   return (
     <div className="pos-order">
       {header}
+      {order !== null && (
+        <OrderTwoBills
+          order={order}
+          floor={floor}
+          onSheet={(sourceId) => {
+            // The sheet joins the bill on screen into another: start from the one that can go.
+            if (sourceId !== order.id) setOrderId(sourceId);
+            setFromBand(true);
+            setTransferring(true);
+          }}
+          onJoined={setOrderId}
+        />
+      )}
       {guestState.error !== null && (
         <p role="alert" className="pos-detail-empty">
           {guestState.error}
@@ -808,7 +852,9 @@ export function OrderScreen({ target, headingLevel, onLeave, onSent }: OrderScre
           authority={pos.authority}
           canVoid={hasPermission(pos.permissions, 'pos.void')}
           canDiscount={hasPermission(pos.permissions, 'pos.discount')}
+          {...(fromBand ? { initialMode: 'merge' as const } : {})}
           onClose={() => {
+            setFromBand(false);
             setTransferring(false);
           }}
           onMove={async (tableId) => {
