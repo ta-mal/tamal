@@ -121,6 +121,8 @@ export interface MergeInput {
    * events say so in their `data`, so the audit trail tells the two kinds of join apart.
    */
   automatic?: boolean;
+  /** #1259: both bills are of one table, so one party: the guests are the larger count, not the sum. */
+  sameParty?: boolean;
   /** Who allowed the voids of the dishes the kitchen has, when the actor may not (a manager's PIN). */
   authorizedBy?: string | null;
   /** That manager's proof for each such line (`void`, the line id, the instant of the merge). */
@@ -333,7 +335,14 @@ export function mergeOrders(
     ],
   );
 
-  const sumGuests = source.guests == null ? target.guests : (target.guests ?? 0) + source.guests;
+  // A join of two tables adds the guests of both. The join of two bills of one table (#1259) is
+  // the one party that two tablets opened, so it keeps the larger count, never the sum.
+  const sumGuests =
+    source.guests == null
+      ? target.guests
+      : input.sameParty === true
+        ? Math.max(target.guests ?? 0, source.guests)
+        : (target.guests ?? 0) + source.guests;
   const guestsChange = sumGuests !== target.guests;
   const note = joinedNote(source, target);
   const mergedTarget = saved(

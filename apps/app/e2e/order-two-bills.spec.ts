@@ -80,7 +80,7 @@ test.describe('two tablets, one free table, two bills (#1259)', () => {
     await expect(tile(b, own.label)).toContainText('$150.00', { timeout: 30_000 });
   });
 
-  test('the older bill’s tablet joins through the sheet; the other screen follows the dishes', async ({
+  test('the older bill’s tablet sees the band with no Unir; the other tablet joins', async ({
     page,
     browser,
     baseURL,
@@ -105,17 +105,14 @@ test.describe('two tablets, one free table, two bills (#1259)', () => {
 
     const band = cell(a, own.label).getByTestId('two-bills');
     await expect(band).toContainText(`Mesa ${own.label} tiene 2 cuentas`, { timeout: 40_000 });
-    // A made the older bill: it has none of its own to fold, so Unir opens the join sheet (a bill
-    // is only folded by the tablet that made it), and the join made there reaches B's screen.
-    await band.getByRole('button', { name: 'Unir' }).click();
-    const join = a.getByRole('dialog', { name: new RegExp(`Mesa ${own.label}`) });
-    await join.getByRole('button', { name: new RegExp(`Mesa ${own.label}`) }).click();
-    await join.getByRole('button', { name: `Unir con Mesa ${own.label}` }).click();
-    await expect(join).toHaveCount(0);
-    await expect(band).toHaveCount(0);
-    await expect(tile(a, own.label)).toContainText('$150.00');
-    await expect(b.getByTestId('order-total')).toHaveText('$150.00', { timeout: 30_000 });
-    await expect(b.getByTestId('two-bills')).toHaveCount(0);
+    // A made the older bill: the only bill that folds is B's, and a bill is only folded by the
+    // tablet that made it (a dish would be copied twice), so A's band has no Unir.
+    await expect(band.getByRole('button', { name: 'Unir' })).toHaveCount(0);
+    // B, still on its bill, joins it with one tap; A's floor ends with one bill.
+    await b.getByTestId('two-bills').getByRole('button', { name: 'Unir' }).click();
+    await expect(b.getByTestId('order-total')).toHaveText('$150.00');
+    await expect(band).toHaveCount(0, { timeout: 30_000 });
+    await expect(tile(a, own.label)).toContainText('$150.00', { timeout: 30_000 });
     await expect
       .poll(() => billsOnServer(a, own.id), { timeout: 40_000 })
       .toMatchObject({ open: 1, dishes: [gringa, taco].sort(), total: 15000 });

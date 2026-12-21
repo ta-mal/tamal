@@ -185,8 +185,7 @@ function FloorBody({ floor, onOrder }: { floor: Floor; onOrder: (target: OrderTa
           <TwoBillsBand
             label={floorTable.table.label}
             count={floorTable.orders.length}
-            busy={actions.joinBusy}
-            failed={actions.joinFailed}
+            {...actions.bandOf(floorTable.orders)}
             onJoin={() => {
               actions.join(floorTable.orders);
             }}

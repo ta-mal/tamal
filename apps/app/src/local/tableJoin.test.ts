@@ -8,7 +8,7 @@ import { ANA, id, LOCATION_ID, PASTOR, snapshotOf, T0 } from './fixtures.testing
 import { createOrderCommands } from './orderStore';
 import type { PrintDriver } from '../print/queue';
 import { readOrder } from './queries';
-import { foldsFreely, joinsInOneTap, planJoin } from './tableJoin';
+import { foldsFreely, joinMode, planJoin } from './tableJoin';
 
 const PERMISSIONS: Permission[] = ['pos.sell', 'pos.pay'];
 const TABLE = id(401);
@@ -73,8 +73,11 @@ async function tablets() {
   const a = make(DEVICE_A);
   const b = make(DEVICE_B);
   /** Tablet B's bill on table 6, as if it had opened it before it knew about A's. */
-  const billOfB = async (qty: number) => {
-    const made = await b.addDish({ orderId: null, tableId: OTHER }, { menuItemId: PASTOR.id, qty });
+  const billOfB = async (qty: number, guests?: number) => {
+    const made = await b.addDish(
+      { orderId: null, tableId: OTHER, ...(guests === undefined ? {} : { guests }) },
+      { menuItemId: PASTOR.id, qty },
+    );
     const doc = { ...made, table_id: TABLE, table_label: '6' };
     await db.batch([
       {
@@ -91,8 +94,11 @@ async function tablets() {
     return rows.length;
   };
   /** Tablet A's bill on table 6. */
-  const billOfA = (qty: number) =>
-    a.addDish({ orderId: null, tableId: TABLE }, { menuItemId: PASTOR.id, qty });
+  const billOfA = (qty: number, guests?: number) =>
+    a.addDish(
+      { orderId: null, tableId: TABLE, ...(guests === undefined ? {} : { guests }) },
+      { menuItemId: PASTOR.id, qty },
+    );
   return { db, a, b, billOfA, billOfB, open };
 }
 
@@ -153,6 +159,14 @@ describe('two bills on one table join by themselves (#1259)', () => {
     expect((await readOrder(db, older.id))?.merged_into_order_id).toBe(newer.id);
   });
 
+  it('the party two tablets opened is counted once: the larger count of guests, not the sum', async () => {
+    const { db, b, billOfA, billOfB } = await tablets();
+    const first = await billOfA(1, 4);
+    await billOfB(1, 4);
+    await b.joinTableBills(TABLE, 'auto');
+    expect((await readOrder(db, first.id))?.guests).toBe(4);
+  });
+
   it('a bill with sent dishes does not join by itself, and the tap path leaves it too', async () => {
     const { b, billOfA, billOfB, open } = await tablets();
     await billOfA(1);
@@ -195,7 +209,7 @@ describe('which bills join (#1259)', () => {
     const plan = planJoin([newer, older]);
     expect(plan?.survivor.id).toBe(older.id);
     expect(plan?.folded.map((order) => order.id)).toEqual([newer.id]);
-    expect(joinsInOneTap([newer, older], DEVICE_B)).toBe(true);
+    expect(joinMode([newer, older], DEVICE_B)).toBe('tap');
     expect(planJoin([older])).toBeNull();
   });
 
@@ -228,7 +242,7 @@ describe('which bills join (#1259)', () => {
       lines: (newer.lines ?? []).map((line) => ({ ...line, sent_at: T0 })),
     };
     expect(foldsFreely(sent, older)).toBe(false);
-    expect(joinsInOneTap([older, sent], DEVICE_B)).toBe(false);
+    expect(joinMode([older, sent], DEVICE_B)).toBe('sheet');
   });
 
   it('a bill whose ticket failed to print does not fold freely: its dish may be on paper', async () => {
@@ -248,9 +262,15 @@ describe('which bills join (#1259)', () => {
     expect(foldsFreely(failed, older)).toBe(false);
   });
 
-  it('a tablet taps Unir to fold its own bill only; the other tablet opens the sheet', async () => {
+  it('Unir folds the maker’s own bill; the other tablet waits for it; a PIN case opens the sheet', async () => {
     const { older, newer } = await base();
-    expect(joinsInOneTap([older, newer], DEVICE_B)).toBe(true);
-    expect(joinsInOneTap([older, newer], DEVICE_A)).toBe(false);
+    expect(joinMode([older, newer], DEVICE_B)).toBe('tap');
+    expect(joinMode([older, newer], DEVICE_A)).toBe('wait');
+    const sent = {
+      ...newer,
+      lines: (newer.lines ?? []).map((line) => ({ ...line, sent_at: T0 })),
+    };
+    expect(joinMode([older, sent], DEVICE_A)).toBe('sheet');
+    expect(joinMode([older, sent], DEVICE_B)).toBe('sheet');
   });
 });

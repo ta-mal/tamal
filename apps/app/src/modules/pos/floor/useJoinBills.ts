@@ -2,7 +2,7 @@ import type { Order } from '@tamal/api-client';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useOrderCommands } from '../../../local/orderStore';
 import type { Floor } from '../../../local/queries';
-import { foldSource, joinsInOneTap, planJoin } from '../../../local/tableJoin';
+import { foldSource, joinMode, planJoin } from '../../../local/tableJoin';
 import { usePosContext } from '../PosContext';
 
 /** The tables with more than one open bill, by table id. */
@@ -40,10 +40,11 @@ export function useAutoJoin(floor: Floor): void {
 }
 
 /**
- * The "Unir" of the band: one tap folds this tablet's own bills that fold freely; where there is
- * none (the other tablet made the bill, a PIN is needed for dishes already sent, a payment or a
- * discount), it opens today's join sheet instead, starting from the newest unpaid bill
- * (`onSheet`). `onJoined` gets the bill that stays.
+ * The "Unir" of the band: one tap folds this tablet's own bills that fold freely. Where the only
+ * bills that fold freely are the other tablet's, the band has no button (that tablet joins them
+ * by itself; a dish would be copied twice if both did). Otherwise (a PIN is needed for dishes
+ * already sent, a payment, a discount) it opens today's join sheet, starting from the newest
+ * unpaid bill (`onSheet`). `onJoined` gets the bill that stays.
  */
 export function useJoinBills(
   onSheet: (sourceId: string) => void,
@@ -51,8 +52,9 @@ export function useJoinBills(
 ) {
   const commands = useOrderCommands();
   const deviceId = usePosContext()?.deviceId ?? null;
-  const [busy, setBusy] = useState(false);
-  const [failed, setFailed] = useState(false);
+  // The table a tap is joining, and the table whose last tap failed: one band each, not all.
+  const [busyTable, setBusy] = useState<string | null>(null);
+  const [failedTable, setFailed] = useState<string | null>(null);
   const alive = useRef(true);
   useEffect(() => {
     alive.current = true;
@@ -64,27 +66,38 @@ export function useJoinBills(
     (orders: readonly Order[]) => {
       const tableId = orders[0]?.table_id;
       if (commands === null || deviceId === null || tableId == null) return;
-      if (!joinsInOneTap(orders, deviceId)) {
+      const mode = joinMode(orders, deviceId);
+      if (mode === 'wait') return;
+      if (mode === 'sheet') {
         const source = foldSource(orders);
         if (source !== undefined) onSheet(source.id);
         return;
       }
-      setBusy(true);
-      setFailed(false);
+      setBusy(tableId);
+      setFailed(null);
       commands.joinTableBills(tableId, 'tap').then(
         (stays) => {
           if (!alive.current) return;
-          setBusy(false);
+          setBusy(null);
           if (stays !== null) onJoined?.(stays);
         },
         () => {
           if (!alive.current) return;
-          setBusy(false);
-          setFailed(true);
+          setBusy(null);
+          setFailed(tableId);
         },
       );
     },
     [commands, deviceId, onSheet, onJoined],
   );
-  return { join, busy, failed };
+  /** What the band of a table shows: the button (or not), busy, and the failure of its own tap. */
+  const bandOf = (orders: readonly Order[]) => {
+    const tableId = orders[0]?.table_id ?? null;
+    return {
+      canJoin: deviceId !== null && joinMode(orders, deviceId) !== 'wait',
+      busy: tableId !== null && busyTable === tableId,
+      failed: tableId !== null && failedTable === tableId,
+    };
+  };
+  return { join, bandOf };
 }

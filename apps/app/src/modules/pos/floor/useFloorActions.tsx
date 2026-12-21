@@ -274,7 +274,6 @@ export function useFloorActions({
     moveTo,
     node,
     join: joiner.join,
-    joinBusy: joiner.busy,
-    joinFailed: joiner.failed,
+    bandOf: joiner.bandOf,
   };
 }

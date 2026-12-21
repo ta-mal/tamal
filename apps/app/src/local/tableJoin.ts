@@ -60,13 +60,16 @@ export function planJoin(orders: readonly Order[]): JoinPlan | null {
 }
 
 /**
- * Whether the "Unir" of a table's banner joins at one tap (true) or opens the join sheet. A bill
- * is only ever folded by the tablet that made it (so a dish is never copied twice, even when
- * two tablets see the pair at once): a tablet with no bill of its own to fold opens the sheet.
+ * What the "Unir" of a table's banner does on this tablet. A bill is only ever folded by the
+ * tablet that made it (so a dish is never copied twice, even when two tablets see the pair at
+ * once): `tap` folds this tablet's own bills with one tap; `wait` shows the band with no button
+ * because the only bills that fold freely were made by another tablet, which joins them by
+ * itself; `sheet` opens the join sheet (a PIN is needed, a payment, a discount or a split).
  */
-export function joinsInOneTap(orders: readonly Order[], deviceId: string): boolean {
+export function joinMode(orders: readonly Order[], deviceId: string): 'tap' | 'wait' | 'sheet' {
   const plan = planJoin(orders);
-  return plan?.folded.some((order) => order.device_id === deviceId) === true;
+  if (plan === null) return 'sheet';
+  return plan.folded.some((order) => order.device_id === deviceId) ? 'tap' : 'wait';
 }
 
 /** The bill the join sheet starts from when "Unir" cannot join at one tap: the newest unpaid one. */
@@ -118,7 +121,10 @@ export async function joinTableBills(
   mine.forEach((source, index) => {
     // Each join is a millisecond-spaced step of its own: a clock only moves forward.
     const step: Actor = { ...deps.who, now: now + index * 10 };
-    const joined = mergeOrders(source, survivor, step, { automatic: how === 'auto' });
+    const joined = mergeOrders(source, survivor, step, {
+      automatic: how === 'auto',
+      sameParty: true,
+    });
     statements.push(...deps.save(joined.source, now));
     pairs.push([joined.source.id, joined.target.id]);
     survivor = joined.target;

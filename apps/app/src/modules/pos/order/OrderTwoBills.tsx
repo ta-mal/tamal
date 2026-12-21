@@ -16,7 +16,7 @@ export function OrderTwoBills({
 }: {
   order: Order;
   floor: Floor | null;
-  onSheet: () => void;
+  onSheet: (sourceId: string) => void;
   onJoined: (survivorId: string) => void;
 }) {
   const joiner = useJoinBills(onSheet, onJoined);
@@ -29,8 +29,7 @@ export function OrderTwoBills({
     <TwoBillsBand
       label={table.table.label}
       count={table.orders.length}
-      busy={joiner.busy}
-      failed={joiner.failed}
+      {...joiner.bandOf(table.orders)}
       onJoin={() => {
         joiner.join(table.orders);
       }}

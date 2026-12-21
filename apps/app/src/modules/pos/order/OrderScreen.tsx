@@ -5,7 +5,7 @@ import {
   type OrderLine,
   type Payment,
 } from '@tamal/api-client';
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useMemo, useRef, useState } from 'react';
 import {
   cameToNothing,
   canCloseAgain,
@@ -124,28 +124,6 @@ export function OrderScreen({ target, headingLevel, onLeave, onSent }: OrderScre
   const [transferring, setTransferring] = useState(false);
   const [cancelling, setCancelling] = useState(false);
   const { floor } = useLocalFloor();
-  // #1259: another tablet joined this bill into the other one of its table: the screen follows the
-  // dishes, as it does after a join made here. Not under a pay sheet (it tells the cashier).
-  // A pull prunes a cancelled order at once, so the bill that took its dishes is found by the
-  // `merged_in` event it carries for this one.
-  const joinedInto = order?.status === 'cancelled' ? (order.merged_into_order_id ?? null) : null;
-  const lostId = orderId !== null && loaded && order === null ? orderId : null;
-  useEffect(() => {
-    if (paying) return;
-    if (joinedInto !== null) {
-      setOrderId(joinedInto);
-      return;
-    }
-    if (lostId === null || floor === null) return;
-    const into = floor.areas
-      .flatMap((area) => area.tables.flatMap((each) => each.orders))
-      .find((each) =>
-        (each.events ?? []).some(
-          (event) => event.kind === 'merged_in' && event.data?.from_order_id === lostId,
-        ),
-      );
-    if (into !== undefined) setOrderId(into.id);
-  }, [joinedInto, lostId, floor, paying]);
   const [reversing, setReversing] = useState<Payment | null>(null);
   // #880: the QR payment a manager is refunding, and the ones whose refund was already asked.
   const [refunding, setRefunding] = useState<Payment | null>(null);
@@ -589,7 +567,9 @@ export function OrderScreen({ target, headingLevel, onLeave, onSent }: OrderScre
         <OrderTwoBills
           order={order}
           floor={floor}
-          onSheet={() => {
+          onSheet={(sourceId) => {
+            // The sheet joins the bill on screen into another: start from the one that can go.
+            if (sourceId !== order.id) setOrderId(sourceId);
             setTransferring(true);
           }}
           onJoined={setOrderId}
