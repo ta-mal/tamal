@@ -1,0 +1,188 @@
+import { useState } from 'react';
+import { useOrderCommands } from '../../../local/orderStore';
+import type { OpenTable } from '../../../local/myShift';
+import { useLocalFloor } from '../../../local/store';
+import { useMyShift } from '../../../local/useMyShift';
+import { formatCentavos, S } from '../../../strings';
+import { Sheet } from '../floor/FloorSheet';
+import { usePosContext } from '../PosContext';
+import { orderTitle } from '../orders';
+import { messageOf } from '../useOrderActions';
+import '../floorActions.css';
+import './mine.css';
+
+const T = S.pos.mine;
+
+const titleOf = (table: OpenTable) =>
+  orderTitle({ channel: table.channel, table_label: table.tableLabel });
+
+/**
+ * "Mi turno" (#1245, design 08 section 5.9): the signed-in person's own shift on one screen, one
+ * tap from anywhere. Read-only (its figures cannot be edited): what I sold, my tips by method and
+ * my open tables, each with "Cambiar mesero" so a waiter who leaves hands them over (2 taps per
+ * table). Worked out on the tablet from its own orders, so it needs no network.
+ */
+export function MineScreen() {
+  const pos = usePosContext();
+  const { shift, failed } = useMyShift(pos?.staffId ?? '');
+  const { floor } = useLocalFloor();
+  const commands = useOrderCommands();
+  const [handing, setHanding] = useState<OpenTable | null>(null);
+  const [done, setDone] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
+
+  if (pos === null) return null;
+  if (shift === null) {
+    return (
+      <p className="mine-note" role={failed ? 'alert' : 'status'}>
+        {failed ? S.pos.floor.readFailedTitle : S.pos.floor.loading}
+      </p>
+    );
+  }
+  const others = (floor?.waiters ?? []).filter((person) => person.id !== pos.staffId);
+
+  return (
+    <section className="mine" data-testid="mine" aria-label={T.title}>
+      {!shift.hasShift ? (
+        <div className="mine-empty" data-testid="mine-no-shift">
+          <strong>{T.noShiftTitle}</strong>
+          <span>{T.noShiftBody}</span>
+        </div>
+      ) : (
+        <div className="mine-figures">
+          <div className="mine-card mine-sales">
+            <h3>{T.sales}</h3>
+            <p className="mine-big" data-testid="mine-sales">
+              {formatCentavos(shift.sales)}
+            </p>
+            <p className="mine-hint" data-testid="mine-sales-hint">
+              {T.salesHint(shift.billsPaid, shift.tablesServed)}
+            </p>
+          </div>
+          <div className="mine-card">
+            <h3>{T.tips}</h3>
+            <p className="mine-big" data-testid="mine-tips">
+              {formatCentavos(shift.tips)}
+            </p>
+            {shift.tipsByMethod.length === 0 ? (
+              <p className="mine-hint">{T.tipsNone}</p>
+            ) : (
+              <ul className="mine-methods" data-testid="mine-tips-methods">
+                {shift.tipsByMethod.map((each) => (
+                  <li key={each.method}>
+                    <span>{T.methods[each.method] ?? T.methods.other}</span>
+                    <span className="mine-amount">{formatCentavos(each.amount)}</span>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </div>
+        </div>
+      )}
+
+      <div className="mine-open">
+        <h3>
+          {T.openTitle}
+          {shift.open.length > 0 && (
+            <span className="mine-owed" data-testid="mine-owed">
+              {T.owed(formatCentavos(shift.openOwed))}
+            </span>
+          )}
+        </h3>
+        {done !== null && (
+          <p className="mine-done" role="status" data-testid="mine-done">
+            {done}
+          </p>
+        )}
+        {shift.open.length === 0 ? (
+          <p className="mine-note" data-testid="mine-open-none">
+            {T.openNone}
+          </p>
+        ) : (
+          <ul className="mine-tables" aria-label={T.openCount(shift.open.length)}>
+            {shift.open.map((table) => (
+              <li key={table.orderId} className="mine-table" data-order-id={table.orderId}>
+                <div className="mine-table-name">
+                  <strong>{titleOf(table)}</strong>
+                  <span className="mine-hint">{table.folio}</span>
+                </div>
+                <span className="mine-amount" data-testid="mine-table-owed">
+                  {table.partPaid
+                    ? T.owed(formatCentavos(table.owed))
+                    : formatCentavos(table.total)}
+                </span>
+                <button
+                  type="button"
+                  className="btn btn-outline btn-pos"
+                  onClick={() => {
+                    setError(null);
+                    setDone(null);
+                    setHanding(table);
+                  }}
+                >
+                  {T.handOver}
+                </button>
+              </li>
+            ))}
+          </ul>
+        )}
+      </div>
+
+      <p
+        className={shift.pendingOrders > 0 ? 'mine-sync is-pending' : 'mine-sync'}
+        data-testid="mine-sync"
+      >
+        {shift.pendingOrders > 0 ? (
+          <>
+            <strong>{T.pending(shift.pendingOrders)}</strong> {T.pendingExplain}
+          </>
+        ) : (
+          T.synced
+        )}
+      </p>
+
+      {handing !== null && (
+        <Sheet
+          title={T.handOverTitle(titleOf(handing))}
+          subtitle={T.handOverTo}
+          onClose={() => {
+            setHanding(null);
+          }}
+        >
+          <ul className="pos-actions-list" aria-label={T.handOver}>
+            {others.map((person) => (
+              <li key={person.id}>
+                <button
+                  type="button"
+                  className="pos-action is-name"
+                  data-staff-id={person.id}
+                  disabled={commands === null}
+                  onClick={() => {
+                    const table = handing;
+                    commands?.changeWaiter(table.orderId, person.id).then(
+                      () => {
+                        setHanding(null);
+                        setDone(T.handed(titleOf(table), person.name));
+                      },
+                      (failure: unknown) => {
+                        setError(messageOf(failure));
+                      },
+                    );
+                  }}
+                >
+                  {person.name}
+                </button>
+              </li>
+            ))}
+          </ul>
+          {others.length === 0 && <p className="mine-note">{S.pos.floor.actions.noWaiters}</p>}
+          {error !== null && (
+            <p className="pos-ticket-error" role="alert">
+              <span>{error}</span>
+            </p>
+          )}
+        </Sheet>
+      )}
+    </section>
+  );
+}

@@ -36,14 +36,17 @@ describe('the bars of each role', () => {
   };
 
   it('a waiter and a cashier have a bar with no "Más"', () => {
-    expect(keys('waiter', TAB_BAR_SLOTS)).toEqual({ shown: ['pos.floor'], more: 0 });
-    expect(keys('cashier', TAB_BAR_SLOTS)).toEqual({ shown: ['pos.floor', 'pos.cash'], more: 0 });
+    expect(keys('waiter', TAB_BAR_SLOTS)).toEqual({ shown: ['pos.floor', 'pos.mine'], more: 0 });
+    expect(keys('cashier', TAB_BAR_SLOTS)).toEqual({
+      shown: ['pos.floor', 'pos.cash', 'pos.mine'],
+      more: 0,
+    });
   });
 
   it('an owner on a phone keeps the POS at hand and finds the rest behind "Más"', () => {
     expect(keys('owner', TAB_BAR_SLOTS)).toEqual({
-      shown: ['pos.floor', 'pos.cash', 'reports', 'inventory'],
-      more: 9,
+      shown: ['pos.floor', 'pos.cash', 'pos.mine', 'reports'],
+      more: 10,
     });
   });
 

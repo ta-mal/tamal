@@ -18,6 +18,7 @@ import { moduleById, MODULES } from './registry';
 const EVERYTHING = [
   'pos.floor',
   'pos.cash',
+  'pos.mine',
   'reports',
   'inventory',
   'purchasing',
@@ -36,8 +37,8 @@ const NAVIGATION: Record<Role, string[]> = {
   admin: EVERYTHING,
   // Runs the floor and the storeroom, but does not see profit or change settings.
   manager: EVERYTHING.filter((key) => key !== 'finance' && key !== 'settings'),
-  cashier: ['pos.floor', 'pos.cash'],
-  waiter: ['pos.floor'],
+  cashier: ['pos.floor', 'pos.cash', 'pos.mine'],
+  waiter: ['pos.floor', 'pos.mine'],
   kitchen: ['inventory'],
   // Tamal staff helping a restaurant: reads, never sells and never changes.
   support: ['reports', 'inventory', 'purchasing', 'costing', 'alerts'],
@@ -92,9 +93,10 @@ describe('what each role sees', () => {
   });
 
   it('a POS entry carries its one section; a module entry carries the sections it opens', () => {
-    const [floor, cash, reports] = destinationsFor(ROLE_PERMISSIONS.owner);
+    const [floor, cash, mine, reports] = destinationsFor(ROLE_PERMISSIONS.owner);
     expect(floor?.sections.map((s) => s.id)).toEqual(['floor']);
     expect(cash?.sections.map((s) => s.id)).toEqual(['cash']);
+    expect(mine?.sections.map((s) => s.id)).toEqual(['mine']);
     expect(reports?.sections.map((s) => s.id)).toEqual(['sales', 'orders', 'shifts']);
   });
 });
@@ -105,9 +107,10 @@ describe('a tablet before the server answers', () => {
     expect(keys(posOnly(ROLE_PERMISSIONS.manager))).toEqual([
       'pos.floor',
       'pos.cash',
+      'pos.mine',
       'printers.list',
     ]);
-    expect(keys(posOnly(ROLE_PERMISSIONS.waiter))).toEqual(['pos.floor']);
+    expect(keys(posOnly(ROLE_PERMISSIONS.waiter))).toEqual(['pos.floor', 'pos.mine']);
   });
 
   it('shows nothing of the back office, so a PIN never shows more than the server allows', () => {
@@ -151,6 +154,7 @@ describe('a PIN session, once the server answers', () => {
     expect(keys(pin('manager'))).toEqual([
       'pos.floor',
       'pos.cash',
+      'pos.mine',
       'reports',
       'inventory',
       'alerts',
@@ -236,7 +240,7 @@ describe('the rail groups (#1110)', () => {
   });
 
   it('a cashier sees only Punto de venta: the empty groups are hidden', () => {
-    expect(groupsOf('cashier')).toEqual([['pos', ['pos.floor', 'pos.cash']]]);
+    expect(groupsOf('cashier')).toEqual([['pos', ['pos.floor', 'pos.cash', 'pos.mine']]]);
   });
 
   it('only Finanzas expands into its sections in the rail', () => {

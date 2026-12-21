@@ -1,0 +1,311 @@
+import { centavos, type Order, type Payment, type Shift } from '@tamal/api-client';
+import { describe, expect, it } from 'vitest';
+import { id, LOCATION_ID, shiftOf, T0 } from './fixtures.testing';
+import { myShiftOf } from './myShift';
+import { localShiftReport } from './shiftReport';
+
+/**
+ * #1245 "Mi turno": a waiter's own numbers for the shift open now, worked out on the device from
+ * the orders it holds. Every number is the corte's rule (`shiftReport.ts`) cut to one waiter, so
+ * the waiters' figures add up to the cashier's corte, to the centavo.
+ */
+
+const ANA = id(300);
+const BETO = id(301);
+const SHIFT = shiftOf(700);
+const T1 = '2026-12-13T19:00:00Z';
+
+interface PayOf {
+  n: number;
+  amount: number;
+  tip?: number;
+  method?: Payment['method'];
+  shift?: string;
+  reversed?: boolean;
+}
+
+function pay(check: string, p: PayOf): Payment {
+  return {
+    id: id(8000 + p.n),
+    check_id: check,
+    shift_id: p.shift ?? SHIFT.id,
+    method: p.method ?? 'cash',
+    amount: centavos(p.amount),
+    tip: centavos(p.tip ?? 0),
+    created_at: T1,
+    created_by: id(302),
+    device_id: SHIFT.device_id,
+    ...(p.reversed === true
+      ? {
+          reversal: {
+            at: T1,
+            by: id(302),
+            reason_code: 'charged_wrong',
+            device_id: SHIFT.device_id,
+          },
+        }
+      : {}),
+  } as unknown as Payment;
+}
+
+interface OrderOf {
+  n: number;
+  by?: string;
+  status?: Order['status'];
+  total: number;
+  payments?: PayOf[];
+  table?: string | null;
+  discount?: number;
+  /** Two checks of the same size: the order is split in two. */
+  split?: boolean;
+  flags?: Order['flags'];
+}
+
+function orderOf(o: OrderOf): Order {
+  const status = o.status ?? 'closed';
+  const checkIds = [id(6000 + o.n), id(6100 + o.n)];
+  const half = Math.floor(o.total / 2);
+  const payments = (o.payments ?? []).map((p) =>
+    pay((p.n % 2 === 0 && o.split === true ? checkIds[1] : checkIds[0]) ?? '', p),
+  );
+  const checks = (o.split === true ? checkIds : [checkIds[0]]).map((cid, i) => {
+    const total = o.split === true ? (i === 0 ? half : o.total - half) : o.total;
+    const paid = payments
+      .filter((p) => p.check_id === cid && p.reversal == null)
+      .reduce((s, p) => s + p.amount, 0);
+    return {
+      id: cid,
+      seq: i + 1,
+      in_split: true,
+      status: paid >= total ? 'paid' : 'open',
+      totals: {
+        gross: total,
+        subtotal: total,
+        discount: 0,
+        tax: 0,
+        total,
+        tip: 0,
+        paid,
+        due: total - paid,
+      },
+    };
+  });
+  const paid = payments.filter((p) => p.reversal == null).reduce((s, p) => s + p.amount, 0);
+  return {
+    id: id(5000 + o.n),
+    location_id: LOCATION_ID,
+    business_date: '2026-12-13',
+    status,
+    folio: `A-${String(o.n)}`,
+    channel: 'dine_in',
+    table_id: o.table === undefined ? id(4000 + o.n) : o.table,
+    table_label: o.table === null ? null : `M${String(o.n)}`,
+    assigned_to: o.by ?? ANA,
+    opened_by: o.by ?? ANA,
+    opened_at: T0,
+    device_id: SHIFT.device_id,
+    closed_at: status === 'closed' ? T1 : null,
+    lines: [],
+    checks,
+    payments,
+    events: [],
+    flags: o.flags ?? [],
+    totals: {
+      gross: o.total + (o.discount ?? 0),
+      subtotal: o.total,
+      discount: o.discount ?? 0,
+      tax: 0,
+      total: o.total,
+      tip: payments.reduce((s, p) => s + (p.reversal == null ? (p.tip ?? 0) : 0), 0),
+      paid,
+      due: o.total - paid,
+    },
+  } as unknown as Order;
+}
+
+const base = (orders: Order[], more: Partial<Parameters<typeof myShiftOf>[0]> = {}) =>
+  myShiftOf({
+    orders,
+    shifts: [SHIFT],
+    staffId: ANA,
+    locationId: LOCATION_ID,
+    pendingOrderIds: new Set(),
+    ...more,
+  });
+
+describe('myShiftOf', () => {
+  it('counts a waiter’s paid checks, open tables and tips by method, and no one else’s', () => {
+    const orders = [
+      orderOf({ n: 1, total: 10000, payments: [{ n: 1, amount: 10000, tip: 1000 }] }),
+      orderOf({
+        n: 2,
+        total: 25050,
+        payments: [{ n: 2, amount: 25050, tip: 2505, method: 'card' }],
+      }),
+      orderOf({ n: 3, total: 3333, payments: [{ n: 3, amount: 3333 }] }),
+      orderOf({ n: 4, status: 'open', total: 8000 }),
+      orderOf({ n: 5, status: 'open', total: 4000 }),
+      // Beto's: closed, with a tip; and an open table
+      orderOf({ n: 6, by: BETO, total: 99900, payments: [{ n: 6, amount: 99900, tip: 9990 }] }),
+      orderOf({ n: 7, by: BETO, status: 'open', total: 5000 }),
+    ];
+    const mine = base(orders);
+    expect(mine.hasShift).toBe(true);
+    expect(mine.sales).toBe(38383);
+    expect(mine.billsPaid).toBe(3);
+    expect(mine.tablesServed).toBe(5);
+    expect(mine.tips).toBe(3505);
+    expect(mine.tipsByMethod).toEqual([
+      { method: 'cash', amount: 1000 },
+      { method: 'card', amount: 2505 },
+    ]);
+    expect(mine.open.map((t) => t.folio)).toEqual(['A-4', 'A-5']);
+    expect(mine.openOwed).toBe(12000);
+    // The same orders, for Beto: his own and none of Ana's.
+    const his = base(orders, { staffId: BETO });
+    expect(his.sales).toBe(99900);
+    expect(his.tips).toBe(9990);
+    expect(his.open.map((t) => t.folio)).toEqual(['A-7']);
+  });
+
+  it('adds up, with the other waiters, to the cashier’s corte of the same shift', () => {
+    const orders = [
+      orderOf({
+        n: 1,
+        total: 12345,
+        discount: 500,
+        payments: [{ n: 1, amount: 12345, tip: 1235, method: 'card' }],
+      }),
+      orderOf({ n: 2, by: BETO, total: 777, payments: [{ n: 2, amount: 777, tip: 7 }] }),
+      orderOf({ n: 3, status: 'open', total: 5000, payments: [{ n: 3, amount: 2000, tip: 300 }] }),
+    ];
+    const report = localShiftReport({
+      shift: SHIFT,
+      shifts: [SHIFT],
+      orders,
+      movements: [],
+      names: {},
+      locationName: 'x',
+    });
+    const a = base(orders);
+    const b = base(orders, { staffId: BETO });
+    expect(a.sales + b.sales).toBe(report.net_sales);
+    expect(a.tips + b.tips).toBe(report.tips);
+    expect(a.billsPaid + b.billsPaid).toBe(report.orders_closed);
+  });
+
+  it('a split order paid in part is an open table that owes the rest, with its tip already in', () => {
+    const half = orderOf({
+      n: 1,
+      status: 'open',
+      total: 10001,
+      split: true,
+      payments: [{ n: 1, amount: 5000, tip: 500 }],
+    });
+    const mine = base([half]);
+    expect(mine.sales).toBe(0);
+    expect(mine.billsPaid).toBe(0);
+    expect(mine.tips).toBe(500);
+    expect(mine.open).toHaveLength(1);
+    expect(mine.open[0]?.owed).toBe(5001);
+    expect(mine.openOwed).toBe(5001);
+  });
+
+  it('a split order paid in full on both checks is one paid check with both tips', () => {
+    const whole = orderOf({
+      n: 1,
+      total: 10001,
+      split: true,
+      payments: [
+        { n: 1, amount: 5000, tip: 500, method: 'card' },
+        { n: 2, amount: 5001, tip: 100, method: 'cash' },
+      ],
+    });
+    const mine = base([whole]);
+    expect(mine.sales).toBe(10001);
+    expect(mine.billsPaid).toBe(1);
+    expect(mine.tips).toBe(600);
+    expect(mine.tipsByMethod).toEqual([
+      { method: 'cash', amount: 100 },
+      { method: 'card', amount: 500 },
+    ]);
+  });
+
+  it('leaves out a reversed payment’s tip, a cancelled order, another shift and a QR payment in review', () => {
+    const other = shiftOf(701, { opened_at: '2026-12-12T10:00:00Z', business_date: '2026-12-12' });
+    const closedOther = {
+      ...other,
+      status: 'closed',
+      close: { at: '2026-12-12T20:00:00Z', by: ANA },
+    };
+    const orders = [
+      orderOf({
+        n: 1,
+        total: 5000,
+        payments: [
+          { n: 1, amount: 5000, tip: 400 },
+          { n: 9, amount: 5000, tip: 900, reversed: true },
+        ],
+      }),
+      orderOf({ n: 2, status: 'cancelled', total: 7000 }),
+      orderOf({
+        n: 3,
+        total: 6000,
+        payments: [{ n: 3, amount: 6000, tip: 600, shift: other.id }],
+      }),
+      orderOf({
+        n: 4,
+        total: 2000,
+        flags: ['device_qr_fact'],
+        payments: [{ n: 4, amount: 2000, tip: 200, method: 'qr' }],
+      }),
+    ];
+    const mine = base(orders, { shifts: [SHIFT, closedOther as unknown as Shift] });
+    expect(mine.tips).toBe(400);
+    // The corte counts the QR check's sale too (only its money waits in review).
+    expect(mine.sales).toBe(7000);
+    expect(mine.billsPaid).toBe(2);
+  });
+
+  it('says when no shift is open: no sales and no tips, but the open tables still show', () => {
+    const closedShift = {
+      ...SHIFT,
+      status: 'closed',
+      close: { at: T1, by: ANA },
+    } as unknown as Shift;
+    const mine = base(
+      [
+        orderOf({ n: 1, total: 5000, payments: [{ n: 1, amount: 5000, tip: 100 }] }),
+        orderOf({ n: 2, status: 'open', total: 900 }),
+      ],
+      { shifts: [closedShift] },
+    );
+    expect(mine.hasShift).toBe(false);
+    expect(mine.sales).toBe(0);
+    expect(mine.tips).toBe(0);
+    expect(mine.open).toHaveLength(1);
+  });
+
+  it('counts what is still only on this device', () => {
+    const orders = [
+      orderOf({ n: 1, total: 5000, payments: [{ n: 1, amount: 5000 }] }),
+      orderOf({ n: 2, status: 'open', total: 900 }),
+      orderOf({ n: 3, by: BETO, total: 900, payments: [{ n: 3, amount: 900 }] }),
+    ];
+    const mine = base(orders, {
+      pendingOrderIds: new Set([id(5001), id(5002), id(5003)]),
+    });
+    expect(mine.pendingOrders).toBe(2);
+    expect(base(orders).pendingOrders).toBe(0);
+  });
+
+  it('keeps every sum in whole centavos when the amounts are awkward', () => {
+    const orders = Array.from({ length: 7 }, (_, i) =>
+      orderOf({ n: i + 1, total: 3333, payments: [{ n: i + 1, amount: 3333, tip: 333 }] }),
+    );
+    const mine = base(orders);
+    expect(mine.sales).toBe(23331);
+    expect(mine.tips).toBe(2331);
+    expect(Number.isInteger(mine.sales) && Number.isInteger(mine.tips)).toBe(true);
+  });
+});
