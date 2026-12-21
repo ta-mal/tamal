@@ -424,6 +424,9 @@ def update_menu_item(id: UUID, body: c.MenuItemUpdate) -> c.MenuItem:
         body = body.model_copy(update={"tax_rate": demo.SETTINGS.default_tax_rate})
     item = patched(find(STATE.menu_items(), id, "menu item"), body)
     STATE.change_menu_item(item)
+    if "is_available" in body.model_fields_set:
+        # #1244: the back office's change counts at the server's clock, as the database does.
+        STATE.availability_clock[item.id] = dt.datetime.now(dt.UTC)
     return item
 
 

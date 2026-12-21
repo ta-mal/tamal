@@ -271,3 +271,11 @@ Status (2026-12-11): contract v0.27.0 (the stock ledger, recipes and a count's v
 - Why: the frontend can build against the mock from day one; the backend implements the same routes.
 - What it means: Pydantic models in `tamal_contracts`, exported as OpenAPI, served by `apps/mock-api`. Wire rules: JSON `snake_case`; money in integer centavos; quantities, prices, percentages and rates as decimal strings; ids made on the device for anything a POS creates; unknown request fields refused (422); a client ignores unknown response fields.
 - Links: `docs/tamal/01-architecture.md` T5, `docs/tamal/03-api-contract.md` section 1, issue #119.
+
+### 2026-12-20 · Contract v0.58.0: a manager marks a dish agotado from a device (#1244, proposed, recommended default)
+
+- Status: proposed
+- Decided by: proposed, recommended default (ERMO did not answer; he owns `/v1/pos/*`). Contract PRs do not wait for Arturo.
+- Why: no POS path set `MenuItem.is_available`; see the `pos-sync.md` entry of the same title.
+- What it means: additive. New `PUT /v1/pos/menu-items/{menu_item_id}/availability`, models `ItemAvailabilityRequest` and `ItemAvailability` (`tamal_contracts.availability`), two PIN proof subjects (`item_sold_out`, `item_available`), contract section 5.11. Migration `20261220100000_pos_item_availability.sql` adds `menu_item_location.availability_changed_at` and `app.pos_set_item_availability`; `MenuItem` itself gets no new field.
+- Links: issue #1244, `docs/tamal/03-api-contract.md` section 5.11.

@@ -101,7 +101,9 @@ select is((select count(*) from pg_trigger t join pg_class c on c.oid = t.tgreli
                               -- #653: a spent pairing code names its device the QR it was paired with
                               'device_gets_its_pairing_code',
                               -- #912: a payment's provider reference is masked whoever writes it
-                              'mask_provider_ref')), 0::bigint,
+                              'mask_provider_ref',
+                              -- #1244: a back-office change of a dish's is_available is stamped at the server's clock
+                              'stamp_item_availability')), 0::bigint,
           'only the reviewed triggers exist');
 -- TM-121, TM-246, TM-257, TM-161: which table carries which of the POS and sync triggers
 select is((select string_agg(x.tbl || ':' || x.names, E'\n' order by x.tbl collate "C")
@@ -120,7 +122,7 @@ select is((select string_agg(x.tbl || ':' || x.names, E'\n' order by x.tbl colla
             'location:sync_location_changed',
             'menu_category:sync_catalog',
             'menu_item:record_min_weight_change,sync_catalog',
-            'menu_item_location:sync_catalog',
+            'menu_item_location:stamp_item_availability,sync_catalog',
             'menu_item_modifier_group:sync_catalog',
             'menu_item_price:sync_catalog',
             'modifier_group:sync_catalog',

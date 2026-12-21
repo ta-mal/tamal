@@ -4,7 +4,7 @@ Regenerate with `python -m mermia_contracts.tools.gen_db_models` after
 `supabase db reset`. Source of truth: supabase/migrations.
 
 generator_version: 1
-migrations_sha256: ba214638943ba2532654eb4e2f6d40c1c1e3957f9fd825e2a987e333e9b5c642
+migrations_sha256: e8d661c5e3c988e6ba3397b19aa8205d28d5b08c9f330cef4c681a0169765ab1
 """
 
 import datetime as dt
@@ -863,6 +863,7 @@ class MenuItemLocationRow(RowModel):
     created_at: AwareDatetime
     updated_at: AwareDatetime
     version: int
+    availability_changed_at: AwareDatetime | None = None
 
 
 class MenuItemMinWeightChangeRow(RowModel):

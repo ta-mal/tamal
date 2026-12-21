@@ -19,6 +19,7 @@ from . import (
     menu_modifier_groups,
     menu_reads,
     orders_shifts,
+    pos_availability,
     pos_config,
     pos_push,
     pos_report,
@@ -39,6 +40,7 @@ router.include_router(devices.router)  # TM-141: pairing by QR (Guillermo's, mou
 router.include_router(device_admin.router)  # TM-159: list and un-pair devices
 router.include_router(pos_sync.router)
 router.include_router(pos_push.router)  # its own router: a push is never answered 426
+router.include_router(pos_availability.router)  # #1244: a manager's "agotado" from a tablet
 router.include_router(pos_report.router)  # TM-176: a tablet's shift report (no 426 either)
 router.include_router(pos_sessions.router)  # #590: a PIN session's back-office token (no 426)
 router.include_router(orders_shifts.router)  # TM-176: the back office reads orders and shifts
