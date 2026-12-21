@@ -124,12 +124,12 @@ export function ReversePaymentSheet({ folio, what, authority, onConfirm, onClose
                   pin.busy
                     ? S.lock.checking
                     : ready
-                      ? (pin.message ?? T.typePin(manager?.display_name ?? ''))
+                      ? (pin.message ?? T.typePin(pin.pickedName))
                       : T.choose
                 }
                 wait={
                   waitMs > 0 && manager !== null
-                    ? { caption: S.lock.wait(manager.display_name), time: clock(waitMs) }
+                    ? { caption: S.lock.waitFor(pin.pickedName), time: clock(waitMs) }
                     : null
                 }
                 onDigit={pin.onDigit}

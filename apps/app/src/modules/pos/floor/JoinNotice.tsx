@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { Floor } from '../../../local/queries';
 import { S } from '../../../strings';
+import { joinsByOthers, type KnownMarks } from './otherJoins';
 
 /**
  * #1283 (proposed, recommended default): two tablets that opened one table made two bills and one
@@ -53,7 +54,37 @@ export function useJoinNotice(floor: Floor | null) {
   const joinedInto = useCallback(() => {
     say(S.pos.floor.joinedInto);
   }, [say]);
-  return { text, joined, joinedAway, joinedInto };
+  /** #1294: the floor read a join another tablet made (`joinsByOthers`). */
+  const joinedOnFloor = useCallback(
+    (tableIds: readonly string[]) => {
+      const [only, ...rest] = tableIds;
+      if (only === undefined) return;
+      const label = rest.length === 0 ? labelOf(only) : null;
+      say(label === null ? S.pos.floor.joinedOnFloorMany : S.pos.floor.joinedOnFloor(label));
+    },
+    [labelOf, say],
+  );
+  return { text, joined, joinedAway, joinedInto, joinedOnFloor };
+}
+
+/**
+ * #1294: a tablet idle on the floor is told when a pull brings a join another tablet made. What
+ * the floor already held when it opened is old news.
+ */
+export function useFloorJoinWatch(
+  floor: Floor,
+  deviceId: string | null,
+  onJoins: (tableIds: readonly string[]) => void,
+): void {
+  const known = useRef<KnownMarks | null>(null);
+  const said = useRef(onJoins);
+  said.current = onJoins;
+  useEffect(() => {
+    const first = known.current === null;
+    known.current ??= new Map();
+    const tables = joinsByOthers(floor, known.current, first, deviceId, Date.now());
+    if (tables.length > 0) said.current(tables);
+  }, [floor, deviceId]);
 }
 
 export function JoinNotice({ text }: { text: string | null }) {

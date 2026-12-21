@@ -216,6 +216,17 @@ export const ROLE_ES: Record<Role, string> = {
 };
 
 /** A wait or a countdown in words: "45 segundos", "4:59 min". Never shows 0 while waiting. */
+/**
+ * #1295 (proposed, recommended default): what a PIN box says. A name only when the waiter picked
+ * that person on the sheet; otherwise any manager may answer, and nobody is named: "Pide a un
+ * gerente que escriba su PIN para anular." ("pide su PIN" would have the waiter type a manager's).
+ */
+export function pinAsk(name: string, what: string): string {
+  return name === ''
+    ? `Pide a un gerente que escriba su PIN ${what}.`
+    : `${name}, escribe tu PIN ${what}.`;
+}
+
 export function clock(ms: number): string {
   const s = Math.ceil(ms / 1000);
   if (s < 60) return s === 1 ? '1 segundo' : `${s} segundos`;
@@ -314,6 +325,9 @@ export const S = {
         : `PIN incorrecto. Te quedan ${left} intentos.`,
     waitTitle: 'Demasiados intentos',
     wait: (name: string) => `${name} puede intentar de nuevo en`,
+    // #1295: a PIN box that names no one (`pinAsk`) names no one in its countdown either.
+    waitFor: (name: string) =>
+      name === '' ? 'Se puede intentar de nuevo en' : `${name} puede intentar de nuevo en`,
     erase: 'Borrar',
     other: 'Cambiar de persona',
     idle: 'La tablet se bloqueó porque nadie la usó. Escribe tu PIN para seguir.',
@@ -384,7 +398,7 @@ export const S = {
       refundNotePlaceholder: 'Qué pasó',
       refundWho: 'Gerente que autoriza',
       refundChoose: 'Elige quién autoriza para escribir el PIN.',
-      refundPin: (name: string) => `${name}, escribe tu PIN para reembolsar el cobro.`,
+      refundPin: (name: string) => pinAsk(name, 'para reembolsar el cobro'),
       refundOffline: 'Sin internet no se puede reembolsar. Inténtalo cuando vuelva la conexión.',
       refundFailed: 'No se pudo pedir el reembolso. Inténtalo otra vez.',
       // Why the server reversed a QR payment (contract 5.10, section 9).
@@ -439,6 +453,13 @@ export const S = {
       joinedAway: (label: string) =>
         `Otra tablet unió las cuentas de Mesa ${label}: sigues en la cuenta que quedó.`,
       joinedInto: 'Otra tablet unió una cuenta a esta: aquí están todos los platillos.',
+      // DECISION (proposed, recommended default, 2026-12-21, #1294): a floor that is only looked at
+      // says it too. New Spanish: "Otra tablet unió cuentas de Mesa 5: revisa la mesa.",
+      // "Otra tablet unió cuentas de varias mesas: revisa las mesas." (it does not say how many
+      // bills are left: a join may have left some).
+      joinedOnFloor: (label: string) =>
+        `Otra tablet unió cuentas de Mesa ${label}: revisa la mesa.`,
+      joinedOnFloorMany: 'Otra tablet unió cuentas de varias mesas: revisa las mesas.',
       joinedAwayNoTable: 'Otra tablet unió esta cuenta con otra: sigues en la que quedó.',
       joinBills: 'Unir',
       otherJoins: 'La otra tablet las unirá.',
@@ -644,7 +665,7 @@ export const S = {
       askManager: 'Pedir PIN de gerente',
       approvalWho: 'Gerente que autoriza',
       approvalChoose: 'Elige quién autoriza para escribir el PIN.',
-      approvalTypePin: (name: string) => `${name}, escribe tu PIN para autorizar este precio.`,
+      approvalTypePin: (name: string) => pinAsk(name, 'para autorizar este precio'),
       price: 'Precio',
       priceKilo: 'Precio por kilo',
       pricePlaceholder: 'Ej. 125.50',
@@ -982,7 +1003,7 @@ export const S = {
           `La propina pasa del ${percent} % de la cuenta. Un gerente debe autorizarla con su PIN.`,
         who: 'Gerente que autoriza',
         choose: 'Elige quién autoriza para escribir el PIN.',
-        typePin: (name: string) => `${name}, escribe tu PIN para autorizar esta propina.`,
+        typePin: (name: string) => pinAsk(name, 'para autorizar esta propina'),
         noManagers: 'No hay un gerente con PIN en esta tableta. Baja la propina o pide ayuda.',
         back: 'Cambiar la propina',
       },
@@ -1057,7 +1078,7 @@ export const S = {
       printFailed: (stations: string) =>
         `La cuenta se canceló, pero no salió la cancelación en ${stations}. Avisa a cocina.`,
       done: 'Listo',
-      typePin: (name: string) => `${name}, escribe tu PIN para cancelar la cuenta.`,
+      typePin: (name: string) => pinAsk(name, 'para cancelar la cuenta'),
       noManagers:
         'Nadie con permiso para anular tiene PIN en esta sucursal. Pide al dueño que lo configure.',
     },
@@ -1088,7 +1109,7 @@ export const S = {
       // DECISION (proposed, 2026-12-18, #1096): a manager joining a check that was reopened and had
       // dishes sent types his own PIN, the one that signs the cancel of the joined check.
       mergeManagerReopened:
-        'Esta cuenta se reabrió y tuvo platillos enviados a cocina: escribe tu PIN de gerente para unirla.',
+        'Esta cuenta se reabrió y tuvo platillos enviados a cocina: un gerente debe escribir su PIN para unirla.',
       mergeNoManagers:
         'Nadie con permiso para anular y dar descuentos tiene PIN en esta sucursal. Pide al dueño que lo configure.',
       // DECISION (proposed, 2026-12-15, #929): which permission nobody with a PIN holds, and the
@@ -1101,7 +1122,7 @@ export const S = {
       mergeSignsLine: (name: string, tag: string) => `${name}: ${tag}`,
       who: 'Gerente que autoriza',
       choose: 'Elige la cuenta y quién autoriza para escribir el PIN.',
-      typePin: (name: string) => `${name}, escribe tu PIN para unir.`,
+      typePin: (name: string) => pinAsk(name, 'para unir'),
       waiterHint: 'Elige quién atiende esta cuenta.',
       waiterNow: (name: string) => `Ahora la atiende ${name}.`,
       noWaiters: 'No hay otras personas que puedan tomar cuentas.',
@@ -1133,7 +1154,7 @@ export const S = {
         'Tu puesto no puede dar descuentos y nadie con permiso tiene PIN en esta sucursal. Pide al dueño que lo configure.',
       who: 'Gerente que autoriza',
       choose: 'Elige el tipo, el motivo y quién autoriza para escribir el PIN.',
-      typePin: (name: string) => `${name}, escribe tu PIN para autorizar el descuento.`,
+      typePin: (name: string) => pinAsk(name, 'para autorizar el descuento'),
       preview: (off: string, left: string) => `Descuento ${off} · quedaría en ${left}`,
       apply: 'Aplicar descuento',
       invalid: 'Revisa el valor del descuento.',
@@ -1172,7 +1193,7 @@ export const S = {
       notePlaceholder: 'Qué pasó o qué falta cambiar',
       who: 'Gerente que autoriza',
       choose: 'Elige el motivo y quién autoriza para escribir el PIN.',
-      typePin: (name: string) => `${name}, escribe tu PIN para reabrir.`,
+      typePin: (name: string) => pinAsk(name, 'para reabrir'),
       noManagers:
         'Nadie con permiso para reabrir tiene PIN en esta sucursal. Pide al dueño que lo configure.',
     },
@@ -1205,7 +1226,7 @@ export const S = {
       notePlaceholder: 'Qué pasó',
       who: 'Gerente que autoriza',
       choose: 'Elige el motivo y quién autoriza para escribir el PIN.',
-      typePin: (name: string) => `${name}, escribe tu PIN para revertir el cobro.`,
+      typePin: (name: string) => pinAsk(name, 'para revertir el cobro'),
       noManagers:
         'Nadie con permiso para anular tiene PIN en esta sucursal. Pide al dueño que lo configure.',
     },
@@ -1351,7 +1372,7 @@ export const S = {
       approvalWho: 'Gerente que autoriza',
       approvalChoose:
         'Escribe el monto, elige el motivo y elige quién autoriza para escribir el PIN.',
-      approvalTypePin: (name: string) => `${name}, escribe tu PIN para autorizar este movimiento.`,
+      approvalTypePin: (name: string) => pinAsk(name, 'para autorizar este movimiento'),
       noApprovers:
         'Tú no puedes registrar movimientos de caja y ningún gerente con PIN puede autorizarlo desde esta tablet. Pide a un gerente que lo registre.',
       close: 'Cerrar turno',
