@@ -187,7 +187,32 @@
 /* A wide tablet gives the ticket the room the menu's empty edge had, so a name is one row. */
 @media (min-width: 961px) {
   .panel > .pos-order {
+    grid-template-columns: minmax(0, 1fr) clamp(340px, 36vw, 440px);
+  }
+}
+
+/* Beside the ticket the bar is a column narrower, and a Linux runner's wider letters showed the
+   title squeezed to nothing: below 1440 px the back and move buttons are their icon (their words
+   stay in the page for a screen reader), so the table's name always has room (#1191). */
+@media (min-width: 1101px) and (max-width: 1439px) {
+  .panel > .pos-order {
     grid-template-columns: minmax(0, 1fr) clamp(340px, 33vw, 440px);
+  }
+  .pos-order-head .pos-back-button,
+  .pos-order-head .pos-transfer-button:not(.pos-cancel-button) {
+    justify-content: center;
+    width: 48px;
+    min-height: 48px;
+    padding: 0;
+  }
+  .pos-order-head .pos-back-button > span,
+  .pos-order-head .pos-transfer-button > span {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
   }
 }
 
