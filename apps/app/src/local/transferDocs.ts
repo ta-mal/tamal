@@ -192,7 +192,8 @@ export function mergeBlock(source: Order, target: Order): PosError | null {
   if (source.location_id !== target.location_id) {
     return new PosError('merge_location', 'orders of two locations cannot be joined');
   }
-  if ((source.payments ?? []).length > 0) {
+  // A reversed payment moves no money: only one that stands blocks the join (#1301).
+  if ((source.payments ?? []).some((payment) => payment.reversal == null)) {
     return new PosError('merge_paid', `order ${source.folio} has payments: it cannot be joined`);
   }
   // A discount on the whole order would spread to the dishes of the other order, which it was

@@ -707,6 +707,14 @@ export const S = {
       repeatButton: 'Repetir',
       repeatSpoken: (time: string) => `Repetir la ronda de ${time}`,
       roundOf: (time: string) => `Ronda de ${time}`,
+      // DECISION (proposed, recommended default, 2026-12-21, #1261): with two sends or more every
+      // round has its header, with how many dishes it holds (two sends in one minute read the
+      // same time); the button in the head says it is the last one.
+      repeatLastButton: 'Repetir última',
+      repeatLastSpoken: (time: string, count: number) =>
+        `Repetir última ronda, de las ${time}, ${count === 1 ? '1 artículo' : `${String(count)} artículos`}`,
+      roundSpoken: (time: string, count: number) =>
+        `Repetir la ronda de ${time}, ${count === 1 ? '1 artículo' : `${String(count)} artículos`}`,
       repeat: {
         done: (n: number) => (n === 1 ? 'Se repitió 1' : `Se repitieron ${n}`),
         none: 'No se repitió nada',
@@ -1021,6 +1029,12 @@ export const S = {
     voidSheet: {
       // DECISION (proposed, 2026-12-13, #168): the sheet where a manager allows a void.
       title: (name: string) => `Anular ${name}`,
+      // DECISION (proposed, 2026-12-21, #1302): a line of several says what it is and how many
+      // of them the void takes, one chip each, the first one chosen.
+      titleOf: (qty: string, name: string) => `Anular ${qty} × ${name}`,
+      howMany: '¿Cuántos?',
+      allOf: (qty: number) => `Todos (${String(qty)})`,
+      voidedToastPart: (qty: number, name: string) => `${String(qty)} × ${name} anulado.`,
       subtitle: 'Ya se envió a cocina. Un gerente debe autorizarlo con su PIN.',
       reason: 'Motivo',
       prepared: '¿Ya se preparó?',

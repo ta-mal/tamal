@@ -823,7 +823,11 @@ export function useOrderActions(
       tail.current = run.catch(() => undefined);
       return run.then((saved) => {
         known.current = { id: saved.id, order: saved };
-        setSaid(S.pos.voidSheet.voidedToast(line.name));
+        setSaid(
+          input.qty === undefined
+            ? S.pos.voidSheet.voidedToast(line.name)
+            : S.pos.voidSheet.voidedToastPart(input.qty, line.name),
+        );
         // The void stands; a cancellation ticket that did not come out is said where sends are.
         const failed = failedVoidStations(saved, [line.id])
           .map((stationId) => stations.find((s) => s.id === stationId)?.name)

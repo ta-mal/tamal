@@ -51,6 +51,7 @@ import {
   sendLines,
   unprintedKitchenLines,
   uuidv7,
+  voidedQty,
   voidLine,
 } from './orderDocs';
 import { repeatLines, type RepeatResult } from './orderRepeat';
@@ -386,6 +387,8 @@ export interface VoidDishInput {
   reasonCode: string;
   note: string | null;
   wasPrepared: boolean;
+  /** #1302: how many units of a line of several; none means all of them. */
+  qty?: number;
   /**
    * The manager who typed their PIN. Null (#1216) when the person voiding holds `pos.void`
    * themselves: no one else's PIN, no proof; the void names only its `by`.
@@ -933,7 +936,9 @@ export function createOrderCommands(
       const key = stationOf(line);
       if (key === undefined) continue;
       if (copyOf !== null && key !== copyOf) continue;
-      byStation.set(key, [...(byStation.get(key) ?? []), line]);
+      // #1302: the cancellation says how many were voided, not the whole line it left.
+      const taken = { ...line, qty: voidedQty(order, line) as typeof line.qty };
+      byStation.set(key, [...(byStation.get(key) ?? []), taken]);
     }
     return byStation;
   }

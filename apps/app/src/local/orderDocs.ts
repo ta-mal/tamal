@@ -1116,6 +1116,40 @@ export interface VoidInput {
   authorizedBy: string | null;
   /** Contract 5.7: the manager's proof for this line and this instant (`void.at`). */
   authorizationProof: string | null;
+  /**
+   * #1302: how many units of a line of several to void (1 up to its quantity); none: all of
+   * them. A line is never rewritten, so fewer than all voids the whole line and adds a line of
+   * the rest, sent the same instant in the same round (contract 5.1 rule 2).
+   */
+  qty?: number;
+}
+
+/** The whole units a line holds, or null for a weight (kilos are voided whole). */
+export function wholeUnits(line: OrderLine): number | null {
+  return /^\d+$/.test(line.qty) ? Number(line.qty) : null;
+}
+
+/** The line a partial void left in place of the voided one: made the same instant, sent already. */
+function remainderOf(order: Order, voided: OrderLine): OrderLine | undefined {
+  if (voided.void == null) return undefined;
+  const at = Date.parse(voided.void.at);
+  return (order.lines ?? []).find(
+    (each) =>
+      each.replaces_line_id === voided.id &&
+      each.sent_at != null &&
+      Date.parse(each.created_at) === at,
+  );
+}
+
+/**
+ * How many units a void took: the whole line, or what a partial void left out of it (#1302).
+ * A weight has no units: its quantity as it is.
+ */
+export function voidedQty(order: Order, voided: OrderLine): string {
+  const rest = remainderOf(order, voided);
+  const whole = wholeUnits(voided);
+  const kept = rest === undefined ? null : wholeUnits(rest);
+  return whole === null || kept === null ? voided.qty : String(whole - kept);
 }
 
 /**
@@ -1130,6 +1164,16 @@ export function voidLine(order: Order, lineId: string, input: VoidInput, actor: 
   }
   if (line.sent_at == null) {
     throw new PosError('line_not_sent', `"${line.name}" was not sent: take it off the order`);
+  }
+  const units = wholeUnits(line);
+  const part = input.qty ?? units;
+  if (part !== null && (units === null || !Number.isInteger(part) || part < 1 || part > units)) {
+    throw new PosError('invalid', `a void takes 1 to ${String(units)} of "${line.name}"`);
+  }
+  const keep = part === null || units === null ? 0 : units - part;
+  // A manager's discount or price approval is proved for this line's id: a new line cannot carry it.
+  if (keep > 0 && (line.discount != null || line.price_approval != null)) {
+    throw new PosError('line_discounted', `"${line.name}" has a discount or price: void all of it`);
   }
   if (
     input.authorizedBy === '' ||
@@ -1171,16 +1215,40 @@ export function voidLine(order: Order, lineId: string, input: VoidInput, actor: 
       was_prepared: false,
     },
   });
+  // TODO: #1309 the corte's voided list and a prepared void's waste still count the whole line.
+  // #1302: a part of the line stays. The kitchen made it already, so the rest is a new line that
+  // names the voided one, sent at the same instant and in the same round: no ticket goes out
+  // for it, and "Repetir" and the round header still list it.
+  const rest: OrderLine[] =
+    keep === 0
+      ? []
+      : [
+          {
+            ...line,
+            id: uuidv7(actor.now),
+            qty: String(keep) as DecimalString,
+            replaces_line_id: line.id,
+            superseded_by: null,
+            created_at: at,
+            created_by: actor.by,
+            device_id: actor.deviceId,
+            changed_at: { check: null, discount: null },
+            amounts: { gross: ZERO, discount: ZERO, net: ZERO, tax: ZERO },
+          },
+        ];
   return covered(
     order,
     saved(order, at, {
-      lines: (order.lines ?? []).map((each) =>
-        each.id === lineId
-          ? voided
-          : family.has(each.id) && each.void == null && each.sent_at == null
-            ? offTheOrder(each)
-            : each,
-      ),
+      lines: [
+        ...(order.lines ?? []).map((each) =>
+          each.id === lineId
+            ? voided
+            : family.has(each.id) && each.void == null && each.sent_at == null
+              ? offTheOrder(each)
+              : each,
+        ),
+        ...rest,
+      ],
     }),
   );
 }

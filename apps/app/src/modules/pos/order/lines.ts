@@ -1,5 +1,6 @@
 import type { DecimalString, Order, OrderLine } from '@tamal/api-client';
 import { lineGross } from '@tamal/money';
+import { voidedQty } from '../../../local/orderDocs';
 import { isSent } from '../orders';
 
 /**
@@ -77,7 +78,14 @@ export function voidedRows(order: Order): OrderLine[] {
     .sort(
       (a, b) =>
         Date.parse(a.void?.at ?? '') - Date.parse(b.void?.at ?? '') || a.id.localeCompare(b.id),
-    );
+    )
+    .map((line) => {
+      // #1302: a void that took some of a line's units says how many, and what they cost.
+      const taken = voidedQty(order, line) as DecimalString;
+      if (taken === line.qty) return line;
+      const part = { ...line, qty: taken };
+      return { ...part, amounts: { ...line.amounts, gross: lineGross(part) } };
+    });
 }
 
 /** The rows the kitchen has not received. */

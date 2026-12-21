@@ -1,0 +1,135 @@
+import { describe, expect, it } from 'vitest';
+import { id, LOCATION_ID, PASTOR } from './fixtures.testing';
+import {
+  type Actor,
+  addLine,
+  openOrder,
+  PosError,
+  sendLines,
+  voidedQty,
+  voidLine,
+} from './orderDocs';
+
+/**
+ * #1302: voiding some of the units of a sent line. A line is never rewritten, so the whole line
+ * is voided and a new line holds the rest, sent the same instant and in the same round.
+ */
+
+const LOCATION = {
+  id: LOCATION_ID,
+  timezone: 'America/Mexico_City',
+  business_day_cutoff: '04:00',
+};
+const T = Date.parse('2026-12-13T18:00:00Z');
+const ana = (offset = 0): Actor => ({ by: id(300), deviceId: id(900), now: T + offset });
+const MANAGER = id(301);
+const PROOF = 'wXI8ZoK7JfwaeFwI6QiluHLVjt2yWmCg7plN7hHS0jw=';
+const base = {
+  reasonCode: 'customer_changed_mind',
+  wasPrepared: false,
+  authorizedBy: MANAGER,
+  authorizationProof: PROOF,
+};
+const ROUND = id(777);
+
+/** Two tacos at $25.00 on one line, sent in one round. */
+function twoTacos(qty = 2) {
+  const empty = openOrder(
+    { location: LOCATION, folio: 'A-0001', table: { id: id(401), label: '1' } },
+    ana(),
+  );
+  const order = addLine(empty, { item: PASTOR, qty }, ana(1));
+  return sendLines(
+    order,
+    (order.lines ?? []).map((l) => l.id),
+    null,
+    ana(10),
+    ROUND,
+  );
+}
+
+const refused = (run: () => unknown): string | undefined => {
+  try {
+    run();
+  } catch (error) {
+    if (error instanceof PosError) return error.code;
+    throw error;
+  }
+  return undefined;
+};
+
+describe('voiding one unit of a sent line of two (#1302)', () => {
+  it('keeps the other unit, owed and in the same round, and says one was voided', () => {
+    const order = twoTacos();
+    const line = order.lines?.[0];
+    expect(line?.qty).toBe('2');
+    expect(order.totals.total).toBe(5000);
+    const after = voidLine(order, line?.id ?? '', { ...base, qty: 1 }, ana(50));
+    expect(after.totals.total).toBe(2500);
+    expect(after.lines).toHaveLength(2);
+    const [voided, rest] = after.lines ?? [];
+    expect(voided?.void?.reason_code).toBe('customer_changed_mind');
+    expect(rest).toMatchObject({
+      qty: '1',
+      replaces_line_id: line?.id,
+      void: null,
+      superseded_by: null,
+      sent_at: line?.sent_at,
+      round_id: ROUND,
+      check_id: line?.check_id,
+      price: line?.price,
+    });
+    expect(rest?.id).not.toBe(line?.id);
+    expect(rest?.amounts.gross).toBe(2500);
+    expect(voidedQty(after, voided ?? ({} as never))).toBe('1');
+  });
+
+  it('can void the other unit afterwards, and then nothing is owed', () => {
+    const order = twoTacos();
+    const first = voidLine(order, order.lines?.[0]?.id ?? '', { ...base, qty: 1 }, ana(50));
+    const rest = first.lines?.[1];
+    expect(rest?.qty).toBe('1');
+    const second = voidLine(first, rest?.id ?? '', { ...base, qty: 1 }, ana(60));
+    expect(second.totals.total).toBe(0);
+    expect((second.lines ?? []).every((l) => l.void != null)).toBe(true);
+    expect(voidedQty(second, second.lines?.[1] ?? ({} as never))).toBe('1');
+  });
+
+  it('voids all of it when asked for all, or when no count is given, with no new line', () => {
+    const order = twoTacos();
+    const id0 = order.lines?.[0]?.id ?? '';
+    for (const input of [{ ...base, qty: 2 }, base]) {
+      const after = voidLine(order, id0, input, ana(50));
+      expect(after.lines).toHaveLength(1);
+      expect(after.totals.total).toBe(0);
+      expect(voidedQty(after, after.lines?.[0] ?? ({} as never))).toBe('2');
+    }
+  });
+
+  it('refuses a count below 1, above the line or not whole', () => {
+    const order = twoTacos();
+    const id0 = order.lines?.[0]?.id ?? '';
+    for (const qty of [0, 3, 1.5, -1]) {
+      expect(refused(() => voidLine(order, id0, { ...base, qty }, ana(50)))).toBe('invalid');
+    }
+  });
+
+  it('refuses one unit of a line that holds a discount: it is voided whole', () => {
+    const order = twoTacos();
+    const line = order.lines?.[0];
+    const discounted = {
+      ...order,
+      lines: [{ ...line, discount: { kind: 'courtesy' } } as never],
+    };
+    expect(refused(() => voidLine(discounted, line?.id ?? '', { ...base, qty: 1 }, ana(50)))).toBe(
+      'line_discounted',
+    );
+  });
+
+  it('a line of one unit is voided whole, whatever count is said', () => {
+    const order = twoTacos(1);
+    const after = voidLine(order, order.lines?.[0]?.id ?? '', { ...base, qty: 1 }, ana(50));
+    expect(after.lines).toHaveLength(1);
+    expect(after.totals.total).toBe(0);
+  });
+});

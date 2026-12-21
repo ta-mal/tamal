@@ -80,6 +80,30 @@ export function roundsOf(rows: readonly TicketRow[]): Map<string, Round> {
 }
 
 /**
+ * The rows with the sent ones gathered by round (oldest round first), the ones still to send
+ * last: a round's header then stands above exactly the dishes its "Repetir" brings back, even
+ * when a dish added before an earlier send was held back and went out with a later one (#1261).
+ * The order inside a round is the ticket's own.
+ */
+export function inRoundOrder(
+  rows: readonly TicketRow[],
+  rounds: ReadonlyMap<string, Round>,
+): TicketRow[] {
+  const ordered = [...rounds.values()].sort(
+    (a, b) => Date.parse(a.at) - Date.parse(b.at) || a.last - b.last,
+  );
+  const place = new Map<string, number>();
+  ordered.forEach((round, index) => {
+    for (const lineId of round.lineIds) place.set(lineId, index);
+  });
+  const rank = (row: TicketRow): number => place.get(row.line.id) ?? ordered.length;
+  return rows
+    .map((row, index) => ({ row, index }))
+    .sort((a, b) => rank(a.row) - rank(b.row) || a.index - b.index)
+    .map(({ row }) => row);
+}
+
+/**
  * The round that went out last: the one "otra ronda" means. The latest first send wins; two
  * rounds sent at one instant (two tablets) are told apart by their later last send, then by the
  * smaller id of their first line, so every tablet picks the same one.
