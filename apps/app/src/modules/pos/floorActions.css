@@ -148,6 +148,16 @@
   font-size: 19px;
 }
 
+/* #1283: the notice that two bills of a table were joined, on the floor and on the bill. */
+.pos-join-note {
+  margin: 0;
+  padding: 8px 12px;
+  border-radius: var(--radius);
+  background: var(--success-soft);
+  color: var(--foreground);
+  font-weight: 600;
+}
+
 /* #1259: "Mesa 6 tiene 2 cuentas · Unir", under a tile and at the top of a bill. */
 .pos-twobills {
   display: flex;

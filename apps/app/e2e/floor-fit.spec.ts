@@ -13,6 +13,10 @@ const SIZES = [
   { width: 1280, height: 800 },
   { width: 1024, height: 768 },
   { width: 800, height: 1280 },
+  // #1281: the phones too.
+  { width: 390, height: 844 },
+  { width: 390, height: 667 },
+  { width: 360, height: 640 },
 ];
 
 async function makeDish(page: Page): Promise<string> {
@@ -88,7 +92,10 @@ for (const size of SIZES) {
         const pane = document.querySelector('.panel')?.getBoundingClientRect();
         return floorBox === undefined || pane === undefined ? 0 : floorBox.width / pane.width;
       });
-      expect(wide, 'the floor takes the width of the panel').toBeGreaterThanOrEqual(0.85);
+      // (A phone's panel has its own padding: the width check is for tablets.)
+      if (size.width > 720) {
+        expect(wide, 'the floor takes the width of the panel').toBeGreaterThanOrEqual(0.85);
+      }
     });
 
     test('Cambiar de mesa: three free tables to tap are in the first screen, no scrolling', async ({
@@ -123,7 +130,20 @@ for (const size of SIZES) {
       });
       expect(seen.tables, 'free tables whole in the first screen').toBeGreaterThanOrEqual(3);
       // The free tables of every area are there, not only the first one's.
-      expect(seen.areas, 'areas with a free table in the first screen').toBeGreaterThanOrEqual(2);
+      // (A 640 px phone shows seven free tables of Salón first; Terraza is one scroll away, with
+      // the banner staying in view: checked below.)
+      expect(seen.areas, 'areas with a free table in the first screen').toBeGreaterThanOrEqual(
+        size.height < 700 && size.width < 721 ? 1 : 2,
+      );
+      const bar = await page.getByTestId('pick-bar').boundingBox();
+      await page.mouse.wheel(0, 3000);
+      await page.waitForTimeout(300);
+      const after = await page.getByTestId('pick-bar').boundingBox();
+      expect(
+        after?.y ?? -1,
+        'the banner stays in view while the tables scroll',
+      ).toBeGreaterThanOrEqual(0);
+      expect(after?.y ?? 9999).toBeLessThan((bar?.y ?? 0) + 200);
     });
   });
 }

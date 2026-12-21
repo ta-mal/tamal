@@ -431,6 +431,15 @@ export const S = {
       // unirá.", the failure.
       accounts: (n: number) => `${n} cuentas`,
       twoBills: (label: string, n: number) => `Mesa ${label} tiene ${n} cuentas`,
+      // DECISION (proposed, recommended default, 2026-12-21, #1283): both tablets say it when the
+      // bills of a table were joined. New Spanish: "Mesa 5 tenía 2 cuentas: se unieron en una.",
+      // "Otra tablet unió las cuentas de Mesa 5: sigues en la cuenta que quedó.".
+      joinedNote: (label: string, n: number) =>
+        `Mesa ${label} tenía ${n} cuentas: se unieron en una.`,
+      joinedAway: (label: string) =>
+        `Otra tablet unió las cuentas de Mesa ${label}: sigues en la cuenta que quedó.`,
+      joinedInto: 'Otra tablet unió una cuenta a esta: aquí están todos los platillos.',
+      joinedAwayNoTable: 'Otra tablet unió esta cuenta con otra: sigues en la que quedó.',
       joinBills: 'Unir',
       otherJoins: 'La otra tablet las unirá.',
       joinBillsFor: (label: string) => `Unir las cuentas de Mesa ${label}`,
@@ -531,6 +540,9 @@ export const S = {
       searchLabel: 'Buscar en el menú',
       clearSearch: 'Borrar búsqueda',
       categories: 'Categorías',
+      // DECISION (proposed, 2026-12-21, #1284): the arrow at the right of the tabs when some
+      // are cut off.
+      moreCategories: 'Ver más categorías',
       topSellers: 'Lo más pedido',
       results: (n: number) => (n === 1 ? '1 resultado' : `${n} resultados`),
       noResultsTitle: (query: string) => `Sin resultados para “${query}”`,
