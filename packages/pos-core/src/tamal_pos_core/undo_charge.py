@@ -30,12 +30,42 @@ from dataclasses import dataclass
 from uuid import UUID
 
 from tamal_contracts.pos import Order, OrderEventKind, PaymentMethod
+from tamal_pos_core.context import PushContext
 
 UNDO_CHARGE_REASON = "undo_charge"
 UI_WINDOW = dt.timedelta(seconds=10)
 WINDOW = dt.timedelta(seconds=30)
 CLOSE_SLACK = dt.timedelta(seconds=5)
 """The bill's close may be stamped a little before its last payment (two tablets' clocks)."""
+
+
+RECEIPT_BOUND = dt.timedelta(seconds=60)
+"""#1334: a reversal that follows a payment the server already stored is exempt only when the
+server received it at most this long after it received the payment (the server's clock, not
+the tablet's)."""
+
+
+def late_undo(stored: Order | None, merged: Order, ctx: PushContext) -> bool:
+    """#1334 (proposed, recommended default): `merged` brings a no-PIN `undo_charge` reversal
+    the server received too long after the payment. The dates on the reversal are the tablet's
+    word; the server's own receipt of the payment and of the reversal is not. A payment that
+    arrives in the same push as its reversal (offline) has no earlier receipt: the tablet's
+    dates, at most `WINDOW` apart, are all there is, as before. No server clock (`received_at`
+    None): not asked. No receipt of a stored payment: not vouched for."""
+    if ctx.received_at is None:
+        return False
+    held = {payment.id: payment for payment in stored.payments} if stored is not None else {}
+    for payment in merged.payments:
+        back = payment.reversal
+        if back is None or back.reason_code != UNDO_CHARGE_REASON or back.authorized_by is not None:
+            continue
+        known = held.get(payment.id)
+        if known is None or known.reversal == back:  # same push, or judged when it arrived
+            continue
+        receipt = ctx.payments_received.get(payment.id)
+        if receipt is None or ctx.received_at - receipt > RECEIPT_BOUND:
+            return True
+    return False
 
 
 @dataclass(frozen=True, slots=True)

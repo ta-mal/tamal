@@ -10,7 +10,7 @@ import datetime as dt
 import json
 import logging
 from collections.abc import Iterable, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import Any
 from uuid import UUID
 
@@ -78,6 +78,8 @@ class Stored:
     """Ids whose stored document no longer passes the contract's models (stored before a limit
     of section 4 existed), or whose stored kind this API does not know yet (#923): `out_of_range`,
     and the server keeps it as it is."""
+    payments_received: dict[UUID, dt.datetime] = field(default_factory=dict)
+    """#1334: when the server first stored each payment of the pushed orders (its own clock)."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -252,6 +254,18 @@ def load_documents(
         elsewhere=frozenset(found["elsewhere"]),
         broken=frozenset(broken),
     )
+
+
+def load_payment_receipts(
+    conn: Conn, device_id: UUID, orders: Iterable[UUID]
+) -> dict[UUID, dt.datetime]:
+    """#1334: when the server first stored each payment of these orders, by its own clock. The
+    merge bounds a no-PIN undo that arrives in a later push than its payment by it."""
+    rows = conn.execute(
+        "select id, received_at from app.pos_push_payment_receipts(%s, %s)",
+        (device_id, list(orders)),
+    ).fetchall()
+    return {payment_id: received for payment_id, received in rows}
 
 
 def _permissions(role: str) -> frozenset[Permission]:

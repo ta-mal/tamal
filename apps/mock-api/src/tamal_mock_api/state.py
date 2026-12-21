@@ -174,6 +174,7 @@ class PosState:
             shifts={key: shift for key, (_, shift) in self.shifts.items()},
             cash_movements={key: movement for key, (_, movement) in self.cash.items()},
             pin_sessions=self.pin_sessions,
+            payments_received=self.payments_received,  # #1334: bounds a no-PIN undo
         )
         context = replace(
             _CONTEXT,

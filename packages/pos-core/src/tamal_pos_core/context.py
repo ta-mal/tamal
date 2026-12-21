@@ -95,6 +95,11 @@ class PushContext:
     received_at: dt.datetime | None = None
     """The server's clock. None: `clock_skew` is never raised."""
 
+    payments_received: Mapping[UUID, dt.datetime] = field(default_factory=dict)
+    """#1334: when the server first stored each payment it holds, by its own clock (the stored
+    row's `created_at`). `StoredDocuments.payments_received` fills it in. Used only to bound a
+    no-PIN "Deshacer cobro" that arrives in a later push than its payment."""
+
     sent_at: dt.datetime | None = None
     """`PushRequest.sent_at`, the device's clock. `merge_push` fills it in."""
 
