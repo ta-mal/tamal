@@ -36,7 +36,7 @@ import datetime as dt
 from dataclasses import dataclass
 from uuid import UUID
 
-from tamal_contracts.pos import Order, OrderEventKind, SyncFlag
+from tamal_contracts.pos import Order, OrderEventKind, OrderStatus, SyncFlag
 from tamal_pos_core.cancel_cycle import came_to_nothing
 from tamal_pos_core.merge_copies import copy_key
 from tamal_pos_core.merge_voids import MergeSight
@@ -129,7 +129,8 @@ def _already_accepted(order: Order, held: Order | None) -> AutoJoin:
 def _joined(order: Order, sight: MergeSight) -> AutoJoin:
     into = order.merged_into_order_id
     target = None if into is None else sight.orders.get(into)
-    if target is None or target.id == order.id:
+    # The dishes must land on a bill still open: a bill a manager cancelled has nobody to pay them.
+    if target is None or target.id == order.id or target.status is not OrderStatus.open:
         return NO_AUTO_JOIN
     if order.table_id is None or order.table_id != target.table_id:
         return NO_AUTO_JOIN

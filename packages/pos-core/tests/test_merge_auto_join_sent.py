@@ -261,6 +261,20 @@ def test_an_accepted_cancel_does_not_cover_a_dish_added_after_it() -> None:
     assert SyncFlag.permission_missing in _push([sold], held)[0][empty.id]
 
 
+def test_dishes_may_not_land_on_a_bill_that_is_no_longer_open() -> None:
+    """The bill that stays was cancelled (by a manager, say) before the join reached the
+    server: its dishes would sit on a cancelled bill, so the join is held."""
+    kept, folded = _pair()
+    gone = edit(
+        kept,
+        90,
+        status=p.OrderStatus.cancelled,
+        cancelled_at=at(JOIN_T - 10),
+        events=[*kept.events, event(95, "cancelled", t=JOIN_T - 10, by=MANAGER, cycle=0)],
+    )
+    assert SyncFlag.permission_missing in _flags([gone, folded])[FOLDS]
+
+
 def test_the_accepted_clause_covers_only_a_joins_own_acts() -> None:
     """A void and cancel stored clean while the dish looked unsent are asked again when the
     dish turns out sent: the clause is for an automatic join's acts, never any void or cancel."""

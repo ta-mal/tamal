@@ -945,7 +945,7 @@ The details:
    sent dish and the cancel of the bill are `pos.void` acts (section 5.2 `permission_missing`),
    so a waiter's join was held. The server leaves out of that check exactly these acts, and no
    others, when all of this holds for the pushed bill and the one it is merged into (both in
-   the same push, as rule 17 asks): both have a `table_id` and the same one; their `opened_at`
+   the same push, as rule 17 asks, and the other bill still open): both have a `table_id` and the same one; their `opened_at`
    (set once) differ by at most 5 minutes; neither has any payment (a reversed one too), any
    discount (the order's or a dish's) or a split (`split_mode` not `none`); the bill's
    `merged_out` event (`data.into_order_id` the other bill) and the other's `merged_in` event
