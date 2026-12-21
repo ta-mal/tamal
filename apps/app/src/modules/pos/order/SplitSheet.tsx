@@ -3,9 +3,11 @@ import { formatLineQty } from '@tamal/tickets';
 import { useMemo, useState } from 'react';
 import { PosError } from '../../../local/orderDocs';
 import {
+  currentPlacement,
   MAX_CHECKS,
   openingChoices,
   placeDishes,
+  seatSplit,
   splitByItem,
   splitEqual,
   splitLocked,
@@ -25,6 +27,8 @@ const QUICK_PARTS = [2, 3, 4, 5, 6] as const;
 interface Props {
   order: Order;
   weightItems?: ReadonlySet<string> | undefined;
+  /** #1201: the location turned seats on: "Por asiento" shows when two or more are in use. */
+  seatsEnabled?: boolean | undefined;
   /** Saves the split; rejects with the refusal. */
   onEqual: (parts: number) => Promise<void>;
   onByItem: (count: number, placement: Record<string, number>) => Promise<void>;
@@ -42,8 +46,27 @@ function refusalText(error: unknown): string {
  * are the ones the saved order will carry: the same pure function runs here and on save, and the
  * money is `@tamal/money`'s. Once a payment exists nothing here can change.
  */
-export function SplitSheet({ order, weightItems, onEqual, onByItem, onSingle, onClose }: Props) {
+export function SplitSheet({
+  order,
+  weightItems,
+  seatsEnabled,
+  onEqual,
+  onByItem,
+  onSingle,
+  onClose,
+}: Props) {
   const locked = splitLocked(order);
+  // #1201 "Por asiento": one check per seat in use (design 5.5, 1 tap).
+  const bySeat = seatsEnabled === true && !locked ? seatSplit(order) : null;
+  const bySeatSaved = useMemo(() => {
+    if (bySeat === null || order.split_mode !== 'by_item' || order.checks.length !== bySeat.count) {
+      return false;
+    }
+    const now = currentPlacement(order);
+    return Object.entries(bySeat.placement).every(([line, seq]) => now[line] === seq);
+  }, [order, bySeat]);
+  // Dishes with no seat, named after "Por asiento" put them on check 1 for the person to place.
+  const [unseated, setUnseated] = useState<string[] | null>(null);
   const lines = useMemo(() => (order.lines ?? []).filter(counts), [order.lines]);
   const [mode, setMode] = useState<Mode>(order.split_mode === 'by_item' ? 'by_item' : 'equal');
   const [parts, setParts] = useState(
@@ -170,6 +193,35 @@ export function SplitSheet({ order, weightItems, onEqual, onByItem, onSingle, on
           </p>
         ) : (
           <>
+            {bySeat !== null && (
+              <div className="pos-group">
+                <button
+                  type="button"
+                  className="pos-chip pos-split-seat"
+                  aria-pressed={bySeatSaved}
+                  disabled={busy}
+                  onClick={() => {
+                    if (bySeatSaved) {
+                      onClose();
+                    } else if (bySeat.shared.length === 0) {
+                      void run(() => onByItem(bySeat.count, bySeat.placement));
+                    } else {
+                      // The dishes with no seat start on check 1: the person places them.
+                      setMode('by_item');
+                      setCount(bySeat.count);
+                      setPlacement({
+                        ...bySeat.placement,
+                        ...Object.fromEntries(bySeat.shared.map((line) => [line.id, 1])),
+                      });
+                      setUnseated(bySeat.shared.map((line) => line.name));
+                    }
+                  }}
+                >
+                  {T.bySeat}
+                  <small>{T.bySeatCount(bySeat.count)}</small>
+                </button>
+              </div>
+            )}
             <div className="pos-group" role="radiogroup" aria-label={T.mode}>
               <div className="pos-quick">
                 {(
@@ -242,6 +294,7 @@ export function SplitSheet({ order, weightItems, onEqual, onByItem, onSingle, on
                   {/* A dish on a check that no longer exists shows on check 1 (`placeDishes`). */}
                   {stepper(count, setCount)}
                 </div>
+                {unseated !== null && <p className="pos-split-note">{T.unseated(unseated)}</p>}
                 <ul className="pos-split-lines">
                   {lines.map((line) => (
                     <li key={line.id}>

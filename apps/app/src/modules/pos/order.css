@@ -59,6 +59,48 @@
   padding: 0;
   font-size: 15px;
 }
+/* "Mesa · 1 · 2 · 3 · 4" (#1201): the seat the next dishes go to, a row of 44 px chips under the
+   ticket's title. It scrolls sideways when a big table has more seats than the width holds. */
+.pos-seat-strip {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 16px;
+  border-bottom: 1px solid var(--border);
+}
+.pos-seat-ask {
+  flex: none;
+  color: var(--muted-foreground);
+  font-size: 13px;
+  font-weight: 600;
+}
+.pos-seat-row {
+  display: flex;
+  flex: 1 1 0;
+  gap: 4px;
+  min-width: 0;
+  overflow-x: auto;
+}
+.pos-seat-row .pos-chip {
+  flex: none;
+  min-width: 44px;
+  padding: 0 12px;
+  font-size: 15px;
+}
+@media (max-width: 720px) {
+  /* The chips say "Mesa", "1", "2"...; the word "Asiento" would cost a chip of the width. */
+  .pos-seat-ask {
+    display: none;
+  }
+  .pos-seat-strip {
+    padding: 4px 12px;
+  }
+  .pos-seat-row .pos-chip {
+    min-width: 44px;
+    padding: 0 10px;
+  }
+}
 .pos-order-head .pos-folio {
   font-size: 15px;
 }
@@ -817,6 +859,21 @@
 }
 .pos-checks li[data-paid='true'] {
   color: var(--muted-foreground);
+}
+/* "Por asiento" (#1201): the likeliest way, first and wide: one tap splits the bill. */
+.pos-split-seat {
+  display: flex;
+  width: 100%;
+  min-height: 56px;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 20px;
+  font-size: 17px;
+}
+.pos-split-note {
+  margin: 0;
+  color: var(--muted-foreground);
+  font-size: 14px;
 }
 .pos-split-step {
   display: flex;

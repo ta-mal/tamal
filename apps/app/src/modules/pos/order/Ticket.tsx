@@ -313,6 +313,8 @@ interface TicketProps extends TicketHandlers, DiscountHandlers {
   rows: readonly TicketRow[];
   /** "¿Cuántas personas?" (#1134): the optional guests chips, until the first send. */
   guestChips?: ReactNode;
+  /** #1201: the seat strip under the header, when the location turned seats on. */
+  seatStrip?: ReactNode;
   /** The last refusal, in words. */
   error: string | null;
   onDismissError: () => void;
@@ -365,6 +367,7 @@ export function Ticket({
   order,
   rows,
   guestChips,
+  seatStrip,
   error,
   onDismissError,
   onPay,
@@ -498,6 +501,8 @@ export function Ticket({
           <span className="pos-sr">{S.pos.ticket.closeOrder}</span>
         </button>
       </header>
+
+      {seatStrip}
 
       {error !== null && (
         <p className="pos-ticket-error" role="alert">

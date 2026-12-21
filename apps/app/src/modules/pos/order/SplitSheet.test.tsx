@@ -20,10 +20,11 @@ const empty = openOrder(
 );
 const dinner = addLine(empty, { item: item(210, 'Cena', 21100), qty: 1 }, actor(1));
 
-const html = (order: typeof empty) =>
+const html = (order: typeof empty, seatsEnabled = false) =>
   renderToStaticMarkup(
     <SplitSheet
       order={order}
+      seatsEnabled={seatsEnabled}
       onEqual={() => Promise.resolve()}
       onByItem={() => Promise.resolve()}
       onSingle={() => Promise.resolve()}
@@ -63,5 +64,27 @@ describe('the split sheet (#1165)', () => {
       /<button[^>]*aria-label="2 partes"[^>]*disabled=""|<button[^>]*disabled=""[^>]*aria-label="2 partes"/,
     );
     expect(markup).not.toContain('>Dividir<');
+  });
+});
+
+describe('"Por asiento" (#1201)', () => {
+  const two = addLine(
+    addLine(empty, { item: item(211, 'Sopa', 9000), seat: 1 }, actor(2)),
+    { item: item(212, 'Taco', 2500), seat: 2 },
+    actor(3),
+  );
+
+  it('shows first, with the seats counted, when seats are on and two are in use', () => {
+    const markup = html(two, true);
+    expect(markup).toContain('Por asiento');
+    expect(markup).toContain('2 asientos');
+    expect(markup.indexOf('Por asiento')).toBeLessThan(markup.indexOf('En partes iguales'));
+  });
+
+  it('does not show with seats off, with one seat, or with none', () => {
+    expect(html(two, false)).not.toContain('Por asiento');
+    expect(html(dinner, true)).not.toContain('Por asiento');
+    const one = addLine(empty, { item: item(213, 'Sopa', 9000), seat: 1 }, actor(2));
+    expect(html(one, true)).not.toContain('Por asiento');
   });
 });

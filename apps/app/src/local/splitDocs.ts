@@ -94,6 +94,30 @@ export function placeDishes(
   );
 }
 
+/**
+ * #1201 "Por asiento" (design 08 section 5.5): one check per seat in use, in seat order, each dish
+ * on the check of its seat. Seats 1 and 3 make checks 1 and 2. The split is `by_item`, so each
+ * check sums its own dishes (rule 9): nothing is divided and there is no centavo to hand out.
+ * `shared` are the dishes with no seat: the contract has no way to share one dish between checks,
+ * so the sheet leaves them to the person (they start on check 1, as `placeDishes` says). Null with
+ * fewer than two seats in use, or more than `MAX_CHECKS`.
+ */
+// TODO: #1289 share the dishes with no seat evenly across the seat checks (needs a by_seat mode).
+export function seatSplit(
+  order: Order,
+): { count: number; placement: Record<string, number>; shared: OrderLine[] } | null {
+  const live = countedLines(order);
+  const seats = [
+    ...new Set(live.map((line) => line.seat).filter((seat): seat is number => seat != null)),
+  ].sort((a, b) => a - b);
+  if (seats.length < 2 || seats.length > MAX_CHECKS) return null;
+  const placement: Record<string, number> = {};
+  for (const line of live) {
+    if (line.seat != null) placement[line.id] = seats.indexOf(line.seat) + 1;
+  }
+  return { count: seats.length, placement, shared: live.filter((line) => line.seat == null) };
+}
+
 function requireChangeable(order: Order): void {
   requireOpen(order);
   if (splitLocked(order)) {
