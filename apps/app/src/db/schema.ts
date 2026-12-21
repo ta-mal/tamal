@@ -176,6 +176,17 @@ const MIGRATIONS: readonly (readonly string[])[] = [
           AND json_type(NEW.doc, '$.location_id') = 'text';
      END`,
   ],
+  // 10. #1244: a dish a manager marked agotado (or back) on this device and the server has not
+  // answered. One row per dish: a newer mark replaces the older (the latest clock wins on the
+  // server anyway). `was_available` is the dish as it stood before the first unanswered mark, to
+  // put back if the server refuses it. The proof is for one mark and goes with it.
+  [
+    `CREATE TABLE availability_pending (
+       item_id TEXT PRIMARY KEY, is_available INTEGER NOT NULL CHECK (is_available IN (0, 1)),
+       changed_ms INTEGER NOT NULL, authorized_by TEXT NOT NULL, proof TEXT NOT NULL,
+       was_available INTEGER NOT NULL CHECK (was_available IN (0, 1)), queued_at INTEGER NOT NULL
+     ) STRICT, WITHOUT ROWID`,
+  ],
 ];
 
 /** The newest schema: what a device has after `migrate`. */
@@ -200,6 +211,7 @@ export const DATA_TABLES = [
   'cash_pending',
   'cash_batch',
   'pin_session_pending',
+  'availability_pending',
 ] as const;
 
 /** Every driver's database before first use: settings of the connection, then the schema. */

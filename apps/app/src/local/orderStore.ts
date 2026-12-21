@@ -88,6 +88,7 @@ import {
   type VoidInfo,
 } from './queries';
 import { redactOrderTexts } from './redactText';
+import { markWrites } from './availability';
 import { joinTableBills } from './tableJoin';
 import { localDb, localSync, useSyncState } from './store';
 import { localWrites, notifyWrite } from './writes';
@@ -2368,7 +2369,11 @@ const EMPTY_CATALOG: Catalog = {
 };
 
 export function useLocalCatalog(): { catalog: Catalog | null } {
-  const { changes, hasSnapshot } = useSyncState();
+  const { changes: synced, hasSnapshot } = useSyncState();
+  // Also when this device marked a dish sold out (#1244): the tile shows it at once. Only marks
+  // move this counter, not every order save.
+  const writes = useSyncExternalStore(markWrites.subscribe, markWrites.getCount);
+  const changes = `${String(synced)}:${String(writes)}`;
   const [catalog, setCatalog] = useState<Catalog | null>(null);
   useEffect(() => {
     let stopped = false;

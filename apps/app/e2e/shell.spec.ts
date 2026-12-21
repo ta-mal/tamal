@@ -11,7 +11,8 @@ test.describe('what each person sees (#139)', () => {
     await openTabletAs(page, 'Ana', '3333');
     await expect(page.getByText('Con internet', { exact: true })).toBeVisible();
     expect(await places(page)).toEqual(['Mesas']);
-    await expect(page.getByRole('heading', { name: 'Mesas' })).toBeVisible();
+    // Exact: "Mis mesas" is a heading too once Ana holds a table, and it matches "Mesas" (#1269).
+    await expect(page.getByRole('heading', { name: 'Mesas', exact: true })).toBeVisible();
   });
 
   test('the demo owner sees the POS, the business and the admin areas', async ({ page }) => {

@@ -125,9 +125,19 @@ export async function enter(page: Page, name: string, pin: string): Promise<void
  * #1038): this answers "Dejar sin enviar", so the dishes stay as they were.
  */
 export async function leaveOrder(page: Page): Promise<void> {
-  await page.getByRole('button', { name: 'Volver a las mesas' }).first().click();
+  const back = page.getByRole('button', { name: 'Volver a las mesas' });
+  await back.first().click();
   const keep = page.getByRole('button', { name: 'Dejar sin enviar' });
-  if (await keep.isVisible()) await keep.click();
+  // A tap while the order is still opening ("Abriendo el pedido…") is kept, and the question is
+  // drawn only once the screen has loaded, so a single look can miss it on a slow machine
+  // (#1269): wait for it, or for the order screen (and its back button) to be gone.
+  await expect(async () => {
+    if (await keep.isVisible()) {
+      await keep.click();
+      return;
+    }
+    await expect(back).toHaveCount(0, { timeout: 500 });
+  }).toPass({ timeout: 10_000 });
 }
 
 /**
