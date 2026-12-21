@@ -63,6 +63,7 @@ import {
   provePriceAuthorization,
   proveTipAuthorization,
 } from '../pin/pinCrypto';
+import { undoCharge } from './undoCharge';
 import { addPayment, isBigTipOn, type PaymentInput, reversePayment } from './paymentDocs';
 import { splitByItem, splitEqual, unsplit } from './splitDocs';
 import {
@@ -309,6 +310,12 @@ export interface OrderCommands {
    * why; the check owes the money again. For people who may take payments (`pos.pay`).
    */
   reversePayment(orderId: string, paymentId: string, input: ReversePaymentInput): Promise<Order>;
+  /**
+   * #1287: "Deshacer cobro". The person who took a whole cash payment that closed the check takes
+   * it back within `UNDO_CHARGE_WINDOW_MS`, with no PIN: the payment is reversed and the check
+   * reopened as one step (a new fact, nothing is deleted). Rejects with `undo_*` otherwise.
+   */
+  undoCharge(orderId: string, paymentId: string): Promise<Order>;
   /**
    * #170: moves an open order to a table nobody has (`table_taken` otherwise: that is a merge).
    * Writes `table_changed` and moves the table's clock.
@@ -1794,6 +1801,12 @@ export function createOrderCommands(
       } finally {
         keys.proofKey.fill(0);
       }
+    },
+
+    // Not settled: the reversed payment leaves the check owing, so nothing closes it again.
+    undoCharge: (orderId, paymentId) => {
+      requirePay(who);
+      return onOrder(orderId, (order, actor) => undoCharge(order, paymentId, actor), false);
     },
 
     // Anyone may close a check again once it is paid: `onOrder` closes what is paid in full.

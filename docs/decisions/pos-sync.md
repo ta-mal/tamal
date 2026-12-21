@@ -2447,3 +2447,15 @@ Status (2026-12-08): `GET /v1/pos/snapshot`, `GET /v1/pos/sync/pull` and `POST /
 - Spanish text (quoted): "Por asiento", "2 asientos", "Sin asiento: Agua de horchata. Empiezan en la cuenta 1: cámbialos aquí abajo si no es así."
 - What it means: a table of three, each on its seat: the waiter taps "Dividir cuenta" and "Por asiento": three checks, each with its own dishes and total, ready to print and charge.
 - Links: issue #1201, follow-up #1289, `apps/app/src/local/splitDocs.ts` (`seatSplit`), `apps/app/src/modules/pos/order/SplitSheet.tsx`, `apps/app/e2e/seat-strip.spec.ts`.
+
+### 2026-12-21 · "Deshacer cobro" after a whole cash payment (#1287 item 6, proposed, recommended default)
+
+- Status: proposed
+- Decided by: proposed, recommended default (ERMO did not answer within 15 minutes, 2026-12-21; recorded in the issue comment on #1287). Alternatives were an extra confirm tap on every cash chip, or leaving it as is.
+- Why: the quick cash chips ($300, $500, Exacto, phone $1,000) charge in one tap and two testers feared a mis-tap; "Revertir" exists only for part payments and needs a manager's PIN.
+- DECISION (proposed): the chips stay one tap. After a whole cash payment closes the bill, the person who charged sees "Deshacer cobro" for about 10 seconds (on the Cobrado sheet, and on a toast after the sheet is gone, also after the auto-leave of "Exacto"). One tap takes the payment back and reopens the bill. No PIN, no confirm.
+- DECISION (proposed): the undo is a new fact, never a delete (contract 5.1 rule 2e, v0.63.0): a `reversal` with `reason_code: "undo_charge"` and nobody authorizing, plus a `reopened` event of the same instant. They merge like any reversal and reopening, so it is the same offline, after the payment synced and with two tablets. The server leaves those two acts out of `pos.void`/`pos.reopen` only for the charger's own cash payment, at most 30 seconds old (the button shows 10); anything else keeps the manager rule and is flagged `permission_missing`, never refused. Card payments, part payments and another person's payment still go through "Revertir" with a manager.
+- DECISION (proposed): the corte, "Mi turno" and the expected cash leave the payment out like any reversed payment; the audit trail is the reversal and the `reopened` event (who, when, reason `undo_charge`, which payment).
+- Spanish text (quoted): "Deshacer cobro", "Mesa 4: cobro cerrado.", "Mesa 4: cobro deshecho. La cuenta está abierta otra vez.", "Abrir cuenta", "Ya pasaron los 10 segundos. Un gerente puede revertir el cobro."
+- What it means: a waiter taps "$500" by mistake, sees "Deshacer cobro" and taps it: the table is open again owing the whole bill, and the $500 is out of her turn's totals.
+- Links: issue #1287, `packages/pos-core/src/tamal_pos_core/undo_charge.py`, `apps/app/src/local/undoCharge.ts`, `apps/app/src/modules/pos/UndoChargeToast.tsx`.

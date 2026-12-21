@@ -14,6 +14,9 @@ import { formatCentavos, S } from '../../../strings';
 import { Sheet } from '../floor/FloorSheet';
 import { messageOf, printFailureText } from '../useOrderActions';
 import { Icon } from '../../../ui/Icon';
+import { orderTitle } from '../orders';
+import { UndoOnSheet } from '../UndoChargeToast';
+import { offerUndo } from '../undoOffer';
 import { closeSteps, type ReceiptState, type Says } from './closeSteps';
 import { type Draft, type Form, readDraft, tipOf, totalDue } from './draft';
 import { parsePesos, pesosText } from './pesos';
@@ -211,6 +214,9 @@ export function PaySheet({ order, onClose }: PaySheetProps) {
               }}
             />
           )}
+          {done.order.status === 'closed' && (
+            <UndoOnSheet paymentId={payment.id} onUndone={onClose} />
+          )}
         </div>
       </Sheet>
     );
@@ -224,6 +230,17 @@ export function PaySheet({ order, onClose }: PaySheetProps) {
       onClose={onClose}
       onDone={(payment, next, quick) => {
         setClean(false);
+        // #1287: a whole cash payment that closed the bill can be taken back for 10 seconds.
+        if (next.status === 'closed' && payment.method === 'cash') {
+          offerUndo({
+            orderId: next.id,
+            paymentId: payment.id,
+            label: orderTitle(next),
+            tableId: next.table_id ?? null,
+            tableLabel: next.table_label ?? null,
+            at: Date.parse(payment.created_at),
+          });
+        }
         setDone({ payment, order: next, quick });
       }}
     />

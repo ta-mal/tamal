@@ -9,6 +9,7 @@ import { FloorScreen } from './floor/FloorScreen';
 import { MineScreen } from './mine/MineScreen';
 import { OrderScreen } from './order/OrderScreen';
 import { QrToast } from './QrToast';
+import { UndoChargeToast } from './UndoChargeToast';
 import type { OrderTarget } from './useOrderActions';
 
 /** The POS family (tables, cash), downloaded the first time one of its places opens. */
@@ -43,6 +44,7 @@ export default function PosModule(props: ModuleScreenProps) {
           }}
         />
         <QrToast />
+        <UndoChargeToast onOpen={setOrdering} />
       </>
     );
   }
@@ -64,6 +66,7 @@ export default function PosModule(props: ModuleScreenProps) {
     <>
       <ModulePlaceholder {...props} built={built} />
       {paired && floor && <QrToast />}
+      {paired && floor && <UndoChargeToast onOpen={setOrdering} />}
       {paired && floor && (
         <SentToast
           notice={sentNotice}

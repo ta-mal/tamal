@@ -932,6 +932,14 @@ export const S = {
       noChange: 'Sin cambio',
       confirm: (amount: string) => `Cobrar ${amount}`,
       doneTitle: 'Cobrado',
+      // DECISION (proposed, recommended default, 2026-12-21, #1287): after a whole cash payment
+      // closes the check, its taker may take it back for 10 seconds with no PIN.
+      undo: {
+        button: 'Deshacer cobro',
+        shown: (table: string) => `${table}: cobro cerrado.`,
+        done: (table: string) => `${table}: cobro deshecho. La cuenta está abierta otra vez.`,
+        open: 'Abrir cuenta',
+      },
       giveChange: (amount: string) => `Da de cambio ${amount}`,
       exactDone: 'Pago exacto, sin cambio.',
       remaining: (amount: string) => `Falta cobrar ${amount}`,
@@ -1468,6 +1476,12 @@ export const S = {
       order_not_closed: 'Este pedido todavía no está cerrado.',
       payment_not_found: 'No encontramos ese cobro en el pedido.',
       already_reversed: 'Ese cobro ya se revirtió.',
+      undo_expired: 'Ya pasaron los 10 segundos. Un gerente puede revertir el cobro.',
+      undo_not_closed: 'Esta cuenta ya no está cerrada.',
+      undo_reversed: 'Ese cobro ya se deshizo.',
+      undo_not_cash: 'Solo se deshace un cobro en efectivo. Un gerente puede revertir este.',
+      undo_not_yours: 'Solo quien hizo el cobro puede deshacerlo. Un gerente puede revertirlo.',
+      undo_not_found: 'No encontramos ese cobro en la cuenta.',
       qr_refund_only: 'Un cobro por QR no se revierte: un gerente lo reembolsa.',
       not_found: 'No encontramos ese platillo en el pedido.',
       not_saved:

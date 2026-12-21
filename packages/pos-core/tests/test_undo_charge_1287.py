@@ -1,0 +1,150 @@
+"""#1287 (proposed, recommended default): "Deshacer cobro". The person who took a whole cash payment
+may take it back within seconds with no manager's PIN: a reversal with the reason `undo_charge`
+and a `reopened` event of the same instant. Both are exempt from `pos.void` and `pos.reopen`
+only when every condition of `tamal_pos_core.undo_charge` holds; anything else keeps the rule
+(stored and flagged `permission_missing`, never refused)."""
+
+from dataclasses import replace
+from uuid import UUID
+
+from pos_documents import (
+    CASHIER,
+    CTX,
+    ITEMS,
+    MANAGER,
+    STAFF,
+    WAITER,
+    at,
+    edit,
+    event,
+    line,
+    order,
+    payment,
+    reversal,
+    uid,
+    with_payment,
+)
+
+from tamal_contracts import pos as p
+from tamal_contracts.pos import SyncFlag
+from tamal_contracts.sync import PushOutcome
+from tamal_pos_core import merge_order
+
+KNOWS = replace(CTX, staff=STAFF, menu_item_ids=ITEMS)
+PAID = uid(6, 1)
+
+
+def flags_of(document: p.Order, stored: p.Order | None = None) -> list[SyncFlag]:
+    merged = merge_order(stored, document, KNOWS)
+    assert merged.result.outcome is not PushOutcome.rejected and merged.document is not None
+    return merged.result.flags
+
+
+def charged(method: str = "cash") -> p.Order:
+    """One dish, paid in full by the cashier at t=100 and closed at t=100."""
+    base = order([line(1)])
+    paid = payment(1, base.totals.total, t=100, method=method)
+    return edit(
+        base,
+        100,
+        payments=[paid],
+        status=p.OrderStatus.closed,
+        closed_at=at(100),
+        events=[event(1, "closed", t=100, by=CASHIER)],
+    )
+
+
+def undone(
+    document: p.Order | None = None,
+    *,
+    t: float = 105,
+    by: UUID = CASHIER,
+    reason: str = "undo_charge",
+    event_by: UUID | None = None,
+    payment_id: UUID = PAID,
+) -> p.Order:
+    """The undo: the payment reversed with no manager and the order reopened at the same instant."""
+    document = document or charged()
+    back = reversal(t, by=by).model_copy(update={"reason_code": reason})
+    reopened = event(2, "reopened", t=t, by=event_by or by, cycle=1).model_copy(
+        update={"reason_code": reason, "data": {"cycle": 1, "payment_id": str(payment_id)}}
+    )
+    return edit(
+        document,
+        t,
+        payments=with_payment(document, payment_id, reversal=back),
+        status=p.OrderStatus.open,  # `closed_at` stays, as the tablet's reopen leaves it
+        reopen_count=1,
+        events=[*document.events, reopened],
+    )
+
+
+def test_the_charger_undoes_a_whole_cash_payment_with_no_manager() -> None:
+    assert flags_of(undone()) == []
+
+
+def test_it_is_clean_after_the_charge_already_synced() -> None:
+    stored = merge_order(None, charged(), KNOWS).document
+    assert stored is not None
+    merged = merge_order(stored, undone(), KNOWS)
+    assert merged.result.flags == []
+    assert merged.document is not None
+    assert merged.document.status is p.OrderStatus.open
+    assert merged.document.payments[0].reversal is not None
+    assert merged.document.totals.paid == 0 and merged.document.totals.due > 0
+
+
+def test_a_second_tablet_still_pushing_the_closed_order_does_not_close_it_again() -> None:
+    stored = merge_order(None, undone(), KNOWS).document
+    assert stored is not None
+    merged = merge_order(stored, charged(), KNOWS)  # the stale copy of a tablet that was offline
+    assert merged.document is not None
+    assert merged.document.status is p.OrderStatus.open
+    assert merged.document.payments[0].reversal is not None
+    assert merged.result.flags == []
+
+
+def test_the_same_undo_arriving_twice_is_still_clean() -> None:
+    first = merge_order(None, undone(), KNOWS).document
+    assert first is not None
+    assert merge_order(first, undone(), KNOWS).result.flags == []
+
+
+def test_an_undo_after_the_window_is_flagged() -> None:
+    assert flags_of(undone(t=100 + 61)) == [SyncFlag.permission_missing]
+
+
+def test_somebody_elses_payment_is_not_undone_with_no_manager() -> None:
+    assert SyncFlag.permission_missing in flags_of(undone(by=WAITER))
+
+
+def test_a_card_payment_is_not_undone_this_way() -> None:
+    assert SyncFlag.permission_missing in flags_of(undone(charged("card")))
+
+
+def test_a_reopening_by_somebody_else_is_not_covered() -> None:
+    assert SyncFlag.permission_missing in flags_of(undone(event_by=WAITER))
+
+
+def test_the_reason_alone_buys_nothing_without_the_reopening_event() -> None:
+    document = undone()
+    bare = edit(document, 105, events=[e for e in document.events if e.kind.value != "reopened"])
+    assert SyncFlag.permission_missing in flags_of(bare)
+
+
+def test_a_manager_authorizing_it_stays_clean_as_before() -> None:
+    document = charged()
+    back = reversal(105, by=CASHIER, authorized_by=MANAGER)
+    managed = edit(
+        document,
+        105,
+        payments=with_payment(document, PAID, reversal=back),
+        status=p.OrderStatus.open,
+        closed_at=None,
+        reopen_count=1,
+        events=[
+            *document.events,
+            event(2, "reopened", t=105, by=CASHIER, authorized_by=MANAGER, cycle=1),
+        ],
+    )
+    assert flags_of(managed) == []
