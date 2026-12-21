@@ -84,7 +84,7 @@ export function MarkSheet({ item, available, authority, onConfirm, onClose }: Pr
                 wait={
                   waitMs > 0
                     ? {
-                        caption: manager === null ? T.waitAny : S.lock.wait(manager.display_name),
+                        caption: pin.pickedName === '' ? T.waitAny : S.lock.wait(pin.pickedName),
                         time: clock(waitMs),
                       }
                     : null

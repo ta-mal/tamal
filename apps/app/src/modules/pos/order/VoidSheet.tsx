@@ -235,9 +235,9 @@ export function VoidSheet({
                     waitMs > 0
                       ? {
                           caption:
-                            manager === null
+                            pin.pickedName === ''
                               ? S.pos.voidSheet.waitAny
-                              : S.lock.wait(manager.display_name),
+                              : S.lock.wait(pin.pickedName),
                           time: clock(waitMs),
                         }
                       : null

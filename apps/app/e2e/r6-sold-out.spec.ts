@@ -38,7 +38,7 @@ for (const size of SIZES) {
       await more.click();
       const sheet = page.getByRole('dialog');
       await expect(sheet).toContainText(`Marcar agotado: ${name}`);
-      await expect(sheet).toContainText('Pide el PIN de un gerente.');
+      await expect(sheet).toContainText('Pide a un gerente que escriba su PIN.');
       await expect(sheet).not.toContainText('Marisol');
       await typePin(page, '1111');
       await expect(sheet).toHaveCount(0);

@@ -553,9 +553,10 @@ export const S = {
         backSub: 'Se podrá vender otra vez en todas las tablets.',
         who: 'Gerente que autoriza',
         // DECISION (proposed, 2026-12-21, #1278): with no one picked the box does not name
-        // a person: "Pide el PIN de un gerente".
+        // a person: "Pide a un gerente que escriba su PIN" (never "pide su PIN": the waiter would
+        // type a manager's PIN and the mark would be credited to the manager).
         typePin: (name: string) =>
-          name === '' ? 'Pide el PIN de un gerente.' : `${name}, escribe tu PIN.`,
+          name === '' ? 'Pide a un gerente que escriba su PIN.' : `${name}, escribe tu PIN.`,
         choose: 'Elige quién autoriza para escribir el PIN.',
         waitAny: 'Se puede intentar de nuevo en',
         noManagers: 'En esta tablet nadie tiene PIN de gerente. Pídelo en Equipo.',
@@ -980,7 +981,7 @@ export const S = {
       ownRefused: 'Esta tablet no te deja anular solo. Pide a un gerente que escriba su PIN.',
       typePin: (name: string) =>
         name === ''
-          ? 'Pide el PIN de un gerente para anular.'
+          ? 'Pide a un gerente que escriba su PIN para anular.'
           : `${name}, escribe tu PIN para anular.`,
       waitAny: 'Se puede intentar de nuevo en',
       noManagers:
