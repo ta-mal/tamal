@@ -38,7 +38,7 @@ from tamal_contracts.sync import (
     PushResult,
     as_json,
 )
-from tamal_mock_api import demo
+from tamal_mock_api import demo, demo_clock
 from tamal_pos_core import (
     UNCHECKED,
     MenuPrices,
@@ -129,6 +129,12 @@ class PosState:
             shifts=as_json([demo.OPEN_SHIFT]),
             cash_movements=as_json(demo.CASH_MOVEMENTS),
         )
+        if demo_clock.moves():
+            # #1137: run by hand, the demo's open table was opened minutes ago, not on a fixed day.
+            delta, days = demo_clock.shift_for(dt.datetime.now(dt.UTC), demo.OPEN_ORDER.opened_at)
+            seed = PushRequest.model_validate(
+                demo_clock.moved(seed.model_dump(mode="json"), delta, days)
+            )
         self.push(
             seed, received_at=None, device_id=demo.DEVICE, proof_keys=UNCHECKED, check_prices=False
         )

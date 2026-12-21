@@ -42,8 +42,16 @@ export function AddedToast({
     if (notice === null || host === null || menu === null) return;
     // Measured when it shows and again whenever the pane or the window changes size (a turned
     // screen, a keyboard, the order panel growing), so it never lingers where the pane was.
+    // #1287: a phone's menu keeps scroll room at its foot (`orderPhone.css`), so the waiter can
+    // scroll the last row clear of this toast; the padding is inside the pane's own box.
     const place = () => {
-      const pane = menu.getBoundingClientRect();
+      const rect = menu.getBoundingClientRect();
+      const pane = {
+        left: rect.left,
+        width: rect.width,
+        height: rect.height,
+        bottom: rect.bottom,
+      };
       // A pane with no size (hidden) gives no place: the stylesheet's own corner stays.
       if (pane.width === 0 || pane.height === 0) {
         for (const name of ['--toast-left', '--toast-bottom', '--toast-width']) {
@@ -54,7 +62,7 @@ export function AddedToast({
       host.style.setProperty('--toast-left', `${String(Math.round(pane.left + 8))}px`);
       host.style.setProperty(
         '--toast-bottom',
-        `${String(Math.round(document.documentElement.clientHeight - pane.bottom + 8))}px`,
+        `${String(Math.round(document.documentElement.clientHeight - pane.bottom + 4))}px`,
       );
       host.style.setProperty('--toast-width', `${String(Math.round(pane.width - 16))}px`);
     };

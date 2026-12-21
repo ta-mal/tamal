@@ -59,11 +59,17 @@ export function MineScreen() {
             <p className="mine-hint" data-testid="mine-sales-hint">
               {T.salesHint(shift.billsPaid, shift.tablesServed)}
             </p>
+            <p className="mine-hint" data-testid="mine-sales-explain">
+              {T.salesExplain}
+            </p>
           </div>
           <div className="mine-card">
             <h3>{T.tips}</h3>
             <p className="mine-big" data-testid="mine-tips">
               {formatCentavos(shift.tips)}
+            </p>
+            <p className="mine-hint" data-testid="mine-tips-explain">
+              {T.tipsExplain}
             </p>
             {shift.tipsByMethod.length === 0 ? (
               <p className="mine-hint">{T.tipsNone}</p>

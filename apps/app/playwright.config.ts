@@ -55,7 +55,8 @@ export default defineConfig({
         webServer: [
           {
             command: 'uv run uvicorn tamal_mock_api.app:app --port 8600',
-            env: { TAMAL_ENV: 'development' },
+            // The suite's demo keeps its fixed day: the specs read its dates (#1137).
+            env: { TAMAL_ENV: 'development', TAMAL_MOCK_DEMO_CLOCK: 'fixed' },
             url: 'http://127.0.0.1:8600/v1/health',
             reuseExistingServer: false,
             timeout: 120_000,
