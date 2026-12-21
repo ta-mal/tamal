@@ -957,10 +957,13 @@ The details:
    and options and the dish's `sent_at` (one copy covers one dish, across every bill of the push
    merged into that one); and the cancel is the `cancelled` event with `data.reason: "merged"`
    and `data.into_order_id` the other bill, with no sent dish left live on the bill. A bill's
-   cancel after a reopening is still held by the cancel-cycle rule (v0.57.0, #1090). A void
-   or cancel the server already holds, in a document held with no `permission_missing`, is not
-   asked again, so a push repeated after a lost answer, or one that follows a payment on the
-   other bill, does not hold what was clean. Every other case keeps the rule above: a join
+   cancel after a reopening is still held by the cancel-cycle rule (v0.57.0, #1090). The
+   join's own acts the server already holds are not asked again: a sent dish's void by nobody's
+   authorization at the bill's automatic `merged_out` instant, and the `merged` cancel, in a
+   document held with no `permission_missing` (the cancel only while no sent dish is live on
+   the bill and no payment is new), so a push repeated after a lost answer, or one that follows
+   a payment on the other bill, does not hold what was clean. No other void or cancel is
+   covered by this. Every other case keeps the rule above: a join
    someone chose, bills opened more than 5 minutes apart, a payment, discount or split on
    either, another table, a dish with no new copy. The join is audit-logged as automatic by its
    events. No field changes: `data` is free-form; no migration.

@@ -37,6 +37,7 @@ from dataclasses import dataclass
 from uuid import UUID
 
 from tamal_contracts.pos import Order, OrderEventKind, SyncFlag
+from tamal_pos_core.cancel_cycle import came_to_nothing
 from tamal_pos_core.merge_copies import copy_key
 from tamal_pos_core.merge_voids import MergeSight
 
@@ -74,19 +75,54 @@ def _instants(order: Order, kind: OrderEventKind, key: str, other: UUID) -> set[
 
 
 def _already_accepted(order: Order, held: Order | None) -> AutoJoin:
-    """The sent voids and cancels `held` carries as they are now, when `held` was clean."""
-    if held is None or SyncFlag.permission_missing in held.flags:
+    """The join's own acts `held` already carries, unchanged, when `held` was clean: a sent
+    dish's void by nobody's authorization dated at the bill's automatic `merged_out` event into
+    the bill it is merged into (that event held too), and the `merged` cancel into it. Nothing
+    else: a void or cancel of any other kind is judged on its own every time."""
+    into = order.merged_into_order_id
+    if (
+        held is None
+        or into is None
+        or held.merged_into_order_id != into
+        or SyncFlag.permission_missing in held.flags
+        or came_to_nothing(held)
+    ):
         return NO_AUTO_JOIN
-    voids = {x.id: x.void for x in held.lines if x.void is not None and x.sent_at is not None}
+    held_out = {e.id for e in held.events if e.kind is OrderEventKind.merged_out}
+    instants = {
+        e.at
+        for e in order.events
+        if e.id in held_out
+        and e.data.get("automatic") is True
+        and e.data.get("into_order_id") == str(into)
+    }
+    voids = {x.id: x for x in held.lines if x.void is not None and x.sent_at is not None}
     lines = {
         x.id
         for x in order.lines
-        if x.void is not None and x.sent_at is not None and voids.get(x.id) == x.void
+        if x.void is not None
+        and x.void.authorized_by is None
+        and x.void.at in instants
+        and (kept := voids.get(x.id)) is not None
+        and kept.void == x.void
+        and kept.sent_at == x.sent_at
     }
-    cancels = {e.id for e in held.events if e.kind is OrderEventKind.cancelled}
+    # The cancel stays accepted only while no sent dish is live on the bill and no payment is new.
+    paid = {x.id for x in held.payments}
+    unchanged = not any(x.sent_at is not None and x.void is None for x in order.lines) and all(
+        x.id in paid for x in order.payments
+    )
+    held_cancels = {
+        e.id
+        for e in held.events
+        if e.kind is OrderEventKind.cancelled
+        and e.authorized_by is None
+        and e.data.get("reason") == "merged"
+        and e.data.get("into_order_id") == str(into)
+    }
     return AutoJoin(
         lines=frozenset(lines),
-        events=frozenset(e.id for e in order.events if e.id in cancels),
+        events=frozenset(e.id for e in order.events if e.id in held_cancels and unchanged),
     )
 
 
@@ -112,10 +148,14 @@ def _joined(order: Order, sight: MergeSight) -> AutoJoin:
     sources[order.id] = order
     for source_id in sorted(sources):
         source = sources[source_id]
-        if source_id == target.id or not (_plain(source) and source.table_id == target.table_id):
+        if source_id == target.id:
             continue
-        if abs(source.opened_at - target.opened_at) > WINDOW:
-            continue
+        # A bill the rules leave out still takes its copies, so no other bill can use them.
+        eligible = (
+            _plain(source)
+            and source.table_id == target.table_id
+            and abs(source.opened_at - target.opened_at) <= WINDOW
+        )
         instants = _instants(source, OrderEventKind.merged_out, "into_order_id", target.id)
         instants &= _instants(target, OrderEventKind.merged_in, "from_order_id", source.id)
         for line in sorted(source.lines, key=lambda x: (x.created_at, x.id)):
@@ -134,7 +174,7 @@ def _joined(order: Order, sight: MergeSight) -> AutoJoin:
             )
             if copy is not None:
                 used.add(copy.id)
-                if source_id == order.id:
+                if source_id == order.id and eligible:
                     moved.add(line.id)
     instants = _instants(order, OrderEventKind.merged_out, "into_order_id", target.id)
     instants &= _instants(target, OrderEventKind.merged_in, "from_order_id", order.id)

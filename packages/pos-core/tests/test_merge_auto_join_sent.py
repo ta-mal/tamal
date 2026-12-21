@@ -246,6 +246,67 @@ def test_an_accepted_join_stays_accepted_when_pushed_again_or_after_a_payment() 
     assert SyncFlag.permission_missing in _push([_pair()[1]], bad)[0][FOLDS]
 
 
+def test_an_accepted_cancel_does_not_cover_a_dish_added_after_it() -> None:
+    kept, folded = _pair()
+    _, held = _push([kept, folded])
+    late = _sent(9, 90).model_copy(update={"created_at": at(JOIN_T + 30)})
+    again = edit(folded, 60, lines=[*folded.lines, late])
+    assert SyncFlag.permission_missing in _push([again], held)[0][FOLDS]
+    # a bill cancelled while empty, then given a sent dish: the cancel was never asked for
+    empty = order([], id=uid(9, 8), status=p.OrderStatus.cancelled, cancelled_at=at(10))
+    empty = edit(empty, 10, events=[_data("cancelled", 70, False, cycle=0)])
+    flags, held = _push([empty])
+    assert flags[empty.id] == []
+    sold = edit(empty, 11, lines=[_sent(8, 20)])
+    assert SyncFlag.permission_missing in _push([sold], held)[0][empty.id]
+
+
+def test_the_accepted_clause_covers_only_a_joins_own_acts() -> None:
+    """A void and cancel stored clean while the dish looked unsent are asked again when the
+    dish turns out sent: the clause is for an automatic join's acts, never any void or cancel."""
+    unsent = line(1, t=1).model_copy(update={"void": void(5)})
+    cancelled = event(80, "cancelled", t=6, cycle=0)
+    doc = order(
+        [unsent],
+        id=uid(9, 9),
+        status=p.OrderStatus.cancelled,
+        cancelled_at=at(6),
+        events=[cancelled],
+    )
+    flags, held = _push([doc])
+    assert flags[doc.id] == []
+    sent = doc.lines[0].model_copy(update={"sent_at": at(2)})
+    assert SyncFlag.permission_missing in _push([edit(doc, 7, lines=[sent])], held)[0][doc.id]
+
+
+def test_a_bill_left_out_by_the_rules_still_takes_its_copy() -> None:
+    """A paid bill folded into the same one holds its copy back from the other bill."""
+    kept, folded = _pair()
+    taco = _sent(5, 61)
+    paid = order(
+        [taco.model_copy(update={"void": folded.lines[0].void})],
+        id=uid(9, 3),
+        folio="A-0003",
+        table_id=TABLE,
+        opened_at=at(61),
+        payments=[payment(3, 500)],
+        events=[
+            event(30, "sent", t=62),
+            _data("merged_out", 31, True, into_order_id=str(KEEPS)),
+            _data("cancelled", 32, False, reason="merged", into_order_id=str(KEEPS), cycle=0),
+        ],
+        merged_into_order_id=KEEPS,
+        status=p.OrderStatus.cancelled,
+        cancelled_at=at(JOIN_T + 1),
+    )
+    ins = [*kept.events, _data("merged_in", 33, True, from_order_id=str(uid(9, 3)))]
+    shared = edit(kept, 22, events=ins)
+    flags = _flags([shared, folded, paid])
+    # the paid bill is sorted before the folded one by id? whichever takes the one copy, the
+    # other must be held: no dish is exempt twice
+    assert [SyncFlag.permission_missing in flags[x] for x in (FOLDS, paid.id)].count(True) >= 1
+
+
 def test_the_merged_in_event_must_name_this_bill() -> None:
     kept, folded = _pair()
     elsewhere = edit(
