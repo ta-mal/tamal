@@ -277,13 +277,15 @@
      words, on a row of their own under the buttons, in a smaller title (#1306). */
   .panel .pos-order-head.has-name {
     flex-wrap: wrap;
+    gap: 2px 10px;
+    padding-bottom: 4px;
   }
   .panel .pos-order-head.has-name h1,
   .panel .pos-order-head.has-name h2 {
     flex: 1 0 100%;
     order: 9;
     font-size: 16px;
-    line-height: 1.15;
+    line-height: 1.2;
   }
   /* #1303, round 8: the rows that are not lines give back what they can, so a ticket 618 px
      tall (the bar no longer over it) keeps four lines with the seats' strip, a notice and a part
@@ -295,21 +297,23 @@
   /* The notice over the dishes ("1 x Taco en el pedido", "Deshacer") is two rows in this column:
      slimmer, so the menu behind it keeps its second row of dishes. */
   .pos-toasts.is-added .pos-toast {
-    padding: 6px 14px;
+    padding: 4px 14px;
   }
   .pos-toasts.is-added .pos-toast-action {
     min-block-size: 40px;
   }
   /* The menu's column is 350 px wide: the tabs wrapped in three rows (130 px of the menu). They
-     are one row that scrolls, as on a phone, with its fade and arrow (40 px taps as there). */
+     are one row that scrolls, as on a phone, with its fade and arrow. */
   .pos-cats-bar > .pos-cats {
+    min-height: 48px;
+    align-items: center;
     flex-wrap: nowrap;
     overflow-x: auto;
     scrollbar-width: none;
     gap: 6px;
   }
   .pos-cats .pos-chip {
-    min-height: 40px;
+    min-height: 44px;
     padding-inline: 10px;
     font-size: 15px;
   }

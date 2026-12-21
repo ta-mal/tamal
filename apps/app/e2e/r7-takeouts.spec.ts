@@ -66,14 +66,16 @@ test.describe('every takeout is reachable from the floor (#1300)', () => {
       for (const who of names) await takeout(page, dishName, who);
 
       const strip = page.getByRole('region', { name: 'Sin mesa' });
-      // Round 8 (#1300): the first four cards wrap in a grid; "Ver todos (N)" opens the rest.
+      // Round 8 (#1300): the first two cards are one row; "Ver todos (N)" opens the rest.
       const all = strip.getByRole('button', { name: /^Ver todos/ });
-      if (await all.isVisible()) await all.click();
+      await expect(all).toBeVisible();
+      await all.click();
       for (const who of names) {
         const card = strip.locator('[data-order-id]', { hasText: who });
         await expect(card).toHaveCount(1);
-        // One scroll of the row brings it in: the row is no wider than the screen, so the card is
-        // inside it once scrolled to, and the page itself never scrolls sideways.
+        // Open, the cards are a grid no wider than the screen: each is on screen once scrolled
+        // to, and the page itself never scrolls sideways.
+        await expect(card).toBeVisible();
         await card.scrollIntoViewIfNeeded();
         const box = await card.boundingBox();
         expect(box).not.toBeNull();

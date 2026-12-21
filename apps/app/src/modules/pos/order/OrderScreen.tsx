@@ -484,14 +484,19 @@ export function OrderScreen({ target, headingLevel, onLeave, onSent }: OrderScre
     (item: MenuItem) => {
       if (added?.kind === 'one') {
         const row = unsentRows(rows).find((each) => each.key === added.rowKey);
-        if (row?.line.menu_item_id === item.id && Number(row.line.qty) === 1) {
+        // Only the same seat's line: another chair's extra is a line of its own.
+        if (
+          row?.line.menu_item_id === item.id &&
+          Number(row.line.qty) === 1 &&
+          (row.line.seat ?? null) === seatNow
+        ) {
           anotherExtra(added.rowKey);
           return;
         }
       }
       openQuick(item, 'extras');
     },
-    [added, rows, anotherExtra, openQuick],
+    [added, rows, anotherExtra, openQuick, seatNow],
   );
 
   const fallbackTitle =

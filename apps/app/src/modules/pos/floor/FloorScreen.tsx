@@ -337,6 +337,23 @@ function FloorBody({ floor, onOrder }: { floor: Floor; onOrder: (target: OrderTa
           <div className="pos-area-head">
             <h3 id={`${idBase}-elsewhere`}>{S.pos.floor.elsewhere}</h3>
             {elsewhere.length > 0 && <span>{S.pos.floor.elsewhereCount(elsewhere.length)}</span>}
+            {/* #1300: the list shows the first two cards (CSS), one row, so the tables stay in the
+                first screen; this button, in the head so it takes no row, opens the rest in place
+                and is there only past two. */}
+            {elsewhere.length > 2 && (
+              <button
+                type="button"
+                className="btn btn-outline pos-elsewhere-all"
+                aria-expanded={allElsewhere}
+                onClick={() => {
+                  setAllElsewhere(!allElsewhere);
+                }}
+              >
+                {allElsewhere
+                  ? S.pos.floor.elsewhereFewer
+                  : S.pos.floor.elsewhereAll(elsewhere.length)}
+              </button>
+            )}
           </div>
           {elsewhere.length === 0 ? (
             <p className="pos-detail-empty">{S.pos.floor.elsewhereEmpty}</p>
@@ -355,22 +372,6 @@ function FloorBody({ floor, onOrder }: { floor: Floor; onOrder: (target: OrderTa
                 </li>
               ))}
             </ul>
-          )}
-          {/* #1300: the list shows the first four (CSS), so the tables stay in the first screen;
-              this button opens the rest in place, and is there only past four. */}
-          {elsewhere.length > 4 && (
-            <button
-              type="button"
-              className="btn btn-outline pos-elsewhere-all"
-              aria-expanded={allElsewhere}
-              onClick={() => {
-                setAllElsewhere(!allElsewhere);
-              }}
-            >
-              {allElsewhere
-                ? S.pos.floor.elsewhereFewer
-                : S.pos.floor.elsewhereAll(elsewhere.length)}
-            </button>
           )}
         </section>
       )}

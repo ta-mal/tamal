@@ -319,7 +319,8 @@ interface TicketProps extends TicketHandlers, DiscountHandlers {
   seatStrip?: ReactNode;
   /**
    * #1320: the payments (Efectivo $100.00, Revertir), at the top of the lines on a phone, where
-   * a split's parts already take the strip over the menu; CSS shows one of the two copies.
+   * a split's parts already take the strip over the menu. The screen renders it here or in the
+   * strips over the menu, never both.
    */
   paymentsInSheet?: ReactNode;
   /** The last refusal, in words. */

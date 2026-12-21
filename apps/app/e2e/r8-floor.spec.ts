@@ -6,13 +6,13 @@ import { shot } from './r7-helpers';
 
 /**
  * #1300 (re-opened by round 8): the takeouts were a sideways row that showed two cards of seven
- * with no cue. Now the first four wrap in two columns and "Ver todos (N)" opens the rest in
+ * with no cue. Now the first two are one row and "Ver todos (N)" opens the rest in
  * place: every open takeout is on screen or one tap away, on every size, and the tables stay in
  * the first screen. The mock is shared: this test makes six takeouts of its own and assumes
  * nothing of the ones other tests leave (they are only more cards).
  */
 
-test('six takeouts: four cards, "Ver todos" opens all, "Ver menos" folds, on every size (#1300)', async ({
+test('six takeouts: two cards, "Ver todos" opens all, "Ver menos" folds, on every size (#1300)', async ({
   page,
 }) => {
   test.setTimeout(240_000);
@@ -53,13 +53,13 @@ test('six takeouts: four cards, "Ver todos" opens all, "Ver menos" folds, on eve
       total,
       `${size.name}: the six takeouts and what other tests left`,
     ).toBeGreaterThanOrEqual(6);
-    // Folded: four cards, inside the screen, and the first table is in the first screen.
+    // Folded: two cards (one row), inside the screen, and the first table is in the first screen.
     const more = strip.getByRole('button', { name: `Ver todos (${String(total)})` });
     await expect(more, size.name).toBeVisible();
     const folded = await cards.evaluateAll(
       (els) => els.filter((el) => el.getBoundingClientRect().width > 0).length,
     );
-    expect(folded, `${size.name}: cards when folded`).toBe(4);
+    expect(folded, `${size.name}: cards when folded`).toBe(2);
     const firstTable = await page.locator('.pos-table').first().boundingBox();
     expect(firstTable?.y ?? 9999, `${size.name}: first table in the first screen`).toBeLessThan(
       size.height - 60,

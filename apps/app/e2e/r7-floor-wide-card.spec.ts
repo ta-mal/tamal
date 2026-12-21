@@ -37,6 +37,9 @@ for (const size of [
     await tapFace(page, dish);
     await leaveOrder(page);
     await page.getByRole('button', { name: 'Todas', exact: true }).click();
+    // The takeouts other tests left may fold this one away (#1300): open them all.
+    const all = page.getByRole('button', { name: /^Ver todos/ });
+    if (await all.isVisible()) await all.click();
     await expect(page.locator('.pos-card', { hasText: name.slice(0, 12) })).toBeVisible();
 
     const sticking = await page.evaluate(

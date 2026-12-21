@@ -64,8 +64,8 @@
   .pos-floor > .pos-elsewhere {
     min-width: 0;
   }
-  /* Round 8 (#1300): no sideways row (it showed two cards of seven with no cue). The first four
-     cards wrap in two columns, two rows at most; "Ver todos (N)" opens the rest in place and
+  /* Round 8 (#1300): no sideways row (it showed two cards of seven with no cue). The first two
+     cards are one row of two columns; "Ver todos (N)", in the head, opens the rest in place and
      "Ver menos" folds them, so every takeout is on screen or one tap away. */
   .pos-elsewhere.has-orders .pos-card-list {
     display: grid;
@@ -75,9 +75,19 @@
     contain: inline-size;
     position: relative;
   }
+  /* In the section's head, no taller than its title; its touch area is 44 px, reaching into the
+     gaps (as "Ver detalle" of the reopened band). */
   .pos-elsewhere-all {
-    justify-self: start;
-    min-height: 44px;
+    position: relative;
+    min-height: 30px;
+    padding: 0 12px;
+    font-size: 15px;
+    align-self: center;
+  }
+  .pos-elsewhere-all::after {
+    content: '';
+    position: absolute;
+    inset: -7px -4px;
   }
   /* "Para llevar" and "Venta rápida" share the row of the filters, at its right end. */
   .pos-floor {

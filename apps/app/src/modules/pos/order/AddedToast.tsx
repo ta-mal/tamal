@@ -47,14 +47,23 @@ export function AddedToast({
     // margin on the pane, or a top padding on an open sheet's lines), so no dish and no line is
     // under it, only the pane's last row is scrolled instead of covered.
     const menuEl = menu as HTMLElement;
-    const sheetLines = document.querySelector<HTMLElement>(
-      '.pos-ticket.is-open .pos-ticket-scroll',
-    );
+    // The sheet's lines are looked up at every placement (the sheet opens and closes while the
+    // notice shows); the one given a margin is kept so it is the one that gets it back.
+    const styled: { lines: HTMLElement | null } = { lines: null };
     const release = () => {
       menuEl.style.removeProperty('margin-bottom');
-      sheetLines?.style.removeProperty('margin-top');
+      styled.lines?.style.removeProperty('margin-top');
+      styled.lines = null;
     };
     const place = () => {
+      const sheetLines = document.querySelector<HTMLElement>(
+        '.pos-ticket.is-open .pos-ticket-scroll',
+      );
+      if (styled.lines !== null && styled.lines !== sheetLines) {
+        styled.lines.style.removeProperty('margin-top');
+        styled.lines = null;
+      }
+      if (sheetLines !== null) menuEl.style.removeProperty('margin-bottom');
       const margin = Number.parseFloat(menuEl.style.marginBottom) || 0;
       const rect = menu.getBoundingClientRect();
       const pane = {
@@ -89,6 +98,7 @@ export function AddedToast({
         const box = lines.getBoundingClientRect();
         top = box.top - margin + 4;
         lines.style.setProperty('margin-top', `${String(Math.round(height + 8))}px`);
+        styled.lines = lines;
         host.style.setProperty('--toast-left', `${String(Math.round(box.left + 8))}px`);
         host.style.setProperty('--toast-width', `${String(Math.round(box.width - 16))}px`);
       } else if (height > 0) {

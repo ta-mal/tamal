@@ -47,6 +47,26 @@ async function covered(page: Page): Promise<string[]> {
   });
 }
 
+for (const size of SIZES.filter(isPhone)) {
+  test(`${size.name}: the sheet opened while the notice is up, then closed, leaves no gap or cover`, async ({
+    page,
+  }) => {
+    test.setTimeout(120_000);
+    await fullTable(page, size, [2, 2]);
+    await clearSearch(page);
+    await page.locator('.pos-order .pos-tile .pos-item').first().click();
+    await expect(page.getByTestId('added-toast').locator('.pos-toast')).toBeVisible();
+    await openOrder(page);
+    expect(await covered(page), 'sheet opened under the notice').toEqual([]);
+    // Closing the sheet hands the band back to the menu: the lines keep no margin.
+    await page.keyboard.press('Escape');
+    const margin = await page.evaluate(
+      () => document.querySelector<HTMLElement>('.pos-ticket-scroll')?.style.marginTop ?? '',
+    );
+    expect(margin, 'the lines of the closed sheet keep no margin').toBe('');
+  });
+}
+
 for (const size of SIZES) {
   test(`${size.name}: the notice after a dish tap and after Repetir última lies over nothing`, async ({
     page,

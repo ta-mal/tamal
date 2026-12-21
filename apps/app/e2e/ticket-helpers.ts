@@ -175,5 +175,7 @@ export async function payPart(page: Page): Promise<void> {
   const sheet = page.getByRole('dialog', { name: 'Cobrar' });
   await sheet.getByRole('button', { name: /Exacto/ }).click();
   await expect(sheet).toBeHidden();
-  await expect(page.getByRole('region', { name: 'Cobros de la cuenta' })).toBeVisible();
+  // On a phone with a split's parts over the menu the payments are at the top of the order sheet
+  // (round 8, #1320): in the page, seen once the sheet is open.
+  await expect(page.locator('[aria-label="Cobros de la cuenta"]')).toBeAttached();
 }
