@@ -192,6 +192,7 @@ async function where(page: Page): Promise<string> {
       '.pos-order-head',
       '.pos-search',
       '.pos-cats-bar',
+      '.pos-menu',
       '.pos-tile',
       '.pos-ticket',
     ]) {

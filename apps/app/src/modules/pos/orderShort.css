@@ -295,6 +295,15 @@
   .shell:has(.pos-order) > .shell-bar {
     display: none;
   }
+  /* #1260, round 8: on an order the bottom bar of places (Mesas, Caja, Mi turno) is 60 px of a
+     640 px screen, the second row of dishes with a split or a notice up. The order's own back
+     arrow leaves for Mesas, and the bar is there on every other screen. */
+  .frame:has(.pos-order) > .tabbar {
+    display: none;
+  }
+  .frame > .panel:has(> .pos-order) {
+    padding-bottom: max(6px, env(safe-area-inset-bottom));
+  }
   .tabbar {
     padding-block: 2px max(2px, env(safe-area-inset-bottom));
   }
@@ -323,7 +332,7 @@
     min-height: 40px;
   }
   .pos-order-body .pos-menu {
-    gap: 6px;
+    gap: 4px;
   }
   .panel > .pos-order > .pos-order-body {
     gap: 4px;
@@ -332,7 +341,7 @@
     --act: 40px;
   }
   .pos-order-body .pos-items {
-    gap: 6px;
+    gap: 4px;
   }
   /* CI's fonts are a few px taller than a Mac's: keep slack under the second row. */
   .pos-order-body .pos-tile > .pos-item {
@@ -352,7 +361,75 @@
   .pos-ticket:not(.is-open) .pos-send-reprint {
     min-height: 40px;
   }
+  /* Round 8 (#1260): with a split up a 640 px screen was 15 px short of the second row. The chips
+     of the tabs and of the seats are 40 px here, like the dish tile's buttons above. */
+  .pos-cats .pos-chip,
+  .pos-seat-row .pos-chip {
+    min-height: 40px;
+  }
+  .pos-ticket {
+    padding-block: 3px;
+  }
+  .frame > .panel:has(> .pos-order) {
+    padding-bottom: max(2px, env(safe-area-inset-bottom));
+  }
+  .pos-order-head .pos-back-button,
+  .pos-order-head .pos-transfer-button:not(.pos-cancel-button),
+  .pos-order-head .pos-cancel-button,
+  .pos-order-head .pos-name-chip {
+    min-height: 40px;
+  }
   .pos-ticket:not(.is-open) .pos-send-note {
     margin-bottom: 4px;
+  }
+}
+
+.pos-payments-in-sheet {
+  display: none;
+}
+
+/* Round 8 (#1260, #1320), every phone: what sits over and under the menu is as low as its 44 px
+   taps allow, so the second row of dishes is whole with the parts of a split up. The parts' row
+   is 52 px (was 60), the tabs' row 48, the seats' strip 52. */
+@media (max-width: 720px) {
+  .pos-order-strips .pos-checks:has(ul) {
+    padding-block: 0;
+  }
+  .pos-order-strips .pos-checks ul {
+    padding-block: 0;
+  }
+  /* With a split's parts over the menu the payments are the top of the order sheet's lines (the
+     parts say which are paid, the bar says what is left): 60 px of menu back. */
+  .pos-payments-in-sheet {
+    display: block;
+  }
+  .pos-order:has(.pos-order-strips .pos-checks ul)
+    .pos-order-strips
+    .pos-payments:not(.pos-checks) {
+    display: none;
+  }
+  .pos-order:not(:has(.pos-order-strips .pos-checks ul)) .pos-payments-in-sheet {
+    display: none;
+  }
+  .pos-order .pos-search {
+    min-height: 44px;
+  }
+  .pos-order .pos-search input {
+    min-height: 40px;
+  }
+  .pos-cats-bar {
+    padding-block: 0;
+  }
+  .pos-order-body .pos-menu {
+    gap: 4px;
+  }
+  .panel > .pos-order > .pos-order-body {
+    gap: 4px;
+  }
+  .pos-seat-strip {
+    padding-block: 0;
+  }
+  .pos-ticket:not(.is-open) .pos-send-note {
+    padding-block: 2px;
   }
 }

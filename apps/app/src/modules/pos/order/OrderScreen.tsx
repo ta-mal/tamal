@@ -662,6 +662,30 @@ export function OrderScreen({ target, headingLevel, onLeave, onSent }: OrderScre
     );
   }
 
+  // The payments (#803). Shown twice, CSS keeps one: over the menu, or on a phone with a split's
+  // parts also over the menu, at the top of the lines in the sheet (#1320: two strips were 120 px
+  // of a 844 px screen and the menu kept one row).
+  const paymentsStrip = order !== null && (
+    <PaymentsStrip
+      order={order}
+      names={voidInfo.names}
+      refundStates={refunds.states}
+      onRefund={
+        pos !== null && hasPermission(pos.permissions, 'pos.pay')
+          ? (payment) => {
+              setRefunding(payment);
+            }
+          : undefined
+      }
+      onReverse={
+        pos !== null && hasPermission(pos.permissions, 'pos.pay')
+          ? (payment) => {
+              setReversing(payment);
+            }
+          : undefined
+      }
+    />
+  );
   return (
     <div className="pos-order">
       {header}
@@ -716,27 +740,7 @@ export function OrderScreen({ target, headingLevel, onLeave, onSent }: OrderScre
           </ReopenBand>
         )}
         {order !== null && <QrNotes order={order} now={now} />}
-        {order !== null && (
-          <PaymentsStrip
-            order={order}
-            names={voidInfo.names}
-            refundStates={refunds.states}
-            onRefund={
-              pos !== null && hasPermission(pos.permissions, 'pos.pay')
-                ? (payment) => {
-                    setRefunding(payment);
-                  }
-                : undefined
-            }
-            onReverse={
-              pos !== null && hasPermission(pos.permissions, 'pos.pay')
-                ? (payment) => {
-                    setReversing(payment);
-                  }
-                : undefined
-            }
-          />
-        )}
+        {paymentsStrip}
         {(order === null || order.status === 'open') && rows.length === 0 && <ChecksStripSpace />}
         {order !== null && order.status === 'open' && rows.length > 0 && (
           <ChecksStrip
@@ -773,6 +777,7 @@ export function OrderScreen({ target, headingLevel, onLeave, onSent }: OrderScre
               <SeatStrip {...seatsOf(order, guestState.target, seatNow)} onChoose={setPickedSeat} />
             ) : undefined
           }
+          paymentsInSheet={paymentsStrip === false ? undefined : paymentsStrip}
           error={actions.error ?? soldOut}
           onDismissError={() => {
             actions.clearError();

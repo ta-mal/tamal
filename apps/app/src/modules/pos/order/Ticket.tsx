@@ -79,6 +79,8 @@ function discountWords(
 }
 
 const TABLET = '(min-width: 721px)';
+/** A list window under this many px (about four lines and a row of buttons) is a short one. */
+const SHORT_LIST = 300;
 
 /** True on a tablet (721 px and wider), where only the selected line shows its buttons (#1191). */
 function useTablet(): boolean {
@@ -315,6 +317,11 @@ interface TicketProps extends TicketHandlers, DiscountHandlers {
   guestChips?: ReactNode;
   /** #1201: the seat strip under the header, when the location turned seats on. */
   seatStrip?: ReactNode;
+  /**
+   * #1320: the payments (Efectivo $100.00, Revertir), at the top of the lines on a phone, where
+   * a split's parts already take the strip over the menu; CSS shows one of the two copies.
+   */
+  paymentsInSheet?: ReactNode;
   /** The last refusal, in words. */
   error: string | null;
   onDismissError: () => void;
@@ -368,6 +375,7 @@ export function Ticket({
   rows,
   guestChips,
   seatStrip,
+  paymentsInSheet,
   error,
   onDismissError,
   onPay,
@@ -450,8 +458,13 @@ export function Ticket({
     const at = li.getBoundingClientRect();
     if (at.bottom > box.bottom) list.scrollTop += at.bottom - box.bottom;
     if (at.top < box.top) list.scrollTop -= box.top - at.top;
-    // The newest line is the list's end: the buttons that end it (#1303) come into view with it.
-    if (tablet && selectedKey === last) list.scrollTop = list.scrollHeight;
+    // The newest line is the list's end: the buttons that end it (#1303) come into view with it,
+    // when the window is tall enough to hold them and still show lines. In a short one (a 1024 x
+    // 768 tablet with the seats' strip and a notice, #1303 round 8: two lines) they stay under the
+    // fold: the lines come first, a scroll reaches the whole-check buttons.
+    if (tablet && selectedKey === last && list.clientHeight >= SHORT_LIST) {
+      list.scrollTop = list.scrollHeight;
+    }
   }, [scrollRef, selectedKey, selectedSent, last, tablet]);
   const rounds = roundsOf(rows);
   const latest = latestRound(rounds);
@@ -577,6 +590,9 @@ export function Ticket({
       )}
 
       <div className="pos-ticket-scroll" ref={scrollRef}>
+        {paymentsInSheet !== undefined && (
+          <div className="pos-payments-in-sheet">{paymentsInSheet}</div>
+        )}
         {rows.length === 0 ? (
           <div className="pos-empty">
             <b>{S.pos.ticket.emptyTitle}</b>

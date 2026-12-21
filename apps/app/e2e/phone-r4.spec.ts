@@ -115,7 +115,8 @@ for (const size of [...PHONES, ...BIG]) {
     await expect(tabs.first()).toBeVisible();
     expect(await tabs.count()).toBeGreaterThan(1);
     const box = await tabs.first().boundingBox();
-    expect(box?.height ?? 0).toBeGreaterThanOrEqual(47.5);
+    // A short phone's chips are 40 px (round 8, #1260: the second row of dishes with a split up).
+    expect(box?.height ?? 0).toBeGreaterThanOrEqual(size.height < 760 ? 39.5 : 47.5);
     expect((await cats.boundingBox())?.height ?? 0).toBeGreaterThanOrEqual(47.5);
     await expect(tabs.first()).toBeInViewport({ ratio: 1 });
     expect(await onTop(tabs.first())).toBe(true);
