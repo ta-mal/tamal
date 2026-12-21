@@ -113,6 +113,51 @@ describe('the round id of a send', () => {
     expect(drink?.round_id).toBe(food?.round_id);
   });
 
+  it('keeps one round when the tap is simply tapped again after the bar timed out', async () => {
+    const memory = openTestDb();
+    const db = Object.create(memory, { persistent: { value: true } }) as typeof memory;
+    await migrate(db);
+    await applySnapshot(
+      db,
+      snapshotOf({ stations: [COCINA, BARRA], menu_items: [TACO, BEBIDA], staff: [ANA] }),
+    );
+    let now = Date.parse('2026-12-16T18:00:00Z');
+    let barWorks = false;
+    const bar: PrintDriver = {
+      print: (job) =>
+        Promise.resolve(
+          job.stationName === 'Barra' && !barWorks
+            ? { ok: false, reason: 'timeout' }
+            : { ok: true },
+        ),
+    };
+    const commands = createOrderCommands(
+      () => Promise.resolve(db),
+      WHO,
+      () => (now += 1000),
+      () => bar,
+    );
+    let order = await commands.addDish(
+      { orderId: null, tableId: TABLE_ID },
+      { menuItemId: TACO.id },
+    );
+    order = await commands.addDish({ orderId: order.id, tableId: null }, { menuItemId: BEBIDA.id });
+    expect((await commands.sendOrder(order.id)).failed).toHaveLength(1);
+    // The waiter ignores the question and taps Enviar again; a new drink goes with it.
+    barWorks = true;
+    await commands.addDish({ orderId: order.id, tableId: null }, { menuItemId: BEBIDA.id, qty: 3 });
+    await commands.sendOrder(order.id);
+
+    const lines = (await readOrder(db, order.id))?.lines ?? [];
+    const food = lines.find((l) => l.menu_item_id === TACO.id);
+    const drink = lines.find((l) => l.menu_item_id === BEBIDA.id && l.qty === '1');
+    const extra = lines.find((l) => l.menu_item_id === BEBIDA.id && l.qty === '3');
+    expect(drink?.sent_at).not.toBeNull();
+    expect(drink?.round_id).toBe(food?.round_id);
+    expect(extra?.round_id).toMatch(UUID);
+    expect(extra?.round_id).not.toBe(food?.round_id);
+  });
+
   it('a repeated copy has no round until it is sent, and then has one of its own', async () => {
     const { db, commands } = await tablet();
     const first = await commands.addDish(

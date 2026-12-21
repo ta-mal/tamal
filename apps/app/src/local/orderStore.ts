@@ -442,14 +442,28 @@ const printedKey = (orderId: string, stationId: string, lineId: string): string 
   `${orderId}:${stationId}:${lineId}`;
 
 /**
- * #1261: the round id of the "Enviar" that tried to send a line (by line id), kept until the
- * line is marked sent. A station whose ticket timed out is confirmed, reprinted or rerouted
- * minutes later: its lines still belong to the round of that tap, so "Repetir" does not cut one
- * tap in two. Lost with the page: those lines then make a round of their own.
+ * #1261: the round id of the first "Enviar" that tried to send a line (by line id). A station
+ * whose ticket timed out is confirmed, reprinted, rerouted or simply tapped again minutes later:
+ * its lines still belong to the round of that first tap, so "Repetir" does not cut one tap in
+ * two. A line that is already sent is never sent again, so the entry is never needed to be
+ * removed (and stays if the save of a send fails); the oldest go when the map grows. Lost with
+ * the page: those lines then make a round of their own.
  */
 const tapRounds = new Map<string, string>();
+const TAP_ROUNDS_KEPT = 2000;
 
-/** `sendLines` in the round of the tap that first tried these lines (or the given one). */
+function rememberTap(lineIds: Iterable<string>, roundId: string): void {
+  for (const lineId of lineIds) if (!tapRounds.has(lineId)) tapRounds.set(lineId, roundId);
+  for (const oldest of tapRounds.keys()) {
+    if (tapRounds.size <= TAP_ROUNDS_KEPT) break;
+    tapRounds.delete(oldest);
+  }
+}
+
+/**
+ * `sendLines` in the round of the tap that first tried each line; `roundId` (this tap's) for a
+ * line no tap tried before, a round of its own when none is given.
+ */
 function sendInRound(
   order: Order,
   lineIds: readonly string[],
@@ -457,11 +471,7 @@ function sendInRound(
   actor: Actor,
   roundId?: string,
 ): Order {
-  const round =
-    roundId ?? lineIds.map((lineId) => tapRounds.get(lineId)).find((r) => r !== undefined);
-  const after = sendLines(order, lineIds, stationId, actor, round);
-  for (const lineId of lineIds) tapRounds.delete(lineId);
-  return after;
+  return sendLines(order, lineIds, stationId, actor, (lineId) => tapRounds.get(lineId) ?? roundId);
 }
 
 /**
@@ -2148,9 +2158,9 @@ export function createOrderCommands(
       const { stations, fallback, context, wanted, tapped } = setup;
       // #1261: one id for this "Enviar", on every line it sends, whatever the station.
       const roundId = uuidv7(clock());
-      // A line a station could not confirm keeps this tap's round until it is marked sent
-      // (a line left from an earlier tap keeps that tap's: `sendInRound`).
-      for (const lineId of tapped) if (!tapRounds.has(lineId)) tapRounds.set(lineId, roundId);
+      // A line a station could not confirm keeps this tap's round when it is sent later, also
+      // by another tap (a line left from an earlier tap keeps that tap's: `sendInRound`).
+      rememberTap(tapped, roundId);
       {
         const result: SendResult = { sent: [], failed: [], unprinted: [] };
         let saveFailure: Error | undefined;

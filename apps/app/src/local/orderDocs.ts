@@ -633,15 +633,16 @@ function requireChangeable(line: OrderLine): void {
  * with nothing left to mark returns the order it was given. Nothing else of a line changes.
  *
  * `roundId` (#1261) is the id of the "Enviar" that sends them, made once per tap so the lines of
- * every station of one tap share it; it is stamped with `sent_at` and set once. A call that is
- * not part of a tap (no id given) is a round of its own.
+ * every station of one tap share it; it is stamped with `sent_at` and set once. A function says
+ * it line by line (a line a station could not confirm keeps the round of the tap that tried it);
+ * a line it has no answer for, and a call with no id at all, is a round of its own.
  */
 export function sendLines(
   order: Order,
   lineIds: readonly string[],
   stationId: string | null,
   actor: Actor,
-  roundId?: string,
+  roundId?: string | ((lineId: string) => string | undefined),
 ): Order {
   // A paid, closed order may still owe the kitchen a ticket (a counter pays first).
   if (order.status !== 'closed') requireOpen(order);
@@ -652,7 +653,9 @@ export function sendLines(
   if (marked.length === 0) return order;
   const at = instantOf(actor.now);
   const ids = new Set(marked.map((line) => line.id));
-  const round = roundId ?? uuidv7(actor.now);
+  const own = uuidv7(actor.now);
+  const roundOf = (lineId: string): string =>
+    (typeof roundId === 'function' ? roundId(lineId) : roundId) ?? own;
   const event: OrderEvent = {
     id: uuidv7(actor.now),
     kind: 'sent',
@@ -672,7 +675,7 @@ export function sendLines(
     at,
     {
       lines: (order.lines ?? []).map((l) =>
-        ids.has(l.id) ? { ...l, sent_at: at, round_id: round } : l,
+        ids.has(l.id) ? { ...l, sent_at: at, round_id: roundOf(l.id) } : l,
       ),
     },
     [event],
