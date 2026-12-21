@@ -24,6 +24,7 @@ from tamal_contracts.pos import (
     ShiftStatus,
     SyncFlag,
 )
+from tamal_pos_core.voided_qty import voided_gross
 
 
 def standing_float(shift: Shift) -> int:
@@ -271,10 +272,12 @@ def kitchen_voids(orders: Iterable[Order]) -> tuple[int, int]:
     """The voids a report counts, and the gross they took off: lines that were voided after
     a station received them. A line taken back before it was sent, and a line another line
     replaced, are corrections of a ticket nobody cooked, not voids."""
-    voided = [
-        line
-        for order in orders
-        for line in order.lines
-        if line.void is not None and line.sent_at is not None
-    ]
-    return len(voided), sum(line.amounts.gross for line in voided)
+    # A void of some of a line's units is worth those units, not the line (#1309).
+    count = 0
+    amount = 0
+    for order in orders:
+        for line in order.lines:
+            if line.void is not None and line.sent_at is not None:
+                count += 1
+                amount += voided_gross(order.lines, line)
+    return count, amount

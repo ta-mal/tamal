@@ -7,6 +7,7 @@ import type {
   Shift,
   StrayPayment,
 } from '@tamal/api-client';
+import { voidedGross } from './orderDocs';
 import { drawerOf, firstEndOf, isCounted, readMs, type Shifts } from './shiftRules';
 
 /**
@@ -225,7 +226,7 @@ export function afterClose(
     }
     for (const l of o.lines ?? []) {
       if (l.void != null && l.sent_at != null && ms(l.void.at) > closed) {
-        found.push(plainRow('voided', l.void.at, o, { line_id: l.id, amount: l.amounts.gross }));
+        found.push(plainRow('voided', l.void.at, o, { line_id: l.id, amount: voidedGross(o, l) }));
       }
     }
   }

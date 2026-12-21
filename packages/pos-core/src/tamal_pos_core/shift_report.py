@@ -91,6 +91,7 @@ from tamal_pos_core.shifts import (
     standing_float,
 )
 from tamal_pos_core.strays import stray_payments
+from tamal_pos_core.voided_qty import voided_gross
 
 UNKNOWN_CASHIER = "?"
 """`cashier_name` of a person the server does not know (the mock prints the same)."""
@@ -196,7 +197,7 @@ def _after_close(
     found += [
         AfterClose(
             kind=AfterCloseKind.voided, at=line.void.at, order_id=o.id, folio=o.folio,
-            line_id=line.id, amount=line.amounts.gross,
+            line_id=line.id, amount=voided_gross(o.lines, line),
         )
         for o in sold
         for line in o.lines
