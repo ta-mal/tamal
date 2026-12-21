@@ -101,6 +101,41 @@ test('"Por asiento" splits the bill in one tap: one check per seat', async ({ pa
   });
 });
 
+test('"Por asiento" with a dish for the whole table starts it on check 1 and says so', async ({
+  page,
+}) => {
+  test.setTimeout(150_000); // the other browser may hold the location first
+  await withLocationLock(async () => {
+    const url = await locationUrl(page);
+    await setSeats(page, url, true);
+    try {
+      const { face } = await openOrder(page);
+      await face.click(); // no seat: for the whole table, $50.00
+      await strip(page).getByRole('button', { name: 'Asiento 1' }).click();
+      await face.click(); // seat 1: $50.00
+      await strip(page).getByRole('button', { name: 'Asiento 2' }).click();
+      await face.click();
+      await face.click(); // seat 2: $100.00
+
+      await page.getByRole('button', { name: 'Dividir cuenta' }).click();
+      const sheet = page.getByRole('dialog', { name: 'Dividir cuenta' });
+      await sheet.getByRole('button', { name: /^Por asiento/ }).click();
+      // Not saved yet: the sheet names the dish with no seat and waits for "Dividir".
+      await expect(sheet).toContainText('Sin asiento:');
+      await expect(sheet).toContainText('Empiezan en la cuenta 1');
+      await sheet.getByRole('button', { name: 'Dividir', exact: true }).click();
+      await expect(sheet).toBeHidden();
+
+      const checks = page.getByRole('region', { name: 'Cuentas' }).getByRole('listitem');
+      await expect(checks).toHaveCount(2);
+      await expect(checks.nth(0)).toContainText('$100.00'); // seat 1 and the shared dish
+      await expect(checks.nth(1)).toContainText('$100.00'); // seat 2
+    } finally {
+      await setSeats(page, url, false);
+    }
+  });
+});
+
 test('on a phone the strip stays in reach and nothing scrolls sideways', async ({ page }) => {
   test.setTimeout(150_000); // the other browser may hold the location first
   await withLocationLock(async () => {

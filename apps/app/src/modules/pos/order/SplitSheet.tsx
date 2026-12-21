@@ -209,7 +209,10 @@ export function SplitSheet({
                       // The dishes with no seat start on check 1: the person places them.
                       setMode('by_item');
                       setCount(bySeat.count);
-                      setPlacement(bySeat.placement);
+                      setPlacement({
+                        ...bySeat.placement,
+                        ...Object.fromEntries(bySeat.shared.map((line) => [line.id, 1])),
+                      });
                       setUnseated(bySeat.shared.map((line) => line.name));
                     }
                   }}
