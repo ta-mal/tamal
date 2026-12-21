@@ -22,6 +22,7 @@ interface PayOf {
   method?: Payment['method'];
   shift?: string;
   reversed?: boolean;
+  at?: string;
 }
 
 function pay(check: string, p: PayOf): Payment {
@@ -32,7 +33,7 @@ function pay(check: string, p: PayOf): Payment {
     method: p.method ?? 'cash',
     amount: centavos(p.amount),
     tip: centavos(p.tip ?? 0),
-    created_at: T1,
+    created_at: p.at ?? T1,
     created_by: id(302),
     device_id: SHIFT.device_id,
     ...(p.reversed === true
@@ -59,7 +60,18 @@ interface OrderOf {
   /** Two checks of the same size: the order is split in two. */
   split?: boolean;
   flags?: Order['flags'];
+  events?: unknown[];
 }
+
+/** A hand-over of the order, as `changeWaiter` writes it. */
+const handOver = (n: number, at: string, from: string, to: string) => ({
+  id: id(7000 + n),
+  kind: 'waiter_changed',
+  at,
+  by: from,
+  device_id: SHIFT.device_id,
+  data: { from, to },
+});
 
 function orderOf(o: OrderOf): Order {
   const status = o.status ?? 'closed';
@@ -108,7 +120,7 @@ function orderOf(o: OrderOf): Order {
     lines: [],
     checks,
     payments,
-    events: [],
+    events: o.events ?? [],
     flags: o.flags ?? [],
     totals: {
       gross: o.total + (o.discount ?? 0),
@@ -251,7 +263,7 @@ describe('myShiftOf', () => {
       orderOf({
         n: 3,
         total: 6000,
-        payments: [{ n: 3, amount: 6000, tip: 600, shift: other.id }],
+        payments: [{ n: 3, amount: 6000, tip: 600, shift: other.id, at: '2026-12-12T15:00:00Z' }],
       }),
       orderOf({
         n: 4,
@@ -284,6 +296,78 @@ describe('myShiftOf', () => {
     expect(mine.sales).toBe(0);
     expect(mine.tips).toBe(0);
     expect(mine.open).toHaveLength(1);
+  });
+
+  it('a tip stays with whoever held the table when it was paid, even if it is handed over after', () => {
+    // Ana's guest paid half with a $5.00 tip at T1; at T2 (later) she handed the table to Beto,
+    // and his guest paid the other half with a $1.00 tip.
+    const T2 = '2026-12-13T20:00:00Z';
+    const split = orderOf({
+      n: 1,
+      by: BETO,
+      total: 10001,
+      split: true,
+      payments: [
+        { n: 1, amount: 5000, tip: 500 },
+        { n: 2, amount: 5001, tip: 100, at: T2 },
+      ],
+      events: [handOver(1, '2026-12-13T19:30:00Z', ANA, BETO)],
+    });
+    const ana = base([split]);
+    const beto = base([split], { staffId: BETO });
+    expect(ana.tips).toBe(500);
+    expect(beto.tips).toBe(100);
+    // The sale (the paid check) is the one who holds it at the end.
+    expect(ana.sales).toBe(0);
+    expect(beto.sales).toBe(10001);
+    const report = localShiftReport({
+      shift: SHIFT,
+      shifts: [SHIFT],
+      orders: [split],
+      movements: [],
+      names: {},
+      locationName: 'x',
+    });
+    expect(ana.tips + beto.tips).toBe(report.tips);
+  });
+
+  it('counts a payment taken after its shift closed in the open shift that holds its drawer, like the corte', () => {
+    const first = shiftOf(710, { opened_at: '2026-12-13T10:00:00Z' });
+    const closed = {
+      ...first,
+      status: 'closed',
+      close: { at: '2026-12-13T17:00:00Z', by: ANA },
+    } as unknown as Shift;
+    const second = shiftOf(711, { opened_at: '2026-12-13T17:30:00Z' });
+    const late = orderOf({
+      n: 1,
+      total: 4000,
+      payments: [{ n: 1, amount: 4000, tip: 400, shift: first.id }],
+    });
+    const mine = base([late], { shifts: [closed, second] });
+    const report = localShiftReport({
+      shift: second,
+      shifts: [closed, second],
+      orders: [late],
+      movements: [],
+      names: {},
+      locationName: 'x',
+    });
+    expect(report.tips).toBe(400);
+    expect(mine.tips).toBe(400);
+  });
+
+  it('counts what is still only on this device, and what the server refused', () => {
+    const orders = [
+      orderOf({ n: 1, total: 5000, payments: [{ n: 1, amount: 5000 }] }),
+      orderOf({ n: 2, status: 'cancelled', total: 900 }),
+    ];
+    const mine = base(orders, {
+      pendingOrderIds: new Set([id(5001)]),
+      refusedOrderIds: new Set([id(5002)]),
+    });
+    expect(mine.pendingOrders).toBe(1);
+    expect(mine.refusedOrders).toBe(1);
   });
 
   it('counts what is still only on this device', () => {

@@ -30,6 +30,7 @@ export function MineScreen() {
   const [handing, setHanding] = useState<OpenTable | null>(null);
   const [done, setDone] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
 
   if (pos === null) return null;
   if (shift === null) {
@@ -128,18 +129,24 @@ export function MineScreen() {
         )}
       </div>
 
-      <p
-        className={shift.pendingOrders > 0 ? 'mine-sync is-pending' : 'mine-sync'}
+      <div
+        className={
+          shift.pendingOrders > 0 || shift.refusedOrders > 0 ? 'mine-sync is-pending' : 'mine-sync'
+        }
         data-testid="mine-sync"
       >
-        {shift.pendingOrders > 0 ? (
-          <>
-            <strong>{T.pending(shift.pendingOrders)}</strong> {T.pendingExplain}
-          </>
-        ) : (
-          T.synced
+        {shift.refusedOrders > 0 && (
+          <p data-testid="mine-refused">
+            <strong>{T.refused(shift.refusedOrders)}</strong>
+          </p>
         )}
-      </p>
+        {shift.pendingOrders > 0 && (
+          <p>
+            <strong>{T.pending(shift.pendingOrders)}</strong> {T.pendingExplain}
+          </p>
+        )}
+        {shift.pendingOrders === 0 && shift.refusedOrders === 0 && <p>{T.synced}</p>}
+      </div>
 
       {handing !== null && (
         <Sheet
@@ -156,15 +163,19 @@ export function MineScreen() {
                   type="button"
                   className="pos-action is-name"
                   data-staff-id={person.id}
-                  disabled={commands === null}
+                  disabled={commands === null || busy}
                   onClick={() => {
                     const table = handing;
+                    setBusy(true);
+                    setError(null);
                     commands?.changeWaiter(table.orderId, person.id).then(
                       () => {
+                        setBusy(false);
                         setHanding(null);
                         setDone(T.handed(titleOf(table), person.name));
                       },
                       (failure: unknown) => {
+                        setBusy(false);
                         setError(messageOf(failure));
                       },
                     );

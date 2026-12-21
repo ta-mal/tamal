@@ -28,7 +28,7 @@ const MODULES_ES: Readonly<Record<ModuleId, ModuleText>> = {
       mine: {
         label: 'Mi turno',
         description:
-          'Tus mesas abiertas, lo que has vendido hoy y tus propinas. Solo se lee: no se puede cambiar.',
+          'Tus mesas abiertas, lo que has vendido en este turno y tus propinas. Solo se lee: no se puede cambiar.',
       },
       cash: {
         label: 'Caja',
@@ -1235,6 +1235,10 @@ export const S = {
           : `${n} cuentas todavía solo en esta tablet`,
       pendingExplain: 'Se sube sola cuando vuelva el internet.',
       synced: 'Todo está guardado en el servidor.',
+      refused: (n: number) =>
+        n === 1
+          ? '1 cuenta que el servidor no aceptó. Avísale a un gerente.'
+          : `${n} cuentas que el servidor no aceptó. Avísale a un gerente.`,
       methods: {
         cash: 'Efectivo',
         card: 'Tarjeta',

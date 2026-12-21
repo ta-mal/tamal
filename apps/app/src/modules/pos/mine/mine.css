@@ -119,6 +119,9 @@
   color: var(--success);
   font-weight: 600;
 }
+.mine-sync p {
+  margin: 0;
+}
 .mine-sync {
   margin: 0;
   color: var(--muted-foreground);
