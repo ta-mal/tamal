@@ -11,13 +11,14 @@ old rule and is stored and flagged `permission_missing`, never refused):
 - the payment is cash and was taken by the person who reverses it (`reversal.by`);
 - the reversal has the reason `undo_charge`, no `authorized_by`, and is dated at most `WINDOW`
   after the payment (never before it);
-- no other payment was taken from this payment's moment up to the reversal (it is the one that
-  closed the bill: a part payment, or one before the closing payment, is not an undo; a payment
-  taken after the undo is a new charge) and the bill closed (a `closed` event or
-  `closed_at`) from `CLOSE_SLACK` before the payment up to the reversal, with no reopening
-  between that close and the payment (an earlier cycle's close does not count);
-- the `reopened` event has the same reason, no `authorized_by`, the same person, the same
-  instant, and names the payment in `data.payment_id`.
+- a payment that stayed open (a part payment, a split part with others still owing; TM-1319,
+  every payment) is undone by the reversal alone: the bill needs no reopening;
+- a payment that closed the bill (a `closed` event or `closed_at` from `CLOSE_SLACK` before the
+  payment up to the reversal, with no reopening between that close and the payment; an earlier
+  cycle's close does not count) is the newest payment of the bill (none taken from its moment
+  up to the reversal; a payment after the undo is a new charge), and its `reopened` event has
+  the same reason, no `authorized_by`, the same person, the same instant, and names the
+  payment in `data.payment_id`; each of the two acts is exempt only with the other.
 
 `WINDOW` is wider than the tablet's `UI_WINDOW` so a slow tap or a slow disk never turns an
 honest undo into a flag. The marks are the tablet's word, like every fact; what the server
@@ -62,15 +63,6 @@ def undo_charge_of(order: Order) -> UndoCharge:
             and payment.method is PaymentMethod.cash
             and back.by == payment.created_by
             and dt.timedelta(0) <= back.at - payment.created_at <= WINDOW
-            # The payment that closed the bill is the newest of the bill when it is reversed: one
-            # taken after it, before the reversal, was not the one that closed it (a part payment,
-            # or a payment before the closing one, keeps the manager rule). A payment taken after
-            # the undo is a new charge and says nothing about this one.
-            and not any(
-                payment.created_at <= other.created_at <= back.at
-                for other in order.payments
-                if other.id != payment.id
-            )
         ):
             continue
         # Both acts or neither: the reversal needs its own `reopened` event, and vice versa.
@@ -85,17 +77,33 @@ def undo_charge_of(order: Order) -> UndoCharge:
         }
         # The bill closed at this payment's own moment: from `CLOSE_SLACK` before it up to the
         # reversal, with nothing reopening it in between (an earlier cycle's close, kept on a
-        # reopened bill, is not this payment's close).
+        # reopened bill, is not this payment's close; nor is a close that a reopening, such as
+        # the undo of the payment that closed it, or a manager's, has since lifted: the bill is
+        # open then, so this reversal alone is the undo). The marks are the tablet's word, like
+        # every fact: a reversal dated before a later close is read as taken before it.
         closed_with_it = any(
             payment.created_at - CLOSE_SLACK <= close <= back.at
             and not any(
-                close <= event.at <= payment.created_at
+                close <= event.at < back.at or close <= event.at <= payment.created_at
                 for event in reopenings
                 if event.id not in paired
             )
             for close in closes
         )
-        if paired and closed_with_it:
+        if not closed_with_it:
+            # A payment on a bill that stayed open (a part payment, a split part with others still
+            # owing): taking it back needs no reopening, so the reversal alone is the undo. A
+            # `reopened` event naming it is not part of it and keeps the manager rule.
+            payments.add(payment.id)
+        elif paired and not any(
+            # The payment that closed the bill is the newest of the bill when it is reversed: one
+            # taken after it, before the reversal, was not the one that closed it (a payment
+            # before the closing one keeps the manager rule). A payment taken after the undo is
+            # a new charge and says nothing about this one.
+            payment.created_at <= other.created_at <= back.at
+            for other in order.payments
+            if other.id != payment.id
+        ):
             payments.add(payment.id)
             events |= paired
     return UndoCharge(payments=frozenset(payments), events=frozenset(events))

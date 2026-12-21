@@ -1,9 +1,10 @@
-import { useCallback, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import type { ReopenOrderInput } from '../../../local/orderStore';
 import type { Authority } from '../../../pin/authority';
 import { PinPad } from '../../../screens/PinPad';
 import { clock, S } from '../../../strings';
 import { Sheet } from '../floor/FloorSheet';
+import { clearUndo } from '../undoOffer';
 import '../orderSheet.css';
 import { useManagerPin } from './useManagerPin';
 
@@ -25,6 +26,11 @@ const NOTE_MAX = 200;
  * the digits are zeroed right after and never shown, logged or kept.
  */
 export function ReopenSheet({ folio, authority, onConfirm, onClose }: Props) {
+  // A manager is reopening the check: the cashier's 10-second "Deshacer cobro" is moot, and its
+  // toast would sit over this sheet's answers and keypad.
+  useEffect(() => {
+    clearUndo();
+  }, []);
   const [reason, setReason] = useState<string | null>(null);
   const [note, setNote] = useState('');
   const confirm = useCallback(

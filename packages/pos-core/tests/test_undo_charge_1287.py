@@ -139,26 +139,53 @@ def test_the_reason_alone_buys_nothing_without_the_reopening_event() -> None:
     assert flags_of(bare) == [SyncFlag.permission_missing, SyncFlag.sync_conflict]
 
 
-def test_a_part_payment_is_not_undone_this_way() -> None:
-    """The bill never closed: a cashier reversing part of it needs a manager (Revertir)."""
+def test_a_part_payment_is_undone_with_no_manager_and_no_reopening() -> None:
+    """#1319 follow-up (every payment): the bill never closed, so the undo is the reversal alone."""
     base = order([line(1, qty="2")])
     part = payment(1, base.totals.total // 2, t=100, method="cash")
     paid = edit(base, 100, payments=[part])
     back = reversal(105, by=CASHIER).model_copy(update={"reason_code": "undo_charge"})
+    bare = edit(paid, 105, payments=with_payment(paid, PAID, reversal=back))
+    assert flags_of(bare) == []
+    merged = merge_order(None, bare, KNOWS).document
+    assert merged is not None and merged.totals.paid == 0 and merged.status is p.OrderStatus.open
+    # Same after the part payment already synced.
+    stored = merge_order(None, paid, KNOWS).document
+    assert stored is not None
+    assert merge_order(stored, bare, KNOWS).result.flags == []
+    # A reopening nobody needed is no part of the undo: it keeps the manager rule.
     reopened = event(2, "reopened", t=105, by=CASHIER, cycle=1).model_copy(
         update={"reason_code": "undo_charge", "data": {"cycle": 1, "payment_id": str(PAID)}}
     )
-    undone_part = edit(
+    with_event = edit(
         paid,
         105,
         payments=with_payment(paid, PAID, reversal=back),
         reopen_count=1,
         events=[reopened],
     )
-    assert SyncFlag.permission_missing in flags_of(undone_part)
-    # The same reversal with no event at all (and no raised count) is flagged too.
-    bare = edit(paid, 105, payments=with_payment(paid, PAID, reversal=back))
-    assert SyncFlag.permission_missing in flags_of(bare)
+    assert SyncFlag.permission_missing in flags_of(with_event)
+
+
+def test_a_part_payment_undo_has_the_same_limits_as_a_whole_one() -> None:
+    base = order([line(1, qty="2")])
+    part = payment(1, base.totals.total // 2, t=100, method="cash")
+    paid = edit(base, 100, payments=[part])
+
+    def reversed_with(**changes: object) -> p.Order:
+        back = reversal(105, by=CASHIER).model_copy(
+            update={"reason_code": "undo_charge", **changes}
+        )
+        return edit(paid, 105, payments=with_payment(paid, PAID, reversal=back))
+
+    assert SyncFlag.permission_missing in flags_of(reversed_with(by=WAITER))
+    assert SyncFlag.permission_missing in flags_of(reversed_with(at=at(100 + 61)))
+    assert SyncFlag.permission_missing in flags_of(reversed_with(reason_code="wrong_method"))
+    card = edit(base, 100, payments=[payment(1, 500, t=100, method="card")])
+    back = reversal(105, by=CASHIER).model_copy(update={"reason_code": "undo_charge"})
+    assert SyncFlag.permission_missing in flags_of(
+        edit(card, 105, payments=with_payment(card, PAID, reversal=back))
+    )
 
 
 def test_an_earlier_cycles_close_does_not_make_a_part_payment_an_undo() -> None:
@@ -240,6 +267,63 @@ def test_only_the_payment_that_closed_the_bill_is_undone_with_no_manager() -> No
     assert SyncFlag.permission_missing not in flags_of(honest)
 
 
+def test_a_close_that_a_reopening_lifted_leaves_the_payment_an_undo_by_the_reversal_alone() -> None:
+    """The bill closed at t=100 with the payment and a manager reopened it at t=103: the bill is
+    open, so the charger's reversal at t=106 is the undo, with no second reopening (TM-1319)."""
+    base = order([line(1, qty="2")])
+    full = payment(1, base.totals.total, t=100, method="cash")
+    reopened_by_manager = edit(
+        base,
+        103,
+        payments=[full],
+        status=p.OrderStatus.open,
+        closed_at=at(100),
+        reopen_count=1,
+        events=[
+            event(1, "closed", t=100, by=CASHIER),
+            event(3, "reopened", t=103, by=MANAGER, authorized_by=MANAGER, cycle=1),
+        ],
+    )
+    back = reversal(106, by=CASHIER).model_copy(update={"reason_code": "undo_charge"})
+    alone = edit(
+        reopened_by_manager,
+        106,
+        payments=with_payment(reopened_by_manager, full.id, reversal=back),
+    )
+    assert SyncFlag.permission_missing not in flags_of(alone)
+
+
+def test_a_part_taken_back_after_the_closing_payment_was_undone_stays_clean() -> None:
+    """Half at t=100, the rest at t=103 closes; the rest is undone at t=106 (reversal plus
+    reopening) and then the first half alone at t=108, the bill being open."""
+    base = order([line(1, qty="2")])
+    half = base.totals.total // 2
+    first, second = (
+        payment(1, half, t=100, method="cash"),
+        payment(2, base.totals.total - half, t=103, method="cash"),
+    )
+    closed = edit(
+        base,
+        103,
+        payments=[first, second],
+        status=p.OrderStatus.closed,
+        closed_at=at(103),
+        events=[event(1, "closed", t=103, by=CASHIER)],
+    )
+    back2, reopened2 = _undo_marks(106, 2, 1, second.id)
+    after_second = edit(
+        closed,
+        106,
+        payments=with_payment(closed, second.id, reversal=back2),
+        status=p.OrderStatus.open,
+        reopen_count=1,
+        events=[*closed.events, reopened2],
+    )
+    back1 = reversal(108, by=CASHIER).model_copy(update={"reason_code": "undo_charge"})
+    last = edit(after_second, 108, payments=with_payment(after_second, first.id, reversal=back1))
+    assert SyncFlag.permission_missing not in flags_of(last)
+
+
 def test_an_undo_then_a_part_payment_then_a_crafted_undo_is_flagged() -> None:
     """Closed at t=100 and honestly undone at t=102; a part payment at t=104 is then reversed
     at t=106 with the same marks: the close at 100 is still in range, the reopening at 102 sits
@@ -256,8 +340,9 @@ def test_an_undo_then_a_part_payment_then_a_crafted_undo_is_flagged() -> None:
         reopen_count=2,
         events=[*with_part.events, reopened],
     )
-    # By the new rule alone: the part payment is not exempt (the honest undo before it is).
-    assert part.id not in undo_charge_of(crafted).payments
+    # Every payment can be undone alone since #1319's follow-up, but the reopening the bill
+    # never needed (it was open) is not exempt, and the honest undo before it still is.
+    assert reopened.id not in undo_charge_of(crafted).events
     assert done.payments[0].id in undo_charge_of(crafted).payments
     assert SyncFlag.permission_missing in flags_of(crafted)
 

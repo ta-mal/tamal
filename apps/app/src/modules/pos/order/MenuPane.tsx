@@ -4,6 +4,7 @@ import {
   type PointerEvent,
   useCallback,
   useDeferredValue,
+  useEffect,
   useId,
   useMemo,
   useRef,
@@ -19,6 +20,7 @@ import { formatCentavos, S } from '../../../strings';
 import { Icon } from '../../../ui/Icon';
 import { usePosContext } from '../PosContext';
 import { MarkSheet } from './MarkSheet';
+import { rankingOf, rememberRanking } from './rankingMemory';
 import { useCatsFade } from './useCatsFade';
 import { indexMenu, isAvailable, search, TOP_SELLERS_SHOWN, topSellerItems } from './menu';
 import { type GroupRule, needsChoice, rulesOf } from './modifiers';
@@ -40,6 +42,10 @@ interface MenuPaneProps {
   onExtras: (item: MenuItem) => void;
   /** The tile's "Nota" button. */
   onNote: (item: MenuItem) => void;
+  /** #1323: the order this screen was entered with (null: a new one); its ranking is kept. */
+  entryOrderId?: string | null | undefined;
+  /** #1323: the order now (a new order has an id once its first dish is added). */
+  orderId?: string | null | undefined;
 }
 
 /** What a dish's button says under its name: what must be chosen, or that there are options. */
@@ -258,7 +264,15 @@ const ItemCard = memo(function ItemCard({
  * (or of the search) as buttons. The list follows the text a moment later
  * (`useDeferredValue`), so typing never waits for it.
  */
-export function MenuPane({ catalog, unsent, onTap, onExtras, onNote }: MenuPaneProps) {
+export function MenuPane({
+  catalog,
+  unsent,
+  onTap,
+  onExtras,
+  onNote,
+  entryOrderId = null,
+  orderId = null,
+}: MenuPaneProps) {
   const [query, setQuery] = useState('');
   const [sectionId, setSectionId] = useState<string | null>(null);
   const deferredQuery = useDeferredValue(query);
@@ -326,16 +340,23 @@ export function MenuPane({ catalog, unsent, onTap, onExtras, onNote }: MenuPaneP
   // "Lo más pedido" (#1243): the first tab and the one the menu opens on, when the device has
   // sales to rank. The ranking is read once when the menu opens: tiles never move under a
   // waiter's thumb because a sync landed. No sales yet: no tab, the first category is shown.
-  const [frozen, setFrozen] = useState({
-    ranked: catalog.topSellers,
+  // #1323: coming back to the same order (the next round) keeps the ranking it was entered with.
+  const [frozen, setFrozen] = useState(() => ({
+    ranked: rankingOf(entryOrderId, Date.now()) ?? catalog.topSellers,
     withMenu: sections.length > 0,
-  });
+  }));
   // A menu that was empty when this opened (the tablet's download not landed) takes the ranking
   // of the menu that arrives: nothing has moved under anyone's thumb yet.
   if (!frozen.withMenu && sections.length > 0) {
-    setFrozen({ ranked: catalog.topSellers, withMenu: true });
+    setFrozen({
+      ranked: rankingOf(entryOrderId, Date.now()) ?? catalog.topSellers,
+      withMenu: true,
+    });
   }
   const ranked = frozen.ranked;
+  useEffect(() => {
+    if (orderId !== null && frozen.withMenu) rememberRanking(orderId, frozen.ranked, Date.now());
+  }, [orderId, frozen]);
   const top = useMemo(
     () =>
       topSellerItems(

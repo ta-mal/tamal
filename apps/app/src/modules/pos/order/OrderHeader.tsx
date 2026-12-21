@@ -45,7 +45,16 @@ export function OrderHeader({
       <Title>{order === null ? fallbackTitle : orderTitle(order) + people}</Title>
       {order !== null && <small className="pos-folio">{order.folio}</small>}
       {nameChip !== undefined && (
-        <button type="button" className="pos-name-chip" onClick={nameChip.onOpen}>
+        // #1328: a pencil is "the name" and two arrows are "move or join", each with its words as
+        // its name and as a tip, so the two never read alike when the bar shows only icons.
+        <button
+          type="button"
+          className="pos-name-chip"
+          title={
+            nameChip.name === null ? S.pos.orderScreen.name.chip : S.pos.orderScreen.name.change
+          }
+          onClick={nameChip.onOpen}
+        >
           <Icon name="edit" />
           <span>
             {nameChip.name === null ? S.pos.orderScreen.name.chip : S.pos.orderScreen.name.change}
@@ -57,9 +66,10 @@ export function OrderHeader({
           type="button"
           className="pos-transfer-button"
           aria-label={S.pos.transferSheet.open}
+          title={S.pos.transferSheet.open}
           onClick={onTransfer}
         >
-          <Icon name="edit" />
+          <Icon name="swap" />
           <span>{S.pos.transferSheet.open}</span>
         </button>
       )}

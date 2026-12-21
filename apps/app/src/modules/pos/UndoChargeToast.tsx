@@ -102,7 +102,9 @@ export function UndoOnSheet({ paymentId, onUndone }: { paymentId: string; onUndo
 export function UndoChargeToast({ onOpen }: { onOpen: (target: OrderTarget) => void }) {
   const { offer: standing, busy, error, undo } = useUndoCharge();
   const onSheet = useUndoOnSheet();
-  const offer = onSheet ? null : standing;
+  // A part payment is undone on the Cobrado sheet only: a toast would sit over the bar of the
+  // order that is still open for 10 seconds.
+  const offer = onSheet || standing?.closed === false ? null : standing;
   const [done, setDone] = useState<{ target: OrderTarget; text: string } | null>(null);
   useEffect(() => {
     if (done === null) return;
@@ -127,7 +129,12 @@ export function UndoChargeToast({ onOpen }: { onOpen: (target: OrderTarget) => v
             onClick={() => {
               const { label, orderId, tableId, tableLabel } = offer;
               void undo().then((ok) => {
-                if (ok) setDone({ target: { orderId, tableId, tableLabel }, text: T.done(label) });
+                if (ok) {
+                  setDone({
+                    target: { orderId, tableId, tableLabel },
+                    text: T.done(label),
+                  });
+                }
               });
             }}
           >

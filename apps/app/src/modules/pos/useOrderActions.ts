@@ -14,6 +14,7 @@ import { useStations } from '../../local/useStations';
 import type { PinKeys } from '../../pin/pinCrypto';
 import { S } from '../../strings';
 import { inputOf, kilosText, steppable, ticketRows, unsentRows, wholeQty } from './order/lines';
+import { seatPrinted } from './order/seatChecks';
 import { partialSend } from './sendPartial';
 
 /** #1241: taps on "Repetir" closer than this are one tap. */
@@ -799,7 +800,7 @@ export function useOrderActions(
                   text:
                     check === undefined
                       ? S.pos.ticket.billPrinted
-                      : S.pos.split.billPrinted(check.seq),
+                      : seatPrinted(known.current.order, check),
                 }
               : {
                   tone: 'bad',

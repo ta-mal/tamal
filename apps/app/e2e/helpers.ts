@@ -146,7 +146,9 @@ export async function leaveOrder(page: Page): Promise<void> {
   // (#1269): wait for it, or for the order screen (and its back button) to be gone.
   await expect(async () => {
     if (await keep.isVisible()) {
-      await keep.click();
+      // The question closes by itself when the last dish goes out (#1330): a click on it that
+      // finds it gone is retried here, not waited on for the whole window.
+      await keep.click({ timeout: 1_000 });
       return;
     }
     await expect(back).toHaveCount(0, { timeout: 500 });

@@ -84,6 +84,10 @@ test('"Por asiento" splits the bill in one tap: one check per seat', async ({ pa
       await expect(checks).toHaveCount(2);
       await expect(checks.nth(0)).toContainText('$50.00');
       await expect(checks.nth(1)).toContainText('$100.00');
+      // #1321: the parts are the seats, not "Cuenta 1 de 2".
+      await expect(checks.nth(0)).toContainText('Asiento 1');
+      await expect(checks.nth(1)).toContainText('Asiento 2');
+      await expect(checks.nth(0)).not.toContainText('Cuenta 1');
 
       // Opened again, the sheet says the split is the one by seat.
       await page
