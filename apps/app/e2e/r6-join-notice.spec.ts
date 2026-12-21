@@ -74,6 +74,8 @@ test.describe('two tablets, one table: both waiters are told of the join (#1283)
     // A opens the table first (its bill is the older, which stays), then goes back to the floor.
     await tile(a, own.label).click();
     await add(a, taco);
+    // Leave only once the screen holds the dish, or "back" leaves at once with no question.
+    await expect(a.getByTestId('order-total')).toHaveText('$75.00');
     await a.locator('.pos-back-button').click();
     await a.getByRole('button', { name: 'Dejar sin enviar' }).click();
     await expect(tile(a, own.label)).toBeVisible();
