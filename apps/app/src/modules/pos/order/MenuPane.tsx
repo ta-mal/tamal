@@ -174,7 +174,17 @@ const ItemCard = memo(function ItemCard({
       >
         <b id={nameId}>{item.name}</b>
         {available ? (
-          hint !== null && <span className="pos-item-hint">{hint}</span>
+          hint !== null && (
+            <span
+              className={
+                // "Con opciones" (nothing required): "+ Extras" says it, so a phone's tile may
+                // drop it; "Elige ..." (a required choice) is the cue that a tap opens the sheet.
+                hint === S.pos.menu.optional ? 'pos-item-hint is-optional' : 'pos-item-hint'
+              }
+            >
+              {hint}
+            </span>
+          )
         ) : (
           <span className="pos-item-hint">
             <span className="pos-pill is-out">{S.pos.menu.soldOut}</span>

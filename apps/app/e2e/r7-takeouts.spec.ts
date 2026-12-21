@@ -66,11 +66,16 @@ test.describe('every takeout is reachable from the floor (#1300)', () => {
       for (const who of names) await takeout(page, dishName, who);
 
       const strip = page.getByRole('region', { name: 'Sin mesa' });
+      // Round 8 (#1300): the first two cards are one row; "Ver todos (N)" opens the rest.
+      const all = strip.getByRole('button', { name: /^Ver todos/ });
+      await expect(all).toBeVisible();
+      await all.click();
       for (const who of names) {
         const card = strip.locator('[data-order-id]', { hasText: who });
         await expect(card).toHaveCount(1);
-        // One scroll of the row brings it in: the row is no wider than the screen, so the card is
-        // inside it once scrolled to, and the page itself never scrolls sideways.
+        // Open, the cards are a grid no wider than the screen: each is on screen once scrolled
+        // to, and the page itself never scrolls sideways.
+        await expect(card).toBeVisible();
         await card.scrollIntoViewIfNeeded();
         const box = await card.boundingBox();
         expect(box).not.toBeNull();
@@ -82,14 +87,14 @@ test.describe('every takeout is reachable from the floor (#1300)', () => {
         () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
       );
       expect(spill).toBeLessThanOrEqual(1);
-      // The row is as wide as the screen and scrolls by itself (a phone lists them in a column).
+      // The list is as wide as the screen at most, and no longer scrolls sideways.
       const row = strip.locator('ul');
       const [clientWidth, scrollWidth] = await row.evaluate((el) => [
         el.clientWidth,
         el.scrollWidth,
       ]);
       expect(clientWidth).toBeLessThanOrEqual(screen.width);
-      if (screen.width > 720) expect(scrollWidth).toBeGreaterThan(clientWidth);
+      expect(scrollWidth).toBeLessThanOrEqual(clientWidth + 1);
       // The last one opens with one tap.
       const last = names[names.length - 1] ?? '';
       await strip.locator('[data-order-id]', { hasText: last }).click();

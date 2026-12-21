@@ -32,18 +32,6 @@ export function AddedToast({
   onGone: () => void;
 }) {
   const region = useRef<HTMLDivElement>(null);
-  // The dish tile last touched: a tap focuses no button on every device, so focus is no witness.
-  const touched = useRef<Element | null>(null);
-  useEffect(() => {
-    const note = (event: Event) => {
-      touched.current = event.target instanceof Element ? event.target.closest('.pos-tile') : null;
-    };
-    document.addEventListener('pointerdown', note, true);
-    return () => {
-      document.removeEventListener('pointerdown', note, true);
-    };
-  }, []);
-
   // #1218: the notice sits on the bottom edge of the menu, over no control: the search, the
   // categories, the head and the order are all outside it, on a phone and a tablet alike. Its
   // text lets taps through; only "Deshacer" and "Otro extra" take them.
@@ -55,13 +43,35 @@ export function AddedToast({
     // screen, a keyboard, the order panel growing), so it never lingers where the pane was.
     // #1287: a phone's menu keeps scroll room at its foot (`orderPhone.css`), so the waiter can
     // scroll the last row clear of this toast; the padding is inside the pane's own box.
+    // #1306 round 8: the notice lies over nothing. The pane gives up the band it takes (a bottom
+    // margin on the pane, or a top padding on an open sheet's lines), so no dish and no line is
+    // under it, only the pane's last row is scrolled instead of covered.
+    const menuEl = menu as HTMLElement;
+    // The sheet's lines are looked up at every placement (the sheet opens and closes while the
+    // notice shows); the one given a margin is kept so it is the one that gets it back.
+    const styled: { lines: HTMLElement | null } = { lines: null };
+    const release = () => {
+      menuEl.style.removeProperty('margin-bottom');
+      styled.lines?.style.removeProperty('margin-top');
+      styled.lines = null;
+    };
     const place = () => {
+      const sheetLines = document.querySelector<HTMLElement>(
+        '.pos-ticket.is-open .pos-ticket-scroll',
+      );
+      if (styled.lines !== null && styled.lines !== sheetLines) {
+        styled.lines.style.removeProperty('margin-top');
+        styled.lines = null;
+      }
+      if (sheetLines !== null) menuEl.style.removeProperty('margin-bottom');
+      const margin = Number.parseFloat(menuEl.style.marginBottom) || 0;
       const rect = menu.getBoundingClientRect();
       const pane = {
         left: rect.left,
         width: rect.width,
         height: rect.height,
-        bottom: rect.bottom,
+        // The pane's own foot, before it gave the band up.
+        bottom: rect.bottom + margin,
       };
       // A pane with no size (hidden) gives no place: the stylesheet's own corner stays.
       if (pane.width === 0 || pane.height === 0) {
@@ -81,19 +91,18 @@ export function AddedToast({
       // An open order sheet (a phone) takes it at the top of its lines; a dish whose tile is where
       // the bottom edge would put it moves the notice to the top of the dishes.
       const height = host.firstElementChild?.getBoundingClientRect().height ?? 0;
-      const lines = document.querySelector('.pos-ticket.is-open .pos-ticket-scroll');
-      const tile = (
-        touched.current ?? document.activeElement?.closest('.pos-tile')
-      )?.getBoundingClientRect();
-      const cats = menu.querySelector('.pos-cats')?.getBoundingClientRect();
+      const lines = sheetLines;
       let top: number | null = null;
       if (lines !== null) {
+        const margin = Number.parseFloat(lines.style.marginTop) || 0;
         const box = lines.getBoundingClientRect();
-        top = box.top + 4;
+        top = box.top - margin + 4;
+        lines.style.setProperty('margin-top', `${String(Math.round(height + 8))}px`);
+        styled.lines = lines;
         host.style.setProperty('--toast-left', `${String(Math.round(box.left + 8))}px`);
         host.style.setProperty('--toast-width', `${String(Math.round(box.width - 16))}px`);
-      } else if (tile !== undefined && tile.bottom > pane.bottom - 4 - height) {
-        top = Math.max(rect.top, cats?.bottom ?? 0) + 4;
+      } else if (height > 0) {
+        menuEl.style.setProperty('margin-bottom', `${String(Math.round(height + 8))}px`);
       }
       if (top === null) {
         delete host.dataset.at;
@@ -114,6 +123,7 @@ export function AddedToast({
       window.removeEventListener('resize', place);
       watch?.disconnect();
       classes?.disconnect();
+      release();
     };
   }, [notice]);
 

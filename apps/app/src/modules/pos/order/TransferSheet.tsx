@@ -246,8 +246,10 @@ function MergePanel({ order, floor, authority, canVoid, canDiscount, onMerge, on
   return (
     <>
       <p className="pos-field-hint">{options.length === 0 ? T.noOthers : T.mergeHint}</p>
+      {/* #1327: once the account is chosen and a manager's PIN is needed, it stands alone (with a
+          way to choose again): a listing of seven takeouts pushed the keys below the screen. */}
       <div className="pos-quick" role="group" aria-label={T.modes.merge}>
-        {options.map((each) => (
+        {(needsManager && picked !== null ? [picked] : options).map((each) => (
           <button
             key={each.id}
             type="button"
@@ -265,6 +267,18 @@ function MergePanel({ order, floor, authority, canVoid, canDiscount, onMerge, on
             </small>
           </button>
         ))}
+        {needsManager && picked !== null && options.length > 1 && (
+          <button
+            type="button"
+            className="pos-chip"
+            disabled={busy || pin.busy}
+            onClick={() => {
+              setPicked(null);
+            }}
+          >
+            {T.mergeChange}
+          </button>
+        )}
       </div>
       {needsManager ? (
         <>

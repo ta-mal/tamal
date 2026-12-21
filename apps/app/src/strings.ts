@@ -476,6 +476,9 @@ export const S = {
       elsewhere: 'Sin mesa',
       elsewhereCount: (n: number) => (n === 1 ? '1 pedido' : `${n} pedidos`),
       elsewhereEmpty: 'No hay pedidos para llevar ni ventas rápidas abiertas.',
+      // #1300: the orders with no table show the first few; this opens the rest in the same place.
+      elsewhereAll: (n: number) => `Ver todos (${String(n)})`,
+      elsewhereFewer: 'Ver menos',
       // DECISION (proposed, 2026-12-14, #727): the closed checks of the last 12 hours, where a
       // manager finds one to reopen.
       closedChecks: 'Cuentas cerradas',
@@ -1122,6 +1125,8 @@ export const S = {
       moveConfirm: (label: string) => `Mover a Mesa ${label}`,
       mergeHint: 'Los platillos pasan a la cuenta que elijas y esta cuenta se cierra sin cobrar.',
       noOthers: 'No hay otras cuentas abiertas.',
+      // #1327: with a manager's PIN to type, the chosen order stands alone so the keys fit.
+      mergeChange: 'Elegir otra cuenta',
       mergeConfirm: (name: string) => `Unir con ${name}`,
       mergePaid:
         'Esta cuenta tiene pagos, aunque estén cancelados, y no se puede unir. Pide ayuda a un gerente.',

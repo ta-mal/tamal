@@ -87,10 +87,13 @@ test.describe('the floor on the tablet (#164)', () => {
     await leaveOrder(page);
 
     // The whole order is $200.00; the button names the first part, not the table's total.
-    await page
+    // Other tests' takeouts may fold this card away (#1300): open them all.
+    const card = page
       .getByRole('region', { name: 'Sin mesa' })
-      .locator('[data-order-id]', { has: page.locator('.pos-folio', { hasText: folio }) })
-      .click();
+      .locator('[data-order-id]', { has: page.locator('.pos-folio', { hasText: folio }) });
+    await card.waitFor({ state: 'attached' });
+    if (!(await card.isVisible())) await page.getByRole('button', { name: /^Ver todos/ }).click();
+    await card.click();
     await expect(page.getByRole('dialog').getByRole('button', { name: /^Cobrar/ })).toHaveText(
       'Cobrar $100.00 · Parte 1 de 2',
     );
