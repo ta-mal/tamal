@@ -1,4 +1,4 @@
-import { enter, pairByLink } from './helpers';
+import { enter, lockTablet, pairByLink } from './helpers';
 import { expect, type Page, test } from './scoped';
 import { navigation, openTabletAs, places } from './shell-helpers';
 
@@ -105,8 +105,7 @@ test.describe('who gets the stock screen on a tablet (#185)', () => {
 
   test('locking the tablet asks for a PIN again', async ({ page }) => {
     await openTabletAs(page, 'Beto', '2222');
-    await page.getByRole('button', { name: 'Bloquear' }).click();
-    await expect(page.getByRole('heading', { name: '¿Quién eres?' })).toBeVisible();
+    await lockTablet(page);
   });
 
   test('the other sections of Inventario and the cost screens stay unbuilt', async ({ page }) => {

@@ -16,6 +16,7 @@ export const SIZE_NAMES = Object.keys(SIZES) as SizeName[];
 export const ALL_PLACES = [
   'Mesas',
   'Caja',
+  'Mi turno',
   'Impresoras',
   'Reportes',
   'Inventario',

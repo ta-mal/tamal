@@ -25,6 +25,8 @@ export const MODULES: readonly ModuleDefinition[] = [
     sections: [
       { id: 'floor', anyOf: ['pos.sell'], icon: 'tables' },
       { id: 'cash', anyOf: ['pos.shift', 'pos.cash_movement'], icon: 'drawer' },
+      // #1245: a waiter's own shift, read-only: whoever may sell has one.
+      { id: 'mine', anyOf: ['pos.sell'], icon: 'clock' },
     ],
     load: pos,
   },

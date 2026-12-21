@@ -25,6 +25,11 @@ const MODULES_ES: Readonly<Record<ModuleId, ModuleText>> = {
         description:
           'Las mesas por área y su estado: libre, ocupada o con la cuenta pedida. Desde aquí se abre un pedido para una mesa, para llevar o como venta rápida, se manda a cocina y se cobra.',
       },
+      mine: {
+        label: 'Mi turno',
+        description:
+          'Tus mesas abiertas, lo que has vendido en este turno y tus propinas. Solo se lee: no se puede cambiar.',
+      },
       cash: {
         label: 'Caja',
         description:
@@ -1202,6 +1207,55 @@ export const S = {
       cancelledPaidBody: (amount: string) =>
         `Se cobraron ${amount} y el cobro sigue registrado. No cobres más. Avisa a un gerente para reembolsar el dinero o revisar la cuenta.`,
       noNetwork: 'Se guarda en esta tablet.',
+    },
+    // DECISION (proposed, recommended default, 2026-12-20, #1245): "Mi turno" is read-only, own
+    // numbers only (a manager sees theirs too), from the orders this tablet holds.
+    mine: {
+      title: 'Mi turno',
+      noShiftTitle: 'Todavía no hay turno de caja abierto',
+      noShiftBody: 'Tus ventas y propinas aparecen aquí cuando abran la caja.',
+      sales: 'Mis ventas',
+      salesHint: (bills: number, tables: number) =>
+        `${bills === 1 ? '1 cuenta cobrada' : `${bills} cuentas cobradas`} · ${tables === 1 ? '1 mesa' : `${tables} mesas`}`,
+      tips: 'Mis propinas',
+      tipsNone: 'Todavía sin propinas.',
+      openTitle: 'Mesas abiertas',
+      openCount: (n: number) => (n === 1 ? '1 mesa abierta' : `${n} mesas abiertas`),
+      openNone: 'No tienes mesas abiertas.',
+      owed: (amount: string) => `Por cobrar ${amount}`,
+      takeout: 'Para llevar',
+      quick: 'Venta rápida',
+      handOver: 'Cambiar mesero',
+      handOverTitle: (label: string) => `Pasar ${label}`,
+      handOverTo: 'Toca el nombre de quien la atiende.',
+      handed: (label: string, name: string) => `${label} pasó a ${name}.`,
+      pending: (n: number) =>
+        n === 1
+          ? '1 cuenta todavía solo en esta tablet'
+          : `${n} cuentas todavía solo en esta tablet`,
+      pendingExplain: 'Se sube sola cuando vuelva el internet.',
+      synced: 'Todo está guardado en el servidor.',
+      refused: (n: number) =>
+        n === 1
+          ? '1 cuenta que el servidor no aceptó. Avísale a un gerente.'
+          : `${n} cuentas que el servidor no aceptó. Avísale a un gerente.`,
+      methods: {
+        cash: 'Efectivo',
+        card: 'Tarjeta',
+        transfer: 'Transferencia',
+        voucher: 'Vales',
+        other: 'Otro',
+        qr: 'QR',
+      } as Readonly<Record<string, string>>,
+      // Salir (Bloquear) with open tables: ask first (design 5.9, text `shift.handOverFirst`).
+      leaveTitle: 'Antes de salir',
+      leaveBody: (n: number) =>
+        n === 1
+          ? 'Tienes 1 mesa abierta. Pásala a otro mesero antes de salir.'
+          : `Tienes ${n} mesas abiertas. Pásalas a otro mesero antes de salir.`,
+      leaveSeeTables: 'Ver mis mesas',
+      leaveAnyway: 'Salir así',
+      leaveCancel: 'Cancelar',
     },
     cash: {
       title: 'Caja',

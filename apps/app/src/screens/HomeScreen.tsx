@@ -11,6 +11,7 @@ import { useConnectivity } from '../connectivity/store';
 import { ConnectionNote } from '../shell/ConnectionNote';
 import { type EmptyState, emptyStateFor } from '../shell/emptyState';
 import { ModuleView } from '../shell/ModuleView';
+import { LeaveButton } from './LeaveButton';
 import { Navigation } from '../shell/Navigation';
 import { SyncNote } from '../shell/SyncNote';
 import { useDestination } from '../shell/useDestination';
@@ -121,6 +122,7 @@ export function HomeScreen({
     [held, person.permissions],
   );
   const { current, go, moved } = useDestination(destinations);
+  const mineKey = destinations.find((d) => d.key === 'pos.mine')?.key;
   // What every order the POS writes records: this person, on this tablet.
   // The server's word once it answered; until then what the snapshot gave this person. Keyed by
   // its content: the check repeats every minute and a same list must not rebuild the context
@@ -166,15 +168,19 @@ export function HomeScreen({
     <Shell
       context={{ strong: paired.location.name, rest: paired.name }}
       actions={
-        <button
-          type="button"
-          className="btn btn-on-dark"
-          onClick={() => {
+        <LeaveButton
+          staffId={person.id}
+          onLock={() => {
             onLock(null);
           }}
-        >
-          {S.home.lock}
-        </button>
+          onSeeTables={
+            mineKey === undefined
+              ? null
+              : () => {
+                  go(mineKey);
+                }
+          }
+        />
       }
       nav={<Navigation destinations={destinations} current={current} onGo={go} />}
     >

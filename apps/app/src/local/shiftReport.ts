@@ -184,7 +184,7 @@ export function localShiftReport(input: LocalReportInput): ShiftReport {
 }
 
 /** The ids of the `qr` payments of the orders marked `device_qr_fact` (#950; the server's `_in_review_ids`). */
-function qrInReviewIds(orders: readonly Order[]): Set<string> {
+export function qrInReviewIds(orders: readonly Order[]): Set<string> {
   const ids = new Set<string>();
   for (const o of orders) {
     if (!(o.flags ?? []).includes('device_qr_fact')) continue;

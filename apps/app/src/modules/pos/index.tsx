@@ -6,6 +6,7 @@ import { useSyncState } from '../../local/store';
 import { PrintersScreen } from '../../print/PrintersScreen';
 import { CashScreen } from './cash/CashScreen';
 import { FloorScreen } from './floor/FloorScreen';
+import { MineScreen } from './mine/MineScreen';
 import { OrderScreen } from './order/OrderScreen';
 import { QrToast } from './QrToast';
 import type { OrderTarget } from './useOrderActions';
@@ -58,6 +59,7 @@ export default function PosModule(props: ModuleScreenProps) {
     );
   }
   if (paired && cash) built.cash = <CashScreen />;
+  if (paired && props.sections.some((s) => s.id === 'mine')) built.mine = <MineScreen />;
   return (
     <>
       <ModulePlaceholder {...props} built={built} />
