@@ -75,20 +75,6 @@
     contain: inline-size;
     position: relative;
   }
-  /* In the section's head, no taller than its title; its touch area is 44 px, reaching into the
-     gaps (as "Ver detalle" of the reopened band). */
-  .pos-elsewhere-all {
-    position: relative;
-    min-height: 30px;
-    padding: 0 12px;
-    font-size: 15px;
-    align-self: center;
-  }
-  .pos-elsewhere-all::after {
-    content: '';
-    position: absolute;
-    inset: -7px -4px;
-  }
   /* "Para llevar" and "Venta rápida" share the row of the filters, at its right end. */
   .pos-floor {
     grid-template-columns: minmax(0, 1fr) auto;
