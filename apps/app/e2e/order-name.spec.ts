@@ -160,6 +160,7 @@ test.describe('the name of an order with no table (#1246)', () => {
       await startTakeout(page);
       await addDish(page, dish);
       await page.getByRole('button', { name: 'Nombre (opcional)' }).click();
+      await expect(page.getByRole('textbox', { name: 'Nombre' })).toBeFocused();
       await page.keyboard.type('x'.repeat(60));
       await expect(page.getByRole('textbox', { name: 'Nombre' })).toHaveValue('x'.repeat(40));
       await page.keyboard.press('Enter');
@@ -181,6 +182,7 @@ test.describe('the name of an order with no table (#1246)', () => {
       await tablet(page, true);
       await startTakeout(page);
       await page.getByRole('button', { name: 'Nombre (opcional)' }).click();
+      await expect(page.getByRole('textbox', { name: 'Nombre' })).toBeFocused();
       await page.keyboard.type(who);
       await page.keyboard.press('Enter');
       await addDish(page, dish);
