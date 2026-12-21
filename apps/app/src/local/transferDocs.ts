@@ -3,6 +3,7 @@ import { counts } from '@tamal/money';
 import {
   type Actor,
   cancelCycle,
+  cleanName,
   eventOf,
   instantOf,
   PosError,
@@ -68,6 +69,24 @@ export function setGuests(order: Order, guests: number | null, actor: Actor): Or
   return saved(order, instantOf(actor.now), {
     guests,
     changed_at: { ...order.changed_at, guests: later(order.changed_at?.guests, actor.now) },
+  });
+}
+
+/**
+ * #1246 (proposed, recommended default): the optional name of an open order with no table
+ * ("Ana", "Barra 2"). Blank or null clears it; the name fact has its own clock and no event
+ * (contract section 5). The same name changes nothing.
+ */
+export function setName(order: Order, name: string | null, actor: Actor): Order {
+  requireOpen(order);
+  if (order.table_id != null) {
+    throw new PosError('not_table_less', 'an order with a table has no name: the table is it');
+  }
+  const clean = cleanName(name);
+  if ((order.name ?? null) === clean) return order;
+  return saved(order, instantOf(actor.now), {
+    name: clean,
+    changed_at: { ...order.changed_at, name: later(order.changed_at?.name, actor.now) },
   });
 }
 
@@ -345,22 +364,27 @@ export function mergeOrders(
         : (target.guests ?? 0) + source.guests;
   const guestsChange = sumGuests !== target.guests;
   const note = joinedNote(source, target);
+  // #1246: the name of the bill joined away is not lost when the one that stays has none (a name
+  // on the order that stays is the other tablet's, and stays). Only orders with no table have one.
+  const name = target.table_id == null && target.name == null ? (source.name ?? null) : null;
   const mergedTarget = saved(
     target,
     at,
     {
       lines: [...(target.lines ?? []), ...copies],
-      ...(guestsChange || note !== null
+      ...(guestsChange || note !== null || name !== null
         ? {
             changed_at: {
               ...target.changed_at,
               ...(guestsChange ? { guests: later(target.changed_at?.guests, actor.now) } : {}),
               ...(note === null ? {} : { note: later(target.changed_at?.note, actor.now) }),
+              ...(name === null ? {} : { name: later(target.changed_at?.name, actor.now) }),
             },
           }
         : {}),
       ...(guestsChange ? { guests: sumGuests } : {}),
       ...(note === null ? {} : { note }),
+      ...(name === null ? {} : { name }),
     },
     [
       eventOf('merged_in', actor, at, {

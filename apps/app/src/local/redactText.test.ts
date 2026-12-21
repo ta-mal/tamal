@@ -51,6 +51,7 @@ describe('redactOrderTexts', () => {
       id: 'o1',
       note: SAID,
       table_label: SAID,
+      name: SAID,
       discount,
       checks: [{ id: 'c1', label: SAID }],
       lines: [
@@ -74,6 +75,7 @@ describe('redactOrderTexts', () => {
     const out = redactOrderTexts(order);
     expect(out.note).toBe(HIDDEN);
     expect(out.table_label).toBe(HIDDEN);
+    expect(out.name).toBe(HIDDEN); // #1246
     expect(out.checks[0]?.label).toBe(HIDDEN);
     expect(out.lines?.[0]?.note).toBe(HIDDEN);
     expect(out.lines?.[0]?.modifiers?.[0]?.name).toBe(HIDDEN);

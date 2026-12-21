@@ -222,6 +222,7 @@ _ORDER_CLOCK = {
     "guests": "guests",
     "assigned_to": "assigned_to",
     "note": "note",
+    "name": "name",
     "channel": "channel",
     "discount": "discount",
     "split_mode": "split",

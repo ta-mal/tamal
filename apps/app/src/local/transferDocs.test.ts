@@ -9,6 +9,7 @@ import {
   mergeOrders,
   moveTable,
   setGuests,
+  setName,
 } from './transferDocs';
 
 const LOCATION = {
@@ -106,6 +107,50 @@ describe('setting the guests later (#1134)', () => {
   });
 });
 
+describe('naming an order with no table (#1246)', () => {
+  const takeout = () =>
+    openOrder({ location: LOCATION, folio: 'C-0003', table: null, channel: 'takeout' }, by(300));
+
+  it('opens with a name when one is given, and without one by default', () => {
+    expect(takeout().name).toBeNull();
+    const named = openOrder(
+      { location: LOCATION, folio: 'C-0004', table: null, channel: 'takeout', name: 'Ana' },
+      by(300),
+    );
+    expect(named.name).toBe('Ana');
+  });
+
+  it('sets the name with its own clock and no event, and clears it with null or blanks', () => {
+    const open = takeout();
+    const ana = setName(open, '  Ana   López ', by(300, 2000));
+    expect(ana.name).toBe('Ana López');
+    expect(ana.changed_at?.name).toBe('2026-12-13T18:00:02.000Z');
+    expect(ana.changed_at?.note).toBeNull();
+    expect(ana.events ?? []).toHaveLength((open.events ?? []).length);
+    const cleared = setName(ana, '   ', by(300, 3000));
+    expect(cleared.name).toBeNull();
+    expect(cleared.changed_at?.name).toBe('2026-12-13T18:00:03.000Z');
+    expect(setName(ana, null, by(300, 3000)).name).toBeNull();
+  });
+
+  it('changes nothing for the same name, and is 1 ms after a later clock', () => {
+    const ana = setName(takeout(), 'Ana', by(300, 5000));
+    expect(setName(ana, 'Ana', by(300, 6000))).toBe(ana);
+    const back = setName(ana, 'Beto', by(300, 1000));
+    expect(Date.parse(back.changed_at?.name ?? '')).toBe(
+      Date.parse(ana.changed_at?.name ?? '') + 1,
+    );
+  });
+
+  it('refuses a closed order, a table order and a name over 40 characters', () => {
+    const order = takeout();
+    expect(() => setName({ ...order, status: 'closed' }, 'Ana', by(300, 1))).toThrow(PosError);
+    expect(() => setName(table(1, '1'), 'Ana', by(300, 1))).toThrow(/table/);
+    expect(() => setName(order, 'x'.repeat(41), by(300, 1))).toThrow(PosError);
+    expect(setName(order, 'x'.repeat(40), by(300, 1)).name).toBe('x'.repeat(40));
+  });
+});
+
 describe('changing the waiter (#170)', () => {
   it('hands the order over with its own clock and an event', () => {
     const after = changeWaiter(table(1, '1'), id(301), by(300, 2000));
@@ -129,6 +174,31 @@ describe('changing the waiter (#170)', () => {
   it('changes nothing for the same waiter', () => {
     const order = table(1, '1');
     expect(changeWaiter(order, id(300), by(300, 1))).toBe(order);
+  });
+});
+
+describe('merging two orders with no table keeps a name (#1246)', () => {
+  const takeout = (n: number, name: string | null) =>
+    addLine(
+      openOrder(
+        { location: LOCATION, folio: `C-000${String(n)}`, table: null, channel: 'takeout', name },
+        by(300),
+      ),
+      { item: PASTOR, qty: 2 },
+      by(300, 10),
+    );
+
+  it('puts the name of the bill joined away on the one that stays when it has none', () => {
+    const { target } = mergeOrders(takeout(1, 'Lupe'), takeout(2, null), by(300, 60_000));
+    expect(target.name).toBe('Lupe');
+    expect(Date.parse(target.changed_at?.name ?? '')).toBeGreaterThan(0);
+  });
+
+  it('leaves the name of the one that stays, and a join of nameless orders nameless', () => {
+    const kept = mergeOrders(takeout(1, 'Lupe'), takeout(2, 'Ana'), by(300, 60_000)).target;
+    expect(kept.name).toBe('Ana');
+    expect(kept.changed_at?.name).toBeNull();
+    expect(mergeOrders(takeout(1, null), takeout(2, null), by(300, 60_000)).target.name).toBeNull();
   });
 });
 

@@ -270,6 +270,7 @@ _ORDER_FACTS: Mapping[str, tuple[str, ...]] = {
     "guests": ("guests",),
     "assigned_to": ("assigned_to",),
     "note": ("note",),
+    "name": ("name",),
     "channel": ("channel",),
     "discount": ("discount",),
 }

@@ -1,5 +1,5 @@
 /**
- * Generated from packages/api-contracts/openapi/tamal.v1.json (contract 0.59.0).
+ * Generated from packages/api-contracts/openapi/tamal.v1.json (contract 0.60.0).
  * Do not edit: run `pnpm generate:api`.
  */
 export type AdjustmentKind = 'opening_balance' | 'manual_adjustment';
@@ -1800,6 +1800,8 @@ export interface OrderChangedAt {
   discount?: string | null;
   /** Clock of `guests`. */
   guests?: string | null;
+  /** Clock of `name`. Set it too when clearing the name. */
+  name?: string | null;
   /** Clock of `note`. */
   note?: string | null;
   /** Clock of the split: `split_mode`, which checks are `in_split` and their `seq`. */
@@ -1984,6 +1986,8 @@ export interface Order {
   lines?: OrderLine[];
   location_id: string;
   merged_into_order_id?: string | null;
+  /** Since v0.60.0 (#1246): the optional name a waiter gives an order with no table (takeout, bar, 'Sin mesa'), up to 40 characters of free text typed by staff. Shown on the order's card, header, bill and kitchen ticket. It can change: it has its own clock, `changed_at.name`. */
+  name?: string | null;
   note?: string | null;
   opened_at: string;
   opened_by: string;

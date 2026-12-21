@@ -203,6 +203,24 @@ export interface OpenOrder {
   channel?: 'takeout' | 'counter';
   /** How many people sit at the table, when the waiter said (optional). */
   guests?: number | null;
+  /** #1246: the optional name of an order with no table (already cleaned by the caller). */
+  name?: string | null;
+}
+
+/** The longest name of an order with no table (contract `OrderName`). */
+export const MAX_ORDER_NAME = 40;
+
+/**
+ * #1246: a name as typed, cleaned: spaces trimmed and runs of them folded to one; blank is no
+ * name (null). A name over 40 characters is refused, never cut.
+ */
+export function cleanName(name: string | null | undefined): string | null {
+  const clean = (name ?? '').replace(/\s+/gu, ' ').trim();
+  if (clean === '') return null;
+  if (clean.length > MAX_ORDER_NAME) {
+    throw new PosError('bad_name', 'the name of an order is up to 40 characters');
+  }
+  return clean;
 }
 
 /** A dine-in order (or takeout or quick sale with no table) for the person at the screen, with no lines yet. */
@@ -229,12 +247,14 @@ export function openOrder(input: OpenOrder, actor: Actor): Order {
     cancelled_at: null,
     merged_into_order_id: null,
     note: null,
+    name: input.table === null ? cleanName(input.name) : null,
     discount: null,
     changed_at: {
       table: null,
       guests: null,
       assigned_to: null,
       note: null,
+      name: null,
       channel: null,
       discount: null,
       split: null,

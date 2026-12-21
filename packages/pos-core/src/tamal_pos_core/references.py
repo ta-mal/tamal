@@ -391,6 +391,9 @@ def redact_order_texts(order: Order) -> tuple[Order, bool]:
     labelled, hit_table = _label_of(out, "table_label")
     if hit_table:
         changes["table_label"] = labelled.table_label
+    named, hit_name = _label_of(out, "name")  # #1246: the name of a table-less order
+    if hit_name:
+        changes["name"] = named.name
     checks: list[Check] = []
     checks_hit = False
     for one_check in out.checks:

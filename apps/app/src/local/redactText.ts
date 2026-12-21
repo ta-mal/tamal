@@ -290,7 +290,7 @@ function event(e: OrderEvent): OrderEvent {
  * and void note, each reversal's note, each event's note and `data`.
  */
 export function redactOrderTexts(order: Order): Order {
-  let out = field(field(order, 'note'), 'table_label');
+  let out = field(field(field(order, 'note'), 'table_label'), 'name'); // #1246: the name too
   // A document from an older build may lack a list: the type says it is there, the disk may not.
   const held = Array.isArray(out.checks) ? (out.checks as readonly Check[]) : undefined;
   if (held !== undefined) {

@@ -158,6 +158,15 @@ def test_table_check_and_modifier_labels_and_event_data_are_masked() -> None:
     assert "4242 4242 4242 4242" not in out.model_dump_json()
 
 
+def test_the_name_of_an_order_is_masked_like_any_typed_text() -> None:
+    """#1246: a name is typed by staff, so a card number in it is masked."""
+    out, hit = redact_order_texts(order([line(1, 12000)], name=SAID))
+    assert hit and out.name == HIDDEN
+    assert "4242 4242 4242 4242" not in out.model_dump_json()
+    same, hit = redact_order_texts(order([line(1, 12000)], name="Barra 2"))
+    assert not hit and same.name == "Barra 2"
+
+
 def test_an_order_with_clean_labels_is_returned_as_it_is() -> None:
     clean = order(
         [line(1, 12000)],

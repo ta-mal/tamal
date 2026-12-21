@@ -14,7 +14,7 @@ import './mine.css';
 const T = S.pos.mine;
 
 const titleOf = (table: OpenTable) =>
-  orderTitle({ channel: table.channel, table_label: table.tableLabel });
+  orderTitle({ channel: table.channel, table_label: table.tableLabel, name: table.name });
 
 /**
  * "Mi turno" (#1245, design 08 section 5.9): the signed-in person's own shift on one screen, one

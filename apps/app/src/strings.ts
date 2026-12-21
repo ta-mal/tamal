@@ -1188,6 +1188,20 @@ export const S = {
       guestsAsk: '¿Cuántas personas?',
       guestsMore: 'Más personas',
       guestsChip: (n: number) => `${n} ${n === 1 ? 'persona' : 'personas'}`,
+      // DECISION (proposed, recommended default, #1246, D5): an order with no table takes an
+      // optional name (up to 40 characters, free text), never required. Text: "Nombre
+      // (opcional)", "Cambiar nombre", "Nombre del pedido", "Barra 1", "Guardar", "Quitar nombre".
+      name: {
+        chip: 'Nombre (opcional)',
+        change: 'Cambiar nombre',
+        title: 'Nombre del pedido',
+        subtitle: 'Para distinguirlo de los demás. No es obligatorio.',
+        label: 'Nombre',
+        placeholder: 'Ej. Ana o Barra 2',
+        quick: ['Barra 1', 'Barra 2', 'Barra 3'] as readonly string[],
+        save: 'Guardar',
+        clear: 'Quitar nombre',
+      },
       back: 'Volver a las mesas',
       loading: 'Abriendo el pedido…',
       missingTitle: 'No encontramos este pedido',
@@ -1336,6 +1350,8 @@ export const S = {
       table_taken: 'Esa mesa ya tiene una cuenta abierta. Elige una mesa libre o une las cuentas.',
       not_dine_in: 'Esta cuenta no tiene mesa que cambiar.',
       bad_guests: 'Las personas son un número del 1 al 99.',
+      bad_name: 'El nombre puede tener hasta 40 caracteres.',
+      not_table_less: 'Las cuentas con mesa se llaman por su mesa.',
       waiter_not_allowed: 'Esa persona no puede tomar cuentas.',
       merge_same: 'Elige otra cuenta: una cuenta no se une consigo misma.',
       merge_paid:

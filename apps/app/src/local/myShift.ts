@@ -28,6 +28,8 @@ export interface OpenTable {
   tableId: string | null;
   /** The table's label as the order wrote it; null for takeout and quick sales. */
   tableLabel: string | null;
+  /** #1246: the name of an order with no table, when it has one. */
+  name: string | null;
   folio: string;
   channel: Order['channel'];
   openedAt: string;
@@ -115,6 +117,7 @@ export function myShiftOf(input: MyShiftInput): MyShift {
     orderId: o.id,
     tableId: o.table_id ?? null,
     tableLabel: o.table_label ?? null,
+    name: o.name ?? null,
     folio: o.folio,
     channel: o.channel,
     openedAt: o.opened_at,

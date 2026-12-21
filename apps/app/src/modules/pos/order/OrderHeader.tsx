@@ -12,6 +12,8 @@ interface OrderHeaderProps {
   /** The chips are gone (the first send): the count of people is folded into the title (5.1). */
   foldGuests?: boolean;
   headingLevel: 1 | 2;
+  /** #1246: the optional name chip of an order with no table; left out: no chip. */
+  nameChip?: { name: string | null; onOpen: () => void } | undefined;
   /** Move the order, join it into another or hand it to another waiter (#170); left out: no button. */
   onTransfer?: (() => void) | undefined;
   /** Cancel the whole check (#168); left out: no button. */
@@ -25,6 +27,7 @@ export function OrderHeader({
   onBack,
   foldGuests = false,
   headingLevel,
+  nameChip,
   onTransfer,
   onCancel,
 }: OrderHeaderProps) {
@@ -38,6 +41,14 @@ export function OrderHeader({
       </button>
       <Title>{order === null ? fallbackTitle : orderTitle(order) + people}</Title>
       {order !== null && <small className="pos-folio">{order.folio}</small>}
+      {nameChip !== undefined && (
+        <button type="button" className="pos-name-chip" onClick={nameChip.onOpen}>
+          <Icon name="edit" />
+          <span>
+            {nameChip.name === null ? S.pos.orderScreen.name.chip : S.pos.orderScreen.name.change}
+          </span>
+        </button>
+      )}
       {onTransfer !== undefined && (
         <button
           type="button"

@@ -21,6 +21,7 @@ import { totalsMatch } from '@tamal/money';
 import { describe, expect, it } from 'vitest';
 import {
   billTicket,
+  destinationOf,
   formatCentavos,
   kitchenTicket,
   paper,
@@ -297,6 +298,43 @@ describe('kitchenTicket', () => {
     const ticket = SAMPLE_TICKETS.kitchen();
     expect(ticket.beep).toBe(true);
     expect(text(ticket)).toContain('13:40');
+  });
+});
+
+describe('the name of an order with no table (#1246)', () => {
+  const text = (ticket: Ticket) =>
+    ticketToText(composeTicket(ticket, { columns: 48, codePage: 'cp850' })).join('\n');
+  const takeout: Order = {
+    ...SAMPLE_OPEN_ORDER,
+    channel: 'takeout',
+    table_id: null,
+    table_label: null,
+    name: 'Ana',
+  };
+
+  it('is said after the channel, and a table-less order without one reads as before', () => {
+    expect(destinationOf(takeout)).toBe('Para llevar · Ana');
+    expect(destinationOf({ ...takeout, name: null })).toBe('Para llevar');
+    expect(destinationOf({ channel: 'takeout', table_label: null })).toBe('Para llevar');
+  });
+
+  it('is on the kitchen ticket and on the bill', () => {
+    const unsent = (takeout.lines ?? []).filter((line) => !line.sent_at);
+    const kitchen = kitchenTicket({
+      order: takeout,
+      station: SAMPLE_KITCHEN,
+      lines: unsent.length > 0 ? unsent : (takeout.lines ?? []),
+      sentAt: '2026-12-01T13:50:00-06:00',
+      context: SAMPLE_CONTEXT,
+    });
+    // the kitchen prints its destination in big letters, spaced out
+    expect(text(kitchen).replaceAll(' ', '')).toContain('Parallevar·Ana');
+    const bill = billTicket({
+      order: takeout,
+      printedAt: '2026-12-01T14:10:00-06:00',
+      context: SAMPLE_CONTEXT,
+    });
+    expect(text(bill)).toContain('Para llevar · Ana');
   });
 });
 

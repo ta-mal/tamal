@@ -27,13 +27,15 @@ export interface TicketContext {
 }
 
 /** Where the order goes, as a cook or a customer reads it: "Mesa 4", "Para llevar". */
-export function destinationOf(order: Pick<Order, 'channel' | 'table_label'>): string {
+export function destinationOf(order: Pick<Order, 'channel' | 'table_label' | 'name'>): string {
   const label = order.table_label?.trim();
   if (order.channel === 'dine_in') {
     return label === undefined || label === '' ? paper.channel.dine_in : paper.table(label);
   }
   const channel = paper.channel[order.channel];
-  return label === undefined || label === '' ? channel : `${channel} · ${label}`;
+  // #1246: the name of an order with no table, after its channel ("Para llevar · Ana").
+  const said = label === undefined || label === '' ? order.name?.trim() : label;
+  return said === undefined || said === '' ? channel : `${channel} · ${said}`;
 }
 
 export function staffName(context: TicketContext, id: string | null | undefined): string | null {
