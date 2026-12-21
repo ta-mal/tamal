@@ -11,8 +11,9 @@ old rule and is stored and flagged `permission_missing`, never refused):
 - the payment is cash and was taken by the person who reverses it (`reversal.by`);
 - the reversal has the reason `undo_charge`, no `authorized_by`, and is dated at most `WINDOW`
   after the payment (never before it);
-- the payment is the newest of the bill (it is the one that closed it: a part payment, or one
-  before the closing payment, is not an undo) and the bill closed (a `closed` event or
+- no other payment was taken from this payment's moment up to the reversal (it is the one that
+  closed the bill: a part payment, or one before the closing payment, is not an undo; a payment
+  taken after the undo is a new charge) and the bill closed (a `closed` event or
   `closed_at`) from `CLOSE_SLACK` before the payment up to the reversal, with no reopening
   between that close and the payment (an earlier cycle's close does not count);
 - the `reopened` event has the same reason, no `authorized_by`, the same person, the same
@@ -61,11 +62,12 @@ def undo_charge_of(order: Order) -> UndoCharge:
             and payment.method is PaymentMethod.cash
             and back.by == payment.created_by
             and dt.timedelta(0) <= back.at - payment.created_at <= WINDOW
-            # The payment that closed the bill is the newest of the bill: one taken after it
-            # was not the one that closed it, whatever was reversed (a part payment, or a
-            # payment before the closing one, keeps the manager rule).
-            and all(
-                other.created_at < payment.created_at
+            # The payment that closed the bill is the newest of the bill when it is reversed: one
+            # taken after it, before the reversal, was not the one that closed it (a part payment,
+            # or a payment before the closing one, keeps the manager rule). A payment taken after
+            # the undo is a new charge and says nothing about this one.
+            and not any(
+                payment.created_at <= other.created_at <= back.at
                 for other in order.payments
                 if other.id != payment.id
             )
@@ -87,7 +89,7 @@ def undo_charge_of(order: Order) -> UndoCharge:
         closed_with_it = any(
             payment.created_at - CLOSE_SLACK <= close <= back.at
             and not any(
-                close < event.at <= payment.created_at
+                close <= event.at <= payment.created_at
                 for event in reopenings
                 if event.id not in paired
             )

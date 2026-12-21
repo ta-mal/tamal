@@ -29,6 +29,7 @@ from tamal_contracts import pos as p
 from tamal_contracts.pos import SyncFlag
 from tamal_contracts.sync import PushOutcome
 from tamal_pos_core import merge_order
+from tamal_pos_core.undo_charge import undo_charge_of
 
 KNOWS = replace(CTX, staff=STAFF, menu_item_ids=ITEMS)
 PAID = uid(6, 1)
@@ -255,7 +256,35 @@ def test_an_undo_then_a_part_payment_then_a_crafted_undo_is_flagged() -> None:
         reopen_count=2,
         events=[*with_part.events, reopened],
     )
+    # By the new rule alone: the part payment is not exempt (the honest undo before it is).
+    assert part.id not in undo_charge_of(crafted).payments
+    assert done.payments[0].id in undo_charge_of(crafted).payments
     assert SyncFlag.permission_missing in flags_of(crafted)
+
+
+def test_an_undo_a_new_charge_and_a_second_undo_all_stay_clean() -> None:
+    """The reason to undo: the waiter charges again. A payment taken after the first undo
+    must not turn the first undo into a flag, nor the second undo into one."""
+    first = undone(t=102)
+    recharge = payment(2, first.totals.total, t=104, method="cash")
+    closed_again = edit(
+        first,
+        104,
+        payments=[*first.payments, recharge],
+        status=p.OrderStatus.closed,
+        events=[*first.events, event(5, "closed", t=104, by=CASHIER)],
+    )
+    assert flags_of(closed_again) == []
+    back, reopened = _undo_marks(106, 3, 2, recharge.id)
+    second = edit(
+        closed_again,
+        106,
+        payments=with_payment(closed_again, recharge.id, reversal=back),
+        status=p.OrderStatus.open,
+        reopen_count=2,
+        events=[*closed_again.events, reopened],
+    )
+    assert flags_of(second) == []
 
 
 def test_a_manager_authorizing_it_stays_clean_as_before() -> None:
