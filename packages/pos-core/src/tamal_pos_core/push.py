@@ -327,14 +327,7 @@ def _in_sight(
         if merged.document is not None:
             after[order.id] = merged.document
     before = {id: stored.orders[id] for id in after if id in stored.orders}
-    targets = {
-        into: stored.orders[into]
-        for order in after.values()
-        if (into := order.merged_into_order_id) is not None
-        and into not in after
-        and into in stored.orders
-    }
-    return MergeSight(orders=after, held=before, stored=targets)
+    return MergeSight(orders=after, held=before)
 
 
 def _merging(

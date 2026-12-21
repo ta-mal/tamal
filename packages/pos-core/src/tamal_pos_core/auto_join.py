@@ -8,27 +8,37 @@ away: the dishes moved between two bills of one party. The server therefore leav
 out of the `pos.void` check, and only those, when everything below holds (the narrowest
 exception; any other case keeps the old rule):
 
-- the bill is merged into another one of the same table (both have a `table_id`);
+- the bill is merged into another one of the same table (both have a `table_id`), and that
+  bill is in the same push (a copy is new only there);
 - both were opened at most `WINDOW` apart (`opened_at` is set once, so no tablet can move it);
 - neither has any payment (a reversed one too), discount (the order's or a dish's) or split;
-- the bill's `merged_out` event and the other bill's `merged_in` event of one instant are both
-  marked `data.automatic: true` by the tablet;
-- the void is of a dish voided at that instant for which the other bill holds a copy
-  (`_is_copy`, one copy for one dish), and the cancel is the one the join made
-  (`data.reason` is `merged` and `data.into_order_id` the other bill), with no sent dish left
-  live on the bill.
+- the bill's `merged_out` event (into the other bill) and the other bill's `merged_in` event
+  (from this bill) of one instant are both marked `data.automatic: true` by the tablet;
+- the void is of a dish voided at that instant for which the other bill holds a copy the push
+  brings: a line the server did not hold, created exactly at that instant (the tablet writes
+  the void and the copies at one `at`), with the dish's item, quantity, price, tax rate and
+  options and the dish's `sent_at`, live. One copy covers one dish, across every bill of the
+  push merged into that one (`moved_lines` shares them out the same way);
+- the cancel is the one the join made (`data.reason` is `merged` and `data.into_order_id` the
+  other bill), with no sent dish left live on the bill. A reopened bill's cancel is still held
+  by the cancel-cycle rule (`cancel_cycle`).
 
-The other bill is read as this push leaves it, else as the server holds it, so a bill pushed
-again alone is judged the same way. The marks are the tablet's word, like every fact; what the
-server checks is what they exempt: dishes that stand on the other bill.
+A bill the server already accepted stays accepted: a void of a sent dish and a cancel that the
+held document carries unchanged, held with no `permission_missing`, are not asked again. So a
+push repeated after a lost answer, or one that comes after a payment on the other bill, does not
+hold what was clean.
+
+The marks are the tablet's word, like every fact; what the server checks is what they exempt:
+dishes that stand on the other bill, new with this push.
 """
 
 import datetime as dt
 from dataclasses import dataclass
 from uuid import UUID
 
-from tamal_contracts.pos import Order, OrderEventKind
-from tamal_pos_core.merge_voids import MergeSight, _is_copy
+from tamal_contracts.pos import Order, OrderEventKind, SyncFlag
+from tamal_pos_core.merge_copies import copy_key
+from tamal_pos_core.merge_voids import MergeSight
 
 WINDOW = dt.timedelta(minutes=5)
 
@@ -54,45 +64,98 @@ def _plain(order: Order) -> bool:
     )
 
 
-def _automatic_instants(order: Order, kind: OrderEventKind) -> set[dt.datetime]:
-    return {e.at for e in order.events if e.kind is kind and e.data.get("automatic") is True}
+def _instants(order: Order, kind: OrderEventKind, key: str, other: UUID) -> set[dt.datetime]:
+    """The instants of `order`'s automatic events of `kind` whose `data[key]` names `other`."""
+    return {
+        e.at
+        for e in order.events
+        if e.kind is kind and e.data.get("automatic") is True and e.data.get(key) == str(other)
+    }
 
 
-def auto_join_of(order: Order, sight: MergeSight, tolerance: dt.timedelta) -> AutoJoin:
-    """The acts of `order` (as merged now) an automatic join exempts; empty when it is none."""
+def _already_accepted(order: Order, held: Order | None) -> AutoJoin:
+    """The sent voids and cancels `held` carries as they are now, when `held` was clean."""
+    if held is None or SyncFlag.permission_missing in held.flags:
+        return NO_AUTO_JOIN
+    voids = {x.id: x.void for x in held.lines if x.void is not None and x.sent_at is not None}
+    lines = {
+        x.id
+        for x in order.lines
+        if x.void is not None and x.sent_at is not None and voids.get(x.id) == x.void
+    }
+    cancels = {e.id for e in held.events if e.kind is OrderEventKind.cancelled}
+    return AutoJoin(
+        lines=frozenset(lines),
+        events=frozenset(e.id for e in order.events if e.id in cancels),
+    )
+
+
+def _joined(order: Order, sight: MergeSight) -> AutoJoin:
     into = order.merged_into_order_id
-    target = None if into is None else sight.orders.get(into) or sight.stored.get(into)
+    target = None if into is None else sight.orders.get(into)
     if target is None or target.id == order.id:
         return NO_AUTO_JOIN
     if order.table_id is None or order.table_id != target.table_id:
         return NO_AUTO_JOIN
     if abs(order.opened_at - target.opened_at) > WINDOW or not (_plain(order) and _plain(target)):
         return NO_AUTO_JOIN
-    instants = _automatic_instants(order, OrderEventKind.merged_out) & _automatic_instants(
-        target, OrderEventKind.merged_in
+    held = sight.held.get(target.id)
+    had = {x.id for x in held.lines} if held is not None else set()
+    pool = sorted(
+        (x for x in target.lines if x.id not in had and x.void is None and x.superseded_by is None),
+        key=lambda x: (x.created_at, x.id),
     )
-    if not instants:
-        return NO_AUTO_JOIN
     used: set[UUID] = set()
     moved: set[UUID] = set()
-    for line in sorted(order.lines, key=lambda x: (x.created_at, x.id)):
-        if line.void is None or line.void.at not in instants:
+    # Every bill of the push merged into the target shares its copies, in a fixed order.
+    sources = {o.id: o for o in sight.orders.values() if o.merged_into_order_id == target.id}
+    sources[order.id] = order
+    for source_id in sorted(sources):
+        source = sources[source_id]
+        if source_id == target.id or not (_plain(source) and source.table_id == target.table_id):
             continue
-        copy = next(
-            (c for c in target.lines if c.id not in used and _is_copy(c, line, tolerance)), None
-        )
-        if copy is not None:
-            used.add(copy.id)
-            moved.add(line.id)
+        if abs(source.opened_at - target.opened_at) > WINDOW:
+            continue
+        instants = _instants(source, OrderEventKind.merged_out, "into_order_id", target.id)
+        instants &= _instants(target, OrderEventKind.merged_in, "from_order_id", source.id)
+        for line in sorted(source.lines, key=lambda x: (x.created_at, x.id)):
+            if line.void is None or line.void.at not in instants:
+                continue
+            copy = next(
+                (
+                    c
+                    for c in pool
+                    if c.id not in used
+                    and copy_key(c) == copy_key(line)
+                    and c.created_at == line.void.at
+                    and c.sent_at == line.sent_at
+                ),
+                None,
+            )
+            if copy is not None:
+                used.add(copy.id)
+                if source_id == order.id:
+                    moved.add(line.id)
+    instants = _instants(order, OrderEventKind.merged_out, "into_order_id", target.id)
+    instants &= _instants(target, OrderEventKind.merged_in, "from_order_id", order.id)
     # The cancel is exempt only when no sent dish is left behind: each one is on the other bill.
     # A dish voided before the join was a void of its own and stays so.
     left = [x for x in order.lines if x.sent_at is not None and x.void is None]
     cancels = {
         e.id
         for e in order.events
-        if not left
+        if instants
+        and not left
         and e.kind is OrderEventKind.cancelled
         and e.data.get("reason") == "merged"
         and e.data.get("into_order_id") == str(target.id)
     }
     return AutoJoin(lines=frozenset(moved), events=frozenset(cancels))
+
+
+def auto_join_of(order: Order, sight: MergeSight) -> AutoJoin:
+    """The acts of `order` (as merged now) an automatic join exempts; empty when it is none."""
+    held = sight.held.get(order.id)
+    now = _joined(order, sight)
+    before = _already_accepted(order, held)
+    return AutoJoin(lines=now.lines | before.lines, events=now.events | before.events)

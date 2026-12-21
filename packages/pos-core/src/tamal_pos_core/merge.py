@@ -665,7 +665,7 @@ def merge_order(
         # it by `permission_missing` alone, which ends when the permission comes back.
         if ctx.proof_keys is not UNCHECKED and not approver_lost_void(stored, merged, ctx.staff):
             flags.add(SyncFlag.identity_unverified)
-    auto = auto_join_of(merged, sight, ctx.clock_skew_tolerance) if sight else NO_AUTO_JOIN
+    auto = auto_join_of(merged, sight) if sight is not None else NO_AUTO_JOIN
     flags |= state_flags_of_order(merged, ctx, auto)
     # #879: only the server makes a `qr` payment, its events or its reversal (section 5.10).
     # The mark `device_qr_fact` is sticky (carried from `stored` by `_finish`) and the hold rides

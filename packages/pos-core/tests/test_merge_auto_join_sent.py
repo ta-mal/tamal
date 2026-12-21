@@ -51,6 +51,11 @@ def _data(kind: str, n: int, automatic: bool, **data: Any) -> p.OrderEvent:
     return made.model_copy(update={"data": {**data, **({"automatic": True} if automatic else {})}})
 
 
+def _copy_of(dish: p.OrderLine, n: int) -> p.OrderLine:
+    """The copy a join makes: the same dish and `sent_at`, created at the join's instant."""
+    return dish.model_copy(update={"id": uid(2, n), "created_at": at(JOIN_T), "void": None})
+
+
 def _pair(
     *,
     automatic: bool = True,
@@ -89,7 +94,7 @@ def _pair(
         cancelled_at=at(JOIN_T + 1),
         **extra,
     )
-    copy = _sent(10, JOIN_T).model_copy(update={"created_at": at(JOIN_T)})
+    copy = _copy_of(taco, 10)
     target = order(
         [_sent(2, 0), copy],
         id=KEEPS,
@@ -99,14 +104,21 @@ def _pair(
     return [target, source]
 
 
-def _flags(orders: list[p.Order]) -> dict[Any, list[SyncFlag]]:
+def _push(
+    orders: list[p.Order], held: dict[Any, p.Order] | None = None
+) -> tuple[dict[Any, list[SyncFlag]], dict[Any, p.Order]]:
+    """Flags per order and what the server holds after the push."""
     request = PushRequest(
         device_id=CTX.device_id, location_id=CTX.location_id, sent_at=at(JOIN_T + 60),
         orders=as_json(orders),
     )  # fmt: skip
-    done = merge_push(request, StoredDocuments(), KNOWS)
+    done = merge_push(request, StoredDocuments(orders=dict(held or {})), KNOWS)
     assert all(r.outcome is not PushOutcome.rejected for r in done.results)
-    return {r.id: r.flags for r in done.results}
+    return {r.id: r.flags for r in done.results}, (held or {}) | {o.id: o for o in done.orders}
+
+
+def _flags(orders: list[p.Order]) -> dict[Any, list[SyncFlag]]:
+    return _push(orders)[0]
 
 
 def test_an_automatic_join_of_sent_dishes_needs_no_pin() -> None:
@@ -174,6 +186,79 @@ def test_a_manager_join_is_still_fine() -> None:
     ]
     manager = edit(folded, 20, lines=lines, events=cancelled)
     assert SyncFlag.permission_missing not in _flags([kept, manager])[FOLDS]
+
+
+def test_a_dish_the_other_bill_already_had_is_no_copy() -> None:
+    """Two sent tacos voided at the join, one copy: the other bill's own taco (same dish, sent,
+    created minutes earlier) is no second copy, so one dish would vanish: held."""
+    kept, folded = _pair()
+    second = _sent(3, 61)
+    voided = second.model_copy(update={"void": folded.lines[0].void})
+    two = edit(folded, 21, lines=[*folded.lines, voided])
+    flags = _flags([kept, two])
+    assert SyncFlag.permission_missing in flags[FOLDS]
+    # with its own copy there is no hold
+    both = edit(kept, 21, lines=[*kept.lines, _copy_of(second, 11)])
+    assert _flags([both, two])[FOLDS] == []
+
+
+def test_one_copy_covers_one_dish_across_every_bill_folded_into_the_same_bill() -> None:
+    kept, folded = _pair()
+    other_id = uid(9, 3)
+    taco = _sent(5, 61)
+    other = order(
+        [taco.model_copy(update={"void": folded.lines[0].void})],
+        id=other_id,
+        folio="A-0003",
+        table_id=TABLE,
+        opened_at=at(61),
+        events=[
+            event(30, "sent", t=62),
+            _data("merged_out", 31, True, into_order_id=str(KEEPS)),
+            _data("cancelled", 32, False, reason="merged", into_order_id=str(KEEPS), cycle=0),
+        ],
+        merged_into_order_id=KEEPS,
+        status=p.OrderStatus.cancelled,
+        cancelled_at=at(JOIN_T + 1),
+    )
+    ins = [*kept.events, _data("merged_in", 33, True, from_order_id=str(other_id))]
+    shared = edit(kept, 22, events=ins)
+    flags = _flags([shared, folded, other])
+    assert [SyncFlag.permission_missing in flags[x] for x in (FOLDS, other_id)].count(True) == 1
+    # a copy each: both fine
+    second = edit(shared, 23, lines=[*shared.lines, _copy_of(taco, 12)])
+    assert _flags([second, folded, other]) == {KEEPS: [], FOLDS: [], other_id: []}
+
+
+def test_an_accepted_join_stays_accepted_when_pushed_again_or_after_a_payment() -> None:
+    kept, folded = _pair()
+    flags, held = _push([kept, folded])
+    assert flags == {KEEPS: [], FOLDS: []}
+    # the same push again (a lost answer), the folded bill alone, and after a payment on the
+    # bill that stays
+    assert _push([kept, folded], held)[0][FOLDS] == []
+    assert _push([folded], held)[0][FOLDS] == []
+    paid = edit(kept, 40, payments=[payment(2, 500)])
+    flags, held = _push([paid], held)
+    assert _push([folded], held)[0][FOLDS] == []
+    # a join that was held is not cleared by pushing it again with the other bill held back
+    _, bad = _push(_pair(automatic=False))
+    assert SyncFlag.permission_missing in _push([_pair()[1]], bad)[0][FOLDS]
+
+
+def test_the_merged_in_event_must_name_this_bill() -> None:
+    kept, folded = _pair()
+    elsewhere = edit(
+        kept,
+        50,
+        events=[
+            x.model_copy(update={"data": {**x.data, "from_order_id": str(uid(9, 77))}})
+            if x.kind.value == "merged_in"
+            else x
+            for x in kept.events
+        ],
+    )
+    assert SyncFlag.permission_missing in _flags([elsewhere, folded])[FOLDS]
 
 
 _ = (dt, Callable)
