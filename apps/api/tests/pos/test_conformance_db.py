@@ -361,6 +361,12 @@ def pin_me(w: Walk, review: Review, device: UUID, tablet: dict[str, str]) -> Non
     ).fetchone()
     assert row is not None, "the walk's tenant sells a dish at Centro"
     dish, marked_at = row[0], dt.datetime.now(dt.UTC)
+    held = review.admin.execute(
+        "select is_available, availability_changed_at from public.menu_item_location"
+        " where menu_item_id = %s and location_id = %s",
+        (dish, CENTRO),
+    ).fetchone()
+    before = held
     proof = pin.prove(
         proof_key(rig, device, manager),
         pin.authorization_message(manager, device, "item_sold_out", dish, marked_at),
@@ -375,10 +381,28 @@ def pin_me(w: Walk, review: Review, device: UUID, tablet: dict[str, str]) -> Non
         },
     )  # fmt: skip
     # put the dish back as the seed has it: the seeded snapshot tests of this run read the same rows
+    # (the row stays: it holds the dish's station; only the two availability columns go back)
     review.admin.execute("set session_replication_role = replica")
-    review.admin.execute("delete from public.menu_item_location where menu_item_id = %s", (dish,))
-    review.admin.execute("delete from public.audit_log where entity_id = %s", (dish,))
-    review.admin.execute("set session_replication_role = origin")
+    try:
+        if before is None:  # a dish with no row of its own: the call made one
+            review.admin.execute(
+                "delete from public.menu_item_location"
+                " where menu_item_id = %s and location_id = %s",
+                (dish, CENTRO),
+            )
+        else:
+            review.admin.execute(
+                "update public.menu_item_location set is_available = %s,"
+                " availability_changed_at = %s where menu_item_id = %s and location_id = %s",
+                (before[0], before[1], dish, CENTRO),
+            )
+        review.admin.execute(
+            "delete from public.audit_log where entity_id = %s"
+            " and action = 'menu_item.availability_set'",
+            (dish,),
+        )
+    finally:
+        review.admin.execute("set session_replication_role = origin")
     typed = session(rig, device, manager, dt.datetime.now(dt.UTC))
     body = typed.model_dump(mode="json", exclude={"flags"})
     staff = w.call("POST", "/v1/pos/sessions", 201, tablet, body=body)

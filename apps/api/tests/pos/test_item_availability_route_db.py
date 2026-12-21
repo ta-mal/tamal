@@ -22,19 +22,48 @@ from tamal_contracts.availability import ItemAvailability, proof_subject
 
 pytestmark = pytest.mark.db
 
+# What each rig dish showed before a test touched it: None when it had no row at the location.
+ORIGINAL: dict[UUID, bool | None] = {}
+
 
 @pytest.fixture
 def pins(rig: Rig, db_url: str) -> Iterator[Pins]:
+    where = (rig.item, rig.here)
+    with psycopg.connect(db_url, autocommit=True) as admin:
+        held = admin.execute(
+            "select is_available, availability_changed_at from public.menu_item_location"
+            " where menu_item_id = %s and location_id = %s",
+            where,
+        ).fetchone()
+    # A seeded dish has a row (its station); only what a test changes is put back, never the row.
+    ORIGINAL[rig.item] = None if held is None else held[0]
     with pin_rig(rig, db_url) as p:
         try:
             yield p
         finally:
             with psycopg.connect(db_url, autocommit=True) as admin:
-                admin.execute("set session_replication_role = replica")
-                admin.execute(
-                    "delete from public.menu_item_location where menu_item_id = %s", (rig.item,)
-                )
-                admin.execute("delete from public.audit_log where entity_id = %s", (rig.item,))
+                try:
+                    admin.execute("set session_replication_role = replica")
+                    if held is None:
+                        admin.execute(
+                            "delete from public.menu_item_location"
+                            " where menu_item_id = %s and location_id = %s",
+                            where,
+                        )
+                    else:
+                        admin.execute(
+                            "update public.menu_item_location set is_available = %s,"
+                            " availability_changed_at = %s"
+                            " where menu_item_id = %s and location_id = %s",
+                            (held[0], held[1], *where),
+                        )
+                    admin.execute(
+                        "delete from public.audit_log where entity_id = %s"
+                        " and action = 'menu_item.availability_set'",
+                        (rig.item,),
+                    )
+                finally:
+                    admin.execute("set session_replication_role = origin")
 
 
 def now() -> dt.datetime:
@@ -134,7 +163,7 @@ def test_a_proof_that_does_not_check_changes_nothing(pins: Pins) -> None:
         put(pins, False, at, item=uuid4()),
     ):
         assert refused.status_code in (403, 404)
-    assert available(pins) is None and audits(pins) == 0
+    assert available(pins) == ORIGINAL[pins.rig.item] and audits(pins) == 0
 
 
 def test_a_person_without_pos_void_may_not(pins: Pins) -> None:
@@ -142,10 +171,10 @@ def test_a_person_without_pos_void_may_not(pins: Pins) -> None:
     seal_pins(pins.rig)
     answer = put(pins, False, now(), who=waiter)
     assert answer.status_code == 403
-    assert available(pins) is None
+    assert available(pins) == ORIGINAL[pins.rig.item]
 
 
 def test_a_stranger_token_is_not_a_tablet(pins: Pins) -> None:
     answer = put(pins, False, now(), token="tamal_dev_" + "x" * 43)
     assert answer.status_code == 401
-    assert available(pins) is None
+    assert available(pins) == ORIGINAL[pins.rig.item]
