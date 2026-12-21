@@ -131,8 +131,8 @@ export async function wholeLinesWhere(page: Page): Promise<{ lines: number; wher
     if (box === null) return { lines: 0, where: 'no .pos-ticket-scroll' };
     const view = box.getBoundingClientRect();
     const all = [...box.querySelectorAll('.pos-tline:not(.is-voided)')];
-    // 6 px of slack, as `dishRows`: CI's fonts are a few px taller than a Mac's, and a line that
-    // fits by a hair here is cut off there.
+    // 6 px of slack under the last line: CI's fonts are a few px taller than a Mac's, and a line
+    // that fits by a hair here is cut off there (the geometry in the message tells how much).
     const lines = all.filter((line) => {
       const r = line.getBoundingClientRect();
       return r.top >= view.top - 1 && r.bottom <= view.bottom + 7;

@@ -77,7 +77,10 @@
     line-clamp: 2;
     overflow: hidden;
   }
-  .pos-order-body .pos-tile:has(> .pos-tile-acts > :nth-child(3)) > .pos-item .pos-item-hint {
+  .pos-order-body
+    .pos-tile:has(> .pos-tile-acts > :nth-child(3))
+    > .pos-item
+    .pos-item-hint.is-optional {
     display: none;
   }
   .pos-order-body .pos-tile:has(> .pos-tile-acts > :nth-child(3)) .pos-tile-act {
