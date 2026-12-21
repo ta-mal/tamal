@@ -374,6 +374,11 @@ def pin_me(w: Walk, review: Review, device: UUID, tablet: dict[str, str]) -> Non
             "authorization_proof": proof,
         },
     )  # fmt: skip
+    # put the dish back as the seed has it: the seeded snapshot tests of this run read the same rows
+    review.admin.execute("set session_replication_role = replica")
+    review.admin.execute("delete from public.menu_item_location where menu_item_id = %s", (dish,))
+    review.admin.execute("delete from public.audit_log where entity_id = %s", (dish,))
+    review.admin.execute("set session_replication_role = origin")
     typed = session(rig, device, manager, dt.datetime.now(dt.UTC))
     body = typed.model_dump(mode="json", exclude={"flags"})
     staff = w.call("POST", "/v1/pos/sessions", 201, tablet, body=body)

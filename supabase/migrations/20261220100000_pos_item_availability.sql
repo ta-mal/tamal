@@ -31,7 +31,10 @@ begin
       new.availability_changed_at := now();
     end if;
   elsif new.is_available is distinct from old.is_available then
-    new.availability_changed_at := now();
+    -- Always after the clock that stands (a device's may be up to 5 minutes ahead), so a back
+    -- office change is never older than the mark it undoes and that mark's proof cannot be replayed.
+    new.availability_changed_at :=
+      greatest(now(), coalesce(old.availability_changed_at + interval '1 microsecond', now()));
   end if;
   return new;
 end
@@ -88,6 +91,12 @@ begin
     is_available := was;
     changed_at := held.availability_changed_at;
     applied := false;
+    return;
+  end if;
+  if held.availability_changed_at = at_ and was = p_available then
+    is_available := was; -- sent twice: nothing to write, so no new version in every device's pull
+    changed_at := at_;
+    applied := true;
     return;
   end if;
 

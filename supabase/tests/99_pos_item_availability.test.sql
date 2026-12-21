@@ -4,7 +4,7 @@
 -- writes one audit row and puts the dish in the devices' next pull, and a back-office change of the
 -- flag is stamped at the server's clock.
 begin;
-select plan(22);
+select plan(24);
 set constraints all immediate;
 
 \set T '''f1244000-0000-7000-8000-000000000000'''
@@ -135,6 +135,16 @@ select is((select applied from app.pos_set_item_availability(
         where menu_item_id = 'f1244000-0000-7000-8000-0000000000b5'),
       'f1244000-0000-7000-8000-0000000000f1')), false,
   'a "hay" at the very clock of an "agotado" loses');
+-- a back-office undo of a mark whose clock is ahead of the server's is stamped after it
+select is((select applied from app.pos_set_item_availability(
+      'f1244000-0000-7000-8000-0000000000d1', 'f1244000-0000-7000-8000-0000000000b5', false,
+      now() + interval '4 minutes', 'f1244000-0000-7000-8000-0000000000f1')), true,
+  'a device mark with a clock 4 minutes ahead is applied');
+update public.menu_item_location set is_available = true
+where menu_item_id = 'f1244000-0000-7000-8000-0000000000b5' and location_id = :L1;
+select ok((select availability_changed_at from public.menu_item_location
+           where menu_item_id = 'f1244000-0000-7000-8000-0000000000b5') > now() + interval '4 minutes',
+  'the back office''s undo is stamped after the device clock it undoes');
 
 select * from finish();
 rollback;
