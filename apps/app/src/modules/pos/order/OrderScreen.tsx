@@ -5,7 +5,7 @@ import {
   type OrderLine,
   type Payment,
 } from '@tamal/api-client';
-import { useCallback, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   cameToNothing,
   canCloseAgain,
@@ -60,7 +60,8 @@ import { quickNotesOf } from './quickNotes';
 import { GuestChips } from './GuestChips';
 import { OrderHeader } from './OrderHeader';
 import { OrderTwoBills } from './OrderTwoBills';
-import { useAutoJoin } from '../floor/useJoinBills';
+import { JoinNotice, useJoinNotice } from '../floor/JoinNotice';
+import { doubledTables, useAutoJoin } from '../floor/useJoinBills';
 import { NameSheet } from './NameSheet';
 import { useGuests } from './useGuests';
 import { useOrderName } from './useOrderName';
@@ -262,7 +263,34 @@ export function OrderScreen({ target, headingLevel, onLeave, onSent }: OrderScre
   // added, before anything is sent: this tablet folds its own bill into the older one now, and
   // the screen follows the dishes. Held while a sheet, a send, a bill or a payment is open, and
   // while a dish is held back from the send.
+  const joinNotice = useJoinNotice(floor);
+  const { joinedAway } = joinNotice;
+  // #1283: the other tablet folded the bill on this screen into an older one: follow it, and say so.
+  const foldedInto = order?.merged_into_order_id ?? null;
+  const foldedTable = order?.table_id ?? null;
+  useEffect(() => {
+    if (foldedInto === null) return;
+    setOrderId((current) => (current === null ? current : foldedInto));
+    joinedAway(foldedTable);
+  }, [foldedInto, foldedTable, joinedAway]);
+  // The bill that stays: its table had two bills and now has one, and this tablet did not do it.
+  const billsHere =
+    foldedTable === null || floor === null
+      ? undefined
+      : doubledTables(floor).get(foldedTable)?.length;
+  const sawBills = useRef<{ table: string; count: number } | null>(null);
+  const { joined: sayJoined } = joinNotice;
+  useEffect(() => {
+    if (foldedTable === null || foldedInto !== null) return;
+    if (billsHere !== undefined) {
+      sawBills.current = { table: foldedTable, count: billsHere };
+    } else if (sawBills.current?.table === foldedTable) {
+      sayJoined(foldedTable, sawBills.current.count);
+      sawBills.current = null;
+    }
+  }, [billsHere, foldedTable, foldedInto, sayJoined]);
   useAutoJoin(floor, {
+    onNotice: joinNotice.joined,
     only: order?.table_id ?? null,
     paused:
       holding ||
@@ -616,6 +644,7 @@ export function OrderScreen({ target, headingLevel, onLeave, onSent }: OrderScre
   return (
     <div className="pos-order">
       {header}
+      <JoinNotice text={joinNotice.text} />
       {order !== null && (
         <OrderTwoBills
           order={order}
