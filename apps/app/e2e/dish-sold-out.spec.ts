@@ -1,5 +1,5 @@
 import { type Browser, type BrowserContext, expect, type Page, test } from '@playwright/test';
-import { enter, giveOwnTable, pairByLink, typePin } from './helpers';
+import { enter, giveOwnTable, keepSalesOnTablet, pairByLink, typePin } from './helpers';
 
 /**
  * A manager marks a dish "agotado" from a tablet (#1244, contract section 5.11): a long press on
@@ -45,6 +45,8 @@ async function tablet(browser: Browser, baseURL: string | undefined, dish: strin
   opened.push(context);
   const page = await context.newPage();
   const label = await giveOwnTable(page);
+  // The order opened here never reaches the shared mock: other specs assume Ana holds no table.
+  await keepSalesOnTablet(page);
   await pairByLink(page);
   await enter(page, 'Ana', '3333');
   await page
