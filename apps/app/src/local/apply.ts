@@ -13,6 +13,7 @@ import type {
   Table,
 } from '@tamal/api-client';
 import { DATA_TABLES } from '../db/schema';
+import { clearMarks, keepMarks } from './availability';
 import { clearSold, pruneSold } from './topSellers';
 import type { LocalDb, SqlStatement } from '../db/types';
 import { redactCashMovement, redactOrderTexts, redactShiftTexts } from './redactText';
@@ -147,6 +148,7 @@ const PENDING_TABLES: ReadonlySet<string> = new Set([
   'cash_pending',
   'cash_batch',
   'pin_session_pending', // #168: the proof of who made the sales that wait
+  'availability_pending', // #1244: a manager's mark of a dish, until the server answers it
 ]);
 
 const emptyAll = (): SqlStatement[] =>
@@ -302,6 +304,7 @@ export async function applySnapshot(db: LocalDb, snapshot: PosSnapshot): Promise
     ...emptyAll(),
     ...snapshot.menu_categories.map(category),
     ...snapshot.menu_items.map(menuItem),
+    keepMarks(),
     ...snapshot.modifier_groups.map(named('modifier_group')),
     ...snapshot.areas.map(named('area')),
     ...snapshot.tables.map(floorTable),
@@ -329,6 +332,7 @@ export async function applyPull(db: LocalDb, page: PullResponse): Promise<void> 
   await db.batch([
     ...(c.menu_categories?.upserts ?? []).map(category),
     ...(c.menu_items?.upserts ?? []).map(menuItem),
+    keepMarks(),
     ...(c.modifier_groups?.upserts ?? []).map(named('modifier_group')),
     ...(c.areas?.upserts ?? []).map(named('area')),
     ...(c.tables?.upserts ?? []).map(floorTable),
@@ -393,5 +397,6 @@ export async function readCursor(
  * says how many stayed (`forget`).
  */
 export async function clearLocal(db: LocalDb): Promise<void> {
-  await db.batch([...emptyAll(), clearSold()]);
+  // A mark of a dish belongs to the location it was made at: it never goes to another one.
+  await db.batch([...emptyAll(), clearSold(), clearMarks()]);
 }

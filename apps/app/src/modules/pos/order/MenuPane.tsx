@@ -1,10 +1,29 @@
 import type { MenuItem } from '@tamal/api-client';
-import { memo, useDeferredValue, useId, useMemo, useState } from 'react';
+import {
+  memo,
+  type PointerEvent,
+  useCallback,
+  useDeferredValue,
+  useId,
+  useMemo,
+  useRef,
+  useState,
+} from 'react';
+import { markAvailability } from '../../../local/availability';
 import type { Catalog } from '../../../local/queries';
+import { localDb } from '../../../local/store';
+import type { PinKeys } from '../../../pin/pinCrypto';
 import { formatCentavos, S } from '../../../strings';
 import { Icon } from '../../../ui/Icon';
+import { usePosContext } from '../PosContext';
+import { MarkSheet } from './MarkSheet';
 import { indexMenu, isAvailable, search, TOP_SELLERS_SHOWN, topSellerItems } from './menu';
 import { type GroupRule, needsChoice, rulesOf } from './modifiers';
+
+/** How long a finger rests on a dish before it counts as a long press. */
+const HOLD_MS = 500;
+/** A finger that moves this far (px) is scrolling, not holding. */
+const HOLD_SLOP = 10;
 
 /** The id of the "Lo más pedido" tab among the categories' ids (they are uuids). */
 const TOP_TAB = 'top';
@@ -37,6 +56,57 @@ interface ItemCardProps {
   onTap: (item: MenuItem) => void;
   onExtras: (item: MenuItem) => void;
   onNote: (item: MenuItem) => void;
+  /** A long press on the face (#1244): a manager marks the dish sold out, or back. Absent: none. */
+  onHold?: ((item: MenuItem) => void) | undefined;
+}
+
+/**
+ * Handlers for a press held for `HOLD_MS`: it calls `onHold` once, and the tap that ends it is
+ * swallowed (`wasHeld`), so letting go does not also add the dish. A touch screen's own
+ * context menu (a long press on Android) counts as the same hold.
+ */
+function useHold(onHold: (() => void) | undefined) {
+  const timer = useRef<number | null>(null);
+  const start = useRef<{ x: number; y: number } | null>(null);
+  const held = useRef(false);
+  const stop = () => {
+    if (timer.current !== null) window.clearTimeout(timer.current);
+    timer.current = null;
+    start.current = null;
+  };
+  if (onHold === undefined) return null;
+  const fire = () => {
+    stop();
+    if (held.current) return;
+    held.current = true;
+    onHold();
+  };
+  return {
+    onPointerDown: (event: PointerEvent) => {
+      held.current = false;
+      stop();
+      start.current = { x: event.clientX, y: event.clientY };
+      timer.current = window.setTimeout(fire, HOLD_MS);
+    },
+    onPointerMove: (event: PointerEvent) => {
+      const from = start.current;
+      if (from === null) return;
+      if (Math.hypot(event.clientX - from.x, event.clientY - from.y) > HOLD_SLOP) stop();
+    },
+    onPointerUp: stop,
+    onPointerCancel: stop,
+    onPointerLeave: stop,
+    onContextMenu: (event: { preventDefault: () => void }) => {
+      event.preventDefault();
+      fire();
+    },
+    /** True once, right after a hold: the click that follows it is not a tap. */
+    wasHeld: () => {
+      const was = held.current;
+      held.current = false;
+      return was;
+    },
+  };
 }
 
 /**
@@ -52,9 +122,17 @@ const ItemCard = memo(function ItemCard({
   onTap,
   onExtras,
   onNote,
+  onHold,
 }: ItemCardProps) {
   const available = isAvailable(item);
   const nameId = useId();
+  const hold = useHold(
+    onHold === undefined
+      ? undefined
+      : () => {
+          onHold(item);
+        },
+  );
   return (
     <div className={available ? 'pos-tile' : 'pos-tile is-out'}>
       <button
@@ -63,7 +141,14 @@ const ItemCard = memo(function ItemCard({
         data-item-id={item.id}
         // Still a button: tapping a sold-out dish says why nothing was added.
         aria-disabled={!available}
+        onPointerDown={hold?.onPointerDown}
+        onPointerMove={hold?.onPointerMove}
+        onPointerUp={hold?.onPointerUp}
+        onPointerCancel={hold?.onPointerCancel}
+        onPointerLeave={hold?.onPointerLeave}
+        onContextMenu={hold?.onContextMenu}
         onClick={() => {
+          if (hold?.wasHeld() === true) return;
           onTap(item);
         }}
       >
@@ -122,6 +207,34 @@ export function MenuPane({ catalog, unsent, onTap, onExtras, onNote }: MenuPaneP
   const [query, setQuery] = useState('');
   const [sectionId, setSectionId] = useState<string | null>(null);
   const deferredQuery = useDeferredValue(query);
+  // #1244: a long press on a dish asks a manager's PIN to mark it sold out, or back.
+  const pos = usePosContext();
+  const canMark = pos !== null;
+  const [marking, setMarking] = useState<MenuItem | null>(null);
+  const [marked, setMarked] = useState<string | null>(null);
+  const confirmMark = useCallback(
+    async (who: { id: string }, keys: PinKeys) => {
+      const item = marking;
+      if (pos === null || item === null) return;
+      const back = !isAvailable(item);
+      try {
+        await markAvailability(await localDb(), {
+          itemId: item.id,
+          isAvailable: back,
+          deviceId: pos.deviceId,
+          authorizer: { staffId: who.id, keys },
+          nowMs: Date.now(),
+        });
+      } catch {
+        throw new Error(S.pos.menu.mark.failed);
+      }
+      setMarked(
+        back ? S.pos.menu.mark.markedBack(item.name) : S.pos.menu.mark.markedOut(item.name),
+      );
+      setMarking(null);
+    },
+    [pos, marking],
+  );
 
   const sections = useMemo(
     () => catalog.sections.filter((section) => section.items.length > 0),
@@ -214,7 +327,7 @@ export function MenuPane({ catalog, unsent, onTap, onExtras, onNote }: MenuPaneP
         )}
       </div>
       <p className="pos-sr" role="status">
-        {searching ? S.pos.menu.results(shown.length) : ''}
+        {searching ? S.pos.menu.results(shown.length) : (marked ?? '')}
       </p>
 
       {sections.length > 0 && (
@@ -276,10 +389,22 @@ export function MenuPane({ catalog, unsent, onTap, onExtras, onNote }: MenuPaneP
                 onTap={onTap}
                 onExtras={onExtras}
                 onNote={onNote}
+                onHold={canMark ? setMarking : undefined}
               />
             </li>
           ))}
         </ul>
+      )}
+      {marking !== null && pos !== null && (
+        <MarkSheet
+          item={marking}
+          available={isAvailable(marking)}
+          authority={pos.authority}
+          onConfirm={confirmMark}
+          onClose={() => {
+            setMarking(null);
+          }}
+        />
       )}
     </section>
   );

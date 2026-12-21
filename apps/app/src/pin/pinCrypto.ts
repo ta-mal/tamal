@@ -122,7 +122,11 @@ export type AuthorizedThing =
   | 'void'
   | 'reversal'
   // A manager's refund of a QR payment, online (#880): its own subject, never a reversal's.
-  | 'qr_refund';
+  | 'qr_refund'
+  // A manager's mark of a dish sold out, or back (#1244): the dish's id, one subject for each
+  // way, so a proof that marked a dish never puts it back.
+  | 'item_sold_out'
+  | 'item_available';
 
 /** The order events a manager's PIN can allow: a reopen and a cancel. */
 export type AuthorizedEventKind = 'reopened' | 'cancelled';

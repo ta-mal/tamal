@@ -524,6 +524,23 @@ export const S = {
       loading: 'Cargando el menú…',
       soldOut: 'Agotado',
       soldOutToast: (name: string) => `${name} está agotado.`,
+      // DECISION (proposed, 2026-12-20, #1244): a long press on a dish asks a manager's PIN to
+      // mark it sold out ("Marcar agotado") or back ("Hay de nuevo"); same words for both ways.
+      mark: {
+        outTitle: (name: string) => `Marcar agotado: ${name}`,
+        outSub: 'Nadie podrá agregarlo a un pedido hasta que vuelva a haber.',
+        backTitle: (name: string) => `Hay de nuevo: ${name}`,
+        backSub: 'Se podrá vender otra vez en todas las tablets.',
+        who: 'Gerente que autoriza',
+        typePin: (name: string) =>
+          name === '' ? 'Gerente, escribe tu PIN.' : `${name}, escribe tu PIN.`,
+        choose: 'Elige quién autoriza para escribir el PIN.',
+        waitAny: 'Se puede intentar de nuevo en',
+        noManagers: 'En esta tablet nadie tiene PIN de gerente. Pídelo en Equipo.',
+        failed: 'No se pudo guardar. Inténtalo de nuevo.',
+        markedOut: (name: string) => `${name} quedó agotado.`,
+        markedBack: (name: string) => `${name} ya hay de nuevo.`,
+      },
       choose: (groups: readonly string[]) => `Elige ${groups.join(', ').toLowerCase()}`,
       optional: 'Con opciones',
       unsentSpoken: (n: number) => `${n} en el pedido`,
