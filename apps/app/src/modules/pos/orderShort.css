@@ -89,7 +89,7 @@
     grid-column: 1;
   }
   .pos-order-strips .pos-checks ul:not(:has(> li:nth-child(4))) {
-    padding: 0 4px;
+    padding: 2px 4px;
   }
   .pos-order-strips .pos-checks .pos-check-owed {
     position: absolute;
@@ -185,25 +185,36 @@
     flex-wrap: nowrap;
     padding: 2px 6px;
   }
-  .pos-order-strips .pos-checks ul {
-    display: grid;
-    grid-auto-flow: column;
-    grid-auto-columns: minmax(0, 1fr);
-    flex-wrap: nowrap;
-    gap: 6px;
-    margin: 0;
+  /* The word "Cuentas" is for a screen reader: the parts say what they are. */
+  .pos-order-strips .pos-checks > b {
+    position: absolute;
+    width: 1px;
+    height: 1px;
     overflow: hidden;
-    padding: 4px;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+  /* Side by side while they fit, onto a second row (never behind the edge) when they do not;
+     five or more scroll sideways in one row. Padding enough for a focus ring to show whole. */
+  .pos-order-strips .pos-checks ul {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px 14px;
+    margin: 0;
+    overflow: visible;
+    padding: 6px;
   }
   .pos-order-strips .pos-checks ul:has(> li:nth-child(5)) {
-    grid-auto-columns: minmax(150px, 1fr);
+    flex-wrap: nowrap;
     overflow-x: auto;
+    overflow-y: hidden;
   }
   .pos-order-strips .pos-checks li {
+    flex: 0 0 auto;
     display: grid;
-    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-columns: auto auto;
     align-items: center;
-    column-gap: 4px;
+    column-gap: 6px;
     min-width: 0;
   }
   .pos-order-strips .pos-checks li .pos-check-text {
@@ -252,6 +263,20 @@
 /* A 1024 px tablet's parts are narrow: a part not paid yet shows its amount, "Por cobrar" is for a
    screen reader (the same as a short phone). */
 @media (min-width: 961px) and (max-width: 1100px) {
+  /* Parts share the row (no wrap: a second row costs a row of dishes). */
+  .pos-order-strips .pos-checks ul:not(:has(> li:nth-child(5))) {
+    flex-wrap: nowrap;
+    gap: 6px 8px;
+  }
+  .pos-order-strips .pos-checks ul:not(:has(> li:nth-child(5))) > li {
+    flex: 1 1 0;
+    min-width: 0;
+  }
+  .pos-order-strips .pos-checks .pos-check-text {
+    min-width: 0;
+    overflow: hidden;
+  }
+  .pos-order-strips .pos-checks .pos-check-of,
   .pos-order-strips .pos-checks .pos-check-owed {
     position: absolute;
     width: 1px;
