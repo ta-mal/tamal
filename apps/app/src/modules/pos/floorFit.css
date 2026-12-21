@@ -69,7 +69,9 @@
     gap: 10px;
     overflow-x: auto;
     padding-bottom: 4px;
-    scrollbar-width: thin;
+    /* A tablet is swiped, and a scrollbar here would take a row of the tables' room; the third
+       card peeking in says there is more. */
+    scrollbar-width: none;
     scroll-snap-type: x proximity;
     /* Its cards say nothing of the width the floor takes (they were what widened it). */
     contain: inline-size;
