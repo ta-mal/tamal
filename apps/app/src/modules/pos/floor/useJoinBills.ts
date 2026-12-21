@@ -40,15 +40,17 @@ export function useAutoJoin(floor: Floor): void {
 }
 
 /**
- * The "Unir" of the band: one tap joins the bills that fold freely; where a PIN is needed (dishes
- * already sent) or a bill has a payment or a discount, it opens today's join sheet instead,
- * starting from the newest unpaid bill (`onSheet`). `onJoined` gets the bill that stays.
+ * The "Unir" of the band: one tap folds this tablet's own bills that fold freely; where there is
+ * none (the other tablet made the bill, a PIN is needed for dishes already sent, a payment or a
+ * discount), it opens today's join sheet instead, starting from the newest unpaid bill
+ * (`onSheet`). `onJoined` gets the bill that stays.
  */
 export function useJoinBills(
   onSheet: (sourceId: string) => void,
   onJoined?: (survivorId: string) => void,
 ) {
   const commands = useOrderCommands();
+  const deviceId = usePosContext()?.deviceId ?? null;
   const [busy, setBusy] = useState(false);
   const [failed, setFailed] = useState(false);
   const alive = useRef(true);
@@ -61,20 +63,19 @@ export function useJoinBills(
   const join = useCallback(
     (orders: readonly Order[]) => {
       const tableId = orders[0]?.table_id;
-      if (commands === null || tableId == null) return;
-      if (!joinsInOneTap(orders)) {
+      if (commands === null || deviceId === null || tableId == null) return;
+      if (!joinsInOneTap(orders, deviceId)) {
         const source = foldSource(orders);
         if (source !== undefined) onSheet(source.id);
         return;
       }
-      const survivor = planJoin(orders)?.survivor.id;
       setBusy(true);
       setFailed(false);
       commands.joinTableBills(tableId, 'tap').then(
-        () => {
+        (stays) => {
           if (!alive.current) return;
           setBusy(false);
-          if (survivor !== undefined) onJoined?.(survivor);
+          if (stays !== null) onJoined?.(stays);
         },
         () => {
           if (!alive.current) return;
@@ -83,7 +84,7 @@ export function useJoinBills(
         },
       );
     },
-    [commands, onSheet, onJoined],
+    [commands, deviceId, onSheet, onJoined],
   );
   return { join, busy, failed };
 }

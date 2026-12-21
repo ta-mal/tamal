@@ -106,11 +106,11 @@ describe('two bills on one table join by themselves (#1259)', () => {
     expect(await open()).toBe(2);
 
     // The tablet of the older bill does nothing: only the newer bill's tablet joins it.
-    expect(await a.joinTableBills(TABLE, 'auto')).toBe(0);
+    expect(await a.joinTableBills(TABLE, 'auto')).toBeNull();
     expect(await open()).toBe(2);
 
-    expect(await b.joinTableBills(TABLE, 'auto')).toBe(1);
-    expect(await b.joinTableBills(TABLE, 'auto')).toBe(0);
+    expect(await b.joinTableBills(TABLE, 'auto')).toBe(first.id);
+    expect(await b.joinTableBills(TABLE, 'auto')).toBeNull();
     expect(await open()).toBe(1);
     const stays = await readOrder(db, first.id);
     expect(
@@ -143,8 +143,8 @@ describe('two bills on one table join by themselves (#1259)', () => {
       tendered: 1000,
     });
     // A made the unpaid bill: A folds it, B (whose bill stays) does nothing.
-    expect(await b.joinTableBills(TABLE, 'auto')).toBe(0);
-    expect(await a.joinTableBills(TABLE, 'auto')).toBe(1);
+    expect(await b.joinTableBills(TABLE, 'auto')).toBeNull();
+    expect(await a.joinTableBills(TABLE, 'auto')).toBe(newer.id);
     expect(await open()).toBe(1);
     const stays = await readOrder(db, newer.id);
     expect(stays?.payments).toEqual(paid.payments);
@@ -158,17 +158,27 @@ describe('two bills on one table join by themselves (#1259)', () => {
     await billOfA(1);
     const newer = await billOfB(1);
     await b.sendOrder(newer.id);
-    expect(await b.joinTableBills(TABLE, 'auto')).toBe(0);
-    expect(await b.joinTableBills(TABLE, 'tap')).toBe(0);
+    expect(await b.joinTableBills(TABLE, 'auto')).toBeNull();
+    expect(await b.joinTableBills(TABLE, 'tap')).toBeNull();
     expect(await open()).toBe(2);
   });
 
-  it('"Unir" folds the bills of the other tablet too', async () => {
-    const { a, billOfA, billOfB, open } = await tablets();
-    await billOfA(1);
-    await billOfB(1);
-    expect(await a.joinTableBills(TABLE, 'tap')).toBe(1);
+  it('"Unir" folds only the bills this tablet made: a bill is never folded by two tablets', async () => {
+    const { db, a, b, billOfA, billOfB, open } = await tablets();
+    const older = await billOfA(1);
+    const newer = await billOfB(1);
+    // A's tap leaves B's bill to B: if both folded it, its dish would be copied twice.
+    expect(await a.joinTableBills(TABLE, 'tap')).toBeNull();
+    expect(await open()).toBe(2);
+    expect(await b.joinTableBills(TABLE, 'tap')).toBe(older.id);
     expect(await open()).toBe(1);
+    const stays = await readOrder(db, older.id);
+    expect(lines(stays)).toHaveLength(2);
+    expect(stays?.totals.total).toBe(older.totals.total + newer.totals.total);
+    // A tap is not logged as automatic.
+    expect(stays?.events?.find((event) => event.kind === 'merged_in')?.data).not.toHaveProperty(
+      'automatic',
+    );
   });
 });
 
@@ -185,7 +195,7 @@ describe('which bills join (#1259)', () => {
     const plan = planJoin([newer, older]);
     expect(plan?.survivor.id).toBe(older.id);
     expect(plan?.folded.map((order) => order.id)).toEqual([newer.id]);
-    expect(joinsInOneTap([newer, older])).toBe(true);
+    expect(joinsInOneTap([newer, older], DEVICE_B)).toBe(true);
     expect(planJoin([older])).toBeNull();
   });
 
@@ -218,6 +228,29 @@ describe('which bills join (#1259)', () => {
       lines: (newer.lines ?? []).map((line) => ({ ...line, sent_at: T0 })),
     };
     expect(foldsFreely(sent, older)).toBe(false);
-    expect(joinsInOneTap([older, sent])).toBe(false);
+    expect(joinsInOneTap([older, sent], DEVICE_B)).toBe(false);
+  });
+
+  it('a bill whose ticket failed to print does not fold freely: its dish may be on paper', async () => {
+    const { older, newer } = await base();
+    const event = {
+      id: id(5),
+      kind: 'print_failed' as const,
+      at: T0,
+      by: ANA.id,
+      authorized_by: null,
+      device_id: DEVICE_B,
+      reason_code: null,
+      note: null,
+      data: {},
+    };
+    const failed: Order = { ...newer, events: [...(newer.events ?? []), event] };
+    expect(foldsFreely(failed, older)).toBe(false);
+  });
+
+  it('a tablet taps Unir to fold its own bill only; the other tablet opens the sheet', async () => {
+    const { older, newer } = await base();
+    expect(joinsInOneTap([older, newer], DEVICE_B)).toBe(true);
+    expect(joinsInOneTap([older, newer], DEVICE_A)).toBe(false);
   });
 });

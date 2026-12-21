@@ -8,6 +8,10 @@ import { discountedToCopy, mergeBlock, mergeNeedsManager, mergeOrders } from './
  * The tablet that made the folded bill joins it into the surviving one by itself, when that
  * needs nobody's PIN; everything else stays with the "Unir" banner. Pure rules first, then the
  * one command that reads, joins and saves in a single batch.
+ *
+ * TODO: #1268 three tablets in one second, each knowing only part of the table, can fold a bill
+ * into one that is itself being folded: its dishes then sit on a cancelled bill the server holds
+ * for review.
  */
 
 const earlier = (a: Order, b: Order): boolean =>
@@ -15,12 +19,16 @@ const earlier = (a: Order, b: Order): boolean =>
     ? Date.parse(a.opened_at) < Date.parse(b.opened_at)
     : a.id < b.id;
 
-/** Whether `source` can fold into `target` with no one's PIN: nothing sent, paid or discounted. */
+/**
+ * Whether `source` can fold into `target` with no one's PIN: nothing sent, paid or discounted,
+ * and no ticket that failed to print (a dish that may be on paper must not be copied unsent).
+ */
 export function foldsFreely(source: Order, target: Order): boolean {
   return (
     mergeBlock(source, target) === null &&
     !mergeNeedsManager(source, false) &&
-    discountedToCopy(source).length === 0
+    discountedToCopy(source).length === 0 &&
+    !(source.events ?? []).some((event) => event.kind === 'print_failed')
   );
 }
 
@@ -51,11 +59,14 @@ export function planJoin(orders: readonly Order[]): JoinPlan | null {
   return folded.length === 0 ? null : { survivor, folded };
 }
 
-/** Whether the "Unir" of a table's banner joins at one tap (true) or opens the join sheet. */
-export function joinsInOneTap(orders: readonly Order[]): boolean {
-  const open = orders.filter((order) => order.status === 'open');
-  const plan = planJoin(open);
-  return plan !== null && plan.folded.length === open.length - 1;
+/**
+ * Whether the "Unir" of a table's banner joins at one tap (true) or opens the join sheet. A bill
+ * is only ever folded by the tablet that made it (so a dish is never copied twice, even when
+ * two tablets see the pair at once): a tablet with no bill of its own to fold opens the sheet.
+ */
+export function joinsInOneTap(orders: readonly Order[], deviceId: string): boolean {
+  const plan = planJoin(orders);
+  return plan?.folded.some((order) => order.device_id === deviceId) === true;
 }
 
 /** The bill the join sheet starts from when "Unir" cannot join at one tap: the newest unpaid one. */
@@ -66,7 +77,9 @@ export function foldSource(orders: readonly Order[]): Order | undefined {
 
 export interface JoinDeps {
   db: LocalDb;
-  actor: Actor;
+  who: { by: string; deviceId: string };
+  /** The device's clock, read after the tickets in flight settled. */
+  clock: () => number;
   /** Waits for a ticket on its way to the printer for the order. */
   settle: (orderId: string) => Promise<void>;
   read: (orderId: string) => Promise<Order | null>;
@@ -74,16 +87,17 @@ export interface JoinDeps {
 }
 
 /**
- * Joins the open bills of one table as `planJoin` says. `auto`: only the bills this device made
- * (so a dish is never copied twice) and the join is logged as automatic. `tap`: every bill that
- * folds freely, for the "Unir" button. Returns how many bills were folded.
+ * Joins the open bills of one table as `planJoin` says, folding only the bills this device made
+ * (so a dish is never copied twice, whoever taps). `auto` is the tablet's own tidy-up and is
+ * logged as automatic; `tap` is the "Unir" button. Returns the id of the bill that stays, or
+ * null when nothing was folded.
  */
 export async function joinTableBills(
   deps: JoinDeps,
   tableId: string,
   how: 'auto' | 'tap',
-): Promise<number> {
-  const { db, actor } = deps;
+): Promise<string | null> {
+  const { db } = deps;
   const rows = await db.query(`SELECT id FROM pos_order WHERE status = 'open' AND table_id = ?`, [
     tableId,
   ]);
@@ -94,21 +108,22 @@ export async function joinTableBills(
     if (order !== null) orders.push(order);
   }
   const plan = planJoin(orders);
-  if (plan === null) return 0;
-  const mine = plan.folded.filter((order) => how === 'tap' || order.device_id === actor.deviceId);
-  if (mine.length === 0) return 0;
+  if (plan === null) return null;
+  const mine = plan.folded.filter((order) => order.device_id === deps.who.deviceId);
+  if (mine.length === 0) return null;
+  const now = deps.clock();
   let survivor = plan.survivor;
   const statements: SqlStatement[] = [];
   const pairs: [string, string][] = [];
   mine.forEach((source, index) => {
     // Each join is a millisecond-spaced step of its own: a clock only moves forward.
-    const step: Actor = { ...actor, now: actor.now + index * 10 };
+    const step: Actor = { ...deps.who, now: now + index * 10 };
     const joined = mergeOrders(source, survivor, step, { automatic: how === 'auto' });
-    statements.push(...deps.save(joined.source, actor.now));
+    statements.push(...deps.save(joined.source, now));
     pairs.push([joined.source.id, joined.target.id]);
     survivor = joined.target;
   });
-  statements.push(...deps.save(survivor, actor.now));
+  statements.push(...deps.save(survivor, now));
   for (const [from, into] of pairs) {
     // Queue both as one, at the older waiting time of the two (#1014).
     statements.push({
@@ -119,5 +134,5 @@ export async function joinTableBills(
     });
   }
   await db.batch(statements);
-  return mine.length;
+  return survivor.id;
 }
