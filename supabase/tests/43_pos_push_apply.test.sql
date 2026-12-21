@@ -30,9 +30,9 @@ create function pg_temp.doc(id text, folio text, loc text default 'f3000000-0000
     'table_id', null, 'table_label', null, 'guests', null, 'status', 'open', 'split_mode', 'none', 'reopen_count', 0,
     'opened_at', '2026-12-03T14:00:00-06:00', 'opened_by', 'f3000000-0000-7000-8000-0000000000b1',
     'assigned_to', 'f3000000-0000-7000-8000-0000000000b1', 'device_id', 'f3000000-0000-7000-8000-0000000000d1',
-    'closed_at', null, 'cancelled_at', null, 'merged_into_order_id', null, 'note', null, 'discount', null,
+    'closed_at', null, 'cancelled_at', null, 'merged_into_order_id', null, 'note', null, 'name', null, 'discount', null,
     'changed_at', jsonb_build_object('table', null, 'guests', null, 'assigned_to', null, 'note', null,
-                                     'channel', null, 'discount', null, 'split', null),
+                                     'name', null, 'channel', null, 'discount', null, 'split', null),
     'lines', jsonb_build_array(jsonb_build_object(
       'id', line, 'menu_item_id', 'f3000000-0000-7000-8000-000000000101', 'name', 'Taco', 'short_name', null,
       'qty', '1.000000', 'price', 2800, 'tax_rate', '0.1600', 'modifiers', '[]'::jsonb, 'note', null, 'seat', null,
@@ -117,8 +117,7 @@ select is(app.pos_order_document('f3000000-0000-7000-8000-000000000000', 'f30000
 select is((select count(*) from public.pos_order_line where order_id = 'f3000000-0000-7000-8000-00000000a001'), 1::bigint, 'with its line');
 -- TM-760: the weight flag of a line is written with it and read back; a line without it reads null
 select is(app.pos_order_document('f3000000-0000-7000-8000-000000000000', 'f3000000-0000-7000-8000-00000000a001') -> 'lines' -> 0 -> 'sold_by_weight',
-          'null'::jsonb, 'a pushed line without the flag reads back with a null one');
-select ok((select change_seq from public.pos_order where id = 'f3000000-0000-7000-8000-00000000a001')
+          'null'::jsonb, 'a pushed line without the flag reads back with a null one');select ok((select change_seq from public.pos_order where id = 'f3000000-0000-7000-8000-00000000a001')
             = app.sync_head('f3000000-0000-7000-8000-000000000000', 'f3000000-0000-7000-8000-0000000000a1'),
           'it took the location''s newest sync number');
 select is((select a.action || ' ' || (a.before is null) || ' ' || (a.after ->> '_pushed_by_device') from public.audit_log a
@@ -249,6 +248,20 @@ select is(pg_temp.refusal($$update public.pos_order_line set name = 'Otro' where
 update public.pos_order_line set sent_at = '2026-12-03T20:00:00Z' where id = 'f3000000-0000-7000-8000-00000000e001';
 select is(pg_temp.refusal($$update public.pos_order_line set sent_at = '2026-12-03T20:05:00Z' where id = 'f3000000-0000-7000-8000-00000000e001'$$),
           '42501 pos_document_refused', 'a later send than the one kept (guard_fact_update) is refused by name');
+
+-- TM-1246: the name of an order and its clock are written with it, then cleared, and read back
+select lives_ok($$select app.pos_push_write_order('f3000000-0000-7000-8000-0000000000d1',
+  jsonb_set(jsonb_set(pg_temp.doc('f3000000-0000-7000-8000-00000000a078', 'A-78', 'f3000000-0000-7000-8000-0000000000a1', 'f3000000-0000-7000-8000-00000000e078'),
+            '{name}', '"Barra 2"'), '{changed_at,name}', '"2026-12-03T14:05:00-06:00"'))$$, 'an order is written with a name');
+select is(app.pos_order_document('f3000000-0000-7000-8000-000000000000', 'f3000000-0000-7000-8000-00000000a078') ->> 'name',
+          'Barra 2', 'the name is read back');
+select is((app.pos_order_document('f3000000-0000-7000-8000-000000000000', 'f3000000-0000-7000-8000-00000000a078')
+            -> 'changed_at' ->> 'name')::timestamptz, '2026-12-03T14:05:00-06:00'::timestamptz, 'with its own clock');
+select lives_ok($$select app.pos_push_write_order('f3000000-0000-7000-8000-0000000000d1',
+  jsonb_set(pg_temp.doc('f3000000-0000-7000-8000-00000000a078', 'A-78', 'f3000000-0000-7000-8000-0000000000a1', 'f3000000-0000-7000-8000-00000000e078'),
+            '{changed_at,name}', '"2026-12-03T14:09:00-06:00"'))$$, 'the name is cleared');
+select is(app.pos_order_document('f3000000-0000-7000-8000-000000000000', 'f3000000-0000-7000-8000-00000000a078') -> 'name',
+          'null'::jsonb, 'and reads null again');
 
 select * from finish();
 rollback;

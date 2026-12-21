@@ -57,6 +57,17 @@ Proof = Annotated[
 ]
 
 
+OrderName = Annotated[
+    str,
+    Field(
+        min_length=1,
+        max_length=40,
+        pattern=NOT_BLANK,
+        description="Not empty and not only spaces; up to 40 characters.",
+    ),
+]
+
+
 class OrderChannel(StrEnum):
     dine_in = "dine_in"
     takeout = "takeout"
@@ -479,6 +490,9 @@ class OrderChangedAt(Model):
     guests: AwareDatetime | None = Field(default=None, description="Clock of `guests`.")
     assigned_to: AwareDatetime | None = Field(default=None, description="Clock of `assigned_to`.")
     note: AwareDatetime | None = Field(default=None, description="Clock of `note`.")
+    name: AwareDatetime | None = Field(
+        default=None, description="Clock of `name`. Set it too when clearing the name."
+    )
     channel: AwareDatetime | None = Field(default=None, description="Clock of `channel`.")
     discount: AwareDatetime | None = Field(
         default=None, description="Clock of `discount`. Set it too when removing the discount."
@@ -517,6 +531,13 @@ class Order(Model):
     cancelled_at: AwareDatetime | None = Field(default=None, description="Required when cancelled.")
     merged_into_order_id: UUID | None = None
     note: Note | None = None
+    name: OrderName | None = Field(
+        default=None,
+        description="Since v0.60.0 (#1246): the optional name a waiter gives an order with no "
+        "table (takeout, bar, 'Sin mesa'), up to 40 characters of free text typed by staff. Shown "
+        "on the order's card, header, bill and kitchen ticket. It can change: it has its own "
+        "clock, `changed_at.name`.",
+    )
     discount: Discount | None = None
     changed_at: OrderChangedAt = OrderChangedAt()
     lines: list[OrderLine] = []

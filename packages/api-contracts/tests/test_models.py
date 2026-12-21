@@ -91,6 +91,15 @@ def test_discount_shape_follows_its_kind() -> None:
             disc(kind, percent=percent, amount=amount)
 
 
+@pytest.mark.parametrize("bad", ["", "   ", "x" * 41])
+def test_an_order_name_is_not_blank_and_at_most_40_characters(bad: str) -> None:
+    """#1246: the name of a table-less order."""
+    good = order([line(1, 1000)])
+    assert p.Order.model_validate(good.model_dump(mode="json") | {"name": "Barra 2"}).name
+    with pytest.raises(ValidationError):
+        p.Order.model_validate(good.model_dump(mode="json") | {"name": bad})
+
+
 def test_a_line_cannot_have_zero_quantity() -> None:
     with pytest.raises(ValidationError):
         line(1, 1000, "0")
@@ -296,6 +305,7 @@ def test_the_clocks_of_an_order_start_empty() -> None:
         "guests",
         "assigned_to",
         "note",
+        "name",
         "channel",
         "discount",
         "split",

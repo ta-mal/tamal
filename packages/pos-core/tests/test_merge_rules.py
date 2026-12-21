@@ -388,6 +388,24 @@ def test_each_fact_of_the_header_follows_its_own_last_change() -> None:
     assert merged.updated_at == at(30)
 
 
+def test_the_name_of_a_table_less_order_has_its_own_clock() -> None:
+    """#1246: a name given on one tablet, another one's change of the note cannot undo it, and
+    the later name wins, whichever order the two arrive in."""
+    base = order([line(1)], channel=p.OrderChannel.takeout)
+    named = edit(base, 10, name="Barra 2")
+    noted = edit(base, 20, note="Sin cebolla")
+    renamed = edit(base, 30, name="Barra 3")
+    merged = any_order(base, named, noted)
+    assert (merged.name, merged.note) == ("Barra 2", "Sin cebolla")
+    assert merged.changed_at.name == at(10) and merged.changed_at.note == at(20)
+    assert any_order(base, named, noted, renamed).name == "Barra 3"
+    # clearing the name is a change like any other
+    cleared = edit(named, 40, name=None)
+    assert any_order(named, cleared, renamed).name is None
+    # an order from before the field has no name and no clock
+    assert any_order(base, noted).name is None and any_order(base, noted).changed_at.name is None
+
+
 def test_the_later_change_of_the_same_fact_wins() -> None:
     base = order([line(1)], table_id=TABLE)
     a = edit(base, 10, table_id=OTHER_TABLE)
