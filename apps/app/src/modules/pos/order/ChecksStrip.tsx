@@ -107,8 +107,13 @@ export function ChecksStrip({ order, onPrint, onSplit, busy }: Props) {
                   <span className="pos-check-sep">{' · '}</span>
                   <span className="pos-check-state">
                     {formatCentavos(check.totals.total)}
-                    {' · '}
-                    {check.status === 'paid' ? T.paid : stillOwed(check, net)}
+                    {/* A short phone keeps only the amount of a part not paid yet (its words stay
+                        for a screen reader); a paid part says "Pagado" (#1260). */}
+                    {check.status === 'paid' ? (
+                      ` · ${T.paid}`
+                    ) : (
+                      <span className="pos-check-owed">{` · ${stillOwed(check, net)}`}</span>
+                    )}
                   </span>
                 </span>
                 {check.status !== 'paid' && check.totals.total > 0 && (

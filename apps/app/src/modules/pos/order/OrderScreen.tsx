@@ -77,6 +77,7 @@ import '../orderFit.css';
 import '../orderPhone.css';
 import '../orderName.css';
 import '../orderStrip.css';
+import '../orderShort.css';
 
 interface OrderScreenProps {
   /** An order to continue, or the table that gets one with its first dish. */
@@ -238,7 +239,10 @@ export function OrderScreen({ target, headingLevel, onLeave, onSent }: OrderScre
   // #1201: the seat strip (only when the location turned seats on). The seat tapped on it is the
   // seat of every dish added until another is tapped: no extra tap per dish.
   const [pickedSeat, setPickedSeat] = useState<number | null>(null);
-  const seatStrip = voidInfo.seatsEnabled && canSell && (order === null || order.status === 'open');
+  // #1306: seats are the chairs of a table; a takeout or a quick sale has none, so no strip.
+  const hasTable = order === null ? target.tableId != null : order.table_id != null;
+  const seatStrip =
+    voidInfo.seatsEnabled && canSell && hasTable && (order === null || order.status === 'open');
   const seatNow = seatStrip ? pickedSeat : null;
   // #1194: Cobrar with dishes unsent asks first; "Enviar y cobrar" sends them all.
   const sendAll = useCallback(() => {

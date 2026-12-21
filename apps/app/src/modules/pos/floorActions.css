@@ -150,12 +150,26 @@
 
 /* #1283: the notice that two bills of a table were joined, on the floor and on the bill. */
 .pos-join-note {
-  margin: 0;
-  padding: 8px 12px;
+  /* #1306: over the screen like the other notices, never a row of its own: it pushed the floor's
+     tables down for its 9 seconds. Taps pass through it. */
+  position: fixed;
+  inset: auto 16px 16px 16px;
+  z-index: 55;
+  max-inline-size: 520px;
+  margin: 0 auto;
+  padding: 10px 14px;
+  border: 1px solid var(--success);
   border-radius: var(--radius);
   background: var(--success-soft);
   color: var(--foreground);
   font-weight: 600;
+  box-shadow: 0 6px 20px rgb(0 0 0 / 0.2);
+  pointer-events: none;
+}
+@media (max-width: 599px) {
+  .pos-join-note {
+    inset: auto 12px calc(80px + env(safe-area-inset-bottom)) 12px;
+  }
 }
 
 /* #1259: "Mesa 6 tiene 2 cuentas · Unir", under a tile and at the top of a bill. */

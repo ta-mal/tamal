@@ -54,3 +54,40 @@
     padding-bottom: 16px;
   }
 }
+
+/* A short phone (667 and 640 px tall; #1306): two whole rows of tables show with a notice up too,
+   so what comes before the first table is as low as it goes: the day's figures share one line,
+   and the rows and the gaps between them are tighter. */
+@media (max-width: 720px) and (max-height: 700px) {
+  .panel:has(.pos-floor) .greeting {
+    margin-bottom: 4px;
+  }
+  .panel:has(.pos-floor) .pane-main {
+    padding: 8px 10px;
+  }
+  .pos-floor {
+    gap: 8px;
+  }
+  .pos-floor-summary {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0 12px;
+    font-size: 14px;
+  }
+  .pos-floor-filters .pos-chip,
+  .pos-floor-new .pos-new {
+    min-height: 44px;
+  }
+  .pos-area {
+    gap: 6px;
+  }
+  .pos-area-head {
+    padding-bottom: 2px;
+  }
+  .pos-area-head h3 {
+    font-size: 17px;
+  }
+  .pos-tables {
+    gap: 8px;
+  }
+}
