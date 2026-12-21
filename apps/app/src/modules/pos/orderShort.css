@@ -330,11 +330,15 @@
     --act: 40px;
   }
   .pos-order-body .pos-items {
-    gap: 8px;
+    gap: 6px;
+  }
+  /* CI's fonts are a few px taller than a Mac's: keep slack under the second row. */
+  .pos-order-body .pos-tile > .pos-item {
+    padding: 4px 10px 2px;
   }
   .pos-ticket {
-    padding: 8px 10px;
-    gap: 4px;
+    padding: 6px 10px;
+    gap: 3px;
   }
   .pos-ticket:not(.is-open) .pos-ticket-bar {
     min-height: 44px;

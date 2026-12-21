@@ -176,7 +176,9 @@ export async function dishRows(page: Page): Promise<number> {
     const tops = new Set<number>();
     for (const tile of document.querySelectorAll('.pos-order .pos-tile')) {
       const r = tile.getBoundingClientRect();
-      if (r.top >= pane.top && r.bottom <= bottom + 1) tops.add(Math.round(r.top));
+      // 6 px of slack: CI's fonts are a few px taller than a Mac's, and a row that fits by a hair
+      // here is cut off there.
+      if (r.top >= pane.top && r.bottom <= bottom - 6) tops.add(Math.round(r.top));
     }
     return tops.size;
   });
