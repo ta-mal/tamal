@@ -539,7 +539,11 @@ export const S = {
         noManagers: 'En esta tablet nadie tiene PIN de gerente. Pídelo en Equipo.',
         failed: 'No se pudo guardar. Inténtalo de nuevo.',
         markedOut: (name: string) => `${name} quedó agotado.`,
-        markedBack: (name: string) => `${name} ya hay de nuevo.`,
+        markedBack: (name: string) => `Ya hay ${name} de nuevo.`,
+        // The server refused a mark made on this tablet: the dish shows as it was before.
+        refused: (name: string, why: string) =>
+          `No se pudo marcar ${name}: quedó como estaba. ${why}`,
+        refusedOk: 'Entendido',
       },
       choose: (groups: readonly string[]) => `Elige ${groups.join(', ').toLowerCase()}`,
       optional: 'Con opciones',

@@ -1,7 +1,12 @@
-import { isApiError, type ItemAvailability, type ItemAvailabilityRequest } from '@tamal/api-client';
+import {
+  type ApiError,
+  isApiError,
+  type ItemAvailability,
+  type ItemAvailabilityRequest,
+} from '@tamal/api-client';
 import type { LocalDb, SqlStatement } from '../db/types';
 import { type PinKeys, proveAuthorization } from '../pin/pinCrypto';
-import { notifyWrite } from './writes';
+import { S } from '../strings';
 
 /**
  * A manager's mark of a dish "agotado" (or "hay de nuevo") written on this device (#1244,
@@ -106,7 +111,7 @@ export async function markAvailability(db: LocalDb, input: MarkInput): Promise<v
     },
     showAs(input.itemId, input.isAvailable),
   ]);
-  notifyWrite();
+  markWrites.bump();
 }
 
 export async function marksWaiting(db: LocalDb): Promise<number> {
@@ -116,10 +121,52 @@ export async function marksWaiting(db: LocalDb): Promise<number> {
 
 /** An answer of the server that says this mark will never be taken: it is dropped. */
 function refusal(error: unknown): boolean {
+  // Any 4xx the server gave about this very mark (403, 404, 422 ...) is final; a 401 (the token),
+  // a 408 and a 429 pass, so the mark waits.
   return (
-    isApiError(error) && (error.status === 403 || error.status === 404 || error.status === 422)
+    isApiError(error) &&
+    error.status >= 400 &&
+    error.status < 500 &&
+    ![401, 408, 429].includes(error.status)
   );
 }
+
+/** A counter that moves when a mark changes how a dish looks: the menu reads again (not on every order save). */
+function counter() {
+  let count = 0;
+  const listeners = new Set<() => void>();
+  return {
+    subscribe: (listener: () => void): (() => void) => {
+      listeners.add(listener);
+      return () => {
+        listeners.delete(listener);
+      };
+    },
+    getCount: (): number => count,
+    bump: (): void => {
+      count += 1;
+      for (const listener of [...listeners]) listener();
+    },
+  };
+}
+export const markWrites = counter();
+
+/** What the server refused of a mark, for the manager to read: the dish is back as it was. */
+let refused: string | null = null;
+const refusalListeners = new Set<() => void>();
+export const refusals = {
+  subscribe: (listener: () => void): (() => void) => {
+    refusalListeners.add(listener);
+    return () => {
+      refusalListeners.delete(listener);
+    };
+  },
+  get: (): string | null => refused,
+  say: (message: string | null): void => {
+    refused = message;
+    for (const listener of [...refusalListeners]) listener();
+  },
+};
 
 /**
  * Sends the marks that wait, oldest first, one at a time. A `200` (applied or not) is the
@@ -149,8 +196,14 @@ export async function pushMarks(db: LocalDb, put: AvailabilityCall): Promise<voi
         authorized_by: String(row.authorized_by),
         authorization_proof: String(row.proof),
       });
-      // Only when no newer mark of this dish replaced the row meanwhile.
+      // Only when no newer mark of this dish replaced the row meanwhile. A newer one that is
+      // refused later puts the dish back to what the server holds now, not to the old look.
       await db.batch([
+        {
+          sql: `UPDATE availability_pending SET was_available = ?
+                WHERE item_id = ? AND changed_ms <> ?`,
+          params: [answer.is_available ? 1 : 0, itemId, changedMs],
+        },
         {
           sql: `UPDATE menu_item SET doc = json_set(doc, '$.is_available', json(?))
                 WHERE id = ? AND EXISTS (SELECT 1 FROM availability_pending
@@ -161,6 +214,14 @@ export async function pushMarks(db: LocalDb, put: AvailabilityCall): Promise<voi
       ]);
     } catch (error) {
       if (!refusal(error)) throw error;
+      // Say so: the manager saw "quedó agotado" and would not know it was undone.
+      const [named] = await db.query(
+        `SELECT json_extract(doc, '$.name') AS name FROM menu_item WHERE id = ?`,
+        [itemId],
+      );
+      refusals.say(
+        S.pos.menu.mark.refused(String(named?.name ?? ''), (error as ApiError).messageEs),
+      );
       await db.batch([
         {
           sql: `UPDATE menu_item SET doc = json_set(doc, '$.is_available', json(?))
@@ -171,6 +232,6 @@ export async function pushMarks(db: LocalDb, put: AvailabilityCall): Promise<voi
         same,
       ]);
     }
-    notifyWrite();
+    markWrites.bump();
   }
 }

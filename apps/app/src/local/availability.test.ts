@@ -4,9 +4,24 @@ import { openTestDb } from '../db/drivers/node.testing';
 import { migrate } from '../db/schema';
 import type { LocalDb } from '../db/types';
 import { authorizationMessage } from '../pin/pinCrypto';
-import { applyPull, applySnapshot } from './apply';
-import { type AvailabilityCall, marksWaiting, markAvailability, pushMarks } from './availability';
-import { id, PASTOR, pullOf, snapshotOf, VOID_MANAGER } from './fixtures.testing';
+import { applyPull, applySnapshot, clearLocal } from './apply';
+import {
+  type AvailabilityCall,
+  marksWaiting,
+  markAvailability,
+  pushMarks,
+  refusals,
+} from './availability';
+import {
+  id,
+  LOCATION_ID,
+  order,
+  PASTOR,
+  pullOf,
+  snapshotOf,
+  VOID_MANAGER,
+} from './fixtures.testing';
+import { type PushApi, pushOutbox } from './push';
 import { readMenu } from './queries';
 
 const DEVICE = id(900);
@@ -47,6 +62,15 @@ function answers(decide: (body: ItemAvailabilityRequest) => ItemAvailability | E
   };
   return { call, asked };
 }
+
+const failure = (code: ApiError['code'], status: number) =>
+  new ApiError({
+    operation: 'setItemAvailability',
+    code,
+    status,
+    message: code,
+    messageEs: 'La hora de la tablet va adelantada.',
+  });
 
 const refused = (status: number) =>
   new ApiError({
@@ -166,5 +190,142 @@ describe('a manager marks a dish on the tablet', () => {
     expect(server.asked).toHaveLength(1);
     expect(server.asked[0]?.is_available).toBe(true);
     expect(await looks(db)).toBe(true);
+  });
+
+  it('a newer mark refused later puts the dish back to what the server holds, not to the old look', async () => {
+    const db = await fresh();
+    await mark(db, false); // agotado, was available
+    let first = true;
+    const call: AvailabilityCall = async (_item, body) => {
+      if (first) {
+        first = false;
+        await mark(db, true, T + 5_000); // changes their mind during the request
+        return {
+          menu_item_id: PASTOR.id,
+          is_available: false,
+          changed_at: body.changed_at,
+          applied: true,
+        };
+      }
+      throw refused(403); // the manager lost pos.void meanwhile
+    };
+    await pushMarks(db, call); // sends the first
+    await pushMarks(db, call); // sends the second, refused
+    expect(await marksWaiting(db)).toBe(0);
+    expect(await looks(db)).toBe(false); // the server says agotado
+  });
+
+  it('a refusal says so, with the server’s words, until the manager has read it', async () => {
+    const db = await fresh();
+    await mark(db, false);
+    const says: (string | null)[] = [];
+    const stop = refusals.subscribe(() => {
+      says.push(refusals.get());
+    });
+    await pushMarks(db, answers(() => failure('validation_error', 422)).call);
+    stop();
+    expect(await looks(db)).toBe(true);
+    expect(says[0]).toContain('No se pudo marcar');
+    expect(says[0]).toContain(PASTOR.name);
+    refusals.say(null);
+  });
+
+  it('a 401, a 408 and a 429 pass: the mark waits', async () => {
+    for (const [code, status] of [
+      ['unauthenticated', 401],
+      ['rate_limited', 429],
+    ] as const) {
+      const db = await fresh();
+      await mark(db, false);
+      await expect(pushMarks(db, answers(() => failure(code, status)).call)).rejects.toBeInstanceOf(
+        ApiError,
+      );
+      expect(await marksWaiting(db)).toBe(1);
+    }
+  });
+
+  it('clearLocal drops the marks, a snapshot keeps them', async () => {
+    const db = await fresh();
+    await mark(db, false);
+    await applySnapshot(db, snapshotOf({ menu_items: [PASTOR] }));
+    expect(await marksWaiting(db)).toBe(1);
+    await clearLocal(db);
+    expect(await marksWaiting(db)).toBe(0);
+  });
+
+  it('the key of a mark for a dish not on the menu is zeroed too', async () => {
+    const db = await fresh();
+    const authorizer = { staffId: VOID_MANAGER.id, keys: keys() };
+    await expect(
+      markAvailability(db, {
+        itemId: id(9999),
+        isAvailable: false,
+        deviceId: DEVICE,
+        authorizer,
+        nowMs: T,
+      }),
+    ).rejects.toThrow('not on the menu');
+    expect([...authorizer.keys.proofKey].every((b) => b === 0)).toBe(true);
+  });
+});
+
+describe('a push cycle with marks waiting (push.ts)', () => {
+  async function withMarkAndSale() {
+    const db = await fresh();
+    const sale = order(1);
+    await db.batch([
+      {
+        sql: `INSERT INTO pos_order (id, status, table_id, doc) VALUES (?, ?, NULL, ?)`,
+        params: [sale.id, sale.status, JSON.stringify(sale)],
+      },
+      {
+        sql: `INSERT INTO order_pending (order_id, rev, queued_at) VALUES (?, 1, ?)`,
+        params: [sale.id, T],
+      },
+    ]);
+    await mark(db, false);
+    const calls: string[] = [];
+    return { db, calls };
+  }
+  const apiOf = (calls: string[], put: AvailabilityCall): PushApi => ({
+    putAvailability: (item, body) => {
+      calls.push('mark');
+      return put(item, body);
+    },
+    pushCash: () => Promise.reject(new Error('no cash here')),
+    push: (_loc, orders) => {
+      calls.push('sales');
+      return Promise.resolve({
+        results: orders.map((o) => ({ entity: 'order', id: o.id, outcome: 'applied' })),
+        server_time: '2026-12-20T18:00:00Z',
+      });
+    },
+  });
+
+  it('sends the mark before the sales', async () => {
+    const { db, calls } = await withMarkAndSale();
+    const ok = answers((b) => ({
+      menu_item_id: PASTOR.id,
+      is_available: b.is_available,
+      changed_at: b.changed_at,
+      applied: true,
+    }));
+    await pushOutbox(db, apiOf(calls, ok.call), LOCATION_ID, () => T);
+    expect(calls).toEqual(['mark', 'sales']);
+  });
+
+  it('a 500 on the mark does not hold the sales back, and the cycle then fails with it', async () => {
+    const { db, calls } = await withMarkAndSale();
+    const api = apiOf(calls, answers(() => failure('internal', 500)).call);
+    await expect(pushOutbox(db, api, LOCATION_ID, () => T)).rejects.toBeInstanceOf(ApiError);
+    expect(calls).toEqual(['mark', 'sales']);
+    expect(await marksWaiting(db)).toBe(1);
+  });
+
+  it('a 429 on the mark ends the cycle: nothing else is sent', async () => {
+    const { db, calls } = await withMarkAndSale();
+    const api = apiOf(calls, answers(() => failure('rate_limited', 429)).call);
+    await expect(pushOutbox(db, api, LOCATION_ID, () => T)).rejects.toBeInstanceOf(ApiError);
+    expect(calls).toEqual(['mark']);
   });
 });

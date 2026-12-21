@@ -8,9 +8,11 @@ import {
   useMemo,
   useRef,
   useState,
+  useSyncExternalStore,
 } from 'react';
-import { markAvailability } from '../../../local/availability';
+import { markAvailability, refusals } from '../../../local/availability';
 import type { Catalog } from '../../../local/queries';
+import { onServerClock } from '../../../local/serverClock';
 import { localDb } from '../../../local/store';
 import type { PinKeys } from '../../../pin/pinCrypto';
 import { formatCentavos, S } from '../../../strings';
@@ -223,6 +225,8 @@ export function MenuPane({ catalog, unsent, onTap, onExtras, onNote }: MenuPaneP
   const canMark = pos !== null;
   const [marking, setMarking] = useState<MenuItem | null>(null);
   const [marked, setMarked] = useState<string | null>(null);
+  // What the server refused of a mark made here (even offline, minutes ago): read it.
+  const refusal = useSyncExternalStore(refusals.subscribe, refusals.get);
   const confirmMark = useCallback(
     async (who: { id: string }, keys: PinKeys) => {
       const item = marking;
@@ -234,7 +238,8 @@ export function MenuPane({ catalog, unsent, onTap, onExtras, onNote }: MenuPaneP
           isAvailable: back,
           deviceId: pos.deviceId,
           authorizer: { staffId: who.id, keys },
-          nowMs: Date.now(),
+          // The server's clock: it refuses a mark dated over 5 minutes ahead of it (#908).
+          nowMs: onServerClock(Date.now()),
         });
       } catch {
         throw new Error(S.pos.menu.mark.failed);
@@ -340,9 +345,23 @@ export function MenuPane({ catalog, unsent, onTap, onExtras, onNote }: MenuPaneP
       <p className="pos-sr" role="status">
         {searching ? S.pos.menu.results(shown.length) : ''}
       </p>
-      <p className="pos-sr" role="status" data-testid="mark-notice">
+      <span className="pos-sr" role="status" data-testid="mark-notice">
         {marked ?? ''}
-      </p>
+      </span>
+      {refusal !== null && (
+        <div className="pos-ticket-error" role="alert" data-testid="mark-refused">
+          <span>{refusal}</span>
+          <button
+            type="button"
+            className="pos-chip"
+            onClick={() => {
+              refusals.say(null);
+            }}
+          >
+            {S.pos.menu.mark.refusedOk}
+          </button>
+        </div>
+      )}
 
       {sections.length > 0 && (
         <div className="pos-cats" role="group" aria-label={S.pos.menu.categories}>
