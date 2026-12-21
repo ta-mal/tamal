@@ -278,10 +278,9 @@ export function OrderScreen({ target, headingLevel, onLeave, onSent }: OrderScre
   // The bill that stays: a join leaves a "merged_in" mark on it. The marks it already had when
   // this screen first read it are old news; a new one is a join made while the waiter looks, and
   // they are told (a bill that was paid, cancelled or moved leaves no mark, so it says nothing).
-  const tableId = order?.table_id ?? null;
   const thisId = order?.id ?? null;
   const marks = useRef<{ order: string; known: Set<string> } | null>(null);
-  const { joined: sayJoined } = joinNotice;
+  const { joinedInto: sayJoinedInto } = joinNotice;
   useEffect(() => {
     if (thisId === null || order === null) return;
     const now = (order.events ?? []).filter((event) => event.kind === 'merged_in');
@@ -292,8 +291,10 @@ export function OrderScreen({ target, headingLevel, onLeave, onSent }: OrderScre
     const fresh = now.filter((event) => !marks.current?.known.has(event.id));
     if (fresh.length === 0) return;
     for (const event of fresh) marks.current.known.add(event.id);
-    if (tableId !== null) sayJoined(tableId, fresh.length + 1);
-  }, [order, thisId, tableId, sayJoined]);
+    // The folded bill may have been of another table (a join from the move sheet), so the words
+    // do not name a table.
+    sayJoinedInto();
+  }, [order, thisId, sayJoinedInto]);
   useAutoJoin(floor, {
     onNotice: joinNotice.joined,
     only: order?.table_id ?? null,

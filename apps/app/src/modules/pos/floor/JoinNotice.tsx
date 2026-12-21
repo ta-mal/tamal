@@ -49,7 +49,11 @@ export function useJoinNotice(floor: Floor | null) {
     },
     [labelOf, say],
   );
-  return { text, joined, joinedAway };
+  /** Another tablet folded a bill into the one on this screen (the bill may be of any table). */
+  const joinedInto = useCallback(() => {
+    say(S.pos.floor.joinedInto);
+  }, [say]);
+  return { text, joined, joinedAway, joinedInto };
 }
 
 export function JoinNotice({ text }: { text: string | null }) {

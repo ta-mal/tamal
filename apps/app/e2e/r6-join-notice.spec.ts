@@ -39,8 +39,12 @@ test.describe('two tablets, one table: both waiters are told of the join (#1283)
     // The notice stays 9 seconds: both tablets are watched at the same time.
     await Promise.all(
       [a, b].map(async (each) => {
+        // The tablet that joined names the table; the one whose bill stayed says a bill was
+        // added to it (the folded bill may have been of another table).
         await expect(each.getByTestId('join-notice')).toContainText(
-          `Mesa ${own.label} tenía 2 cuentas: se unieron en una.`,
+          new RegExp(
+            `Mesa ${own.label} tenía 2 cuentas: se unieron en una\\.|Otra tablet unió una cuenta a esta`,
+          ),
           { timeout: 40_000 },
         );
       }),

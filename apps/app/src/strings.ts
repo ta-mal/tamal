@@ -438,6 +438,7 @@ export const S = {
         `Mesa ${label} tenía ${n} cuentas: se unieron en una.`,
       joinedAway: (label: string) =>
         `Otra tablet unió las cuentas de Mesa ${label}: sigues en la cuenta que quedó.`,
+      joinedInto: 'Otra tablet unió una cuenta a esta: aquí están todos los platillos.',
       joinedAwayNoTable: 'Otra tablet unió esta cuenta con otra: sigues en la que quedó.',
       joinBills: 'Unir',
       otherJoins: 'La otra tablet las unirá.',
