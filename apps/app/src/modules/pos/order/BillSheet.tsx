@@ -66,6 +66,12 @@ export function BillSheet({
       subtitle={`${view.destination} · ${order.folio}`}
       footer={
         <>
+          {/* "Listo" comes first and never moves: "Imprimir otra vez" joins after it when a late
+              print result says the paper did not come out, so a tap on "Listo" in that moment
+              still lands on it. */}
+          <button type="button" className="btn btn-primary btn-pos" onClick={onClose}>
+            {T.billClose}
+          </button>
           {note?.tone === 'bad' && (
             <button
               type="button"
@@ -77,9 +83,6 @@ export function BillSheet({
               {printLabel ?? T.billPrintAgain}
             </button>
           )}
-          <button type="button" className="btn btn-primary btn-pos" onClick={onClose}>
-            {T.billClose}
-          </button>
         </>
       }
     >
