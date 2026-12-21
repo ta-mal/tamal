@@ -1036,7 +1036,12 @@ export function unprintedKitchenLines(order: Order, stationId: string): Set<stri
   const events = [...(order.events ?? [])].sort((a, b) => a.at.localeCompare(b.at));
   for (const event of events) {
     if (event.data?.station_id !== stationId) continue;
-    const ids = Array.isArray(event.data.line_ids) ? event.data.line_ids.map(String) : [];
+    // A dish part-voided since (#1302) is the line that holds the rest, whichever of the two
+    // an event names: a retry made after the void names the rest, the failure names the voided.
+    const ids = liveLineIds(
+      order,
+      Array.isArray(event.data.line_ids) ? event.data.line_ids.map(String) : [],
+    );
     if (
       event.kind === 'print_failed' &&
       event.data.ticket === 'kitchen' &&
@@ -1050,8 +1055,7 @@ export function unprintedKitchenLines(order: Order, stationId: string): Set<stri
       for (const id of ids) open.delete(id);
     }
   }
-  // A dish part-voided since (#1302) is owed as the line that holds the rest.
-  return liveLineIds(order, open);
+  return open;
 }
 
 /** The order must be closed (a receipt is for a sale that happened). */

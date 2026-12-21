@@ -6,7 +6,11 @@ import {
   liveLineIds,
   openOrder,
   PosError,
+  recordKitchenReprint,
+  recordKitchenReroute,
+  recordPrintFailed,
   sendLines,
+  unprintedKitchenLines,
   voidedQty,
   voidLine,
 } from './orderDocs';
@@ -107,6 +111,32 @@ describe('voiding one unit of a sent line of two (#1302)', () => {
     const again = voidLine(after, rest, { ...base, qty: 1 }, ana(60));
     expect([...liveLineIds(again, [first])]).toEqual([again.lines?.[1]?.id]);
     expect([...liveLineIds(order, [first])]).toEqual([first]);
+  });
+
+  it('owes the rest only until a retry or a copy covers it, whichever line the events name', () => {
+    const station = id(700);
+    const order = twoTacos();
+    const first = order.lines?.[0]?.id ?? '';
+    const failed = recordPrintFailed(
+      order,
+      { ticket: 'kitchen', station_id: station, line_ids: [first], sent_anyway: true },
+      'paper_out',
+      ana(20),
+    );
+    expect([...unprintedKitchenLines(failed, station)]).toEqual([first]);
+    const after = voidLine(failed, first, { ...base, qty: 1 }, ana(50));
+    const rest = after.lines?.[1]?.id ?? '';
+    // The failure names the voided line; the rest is what is owed.
+    expect([...unprintedKitchenLines(after, station)]).toEqual([rest]);
+    // A retry made after the void names the rest: nothing is owed any more.
+    const retried = recordKitchenReroute(
+      after,
+      { station_id: station, line_ids: [rest], printer: 'Barra' },
+      ana(60),
+    );
+    expect(unprintedKitchenLines(retried, station).size).toBe(0);
+    const copied = recordKitchenReprint(after, { station_id: station, line_ids: [rest] }, ana(60));
+    expect(unprintedKitchenLines(copied, station).size).toBe(0);
   });
 
   it('voids all of it when asked for all, or when no count is given, with no new line', () => {
