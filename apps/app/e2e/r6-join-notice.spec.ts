@@ -84,7 +84,7 @@ test.describe('two tablets, one table: both waiters are told of the join (#1283)
 
     // B folds its newer bill into A's; A never leaves the floor.
     await expect(a.getByTestId('join-notice')).toHaveText(
-      `Otra tablet unió las cuentas de Mesa ${own.label}: ahora es una sola.`,
+      `Otra tablet unió cuentas de Mesa ${own.label}: revisa la mesa.`,
       { timeout: 40_000 },
     );
     await expect

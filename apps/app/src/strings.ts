@@ -325,6 +325,9 @@ export const S = {
         : `PIN incorrecto. Te quedan ${left} intentos.`,
     waitTitle: 'Demasiados intentos',
     wait: (name: string) => `${name} puede intentar de nuevo en`,
+    // #1295: a PIN box that names no one (`pinAsk`) names no one in its countdown either.
+    waitFor: (name: string) =>
+      name === '' ? 'Se puede intentar de nuevo en' : `${name} puede intentar de nuevo en`,
     erase: 'Borrar',
     other: 'Cambiar de persona',
     idle: 'La tablet se bloqueó porque nadie la usó. Escribe tu PIN para seguir.',
@@ -451,11 +454,12 @@ export const S = {
         `Otra tablet unió las cuentas de Mesa ${label}: sigues en la cuenta que quedó.`,
       joinedInto: 'Otra tablet unió una cuenta a esta: aquí están todos los platillos.',
       // DECISION (proposed, recommended default, 2026-12-21, #1294): a floor that is only looked at
-      // says it too. New Spanish: "Otra tablet unió las cuentas de Mesa 5: ahora es una sola.",
-      // "Otra tablet unió las cuentas de varias mesas: ahora hay una por mesa.".
+      // says it too. New Spanish: "Otra tablet unió cuentas de Mesa 5: revisa la mesa.",
+      // "Otra tablet unió cuentas de varias mesas: revisa las mesas." (it does not say how many
+      // bills are left: a join may have left some).
       joinedOnFloor: (label: string) =>
-        `Otra tablet unió las cuentas de Mesa ${label}: ahora es una sola.`,
-      joinedOnFloorMany: 'Otra tablet unió las cuentas de varias mesas: ahora hay una por mesa.',
+        `Otra tablet unió cuentas de Mesa ${label}: revisa la mesa.`,
+      joinedOnFloorMany: 'Otra tablet unió cuentas de varias mesas: revisa las mesas.',
       joinedAwayNoTable: 'Otra tablet unió esta cuenta con otra: sigues en la que quedó.',
       joinBills: 'Unir',
       otherJoins: 'La otra tablet las unirá.',

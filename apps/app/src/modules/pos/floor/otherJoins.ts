@@ -9,6 +9,7 @@ import type { Floor } from '../../../local/queries';
 export type KnownMarks = Map<string, Set<string>>;
 
 /** A bill this tablet had not seen before is only news when its mark is this recent. */
+// TODO: #1298 the mark's time is the other tablet's clock.
 export const NEW_BILL_MARK_MS = 120_000;
 
 const marksOf = (order: Order) =>

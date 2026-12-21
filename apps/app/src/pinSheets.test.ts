@@ -25,6 +25,11 @@ describe('PIN boxes name no one the waiter did not pick', () => {
     });
   }
 
+  it('the countdown names no one either', () => {
+    expect(S.lock.waitFor('')).toBe('Se puede intentar de nuevo en');
+    expect(S.lock.waitFor('Marisol')).toBe(S.lock.wait('Marisol'));
+  });
+
   it('the join sheet hint for a reopened bill names no manager either', () => {
     expect(S.pos.transferSheet.mergeManagerReopened).not.toMatch(/escribe tu PIN/);
   });

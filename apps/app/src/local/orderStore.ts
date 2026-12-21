@@ -459,6 +459,7 @@ const TAP_ROUNDS_KEPT = 2000;
  * #1296: a tap still printing (`roundsInFlight`) counts as existing, so a second tap made while
  * the first one's ticket is at the printer does not take its lines into its own round.
  */
+// TODO: #1298 when every station of the first tap fails, the second tap keeps its round.
 const roundsInFlight = new Set<string>();
 
 function rememberTap(order: Order, lineIds: Iterable<string>, roundId: string): void {
