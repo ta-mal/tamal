@@ -3,8 +3,6 @@ import { S } from '../../../strings';
 
 /** How long "Otro extra" stays offered (design 08 section 5.2, as the 5 s of "Deshacer"). */
 export const ADDED_TOAST_MS = 5_000;
-/** The scroll room at the menu's foot while the notice shows: its 44 px button, padding, air. */
-const TOAST_ROOM = 72;
 
 /** "Gringa + queso en el pedido", with the way to add another extra to that same line. */
 export interface AddedNotice {
@@ -44,10 +42,8 @@ export function AddedToast({
     if (notice === null || host === null || menu === null) return;
     // Measured when it shows and again whenever the pane or the window changes size (a turned
     // screen, a keyboard, the order panel growing), so it never lingers where the pane was.
-    // #1287: the menu scrolls, so while the notice shows it gets `TOAST_ROOM` px of padding at
-    // its foot: the waiter can scroll the last row clear of the toast. The padding is inside
-    // the pane's own box, so nothing around it moves (the ticket's foot stays in view).
-    if (menu instanceof HTMLElement) menu.style.paddingBlockEnd = `${String(TOAST_ROOM)}px`;
+    // #1287: a phone's menu keeps scroll room at its foot (`orderPhone.css`), so the waiter can
+    // scroll the last row clear of this toast; the padding is inside the pane's own box.
     const place = () => {
       const rect = menu.getBoundingClientRect();
       const pane = {
@@ -77,7 +73,6 @@ export function AddedToast({
     return () => {
       window.removeEventListener('resize', place);
       watch?.disconnect();
-      if (menu instanceof HTMLElement) menu.style.removeProperty('padding-block-end');
     };
   }, [notice]);
 
