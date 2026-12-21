@@ -83,12 +83,6 @@
     min-height: 92px;
   }
 }
-@media (min-width: 721px) {
-  .pos-elsewhere.has-orders .pos-card-list > li {
-    flex: 0 0 calc(50% - 5px);
-    min-width: 0;
-  }
-}
 
 /* #1281: "Cambiar de mesa" on a phone. The banner stays at the top while the tables scroll under it,
    nothing but the areas comes between it and the tables, and the tiles are low (a free table is
