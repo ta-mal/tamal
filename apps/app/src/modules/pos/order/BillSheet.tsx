@@ -63,7 +63,7 @@ export function BillSheet({
             ? T.billSheetTitle
             : T.billSheetCheck(view.seq)
       }
-      subtitle={order.folio}
+      subtitle={`${view.destination} · ${order.folio}`}
       footer={
         <>
           {note?.tone === 'bad' && (
@@ -132,6 +132,22 @@ export function BillSheet({
               {formatCentavos(view.total)}
             </dd>
           </div>
+          {view.balance !== null && (
+            <>
+              <div data-testid="bill-paid-row">
+                <dt>{T.billPaid}</dt>
+                <dd className="pos-bill-money" data-testid="bill-paid">
+                  {formatCentavos(view.balance.paid)}
+                </dd>
+              </div>
+              <div className="pos-bill-due">
+                <dt>{T.billDue}</dt>
+                <dd className="pos-bill-money" data-testid="bill-due">
+                  {formatCentavos(view.balance.due)}
+                </dd>
+              </div>
+            </>
+          )}
           {view.credit !== null && (
             <>
               {view.credit.paid !== null && (
