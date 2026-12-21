@@ -137,6 +137,7 @@ export async function tablet(
   const page = await context.newPage();
   await pairByLink(page);
   await enter(page, 'Ana', '3333');
-  await expect(tile(page, own.label)).toBeVisible();
+  // Two tablets per test and four tests at a time: the first snapshot can take a while.
+  await expect(tile(page, own.label)).toBeVisible({ timeout: 30_000 });
   return page;
 }

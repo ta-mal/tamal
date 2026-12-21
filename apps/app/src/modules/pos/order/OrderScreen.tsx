@@ -204,25 +204,6 @@ export function OrderScreen({ target, headingLevel, onLeave, onSent }: OrderScre
   }, []);
   // Leaving with dishes unsent asks once (design 5.3).
   const [leaving, setLeaving] = useState(false);
-  // #1259: the other tablet's bill of this table usually arrives while dishes are still being
-  // added, before anything is sent: this tablet folds its own bill into the older one now, and
-  // the screen follows the dishes. Held while a sheet or a payment is open on the bill.
-  useAutoJoin(floor, {
-    only: order?.table_id ?? null,
-    paused:
-      sheet !== null ||
-      paying ||
-      splitting ||
-      voiding !== null ||
-      discounting !== null ||
-      reopening ||
-      transferring ||
-      cancelling ||
-      leaving,
-    onJoined: (stays) => {
-      setOrderId((current) => (current === null || current === stays ? current : stays));
-    },
-  });
   // #1131: "Cuenta" opens the bill on screen (the whole order, or one check of a split) and
   // prints it too when a printer is there.
   const [billing, setBilling] = useState<{ check?: { id: string; seq: number } } | null>(null);
@@ -264,6 +245,28 @@ export function OrderScreen({ target, headingLevel, onLeave, onSent }: OrderScre
     payAfterSend,
   });
   const { disarm } = payAsk;
+  // #1259: the other tablet's bill of this table usually arrives while dishes are still being
+  // added, before anything is sent: this tablet folds its own bill into the older one now, and
+  // the screen follows the dishes. Held while a sheet, a send, a bill or a payment is open.
+  useAutoJoin(floor, {
+    only: order?.table_id ?? null,
+    paused:
+      sheet !== null ||
+      paying ||
+      splitting ||
+      voiding !== null ||
+      discounting !== null ||
+      reopening ||
+      transferring ||
+      cancelling ||
+      leaving ||
+      billing !== null ||
+      actions.sending ||
+      payAsk.asking !== null,
+    onJoined: (stays) => {
+      setOrderId((current) => (current === null || current === stays ? current : stays));
+    },
+  });
   // The lines this "Enviar" sends: all of them, or all but the ones held back. A plain Enviar
   // ends any "Enviar y cobrar" still waiting (#1194).
   const sendNow = useCallback(() => {

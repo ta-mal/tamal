@@ -240,9 +240,11 @@ export function useOrderActions(
     id: target.orderId,
     order,
   });
-  // The saved order of a change that just finished is newer than what the screen has read.
+  // The saved order of a change that just finished is newer than what the screen has read. When
+  // the screen moves to another order (a join made the dishes go to the bill that stays, #1259),
+  // the next tap and "Enviar" go to that one, not to the order that was cancelled.
   useEffect(() => {
-    if (waiting.current === 0 && order !== null) known.current.order = order;
+    if (waiting.current === 0 && order !== null) known.current = { id: order.id, order };
   }, [order]);
 
   const queue = useCallback(

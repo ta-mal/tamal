@@ -46,7 +46,9 @@ test.describe('two tablets, one free table, two bills (#1259)', () => {
       .toMatchObject({ open: 1, dishes: [gringa, taco].sort(), total: 15000 });
     for (const each of [a, b]) {
       await expect(tile(each, own.label)).toContainText('$150.00', { timeout: 30_000 });
-      await expect(cell(each, own.label).getByTestId('two-bills')).toHaveCount(0);
+      await expect(cell(each, own.label).getByTestId('two-bills')).toHaveCount(0, {
+        timeout: 30_000,
+      });
     }
   });
 
@@ -77,6 +79,16 @@ test.describe('two tablets, one free table, two bills (#1259)', () => {
     await expect
       .poll(() => billsOnServer(a, own.id), { timeout: 40_000 })
       .toMatchObject({ open: 1, dishes: [gringa, taco].sort(), total: 15000 });
+    // The screen that followed the dishes keeps working: one more dish from each tablet lands
+    // on the bill that stays, and the kitchen gets the whole bill from either.
+    await add(a, taco);
+    await add(b, gringa);
+    for (const each of [a, b]) {
+      await expect(each.getByTestId('order-total')).toHaveText('$300.00', { timeout: 40_000 });
+    }
+    await expect
+      .poll(() => billsOnServer(a, own.id), { timeout: 40_000 })
+      .toMatchObject({ open: 1, total: 30000 });
   });
 
   test('one tablet online, the other offline: one bill, no dish twice', async ({
