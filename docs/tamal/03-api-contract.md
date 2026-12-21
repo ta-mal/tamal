@@ -979,9 +979,12 @@ The details:
    server leaves out of that check exactly these two acts, and no others, when: the payment is
    `cash` and `reversal.by` is its `created_by`; the reversal has no `authorized_by` and is
    dated 0 to 30 seconds after the payment's `created_at` (the tablet offers the button for
-   10); the event is by the same person at the same instant and names the payment in
-   `data.payment_id`. Anything else (a card payment, someone else's payment, later, no event)
-   keeps the manager rule and is stored and flagged, never refused. The undone payment leaves
+   10); the bill closed (a `closed` event or `closed_at`) from 5 seconds before the payment up to
+   the reversal, so a part payment's reversal, or an undo after an earlier cycle's close only,
+   is not one; the event is by the same person at the same instant and names the payment in
+   `data.payment_id`, and each of the two acts is exempt only with the other. Anything else (a
+   card payment, someone else's payment, later, a part payment, no event) keeps the manager
+   rule and is stored and flagged, never refused. The undone payment leaves
    every total (`paid`, the corte, "Mi turno") like any reversed payment, and the two facts are
    the audit trail. No field changes; no migration.
 3. **Status.** Within a `reopen_count` it only moves forward: open, then closed or cancelled;

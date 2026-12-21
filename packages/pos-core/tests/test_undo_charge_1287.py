@@ -160,6 +160,37 @@ def test_a_part_payment_is_not_undone_this_way() -> None:
     assert SyncFlag.permission_missing in flags_of(bare)
 
 
+def test_an_earlier_cycles_close_does_not_make_a_part_payment_an_undo() -> None:
+    """Closed at t=10 and reopened by a manager at t=50, a cashier takes part of the bill at
+    t=100 and reverses it at t=105: the old close is not this payment's close."""
+    base = order([line(1, qty="2")])
+    part = payment(1, base.totals.total // 2, t=100, method="cash")
+    reopened_once = edit(
+        base,
+        100,
+        payments=[part],
+        status=p.OrderStatus.open,
+        closed_at=at(10),
+        reopen_count=1,
+        events=[
+            event(1, "closed", t=10, by=CASHIER),
+            event(3, "reopened", t=50, by=MANAGER, authorized_by=MANAGER, cycle=1),
+        ],
+    )
+    back = reversal(105, by=CASHIER).model_copy(update={"reason_code": "undo_charge"})
+    again = event(2, "reopened", t=105, by=CASHIER, cycle=2).model_copy(
+        update={"reason_code": "undo_charge", "data": {"cycle": 2, "payment_id": str(PAID)}}
+    )
+    undone_part = edit(
+        reopened_once,
+        105,
+        payments=with_payment(reopened_once, PAID, reversal=back),
+        reopen_count=2,
+        events=[*reopened_once.events, again],
+    )
+    assert SyncFlag.permission_missing in flags_of(undone_part)
+
+
 def test_a_manager_authorizing_it_stays_clean_as_before() -> None:
     document = charged()
     back = reversal(105, by=CASHIER, authorized_by=MANAGER)

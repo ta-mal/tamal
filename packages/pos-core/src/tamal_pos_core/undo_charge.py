@@ -10,8 +10,9 @@ old rule and is stored and flagged `permission_missing`, never refused):
 
 - the payment is cash and was taken by the person who reverses it (`reversal.by`);
 - the reversal has the reason `undo_charge`, no `authorized_by`, and is dated at most `WINDOW`
-  after the payment (never before it), and the bill was closed (a `closed` event or `closed_at`)
-  at or before it: a part payment's reversal is not an undo;
+  after the payment (never before it), and the bill closed (a `closed` event or `closed_at`)
+  from `CLOSE_SLACK` before the payment up to the reversal: a part payment's reversal is not an
+  undo, and neither is one after an earlier cycle's close;
 - the `reopened` event has the same reason, no `authorized_by`, the same person, the same
   instant, and names the payment in `data.payment_id`.
 
@@ -29,6 +30,8 @@ from tamal_contracts.pos import Order, OrderEventKind, PaymentMethod
 UNDO_CHARGE_REASON = "undo_charge"
 UI_WINDOW = dt.timedelta(seconds=10)
 WINDOW = dt.timedelta(seconds=30)
+CLOSE_SLACK = dt.timedelta(seconds=5)
+"""The bill's close may be stamped a little before its last payment (two tablets' clocks)."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -55,8 +58,9 @@ def undo_charge_of(order: Order) -> UndoCharge:
             and payment.method is PaymentMethod.cash
             and back.by == payment.created_by
             and dt.timedelta(0) <= back.at - payment.created_at <= WINDOW
-            # The undo of a payment that closed the bill: a part payment's reversal keeps the rule.
-            and any(close <= back.at for close in closes)
+            # The undo of a payment that closed the bill: a close of this payment's own moment
+            # (an earlier cycle's close does not count): a part payment's reversal keeps the rule.
+            and any(payment.created_at - CLOSE_SLACK <= close <= back.at for close in closes)
         ):
             continue
         # Both acts or neither: the reversal needs its own `reopened` event, and vice versa.
