@@ -142,7 +142,13 @@ export async function expectFootWhole(page: Page): Promise<void> {
   );
 }
 
-/** Enviar: the tablet has no printer, so the ticket says so, one notice per station. */
+/**
+ * Enviar: the tablet has no printer, so the ticket says so, one notice per station. The ticket's
+ * foot goes through two layouts while the send lands (the notice first appears beside the old
+ * Enviar button, taller than it ends up), so the helper returns only when the foot has settled:
+ * the notice is in and "Todo enviado" has replaced Enviar. A measure taken any earlier caught
+ * the lines' box 36 px short (flaky 0.34 share and 3 whole lines in ticket-lines-real).
+ */
 export async function send(page: Page): Promise<void> {
   await ticket(page)
     .getByRole('button', { name: /^Enviar/ })
@@ -150,6 +156,8 @@ export async function send(page: Page): Promise<void> {
   const alert = ticket(page).getByRole('alert');
   await expect(alert).toBeVisible();
   await expect(alert.getByRole('listitem')).toHaveCount(2);
+  await expect(ticket(page).locator('.pos-all-sent')).toBeVisible();
+  await expect(ticket(page).getByRole('button', { name: /^Enviar/ })).toHaveCount(0);
 }
 
 export async function split(page: Page, parts: number): Promise<void> {
