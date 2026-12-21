@@ -45,6 +45,16 @@ from tamal_pos_core.strays import decode_stray_cursor, encode_stray_cursor, stra
 
 device = APIRouter(prefix="/v1/pos", tags=["POS sync"], dependencies=[Depends(device_bearer)])
 office = APIRouter(prefix="/v1", tags=["Orders and shifts"], dependencies=[Depends(user_bearer)])
+# Test-only routes, in no contract: the real API answers 404 to them.
+mock = APIRouter(prefix="/mock", include_in_schema=False)
+
+
+@mock.post("/orders/{id}/discard")
+def discard_order(id: UUID) -> Response:
+    """Cancels an open order a browser test left on the shared mock (204), or says there is none
+    (404: it was never pushed, or it is no longer open)."""
+    cancelled = STATE.discard_open_order(id, dt.datetime.now(dt.UTC))
+    return Response(status_code=404 if cancelled is None else 204)
 
 
 def _now() -> dt.datetime:

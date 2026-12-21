@@ -16,7 +16,7 @@ the last thing it sent.
 import datetime as dt
 from dataclasses import dataclass, replace
 from typing import Literal
-from uuid import UUID
+from uuid import UUID, uuid4
 
 from tamal_contracts.catalog import MenuCategory, MenuItem, ModifierGroup
 from tamal_contracts.identity import Location, TenantSettings
@@ -24,6 +24,8 @@ from tamal_contracts.permissions import Permission
 from tamal_contracts.pos import (
     CashMovement,
     Order,
+    OrderEvent,
+    OrderEventKind,
     OrderStatus,
     PinSession,
     Shift,
@@ -311,6 +313,34 @@ class PosState:
 
     def open_orders(self) -> list[Order]:
         return [o for _, o in self.orders.values() if o.status is OrderStatus.open]
+
+    def discard_open_order(self, order_id: UUID, at: dt.datetime) -> Order | None:
+        """Test housekeeping, not a device's push: cancels an order that is still open, so a
+        browser test can take away what it left on the shared mock. The cancelled order gets a
+        new number, so every tablet's next pull brings it and the floor stops listing it.
+        Gives the cancelled order, or None when there is no such open order."""
+        found = self.orders.get(order_id)
+        if found is None or found[1].status is not OrderStatus.open:
+            return None
+        order = found[1]
+        event = OrderEvent(
+            id=uuid4(),
+            kind=OrderEventKind.cancelled,
+            at=at,
+            by=order.assigned_to,
+            device_id=order.device_id,
+            data={"cycle": order.reopen_count},
+        )
+        cancelled = order.model_copy(
+            update={
+                "status": OrderStatus.cancelled,
+                "cancelled_at": at,
+                "updated_at": at,
+                "events": [*order.events, event],
+            }
+        )
+        self.orders[order_id] = (self._next(), cancelled)
+        return cancelled
 
     def open_shifts(self) -> list[Shift]:
         return [s for _, s in self.shifts.values() if s.status is ShiftStatus.open]

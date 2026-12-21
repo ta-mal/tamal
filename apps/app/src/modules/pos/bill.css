@@ -60,6 +60,13 @@
     line-height: 1.25;
   }
 }
+/* The sheet is centred from 720 px; a print notice that arrives late makes it taller, and a
+   centred sheet would move "Listo" under the waiter's finger. Its bottom edge stays put. */
+@media (min-width: 720px) {
+  .pos-sheet:has(.pos-bill) {
+    margin-block: auto 6dvh;
+  }
+}
 @media (min-width: 761px) {
   .pos-sheet:has(.pos-bill) {
     width: min(900px, 100%);
