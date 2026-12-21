@@ -1172,6 +1172,31 @@ export function voidLine(order: Order, lineId: string, input: VoidInput, actor: 
   );
 }
 
+/**
+ * #1280: whether voiding this dish would be refused because its check already holds a payment
+ * (`paid_over_total`): the sheet says so before it asks for anything. It tries the void itself,
+ * so the answer is always the rule `voidLine` applies.
+ */
+export function voidWouldOverpay(order: Order, lineId: string): boolean {
+  try {
+    voidLine(
+      order,
+      lineId,
+      {
+        reasonCode: 'x',
+        note: null,
+        wasPrepared: false,
+        authorizedBy: null,
+        authorizationProof: null,
+      },
+      { by: '', deviceId: '', now: Date.now() },
+    );
+    return false;
+  } catch (error) {
+    return error instanceof PosError && error.code === 'paid_over_total';
+  }
+}
+
 /** Another quantity, other options, another note or seat for a line nobody sent. */
 export function replaceLine(order: Order, lineId: string, input: LineInput, actor: Actor): Order {
   requireOpen(order);

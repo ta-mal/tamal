@@ -15,6 +15,8 @@ interface Props {
   authority: Authority;
   /** The person at the screen holds `pos.void` (#1216): no one's PIN, the second answer voids. */
   canVoid: boolean;
+  /** #1280: the dish's check already holds a payment this void would leave overpaid. */
+  paid: boolean;
   reasons: VoidInfo['reasons'];
   /** Saves the void; rejects with what the person is told. The PIN is already spent by then. */
   onConfirm: (input: VoidDishInput) => Promise<void>;
@@ -33,6 +35,7 @@ export function VoidSheet({
   line,
   authority,
   canVoid: mayVoid,
+  paid,
   reasons,
   onConfirm,
   onClose,
@@ -92,8 +95,9 @@ export function VoidSheet({
   );
   const { manager, ready, waitMs } = pin;
 
-  const blocker =
-    !canVoid && authority.managers.length === 0
+  const blocker = paid
+    ? S.pos.voidSheet.paidFirst
+    : !canVoid && authority.managers.length === 0
       ? S.pos.voidSheet.noManagers
       : reasons.length === 0
         ? S.pos.voidSheet.noReasons
@@ -222,7 +226,7 @@ export function VoidSheet({
                     pin.busy
                       ? S.lock.checking
                       : ready
-                        ? (pin.message ?? S.pos.voidSheet.typePin(manager?.display_name ?? ''))
+                        ? (pin.message ?? S.pos.voidSheet.typePin(pin.pickedName))
                         : mode === 'pick'
                           ? S.pos.voidSheet.choose
                           : S.pos.voidSheet.chooseNoPick

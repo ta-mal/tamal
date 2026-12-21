@@ -182,8 +182,25 @@ const ItemCard = memo(function ItemCard({
           </span>
         )}
       </button>
+      {/* #1278: the way to mark a dish sold out, or back, is on the card (the long press stays). */}
+      {!available && onHold !== undefined && (
+        <div className="pos-tile-acts is-one">
+          <button
+            type="button"
+            className="pos-tile-act"
+            aria-describedby={nameId}
+            onClick={() => {
+              onHold(item);
+            }}
+          >
+            {S.pos.menu.mark.back}
+          </button>
+        </div>
+      )}
       {available && (
-        <div className={hasExtras ? 'pos-tile-acts' : 'pos-tile-acts is-one'}>
+        <div
+          className={`pos-tile-acts${hasExtras ? '' : ' is-one'}${onHold === undefined ? '' : ' has-more'}`}
+        >
           {hasExtras && (
             <button
               type="button"
@@ -206,6 +223,20 @@ const ItemCard = memo(function ItemCard({
           >
             {S.pos.item.noteButton}
           </button>
+          {onHold !== undefined && (
+            <button
+              type="button"
+              className="pos-tile-act is-more"
+              aria-label={S.pos.menu.mark.out}
+              aria-describedby={nameId}
+              data-testid="mark-out"
+              onClick={() => {
+                onHold(item);
+              }}
+            >
+              <Icon name="more" />
+            </button>
+          )}
         </div>
       )}
     </div>

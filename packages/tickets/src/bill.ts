@@ -115,13 +115,15 @@ function lineBlocks(order: Order, line: OrderLine, context: TicketContext): Tick
       formatCentavos(line.amounts.gross),
     ),
   ];
-  // A modifier that costs something is why the line is not qty x price. The free ones
-  // ("sin cebolla") are for the kitchen, not for the customer.
+  // #1286: every choice is printed, so a guest checks the bill against what they asked for: a
+  // modifier that costs something with a "+", a free one ("Maíz") plain, then the dish's note.
   for (const modifier of line.modifiers ?? []) {
-    if (modifier.price_delta === undefined || modifier.price_delta === 0) continue;
     const times = modifier.qty !== undefined && modifier.qty > 1 ? `${modifier.qty} x ` : '';
-    blocks.push(row(`   + ${times}${modifier.name}`, ''));
+    const costs = modifier.price_delta !== undefined && modifier.price_delta !== 0;
+    blocks.push(row(`   ${costs ? '+ ' : ''}${times}${modifier.name}`, ''));
   }
+  const note = line.note?.trim();
+  if (note !== undefined && note !== '') blocks.push(row(`   ${paper.bill.note(note)}`, ''));
   const discount = line.discount;
   if (discount) {
     const label =

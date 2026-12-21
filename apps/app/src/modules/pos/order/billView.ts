@@ -13,6 +13,10 @@ export interface BillRow {
   gross: Centavos;
   /** The modifiers that cost something, as the paper bill lists them ("2 x Queso"). */
   extras: string[];
+  /** #1286: the choices that cost nothing ("Maíz", "Sin cebolla"): the guest checks them too. */
+  choices: string[];
+  /** #1286: the note typed on the dish ("Sin cebolla"); null when none. */
+  note: string | null;
   /** #1214: the kitchen has not received this dish; the bill says so. */
   unsent: boolean;
 }
@@ -48,6 +52,8 @@ export interface BillView {
 }
 
 const live = (line: OrderLine): boolean => line.void == null && line.superseded_by == null;
+const costs = (m: { price_delta?: number | undefined }): boolean =>
+  m.price_delta !== undefined && m.price_delta !== 0;
 
 /**
  * #1262: a dish ordered again in a later round is one row of the bill: same dish, price, tax,
@@ -66,8 +72,12 @@ function mergeRows(lines: readonly OrderLine[]): BillRow[] {
       gross: line.amounts.gross,
       unsent: !isSent(line),
       extras: (line.modifiers ?? [])
-        .filter((m) => m.price_delta !== undefined && m.price_delta !== 0)
+        .filter(costs)
         .map((m) => `${m.qty !== undefined && m.qty > 1 ? `${String(m.qty)} x ` : ''}${m.name}`),
+      choices: (line.modifiers ?? [])
+        .filter((m) => !costs(m))
+        .map((m) => `${m.qty !== undefined && m.qty > 1 ? `${String(m.qty)} x ` : ''}${m.name}`),
+      note: line.note != null && line.note.trim() !== '' ? line.note.trim() : null,
     };
     const whole = wholeQty(line.qty);
     const key =
@@ -79,6 +89,7 @@ function mergeRows(lines: readonly OrderLine[]): BillRow[] {
             line.price,
             line.tax_rate,
             row.unsent,
+            row.note,
             (line.modifiers ?? []).map((m) => [m.option_id, m.price_delta ?? 0, m.qty ?? 1]),
           ]);
     const found = key === null ? undefined : at.get(key);

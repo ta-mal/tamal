@@ -10,7 +10,9 @@ Folio B-0042    01/12/2026 14:06
 Mesa 4 · 3 pers.     Atendió Ana
 --------------------------------
 3 Taco al pastor         $114.00
+   Sin cebolla
    + Queso extra
+   Nota: Bien dorados
 2 Gringa                 $130.00
 2 Agua de piña            $60.00
 0.75 kg Carnitas por     $240.00
@@ -18,6 +20,10 @@ Mesa 4 · 3 pers.     Atendió Ana
 1 Quesadilla de           $85.00
   champiñones con epazote
   y queso Oaxaca
+   Tortilla de maíz azul
+   2 x Salsa aparte
+   Nota: Sin picante: alergia al
+     cacahuate
 2 Cerveza                $110.00
 1 Flan napolitano         $45.00
    Cortesía              -$45.00

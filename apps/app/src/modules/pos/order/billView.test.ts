@@ -35,6 +35,31 @@ describe('the bill on screen (#1131)', () => {
     expect(view.tips[0]?.amount).toBe(Math.round(order.totals.total / 10));
   });
 
+  it('carries the free choices and the note of a dish, and keeps unlike notes apart (#1286)', () => {
+    const order = twoDishes();
+    const [first, second] = order.lines ?? [];
+    if (first === undefined || second === undefined) throw new Error('no line');
+    const modifier = {
+      group_id: 'g',
+      option_id: 'o',
+      name: 'Maíz',
+      price_delta: 0,
+    };
+    const asked = {
+      ...order,
+      lines: [
+        { ...first, note: 'Sin cebolla', modifiers: [modifier] },
+        { ...first, id: 'second-taco', note: null, modifiers: [modifier] },
+        second,
+      ],
+    } as unknown as Order;
+    const rows = billView(asked, undefined, []).rows;
+    expect(rows).toHaveLength(3);
+    expect(rows[0]).toMatchObject({ choices: ['Maíz'], extras: [], note: 'Sin cebolla' });
+    expect(rows[1]).toMatchObject({ choices: ['Maíz'], note: null });
+    expect(rows[2]).toMatchObject({ choices: [], note: null });
+  });
+
   it('leaves out a voided dish', () => {
     const order = twoDishes();
     const [first, ...rest] = order.lines ?? [];

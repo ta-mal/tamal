@@ -491,6 +491,24 @@
 .pos-tile-act + .pos-tile-act {
   border-left: 1px solid var(--border);
 }
+/* #1278: the "⋯" that marks the dish sold out takes 48 px at the end of the row, so Nota keeps
+   its words and the card is as tall as before. */
+.pos-tile-acts.has-more {
+  grid-template-columns: 1fr 1fr 48px;
+}
+.pos-tile-acts.has-more.is-one {
+  grid-template-columns: 1fr 48px;
+}
+.pos-tile-act.is-more {
+  display: grid;
+  place-items: center;
+  padding: 0;
+  color: var(--muted-foreground);
+}
+.pos-tile-act.is-more .icon {
+  width: 20px;
+  height: 20px;
+}
 .pos-tile-act:active {
   background: var(--accent);
 }

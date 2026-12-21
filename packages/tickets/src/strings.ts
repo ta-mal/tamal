@@ -53,6 +53,7 @@ export const paper = {
     checkOf: (seq: number, count: number) => `Cuenta ${seq} de ${count}`,
     check: (seq: number) => `Cuenta ${seq}`,
     checkPart: (part: number, parts: number) => `Cuenta ${part}/${parts}`,
+    note: (note: string) => `Nota: ${note}`,
     discount: 'Descuento',
     discountPercent: (percent: string) => `Descuento ${percent}`,
     discountKind: {

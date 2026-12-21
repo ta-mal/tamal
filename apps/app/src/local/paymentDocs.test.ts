@@ -9,6 +9,7 @@ import {
   replaceLine,
   sendLines,
   voidLine,
+  voidWouldOverpay,
 } from './orderDocs';
 import { addPayment, type PaymentInput, reversePayment } from './paymentDocs';
 
@@ -356,6 +357,19 @@ describe('changing the dishes of an order that has been paid', () => {
         ),
       ),
     ).toBe('paid_over_total');
+  });
+
+  it('says before the PIN that a void would be refused: voidWouldOverpay (#1280)', () => {
+    const order = orderOf90();
+    const ids = (order.lines ?? []).map((line) => line.id);
+    const sent = sendLines(order, ids, null, ana(5));
+    const first = sent.lines?.[0]?.id ?? '';
+    expect(voidWouldOverpay(sent, first)).toBe(false);
+    const paid = addPayment(sent, cash(sent, {}), ana(10), SHIFT);
+    expect(voidWouldOverpay(paid, first)).toBe(true);
+    // A part payment that the cheaper check still covers does not block the void.
+    const part = addPayment(sent, cash(sent, { amount: 2500, tendered: 2500 }), ana(10), SHIFT);
+    expect(voidWouldOverpay(part, part.lines?.[1]?.id ?? '')).toBe(false);
   });
 
   it('can still add dishes, and change one when the payment stays covered', () => {

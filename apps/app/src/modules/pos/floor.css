@@ -223,6 +223,8 @@
    AddedToast measures it (--toast-*), so it lies over no control of the screen: not the search,
    the head or the order's bar (a phone) and not the rail or the ticket (a tablet). */
 .pos-toasts.is-added {
+  /* #1279: above a phone's order sheet (z-index 60), or "Deshacer" after "Repetir" is under it. */
+  z-index: 70;
   inset: auto auto var(--toast-bottom, 16px) var(--toast-left, 16px);
   max-inline-size: var(--toast-width, none);
 }
