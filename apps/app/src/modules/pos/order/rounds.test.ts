@@ -1,12 +1,26 @@
-import type { OrderLine } from '@tamal/api-client';
+import type { Order, OrderLine } from '@tamal/api-client';
 import { describe, expect, it } from 'vitest';
-import { repeatNotice, roundsOf } from './rounds';
-import type { TicketRow } from './lines';
+import { latestRound, repeatNotice, roundsOf } from './rounds';
+import { ticketRows, type TicketRow } from './lines';
 
-const row = (id: string, sentAt: string | null): TicketRow => ({
+const row = (
+  id: string,
+  sentAt: string | null,
+  roundId: string | null = null,
+  voided = false,
+): TicketRow => ({
   key: id,
   weight: false,
-  line: { id, sent_at: sentAt } as OrderLine,
+  line: {
+    id,
+    sent_at: sentAt,
+    round_id: roundId,
+    qty: '1',
+    created_at: '2026-12-20T17:59:00Z',
+    replaces_line_id: null,
+    superseded_by: null,
+    void: voided ? { at: '2026-12-20T18:05:00Z' } : null,
+  } as unknown as OrderLine,
 });
 
 describe('roundsOf', () => {
@@ -22,6 +36,75 @@ describe('roundsOf', () => {
     expect([...rounds.keys()]).toEqual(['a', 'c']);
     expect(rounds.get('a')?.lineIds).toEqual(['a', 'b']);
     expect(rounds.get('c')?.lineIds).toEqual(['c']);
+  });
+
+  it('tells rounds apart by their round id even when they went out in the same minute (#1261)', () => {
+    // Food, then drinks seconds later, then a second tablet's drink: three taps.
+    const rows = [
+      row('food1', '2026-12-20T18:00:00Z', 'r1'),
+      row('food2', '2026-12-20T18:00:01Z', 'r1'),
+      row('drink1', '2026-12-20T18:00:20Z', 'r2'),
+      row('drink2', '2026-12-20T18:00:21Z', 'r2'),
+      row('drink3', '2026-12-20T18:00:22Z', 'r2'),
+      row('beer', '2026-12-20T18:00:40Z', 'r3'),
+    ];
+    const rounds = roundsOf(rows);
+    expect([...rounds.keys()]).toEqual(['food1', 'drink1', 'beer']);
+    expect(rounds.get('food1')?.lineIds).toEqual(['food1', 'food2']);
+    expect(latestRound(rounds)?.lineIds).toEqual(['beer']);
+    expect(rounds.get('drink1')?.lineIds).toEqual(['drink1', 'drink2', 'drink3']);
+  });
+
+  it('keeps one round together when its stations were stamped far apart', () => {
+    const rows = [
+      row('kitchen', '2026-12-20T18:00:00Z', 'r1'),
+      // The bar printer took a minute: a time gap would have cut the round in two.
+      row('bar', '2026-12-20T18:01:00Z', 'r1'),
+    ];
+    expect(roundsOf(rows).get('kitchen')?.lineIds).toEqual(['kitchen', 'bar']);
+  });
+
+  it('the latest round is the one with the latest send, not the last row on the ticket', () => {
+    const rows = [
+      row('old', '2026-12-20T18:00:00Z', 'r1'),
+      row('new', '2026-12-20T18:00:30Z', 'r2'),
+      // Created before "new" but held back, then sent with the next tap.
+      row('held', '2026-12-20T18:00:50Z', 'r3'),
+    ];
+    const rounds = roundsOf(rows);
+    expect(latestRound(rounds)?.lineIds).toEqual(['held']);
+  });
+
+  it('a voided line is not in its round: the round of voided lines is not offered', () => {
+    const lines = [
+      row('a', '2026-12-20T18:00:00Z', 'r1').line,
+      row('b', '2026-12-20T18:00:30Z', 'r2', true).line,
+      row('c', '2026-12-20T18:00:31Z', 'r2').line,
+    ];
+    const rounds = roundsOf(ticketRows({ lines } as unknown as Order));
+    expect(latestRound(rounds)?.lineIds).toEqual(['c']);
+    const only = roundsOf(ticketRows({ lines: lines.slice(0, 2) } as unknown as Order));
+    expect(latestRound(only)?.lineIds).toEqual(['a']);
+  });
+
+  it('a line without a round id (older device) never joins a round with one', () => {
+    const rows = [
+      row('old1', '2026-12-20T18:00:00Z'),
+      row('old2', '2026-12-20T18:00:05Z'),
+      row('new1', '2026-12-20T18:00:06Z', 'r1'),
+    ];
+    const rounds = roundsOf(rows);
+    expect(rounds.get('old1')?.lineIds).toEqual(['old1', 'old2']);
+    expect(rounds.get('new1')?.lineIds).toEqual(['new1']);
+  });
+
+  it('two tablets sending in the same second are two rounds, and either can be the latest', () => {
+    const rows = [row('a', '2026-12-20T18:00:00Z', 'ra'), row('b', '2026-12-20T18:00:00Z', 'rb')];
+    const rounds = roundsOf(rows);
+    expect(rounds.size).toBe(2);
+    // The same answer whatever the order the rows came in.
+    const again = latestRound(roundsOf([...rows].reverse()));
+    expect(latestRound(rounds)?.lineIds).toEqual(again?.lineIds);
   });
 });
 

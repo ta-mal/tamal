@@ -301,6 +301,18 @@ def _merge_facts[T: (Order, OrderLine)](
     return values, clocks
 
 
+def _sent_round(old: OrderLine, new: OrderLine) -> UUID | None:
+    """The round id travels with `sent_at` (#1261): the side that sent first keeps its round
+    (the same instant: the smaller id, a side with one before a side with none), so every order
+    of arrival ends with the same one."""
+    if old.sent_at is None or new.sent_at is None:
+        return (old if new.sent_at is None else new).round_id
+    if old.sent_at != new.sent_at:
+        return (old if old.sent_at < new.sent_at else new).round_id
+    ids = [x for x in (old.round_id, new.round_id) if x is not None]
+    return min(ids, default=None)
+
+
 def _merge_line(old: OrderLine, new: OrderLine) -> OrderLine:
     values, clocks = _merge_facts(old, new, _LINE_FACTS)
     return old.model_copy(  # what is not named here is what the line is: fixed
@@ -308,6 +320,7 @@ def _merge_line(old: OrderLine, new: OrderLine) -> OrderLine:
             **values,
             "changed_at": LineChangedAt(**clocks),
             "sent_at": _earliest(old.sent_at, new.sent_at),
+            "round_id": _sent_round(old, new),
             "void": _earliest_fact(old.void, new.void),
         }
     )

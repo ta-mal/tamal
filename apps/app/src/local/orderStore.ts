@@ -2123,6 +2123,8 @@ export function createOrderCommands(
       });
       if (setup === null) return { sent: [], failed: [], unprinted: [] };
       const { stations, fallback, context, wanted, tapped } = setup;
+      // #1261: one id for this "Enviar", on every line it sends, whatever the station.
+      const roundId = uuidv7(clock());
       {
         const result: SendResult = { sent: [], failed: [], unprinted: [] };
         let saveFailure: Error | undefined;
@@ -2296,6 +2298,7 @@ export function createOrderCommands(
                       failure.lineIds,
                       station.id,
                       actor,
+                      roundId,
                     );
                     if (marked !== latest) {
                       await db.batch(saveOrder(marked, now));
@@ -2310,6 +2313,7 @@ export function createOrderCommands(
                     lines.map((line) => line.id),
                     station.id,
                     actor,
+                    roundId,
                   );
                   // The owed dishes came out with this ticket: they are no longer owed.
                   const after =

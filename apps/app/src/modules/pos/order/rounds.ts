@@ -6,35 +6,62 @@ import { sentRows, type TicketRow } from './lines';
 /**
  * A sent round (#1241, design 08 section 5.2): the lines that went out in one "Enviar". Each
  * station's ticket is stamped on its own, a moment apart, so lines whose `sent_at` are within
- * this gap of the one before belong to the same round (proposed, recommended default: the
- * contract has no round id, and a new one would change it). A station is stamped only after its
- * own ticket answered, which may take the whole print timeout, so the gap is longer than that.
+ * this gap of the one before belong to the same round. Only for lines with no `round_id` (#1261:
+ * lines sent since contract v0.64.0 carry one). A station is stamped only after its own ticket
+ * answered, which may take the whole print timeout, so the gap is longer than that.
  */
 export const ROUND_GAP_MS = PRINT_TIMEOUT_MS + 5_000;
 
 export interface Round {
   /** When the round first went out (the earliest `sent_at`). */
   at: string;
+  /** When its last line was stamped, in ms: tells apart rounds that first went out together. */
+  last: number;
   /** The ids of the lines that count in it: what "Repetir" copies. */
   lineIds: string[];
   /** The key of the first row of the round on the ticket: its header goes above it. */
   firstKey: string;
 }
 
-/** The rounds of an order, by the key of the row that opens each. */
+interface Group {
+  rows: TicketRow[];
+  first: string;
+  last: number;
+}
+
+/**
+ * The rounds of an order, by the key of the row that opens each. Since #1261 a line carries the
+ * id of the round it went out in (`round_id`, one per "Enviar", all its stations): the lines of
+ * one id are one round, however far apart their stations stamped them, and two taps in the same
+ * minute are two rounds. Lines with no id (sent before it existed, or by an older device) are
+ * grouped by the time of `sent_at` as before, and never join a round that has an id.
+ */
 export function roundsOf(rows: readonly TicketRow[]): Map<string, Round> {
   const sent = sentRows([...rows])
     .map((row) => ({ row, at: Date.parse(row.line.sent_at ?? '') }))
     .filter((each) => Number.isFinite(each.at))
     .sort((a, b) => a.at - b.at || a.row.line.id.localeCompare(b.row.line.id));
-  const groups: { rows: TicketRow[]; last: number; first: string }[] = [];
+  const groups: Group[] = [];
+  const byRound = new Map<string, Group>();
+  let timed: Group | undefined;
   for (const { row, at } of sent) {
-    const group = groups.at(-1);
-    if (group !== undefined && at - group.last <= ROUND_GAP_MS) {
-      group.rows.push(row);
-      group.last = at;
+    const roundId = row.line.round_id;
+    if (roundId != null) {
+      const group = byRound.get(roundId);
+      if (group === undefined) {
+        const made = { rows: [row], last: at, first: row.line.sent_at ?? '' };
+        byRound.set(roundId, made);
+        groups.push(made);
+      } else {
+        group.rows.push(row);
+        group.last = at;
+      }
+    } else if (timed !== undefined && at - timed.last <= ROUND_GAP_MS) {
+      timed.rows.push(row);
+      timed.last = at;
     } else {
-      groups.push({ rows: [row], last: at, first: row.line.sent_at ?? '' });
+      timed = { rows: [row], last: at, first: row.line.sent_at ?? '' };
+      groups.push(timed);
     }
   }
   const byKey = new Map<string, Round>();
@@ -44,6 +71,7 @@ export function roundsOf(rows: readonly TicketRow[]): Map<string, Round> {
     if (first === undefined) continue;
     byKey.set(first.key, {
       at: group.first,
+      last: group.last,
       lineIds: inTicketOrder.map((row) => row.line.id),
       firstKey: first.key,
     });
@@ -51,13 +79,24 @@ export function roundsOf(rows: readonly TicketRow[]): Map<string, Round> {
   return byKey;
 }
 
-/** The round that went out last: the one "otra ronda" means. */
+/**
+ * The round that went out last: the one "otra ronda" means. The latest first send wins; two
+ * rounds sent at one instant (two tablets) are told apart by their last send, then by their
+ * first line's id, so every tablet picks the same one.
+ */
 export function latestRound(rounds: ReadonlyMap<string, Round>): Round | undefined {
   let latest: Round | undefined;
   for (const round of rounds.values()) {
-    if (latest === undefined || Date.parse(round.at) > Date.parse(latest.at)) latest = round;
+    if (latest === undefined || laterThan(round, latest)) latest = round;
   }
   return latest;
+}
+
+function laterThan(a: Round, b: Round): boolean {
+  const byAt = Date.parse(a.at) - Date.parse(b.at);
+  if (byAt !== 0) return byAt > 0;
+  if (a.last !== b.last) return a.last > b.last;
+  return (a.lineIds[0] ?? '').localeCompare(b.lineIds[0] ?? '') > 0;
 }
 
 /** The names as a sentence part: "A", "A y B", "A, B y C". */

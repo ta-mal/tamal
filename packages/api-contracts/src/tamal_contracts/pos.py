@@ -254,6 +254,15 @@ class OrderLine(Model):
     sent_at: AwareDatetime | None = Field(
         default=None, description="When it was sent to its station. The earliest one stands."
     )
+    round_id: UUID | None = Field(
+        default=None,
+        description="Since v0.64.0 (#1261, proposed): the round this line went out in. The "
+        'device makes one id per "Enviar" and stamps it, with `sent_at`, on every line that '
+        "tap sends (every station). Set once and travels with `sent_at`: the earliest `sent_at` "
+        'stands, and its round id with it (the same instant: the smaller id). "Repetir" and '
+        "the round headers group by it. Absent or null (a line from before, or sent by an older "
+        "device): the app groups it by the time of `sent_at`, as before.",
+    )
     void: LineVoid | None = Field(default=None, description="The earliest one stands.")
     replaces_line_id: UUID | None = Field(
         default=None,

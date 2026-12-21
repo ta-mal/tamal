@@ -303,3 +303,11 @@ Status (2026-12-11): contract v0.27.0 (the stock ledger, recipes and a count's v
 - Why: see the `pos-sync.md` entry "Quick notes from the location".
 - What it means: additive. `Location.quick_notes` (list of up to 12 notes, empty by default) and `Location.seats_enabled` (false by default), also on `LocationCreate` and `LocationUpdate` (send `[]` to go back to the starter list); migration `20261220120000_location_pos_options.sql` (two columns, the sync trigger watches them, `insert_location` and `api_update_location` carry them). Older tablets ignore the fields.
 - Links: issue #1201, `docs/tamal/03-api-contract.md`.
+
+### 2026-12-21 · Contract v0.64.0: a line carries the round it went out in (#1261, proposed, recommended default)
+
+- Status: proposed
+- Decided by: proposed, recommended default (ERMO did not answer; contract PRs do not wait for Arturo). `OrderLine` is on `/v1/pos/*`, ERMO's: heads-up in the PR.
+- Why: see the `pos-sync.md` entry "A round id on every line" (#1261).
+- What it means: additive. `OrderLine.round_id` (an id, null on a line from before or sent by an older device). The device makes one id per "Enviar" and stamps it with `sent_at` on every line that tap sends. It is part of the `sent_at` fact: set once, the earliest `sent_at` stands and its round id with it. Migration `20261221090000_pos_line_round_id.sql` adds `pos_order_line.round_id` (guarded with `sent_at`), carries it in the document read and the push write. Versions taken: 0.62.0 (#1239) and 0.63.0 (#1292) belong to other PRs.
+- Links: issue #1261, `docs/tamal/03-api-contract.md` section 5.

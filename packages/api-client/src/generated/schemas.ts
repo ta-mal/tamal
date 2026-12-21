@@ -1,5 +1,5 @@
 /**
- * Generated from packages/api-contracts/openapi/tamal.v1.json (contract 0.61.0).
+ * Generated from packages/api-contracts/openapi/tamal.v1.json (contract 0.64.0).
  * Do not edit: run `pnpm generate:api`.
  */
 export type AdjustmentKind = 'opening_balance' | 'manual_adjustment';
@@ -1887,6 +1887,8 @@ export interface OrderLine {
   qty: DecimalString;
   /** The line this one was made to replace (another quantity, other options): how a line that was not sent yet is changed. Part of what the line is: fixed. */
   replaces_line_id?: string | null;
+  /** Since v0.64.0 (#1261, proposed): the round this line went out in. The device makes one id per "Enviar" and stamps it, with `sent_at`, on every line that tap sends (every station). Set once and travels with `sent_at`: the earliest `sent_at` stands, and its round id with it (the same instant: the smaller id). "Repetir" and the round headers group by it. Absent or null (a line from before, or sent by an older device): the app groups it by the time of `sent_at`, as before. */
+  round_id?: string | null;
   seat?: number | null;
   /** When it was sent to its station. The earliest one stands. */
   sent_at?: string | null;
