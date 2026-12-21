@@ -20,7 +20,10 @@ export default defineConfig({
   workers: 4,
   retries: 0,
   // The second reporter archives each test's dishes when it ends, so the shared mock's menu
-  // stays small (#1172).
+  // stays small (#1172). On your own mock (`TAMAL_E2E_BASE_URL`) it needs `TAMAL_E2E_JANITOR=1`,
+  // and a `--reporter=` flag must keep it (`--reporter=dot,./e2e/menu-reporter.ts`): without it
+  // "Tacos" reaches hundreds of dishes, its button widens, the category buttons wrap to a third
+  // row and layout specs (r6, r7, order-*) fail at random.
   reporter: [[process.env.CI ? 'github' : 'line'], ['./e2e/menu-reporter.ts']],
   use: { baseURL, locale: 'es-MX', trace: 'retain-on-failure' },
   projects: [
