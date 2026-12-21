@@ -841,6 +841,7 @@ export function OrderScreen({ target, headingLevel, onLeave, onSent }: OrderScre
         <SplitSheet
           order={order}
           weightItems={weightItems}
+          seatsEnabled={voidInfo.seatsEnabled}
           onClose={() => {
             setSplitting(false);
           }}

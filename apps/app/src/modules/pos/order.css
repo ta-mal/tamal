@@ -842,6 +842,21 @@
 .pos-checks li[data-paid='true'] {
   color: var(--muted-foreground);
 }
+/* "Por asiento" (#1201): the likeliest way, first and wide: one tap splits the bill. */
+.pos-split-seat {
+  display: flex;
+  width: 100%;
+  min-height: 56px;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 20px;
+  font-size: 17px;
+}
+.pos-split-note {
+  margin: 0;
+  color: var(--muted-foreground);
+  font-size: 14px;
+}
 .pos-split-step {
   display: flex;
   align-items: center;

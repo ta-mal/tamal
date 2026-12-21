@@ -60,6 +60,47 @@ async function openOrder(page: Page) {
   return { face, tile, dish };
 }
 
+test('"Por asiento" splits the bill in one tap: one check per seat', async ({ page }) => {
+  test.setTimeout(150_000); // the other browser may hold the location first
+  await withLocationLock(async () => {
+    const url = await locationUrl(page);
+    await setSeats(page, url, true);
+    try {
+      const { face } = await openOrder(page);
+      await strip(page).getByRole('button', { name: 'Asiento 1' }).click();
+      await face.click(); // seat 1: $50.00
+      await strip(page).getByRole('button', { name: 'Asiento 2' }).click();
+      await face.click();
+      await face.click(); // seat 2: $100.00
+      await expect(ticket(page).locator('.pos-tline')).toHaveCount(2);
+
+      await page.getByRole('button', { name: 'Dividir cuenta' }).click(); // tap 1
+      const sheet = page.getByRole('dialog', { name: 'Dividir cuenta' });
+      await expect(sheet.getByRole('button', { name: /^Por asiento/ })).toContainText('2 asientos');
+      await sheet.getByRole('button', { name: /^Por asiento/ }).click(); // tap 2: it is split
+      await expect(sheet).toBeHidden();
+
+      const checks = page.getByRole('region', { name: 'Cuentas' }).getByRole('listitem');
+      await expect(checks).toHaveCount(2);
+      await expect(checks.nth(0)).toContainText('$50.00');
+      await expect(checks.nth(1)).toContainText('$100.00');
+
+      // Opened again, the sheet says the split is the one by seat.
+      await page
+        .getByRole('button', { name: /^(Dividir|Cambiar división)/ })
+        .first()
+        .click();
+      const again = page.getByRole('dialog', { name: 'Dividir cuenta' });
+      await expect(again.getByRole('button', { name: /^Por asiento/ })).toHaveAttribute(
+        'aria-pressed',
+        'true',
+      );
+    } finally {
+      await setSeats(page, url, false);
+    }
+  });
+});
+
 test('on a phone the strip stays in reach and nothing scrolls sideways', async ({ page }) => {
   test.setTimeout(150_000); // the other browser may hold the location first
   await withLocationLock(async () => {

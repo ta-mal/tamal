@@ -6,6 +6,7 @@ import {
   currentPlacement,
   openingChoices,
   placeDishes,
+  seatSplit,
   splitByItem,
   splitEqual,
   splitLocked,
@@ -465,6 +466,85 @@ describe('clocks', () => {
       ana(10),
     );
     expect(split.lines?.find((l) => l.id === taco?.id)?.check_id).toBe(split.checks[0]?.id);
+  });
+});
+
+describe('split by seat (#1201)', () => {
+  /** Seat 2 has a taco and a horchata ($55.00), seat 1 a gringa ($65.00). */
+  function seated(extra: { agua?: number | null } = {}) {
+    const empty = openOrder(
+      { location: LOCATION, folio: 'A-0004', table: { id: id(404), label: '4' } },
+      ana(),
+    );
+    const withGringa = addLine(empty, { item: GRINGA, seat: 1 }, ana(1));
+    const withTaco = addLine(withGringa, { item: PASTOR, seat: 2 }, ana(2));
+    return addLine(
+      withTaco,
+      { item: AGUA, seat: extra.agua === undefined ? 2 : extra.agua },
+      ana(3),
+    );
+  }
+
+  it('makes one check per seat, in seat order, each with its own dishes', () => {
+    const order = seated();
+    const found = seatSplit(order);
+    expect(found?.count).toBe(2);
+    expect(found?.shared).toEqual([]);
+    const split = splitByItem(
+      order,
+      found?.count ?? 0,
+      new Map(Object.entries(found?.placement ?? {})),
+      ana(10),
+    );
+    expect(split.split_mode).toBe('by_item');
+    expect(dues(split)).toEqual([6500, 5500]);
+    expect(dues(split).reduce((a, b) => a + b, 0)).toBe(split.totals.total);
+  });
+
+  it('numbers the checks by the seats in use, not by the seat numbers', () => {
+    const empty = openOrder(
+      { location: LOCATION, folio: 'A-0005', table: { id: id(405), label: '5' } },
+      ana(),
+    );
+    const order = addLine(
+      addLine(empty, { item: PASTOR, seat: 3 }, ana(1)),
+      { item: GRINGA, seat: 1 },
+      ana(2),
+    );
+    const found = seatSplit(order);
+    expect(found?.count).toBe(2);
+    const [taco, gringa] = order.lines ?? [];
+    expect(found?.placement[gringa?.id ?? '']).toBe(1);
+    expect(found?.placement[taco?.id ?? '']).toBe(2);
+  });
+
+  it('lists the dishes with no seat as shared, to be placed by hand', () => {
+    const order = seated({ agua: null });
+    const found = seatSplit(order);
+    expect(found?.count).toBe(2);
+    expect(found?.shared.map((line) => line.name)).toEqual(['Agua de horchata']);
+    expect(Object.keys(found?.placement ?? {})).toHaveLength(2);
+  });
+
+  it('has nothing to split with one seat, or none', () => {
+    const empty = openOrder(
+      { location: LOCATION, folio: 'A-0006', table: { id: id(406), label: '6' } },
+      ana(),
+    );
+    expect(seatSplit(addLine(empty, { item: PASTOR, seat: 2 }, ana(1)))).toBeNull();
+    expect(seatSplit(addLine(empty, { item: PASTOR }, ana(1)))).toBeNull();
+  });
+
+  it('does not count a dish that was voided', () => {
+    const order = seated();
+    const [gringa] = order.lines ?? [];
+    const gone = {
+      ...order,
+      lines: order.lines?.map((l) =>
+        l.id === gringa?.id ? { ...l, void: { at: new Date(T).toISOString() } as never } : l,
+      ),
+    } as typeof order;
+    expect(seatSplit(gone)).toBeNull();
   });
 });
 
