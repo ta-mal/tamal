@@ -183,6 +183,10 @@ export function PaySheet({ order, onClose }: PaySheetProps) {
                 {T.payRest}
               </button>
             )}
+            {/* #1287: beside "Listo", so the sheet does not grow. */}
+            {done.order.status === 'closed' && (
+              <UndoOnSheet paymentId={payment.id} onUndone={onClose} />
+            )}
             <button type="button" className="btn btn-primary btn-pos pos-submit" onClick={onClose}>
               {T.finish}
             </button>
@@ -213,9 +217,6 @@ export function PaySheet({ order, onClose }: PaySheetProps) {
                 setClean(true);
               }}
             />
-          )}
-          {done.order.status === 'closed' && (
-            <UndoOnSheet paymentId={payment.id} onUndone={onClose} />
           )}
         </div>
       </Sheet>

@@ -1265,6 +1265,10 @@ export const S = {
       sales: 'Mis ventas',
       salesHint: (bills: number, tables: number) =>
         `${bills === 1 ? '1 cuenta cobrada' : `${bills} cuentas cobradas`} · ${tables === 1 ? '1 mesa' : `${tables} mesas`}`,
+      // DECISION (proposed, recommended default, 2026-12-21, #1287): what each total counts.
+      salesExplain:
+        'Cuentas ya cobradas de tus mesas en este turno, aunque las haya cobrado otra persona. Las mesas incluyen las que siguen abiertas.',
+      tipsExplain: 'Propinas de los cobros de tus mesas en este turno, sin las revertidas.',
       tips: 'Mis propinas',
       tipsNone: 'Todavía sin propinas.',
       openTitle: 'Mesas abiertas',
