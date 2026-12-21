@@ -2,7 +2,9 @@
    portrait tablet it is the last thing to give way. The folio goes first, then the words of the
    buttons ("Volver", "Cambiar nombre", "Mover o unir" become their icons, their names stay for a
    screen reader); what is left of the row is the title, cut with an ellipsis, never to one letter. */
-@media (max-width: 960px) {
+/* #1305: on every screen, not only the narrow ones. The bar is the left column's, 550 px at 1280,
+   and "Cambiar nombre" with its words left the name "Mario7...". */
+@media (min-width: 0) {
   .pos-order-head.has-name {
     flex-wrap: nowrap;
   }

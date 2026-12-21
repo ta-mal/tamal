@@ -3,25 +3,23 @@
    covered the status), and the orders with no table show two whole cards, not one and a half. */
 .pos-table-foot {
   flex-wrap: wrap;
-  justify-content: flex-end;
+  justify-content: space-between;
   gap: 2px 8px;
 }
 .pos-table-amount {
   white-space: nowrap;
 }
-@media (min-width: 721px) and (max-width: 1100px) {
-  /* Where the tile is narrow the owner is named by the screen reader's words and the tile's
-     dimmed look; the floating circle covered the state. */
-  .pos-table-initials > [aria-hidden] {
-    display: none;
-  }
-  .pos-table-initials {
-    inset: auto;
-    inline-size: 1px;
-    block-size: 1px;
-    overflow: hidden;
-    background: none;
-  }
+/* #1305: on every screen the owner is named by the tile's own words ("Marisol · 2 pers.") and its
+   dimmed look; the floating circle with the initials lay over the amount or the state. */
+.pos-table-initials > [aria-hidden] {
+  display: none;
+}
+.pos-table-initials {
+  inset: auto;
+  inline-size: 1px;
+  block-size: 1px;
+  overflow: hidden;
+  background: none;
 }
 /* A tablet no taller than 800 px: as on a phone, the greeting keeps only its connection chips (its
    words are for a screen reader) and a free table is a low tile, so two and a half rows of tables
@@ -72,8 +70,11 @@
     padding-block: 8px;
     gap: 4px;
   }
+  /* #1305: the clock and the amount wrap, never run past the tile's edge ("Por cobrar $370.00"
+     with "2 h 03" is wider than a tile): the clock first, the amount under it, on the right. */
   .pos-table-foot {
-    flex-wrap: nowrap;
+    flex-wrap: wrap;
+    justify-content: space-between;
     font-size: 13px;
   }
   .pos-table:has(.pos-table-who:empty) {
@@ -123,5 +124,57 @@
   .pos-floor.is-picking .pos-table.is-blocked .pos-table-who,
   .pos-floor.is-picking .pos-table.is-blocked .pos-table-foot {
     display: none;
+  }
+}
+
+/* #1305: a tablet's floor has two rows before the first table, whatever its width: the filters
+   (the modes and the areas; one row that scrolls sideways when there are many areas), then the two
+   ways in with no table beside the day's figures. At 1280 px the filters were two rows of chips
+   and the buttons a third, so only two rows of tables were in the first screen; at 1024 px the
+   buttons became two-line ones with the figures printed over them. Loaded after floorFit.css. */
+@media (min-width: 721px) {
+  .pos-floor {
+    grid-template-columns: auto minmax(0, 1fr);
+  }
+  .pos-floor > .pos-floor-filters {
+    grid-column: 1 / -1;
+    grid-row: auto;
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+  .pos-floor-filters .pos-chip,
+  .pos-floor-filters .pos-floor-mode,
+  .pos-floor-filters .pos-floor-areas {
+    flex: none;
+  }
+  .pos-floor-filters .pos-floor-areas {
+    flex-wrap: nowrap;
+  }
+  .pos-floor > .pos-floor-new {
+    grid-column: 1;
+    grid-row: auto;
+    justify-self: start;
+    flex-wrap: nowrap;
+  }
+  .pos-floor-new .pos-new {
+    flex: none;
+    white-space: nowrap;
+  }
+  .pos-floor > .pos-floor-summary {
+    grid-column: 2;
+    grid-row: auto;
+    justify-self: end;
+    justify-content: flex-end;
+    min-width: 0;
+    text-align: right;
+    white-space: normal;
+  }
+}
+@media (min-width: 721px) and (max-width: 1100px) {
+  .pos-floor > .pos-floor-summary {
+    gap: 0 12px;
+    font-size: 13px;
+    line-height: 1.25;
   }
 }

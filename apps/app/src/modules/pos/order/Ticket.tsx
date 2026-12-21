@@ -449,7 +449,9 @@ export function Ticket({
     const at = li.getBoundingClientRect();
     if (at.bottom > box.bottom) list.scrollTop += at.bottom - box.bottom;
     if (at.top < box.top) list.scrollTop -= box.top - at.top;
-  }, [scrollRef, selectedKey, selectedSent]);
+    // The newest line is the list's end: the buttons that end it (#1303) come into view with it.
+    if (selectedKey === last) list.scrollTop = list.scrollHeight;
+  }, [scrollRef, selectedKey, selectedSent, last]);
   const rounds = roundsOf(rows);
   const latest = latestRound(rounds);
   const unsentList = unsentRows(rows);
@@ -461,6 +463,60 @@ export function Ticket({
   const noteOf = (line: OrderLine): string | null =>
     line.discount == null ? null : discountWords(line.discount, names, discountReasons);
   const orderDiscount = order?.discount ?? null;
+  // #1303: on a tablet the whole-check buttons (Descuento a la cuenta, Dividir cuenta) end the
+  // list of lines, where a receipt has them, and cost the foot no row; on a phone they stay in
+  // the sheet's foot.
+  const tablet = useTablet();
+  const allSent = (Tag: 'p' | 'span') => (
+    <Tag className="pos-all-sent">
+      <Icon name="check" />
+      {S.pos.ticket.allSent}
+    </Tag>
+  );
+  const wholeCheck = rows.length > 0 && order !== null && order.status === 'open' && (
+    <div className={`pos-order-discount${tablet ? ' is-tail' : ''}`}>
+      {orderDiscount === null ? (
+        <button
+          type="button"
+          className="pos-disc-btn"
+          onClick={() => {
+            onDiscount(null);
+          }}
+        >
+          {S.pos.discount.orderButton}
+        </button>
+      ) : (
+        <>
+          <span data-testid="order-discount-note">
+            {S.pos.discount.orderTitle}: {discountWords(orderDiscount, names, discountReasons)}
+          </span>
+          <button
+            type="button"
+            className="pos-disc-btn is-remove"
+            aria-label={S.pos.discount.orderRemove}
+            onClick={() => {
+              onRemoveDiscount(null);
+            }}
+          >
+            {S.pos.discount.remove}
+          </button>
+        </>
+      )}
+      {onSplit !== undefined && splitWords !== undefined && (
+        <button
+          type="button"
+          className="pos-disc-btn pos-split-foot"
+          onClick={() => {
+            // The parts show in the strip above the menu: the sheet gets out of the way.
+            setOpen(false);
+            onSplit();
+          }}
+        >
+          {splitWords}
+        </button>
+      )}
+    </div>
+  );
   return (
     <section className={`pos-ticket${open ? ' is-open' : ''}`} aria-label={S.pos.ticket.label}>
       {open && (
@@ -624,6 +680,7 @@ export function Ticket({
             </ul>
           </>
         )}
+        {tablet && wholeCheck}
       </div>
 
       <footer className="pos-ticket-foot">
@@ -709,51 +766,7 @@ export function Ticket({
                   : S.pos.ticket.reprintVoid}
               </button>
             ))}
-          {rows.length > 0 && order !== null && order.status === 'open' && (
-            <div className="pos-order-discount">
-              {orderDiscount === null ? (
-                <button
-                  type="button"
-                  className="pos-disc-btn"
-                  onClick={() => {
-                    onDiscount(null);
-                  }}
-                >
-                  {S.pos.discount.orderButton}
-                </button>
-              ) : (
-                <>
-                  <span data-testid="order-discount-note">
-                    {S.pos.discount.orderTitle}:{' '}
-                    {discountWords(orderDiscount, names, discountReasons)}
-                  </span>
-                  <button
-                    type="button"
-                    className="pos-disc-btn is-remove"
-                    aria-label={S.pos.discount.orderRemove}
-                    onClick={() => {
-                      onRemoveDiscount(null);
-                    }}
-                  >
-                    {S.pos.discount.remove}
-                  </button>
-                </>
-              )}
-              {onSplit !== undefined && splitWords !== undefined && (
-                <button
-                  type="button"
-                  className="pos-disc-btn pos-split-foot"
-                  onClick={() => {
-                    // The parts show in the strip above the menu: the sheet gets out of the way.
-                    setOpen(false);
-                    onSplit();
-                  }}
-                >
-                  {splitWords}
-                </button>
-              )}
-            </div>
-          )}
+          {!tablet && wholeCheck}
           {order !== null && order.totals.discount > 0 && (
             <dl className="pos-paid-lines pos-discount-lines">
               <div>
@@ -773,7 +786,11 @@ export function Ticket({
             <span>{S.pos.order.total}</span>
             <b data-testid="order-total">{formatCentavos(order?.totals.total ?? 0)}</b>
           </p>
-          <small>{S.pos.ticket.taxIncluded}</small>
+          <small>
+            {S.pos.ticket.taxIncluded}
+            {/* #1303: on a tablet "Todo enviado" shares the total's row, not a row of its own. */}
+            {tablet && rows.length > 0 && unsent === 0 && allSent('span')}
+          </small>
           {order !== null && order.totals.paid > 0 && (
             <dl className="pos-paid-lines">
               <div>
@@ -841,10 +858,7 @@ export function Ticket({
                     : S.pos.ticket.send(unsent)}
               </button>
             ) : (
-              <p className="pos-all-sent">
-                <Icon name="check" />
-                {S.pos.ticket.allSent}
-              </p>
+              !tablet && allSent('p')
             ))}
           {onBill !== undefined && order !== null && order.totals.due > 0 && rows.length > 0 && (
             <button

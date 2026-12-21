@@ -239,9 +239,10 @@
   }
 }
 
-/* A 1024 px tablet: the printer notice's stations are side by side, "Cocina [Reimprimir]", the
-   reason under them; the title's full words stay in the page for a screen reader (#1191). */
-@media (min-width: 721px) and (max-width: 1100px) {
+/* Every tablet (#1303; a 1024 px one since #1191): the printer notice's stations are side by
+   side, "Cocina [Reimprimir]", the reason under them; the title's full words stay in the page for
+   a screen reader. Three stacked rows of it left the order four lines at 1280 px. */
+@media (min-width: 721px) {
   .pos-send-list {
     display: flex;
     gap: 8px;
@@ -278,5 +279,33 @@
 @media (min-width: 721px) and (max-width: 960px) and (orientation: portrait) {
   .pos-order-body > .pos-ticket {
     max-height: min(64dvh, 820px);
+  }
+}
+
+/* #1303: the whole-check buttons end the list on a tablet, in one row. */
+@media (min-width: 721px) {
+  .pos-order-discount.is-tail {
+    flex-wrap: nowrap;
+    justify-content: space-between;
+    padding-top: 6px;
+  }
+  .pos-order-discount.is-tail:has(> span) {
+    flex-wrap: wrap;
+  }
+  .pos-order-discount.is-tail .pos-disc-btn {
+    flex: 1 1 0;
+    min-width: 0;
+    padding-inline: 8px;
+    white-space: normal;
+    line-height: 1.15;
+  }
+  /* "IVA incluido" and, once everything went out, "Todo enviado" under it, beside the total. */
+  .pos-ticket-totals > small {
+    display: grid;
+    line-height: 1.2;
+  }
+  .pos-ticket-totals > small > .pos-all-sent {
+    margin: 0;
+    font-size: 13px;
   }
 }
