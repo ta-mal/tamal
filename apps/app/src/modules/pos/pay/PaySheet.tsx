@@ -236,6 +236,7 @@ export function PaySheet({ order, onClose }: PaySheetProps) {
           offerUndo({
             orderId: next.id,
             paymentId: payment.id,
+            by: payment.created_by,
             label: orderTitle(next),
             tableId: next.table_id ?? null,
             tableLabel: next.table_label ?? null,

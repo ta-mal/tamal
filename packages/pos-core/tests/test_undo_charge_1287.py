@@ -128,7 +128,35 @@ def test_a_reopening_by_somebody_else_is_not_covered() -> None:
 
 def test_the_reason_alone_buys_nothing_without_the_reopening_event() -> None:
     document = undone()
-    bare = edit(document, 105, events=[e for e in document.events if e.kind.value != "reopened"])
+    # No event and no raised count either, so only the reversal's own rule can notice (not #837).
+    bare = edit(
+        document,
+        105,
+        events=[e for e in document.events if e.kind.value != "reopened"],
+        reopen_count=0,
+    )
+    assert flags_of(bare) == [SyncFlag.permission_missing, SyncFlag.sync_conflict]
+
+
+def test_a_part_payment_is_not_undone_this_way() -> None:
+    """The bill never closed: a cashier reversing part of it needs a manager (Revertir)."""
+    base = order([line(1, qty="2")])
+    part = payment(1, base.totals.total // 2, t=100, method="cash")
+    paid = edit(base, 100, payments=[part])
+    back = reversal(105, by=CASHIER).model_copy(update={"reason_code": "undo_charge"})
+    reopened = event(2, "reopened", t=105, by=CASHIER, cycle=1).model_copy(
+        update={"reason_code": "undo_charge", "data": {"cycle": 1, "payment_id": str(PAID)}}
+    )
+    undone_part = edit(
+        paid,
+        105,
+        payments=with_payment(paid, PAID, reversal=back),
+        reopen_count=1,
+        events=[reopened],
+    )
+    assert SyncFlag.permission_missing in flags_of(undone_part)
+    # The same reversal with no event at all (and no raised count) is flagged too.
+    bare = edit(paid, 105, payments=with_payment(paid, PAID, reversal=back))
     assert SyncFlag.permission_missing in flags_of(bare)
 
 

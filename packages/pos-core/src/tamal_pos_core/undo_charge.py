@@ -10,7 +10,8 @@ old rule and is stored and flagged `permission_missing`, never refused):
 
 - the payment is cash and was taken by the person who reverses it (`reversal.by`);
 - the reversal has the reason `undo_charge`, no `authorized_by`, and is dated at most `WINDOW`
-  after the payment (never before it);
+  after the payment (never before it), and the bill was closed (a `closed` event or `closed_at`)
+  at or before it: a part payment's reversal is not an undo;
 - the `reopened` event has the same reason, no `authorized_by`, the same person, the same
   instant, and names the payment in `data.payment_id`.
 
@@ -40,32 +41,36 @@ class UndoCharge:
 
 def undo_charge_of(order: Order) -> UndoCharge:
     """The acts of `order` (as merged now) that are a charger's undo; empty when none."""
+    closes = [e.at for e in order.events if e.kind is OrderEventKind.closed]
+    if order.closed_at is not None:
+        closes.append(order.closed_at)
     payments: set[UUID] = set()
+    events: set[UUID] = set()
     for payment in order.payments:
         back = payment.reversal
-        if (
+        if not (
             back is not None
             and back.reason_code == UNDO_CHARGE_REASON
             and back.authorized_by is None
             and payment.method is PaymentMethod.cash
             and back.by == payment.created_by
             and dt.timedelta(0) <= back.at - payment.created_at <= WINDOW
+            # The undo of a payment that closed the bill: a part payment's reversal keeps the rule.
+            and any(close <= back.at for close in closes)
         ):
-            payments.add(payment.id)
-    events: set[UUID] = set()
-    for event in order.events:
-        if (
-            event.kind is OrderEventKind.reopened
+            continue
+        # Both acts or neither: the reversal needs its own `reopened` event, and vice versa.
+        paired = {
+            event.id
+            for event in order.events
+            if event.kind is OrderEventKind.reopened
             and event.reason_code == UNDO_CHARGE_REASON
             and event.authorized_by is None
-        ):
-            for payment in order.payments:
-                if (
-                    payment.id in payments
-                    and payment.reversal is not None
-                    and payment.reversal.by == event.by
-                    and payment.reversal.at == event.at
-                    and event.data.get("payment_id") == str(payment.id)
-                ):
-                    events.add(event.id)
+            and event.by == back.by
+            and event.at == back.at
+            and event.data.get("payment_id") == str(payment.id)
+        }
+        if paired:
+            payments.add(payment.id)
+            events |= paired
     return UndoCharge(payments=frozenset(payments), events=frozenset(events))

@@ -10,6 +10,8 @@ import { UNDO_CHARGE_WINDOW_MS } from '../../local/undoCharge';
 export interface UndoOffer {
   orderId: string;
   paymentId: string;
+  /** Who took the payment: only that person is offered the undo (a PIN of another person on the tablet is not). */
+  by: string;
   /** "Mesa 4" or the folio: what the notices call the bill. */
   label: string;
   /** To open the bill again after the undo. */

@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { useOrderCommands } from '../../local/orderStore';
 import { S } from '../../strings';
+import { usePosContext } from './PosContext';
 import { messageOf, type OrderTarget } from './useOrderActions';
 import {
   clearUndo,
@@ -20,10 +21,23 @@ export function useUndoCharge(): {
   error: string | null;
   undo: () => Promise<boolean>;
 } {
-  const offer = useUndoOffer();
+  const standing = useUndoOffer();
+  const pos = usePosContext();
+  // Only the person who took the payment may undo it (the server's rule too).
+  const offer = standing !== null && pos?.staffId === standing.by ? standing : null;
   const commands = useOrderCommands();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  // What went wrong is read for a few seconds, like the "cobro deshecho" notice, then it goes.
+  useEffect(() => {
+    if (error === null) return;
+    const timer = window.setTimeout(() => {
+      setError(null);
+    }, DONE_MS);
+    return () => {
+      window.clearTimeout(timer);
+    };
+  }, [error]);
   const undo = async (): Promise<boolean> => {
     if (offer === null || commands === null || busy) return false;
     setBusy(true);
