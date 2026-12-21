@@ -1184,7 +1184,8 @@ export function voidedQty(order: Order, voided: OrderLine): string {
   const rest = remainderOf(order, voided);
   const whole = wholeUnits(voided);
   const kept = rest === undefined ? null : wholeUnits(rest);
-  return whole === null || kept === null ? voided.qty : String(whole - kept);
+  // A rest bigger than the line (a malformed document) is no partial void: the line as it is.
+  return whole === null || kept === null || kept > whole ? voided.qty : String(whole - kept);
 }
 
 /**
