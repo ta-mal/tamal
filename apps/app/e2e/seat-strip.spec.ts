@@ -130,6 +130,41 @@ test('"Por asiento" with a dish for the whole table starts it on check 1 and say
       await expect(checks).toHaveCount(2);
       await expect(checks.nth(0)).toContainText('$100.00'); // seat 1 and the shared dish
       await expect(checks.nth(1)).toContainText('$100.00'); // seat 2
+
+      // The person moves the shared dish to check 2, and seat 2's dishes to check 1, by hand and
+      // saves that split...
+      const reopen = () =>
+        page
+          .getByRole('button', { name: /^(Dividir|Cambiar división)/ })
+          .first()
+          .click();
+      await reopen();
+      const again = page.getByRole('dialog', { name: 'Dividir cuenta' });
+      await again.getByRole('radio', { name: 'Por platillo' }).click();
+      await again
+        .getByRole('radiogroup', { name: /^Cuenta de / })
+        .first() // the dish with no seat was the first one added
+        .getByRole('radio', { name: 'Cuenta 2' })
+        .click();
+      await again
+        .getByRole('radiogroup', { name: /^Cuenta de / })
+        .nth(2)
+        .getByRole('radio', { name: 'Cuenta 1' })
+        .click();
+      await again.getByRole('button', { name: 'Dividir', exact: true }).click();
+      await expect(again).toBeHidden();
+      await expect(checks.nth(0)).toContainText('$150.00');
+      await expect(checks.nth(1)).toContainText('$50.00');
+
+      // ...and "Por asiento" puts it back on check 1, as the sheet says it does.
+      await reopen();
+      const last = page.getByRole('dialog', { name: 'Dividir cuenta' });
+      await last.getByRole('button', { name: /^Por asiento/ }).click();
+      await expect(last).toContainText('Empiezan en la cuenta 1');
+      await last.getByRole('button', { name: 'Dividir', exact: true }).click();
+      await expect(last).toBeHidden();
+      await expect(checks.nth(0)).toContainText('$100.00');
+      await expect(checks.nth(1)).toContainText('$100.00');
     } finally {
       await setSeats(page, url, false);
     }
