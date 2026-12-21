@@ -1,5 +1,6 @@
 import type { OrderLine } from '@tamal/api-client';
 import { useCallback, useState } from 'react';
+import { wholeUnits } from '../../../local/orderDocs';
 import type { VoidInfo } from '../../../local/queries';
 import { PosError, type VoidDishInput } from '../../../local/orderStore';
 import { approverMode, type Authority } from '../../../pin/authority';
@@ -46,6 +47,16 @@ export function VoidSheet({
   const canVoid = mayVoid && !ownFailed;
   const [reason, setReason] = useState<string | null>(null);
   const [prepared, setPrepared] = useState<boolean | null>(null);
+  // #1302: a line of several asks how many; the first one is chosen, so a mis-tap voids the least.
+  // A discounted or manager-priced line is voided whole: the manager's proof is for that line.
+  const whole = wholeUnits(line);
+  const units =
+    whole !== null && whole > 1 && line.discount == null && line.price_approval == null
+      ? whole
+      : null;
+  const asksHowMany = units !== null;
+  const [count, setCount] = useState(1);
+  const partialQty = units !== null && count < units ? count : null;
   const [note, setNote] = useState('');
   const [ownBusy, setOwnBusy] = useState(false);
   const [ownError, setOwnError] = useState<string | null>(null);
@@ -61,6 +72,7 @@ export function VoidSheet({
           reasonCode: why,
           note: note.trim() === '' ? null : note.trim(),
           wasPrepared: made,
+          ...(partialQty === null ? {} : { qty: partialQty }),
           authorizer: null,
         });
       } catch (error) {
@@ -71,7 +83,7 @@ export function VoidSheet({
         setOwnBusy(false);
       }
     },
-    [onConfirm, note],
+    [onConfirm, note, partialQty],
   );
 
   const confirm = useCallback(
@@ -81,10 +93,11 @@ export function VoidSheet({
         reasonCode: reason,
         note: note.trim() === '' ? null : note.trim(),
         wasPrepared: prepared,
+        ...(partialQty === null ? {} : { qty: partialQty }),
         authorizer: { staffId: who.id, keys },
       });
     },
-    [onConfirm, prepared, reason, note],
+    [onConfirm, prepared, reason, note, partialQty],
   );
   const pin = useManagerPin(
     authority,
@@ -128,7 +141,11 @@ export function VoidSheet({
   return (
     <Sheet
       onClose={onClose}
-      title={S.pos.voidSheet.title(line.name)}
+      title={
+        asksHowMany
+          ? S.pos.voidSheet.titleOf(line.qty, line.name)
+          : S.pos.voidSheet.title(line.name)
+      }
       subtitle={canVoid ? S.pos.voidSheet.subtitleSelf : S.pos.voidSheet.subtitle}
     >
       <div className="pos-item-form pos-void">
@@ -139,6 +156,32 @@ export function VoidSheet({
         ) : (
           <>
             {canVoid && noteGroup}
+            {units !== null && (
+              <div className="pos-group" role="radiogroup" aria-labelledby="void-howmany">
+                <span className="pos-label" id="void-howmany">
+                  {S.pos.voidSheet.howMany}
+                </span>
+                <div className="pos-quick pos-void-howmany">
+                  {[...Array.from({ length: Math.min(units - 1, 5) }, (_, i) => i + 1), units].map(
+                    (n) => (
+                      <button
+                        key={n}
+                        type="button"
+                        role="radio"
+                        aria-checked={count === n}
+                        className="pos-chip"
+                        disabled={ownBusy || pin.busy}
+                        onClick={() => {
+                          setCount(n);
+                        }}
+                      >
+                        {n === units ? S.pos.voidSheet.allOf(units) : String(n)}
+                      </button>
+                    ),
+                  )}
+                </div>
+              </div>
+            )}
             <div className="pos-group" role="radiogroup" aria-labelledby="void-reason">
               <span className="pos-label" id="void-reason">
                 {S.pos.voidSheet.reason}

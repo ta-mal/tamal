@@ -199,24 +199,60 @@ test.describe('Repetir a sent round (#1241)', () => {
     await expect(unsentLines(page)).toHaveCount(1);
     await expect(unsentLines(page)).toContainText(names.cerveza);
     await expect(ticket(page).getByRole('button', { name: 'Enviar (2)' })).toBeVisible();
-    // Round 3 is the latest: only the two older rounds carry a header button of their own.
-    await expect(ticket(page).getByTestId('round-head')).toHaveCount(2);
+    // With several rounds every one has its header (#1261), the latest too: three of them.
+    await expect(ticket(page).getByTestId('round-head')).toHaveCount(3);
   });
 
-  test('an older round has its own Repetir; the latest one is in the head', async ({ page }) => {
-    const names = await sendRound(page);
+  test('every round has its own header and Repetir, and it brings back what it lists (#1261)', async ({
+    page,
+  }) => {
+    const names = await sendRound(page); // round 1: two beers and a taco (3 pieces)
     // A later "Enviar" is a round of its own, even seconds later: it has its own round id.
     await tapFace(page, names.taco);
     await ticket(page).getByRole('button', { name: 'Enviar (1)' }).click();
     await backToTable(page);
     await openOrder(page);
-    await expect(ticket(page).getByRole('button', { name: /^Repetir/ })).toHaveCount(2);
-    await ticket(page)
-      .getByTestId('round-head')
+    // Two rounds: a header on each saying how many dishes it holds, and the head's button says
+    // it is the last one.
+    const heads = ticket(page).getByTestId('round-head');
+    await expect(heads).toHaveCount(2);
+    await expect(heads.nth(0)).toContainText('3 artículos');
+    await expect(heads.nth(1)).toContainText('1 artículo');
+    await expect(ticket(page).getByRole('button', { name: 'Repetir última' })).toHaveCount(1);
+    // The first round's own button: its three dishes come back, not the latest one's taco.
+    await heads
+      .nth(0)
       .getByRole('button', { name: /^Repetir/ })
       .click();
-    // The older round was a beer pair and a taco: three pieces come back, not the latest one.
     await expect(page.getByTestId('added-toast')).toContainText('Se repitieron 3');
+    await expect(unsentLines(page)).toHaveCount(2);
+  });
+
+  test('after several sends each header repeats exactly its own round, in either order (#1261)', async ({
+    page,
+  }) => {
+    const names = await sendRound(page); // round 1: two beers and a taco
+    for (const [dish, count] of [
+      [names.taco, 1],
+      [names.cerveza, 1],
+    ] as const) {
+      await tapFace(page, dish);
+      await ticket(page)
+        .getByRole('button', { name: `Enviar (${String(count)})` })
+        .click();
+      await backToTable(page);
+      await openOrder(page);
+    }
+    const heads = ticket(page).getByTestId('round-head');
+    await expect(heads).toHaveCount(3);
+    // The middle header is the taco alone: one piece, one new line.
+    await heads
+      .nth(1)
+      .getByRole('button', { name: /^Repetir/ })
+      .click();
+    await expect(page.getByTestId('added-toast')).toContainText('Se repitió 1');
+    await expect(unsentLines(page)).toHaveCount(1);
+    await expect(unsentLines(page)).toContainText(names.taco);
   });
 });
 

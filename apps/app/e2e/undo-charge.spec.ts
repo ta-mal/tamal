@@ -66,6 +66,27 @@ test.describe('Deshacer cobro (#1287)', () => {
     await expect(table(page, label)).not.toContainText('Libre');
   });
 
+  test('after the undo the table can be split again, 3 taps from the table (#1301)', async ({
+    page,
+  }) => {
+    const { label } = await floorWithCheck(page);
+    await table(page, label).click();
+    await page.getByRole('button', { name: 'Cobrar $210.00' }).click();
+    await pay(page).getByRole('button', { name: 'Exacto', exact: true }).click();
+    await expect(table(page, label)).toContainText('Libre', { timeout: 10_000 });
+    await page.getByTestId('undo-toast').getByRole('button', { name: 'Deshacer cobro' }).click();
+    await expect(table(page, label)).toContainText('$210.00');
+    await table(page, label).click();
+    await page.getByRole('button', { name: 'Dividir cuenta' }).click();
+    const split = page.getByRole('dialog', { name: 'Dividir cuenta' });
+    await expect(split).not.toContainText('Ya hay un cobro');
+    await split.getByRole('button', { name: '3 partes' }).click();
+    await expect(page.getByRole('region', { name: 'Cuentas' }).getByRole('listitem')).toHaveCount(
+      3,
+    );
+    await expect(page.getByRole('region', { name: 'Cuentas' })).toContainText('$70.00');
+  });
+
   test('with change the Cobrado sheet carries the button, and it closes the sheet', async ({
     page,
   }) => {

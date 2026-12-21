@@ -47,10 +47,12 @@ import {
   reopenOrder,
   saved,
   requireClosed,
+  liveLineIds,
   replaceLine,
   sendLines,
   unprintedKitchenLines,
   uuidv7,
+  voidedQty,
   voidLine,
 } from './orderDocs';
 import { repeatLines, type RepeatResult } from './orderRepeat';
@@ -386,6 +388,8 @@ export interface VoidDishInput {
   reasonCode: string;
   note: string | null;
   wasPrepared: boolean;
+  /** #1302: how many units of a line of several; none means all of them. */
+  qty?: number;
   /**
    * The manager who typed their PIN. Null (#1216) when the person voiding holds `pos.void`
    * themselves: no one else's PIN, no proof; the void names only its `by`.
@@ -933,7 +937,9 @@ export function createOrderCommands(
       const key = stationOf(line);
       if (key === undefined) continue;
       if (copyOf !== null && key !== copyOf) continue;
-      byStation.set(key, [...(byStation.get(key) ?? []), line]);
+      // #1302: the cancellation says how many were voided, not the whole line it left.
+      const taken = { ...line, qty: voidedQty(order, line) as typeof line.qty };
+      byStation.set(key, [...(byStation.get(key) ?? []), taken]);
     }
     return byStation;
   }
@@ -1879,7 +1885,9 @@ export function createOrderCommands(
             .filter((e) => e.kind === 'sent' && e.data?.station_id === stationId)
             .sort((a, b) => a.at.localeCompare(b.at))
             .at(-1);
-          const wanted = new Set(
+          // #1302: a dish part-voided since stands as the line that holds the rest.
+          const wanted = liveLineIds(
+            first,
             Array.isArray(sent?.data?.line_ids) ? (sent.data.line_ids as string[]) : [],
           );
           // #1130: dishes sent anyway whose ticket never came out go on the copy too, and the
@@ -2079,7 +2087,7 @@ export function createOrderCommands(
           }
           const stations = await readStations(db);
           const station = stations.find((s) => s.id === stationId);
-          const wanted = new Set(lineIds);
+          const wanted = liveLineIds(first, lineIds);
           const unprinted = unprintedKitchenLines(first, stationId);
           const lines = (first.lines ?? []).filter(
             (line) =>
