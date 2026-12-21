@@ -1,5 +1,5 @@
 import { expect, type Page } from '@playwright/test';
-import { enter, giveOwnTable, keepSalesOnTablet, openPay, pairByLink } from './helpers';
+import { enter, giveOwnTable, keepSalesOnTablet, openOrder, openPay, pairByLink } from './helpers';
 import { seatsOnThisTablet, SIZES } from './r7-helpers';
 import { addDish, checks, send, split, ticket } from './ticket-helpers';
 
@@ -60,7 +60,7 @@ export async function fullTable(
   page: Page,
   size: Shape,
   rounds: readonly number[],
-  options: { seats?: boolean } = {},
+  options: { seats?: boolean; waiter?: boolean } = {},
 ): Promise<{ label: string; names: string[] }> {
   const total = rounds.reduce((a, b) => a + b, 0);
   const names = await makeLong(page, total);
@@ -69,7 +69,9 @@ export async function fullTable(
   const label = await giveOwnTable(page);
   await keepSalesOnTablet(page);
   await pairByLink(page);
-  await enter(page, 'Beto', '2222');
+  // Beto is a cashier (Cobrar); Ana is a waiter.
+  if (options.waiter === true) await enter(page, 'Ana', '3333');
+  else await enter(page, 'Beto', '2222');
   await page
     .locator('.pos-table', { has: page.locator('.pos-table-label', { hasText: label }) })
     .click();
@@ -113,6 +115,28 @@ export async function wholeLinesWhere(page: Page): Promise<{ lines: number; wher
     }
     return { lines, where: parts.join(', ') };
   });
+}
+
+/**
+ * The whole check paid in cash, "Deshacer cobro" tapped on the notice and the table opened again:
+ * the order screen with the yellow "Cuenta reabierta" band and the payment under it (#1320).
+ */
+export async function payUndoReopen(page: Page, label: string): Promise<void> {
+  await openOrder(page);
+  await openPay(page, page.locator('.pos-pay-button'));
+  const sheet = page.getByRole('dialog', { name: 'Cobrar' });
+  await sheet.getByRole('button', { name: 'Exacto', exact: true }).click();
+  // With no printer the "Cobrado" sheet stays up and carries the button.
+  const done = page.getByRole('dialog', { name: 'Cobrado' });
+  await done.getByRole('button', { name: 'Deshacer cobro' }).click();
+  await expect(done).toBeHidden();
+  // The undo leaves for Mesas, the table owing the whole check again: open it.
+  const table = page.locator('.pos-table', {
+    has: page.locator('.pos-table-label', { hasText: label }),
+  });
+  await table.click();
+  await expect(page.getByRole('heading', { name: `Mesa ${label}` })).toBeVisible();
+  await expect(page.locator('.pos-reopen-band')).toBeVisible();
 }
 
 /** The check split in `parts` and one part paid in cash. */

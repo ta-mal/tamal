@@ -30,7 +30,7 @@ import { S } from '../../../strings';
 import { ClosedNotice, PaySheet } from '../pay/PaySheet';
 import { usePosContext } from '../PosContext';
 import { PaymentsStrip, paymentLabel } from './PaymentsStrip';
-import { ChecksStrip, ChecksStripSpace, splitWords } from './ChecksStrip';
+import { ChecksStrip, ChecksStripSpace, isSplit, splitWords } from './ChecksStrip';
 import { CancelOrderSheet } from './CancelOrderSheet';
 import { DiscountSheet } from './DiscountSheet';
 import { orderBase } from './discount';
@@ -68,7 +68,7 @@ import { useGuests } from './useGuests';
 import { useOrderName } from './useOrderName';
 import { ReopenBand } from './ReopenBand';
 import { latestReopenTrail } from './reopenTrail';
-import { Ticket } from './Ticket';
+import { Ticket, useTablet } from './Ticket';
 import { TransferSheet } from './TransferSheet';
 import '../floor.css';
 import '../order.css';
@@ -353,6 +353,7 @@ export function OrderScreen({ target, headingLevel, onLeave, onSent }: OrderScre
     undoRepeat,
     later,
   } = useAddedNotice(actions.undoOne, actions.undoRows);
+  const tabletScreen = useTablet();
 
   // #1241 "Repetir": one tap copies a sent round as unsent lines; "Deshacer" takes those off.
   const { repeat: repeatRound } = actions;
@@ -429,12 +430,6 @@ export function OrderScreen({ target, headingLevel, onLeave, onSent }: OrderScre
     },
     [catalog, order, guestState.target, seatNow],
   );
-  const openExtras = useCallback(
-    (item: MenuItem) => {
-      openQuick(item, 'extras');
-    },
-    [openQuick],
-  );
   const openNote = useCallback(
     (item: MenuItem) => {
       openQuick(item, 'note');
@@ -481,6 +476,22 @@ export function OrderScreen({ target, headingLevel, onLeave, onSent }: OrderScre
       });
     },
     [catalog, rows, items, order, guestState.target, seatNow],
+  );
+
+  // "+ Extras" on a dish just added plain (its "Deshacer" notice still up, one unit): the extra
+  // goes on that line, not on a second one (#1329: dish, then its extra, billed the dish twice).
+  const openExtras = useCallback(
+    (item: MenuItem) => {
+      if (added?.kind === 'one') {
+        const row = unsentRows(rows).find((each) => each.key === added.rowKey);
+        if (row?.line.menu_item_id === item.id && Number(row.line.qty) === 1) {
+          anotherExtra(added.rowKey);
+          return;
+        }
+      }
+      openQuick(item, 'extras');
+    },
+    [added, rows, anotherExtra, openQuick],
   );
 
   const fallbackTitle =
@@ -662,9 +673,16 @@ export function OrderScreen({ target, headingLevel, onLeave, onSent }: OrderScre
     );
   }
 
-  // The payments (#803). Shown twice, CSS keeps one: over the menu, or on a phone with a split's
-  // parts also over the menu, at the top of the lines in the sheet (#1320: two strips were 120 px
-  // of a 844 px screen and the menu kept one row).
+  // The payments (#803): over the menu, or, on a phone with a split's parts also over the menu,
+  // at the top of the lines in the order sheet (#1320: two strips were 120 px of a 844 px screen
+  // and the menu kept one row). The parts say which are paid, the bar what is left.
+  const paymentsInSheet =
+    !tabletScreen &&
+    order !== null &&
+    order.status === 'open' &&
+    rows.length > 0 &&
+    isSplit(order) &&
+    (order.payments ?? []).length > 0;
   const paymentsStrip = order !== null && (
     <PaymentsStrip
       order={order}
@@ -740,7 +758,7 @@ export function OrderScreen({ target, headingLevel, onLeave, onSent }: OrderScre
           </ReopenBand>
         )}
         {order !== null && <QrNotes order={order} now={now} />}
-        {paymentsStrip}
+        {!paymentsInSheet && paymentsStrip}
         {(order === null || order.status === 'open') && rows.length === 0 && <ChecksStripSpace />}
         {order !== null && order.status === 'open' && rows.length > 0 && (
           <ChecksStrip
@@ -777,7 +795,7 @@ export function OrderScreen({ target, headingLevel, onLeave, onSent }: OrderScre
               <SeatStrip {...seatsOf(order, guestState.target, seatNow)} onChoose={setPickedSeat} />
             ) : undefined
           }
-          paymentsInSheet={paymentsStrip === false ? undefined : paymentsStrip}
+          paymentsInSheet={paymentsInSheet && paymentsStrip !== false ? paymentsStrip : undefined}
           error={actions.error ?? soldOut}
           onDismissError={() => {
             actions.clearError();

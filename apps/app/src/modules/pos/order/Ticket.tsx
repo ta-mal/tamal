@@ -83,7 +83,7 @@ const TABLET = '(min-width: 721px)';
 const SHORT_LIST = 300;
 
 /** True on a tablet (721 px and wider), where only the selected line shows its buttons (#1191). */
-function useTablet(): boolean {
+export function useTablet(): boolean {
   return useSyncExternalStore(
     (onChange) => {
       const query = window.matchMedia(TABLET);
@@ -885,6 +885,29 @@ export function Ticket({
             ) : (
               !tablet && allSent('p')
             ))}
+          {/* #1324: a waiter's phone has the room in this row for "Repetir última", so it is one
+              tap with the bar collapsed (the head's copy sits in the sheet). A cashier's row is
+              Cobrar's: there it stays in the sheet. */}
+          {!tablet &&
+            !open &&
+            onPay === undefined &&
+            unsent === 0 &&
+            latest !== undefined &&
+            onRepeat !== undefined && (
+              <button
+                type="button"
+                className="btn btn-outline btn-pos pos-foot-repeat"
+                aria-label={S.pos.ticket.repeatLastSpoken(
+                  clockOf(latest.at, timeZone),
+                  roundPieces(latest),
+                )}
+                onClick={() => {
+                  onRepeat(latest.lineIds);
+                }}
+              >
+                {S.pos.ticket.repeatLastButton}
+              </button>
+            )}
           {onBill !== undefined && order !== null && order.totals.due > 0 && rows.length > 0 && (
             <button
               type="button"

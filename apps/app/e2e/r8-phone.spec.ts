@@ -1,6 +1,6 @@
 import { test } from '@playwright/test';
 import { openOrder } from './helpers';
-import { fullTable, PHONES, splitAndPay } from './r8-helpers';
+import { fullTable, payUndoReopen, PHONES, splitAndPay } from './r8-helpers';
 import { clearSearch, shot, twoRows } from './r7-helpers';
 import { split } from './ticket-helpers';
 
@@ -28,6 +28,15 @@ for (const size of PHONES) {
       await clearSearch(page);
       await shot(page, 'r8-phone-split');
       await twoRows(page, 'split in 3');
+    });
+
+    test('paid, "Deshacer cobro", the table reopened', async ({ page }) => {
+      test.setTimeout(120_000);
+      const { label } = await fullTable(page, size, [2, 2]);
+      await payUndoReopen(page, label);
+      await clearSearch(page);
+      await shot(page, 'r8-phone-reopened');
+      await twoRows(page, 'reopened check');
     });
 
     test('sent, split in 3 and a part paid', async ({ page }) => {

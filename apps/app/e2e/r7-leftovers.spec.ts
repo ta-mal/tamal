@@ -78,6 +78,7 @@ for (const size of SIZES) {
           Math.max(h.scrollWidth - h.clientWidth, h.scrollHeight - h.clientHeight),
         );
       expect(await cut(), 'the name is not cut').toBeLessThanOrEqual(1);
+      await clearSearch(page);
       await twoRows(page, 'takeout, empty');
       let total = 0;
       for (const dish of dishes) {

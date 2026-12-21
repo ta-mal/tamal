@@ -64,23 +64,20 @@
   .pos-floor > .pos-elsewhere {
     min-width: 0;
   }
+  /* Round 8 (#1300): no sideways row (it showed two cards of seven with no cue). The first four
+     cards wrap in two columns, two rows at most; "Ver todos (N)" opens the rest in place and
+     "Ver menos" folds them, so every takeout is on screen or one tap away. */
   .pos-elsewhere.has-orders .pos-card-list {
-    display: flex;
-    gap: 10px;
-    overflow-x: auto;
-    padding-bottom: 4px;
-    /* A tablet is swiped, and a scrollbar here would take a row of the tables' room. */
-    scrollbar-width: none;
-    scroll-snap-type: x proximity;
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px 10px;
     /* Its cards say nothing of the width the floor takes (they were what widened it). */
     contain: inline-size;
-    /* A card's hidden helper text is placed from here, not from the page, so it cannot make the
-       page itself scroll sideways. */
     position: relative;
   }
-  .pos-elsewhere.has-orders .pos-card-list > li {
-    flex: 0 0 min(430px, 82%);
-    scroll-snap-align: start;
+  .pos-elsewhere-all {
+    justify-self: start;
+    min-height: 44px;
   }
   /* "Para llevar" and "Venta rápida" share the row of the filters, at its right end. */
   .pos-floor {

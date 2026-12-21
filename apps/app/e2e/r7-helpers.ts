@@ -213,7 +213,19 @@ export async function twoRows(page: Page, state: string): Promise<void> {
 /** The whole menu again (the search box empty), waited for: the list re-ranks as it settles. */
 export async function clearSearch(page: Page): Promise<void> {
   await menu(page).getByRole('searchbox', { name: 'Buscar en el menú' }).fill('');
-  await expect.poll(() => page.locator('.pos-order .pos-tile').count()).toBeGreaterThan(3);
+  const tiles = () => page.locator('.pos-order .pos-tile').count();
+  // "Lo más pedido" holds only what sold lately: on a quiet mock it is two dishes, one row. The
+  // fullest category is then the one a waiter opens to see the menu.
+  await page.waitForTimeout(300);
+  if ((await tiles()) <= 3) {
+    const chips = page.locator('.pos-cats .pos-chip');
+    const counts = await chips.evaluateAll((all) =>
+      all.map((chip) => Number(/(\d+)\s*$/.exec(chip.textContent)?.[1] ?? 0)),
+    );
+    const fullest = counts.indexOf(Math.max(...counts));
+    if (fullest >= 0) await chips.nth(fullest).click();
+  }
+  await expect.poll(tiles).toBeGreaterThan(3);
 }
 
 /**

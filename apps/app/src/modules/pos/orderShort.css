@@ -384,8 +384,50 @@
   }
 }
 
-.pos-payments-in-sheet {
-  display: none;
+@media (max-width: 720px) {
+  /* #1324: "Todo enviado", "Repetir última" and "Cuenta" share the waiter's row. */
+  .pos-ticket-actions:has(> .pos-foot-repeat) {
+    grid-template-columns: auto minmax(0, 1fr) minmax(0, 1fr);
+  }
+  .pos-ticket-actions:has(> .pos-foot-repeat) > .pos-all-sent {
+    grid-column: auto;
+    white-space: nowrap;
+    font-size: 14px;
+  }
+  /* The head's copy is clipped to a pixel under the collapsed bar: the foot has the real one. */
+  .pos-ticket:not(.is-open):has(.pos-foot-repeat) .pos-head-repeat {
+    display: none;
+  }
+  .pos-ticket-actions > .pos-foot-repeat {
+    padding-inline: 4px;
+    font-size: 14px;
+    white-space: nowrap;
+  }
+  /* The seats' chips share the row and never run past the screen (the "+" was half outside on a
+     360 px phone, #1306). */
+  .pos-seat-row .pos-chip {
+    flex: 1 1 auto;
+    min-width: 40px;
+    padding-inline: 6px;
+  }
+}
+
+/* #1306, round 8: the arrow that says "more tabs" is beside the row of tabs, not over its third
+   tab and the active one (a phone and a tablet up to 1100 px, where the row scrolls). */
+@media (max-width: 1100px) {
+  .pos-cats-bar:has(.pos-cats-next) {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+  }
+  .pos-cats-bar:has(.pos-cats-next) > .pos-cats {
+    flex: 1 1 0;
+    min-width: 0;
+  }
+  .pos-cats-bar > .pos-cats-next {
+    position: static;
+    flex: none;
+  }
 }
 
 /* Round 8 (#1260, #1320), every phone: what sits over and under the menu is as low as its 44 px
@@ -397,19 +439,6 @@
   }
   .pos-order-strips .pos-checks ul {
     padding-block: 0;
-  }
-  /* With a split's parts over the menu the payments are the top of the order sheet's lines (the
-     parts say which are paid, the bar says what is left): 60 px of menu back. */
-  .pos-payments-in-sheet {
-    display: block;
-  }
-  .pos-order:has(.pos-order-strips .pos-checks ul)
-    .pos-order-strips
-    .pos-payments:not(.pos-checks) {
-    display: none;
-  }
-  .pos-order:not(:has(.pos-order-strips .pos-checks ul)) .pos-payments-in-sheet {
-    display: none;
   }
   .pos-order .pos-search {
     min-height: 44px;

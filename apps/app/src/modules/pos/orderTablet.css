@@ -328,19 +328,12 @@
   .panel > .pos-order > .pos-order-body {
     display: contents;
   }
-  /* A reopened check's band keeps the whole width above both columns (its words must not be cut
-     in a narrow column), as before; the ticket then starts under it. */
-  .panel > .pos-order:has(.pos-reopen-band) > .pos-order-strips {
-    grid-column: 1 / -1;
-  }
-  .panel > .pos-order:has(.pos-reopen-band) > .pos-order-body > .pos-ticket {
-    grid-row: 3;
-  }
-  .panel
-    > .pos-order:has(> .pos-detail-empty):has(.pos-reopen-band)
-    > .pos-order-body
-    > .pos-ticket {
-    grid-row: 4;
+  /* A reopened check's band stays in the menu's column, like every other strip (round 8, #1320):
+     over both columns it cost the ticket 85 px and left it two lines. Its words wrap there, in
+     up to three lines, so a short trail is still whole (the menu's column has the room). */
+  .pos-order-strips .pos-reopen-text > span {
+    -webkit-line-clamp: 3;
+    line-clamp: 3;
   }
   /* The part's Imprimir shows its icon only on a 1024 px tablet (its word stays for a screen
      reader), and the payments' title gives way the same way the parts' one does. */
