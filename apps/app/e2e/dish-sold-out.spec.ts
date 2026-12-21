@@ -97,11 +97,11 @@ test.describe('a dish sold out from the tablet (#1244)', () => {
       await authorize(a, '1111');
       await expect(sheet(a)).toHaveCount(0);
       await expect(face(a, name)).toHaveAttribute('aria-disabled', 'true');
-      await expect(a.getByRole('status').filter({ hasText: 'quedó agotado' })).toBeVisible();
+      await expect(a.getByTestId('mark-notice')).toHaveText(`${name} quedó agotado.`);
 
       // The other tablet's next pull carries it; it cannot be added there.
       await expect(face(b, name)).toHaveAttribute('aria-disabled', 'true', { timeout: 60_000 });
-      await face(b, name).click();
+      await expect(face(b, name)).toBeDisabled(); // it cannot be tapped, so it cannot be added
       await expect(b.getByText('El pedido está vacío')).toBeVisible();
 
       // Hay de nuevo.

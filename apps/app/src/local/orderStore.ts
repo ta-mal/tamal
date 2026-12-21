@@ -2332,7 +2332,10 @@ const EMPTY_CATALOG: Catalog = {
 };
 
 export function useLocalCatalog(): { catalog: Catalog | null } {
-  const { changes, hasSnapshot } = useSyncState();
+  const { changes: synced, hasSnapshot } = useSyncState();
+  // Also when this device marked a dish sold out (#1244): the tile shows it at once.
+  const writes = useSyncExternalStore(localWrites.subscribe, localWrites.getCount);
+  const changes = `${String(synced)}:${String(writes)}`;
   const [catalog, setCatalog] = useState<Catalog | null>(null);
   useEffect(() => {
     let stopped = false;

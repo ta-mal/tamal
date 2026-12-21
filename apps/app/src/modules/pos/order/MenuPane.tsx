@@ -69,6 +69,7 @@ function useHold(onHold: (() => void) | undefined) {
   const timer = useRef<number | null>(null);
   const start = useRef<{ x: number; y: number } | null>(null);
   const held = useRef(false);
+  const pressing = useRef(false);
   const stop = () => {
     if (timer.current !== null) window.clearTimeout(timer.current);
     timer.current = null;
@@ -83,6 +84,7 @@ function useHold(onHold: (() => void) | undefined) {
   };
   return {
     onPointerDown: (event: PointerEvent) => {
+      pressing.current = true;
       held.current = false;
       stop();
       start.current = { x: event.clientX, y: event.clientY };
@@ -93,11 +95,20 @@ function useHold(onHold: (() => void) | undefined) {
       if (from === null) return;
       if (Math.hypot(event.clientX - from.x, event.clientY - from.y) > HOLD_SLOP) stop();
     },
-    onPointerUp: stop,
-    onPointerCancel: stop,
+    onPointerUp: () => {
+      pressing.current = false;
+      stop();
+    },
+    onPointerCancel: () => {
+      pressing.current = false;
+      stop();
+    },
     onPointerLeave: stop,
     onContextMenu: (event: { preventDefault: () => void }) => {
       event.preventDefault();
+      // A right click with no press of ours going on is a new hold; one that follows our own
+      // timer (Android's long press) is the same hold.
+      if (!pressing.current) held.current = false;
       fire();
     },
     /** True once, right after a hold: the click that follows it is not a tap. */
@@ -327,7 +338,10 @@ export function MenuPane({ catalog, unsent, onTap, onExtras, onNote }: MenuPaneP
         )}
       </div>
       <p className="pos-sr" role="status">
-        {searching ? S.pos.menu.results(shown.length) : (marked ?? '')}
+        {searching ? S.pos.menu.results(shown.length) : ''}
+      </p>
+      <p className="pos-sr" role="status" data-testid="mark-notice">
+        {marked ?? ''}
       </p>
 
       {sections.length > 0 && (
