@@ -65,6 +65,8 @@ export interface Choice {
 interface ItemSheetProps {
   /** Null while the sheet is closed. */
   target: ItemSheetTarget | null;
+  /** #1201: the one-tap notes: the location's own, or the app's starter list. */
+  quickNotes: readonly string[];
   /** Who may allow a price under the floor with their PIN. Left out: nobody. */
   authority?: Authority | null;
   onSubmit: (choice: Choice, target: ItemSheetTarget) => void;
@@ -77,13 +79,21 @@ interface ItemSheetProps {
  * and how many. The button at the bottom says what is still missing, or what it adds. The
  * amount on it is a preview of the menu price; the ticket's amounts are the order's.
  */
-export function ItemSheet({ target, authority, onSubmit, onRemove, onClose }: ItemSheetProps) {
+export function ItemSheet({
+  target,
+  quickNotes,
+  authority,
+  onSubmit,
+  onRemove,
+  onClose,
+}: ItemSheetProps) {
   if (target === null) return null;
   if (target.mode !== undefined) {
     return (
       <QuickForm
         key={`${target.mode}-${target.editing?.rowKey ?? target.item.id}`}
         target={target}
+        quickNotes={quickNotes}
         onSubmit={onSubmit}
         onClose={onClose}
       />
@@ -94,6 +104,7 @@ export function ItemSheet({ target, authority, onSubmit, onRemove, onClose }: It
     <ItemForm
       key={target.editing?.rowKey ?? target.item.id}
       target={target}
+      quickNotes={quickNotes}
       authority={authority ?? null}
       onSubmit={onSubmit}
       onRemove={onRemove}
@@ -104,6 +115,7 @@ export function ItemSheet({ target, authority, onSubmit, onRemove, onClose }: It
 
 function ItemForm({
   target,
+  quickNotes,
   authority,
   onSubmit,
   onRemove,
@@ -491,7 +503,7 @@ function ItemForm({
             <em>{S.pos.item.optional}</em>
           </label>
           <div className="pos-quick">
-            {S.pos.item.quickNotes.map((quick) => (
+            {quickNotes.map((quick) => (
               <button
                 key={quick}
                 type="button"

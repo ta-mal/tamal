@@ -2408,7 +2408,14 @@ export function useLocalCatalog(): { catalog: Catalog | null } {
   return { catalog };
 }
 
-const NO_VOID_INFO: VoidInfo = { reasons: [], discountReasons: [], names: {}, timeZone: null };
+const NO_VOID_INFO: VoidInfo = {
+  reasons: [],
+  discountReasons: [],
+  names: {},
+  timeZone: null,
+  quickNotes: [],
+  seatsEnabled: false,
+};
 
 /** The void reasons of the settings and the names of the staff, from the local database. */
 export function useVoidInfo(): VoidInfo {

@@ -186,6 +186,10 @@ export interface VoidInfo {
   names: Record<string, string>;
   /** The location's time zone: the hour a line was sent reads the same as on the printed ticket. */
   timeZone: string | null;
+  /** #1201: the location's own quick notes; empty means the starter list of the app. */
+  quickNotes: string[];
+  /** #1201: the location turned seats on: the order shows the seat strip. */
+  seatsEnabled: boolean;
 }
 
 export async function readVoidInfo(db: LocalDb): Promise<VoidInfo> {
@@ -206,6 +210,8 @@ export async function readVoidInfo(db: LocalDb): Promise<VoidInfo> {
     })),
     names,
     timeZone: location?.timezone ?? null,
+    quickNotes: location?.quick_notes ?? [],
+    seatsEnabled: location?.seats_enabled ?? false,
   };
 }
 

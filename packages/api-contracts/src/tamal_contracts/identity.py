@@ -51,6 +51,28 @@ class ReceiptHeader(Model):
     footer: str | None = None
 
 
+QUICK_NOTES_MAX = 12
+QUICK_NOTE_MAX_LENGTH = 40
+
+
+def _quick_notes(notes: list[str] | None) -> list[str] | None:
+    """Trimmed, one to 40 characters, no comma (the order's note joins them with commas), no
+    two alike whatever the case, at most 12."""
+    if notes is None:
+        return None
+    trimmed = [n.strip() for n in notes]
+    for n in trimmed:
+        if not n or len(n) > QUICK_NOTE_MAX_LENGTH or "," in n:
+            raise ValueError(
+                f"a quick note is 1 to {QUICK_NOTE_MAX_LENGTH} characters and has no comma"
+            )
+    if len(trimmed) > QUICK_NOTES_MAX:
+        raise ValueError(f"at most {QUICK_NOTES_MAX} quick notes")
+    if len({n.casefold() for n in trimmed}) != len(trimmed):
+        raise ValueError("a quick note appears twice")
+    return trimmed
+
+
 class Location(Model):
     id: UUID
     name: Name
@@ -62,7 +84,20 @@ class Location(Model):
     )
     closed_weekdays: list[Weekday] = []
     receipt: ReceiptHeader = ReceiptHeader()
+    # Since v0.61.0 (#1201, proposed): what the location tells its POS devices to offer.
+    quick_notes: list[str] = Field(
+        default=[],
+        description="The one-tap notes of the POS note sheet ('Sin cebolla'), in order. Up to 12, "
+        "1 to 40 characters, no comma. Empty: the app offers its starter list.",
+        examples=[["Sin cebolla", "Bien dorado"]],
+    )
+    seats_enabled: bool = Field(
+        default=False,
+        description="The POS order shows the seat strip (1, 2, 3...) and the split by seat.",
+    )
     version: int
+
+    _notes = field_validator("quick_notes")(_quick_notes)
 
 
 class LocationCreate(Model):
@@ -72,6 +107,10 @@ class LocationCreate(Model):
     business_day_cutoff: dt.time = dt.time(5, 0)
     closed_weekdays: list[Weekday] = []
     receipt: ReceiptHeader = ReceiptHeader()
+    quick_notes: list[str] = []
+    seats_enabled: bool = False
+
+    _notes = field_validator("quick_notes")(_quick_notes)
 
 
 class LocationUpdate(Model):
@@ -81,6 +120,12 @@ class LocationUpdate(Model):
     business_day_cutoff: dt.time | None = None
     closed_weekdays: list[Weekday] | None = None
     receipt: ReceiptHeader | None = None
+    quick_notes: list[str] | None = Field(
+        default=None, description="Send `[]` to go back to the app's starter list."
+    )
+    seats_enabled: bool | None = None
+
+    _notes = field_validator("quick_notes")(_quick_notes)
     version: int | None = Field(
         default=None, description="Send it to get a 409 instead of overwriting."
     )

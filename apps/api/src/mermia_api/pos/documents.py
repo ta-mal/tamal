@@ -154,7 +154,8 @@ class Reader:
     def location(self) -> i.Location:
         row = self.conn.execute(
             """select id, name, timezone, address, business_day_cutoff,
-                      coalesce(closed_weekdays, '{}'), coalesce(receipt, '{}'), version
+                      coalesce(closed_weekdays, '{}'), coalesce(receipt, '{}'), version,
+                      quick_notes, seats_enabled
                from public.location where tenant_id = %s and id = %s""",
             (self.tenant_id, self.location_id),
         ).fetchone()
@@ -164,6 +165,7 @@ class Reader:
             id=row[0], name=row[1], timezone=row[2], address=row[3],
             business_day_cutoff=row[4], closed_weekdays=list(row[5]),
             receipt=i.ReceiptHeader.model_validate(row[6]), version=row[7],
+            quick_notes=list(row[8]), seats_enabled=row[9],
         )  # fmt: skip
 
     def settings(self, min_app_version: str) -> PosSettings:
