@@ -1,6 +1,12 @@
 import { test } from '@playwright/test';
 import { openOrder } from './helpers';
-import { fullTable, payUndoReopen, PHONES, splitAndPay } from './r8-helpers';
+import {
+  fullTable,
+  payUndoReopen,
+  PHONES,
+  splitAndPay,
+  twoRowsInFirstCategory,
+} from './r8-helpers';
 import { clearSearch, shot, twoRows } from './r7-helpers';
 import { split } from './ticket-helpers';
 
@@ -18,6 +24,7 @@ for (const size of PHONES) {
       await clearSearch(page);
       await shot(page, 'r8-phone-sent');
       await twoRows(page, 'sent, no printer');
+      await twoRowsInFirstCategory(page, 'sent, no printer');
     });
 
     test('sent, split in 3', async ({ page }) => {
@@ -28,6 +35,7 @@ for (const size of PHONES) {
       await clearSearch(page);
       await shot(page, 'r8-phone-split');
       await twoRows(page, 'split in 3');
+      await twoRowsInFirstCategory(page, 'split in 3');
     });
 
     test('paid, "Deshacer cobro", the table reopened', async ({ page }) => {
@@ -48,6 +56,7 @@ for (const size of PHONES) {
       await clearSearch(page);
       await shot(page, 'r8-phone-split-paid');
       await twoRows(page, 'split in 3, a part paid');
+      await twoRowsInFirstCategory(page, 'split in 3, a part paid');
     });
   });
 }

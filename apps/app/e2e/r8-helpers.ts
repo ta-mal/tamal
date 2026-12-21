@@ -1,6 +1,6 @@
 import { expect, type Page } from '@playwright/test';
 import { enter, giveOwnTable, keepSalesOnTablet, openOrder, openPay, pairByLink } from './helpers';
-import { seatsOnThisTablet, SIZES } from './r7-helpers';
+import { seatsOnThisTablet, SIZES, twoRows } from './r7-helpers';
 import { addDish, checks, send, split, ticket } from './ticket-helpers';
 
 /**
@@ -48,7 +48,41 @@ export async function makeLong(page: Page, count: number, price = 7500): Promise
     });
     expect(made.ok()).toBe(true);
   }
+  // A real menu has dishes with "+ Extras" (three buttons, "Con opciones"): one sorts first, so
+  // the first row of dishes has the tallest tile a waiter meets (CI's menu had one).
+  const group = await page.request.post('/v1/menu/modifier-groups', {
+    headers: OWNER,
+    data: {
+      name: `Extras ${stamp}`,
+      min_select: 0,
+      max_select: 3,
+      options: [{ name: 'Extra queso', price_delta: 1500 }],
+    },
+  });
+  expect(group.ok()).toBe(true);
+  const { id: groupId } = (await group.json()) as { id: string };
+  const withExtras = await page.request.post('/v1/menu/items', {
+    headers: OWNER,
+    data: {
+      name: `0 Alambre de res con queso y tocino ${stamp}`,
+      category_id: category.id,
+      price: 14500,
+      modifier_group_ids: [groupId],
+    },
+  });
+  expect(withExtras.ok()).toBe(true);
   return names;
+}
+
+/**
+ * The first real category (not "Lo más pedido", empty on a quiet mock, which is what a fresh
+ * menu opens on), where the dish with "+ Extras" sorts first: two whole rows of dishes there too.
+ */
+export async function twoRowsInFirstCategory(page: Page, state: string): Promise<void> {
+  await page.locator('.pos-cats .pos-chip:not([data-tab="top"])').first().click();
+  await expect.poll(() => page.locator('.pos-order .pos-tile').count()).toBeGreaterThan(3);
+  await page.waitForTimeout(300);
+  await twoRows(page, `${state}, first category`);
 }
 
 /**
@@ -96,11 +130,16 @@ export async function wholeLinesWhere(page: Page): Promise<{ lines: number; wher
     const box = document.querySelector('.pos-ticket-scroll');
     if (box === null) return { lines: 0, where: 'no .pos-ticket-scroll' };
     const view = box.getBoundingClientRect();
-    const lines = [...box.querySelectorAll('.pos-tline:not(.is-voided)')].filter((line) => {
+    const all = [...box.querySelectorAll('.pos-tline:not(.is-voided)')];
+    // 6 px of slack, as `dishRows`: CI's fonts are a few px taller than a Mac's, and a line that
+    // fits by a hair here is cut off there.
+    const lines = all.filter((line) => {
       const r = line.getBoundingClientRect();
-      return r.top >= view.top - 1 && r.bottom <= view.bottom + 1;
+      return r.top >= view.top - 1 && r.bottom <= view.bottom + 7;
     }).length;
-    const parts: string[] = [];
+    const parts: string[] = [
+      `lines ${all.map((l) => `${String(Math.round(l.getBoundingClientRect().top - view.top))}+${String(Math.round(l.getBoundingClientRect().height))}`).join(' ')}`,
+    ];
     for (const sel of [
       '.pos-ticket',
       '.pos-ticket-head',

@@ -53,20 +53,37 @@
   .pos-order-body .pos-tile-act.is-more {
     padding: 0;
   }
-  /* A dish with "+ Extras" has three buttons: they do not fit beside the price, so they take a
-     row of their own under it, as before. */
-  .pos-order-body .pos-tile:has(> .pos-tile-acts > :nth-child(3)) {
-    grid-template-rows: minmax(0, 1fr) var(--act) var(--act);
-  }
-  .pos-order-body .pos-tile:has(> .pos-tile-acts > :nth-child(3)) > .pos-item .pos-item-price {
-    bottom: var(--act);
-  }
+  /* A dish with "+ Extras" has three buttons: they do not fit beside the price, so the price sits
+     under the name and the three buttons are one row (round 8, #1260: the row of dishes that had
+     one of these was 132 px tall, and the second row did not show with a split up). */
   .pos-order-body .pos-tile > .pos-tile-acts:has(> :nth-child(3)) {
-    grid-row: 3;
     justify-self: stretch;
     display: grid;
-    grid-template-columns: 1fr 1fr 48px;
+    grid-template-columns: auto auto 44px;
+    justify-content: end;
     border-top: 1px solid var(--border);
+  }
+  .pos-order-body .pos-tile:has(> .pos-tile-acts > :nth-child(3)) > .pos-item .pos-item-price {
+    position: static;
+    height: auto;
+    margin-top: 2px;
+  }
+  /* The name is at most two lines (the whole of it is in the sheet and the bill), and "+ Extras"
+     already says the dish has options: that tile is name, price and one row, about 104 px. */
+  .pos-order-body .pos-tile > .pos-item b {
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    line-clamp: 2;
+    overflow: hidden;
+  }
+  .pos-order-body .pos-tile:has(> .pos-tile-acts > :nth-child(3)) > .pos-item .pos-item-hint {
+    display: none;
+  }
+  .pos-order-body .pos-tile:has(> .pos-tile-acts > :nth-child(3)) .pos-tile-act {
+    min-width: 0;
+    padding: 0 8px;
+    white-space: nowrap;
   }
   /* A dish with a hint ("Con opciones") keeps it, between the name and the price's row. */
   .pos-order-body .pos-tile > .pos-item .pos-item-hint {
@@ -294,6 +311,12 @@
 @media (max-width: 720px) and (max-height: 760px) {
   .shell:has(.pos-order) > .shell-bar {
     display: none;
+  }
+  /* A short phone's tile of a dish with "+ Extras" has a one-line name (the sheet has all of it):
+     the second row of dishes needs the 17 px. */
+  .pos-order-body .pos-tile:has(> .pos-tile-acts > :nth-child(3)) > .pos-item b {
+    -webkit-line-clamp: 1;
+    line-clamp: 1;
   }
   /* #1260, round 8: on an order the bottom bar of places (Mesas, Caja, Mi turno) is 60 px of a
      640 px screen, the second row of dishes with a split or a notice up. The order's own back
