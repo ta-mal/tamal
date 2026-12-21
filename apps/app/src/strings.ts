@@ -1350,7 +1350,7 @@ export const S = {
       table_taken: 'Esa mesa ya tiene una cuenta abierta. Elige una mesa libre o une las cuentas.',
       not_dine_in: 'Esta cuenta no tiene mesa que cambiar.',
       bad_guests: 'Las personas son un número del 1 al 99.',
-      bad_name: 'El nombre puede tener hasta 40 letras.',
+      bad_name: 'El nombre puede tener hasta 40 caracteres.',
       not_table_less: 'Las cuentas con mesa se llaman por su mesa.',
       waiter_not_allowed: 'Esa persona no puede tomar cuentas.',
       merge_same: 'Elige otra cuenta: una cuenta no se une consigo misma.',

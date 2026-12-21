@@ -117,7 +117,8 @@ select is(app.pos_order_document('f3000000-0000-7000-8000-000000000000', 'f30000
 select is((select count(*) from public.pos_order_line where order_id = 'f3000000-0000-7000-8000-00000000a001'), 1::bigint, 'with its line');
 -- TM-760: the weight flag of a line is written with it and read back; a line without it reads null
 select is(app.pos_order_document('f3000000-0000-7000-8000-000000000000', 'f3000000-0000-7000-8000-00000000a001') -> 'lines' -> 0 -> 'sold_by_weight',
-          'null'::jsonb, 'a pushed line without the flag reads back with a null one');select ok((select change_seq from public.pos_order where id = 'f3000000-0000-7000-8000-00000000a001')
+          'null'::jsonb, 'a pushed line without the flag reads back with a null one');
+select ok((select change_seq from public.pos_order where id = 'f3000000-0000-7000-8000-00000000a001')
             = app.sync_head('f3000000-0000-7000-8000-000000000000', 'f3000000-0000-7000-8000-0000000000a1'),
           'it took the location''s newest sync number');
 select is((select a.action || ' ' || (a.before is null) || ' ' || (a.after ->> '_pushed_by_device') from public.audit_log a

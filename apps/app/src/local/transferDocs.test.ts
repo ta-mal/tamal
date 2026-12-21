@@ -177,6 +177,31 @@ describe('changing the waiter (#170)', () => {
   });
 });
 
+describe('merging two orders with no table keeps a name (#1246)', () => {
+  const takeout = (n: number, name: string | null) =>
+    addLine(
+      openOrder(
+        { location: LOCATION, folio: `C-000${String(n)}`, table: null, channel: 'takeout', name },
+        by(300),
+      ),
+      { item: PASTOR, qty: 2 },
+      by(300, 10),
+    );
+
+  it('puts the name of the bill joined away on the one that stays when it has none', () => {
+    const { target } = mergeOrders(takeout(1, 'Lupe'), takeout(2, null), by(300, 60_000));
+    expect(target.name).toBe('Lupe');
+    expect(Date.parse(target.changed_at?.name ?? '')).toBeGreaterThan(0);
+  });
+
+  it('leaves the name of the one that stays, and a join of nameless orders nameless', () => {
+    const kept = mergeOrders(takeout(1, 'Lupe'), takeout(2, 'Ana'), by(300, 60_000)).target;
+    expect(kept.name).toBe('Ana');
+    expect(kept.changed_at?.name).toBeNull();
+    expect(mergeOrders(takeout(1, null), takeout(2, null), by(300, 60_000)).target.name).toBeNull();
+  });
+});
+
 describe('merging two orders (#170)', () => {
   it('moves the dishes: the total is the sum, and the source is voided, merged out and ended', () => {
     const source = table(1, '1', [PASTOR]);
