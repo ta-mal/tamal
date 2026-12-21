@@ -45,7 +45,17 @@ export default class MenuReporter implements Reporter {
     // An app that was already running is left alone, unless the run says it is a mock of its own
     // (`TAMAL_E2E_JANITOR=1`: one mock for several runs in a row, to watch what piles up).
     const own = process.env.TAMAL_E2E_BASE_URL === undefined;
-    if ((!own && process.env.TAMAL_E2E_JANITOR !== '1') || base === undefined) return;
+    if (!own && process.env.TAMAL_E2E_JANITOR !== '1') {
+      // Without the janitor the first category fills with the dishes of every test, and by the
+      // third shard its button says "Tacos 3074": the category buttons wrap to a third row, the
+      // order screens lose a row of dishes, and layout specs (r6, r7, order-*) fail at random.
+      process.stderr.write(
+        'menu janitor OFF: this mock keeps every dish and order the tests make, so layout specs ' +
+          "fail at random. If the mock is this run's own, set TAMAL_E2E_JANITOR=1.\n",
+      );
+      return;
+    }
+    if (base === undefined) return;
     this.base = base;
     void this.sweep().then(() => {
       this.timer = setInterval(() => void this.sweep(), SWEEP_EVERY_MS);
