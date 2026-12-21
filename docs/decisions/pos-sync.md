@@ -2515,6 +2515,6 @@ Status (2026-12-08): `GET /v1/pos/snapshot`, `GET /v1/pos/sync/pull` and `POST /
 
 - Status: proposed
 - Decided by: proposed, recommended default (ERMO did not answer; he approves the POS alone).
-- DECISION (proposed): on a tablet the cards of the orders with no table ("Sin mesa") are a grid two across, capped at 40% of the screen height and scrolling up and down inside, instead of one row that scrolled sideways: that row widened the whole floor and from the third card on every card was drawn off screen. A phone keeps its one column. No new Spanish text, no contract change.
-- What it means: with seven open takeouts the waiter sees two across on the floor and scrolls the list to the others; one tap opens any of them.
+- DECISION (proposed): on a tablet the cards of the orders with no table ("Sin mesa") stay one row that scrolls sideways (the design's choice: it never pushes the tables down), but the row is now as wide as the screen. Before, its cards widened the whole floor, so the row never scrolled and from the third card on every card was drawn off screen. A phone keeps its one column. No new Spanish text, no contract change.
+- What it means: with seven open takeouts the waiter sees two cards and the edge of the third, swipes along the row, and one tap opens any of them.
 - Links: issue #1300, `apps/app/src/modules/pos/floorFit.css`, `apps/app/e2e/r7-takeouts.spec.ts`.

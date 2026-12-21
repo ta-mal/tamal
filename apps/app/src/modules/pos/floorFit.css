@@ -57,23 +57,29 @@
   .pos-floor > .pos-elsewhere:not(.has-orders) {
     order: 3;
   }
-  /* They are rows of cards, two across, however many there are (#1300): every card is on screen,
-     none is drawn past the right edge. The list is capped at 40% of the screen and scrolls up and
-     down inside, so many takeouts never push the tables out of the first screen. */
+  /* They are one row of cards that scrolls sideways, however many there are: they must be found
+     without scrolling the floor, and must never push the tables out of the first screen. The
+     section may be no wider than the screen (#1300): without that its content widened the whole
+     floor, so the row never scrolled and every card from the third was drawn off screen. */
   .pos-floor > .pos-elsewhere {
     min-width: 0;
   }
   .pos-elsewhere.has-orders .pos-card-list {
-    display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
+    display: flex;
     gap: 10px;
-    max-height: 40vh;
-    overflow-y: auto;
+    overflow-x: auto;
     padding-bottom: 4px;
     scrollbar-width: thin;
+    scroll-snap-type: x proximity;
+    /* Its cards say nothing of the width the floor takes (they were what widened it). */
+    contain: inline-size;
+    /* A card's hidden helper text is placed from here, not from the page, so it cannot make the
+       page itself scroll sideways. */
+    position: relative;
   }
   .pos-elsewhere.has-orders .pos-card-list > li {
-    min-width: 0;
+    flex: 0 0 min(430px, 82%);
+    scroll-snap-align: start;
   }
   /* "Para llevar" and "Venta rápida" share the row of the filters, at its right end. */
   .pos-floor {

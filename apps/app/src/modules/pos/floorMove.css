@@ -84,6 +84,14 @@
   }
 }
 
+@media (min-width: 721px) {
+  /* Two cards and the edge of the third: the row says there is more to swipe to (#1300). */
+  .pos-elsewhere.has-orders .pos-card-list > li {
+    flex: 0 0 calc(46% - 5px);
+    min-width: 0;
+  }
+}
+
 /* #1281: "Cambiar de mesa" on a phone. The banner stays at the top while the tables scroll under it,
    nothing but the areas comes between it and the tables, and the tiles are low (a free table is
    its name and its seats), so the free tables of every area are a short scroll away. Loaded after

@@ -34,8 +34,11 @@ async function takeout(page: Page, dish: string, who: string): Promise<void> {
     .getByRole('button', { name: 'Para llevar' })
     .click();
   await page.getByRole('button', { name: 'Nombre (opcional)' }).click();
+  await expect(page.getByRole('textbox', { name: 'Nombre' })).toBeFocused();
   await page.keyboard.type(who);
   await page.keyboard.press('Enter');
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+  await expect(page.getByRole('heading', { name: `${who} · Para llevar` })).toBeVisible();
   await menu(page).getByRole('searchbox', { name: 'Buscar en el menú' }).fill(dish);
   await menu(page)
     .getByRole('button', { name: new RegExp(dish) })
@@ -66,13 +69,27 @@ test.describe('every takeout is reachable from the floor (#1300)', () => {
       for (const who of names) {
         const card = strip.locator('[data-order-id]', { hasText: who });
         await expect(card).toHaveCount(1);
-        // Reachable without a sideways scroll: its box sits inside the width of the screen as drawn.
+        // One scroll of the row brings it in: the row is no wider than the screen, so the card is
+        // inside it once scrolled to, and the page itself never scrolls sideways.
+        await card.scrollIntoViewIfNeeded();
         const box = await card.boundingBox();
         expect(box).not.toBeNull();
         if (box === null) continue;
         expect(box.x).toBeGreaterThanOrEqual(0);
         expect(box.x + box.width).toBeLessThanOrEqual(screen.width + 1);
       }
+      const spill = await page.evaluate(
+        () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
+      );
+      expect(spill).toBeLessThanOrEqual(1);
+      // The row is as wide as the screen and scrolls by itself (a phone lists them in a column).
+      const row = strip.locator('ul');
+      const [clientWidth, scrollWidth] = await row.evaluate((el) => [
+        el.clientWidth,
+        el.scrollWidth,
+      ]);
+      expect(clientWidth).toBeLessThanOrEqual(screen.width);
+      if (screen.width > 720) expect(scrollWidth).toBeGreaterThan(clientWidth);
       // The last one opens with one tap.
       const last = names[names.length - 1] ?? '';
       await strip.locator('[data-order-id]', { hasText: last }).click();
