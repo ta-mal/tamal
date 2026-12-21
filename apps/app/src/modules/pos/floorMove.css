@@ -83,11 +83,9 @@
     min-height: 92px;
   }
 }
-
 @media (min-width: 721px) {
-  /* Two cards and the edge of the third: the row says there is more to swipe to (#1300). */
   .pos-elsewhere.has-orders .pos-card-list > li {
-    flex: 0 0 calc(46% - 5px);
+    flex: 0 0 calc(50% - 5px);
     min-width: 0;
   }
 }

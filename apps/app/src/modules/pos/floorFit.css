@@ -69,8 +69,7 @@
     gap: 10px;
     overflow-x: auto;
     padding-bottom: 4px;
-    /* A tablet is swiped, and a scrollbar here would take a row of the tables' room; the third
-       card peeking in says there is more. */
+    /* A tablet is swiped, and a scrollbar here would take a row of the tables' room. */
     scrollbar-width: none;
     scroll-snap-type: x proximity;
     /* Its cards say nothing of the width the floor takes (they were what widened it). */
