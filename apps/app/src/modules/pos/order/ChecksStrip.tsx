@@ -112,7 +112,13 @@ export function ChecksStrip({ order, onPrint, onSplit, busy }: Props) {
                     {check.status === 'paid' ? (
                       ` · ${T.paid}`
                     ) : (
-                      <span className="pos-check-owed">{` · ${stillOwed(check, net)}`}</span>
+                      <span
+                        className={
+                          stillOwed(check, net) === T.open ? 'pos-check-owed' : 'pos-check-credit'
+                        }
+                      >
+                        {` · ${stillOwed(check, net)}`}
+                      </span>
                     )}
                   </span>
                 </span>

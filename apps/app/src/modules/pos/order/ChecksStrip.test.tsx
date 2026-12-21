@@ -73,6 +73,9 @@ describe('the checks strip shows what a check still owes (#1058)', () => {
     const markup = html(order);
     expect(markup).toContain('$90.00');
     expect(markup).toContain('Por cobrar $45.00');
+    // A phone hides only the plain "Por cobrar"; what is left after a credit stays in view.
+    expect(markup).toContain('pos-check-credit');
+    expect(markup).not.toMatch(/pos-check-owed[^>]*>[^<]*\$45\.00/);
   });
 
   it('says "Cubierta" when the credit covers the whole check', () => {
