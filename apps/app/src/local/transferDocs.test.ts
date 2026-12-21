@@ -411,6 +411,16 @@ describe('merging two orders (#170)', () => {
     expect(mergeBlock(paid, table(2, '2'))?.code).toBe('merge_paid');
   });
 
+  it('joins a source whose only payment was reversed, and still refuses one that stands (#1301)', () => {
+    const reversed = {
+      ...table(1, '1'),
+      payments: [{ id: id(1), reversal: { at: '2026-12-13T18:00:00.000Z' } } as never],
+    };
+    expect(mergeBlock(reversed, table(2, '2'))).toBeNull();
+    const standing = { ...reversed, payments: [...reversed.payments, { id: id(2) } as never] };
+    expect(mergeBlock(standing, table(2, '2'))?.code).toBe('merge_paid');
+  });
+
   it('refuses itself, a paid source, a closed order and another location', () => {
     const a = table(1, '1');
     const b = table(2, '2');

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { AGUA, GRINGA, id, item, LOCATION_ID, PASTOR } from './fixtures.testing';
 import { type Actor, addLine, closeIfPaid, openOrder, PosError, replaceLine } from './orderDocs';
-import { addPayment } from './paymentDocs';
+import { addPayment, reversePayment } from './paymentDocs';
 import {
   currentPlacement,
   openingChoices,
@@ -21,6 +21,12 @@ const LOCATION = {
 const T = Date.parse('2026-12-13T18:00:00Z');
 const ana = (offset = 0): Actor => ({ by: id(300), deviceId: id(900), now: T + offset });
 const SHIFT = id(700);
+const REVERSAL = {
+  authorizedBy: id(301),
+  authorizationProof: 'proof',
+  reasonCode: 'mistake',
+  note: null,
+} as never;
 
 /** $1,000.00: forty tacos at $25.00. */
 function thousand() {
@@ -126,6 +132,43 @@ describe('split in equal parts', () => {
     expect(splitLocked(paid)).toBe(true);
     expect(refusal(() => splitEqual(paid, 3, ana(30)))).toBe('split_locked');
     expect(refusal(() => unsplit(paid, ana(30)))).toBe('split_locked');
+  });
+
+  it('can be split again after the only payment was reversed (#1301)', () => {
+    const whole = thousand();
+    const paid = addPayment(whole, cash(whole.checks[0]?.id ?? '', 100000), ana(20), SHIFT);
+    const undone = reversePayment(paid, paid.payments?.[0]?.id ?? '', REVERSAL, ana(25));
+    expect(splitLocked(undone)).toBe(false);
+    const split = splitEqual(undone, 3, ana(30));
+    expect(dues(split)).toEqual([33334, 33333, 33333]);
+    // The reversed payment keeps pointing at check 1, which the split kept.
+    expect(split.payments?.[0]?.check_id).toBe(split.checks.find((c) => c.seq === 1)?.id);
+    expect(unsplit(split, ana(31)).checks).toHaveLength(1);
+  });
+
+  it('is still fixed while one payment stands, and when it would drop a check a reversed payment points at', () => {
+    const split = splitEqual(thousand(), 3, ana(10));
+    const third = [...split.checks].sort((a, b) => a.seq - b.seq)[2]?.id ?? '';
+    const paid = addPayment(split, cash(third, 10000), ana(20), SHIFT);
+    const undone = reversePayment(paid, paid.payments?.[0]?.id ?? '', REVERSAL, ana(25));
+    expect(refusal(() => splitEqual(undone, 2, ana(30)))).toBe('split_locked');
+    expect(refusal(() => unsplit(undone, ana(30)))).toBe('split_locked');
+    expect(refusal(() => splitEqual(undone, 4, ana(30)))).toBe('none');
+    const again = addPayment(undone, cash(third, 10000), ana(40), SHIFT);
+    expect(splitLocked(again)).toBe(true);
+  });
+
+  it('does not drop a check outside the split that a reversed payment points at', () => {
+    const split = splitEqual(thousand(), 3, ana(10));
+    const third = [...split.checks].sort((a, b) => a.seq - b.seq)[2]?.id ?? '';
+    const paid = addPayment(split, cash(third, 10000), ana(20), SHIFT);
+    const undone = reversePayment(paid, paid.payments?.[0]?.id ?? '', REVERSAL, ana(25));
+    // The server kept that check outside the split (`in_split: false`); a new split would lose it.
+    const kept = {
+      ...undone,
+      checks: undone.checks.map((c) => (c.id === third ? { ...c, in_split: false } : c)),
+    };
+    expect(refusal(() => splitEqual(kept, 4, ana(30)))).toBe('split_locked');
   });
 
   it('refuses fewer than 2 parts, too many, or nothing to split', () => {

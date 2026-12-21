@@ -8,7 +8,7 @@ import {
   useOrderCommands,
   type VoidDishInput,
 } from '../../local/orderStore';
-import { failedVoidStations, unprintedKitchenLines } from '../../local/orderDocs';
+import { failedVoidStations, liveLineIds, unprintedKitchenLines } from '../../local/orderDocs';
 import type { RepeatResult } from '../../local/orderRepeat';
 import { useStations } from '../../local/useStations';
 import type { PinKeys } from '../../pin/pinCrypto';
@@ -437,19 +437,24 @@ export function useOrderActions(
   // voided since then is a different line, and the offer would print the old one.
   const offered = useMemo(
     () =>
-      failures.filter((ticket) => {
-        const owed =
-          order === null ? new Set<string>() : unprintedKitchenLines(order, ticket.stationId);
-        return ticket.lineIds.every((lineId) =>
-          (order?.lines ?? []).some(
-            (line) =>
-              line.id === lineId &&
-              (line.sent_at == null || owed.has(lineId)) &&
-              line.void == null &&
-              line.superseded_by == null,
-          ),
-        );
-      }),
+      // #1302: a dish part-voided since is offered as the line that holds the rest.
+      failures
+        .map((ticket) =>
+          order === null ? ticket : { ...ticket, lineIds: [...liveLineIds(order, ticket.lineIds)] },
+        )
+        .filter((ticket) => {
+          const owed =
+            order === null ? new Set<string>() : unprintedKitchenLines(order, ticket.stationId);
+          return ticket.lineIds.every((lineId) =>
+            (order?.lines ?? []).some(
+              (line) =>
+                line.id === lineId &&
+                (line.sent_at == null || owed.has(lineId)) &&
+                line.void == null &&
+                line.superseded_by == null,
+            ),
+          );
+        }),
     [failures, order],
   );
   const sentRef = useRef<string[]>([]);
@@ -823,7 +828,11 @@ export function useOrderActions(
       tail.current = run.catch(() => undefined);
       return run.then((saved) => {
         known.current = { id: saved.id, order: saved };
-        setSaid(S.pos.voidSheet.voidedToast(line.name));
+        setSaid(
+          input.qty === undefined
+            ? S.pos.voidSheet.voidedToast(line.name)
+            : S.pos.voidSheet.voidedToastPart(input.qty, line.name),
+        );
         // The void stands; a cancellation ticket that did not come out is said where sends are.
         const failed = failedVoidStations(saved, [line.id])
           .map((stationId) => stations.find((s) => s.id === stationId)?.name)

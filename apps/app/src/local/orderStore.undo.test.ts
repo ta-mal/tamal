@@ -102,6 +102,16 @@ describe('Deshacer cobro (#1287)', () => {
     expect(after.open.map((t) => t.owed)).toEqual([closed.totals.total]);
   });
 
+  it('can be split again after the undo (#1301)', async () => {
+    const { commands, closed } = await charged();
+    await commands.undoCharge(closed.id, closed.payments?.[0]?.id ?? '');
+    const split = await commands.splitEqual(closed.id, 3);
+    expect(split.checks).toHaveLength(3);
+    expect(split.checks.reduce((sum, c) => sum + c.totals.total, 0)).toBe(closed.totals.total);
+    const by = await commands.unsplit(closed.id);
+    expect(by.checks).toHaveLength(1);
+  });
+
   it('is refused after the window', async () => {
     const { commands, closed, time } = await charged();
     time.now += 11_000;

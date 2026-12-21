@@ -72,7 +72,7 @@ for (const size of SIZES) {
       await addDish(page, names[0] ?? '', true);
       await addDish(page, names[1] ?? '', true);
       await send(page);
-      await expect(ticket(page).getByTestId('round-head')).toHaveCount(1);
+      await expect(ticket(page).getByTestId('round-head')).toHaveCount(2);
       await shot(page, 'real-two-rounds');
       expect(await wholeLines(page), 'two rounds').toBeGreaterThanOrEqual(4);
       await expectFootWhole(page);

@@ -26,7 +26,7 @@ import {
 } from './lines';
 import { payTarget } from './payTarget';
 import { RoundHead } from './RoundHead';
-import { latestRound, roundsOf } from './rounds';
+import { inRoundOrder, latestRound, roundsOf } from './rounds';
 import { useRevealNewest } from './useRevealNewest';
 import { allowedName } from './voidTrail';
 
@@ -452,6 +452,9 @@ export function Ticket({
   }, [scrollRef, selectedKey, selectedSent]);
   const rounds = roundsOf(rows);
   const latest = latestRound(rounds);
+  // How many dishes a round holds: what its "Repetir" brings back, and what its header says.
+  const roundPieces = (round: { lineIds: readonly string[] }): number =>
+    pieces(rows.filter((row) => round.lineIds.includes(row.line.id)));
   const unsentList = unsentRows(rows);
   const unsent = pieces(unsentList);
   const heldList = unsentList.filter((row) => held?.has(row.key) === true);
@@ -481,12 +484,15 @@ export function Ticket({
           <button
             type="button"
             className="btn btn-outline pos-head-repeat"
-            aria-label={S.pos.ticket.repeatSpoken(clockOf(latest.at, timeZone))}
+            aria-label={S.pos.ticket.repeatLastSpoken(
+              clockOf(latest.at, timeZone),
+              roundPieces(latest),
+            )}
             onClick={() => {
               onRepeat(latest.lineIds);
             }}
           >
-            {S.pos.ticket.repeatButton}
+            {S.pos.ticket.repeatLastButton}
           </button>
         )}
         <button
@@ -522,18 +528,21 @@ export function Ticket({
           </div>
         ) : (
           <ul className="pos-tlines">
-            {rows.map((row) => {
+            {inRoundOrder(rows, rounds).map((row) => {
               const round = rounds.get(row.key);
               return isSent(row.line) ? (
                 <Fragment key={row.key}>
-                  {round !== undefined && round !== latest && onRepeat !== undefined && (
-                    <RoundHead
-                      time={clockOf(round.at, timeZone)}
-                      onRepeat={() => {
-                        onRepeat(round.lineIds);
-                      }}
-                    />
-                  )}
+                  {round !== undefined &&
+                    (round !== latest || rounds.size > 1) &&
+                    onRepeat !== undefined && (
+                      <RoundHead
+                        time={clockOf(round.at, timeZone)}
+                        count={roundPieces(round)}
+                        onRepeat={() => {
+                          onRepeat(round.lineIds);
+                        }}
+                      />
+                    )}
                   <li
                     className={`pos-tline is-sent${selectedKey === row.key ? ' is-selected' : ''}`}
                     data-line-key={row.key}

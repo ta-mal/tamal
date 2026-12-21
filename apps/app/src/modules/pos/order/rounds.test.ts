@@ -1,6 +1,6 @@
 import type { Order, OrderLine } from '@tamal/api-client';
 import { describe, expect, it } from 'vitest';
-import { latestRound, repeatNotice, roundsOf } from './rounds';
+import { inRoundOrder, latestRound, repeatNotice, roundsOf } from './rounds';
 import { ticketRows, type TicketRow } from './lines';
 
 const row = (
@@ -53,6 +53,23 @@ describe('roundsOf', () => {
     expect(rounds.get('food1')?.lineIds).toEqual(['food1', 'food2']);
     expect(latestRound(rounds)?.lineIds).toEqual(['beer']);
     expect(rounds.get('drink1')?.lineIds).toEqual(['drink1', 'drink2', 'drink3']);
+  });
+
+  it('gathers each round under its own header, the dishes still to send last (#1261)', () => {
+    // The soda was added with the food but held back, so it went out with the drinks.
+    const rows = [
+      row('food', '2026-12-20T18:00:00Z', 'r1'),
+      row('soda', '2026-12-20T18:00:20Z', 'r2'),
+      row('draft', null),
+      row('beer', '2026-12-20T18:00:21Z', 'r2'),
+      row('food2', '2026-12-20T18:00:01Z', 'r1'),
+    ];
+    const rounds = roundsOf(rows);
+    const shown = inRoundOrder(rows, rounds).map((each) => each.key);
+    expect(shown).toEqual(['food', 'food2', 'soda', 'beer', 'draft']);
+    // A header stands above the first row of its round, and its lines are the ones that follow.
+    expect([...rounds.keys()]).toEqual(['food', 'soda']);
+    expect(rounds.get('soda')?.lineIds).toEqual(['soda', 'beer']);
   });
 
   it('keeps one round together when its stations were stamped far apart', () => {
