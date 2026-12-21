@@ -638,7 +638,7 @@ export function Ticket({
               <ul className="pos-send-list">
                 {sendNote.items.map((item) => (
                   <li key={item.stationId} className="pos-send-item">
-                    <strong>{item.title}</strong>
+                    <strong data-station={item.stationName}>{item.title}</strong>
                     {item.why !== undefined && <span>{item.why}</span>}
                     {item.reprint && onReprint !== undefined && (
                       <button

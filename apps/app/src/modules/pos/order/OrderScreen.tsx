@@ -70,6 +70,7 @@ import { TransferSheet } from './TransferSheet';
 import '../floor.css';
 import '../order.css';
 import '../orderTablet.css';
+import '../orderFit.css';
 import '../orderPhone.css';
 
 interface OrderScreenProps {
