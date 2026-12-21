@@ -13,6 +13,7 @@ import {
   failedVoidStations,
   cancelVoidedLineIds,
   PosError,
+  voidWouldOverpay,
 } from '../../../local/orderDocs';
 import {
   useLocalCatalog,
@@ -72,6 +73,7 @@ import '../floor.css';
 import '../order.css';
 import '../orderTablet.css';
 import '../orderFit.css';
+import '../orderName.css';
 import '../orderPhone.css';
 
 interface OrderScreenProps {
@@ -964,6 +966,7 @@ export function OrderScreen({ target, headingLevel, onLeave, onSent }: OrderScre
           line={voiding}
           authority={pos.authority}
           canVoid={hasPermission(pos.permissions, 'pos.void')}
+          paid={order !== null && voidWouldOverpay(order, voiding.id)}
           reasons={voidInfo.reasons}
           onClose={() => {
             setVoiding(null);

@@ -78,13 +78,13 @@ export function MarkSheet({ item, available, authority, onConfirm, onClose }: Pr
                   pin.busy
                     ? S.lock.checking
                     : ready
-                      ? (pin.message ?? T.typePin(manager?.display_name ?? ''))
+                      ? (pin.message ?? T.typePin(pin.pickedName))
                       : T.choose
                 }
                 wait={
                   waitMs > 0
                     ? {
-                        caption: manager === null ? T.waitAny : S.lock.wait(manager.display_name),
+                        caption: pin.pickedName === '' ? T.waitAny : S.lock.wait(pin.pickedName),
                         time: clock(waitMs),
                       }
                     : null

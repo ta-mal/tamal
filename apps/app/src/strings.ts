@@ -543,13 +543,20 @@ export const S = {
       // DECISION (proposed, 2026-12-20, #1244): a long press on a dish asks a manager's PIN to
       // mark it sold out ("Marcar agotado") or back ("Hay de nuevo"); same words for both ways.
       mark: {
+        // DECISION (proposed, 2026-12-21, #1278): the card says it: "⋯" (read "Marcar agotado")
+        // beside Nota, and "Hay de nuevo" on a sold-out card; the long press stays.
+        out: 'Marcar agotado',
+        back: 'Hay de nuevo',
         outTitle: (name: string) => `Marcar agotado: ${name}`,
         outSub: 'Nadie podrá agregarlo a un pedido hasta que vuelva a haber.',
         backTitle: (name: string) => `Hay de nuevo: ${name}`,
         backSub: 'Se podrá vender otra vez en todas las tablets.',
         who: 'Gerente que autoriza',
+        // DECISION (proposed, 2026-12-21, #1278): with no one picked the box does not name
+        // a person: "Pide a un gerente que escriba su PIN" (never "pide su PIN": the waiter would
+        // type a manager's PIN and the mark would be credited to the manager).
         typePin: (name: string) =>
-          name === '' ? 'Gerente, escribe tu PIN.' : `${name}, escribe tu PIN.`,
+          name === '' ? 'Pide a un gerente que escriba su PIN.' : `${name}, escribe tu PIN.`,
         choose: 'Elige quién autoriza para escribir el PIN.',
         waitAny: 'Se puede intentar de nuevo en',
         noManagers: 'En esta tablet nadie tiene PIN de gerente. Pídelo en Equipo.',
@@ -989,13 +996,17 @@ export const S = {
       ownRefused: 'Esta tablet no te deja anular solo. Pide a un gerente que escriba su PIN.',
       typePin: (name: string) =>
         name === ''
-          ? 'Gerente, escribe tu PIN para anular.'
+          ? 'Pide a un gerente que escriba su PIN para anular.'
           : `${name}, escribe tu PIN para anular.`,
       waitAny: 'Se puede intentar de nuevo en',
       noManagers:
         'Nadie con permiso para anular tiene PIN en esta sucursal. Pide al dueño que lo configure.',
       noReasons: 'No hay motivos de anulación. Pide a un gerente que los agregue en Ajustes.',
       voidedToast: (name: string) => `${name} anulado.`,
+      // DECISION (proposed, 2026-12-21, #1280): said before any question or PIN when the dish's
+      // check already holds a payment that this void would leave overpaid.
+      paidFirst:
+        'Esta cuenta ya tiene un cobro y el platillo ya está pagado. Para anularlo, un gerente debe revertir el cobro primero.',
     },
     // DECISION (proposed, 2026-12-16, #168): cancelling a whole check. One tap when nothing was
     // sent or paid; otherwise a reason, an optional note and a manager's PIN. It stays on the trail.

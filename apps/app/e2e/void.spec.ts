@@ -220,7 +220,7 @@ test.describe('voiding with two managers on file (#1216)', () => {
       .click();
     await expect(sheet(page).getByRole('radio', { name: 'Elena' })).toHaveCount(0);
     await fillChoices(page, 'Se acabó', 'No, no se preparó');
-    await expect(sheet(page)).toContainText('Gerente, escribe tu PIN para anular.');
+    await expect(sheet(page)).toContainText('Pide a un gerente que escriba su PIN para anular.');
     await typePin(page, '9999');
     await expect(sheet(page)).toContainText('PIN incorrecto. Te quedan 4 intentos.');
     await expect(ticket(page).locator('.is-voided')).toHaveCount(0);
@@ -287,7 +287,8 @@ test.describe('voiding in the fewest taps (#1216)', () => {
     await expect(sheet(page).locator('.pin-key').first()).toBeDisabled();
     await sheet(page).getByRole('radio', { name: 'No, no se preparó' }).click();
     await expect(sheet(page).locator('.pin-key').first()).toBeEnabled();
-    await expect(sheet(page)).toContainText('Marisol, escribe tu PIN para anular.');
+    await expect(sheet(page)).toContainText('Pide a un gerente que escriba su PIN para anular.');
+    await expect(sheet(page)).not.toContainText('Marisol');
     await typePin(page, '1111');
     await expect(sheet(page)).toHaveCount(0);
     // Two answers and four digits: the line and Anular before them make it 4 taps + the PIN.

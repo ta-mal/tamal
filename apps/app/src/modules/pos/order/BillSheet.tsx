@@ -90,11 +90,21 @@ export function BillSheet({
               <span>
                 {formatLineQty({ qty: row.qty, menu_item_id: row.menuItemId }, weightItems)}{' '}
                 {row.name}
+                {row.choices.length > 0 && (
+                  <small className="pos-bill-extra" data-testid="bill-row-choices">
+                    {row.choices.join(', ')}
+                  </small>
+                )}
                 {row.extras.map((extra, at) => (
                   <small key={`${String(at)}-${extra}`} className="pos-bill-extra">
                     + {extra}
                   </small>
                 ))}
+                {row.note !== null && (
+                  <small className="pos-bill-extra" data-testid="bill-row-note">
+                    “{row.note}”
+                  </small>
+                )}
                 {row.unsent && (
                   <small className="pos-bill-extra pos-bill-unsent" data-testid="bill-row-unsent">
                     {T.billRowUnsent}

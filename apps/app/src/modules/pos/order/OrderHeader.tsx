@@ -34,7 +34,10 @@ export function OrderHeader({
   const Title = headingLevel === 1 ? 'h1' : 'h2';
   const people = foldGuests && order?.guests != null ? ` · ${S.pos.guests(order.guests)}` : '';
   return (
-    <header className="pos-order-head">
+    <header
+      className={`pos-order-head${nameChip?.name != null ? ' has-name' : ''}`}
+      data-has-name={nameChip?.name != null ? 'true' : undefined}
+    >
       <button type="button" className="pos-back-button" onClick={onBack}>
         <Icon name="back" />
         <span>{S.pos.orderScreen.back}</span>
