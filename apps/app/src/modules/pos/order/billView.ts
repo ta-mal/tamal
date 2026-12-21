@@ -1,6 +1,7 @@
 import type { Centavos, DecimalString, Order, OrderLine } from '@tamal/api-client';
 import { creditShares, tipSuggestions } from '@tamal/money';
-import { isSent } from '../orders';
+import { amountLeft, isSent, orderTitle } from '../orders';
+import { wholeQty } from './lines';
 
 /** One dish of the bill on screen: what the waiter shows the guest. */
 export interface BillRow {
@@ -17,6 +18,14 @@ export interface BillRow {
 }
 
 export interface BillView {
+  /** #1262: where the guest sits ("Mesa 2", "Para llevar"), shown with the folio. */
+  destination: string;
+  /**
+   * #1262: once something is paid, what is paid and what Cobrar still asks (the rule of
+   * `amountLeft`, the figure the order's own total area shows); null while nothing is paid or
+   * when `credit` already says it.
+   */
+  balance: { paid: Centavos; due: Centavos } | null;
   /** Null for the whole order, else the check's number in a split. */
   seq: number | null;
   rows: BillRow[];
@@ -41,6 +50,51 @@ export interface BillView {
 const live = (line: OrderLine): boolean => line.void == null && line.superseded_by == null;
 
 /**
+ * #1262: a dish ordered again in a later round is one row of the bill: same dish, price, tax,
+ * options and sent state, whole quantities. The amounts are the lines' own, added whole; a dish
+ * sold by weight, or with its own discount, stays a row of its own.
+ */
+function mergeRows(lines: readonly OrderLine[]): BillRow[] {
+  const rows: BillRow[] = [];
+  const at = new Map<string, number>();
+  for (const line of lines) {
+    const row: BillRow = {
+      id: line.id,
+      name: line.name,
+      qty: line.qty,
+      menuItemId: line.menu_item_id,
+      gross: line.amounts.gross,
+      unsent: !isSent(line),
+      extras: (line.modifiers ?? [])
+        .filter((m) => m.price_delta !== undefined && m.price_delta !== 0)
+        .map((m) => `${m.qty !== undefined && m.qty > 1 ? `${String(m.qty)} x ` : ''}${m.name}`),
+    };
+    const whole = wholeQty(line.qty);
+    const key =
+      whole === null || line.discount != null
+        ? null
+        : JSON.stringify([
+            line.menu_item_id,
+            line.name,
+            line.price,
+            line.tax_rate,
+            row.unsent,
+            (line.modifiers ?? []).map((m) => [m.option_id, m.price_delta ?? 0, m.qty ?? 1]),
+          ]);
+    const found = key === null ? undefined : at.get(key);
+    const into = found === undefined ? undefined : rows[found];
+    if (into === undefined) {
+      if (key !== null) at.set(key, rows.length);
+      rows.push(row);
+    } else {
+      into.qty = String(Number(into.qty) + (whole ?? 0)) as DecimalString;
+      into.gross = (into.gross + row.gross) as Centavos;
+    }
+  }
+  return rows;
+}
+
+/**
  * #1131 (ERMO decided 2026-12-19): the bill as the guest sees it on the tablet. The same rules
  * as the printed bill (`@tamal/tickets` `billTicket`): a check of a split shows the dishes it
  * owns (all of them in an equal split) and its own totals, and the tips are `@tamal/money`'s
@@ -58,33 +112,29 @@ export function billView(
     check === undefined || equal ? all : all.filter((line) => line.check_id === check.id);
   const totals = check === undefined ? order.totals : check.totals;
   const share = check === undefined ? undefined : creditShares(order.checks).get(check.id);
+  const credit =
+    share === undefined || share.taken <= 0
+      ? null
+      : {
+          paid: totals.paid > 0 ? totals.paid : null,
+          taken: share.taken as Centavos,
+          due: share.net as Centavos,
+        };
+  const left =
+    check === undefined ? (amountLeft(order) ?? Math.max(0, order.totals.due)) : (share?.net ?? 0);
   return {
+    destination: orderTitle(order),
+    balance:
+      credit === null && totals.paid > 0 ? { paid: totals.paid, due: left as Centavos } : null,
     seq: check === undefined ? null : check.seq,
-    rows: lines.map((line) => ({
-      id: line.id,
-      name: line.name,
-      qty: line.qty,
-      menuItemId: line.menu_item_id,
-      gross: line.amounts.gross,
-      unsent: !isSent(line),
-      extras: (line.modifiers ?? [])
-        .filter((m) => m.price_delta !== undefined && m.price_delta !== 0)
-        .map((m) => `${m.qty !== undefined && m.qty > 1 ? `${String(m.qty)} x ` : ''}${m.name}`),
-    })),
+    rows: mergeRows(lines),
     subtotal: totals.subtotal,
     discount: totals.discount,
     tax: totals.tax,
     total: totals.total,
     tableTotal: check !== undefined && equal ? order.totals.total : null,
     part: check?.equal_part ? { part: check.equal_part.part, parts: check.equal_part.parts } : null,
-    credit:
-      share === undefined || share.taken <= 0
-        ? null
-        : {
-            paid: totals.paid > 0 ? totals.paid : null,
-            taken: share.taken as Centavos,
-            due: share.net as Centavos,
-          },
+    credit,
     tips: tipSuggestions(totals.total, tipPercents),
   };
 }
