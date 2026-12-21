@@ -44,8 +44,8 @@ const SCREENS: { name: string; go: (page: Page) => Promise<void> }[] = [
     name: 'the owner on a module with its sections',
     go: async (page) => {
       await signInDemo(page, 'dueño');
-      await navigation(page).getByRole('button', { name: 'Inventario' }).click();
-      await expect(page.getByRole('heading', { name: 'Inventario', level: 1 })).toBeVisible();
+      await navigation(page).getByRole('button', { name: 'Reportes' }).click();
+      await expect(page.getByRole('heading', { name: 'Reportes', level: 1 })).toBeVisible();
     },
   },
   {

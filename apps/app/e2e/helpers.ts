@@ -121,6 +121,19 @@ export async function enter(page: Page, name: string, pin: string): Promise<void
 }
 
 /**
+ * "Bloquear" and the lock screen. A person with open tables is asked first to hand them over
+ * (#1245): this answers "Salir así", so the tablet locks as before.
+ */
+export async function lockTablet(page: Page): Promise<void> {
+  await page.getByRole('button', { name: 'Bloquear' }).click();
+  const leave = page.getByTestId('leave-sheet');
+  const lock = page.getByRole('heading', { name: '¿Quién eres?' });
+  await expect(leave.or(lock)).toBeVisible();
+  if (await leave.isVisible()) await leave.getByRole('button', { name: 'Salir así' }).click();
+  await expect(lock).toBeVisible();
+}
+
+/**
  * Back to Mesas from an order. With dishes nobody sent the screen asks once (design 5.3,
  * #1038): this answers "Dejar sin enviar", so the dishes stay as they were.
  */

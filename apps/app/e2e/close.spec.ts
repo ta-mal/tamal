@@ -4,6 +4,7 @@ import {
   enter,
   giveOwnTable,
   keepSalesOnTablet,
+  lockTablet,
   openPay,
   pairByLink,
   typePin,
@@ -284,7 +285,7 @@ test.describe('close and print the receipt (#174)', () => {
     const stationsBefore = (await printed(page)).filter((p) => p.startsWith('station|')).length;
 
     // A waiter, who has no pos.pay, has the sent $200.00 dish voided: that closes the order.
-    await page.getByRole('button', { name: 'Bloquear' }).click();
+    await lockTablet(page);
     await enter(page, 'Ana', '3333');
     await table(page, own).click();
     // A tablet shows the buttons of the selected line only (#1191): tap the dish first.

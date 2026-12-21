@@ -1,5 +1,5 @@
 import { expect, type Page, test } from '@playwright/test';
-import { DEMO, enter, pairByLink, typePin } from './helpers';
+import { DEMO, enter, lockTablet, pairByLink, typePin } from './helpers';
 
 test.describe('pairing a tablet (contract 5.8)', () => {
   test('from the QR link: confirm the place, pair, see who may open it', async ({ page }) => {
@@ -279,8 +279,7 @@ test.describe('the PIN (contract 5.7)', () => {
     await enter(page, 'Ana', '3333');
     await expect(page.getByRole('heading', { name: 'Hola, Ana' })).toBeVisible();
     await expect(page.getByText('Con internet', { exact: true })).toBeVisible();
-    await page.getByRole('button', { name: 'Bloquear' }).click();
-    await expect(page.getByRole('heading', { name: '¿Quién eres?' })).toBeVisible();
+    await lockTablet(page);
   });
 
   test('five wrong PINs make that person wait a minute; others still get in', async ({ page }) => {
