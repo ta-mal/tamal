@@ -178,3 +178,19 @@
     line-height: 1.25;
   }
 }
+/* A phone's floor is one column as wide as its pane, whatever its kids ask for: with many orders
+   and a scrollbar the track grew to the widest kid (338 px in 326) and the tiles ran past the
+   screen's edge (Firefox, 360 px). */
+@media (max-width: 720px) {
+  .pos-floor {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  /* A section's head wraps its counts under its name rather than running past the edge. */
+  .pos-area {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .pos-area-head {
+    flex-wrap: wrap;
+    gap: 0 12px;
+  }
+}
