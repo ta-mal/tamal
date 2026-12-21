@@ -34,6 +34,10 @@ test.describe('the grouped rail (#1110)', () => {
       .evaluateAll((bs) => bs.map((b) => b.getBoundingClientRect().height));
     for (const h of boxes) expect(h).toBeGreaterThanOrEqual(48);
 
+    // The screen of a place is downloaded the first time it opens, and when it mounts it takes the
+    // keyboard focus onto its title. Focusing the sub-item before that lets the screen steal the
+    // focus, and Enter then lands on the title (seen on slow CI). So wait for the title to hold it.
+    await expect(page.locator('section.module .title')).toBeFocused();
     const expenses = subs.getByRole('button', { name: 'Gastos y nómina' });
     await expenses.focus();
     await page.keyboard.press('Enter');
