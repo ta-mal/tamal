@@ -944,20 +944,26 @@ The details:
    bills, and the tablet that made the newer one joins it into the older (rule 17). A void of a
    sent dish and the cancel of the bill are `pos.void` acts (section 5.2 `permission_missing`),
    so a waiter's join was held. The server leaves out of that check exactly these acts, and no
-   others, when all of this holds for the pushed bill and the one it is merged into (read as the
-   push leaves it, else as the server holds it): both have a `table_id` and the same one; their
-   `opened_at` (set once) differ by at most 5 minutes; neither has any payment (a reversed one
-   too), any discount (the order's or a dish's) or a split (`split_mode` not `none`); the bill's
-   `merged_out` event and the other's `merged_in` event of one instant both carry
-   `data.automatic: true` (the tablet writes it when nobody tapped "Unir" and no manager
-   proved the join); the void is of a dish voided at that instant of which the other bill holds
-   a copy (rule 17's test: the same item, quantity, price, tax rate and options, created within
-   the clock tolerance of the instant, live, sent if the dish was; one copy covers one dish);
-   and the cancel is the `cancelled` event with `data.reason: "merged"` and
-   `data.into_order_id` the other bill, with no sent dish left live on the bill. Every other
-   case keeps the rule above: a join someone tapped, bills opened more than 5 minutes apart, a
-   payment, discount or split on either, another table, a dish with no copy. The join is
-   audit-logged as automatic by its events. No field changes: `data` is free-form; no migration.
+   others, when all of this holds for the pushed bill and the one it is merged into (both in
+   the same push, as rule 17 asks): both have a `table_id` and the same one; their `opened_at`
+   (set once) differ by at most 5 minutes; neither has any payment (a reversed one too), any
+   discount (the order's or a dish's) or a split (`split_mode` not `none`); the bill's
+   `merged_out` event (`data.into_order_id` the other bill) and the other's `merged_in` event
+   (`data.from_order_id` this bill) of one instant both carry `data.automatic: true` (the
+   tablet writes it when its own rule joined the bills with no one's choice and no manager's
+   proof, also when the waiter's tap on "Unir" runs that rule); the void is of a dish voided at
+   that instant of which the other bill holds a copy this push brings: a line the server did not
+   hold, created exactly at that instant, live, with the same item, quantity, price, tax rate
+   and options and the dish's `sent_at` (one copy covers one dish, across every bill of the push
+   merged into that one); and the cancel is the `cancelled` event with `data.reason: "merged"`
+   and `data.into_order_id` the other bill, with no sent dish left live on the bill. A bill's
+   cancel after a reopening is still held by the cancel-cycle rule (v0.57.0, #1090). A void
+   or cancel the server already holds, in a document held with no `permission_missing`, is not
+   asked again, so a push repeated after a lost answer, or one that follows a payment on the
+   other bill, does not hold what was clean. Every other case keeps the rule above: a join
+   someone chose, bills opened more than 5 minutes apart, a payment, discount or split on
+   either, another table, a dish with no new copy. The join is audit-logged as automatic by its
+   events. No field changes: `data` is free-form; no migration.
 3. **Status.** Within a `reopen_count` it only moves forward: open, then closed or cancelled;
    closed beats cancelled, because one device was paid and the sale happened. A reopening
    adds a `reopened` event and raises `reopen_count`; the higher `reopen_count` wins and
