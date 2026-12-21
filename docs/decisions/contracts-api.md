@@ -295,3 +295,11 @@ Status (2026-12-11): contract v0.27.0 (the stock ledger, recipes and a count's v
 - Why: see the `pos-sync.md` entry "Optional name on orders with no table" and D5 in `product-scope.md`.
 - What it means: additive. `Order.name` (1 to 40 characters, not blank, null when none) and its own clock `Order.changed_at.name`; migration `20261220110000_pos_order_name.sql` adds `pos_order.name` and `name_changed_at` and carries them in the document read and the push write. The merge treats it as a fact with a clock (`tamal_pos_core.merge`); a card number typed into it is masked like any note. OpenAPI and the TypeScript client are regenerated. Older tablets ignore the field.
 - Links: issue #1246, `docs/tamal/03-api-contract.md` section 5.
+
+### 2026-12-21 · Contract v0.61.0: a location sets its quick notes and turns seats on (#1201, proposed, recommended default)
+
+- Status: proposed
+- Decided by: proposed, recommended default (ERMO did not answer; contract PRs do not wait for Arturo). The settings endpoint is outside `/v1/pos/*`, so Arturo should know: heads-up in the PR.
+- Why: see the `pos-sync.md` entry "Quick notes from the location".
+- What it means: additive. `Location.quick_notes` (list of up to 12 notes, empty by default) and `Location.seats_enabled` (false by default), also on `LocationCreate` and `LocationUpdate` (send `[]` to go back to the starter list); migration `20261220120000_location_pos_options.sql` (two columns, the sync trigger watches them, `insert_location` and `api_update_location` carry them). Older tablets ignore the fields.
+- Links: issue #1201, `docs/tamal/03-api-contract.md`.

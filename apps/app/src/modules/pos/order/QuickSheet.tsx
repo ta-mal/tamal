@@ -18,7 +18,6 @@ import {
 import { NOTE_MAX, partsOf, toggleNote } from './noteParts';
 import '../orderSheet.css';
 
-// TODO: #1201 quick notes from the location settings and the seat strip (need a settings contract).
 /**
  * #1174: with mode "face" it is the compact sheet of a face tap on a dish with a required group:
  * only those groups, and the last required choice adds the dish.
@@ -31,10 +30,13 @@ import '../orderSheet.css';
  */
 export function QuickForm({
   target,
+  quickNotes,
   onSubmit,
   onClose,
 }: {
   target: ItemSheetTarget;
+  /** #1201: the location's quick notes, or the app's starter list. */
+  quickNotes: readonly string[];
   onSubmit: (choice: Choice, target: ItemSheetTarget) => void;
   onClose: () => void;
 }) {
@@ -202,7 +204,7 @@ export function QuickForm({
               <em>{S.pos.item.optional}</em>
             </label>
             <div className="pos-quick">
-              {S.pos.item.quickNotes.map((quick) => (
+              {quickNotes.map((quick) => (
                 <button
                   key={quick}
                   type="button"

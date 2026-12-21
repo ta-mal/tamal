@@ -55,6 +55,7 @@ import { usePayAsk } from './usePayAsk';
 import { MenuPane } from './MenuPane';
 import { isAvailable } from './menu';
 import { rulesOf } from './modifiers';
+import { quickNotesOf } from './quickNotes';
 import { GuestChips } from './GuestChips';
 import { OrderHeader } from './OrderHeader';
 import { OrderTwoBills } from './OrderTwoBills';
@@ -962,6 +963,7 @@ export function OrderScreen({ target, headingLevel, onLeave, onSent }: OrderScre
       )}
       <ItemSheet
         target={sheet}
+        quickNotes={quickNotesOf(voidInfo.quickNotes, S.pos.item.quickNotes)}
         authority={pos?.authority ?? null}
         onClose={() => {
           setSheet(null);
