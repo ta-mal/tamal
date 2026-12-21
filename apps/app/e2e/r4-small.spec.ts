@@ -243,6 +243,9 @@ test('portrait 800x1280: a short order leaves three whole menu rows, Nota includ
 
   const rowsWhole = async (why: string) => {
     await search.fill('');
+    // "Lo más pedido" holds only what the shared mock sold so far (as few as 7 tiles once other
+    // specs have sold), so the rows are read in a category with a full menu.
+    await menu(page).locator('.pos-cats .pos-chip:not([data-tab="top"])').first().click();
     await expect(tiles.nth(8)).toBeAttached();
     await settled(page);
     const pane = await box(menu(page));
