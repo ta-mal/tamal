@@ -281,6 +281,7 @@ export function OrderScreen({ target, headingLevel, onLeave, onSent }: OrderScre
   const thisId = order?.id ?? null;
   const marks = useRef<{ order: string; known: Set<string> } | null>(null);
   const { joinedInto: sayJoinedInto } = joinNotice;
+  const deviceId = pos?.deviceId ?? null;
   useEffect(() => {
     if (thisId === null || order === null) return;
     const now = (order.events ?? []).filter((event) => event.kind === 'merged_in');
@@ -291,10 +292,13 @@ export function OrderScreen({ target, headingLevel, onLeave, onSent }: OrderScre
     const fresh = now.filter((event) => !marks.current?.known.has(event.id));
     if (fresh.length === 0) return;
     for (const event of fresh) marks.current.known.add(event.id);
+    // A join this tablet made itself is told by its own words (the floor's and the bill's
+    // `useAutoJoin` notice, or the Unir sheet), never "otra tablet".
+    if (fresh.every((event) => event.device_id === deviceId)) return;
     // The folded bill may have been of another table (a join from the move sheet), so the words
     // do not name a table.
     sayJoinedInto();
-  }, [order, thisId, sayJoinedInto]);
+  }, [order, thisId, deviceId, sayJoinedInto]);
   useAutoJoin(floor, {
     onNotice: joinNotice.joined,
     only: order?.table_id ?? null,
