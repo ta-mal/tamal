@@ -988,10 +988,9 @@ export const S = {
         button: 'Deshacer cobro',
         shown: (table: string) => `${table}: cobro cerrado.`,
         done: (table: string) => `${table}: cobro deshecho. La cuenta está abierta otra vez.`,
-        // DECISION (proposed, recommended default, 2026-12-21, TM-1319): the same button for a
-        // part or split-part cash payment, on the Cobrado sheet and on the toast.
-        shownPart: (table: string) => `${table}: cobro registrado.`,
-        donePart: (table: string) => `${table}: cobro deshecho. Ese monto vuelve a deberse.`,
+        // DECISION (proposed, recommended default, 2026-12-21, TM-1319): a part or split-part cash
+        // payment has the same button, on the Cobrado sheet only; no toast, which for 10 seconds
+        // would cover the bar of the order that is still open.
         open: 'Abrir cuenta',
       },
       giveChange: (amount: string) => `Da de cambio ${amount}`,

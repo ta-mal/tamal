@@ -1,9 +1,10 @@
 import { hasPermission, type Order } from '@tamal/api-client';
 import { formatLineQty } from '@tamal/tickets';
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { useOrderCommands } from '../../../local/orderStore';
 import { formatCentavos, S } from '../../../strings';
 import { usePosContext } from '../PosContext';
+import { clearUndo } from '../undoOffer';
 import { messageOf, printFailureText } from '../useOrderActions';
 import '../bill.css';
 import '../closedAccount.css';
@@ -28,6 +29,11 @@ export function ClosedAccount({
   onReopen: () => void;
 }) {
   const T = S.pos.reopen;
+  // Someone who opens a closed account has moved on from the 10-second "Deshacer cobro": its
+  // toast would sit over "Reabrir cuenta" at the foot of this screen.
+  useEffect(() => {
+    clearUndo();
+  }, []);
   const pos = usePosContext();
   const commands = useOrderCommands();
   const view = useMemo(() => billView(order, undefined, []), [order]);
