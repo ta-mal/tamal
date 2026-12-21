@@ -230,7 +230,7 @@ describe('a manager marks a dish on the tablet', () => {
     refusals.say(null);
   });
 
-  it('a 401, a 408 and a 429 pass: the mark waits', async () => {
+  it('a 401 and a 429 pass: the mark waits', async () => {
     for (const [code, status] of [
       ['unauthenticated', 401],
       ['rate_limited', 429],

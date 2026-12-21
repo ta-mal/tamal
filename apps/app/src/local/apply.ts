@@ -13,7 +13,7 @@ import type {
   Table,
 } from '@tamal/api-client';
 import { DATA_TABLES } from '../db/schema';
-import { clearMarks, keepMarks } from './availability';
+import { clearMarks, keepMarks, refusals } from './availability';
 import { clearSold, pruneSold } from './topSellers';
 import type { LocalDb, SqlStatement } from '../db/types';
 import { redactCashMovement, redactOrderTexts, redactShiftTexts } from './redactText';
@@ -399,4 +399,5 @@ export async function readCursor(
 export async function clearLocal(db: LocalDb): Promise<void> {
   // A mark of a dish belongs to the location it was made at: it never goes to another one.
   await db.batch([...emptyAll(), clearSold(), clearMarks()]);
+  refusals.say(null); // and so does the notice of a refusal
 }
