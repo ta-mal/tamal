@@ -1,5 +1,12 @@
 import { expect, test } from '@playwright/test';
-import { enter, giveOwnTable, keepSalesOnTablet, leaveOrder, pairByLink } from './helpers';
+import {
+  enter,
+  floorDrawn,
+  giveOwnTable,
+  keepSalesOnTablet,
+  leaveOrder,
+  pairByLink,
+} from './helpers';
 import { makeDishes, tapFace, unique } from './r6-helpers';
 
 /**
@@ -23,6 +30,7 @@ for (const size of [
     await keepSalesOnTablet(page);
     await pairByLink(page);
     await enter(page, 'Ana', '3333');
+    await floorDrawn(page); // the tables come from the first download (#1345)
     await expect(page.locator('.pos-table').first()).toBeVisible();
 
     const name = `Q${'w'.repeat(30)}${unique('')}`.slice(0, 40);
