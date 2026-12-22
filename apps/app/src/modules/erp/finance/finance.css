@@ -91,7 +91,8 @@
   border-radius: 999px;
   font-weight: 600;
 }
-.finance-new {
+.finance-new,
+.finance-goals-open {
   min-height: 44px;
   border-radius: 999px;
 }
@@ -100,8 +101,11 @@
     flex: 1 1 40%;
     min-width: 0;
   }
+  .finance-goals-open {
+    flex: 1 1 30%;
+  }
   .finance-new {
-    flex: 1 1 100%;
+    flex: 1 1 55%;
   }
 }
 .finance-hero {
@@ -313,11 +317,6 @@
   .finance-lead:not(.is-loss) .finance-bar-goal,
   .finance-lead:not(.is-loss) .finance-goals-swatch {
     border-color: #f2d45c;
-  }
-  .finance-lead:not(.is-loss) .finance-goals-open {
-    border-color: rgb(255 255 255 / 0.5);
-    background: none;
-    color: #fff;
   }
   .finance-lead:not(.is-loss) .finance-bar.is-today .finance-bar-fill {
     background: #fff;
@@ -585,17 +584,6 @@
 }
 .finance-bar.is-met .finance-bar-mark {
   color: var(--primary);
-}
-.finance-goals-open {
-  min-height: 48px;
-  padding: 0 16px;
-  border: 1px solid var(--border);
-  border-radius: 12px;
-  background: var(--card);
-  font: inherit;
-  font-weight: 700;
-  color: var(--foreground);
-  cursor: pointer;
 }
 .finance-goals-line {
   display: flex;

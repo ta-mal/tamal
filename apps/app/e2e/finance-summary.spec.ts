@@ -152,6 +152,9 @@ test('no sales says so', async ({ page }) => {
   await signInDemo(page, 'dueño');
   await goFinance(page);
   await expect(page.getByText('Aún no hay ventas esta semana')).toBeVisible();
+  // a goal is set before the week has sales (#1357)
+  await page.getByRole('button', { name: 'Metas', exact: true }).click();
+  await expect(page.getByRole('dialog', { name: 'Metas de venta' })).toBeVisible();
 });
 
 test('shows a skeleton while loading and a chip when offline', async ({ page, context }) => {

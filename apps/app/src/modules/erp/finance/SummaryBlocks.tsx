@@ -94,14 +94,11 @@ export function DayChart({
   bars,
   period,
   goals,
-  onEditGoals,
 }: {
   bars: readonly DayBar[];
   period: Period;
   /** Each bar's sales goal, null without one; absent when the goals did not load. */
   goals?: readonly (number | null)[] | undefined;
-  /** Opens the goals form; absent when the person cannot write them. */
-  onEditGoals?: (() => void) | undefined;
 }) {
   const id = useId();
   const [view, setView] = useState<'sales' | 'profit'>('sales');
@@ -151,11 +148,6 @@ export function DayChart({
             </button>
           ))}
         </div>
-        {onEditGoals !== undefined && (
-          <button type="button" className="finance-goals-open" onClick={onEditGoals}>
-            {T.goals.open}
-          </button>
-        )}
       </div>
       {hasGoals && (
         <p className="finance-goals-line" data-testid="chart-goals">

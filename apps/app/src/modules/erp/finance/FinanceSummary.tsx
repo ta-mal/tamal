@@ -216,6 +216,20 @@ export function FinanceSummary({
               ))}
             </select>
           </div>
+          {/* here and not on the chart: goals are set before the week has sales */}
+          {tab === 'summary' &&
+            goals.data !== null &&
+            roleHasPermission(admin.role, 'finance.write') && (
+              <button
+                type="button"
+                className="btn btn-outline finance-goals-open"
+                onClick={() => {
+                  setEditing(true);
+                }}
+              >
+                {T.goals.open}
+              </button>
+            )}
           {onNewExpense !== undefined && (
             <button type="button" className="btn btn-primary finance-new" onClick={onNewExpense}>
               {T.newExpense}
@@ -256,13 +270,6 @@ export function FinanceSummary({
             onRetry={reload}
             goals={goals.data}
             place={place}
-            onEditGoals={
-              goals.data !== null && roleHasPermission(admin.role, 'finance.write')
-                ? () => {
-                    setEditing(true);
-                  }
-                : undefined
-            }
           />
         )}
       </div>
@@ -300,7 +307,6 @@ function Figures({
   onRetry,
   goals,
   place,
-  onEditGoals,
 }: {
   d: Dashboard;
   statement: IncomeStatement | null;
@@ -312,7 +318,6 @@ function Figures({
   onRetry: () => void;
   goals: { weeks: SalesGoalWeek[]; closed: ClosedDays } | null;
   place: string;
-  onEditGoals: (() => void) | undefined;
 }) {
   const bars =
     statement === null || period === 'day'
@@ -366,7 +371,6 @@ function Figures({
                 ? undefined
                 : bars.map((b) => dayGoal(b.date, goals.weeks, goals.closed, place))
             }
-            onEditGoals={onEditGoals}
           />
         )}
       </div>
