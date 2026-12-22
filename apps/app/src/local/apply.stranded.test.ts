@@ -44,4 +44,24 @@ describe('a cancelled bill that was folded away is kept while dishes stand on it
     );
     expect(await kept()).toEqual([order(500).id]);
   });
+
+  it('stops keeping it a day after it was cancelled: its maker had its chance', async () => {
+    const db = openTestDb();
+    await migrate(db);
+    await applySnapshot(db, snapshotOf());
+    const standing = { id: id(9001), void: null, superseded_by: null };
+    const cancelledAt = (n: number, at: string) =>
+      ({ ...folded(n, 521, [standing]), cancelled_at: at }) as Order;
+    await applyPull(
+      db,
+      pullOf('11', {
+        orders: [
+          cancelledAt(520, '2026-12-13T17:00:00Z'), // an hour before the server's clock: kept
+          cancelledAt(522, '2026-12-12T17:59:00Z'), // a day and a minute before: pruned
+        ],
+      }),
+    );
+    const kept = (await db.query(`SELECT id FROM pos_order ORDER BY id`)).map((r) => r.id);
+    expect(kept).toEqual([500, 520].map((n) => order(n).id));
+  });
 });

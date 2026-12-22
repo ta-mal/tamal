@@ -137,6 +137,22 @@ describe('dishes left on a cancelled bill that was folded away (#1268)', () => {
     expect(strandedDishes(order, DEVICE_B)).toEqual([]);
   });
 
+  it('leaves a dish with an approved open price where it is: the server cannot back its copy', async () => {
+    const t = await threeTablets();
+    const order = await must(t.db, t.second.id);
+    const approved = {
+      ...order,
+      lines: (order.lines ?? []).map((line) =>
+        line.device_id === DEVICE_C
+          ? { ...line, price_approval: { staff_id: ANA.id, proof: 'p' } }
+          : line,
+      ),
+    } as unknown as Order;
+    expect(strandedDishes(approved, DEVICE_C)).toEqual([]);
+    await t.write(approved);
+    expect(await t.c.rescueStrandedDishes()).toEqual([]);
+  });
+
   it('the maker moves them to the bill the cancelled one went into: no dish lost, none twice', async () => {
     const t = await threeTablets();
     expect(await t.a.rescueStrandedDishes()).toEqual([]);

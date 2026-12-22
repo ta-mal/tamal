@@ -13,10 +13,13 @@ import type { JoinDeps } from './tableJoin';
  * open). Only the maker moves its own dishes, so a dish is never copied twice. The move is the
  * join's own: a void of the dish (not prepared) and a copy on the open bill with the same
  * `sent_at`, at one instant, marked automatic. The cancelled bill is not cancelled again.
+ *
+ * TODO: #1393 with dishes already sent, or after a menu price change, the server may still hold
+ * the bills for review (its sent-dish exemption and copy backing do not follow a chain).
  */
 
-/** How far back a cancelled bill is looked at: a stranded dish is a matter of minutes or hours. */
-const LOOK_BACK_MS = 24 * 60 * 60 * 1000;
+/** How far back a cancelled bill is looked at: the pull's prune keeps it a day (`apply.ts`), so a little longer. */
+const LOOK_BACK_MS = 48 * 60 * 60 * 1000;
 /** A chain of folds longer than this is not followed (it can only be a loop). */
 const MAX_CHAIN = 8;
 
@@ -33,7 +36,9 @@ export function strandedDishes(order: Order, deviceId: string): OrderLine[] {
   );
   if (!merged) return [];
   const mine = (order.lines ?? []).filter((line) => counts(line) && line.device_id === deviceId);
-  return mine.some((line) => line.discount != null) ? [] : mine;
+  // A dish under the menu's floor that a manager allowed has a proof bound to its own id: its
+  // copy cannot carry it, and the server checks a copy against the menu.
+  return mine.some((line) => line.discount != null || line.price_approval != null) ? [] : mine;
 }
 
 /**

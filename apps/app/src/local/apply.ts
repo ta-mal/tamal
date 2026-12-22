@@ -215,8 +215,8 @@ const emptyAll = (): SqlStatement[] =>
 // An order in `order_pending` (this device's changes the server has not confirmed, pushed or
 // not: `outbox.ts` removes the row only on the server's answer) is never pruned.
 // #1268: nor is a cancelled bill that was folded away (`merged_into_order_id`) while a dish still
-// stands on it: the tablet that put the dish there moves it on (`foldRescue.ts`) and only then
-// does the bill go.
+// stands on it, for a day: the tablet that put the dish there moves it on (`foldRescue.ts`) and
+// only then does the bill go.
 /** pos-core `NEXT_DRAWER_REACH`: the most calendar days a closed shift's next drawer may be. */
 const DRAWER_REACH_DAYS = 14;
 
@@ -228,6 +228,9 @@ function pruneOrders(serverTime: string): SqlStatement {
             AND NOT (
               status = 'cancelled'
               AND json_extract(pos_order.doc, '$.merged_into_order_id') IS NOT NULL
+              AND COALESCE(
+                    julianday(?) - julianday(json_extract(pos_order.doc, '$.cancelled_at')), 0
+                  ) <= 1
               AND EXISTS (
                 SELECT 1 FROM json_each(pos_order.doc, '$.lines') AS stranded
                 WHERE json_extract(stranded.value, '$.void') IS NULL
@@ -249,7 +252,7 @@ function pruneOrders(serverTime: string): SqlStatement {
                           OR julianday(?) - julianday(json_extract(payment.value, '$.created_at'))
                              <= ?)))`,
     // +2: a cutoff or time-zone change may put the next drawer hours past 15 days (#697).
-    params: [serverTime, DRAWER_REACH_DAYS + 2],
+    params: [serverTime, serverTime, DRAWER_REACH_DAYS + 2],
   };
 }
 
