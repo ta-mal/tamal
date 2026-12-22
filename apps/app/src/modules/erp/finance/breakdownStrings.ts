@@ -5,7 +5,7 @@ export const B = {
   title: 'Estado de resultados',
   line: 'Concepto',
   ofSales: '% de ventas',
-  effect: 'Efecto en utilidad',
+  effect: 'Efecto',
   change: 'Cambio',
   noData: 'sin dato',
   ofSalesShort: (pct: string) => `${pct}% ventas`,

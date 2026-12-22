@@ -407,15 +407,15 @@ test('the default view keeps its figures and words', async ({ page }) => {
     `${hero} Cómo se reparten tus ventas Insumos y merma 34.5% Nómina 15.4% Gastos 5.3% Comisiones 1.7% Utilidad 43.1%`,
   ]);
   expect(flat(await page.getByTestId('breakdown').locator('tr').allInnerTexts())).toEqual([
-    'Concepto Esta semana % de ventas Semana pasada Efecto en utilidad',
-    'Ventas netas · sin IVA $184,500 100.0% $171,200 +$13,300',
+    'Concepto Esta semana % de ventas Semana pasada Efecto',
+    'Ventas netas sin IVA $184,500 100.0% $171,200 +$13,300',
     'Costo de insumos $62,800 34.0% $56,500 −$6,300',
     'Merma $860 0.5% $720 −$140',
-    'Utilidad bruta · ventas − insumos − merma − faltantes $120,840 65.5% $113,980 +$6,860',
+    'Utilidad bruta ventas − insumos − merma − faltantes $120,840 65.5% $113,980 +$6,860',
     'Nómina $28,500 15.4% $23,780 −$4,720',
-    '▸ Gastos fijos · renta, luz, agua y gas $8,517 4.6% $8,517 $0',
-    '▸ Gastos variables · mantenimiento $1,200 0.7% $383 −$817',
+    'Gastos fijos ▸ renta, luz, agua y gas $8,517 4.6% $8,517 $0',
+    'Gastos variables ▸ mantenimiento $1,200 0.7% $383 −$817',
     'Comisiones de tarjeta $3,100 1.7% $2,300 −$800',
-    'Utilidad de operación · antes de impuestos $79,523 43.1% $79,000 +$523',
+    'Utilidad de operación antes de impuestos $79,523 43.1% $79,000 +$523',
   ]);
 });

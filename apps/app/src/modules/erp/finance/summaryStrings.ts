@@ -153,11 +153,9 @@ export const SUMMARY_ES = {
 
 /** Texts of the best and worst dishes of Resumen (#1112). */
 export const DISHES_ES = {
-  star: 'Tu estrella',
-  little: 'Deja poco',
+  star: 'Mayor ganancia',
+  little: 'Menor ganancia',
   left: (pesos: string) => `dejó ${pesos}`,
   sold: (pesos: string) => `vendió ${pesos}`,
   noRecipe: 'Sin receta',
-  marginPct: (pct: number) => `margen de ${String(pct)}%`,
-  marginPesos: (pesos: string) => `${pesos} de margen`,
 } as const;

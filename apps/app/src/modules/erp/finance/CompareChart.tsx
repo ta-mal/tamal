@@ -63,9 +63,8 @@ export function CompareChart({
   const all = columns.flatMap((c) => [c.value, c.past ?? 0]);
   // the goal fits the scale even when it is above every bar
   const goalTop = lines ? Math.max(0, ...goalAt.map((g) => g ?? 0)) : 0;
-  const up = Math.max(0, goalTop, ...all);
-  const down = Math.max(0, ...all.map((v) => -v));
-  const span = up + down || 1;
+  // every bar grows up from the same line; a loss has its own colour and its minus sign
+  const span = Math.max(1, goalTop, ...all.map(Math.abs));
   const dense = columns.length > 13;
   const every = dense ? Math.ceil(columns.length / 7) : 1;
   const [first] = columns;
@@ -124,7 +123,6 @@ export function CompareChart({
           .join(' ')}
         aria-hidden="true"
         data-testid="chart-bars"
-        style={{ '--up': up / span, '--down': down / span } as CSSProperties}
       >
         {columns.map((c, i) => {
           const change = changeOf(c.value, c.past);
@@ -150,7 +148,9 @@ export function CompareChart({
               <span className="finance-cmp-label">{i % every === 0 ? c.label : ''}</span>
               {!dense && (
                 <>
-                  <span className="finance-cmp-value mono">{short(c.value)}</span>
+                  <span className={`finance-cmp-value mono${c.value < 0 ? ' is-loss-value' : ''}`}>
+                    {short(c.value)}
+                  </span>
                   {change !== null && (
                     <span className="finance-cmp-change">
                       {ARROW[change.direction]} {change.pct}

@@ -167,6 +167,8 @@ for (const [name, size] of [
     test('today says how it goes, and does not run into the other', async ({ page }) => {
       await goals(page, Array<number>(7).fill(20_000_000));
       await openSummary(page);
+      // "Para revisar" beside the chart narrows it on a laptop: the short words then
+      const beside = (await page.locator('.finance-missing').count()) > 0;
       const marks = page.locator('.finance-bar-mark');
       await expect(marks).toHaveCount(2);
       const [a, b] = await Promise.all([marks.nth(0).boundingBox(), marks.nth(1).boundingBox()]);
@@ -174,7 +176,7 @@ for (const [name, size] of [
       expect(a.x + a.width).toBeLessThanOrEqual(b.x);
       await expect(marks.first()).toContainText('Faltó');
       await expect(marks.nth(1)).toHaveText(
-        name === 'phone' ? /Van\s*50%/ : /Van \$100,636\s*de \$200,000/,
+        name === 'phone' || beside ? /Van\s*50%/ : /Van \$100,636\s*de \$200,000/,
         {
           useInnerText: true,
         },
@@ -207,12 +209,18 @@ test('the goals window rises as it opens, and stays still with reduced motion (#
   expect(await motion()).toEqual(['goals-in', 'goals-dim']);
   await page.emulateMedia({ reducedMotion: 'reduce' });
   expect(await motion()).toEqual(['none', 'none']);
-  // the same shared sheet with something else in it does not move (#1332)
+  // every window of Finanzas opens the same way (#1398)
   await page.emulateMedia({ reducedMotion: 'no-preference' });
   await page.getByRole('button', { name: /Nuevo gasto/ }).click();
   const expense = page.locator('dialog.pos-sheet');
   await expect(expense).toBeVisible();
-  expect(await expense.evaluate((el) => getComputedStyle(el).animationName)).toBe('none');
+  const name = () => expense.evaluate((el) => getComputedStyle(el).animationName);
+  expect(await name()).toBe('goals-in');
+  // the same sheet outside Finanzas (the POS) stays still, so no tap is lost (#1332)
+  await page.locator('.finance-windows').evaluate((el) => {
+    el.classList.remove('finance-windows');
+  });
+  expect(await name()).toBe('none');
 });
 
 test('the goals failing leaves the rest of Resumen', async ({ page }) => {

@@ -50,22 +50,28 @@ export default function ErpModule(props: ModuleScreenProps) {
   if (admin !== null && props.moduleId === 'finance') {
     const canOpenExpenses = props.sections.some((s) => s.id === 'expenses');
     built.summary = (
-      <FinanceSummary
-        admin={admin}
-        onOpenExpenses={
-          canOpenExpenses && props.onSection ? () => props.onSection?.('expenses') : undefined
-        }
-        onNewExpense={
-          canOpenExpenses && props.onSection && canRecordExpense(admin.role)
-            ? () => {
-                askNewExpense();
-                props.onSection?.('expenses');
-              }
-            : undefined
-        }
-      />
+      <div className="finance-windows">
+        <FinanceSummary
+          admin={admin}
+          onOpenExpenses={
+            canOpenExpenses && props.onSection ? () => props.onSection?.('expenses') : undefined
+          }
+          onNewExpense={
+            canOpenExpenses && props.onSection && canRecordExpense(admin.role)
+              ? () => {
+                  askNewExpense();
+                  props.onSection?.('expenses');
+                }
+              : undefined
+          }
+        />
+      </div>
     );
-    built.expenses = <ExpensesHome admin={admin} />;
+    built.expenses = (
+      <div className="finance-windows">
+        <ExpensesHome admin={admin} />
+      </div>
+    );
   }
   if (stock !== null && props.moduleId === 'inventory') {
     built.stock = <StockScreen access={stock} />;

@@ -409,3 +409,30 @@ p {
     transition-duration: 0.01ms !important;
   }
 }
+
+/* the branch on screen; on a phone it takes the place of the person's name */
+.shell-branch {
+  padding: 5px 12px;
+  border-radius: 999px;
+  background: rgb(255 255 255 / 0.14);
+  color: #fff;
+  font-size: 0.875rem;
+  font-weight: 600;
+  white-space: nowrap;
+}
+@media (max-width: 599px) {
+  .shell-bar > .shell-branch {
+    flex-shrink: 1;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    padding: 4px 10px;
+    font-size: 0.8125rem;
+  }
+  .shell-bar:has(.shell-branch) > .shell-context {
+    display: none;
+  }
+  .shell-bar:has(.shell-branch) > .btn {
+    margin-left: auto;
+  }
+}

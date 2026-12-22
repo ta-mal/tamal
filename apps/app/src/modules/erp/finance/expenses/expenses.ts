@@ -48,23 +48,26 @@ export interface ExpenseLike {
 
 interface CategoryLike {
   id: string;
+  name?: string | undefined;
   is_active?: boolean | undefined;
 }
 
-/** The 6 categories most used by recent expenses; ties and the rest keep the API's order. */
+/** The 5 categories most used by recent expenses, then "Otros"; ties and the rest keep the API's order. */
 export function topCategories<C extends CategoryLike>(
   categories: readonly C[],
   recent: readonly ExpenseLike[],
-  max = 6,
+  max = 5,
 ): C[] {
   const uses = new Map<string, number>();
   for (const e of recent) uses.set(e.category_id, (uses.get(e.category_id) ?? 0) + 1);
-  return categories
-    .filter((c) => c.is_active !== false)
+  const other = categories.find((c) => c.name === 'Otros' && c.is_active !== false);
+  const top = categories
+    .filter((c) => c.is_active !== false && c !== other)
     .map((c, order) => ({ c, order, n: uses.get(c.id) ?? 0 }))
     .sort((x, y) => y.n - x.n || x.order - y.order)
     .slice(0, max)
     .map((x) => x.c);
+  return other === undefined ? top : [...top, other];
 }
 
 export function newestFirst<E extends ExpenseLike>(rows: readonly E[]): E[] {

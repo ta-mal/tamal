@@ -54,8 +54,8 @@ for (const [name, size] of [
       const head = await page.locator('.finance-table thead th:visible').allTextContents();
       expect(head).toEqual(
         name === 'phone'
-          ? ['Concepto', 'Esta semana', 'Efecto en utilidad']
-          : ['Concepto', 'Esta semana', '% de ventas', 'Semana pasada', 'Efecto en utilidad'],
+          ? ['Concepto', 'Esta semana', 'Efecto']
+          : ['Concepto', 'Esta semana', '% de ventas', 'Semana pasada', 'Efecto'],
       );
       await expect(page.locator('.finance-table tbody tr[data-row]')).toHaveCount(9);
       await expect(cell(page, 'net_sales', NOW)).toContainText('$184,500');

@@ -3,7 +3,7 @@ import { expect, type Page, type Route, test } from '@playwright/test';
 import { navigation, signInDemo } from './shell-helpers';
 
 /**
- * Finanzas › Gastos y nómina › El mes (#1118) against the mock API. The mock has one branch
+ * Finanzas › Gastos y nómina › Resumen mensual (#1118) against the mock API. The mock has one branch
  * (Centro, payroll of 23-29 Nov only), so the Norte / Plaza case routes the lists through the
  * browser. The mock keeps no memory of a create: the screen shows the API's own answer.
  * Screenshots go where SHOTS says (not committed).
@@ -30,7 +30,7 @@ async function openMonth(page: Page): Promise<void> {
   if ((await sections.count()) > 0)
     await sections.getByRole('button', { name: 'Gastos y nómina' }).click();
   else await page.getByRole('button', { name: 'Gastos y nómina' }).click();
-  await page.getByRole('tab', { name: 'El mes' }).click();
+  await page.getByRole('tab', { name: 'Resumen mensual' }).click();
   await expect(page.getByRole('heading', { name: 'Diciembre 2026' })).toBeVisible();
 }
 

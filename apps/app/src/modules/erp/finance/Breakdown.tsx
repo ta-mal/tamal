@@ -279,7 +279,7 @@ function Table({
             <th scope="col" className="num">
               {head.current}
             </th>
-            <th scope="col" className="finance-share-col">
+            <th scope="col" className="num finance-share-col">
               {T.ofSales}
             </th>
             <th scope="col" className="num finance-previous">
@@ -311,12 +311,12 @@ function Table({
                           flip(r.key);
                         }}
                       >
-                        <span aria-hidden="true">{open.has(r.key) ? '▾' : '▸'}</span> {r.label}
+                        {r.label}&nbsp;<span aria-hidden="true">{open.has(r.key) ? '▾' : '▸'}</span>
                       </button>
                     ) : (
                       r.label
                     )}
-                    {hint !== '' && <span className="finance-hint"> · {hint}</span>}
+                    {hint !== '' && <span className="finance-hint">{hint}</span>}
                     {/* a phone hides the % column and says it here */}
                     {r.pct !== null && (
                       <span className="finance-under">{T.ofSalesShort(r.pct)}</span>

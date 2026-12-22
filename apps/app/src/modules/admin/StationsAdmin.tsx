@@ -1,3 +1,4 @@
+import { useShowBranch } from '../../shell/branch';
 import { useEffect, useId, useRef, useState } from 'react';
 import { newIdempotencyKey, type Station, type StationKind } from '@tamal/api-client';
 import { S } from '../../strings';
@@ -125,6 +126,7 @@ function StationForm({
 export function StationsAdmin({ admin }: { admin: AdminContextValue }) {
   const { api, locations, onExpired } = admin;
   const [place, setPlace] = useState(locations[0]?.id ?? '');
+  useShowBranch(locations.find((l) => l.id === place)?.name);
   const [note, setNote] = useState<Note | null>(null);
   const [editing, setEditing] = useState<string | null>(null);
   const [asking, setAsking] = useState<string | null>(null);
