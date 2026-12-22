@@ -1,6 +1,6 @@
 import type { DishCost } from '@tamal/api-client';
 import { S } from '../../../strings';
-import { barPositions, pct1, pesos, pesosRound } from './costing';
+import { marginAgainstGoal, pesos, pesosRound } from './costing';
 
 interface Props {
   rows: readonly DishCost[];
@@ -18,7 +18,7 @@ export function CostChips({ dish }: { dish: DishCost }) {
   return (
     <>
       {dish.over_target && (
-        <span className="chip chip-warn">{T.overTargetBy(pct1(dish.target_food_cost_pct))}</span>
+        <span className="chip chip-warn">{T.belowGoal(marginAgainstGoal(dish).goal)}</span>
       )}
       {dish.confidence !== 'confirmed' && (
         <span className={dish.confidence === 'missing' ? 'chip chip-neutral' : 'chip chip-warn'}>
@@ -31,45 +31,21 @@ export function CostChips({ dish }: { dish: DishCost }) {
 
 const money = (value: number | null | undefined) =>
   value === null || value === undefined ? S.dishCosts.noCost : pesos(value);
-const margin = (value: number | null | undefined) =>
-  value === null || value === undefined ? S.dishCosts.none : pesosRound(value);
+const earned = (value: number | null | undefined) =>
+  value === null || value === undefined ? S.dishCosts.none : pesos(value);
 
-/** "Cóbralo a $125": only a dish over its target, and only when the API has a price for it. */
-function Charge({ dish }: { dish: DishCost }) {
-  if (!dish.over_target || dish.suggested_price === null || dish.suggested_price === undefined) {
-    return null;
-  }
-  return <span className="costing-do">{S.dishCosts.charge(pesosRound(dish.suggested_price))}</span>;
-}
-
-/** The mini bar: the fill is the dish's cost %, the mark is ITS OWN target. Decorative: the figure beside it says it. */
-function Bar({ dish }: { dish: DishCost }) {
-  if (dish.food_cost_pct === null || dish.food_cost_pct === undefined) {
-    return <span className="costing-bar-none">{S.dishCosts.noData}</span>;
-  }
-  const { fill, mark } = barPositions(dish.food_cost_pct, dish.target_food_cost_pct);
-  return (
-    <span className="costing-bar" data-over={dish.over_target} aria-hidden="true">
-      <span className="costing-bar-fill" style={{ width: `${String(fill)}%` }} />
-      <span className="costing-bar-mark" style={{ left: `${String(mark)}%` }} />
-    </span>
-  );
-}
-
-function PctCell({ dish }: { dish: DishCost }) {
+/** The margin beside its goal. The sign and the hidden words say the state, not only the colour. */
+export function Margin({ dish, withGoal = true }: { dish: DishCost; withGoal?: boolean }) {
   const T = S.dishCosts;
-  const has = dish.food_cost_pct !== null && dish.food_cost_pct !== undefined;
+  const { margin, goal } = marginAgainstGoal(dish);
+  if (margin === null) return <span className="costing-nodata">{T.noData}</span>;
   return (
-    <span className="costing-pct">
-      <span className="costing-pct-line">
-        <Bar dish={dish} />
-        {has && (
-          <span className="costing-pct-fig" data-over={dish.over_target}>
-            {pct1(dish.food_cost_pct)}
-          </span>
-        )}
+    <span className="costing-margin">
+      {withGoal && <span className="costing-goal">{T.goal(goal)}</span>}
+      <span className="costing-pill" data-over={dish.over_target}>
+        <span aria-hidden="true">{dish.over_target ? '▼' : '▲'}</span> {margin}
+        <span className="sr-only">, {dish.over_target ? T.below : T.reaches}</span>
       </span>
-      <span className="costing-obj">{T.target(pct1(dish.target_food_cost_pct))}</span>
     </span>
   );
 }
@@ -109,7 +85,7 @@ function NameBlock({
   );
 }
 
-/** The dishes, most over their own target first: cards on a phone, a lean table elsewhere. */
+/** The dishes, furthest below their margin goal first: cards on a phone, a lean table elsewhere. */
 export function DishRows({ rows, mode, categoryNames, selectedId, onOpen }: Props) {
   const T = S.dishCosts;
   if (mode === 'cards') {
@@ -123,6 +99,7 @@ export function DishRows({ rows, mode, categoryNames, selectedId, onOpen }: Prop
               selectedId={selectedId}
               onOpen={onOpen}
             />
+            <Margin dish={d} />
             <dl className="costing-figures">
               <div>
                 <dt>{T.priceWord}</dt>
@@ -132,18 +109,11 @@ export function DishRows({ rows, mode, categoryNames, selectedId, onOpen }: Prop
                 <dt>{T.costWord}</dt>
                 <dd>{money(d.cost)}</dd>
               </div>
-              <div className="costing-figure-pct">
-                <dt>{T.colPct}</dt>
-                <dd>
-                  <PctCell dish={d} />
-                </dd>
-              </div>
               <div>
-                <dt>{T.colMarginShort}</dt>
-                <dd>{margin(d.margin)}</dd>
+                <dt>{T.colProfit}</dt>
+                <dd>{earned(d.margin)}</dd>
               </div>
             </dl>
-            <Charge dish={d} />
           </li>
         ))}
       </ul>
@@ -156,17 +126,16 @@ export function DishRows({ rows, mode, categoryNames, selectedId, onOpen }: Prop
           <tr>
             <th scope="col">{T.colDish}</th>
             <th scope="col" className="num">
-              {T.colPriceShort}
+              {T.colPrice}
             </th>
             <th scope="col" className="num col-cost">
               {T.colCost}
             </th>
-            <th scope="col">{T.colPctTarget}</th>
             <th scope="col" className="num">
-              {T.colMarginShort}
+              {T.colProfit}
             </th>
-            <th scope="col" className="col-act">
-              {T.colAction}
+            <th scope="col" className="num">
+              {T.colMargin}
             </th>
           </tr>
         </thead>
@@ -183,12 +152,9 @@ export function DishRows({ rows, mode, categoryNames, selectedId, onOpen }: Prop
               </th>
               <td className="num">{pesosRound(d.price)}</td>
               <td className="num col-cost">{money(d.cost)}</td>
-              <td>
-                <PctCell dish={d} />
-              </td>
-              <td className="num">{margin(d.margin)}</td>
-              <td className="col-act">
-                <Charge dish={d} />
+              <td className="num">{earned(d.margin)}</td>
+              <td className="num">
+                <Margin dish={d} />
               </td>
             </tr>
           ))}
