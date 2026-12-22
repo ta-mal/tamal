@@ -1,4 +1,4 @@
-import { enter, giveOwnTable, keepSalesOnTablet, leaveOrder, pairByLink } from './helpers';
+import { enter, giveOwnTable, keepSalesOnTablet, leaveOrder, pairByLink, tapDish } from './helpers';
 import { expect, test } from './scoped';
 
 /**
@@ -36,7 +36,7 @@ test('a sale the server has not confirmed shows as waiting, and no red badge whi
     .click();
   const menu = page.getByRole('region', { name: 'Menú', exact: true });
   await menu.getByRole('searchbox', { name: 'Buscar en el menú' }).fill(dish);
-  await menu.getByRole('button', { name: new RegExp(dish) }).click();
+  await tapDish(menu.getByRole('button', { name: new RegExp(dish) }));
   await expect(page.getByRole('region', { name: 'Pedido' })).toContainText(dish);
   await leaveOrder(page);
 
@@ -70,7 +70,7 @@ test('a sale made with no network at all is counted at once', async ({ page }) =
   await page.route('**/v1/**', (route) => route.abort('internetdisconnected'));
   // The browser itself is offline: the engine asks nothing, so only the write can update the count.
   await page.context().setOffline(true);
-  await menu.getByRole('button', { name: new RegExp(dish) }).click();
+  await tapDish(menu.getByRole('button', { name: new RegExp(dish) }));
   await expect(page.getByRole('region', { name: 'Pedido' })).toContainText(dish);
   await leaveOrder(page);
 

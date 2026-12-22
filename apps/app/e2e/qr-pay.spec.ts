@@ -1,5 +1,5 @@
 import { expect, type Page, test } from '@playwright/test';
-import { enter, giveOwnTable, leaveOrder, openPay, pairByLink, typePin } from './helpers';
+import { enter, giveOwnTable, leaveOrder, openPay, pairByLink, tapDish, typePin } from './helpers';
 
 /**
  * Pay at the table by QR on the waiter's tablet (#880), against the mock API: the guest's side is
@@ -40,7 +40,7 @@ async function seated(page: Page, price: number): Promise<{ label: string; guest
   );
   const menu = page.getByRole('region', { name: 'Menú', exact: true });
   await menu.getByRole('searchbox', { name: 'Buscar en el menú' }).fill(name);
-  await menu.getByRole('button', { name: new RegExp(name) }).click();
+  await tapDish(menu.getByRole('button', { name: new RegExp(name) }));
   const sent = (await pushed).postDataJSON() as {
     location_id: string;
     orders: { table_id: string }[];

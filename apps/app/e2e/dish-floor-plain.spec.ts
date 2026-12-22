@@ -1,5 +1,5 @@
 import { expect, type Page, test } from '@playwright/test';
-import { enter, keepSalesOnTablet, pairByLink } from './helpers';
+import { enter, keepSalesOnTablet, pairByLink, tapDish } from './helpers';
 
 /**
  * The 1 peso floor of an open-price dish (#788, proposed), against the mock: under it no dish
@@ -40,7 +40,7 @@ async function openSheet(page: Page, floor: number | null): Promise<void> {
     .click();
   const menu = page.getByRole('region', { name: 'Menú', exact: true });
   await menu.getByRole('searchbox', { name: 'Buscar en el menú' }).fill(dish);
-  await menu.getByRole('button', { name: new RegExp(dish) }).click();
+  await tapDish(menu.getByRole('button', { name: new RegExp(dish) }));
 }
 
 const sheet = (page: Page) => page.getByRole('dialog');

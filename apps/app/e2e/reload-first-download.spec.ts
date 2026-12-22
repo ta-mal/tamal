@@ -1,5 +1,5 @@
 import { expect, type Page, test } from '@playwright/test';
-import { enter, giveOwnTable, keepSalesOnTablet, leaveOrder, pairByLink } from './helpers';
+import { enter, giveOwnTable, keepSalesOnTablet, leaveOrder, pairByLink, tapDish } from './helpers';
 import { navigation } from './shell-helpers';
 
 /**
@@ -74,7 +74,7 @@ async function reloadOffline(page: Page, workerPrefix = ''): Promise<ReturnType<
   await tile.click();
   const menu = page.getByRole('region', { name: 'Menú', exact: true });
   await menu.getByRole('searchbox', { name: 'Buscar en el menú' }).fill(name);
-  await menu.getByRole('button', { name: new RegExp(name) }).click();
+  await tapDish(menu.getByRole('button', { name: new RegExp(name) }));
   await leaveOrder(page);
   await expect(tile).not.toContainText('Libre');
 

@@ -96,7 +96,8 @@ test('a table with two orders asks which, and picking one opens it straight (#11
       const tablet = await context.newPage();
       await pairByLink(tablet);
       await enter(tablet, 'Ana', '3333');
-      await expect(tile(tablet, own.label)).toBeVisible();
+      // The floor draws after the first database read: over 5 s on a loaded runner (#1343).
+      await expect(tile(tablet, own.label)).toBeVisible({ timeout: 30_000 });
       tablets.push(tablet);
     }
     const [a, b] = tablets;

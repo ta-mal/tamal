@@ -1,5 +1,5 @@
 import { expect, type Page, test } from '@playwright/test';
-import { enter, giveOwnTable, keepSalesOnTablet, openPay, pairByLink } from './helpers';
+import { enter, giveOwnTable, keepSalesOnTablet, openPay, pairByLink, tapDish } from './helpers';
 
 /**
  * Splitting the bill (#172), against the mock API: a $1,000.00 table in 3 equal parts
@@ -39,9 +39,7 @@ async function orderOf(page: Page, dishes: { name: string; price: number }[]): P
   await table(page, label).click();
   for (const dish of dishes) {
     await menu(page).getByRole('searchbox', { name: 'Buscar en el menú' }).fill(dish.name);
-    await menu(page)
-      .getByRole('button', { name: new RegExp(dish.name) })
-      .click();
+    await tapDish(menu(page).getByRole('button', { name: new RegExp(dish.name) }));
   }
   return label;
 }

@@ -1,5 +1,5 @@
 import { expect, type Locator, type Page, test } from '@playwright/test';
-import { enter, giveOwnTable, keepSalesOnTablet, leaveOrder, pairByLink } from './helpers';
+import { enter, giveOwnTable, keepSalesOnTablet, leaveOrder, pairByLink, tapDish } from './helpers';
 
 /**
  * #1242 (design 08 sections 3 and 5.7): a table's actions straight from Mesas, against the mock.
@@ -78,7 +78,7 @@ async function sell(page: Page, label: string, dish: string): Promise<void> {
   await expect(page.getByRole('heading', { name: `Mesa ${label}` })).toBeVisible();
   const menu = page.getByRole('region', { name: 'Menú', exact: true });
   await menu.getByRole('searchbox', { name: 'Buscar en el menú' }).fill(dish);
-  await menu.getByRole('button', { name: new RegExp(dish) }).click();
+  await tapDish(menu.getByRole('button', { name: new RegExp(dish) }));
   await expect(page.getByTestId('order-total')).toHaveText('$40.00');
   await leaveOrder(page);
 }

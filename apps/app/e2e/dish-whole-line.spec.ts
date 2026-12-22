@@ -1,5 +1,5 @@
 import { expect, type Page } from '@playwright/test';
-import { enter, keepSalesOnTablet, pairByLink } from './helpers';
+import { enter, keepSalesOnTablet, pairByLink, tapDish } from './helpers';
 import { test } from './scoped';
 
 /**
@@ -47,7 +47,7 @@ async function startWithPromoFish(page: Page): Promise<string> {
     .click();
   const menu = page.getByRole('region', { name: 'Menú', exact: true });
   await menu.getByRole('searchbox', { name: 'Buscar en el menú' }).fill(name);
-  await menu.getByRole('button', { name: new RegExp(name) }).click();
+  await tapDish(menu.getByRole('button', { name: new RegExp(name) }));
   return name;
 }
 

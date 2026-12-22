@@ -1,5 +1,5 @@
 import { expect, type Page } from '@playwright/test';
-import { enter, giveOwnTable, keepSalesOnTablet, openPay, pairByLink } from './helpers';
+import { enter, giveOwnTable, keepSalesOnTablet, openPay, pairByLink, tapDish } from './helpers';
 
 /**
  * What ticket-lines.spec.ts and ticket-lines-real.spec.ts share (#1191): a table of its own with
@@ -103,7 +103,7 @@ export async function addDish(page: Page, name: string, withNote: boolean): Prom
     await sheet.getByRole('button', { name: 'Sin cebolla' }).click();
     return;
   }
-  await menu(page).getByRole('button', { name }).click();
+  await tapDish(menu(page).getByRole('button', { name }));
 }
 
 /** How many lines lie whole inside the lines' box, with the box scrolled to its top. */

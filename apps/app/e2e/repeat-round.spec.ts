@@ -6,6 +6,7 @@ import {
   keepSalesOnTablet,
   openOrder,
   pairByLink,
+  tapDish,
 } from './helpers';
 
 /**
@@ -73,9 +74,7 @@ const unsentLines = (page: Page) => ticket(page).locator('.pos-tline:not(.is-sen
 
 async function tapFace(page: Page, name: string): Promise<void> {
   await menu(page).getByRole('searchbox', { name: 'Buscar en el menú' }).fill(name);
-  await menu(page)
-    .getByRole('button', { name: new RegExp(name) })
-    .click();
+  await tapDish(menu(page).getByRole('button', { name: new RegExp(name) }));
 }
 
 /** Two beers and a taco, sent: the round to repeat. */

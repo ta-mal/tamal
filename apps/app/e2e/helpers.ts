@@ -99,7 +99,10 @@ export async function giveOwnTable(page: Page): Promise<string> {
 /** Opens the pairing link the way a tablet's camera app would, and pairs. Gives the device id. */
 export async function pairByLink(page: Page, code: string = DEMO.pairs): Promise<string> {
   await page.goto(`/p#${code}`);
-  await expect(page.getByRole('heading', { name: 'Taquería El Güero, Centro' })).toBeVisible();
+  // The app's first load on a loaded runner took over 5 s (#1343).
+  await expect(page.getByRole('heading', { name: 'Taquería El Güero, Centro' })).toBeVisible({
+    timeout: 30_000,
+  });
   const paired = page.waitForResponse((r) => r.url().endsWith('/v1/devices/pair') && r.ok());
   await page.getByRole('button', { name: 'Vincular', exact: true }).click();
   const body = (await (await paired).json()) as { device: { id: string } };
@@ -194,6 +197,17 @@ export async function openOrder(page: Page): Promise<void> {
 export async function orderOpened(page: Page): Promise<void> {
   await expect(page.getByRole('status').filter({ hasText: 'Abriendo el pedido' })).toHaveCount(0);
   await expect(page.getByRole('region', { name: 'Menú', exact: true })).toBeVisible();
+}
+
+/**
+ * Waits until the floor's tables are drawn (#1343). "Hola, <name>" shows as soon as the PIN is
+ * accepted, but the tables come from the tablet's first download (`/v1/pos/snapshot`), and while
+ * it runs the floor says "Cargando las mesas…". On a loaded runner that download took over the
+ * 5 s of a plain `expect` (main CI run 51016540671: table 4 not found right after the greeting).
+ * The wait is for the areas to be drawn, which is the download's end, not a guess at its length.
+ */
+export async function floorDrawn(page: Page): Promise<void> {
+  await expect(page.getByRole('group', { name: 'Áreas' })).toBeVisible({ timeout: 30_000 });
 }
 
 /**

@@ -1,5 +1,5 @@
 import { expect, type Page, test } from '@playwright/test';
-import { enter, giveOwnTable, keepSalesOnTablet, pairByLink } from './helpers';
+import { enter, giveOwnTable, keepSalesOnTablet, pairByLink, tapDish } from './helpers';
 
 /**
  * The bill on screen (#1131): "Listo" stays where it is while the print result arrives. A printer
@@ -67,7 +67,7 @@ test.describe('"Listo" on the bill does not move while the print result arrives'
         .click();
       const menu = page.getByRole('region', { name: 'Menú', exact: true });
       await menu.getByRole('searchbox', { name: 'Buscar en el menú' }).fill(name);
-      await menu.getByRole('button', { name: new RegExp(name) }).click();
+      await tapDish(menu.getByRole('button', { name: new RegExp(name) }));
       await expect(page.getByTestId('order-total')).toHaveText('$210.00');
 
       // The sheet slides up when it opens; only the size of what it holds is measured here.

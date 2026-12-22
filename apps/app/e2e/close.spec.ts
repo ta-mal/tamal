@@ -7,6 +7,7 @@ import {
   lockTablet,
   openPay,
   pairByLink,
+  tapDish,
   typePin,
 } from './helpers';
 
@@ -89,7 +90,7 @@ async function sit(
   const menu = page.getByRole('region', { name: 'Menú', exact: true });
   for (const dish of dishes) {
     await menu.getByRole('searchbox', { name: 'Buscar en el menú' }).fill(dish.name);
-    await menu.getByRole('button', { name: new RegExp(dish.name) }).click();
+    await tapDish(menu.getByRole('button', { name: new RegExp(dish.name) }));
   }
   const total = dishes.reduce((sum, dish) => sum + dish.price, 0);
   await expect(page.getByTestId('order-total')).toHaveText(
@@ -270,7 +271,7 @@ test.describe('close and print the receipt (#174)', () => {
     expect(made.ok()).toBe(true);
     const menu = page.getByRole('region', { name: 'Menú', exact: true });
     await menu.getByRole('searchbox', { name: 'Buscar en el menú' }).fill(third);
-    await menu.getByRole('button', { name: new RegExp(third) }).click();
+    await tapDish(menu.getByRole('button', { name: new RegExp(third) }));
     // The dish lands a moment after the tap, and the ticket grows under the "Cobrar" button (it
     // moved 184 px in Firefox): a click made before that loses its mouse-up and opens nothing.
     await expect(page.getByTestId('order-total')).toHaveText('$600.00');

@@ -1,6 +1,13 @@
 import AxeBuilder from '@axe-core/playwright';
 import { expect, type Page, test } from '@playwright/test';
-import { backToTable, enter, giveOwnTable, keepSalesOnTablet, pairByLink } from './helpers';
+import {
+  backToTable,
+  enter,
+  giveOwnTable,
+  keepSalesOnTablet,
+  pairByLink,
+  tapDish,
+} from './helpers';
 
 /**
  * "Enviar" (#166), against the mock API: the lines nobody sent go to their stations, one ticket
@@ -104,7 +111,7 @@ async function startOrder(page: Page, setup: Setup, withPrinter = true): Promise
 async function tap(page: Page, name: string): Promise<void> {
   const menu = page.getByRole('region', { name: 'Menú', exact: true });
   await menu.getByRole('searchbox', { name: 'Buscar en el menú' }).fill(name);
-  await menu.getByRole('button', { name: new RegExp(name) }).click();
+  await tapDish(menu.getByRole('button', { name: new RegExp(name) }));
 }
 
 const ticket = (page: Page) => page.getByRole('region', { name: 'Pedido', exact: true });

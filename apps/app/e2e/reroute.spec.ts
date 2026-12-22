@@ -1,5 +1,5 @@
 import { expect, type Locator, type Page, test } from '@playwright/test';
-import { enter, giveOwnTable, keepSalesOnTablet, pairByLink } from './helpers';
+import { enter, giveOwnTable, keepSalesOnTablet, pairByLink, tapDish } from './helpers';
 
 /**
  * A kitchen ticket that did not come out goes to another printer on one tap (#1038), against the
@@ -104,7 +104,7 @@ async function failedKitchen(page: Page) {
     const order = page.getByRole('region', { name: 'Pedido', exact: true });
     const menu = page.getByRole('region', { name: 'Menú', exact: true });
     await menu.getByRole('searchbox', { name: 'Buscar en el menú' }).fill(taco);
-    await menu.getByRole('button', { name: new RegExp(taco) }).click();
+    await tapDish(menu.getByRole('button', { name: new RegExp(taco) }));
 
     // The kitchen's printer is down: the red note says so and offers the other printer.
     await page.evaluate((host) => {

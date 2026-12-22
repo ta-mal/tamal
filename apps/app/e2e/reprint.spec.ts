@@ -1,5 +1,5 @@
 import { expect, type Page, test } from '@playwright/test';
-import { enter, keepSalesOnTablet, openPay, pairByLink } from './helpers';
+import { enter, keepSalesOnTablet, openPay, pairByLink, tapDish } from './helpers';
 
 /**
  * Reprinting the receipt of a closed check from the floor (#727), against the mock API. Every
@@ -50,7 +50,7 @@ async function paidCheck(page: Page): Promise<void> {
   await page.locator('.pos-new', { hasText: 'Para llevar' }).click();
   const menu = page.getByRole('region', { name: 'Menú', exact: true });
   await menu.getByRole('searchbox', { name: 'Buscar en el menú' }).fill(name);
-  await menu.getByRole('button', { name: new RegExp(name) }).click();
+  await tapDish(menu.getByRole('button', { name: new RegExp(name) }));
   await openPay(page, page.getByRole('button', { name: /^Cobrar/ }));
   const pay = page.getByRole('dialog', { name: 'Cobrar' });
   await pay.getByLabel('Recibido').fill('200');

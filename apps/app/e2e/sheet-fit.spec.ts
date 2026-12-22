@@ -1,5 +1,13 @@
 import { expect, type Locator, type Page, test } from '@playwright/test';
-import { enter, giveOwnTable, keepSalesOnTablet, openOrder, pairByLink, typePin } from './helpers';
+import {
+  enter,
+  giveOwnTable,
+  keepSalesOnTablet,
+  openOrder,
+  pairByLink,
+  tapDish,
+  typePin,
+} from './helpers';
 
 /**
  * #1192 and #1193: the pay sheet and the manager's PIN pad (void) fit the screen: no sideways
@@ -69,9 +77,7 @@ async function seat(
   await enter(page, who.name, who.pin);
   await table(page, label).click();
   await menu(page).getByRole('searchbox', { name: 'Buscar en el menú' }).fill(name);
-  await menu(page)
-    .getByRole('button', { name: new RegExp(name) })
-    .click();
+  await tapDish(menu(page).getByRole('button', { name: new RegExp(name) }));
   if (send) {
     await ticket(page)
       .getByRole('button', { name: /^Enviar/ })

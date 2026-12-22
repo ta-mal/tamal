@@ -1,5 +1,5 @@
 import { expect, type Page, test } from '@playwright/test';
-import { enter, giveOwnTable, keepSalesOnTablet, pairByLink } from './helpers';
+import { enter, giveOwnTable, keepSalesOnTablet, pairByLink, tapDish } from './helpers';
 
 /**
  * #1129: when Enviar goes through but two stations' tickets did not print (a tablet with no
@@ -65,9 +65,7 @@ for (const size of SIZES) {
     const { names } = await setUp(page);
     for (const name of names) {
       await menu(page).getByRole('searchbox', { name: 'Buscar en el menú' }).fill(name);
-      await menu(page)
-        .getByRole('button', { name: new RegExp(name) })
-        .click();
+      await tapDish(menu(page).getByRole('button', { name: new RegExp(name) }));
     }
     await ticket(page)
       .getByRole('button', { name: /^Enviar/ })
@@ -139,9 +137,7 @@ test('each station has its own copy button, and printing one leaves the other no
   const { names } = await setUp(page);
   for (const name of names) {
     await menu(page).getByRole('searchbox', { name: 'Buscar en el menú' }).fill(name);
-    await menu(page)
-      .getByRole('button', { name: new RegExp(name) })
-      .click();
+    await tapDish(menu(page).getByRole('button', { name: new RegExp(name) }));
   }
   await ticket(page)
     .getByRole('button', { name: /^Enviar/ })

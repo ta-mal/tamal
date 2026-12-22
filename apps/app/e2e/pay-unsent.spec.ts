@@ -1,5 +1,5 @@
 import { expect, type Page, test } from '@playwright/test';
-import { enter, giveOwnTable, keepSalesOnTablet, leaveOrder, pairByLink } from './helpers';
+import { enter, giveOwnTable, keepSalesOnTablet, leaveOrder, pairByLink, tapDish } from './helpers';
 
 /**
  * #1194: Cobrar with dishes nobody sent asks once ("Hay 1 platillo sin enviar"): "Enviar y cobrar"
@@ -45,9 +45,7 @@ async function unsentOrder(page: Page, printer: boolean): Promise<{ label: strin
   await enter(page, 'Beto', '2222');
   await table(page, label).click();
   await menu(page).getByRole('searchbox', { name: 'Buscar en el menú' }).fill(name);
-  await menu(page)
-    .getByRole('button', { name: new RegExp(name) })
-    .click();
+  await tapDish(menu(page).getByRole('button', { name: new RegExp(name) }));
   await expect(page.getByTestId('order-total')).toHaveText('$210.00');
   return { label };
 }

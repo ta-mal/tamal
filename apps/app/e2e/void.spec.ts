@@ -6,6 +6,7 @@ import {
   giveOwnTable,
   keepSalesOnTablet,
   pairByLink,
+  tapDish,
   typePin,
 } from './helpers';
 import { listOrderIds } from './server-orders';
@@ -72,7 +73,7 @@ async function sentDish(
   await expect(page.getByRole('heading', { name: `Mesa ${tableLabel}` })).toBeVisible();
   const menu = page.getByRole('region', { name: 'Menú', exact: true });
   await menu.getByRole('searchbox', { name: 'Buscar en el menú' }).fill(name);
-  await menu.getByRole('button', { name: new RegExp(name) }).click();
+  await tapDish(menu.getByRole('button', { name: new RegExp(name) }));
   await ticket(page).getByRole('button', { name: 'Enviar (1)' }).click();
   await backToTable(page);
   // TODO: #774 this wait and the void's PIN check pass 5 s under heavy load
@@ -103,7 +104,7 @@ async function ownOrder(page: Page, send: boolean): Promise<{ name: string; tabl
   await expect(page.getByRole('heading', { name: `Mesa ${table}` })).toBeVisible();
   const menu = page.getByRole('region', { name: 'Menú', exact: true });
   await menu.getByRole('searchbox', { name: 'Buscar en el menú' }).fill(name);
-  await menu.getByRole('button', { name: new RegExp(name) }).click();
+  await tapDish(menu.getByRole('button', { name: new RegExp(name) }));
   await expect(ticket(page).getByRole('button', { name: `Quitar ${name}` })).toBeVisible();
   if (send) {
     await ticket(page).getByRole('button', { name: 'Enviar (1)' }).click();
@@ -442,7 +443,7 @@ test.describe('voids with a manager PIN (#168)', () => {
       .click();
     const menu = page.getByRole('region', { name: 'Menú', exact: true });
     await menu.getByRole('searchbox', { name: 'Buscar en el menú' }).fill(name);
-    await menu.getByRole('button', { name: new RegExp(name) }).click();
+    await tapDish(menu.getByRole('button', { name: new RegExp(name) }));
     await expect(ticket(page).getByRole('button', { name: `Quitar ${name}` })).toBeVisible();
     await expect(ticket(page).getByRole('button', { name: /^Anular/ })).toHaveCount(0);
   });

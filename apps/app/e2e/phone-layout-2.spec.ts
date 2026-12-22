@@ -6,6 +6,7 @@ import {
   keepSalesOnTablet,
   openOrder,
   pairByLink,
+  tapDish,
 } from './helpers';
 import { bottomEdge } from './shell-helpers';
 
@@ -69,9 +70,7 @@ async function openTable(
 
 async function addDishes(page: Page, names: string[]): Promise<void> {
   for (const name of names) {
-    await menu(page)
-      .getByRole('button', { name: new RegExp(name) })
-      .click();
+    await tapDish(menu(page).getByRole('button', { name: new RegExp(name) }));
     await expect(page.locator('.pos-tline', { hasText: name })).toHaveCount(1);
   }
 }

@@ -1,5 +1,5 @@
 import { expect, type Page, test } from '@playwright/test';
-import { enter, giveOwnTable, keepSalesOnTablet, pairByLink } from './helpers';
+import { enter, giveOwnTable, keepSalesOnTablet, pairByLink, tapDish } from './helpers';
 
 /**
  * #1214: Cuenta with dishes nobody sent asks once, as Cobrar does (#1194): "Enviar y ver cuenta"
@@ -46,9 +46,7 @@ async function unsentOrder(page: Page, printer: boolean): Promise<void> {
   await enter(page, 'Beto', '2222');
   await table(page, label).click();
   await menu(page).getByRole('searchbox', { name: 'Buscar en el menú' }).fill(name);
-  await menu(page)
-    .getByRole('button', { name: new RegExp(name) })
-    .click();
+  await tapDish(menu(page).getByRole('button', { name: new RegExp(name) }));
   await expect(page.getByTestId('order-total')).toHaveText('$210.00');
 }
 

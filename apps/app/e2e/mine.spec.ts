@@ -1,5 +1,13 @@
 import { expect, type Locator, type Page, test } from '@playwright/test';
-import { enter, giveOwnTable, keepSalesOnTablet, leaveOrder, openPay, pairByLink } from './helpers';
+import {
+  enter,
+  giveOwnTable,
+  keepSalesOnTablet,
+  leaveOrder,
+  openPay,
+  pairByLink,
+  tapDish,
+} from './helpers';
 import { navigation } from './shell-helpers';
 
 /**
@@ -37,9 +45,7 @@ async function addDish(page: Page, label: string, dish: string, total: string): 
   await tile(page, label).click();
   await expect(page.getByRole('heading', { name: `Mesa ${label}` })).toBeVisible();
   await menu(page).getByRole('searchbox', { name: 'Buscar en el menú' }).fill(dish);
-  await menu(page)
-    .getByRole('button', { name: new RegExp(dish) })
-    .click();
+  await tapDish(menu(page).getByRole('button', { name: new RegExp(dish) }));
   await expect(page.getByTestId('order-total')).toHaveText(total);
 }
 

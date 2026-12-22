@@ -1,5 +1,5 @@
 import { expect, type Page, test } from '@playwright/test';
-import { enter, giveOwnTable, keepSalesOnTablet, pairByLink } from './helpers';
+import { enter, giveOwnTable, keepSalesOnTablet, pairByLink, tapDish } from './helpers';
 import { listOrderIds } from './server-orders';
 
 /**
@@ -31,7 +31,7 @@ async function sellOn(page: Page, label: string, dish: string): Promise<void> {
   await table(page, label).click();
   const menu = page.getByRole('region', { name: 'Menú', exact: true });
   await menu.getByRole('searchbox', { name: 'Buscar en el menú' }).fill(dish);
-  await menu.getByRole('button', { name: new RegExp(dish) }).click();
+  await tapDish(menu.getByRole('button', { name: new RegExp(dish) }));
   await expect(page.getByTestId('order-total')).toHaveText('$35.00');
 }
 

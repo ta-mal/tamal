@@ -1,4 +1,4 @@
-import { enter, giveOwnTable, leaveOrder, pairByLink, typePin } from './helpers';
+import { enter, giveOwnTable, leaveOrder, pairByLink, tapDish, typePin } from './helpers';
 import { expect, type Page, test } from './scoped';
 import { navigation } from './shell-helpers';
 
@@ -69,7 +69,7 @@ async function sellOn(page: Page, label: string, dish: string): Promise<void> {
   await table(page, label).click();
   const menu = page.getByRole('region', { name: 'Menú', exact: true });
   await menu.getByRole('searchbox', { name: 'Buscar en el menú' }).fill(dish);
-  await menu.getByRole('button', { name: new RegExp(dish) }).click();
+  await tapDish(menu.getByRole('button', { name: new RegExp(dish) }));
   await expect(page.getByRole('region', { name: 'Pedido' })).toContainText(dish);
 }
 

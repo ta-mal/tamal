@@ -11,6 +11,10 @@ import { ticket } from './ticket-helpers';
 async function openBill(page: Page): Promise<void> {
   await ticket(page).getByRole('button', { name: 'Cuenta', exact: true }).click();
   await expect(page.getByRole('dialog', { name: 'Cuenta', exact: true })).toBeVisible();
+  // The tip lines come in after the sheet opens: the app reads the tip presets from the tablet's
+  // database (BillSheet) and draws them when that read ends, which on a loaded runner is later
+  // than the sheet itself (#1343). Measure only after they are drawn.
+  await expect(page.getByTestId('bill-tips')).toBeAttached({ timeout: 15_000 });
   // The sheet slides up (220 ms): measure it where it stays.
   await page.evaluate(() => Promise.all(document.getAnimations().map((a) => a.finished)));
 }

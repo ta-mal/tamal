@@ -1,5 +1,5 @@
 import { expect, type Page, test } from '@playwright/test';
-import { enter, giveOwnTable, keepSalesOnTablet, openPay, pairByLink } from './helpers';
+import { enter, giveOwnTable, keepSalesOnTablet, openPay, pairByLink, tapDish } from './helpers';
 
 /**
  * The pay sheet after the last payment (#1179), against the mock API: "Listo" stays where it is
@@ -55,7 +55,7 @@ async function checkOnFloor(page: Page): Promise<string> {
   await table(page, label).click();
   const menu = page.getByRole('region', { name: 'Menú', exact: true });
   await menu.getByRole('searchbox', { name: 'Buscar en el menú' }).fill(name);
-  await menu.getByRole('button', { name: new RegExp(name) }).click();
+  await tapDish(menu.getByRole('button', { name: new RegExp(name) }));
   await expect(page.getByTestId('order-total')).toHaveText('$210.00');
   return label;
 }
@@ -93,6 +93,7 @@ test.describe('"Listo" does not move while the receipt prints (#1179, #1182, #11
     for (const scene of CASES) {
       const reason = scene.receiptOk ? null : 'offline';
       test(`${size.name}, ${scene.name}`, async ({ page }) => {
+        test.setTimeout(60_000);
         await page.setViewportSize({ width: size.width, height: size.height });
         await slowPrinter(page, scene.fails);
         await checkOnFloor(page);
@@ -136,8 +137,13 @@ test.describe('"Listo" does not move while the receipt prints (#1179, #1182, #11
           }
         });
         await pay.getByRole('button', { name: 'Cobrar $210.00' }).click();
+        // The outcome comes after the kitchen step (its own turns in the tablet's database, a
+        // print of 400 ms here) and the receipt's print: on a loaded runner that chain took over
+        // the 5 s of a plain `expect` (#1343). The app itself waits up to 15 s for each document
+        // (PRINT_TIMEOUT_MS), so the wait is for the outcome, not for a guess at the load.
         await expect(page.getByTestId('closed-notice')).toContainText(
           reason === null ? 'Recibo impreso' : 'No salió el recibo',
+          { timeout: 20_000 },
         );
         const frames = await page.evaluate(
           () => (window as unknown as { listoFrames: Frame[] }).listoFrames,

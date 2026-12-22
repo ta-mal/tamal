@@ -5,6 +5,7 @@ import {
   giveOwnTable,
   keepSalesOnTablet,
   pairByLink,
+  tapDish,
   typePin,
 } from './helpers';
 import { test } from './scoped';
@@ -56,7 +57,7 @@ test('a staff refresh while a manager types the void PIN keeps the digits typed'
     .click();
   const menu = page.getByRole('region', { name: 'Menú', exact: true });
   await menu.getByRole('searchbox', { name: 'Buscar en el menú' }).fill(name);
-  await menu.getByRole('button', { name: new RegExp(name) }).click();
+  await tapDish(menu.getByRole('button', { name: new RegExp(name) }));
   await ticket(page).getByRole('button', { name: 'Enviar (1)' }).click();
   await backToTable(page);
   await expect(ticket(page).getByText('Todo enviado')).toBeVisible();
