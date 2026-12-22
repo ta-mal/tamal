@@ -1,5 +1,5 @@
 import { type Browser, type BrowserContext, expect, type Page, test } from '@playwright/test';
-import { enter, keepSalesOnTablet, leaveOrder, pairByLink } from './helpers';
+import { enter, keepSalesOnTablet, leaveOrder, pairByLink, tapDish } from './helpers';
 import { makeDishes, menu, ticket, unique } from './r6-helpers';
 
 /**
@@ -40,9 +40,7 @@ async function takeout(page: Page, dish: string, who: string): Promise<void> {
   await expect(page.getByRole('dialog')).toHaveCount(0);
   await expect(page.getByRole('heading', { name: `${who} · Para llevar` })).toBeVisible();
   await menu(page).getByRole('searchbox', { name: 'Buscar en el menú' }).fill(dish);
-  await menu(page)
-    .getByRole('button', { name: new RegExp(dish) })
-    .click();
+  await tapDish(menu(page).getByRole('button', { name: new RegExp(dish) }));
   await ticket(page).getByRole('button', { name: 'Enviar (1)' }).click();
   await expect(ticket(page).getByRole('button', { name: /^Enviar/ })).toHaveCount(0);
   await leaveOrder(page);

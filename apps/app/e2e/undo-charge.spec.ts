@@ -1,5 +1,5 @@
 import { expect, type Page, test } from '@playwright/test';
-import { enter, giveOwnTable, keepSalesOnTablet, pairByLink } from './helpers';
+import { enter, giveOwnTable, keepSalesOnTablet, pairByLink, tapDish } from './helpers';
 
 /**
  * "Deshacer cobro" (#1287), against the mock API: after a whole cash payment closes the check its
@@ -38,7 +38,7 @@ async function floorWithCheck(page: Page): Promise<{ label: string; dish: string
   await table(page, label).click();
   const menu = page.getByRole('region', { name: 'Menú', exact: true });
   await menu.getByRole('searchbox', { name: 'Buscar en el menú' }).fill(dish);
-  await menu.getByRole('button', { name: new RegExp(dish) }).click();
+  await tapDish(menu.getByRole('button', { name: new RegExp(dish) }));
   await expect(page.getByTestId('order-total')).toHaveText('$210.00');
   await page
     .getByRole('region', { name: 'Pedido', exact: true })

@@ -1,6 +1,6 @@
 import AxeBuilder from '@axe-core/playwright';
 import { expect, type Page, test } from '@playwright/test';
-import { enter, floorDrawn, keepSalesOnTablet, leaveOrder, pairByLink } from './helpers';
+import { enter, floorDrawn, keepSalesOnTablet, leaveOrder, pairByLink, tapDish } from './helpers';
 
 /**
  * The POS floor (#164), against the mock API: tables by area with their state, read from the
@@ -74,7 +74,7 @@ test.describe('the floor on the tablet (#164)', () => {
     await page.locator('.pos-new', { hasText: 'Para llevar' }).click();
     const menu = page.getByRole('region', { name: 'Menú', exact: true });
     await menu.getByRole('searchbox', { name: 'Buscar en el menú' }).fill(name);
-    await menu.getByRole('button', { name: new RegExp(name) }).click();
+    await tapDish(menu.getByRole('button', { name: new RegExp(name) }));
     const folio = (await page.locator('.pos-folio').first().textContent()) ?? '';
     expect(folio).not.toBe('');
     await page.getByRole('button', { name: 'Dividir cuenta' }).click();

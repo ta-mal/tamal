@@ -1,5 +1,5 @@
 import { expect, type Locator, type Page, test } from '@playwright/test';
-import { enter, keepSalesOnTablet, leaveOrder, pairByLink } from './helpers';
+import { enter, keepSalesOnTablet, leaveOrder, pairByLink, tapDish } from './helpers';
 
 /**
  * Dishes sold by weight and at an open price, and the seat chooser (#720), against the mock.
@@ -70,7 +70,7 @@ test.describe('weight, open price and seat (#720)', () => {
     page,
   }) => {
     const { kilo } = await startCounterOrder(page);
-    await (await dish(page, kilo)).click();
+    await tapDish(await dish(page, kilo));
     await expect(sheet(page)).toContainText('$480.00 por kilo');
     // No count stepper for a weight.
     await expect(sheet(page).getByRole('button', { name: 'Más', exact: true })).toHaveCount(0);
@@ -92,7 +92,7 @@ test.describe('weight, open price and seat (#720)', () => {
 
   test('the floor card of the order says kilos, not pieces (#749)', async ({ page }) => {
     const { kilo } = await startCounterOrder(page);
-    await (await dish(page, kilo)).click();
+    await tapDish(await dish(page, kilo));
     await sheet(page).getByLabel('Peso en kilos').fill('2');
     await sheet(page)
       .getByRole('button', { name: /^Agregar/ })
@@ -111,7 +111,7 @@ test.describe('weight, open price and seat (#720)', () => {
     page,
   }) => {
     const { market, both } = await startCounterOrder(page);
-    await (await dish(page, market)).click();
+    await tapDish(await dish(page, market));
     await sheet(page).getByLabel('Precio', { exact: true }).fill('125.50');
     await sheet(page).getByRole('button', { name: 'Asiento 2' }).click();
     await sheet(page)
@@ -137,7 +137,7 @@ test.describe('weight, open price and seat (#720)', () => {
     await expect(ticket(page)).toContainText('Asiento 2');
 
     // Open price and weight: the price is per kilo, rounded once at the end ($320.00 x 0.333).
-    await (await dish(page, both)).click();
+    await tapDish(await dish(page, both));
     await sheet(page).getByLabel('Precio por kilo').fill('320');
     await sheet(page).getByLabel('Peso en kilos').fill('0.333');
     await sheet(page)

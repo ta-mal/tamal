@@ -1,5 +1,5 @@
 import { expect, type Page, test } from '@playwright/test';
-import { enter, keepSalesOnTablet, pairByLink, typePin } from './helpers';
+import { enter, keepSalesOnTablet, pairByLink, tapDish, typePin } from './helpers';
 
 /**
  * The price floor of an open-price dish (#750, proposed), against the mock: the tablet refuses a
@@ -39,7 +39,7 @@ async function startCounterOrder(page: Page, floor: number | null): Promise<stri
     .click();
   const menu = page.getByRole('region', { name: 'Menú', exact: true });
   await menu.getByRole('searchbox', { name: 'Buscar en el menú' }).fill(fish);
-  await menu.getByRole('button', { name: new RegExp(fish) }).click();
+  await tapDish(menu.getByRole('button', { name: new RegExp(fish) }));
   return fish;
 }
 

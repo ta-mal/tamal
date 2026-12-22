@@ -1,5 +1,5 @@
 import { expect, type Page, test } from '@playwright/test';
-import { enter, giveOwnTable, keepSalesOnTablet, leaveOrder, pairByLink } from './helpers';
+import { enter, giveOwnTable, keepSalesOnTablet, leaveOrder, pairByLink, tapDish } from './helpers';
 
 /**
  * #1263: the floor of a tablet shows its tables first. At 1280 x 800 a waiter saw one row of
@@ -44,7 +44,8 @@ async function floor(
   await page.setViewportSize(size);
   await pairByLink(page);
   await enter(page, who, who === 'Ana' ? '3333' : '2222');
-  await expect(page.locator('.pos-table').first()).toBeVisible();
+  // The floor draws after the first database read: over 5 s on a loaded runner (#1343).
+  await expect(page.locator('.pos-table').first()).toBeVisible({ timeout: 30_000 });
   return { labels: labels as [string, string, string], dish };
 }
 
@@ -106,7 +107,7 @@ for (const size of SIZES) {
       await tile(page, first).click();
       const menu = page.getByRole('region', { name: 'Menú', exact: true });
       await menu.getByRole('searchbox', { name: 'Buscar en el menú' }).fill(dish);
-      await menu.getByRole('button', { name: dish }).click();
+      await tapDish(menu.getByRole('button', { name: dish }));
       await expect(page.getByTestId('order-total')).toHaveText('$40.00');
       await leaveOrder(page);
       await page.getByRole('button', { name: `Acciones de Mesa ${first}` }).click();

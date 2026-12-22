@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { enter, keepSalesOnTablet, leaveOrder, pairByLink } from './helpers';
+import { enter, keepSalesOnTablet, leaveOrder, pairByLink, tapDish } from './helpers';
 import { makeDishes, menu, ticket, unique } from './r6-helpers';
 import { SIZES } from './r7-helpers';
 import { shot } from './r7-helpers';
@@ -35,9 +35,7 @@ test('six takeouts: two cards, "Ver todos" opens all, "Ver menos" folds, on ever
     await page.keyboard.press('Enter');
     await expect(page.getByRole('heading', { name: `${who} · Para llevar` })).toBeVisible();
     await menu(page).getByRole('searchbox', { name: 'Buscar en el menú' }).fill(dish);
-    await menu(page)
-      .getByRole('button', { name: new RegExp(dish) })
-      .click();
+    await tapDish(menu(page).getByRole('button', { name: new RegExp(dish) }));
     await ticket(page).getByRole('button', { name: 'Enviar (1)' }).click();
     await expect(ticket(page).getByRole('button', { name: /^Enviar/ })).toHaveCount(0);
     await leaveOrder(page);

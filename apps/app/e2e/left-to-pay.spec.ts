@@ -7,6 +7,7 @@ import {
   openOrder,
   openPay,
   pairByLink,
+  tapDish,
 } from './helpers';
 
 /**
@@ -39,9 +40,7 @@ async function seat(page: Page, price: number, width: number, height: number): P
   await enter(page, 'Beto', '2222');
   await table(page, label).click();
   await menu(page).getByRole('searchbox', { name: 'Buscar en el menú' }).fill(name);
-  await menu(page)
-    .getByRole('button', { name: new RegExp(name) })
-    .click();
+  await tapDish(menu(page).getByRole('button', { name: new RegExp(name) }));
   return label;
 }
 

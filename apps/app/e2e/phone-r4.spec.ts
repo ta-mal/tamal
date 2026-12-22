@@ -1,5 +1,13 @@
 import { expect, type Locator, type Page, test } from '@playwright/test';
-import { enter, giveOwnTable, keepSalesOnTablet, openOrder, pairByLink, typePin } from './helpers';
+import {
+  enter,
+  giveOwnTable,
+  keepSalesOnTablet,
+  openOrder,
+  pairByLink,
+  tapDish,
+  typePin,
+} from './helpers';
 
 /**
  * Blind-test round 4 on a phone (#1210, #1212, #1213): the category tabs keep their height, the
@@ -78,9 +86,7 @@ async function seat(
   await table(page, label).click();
   if (!opts.dish) return name;
   await menu(page).getByRole('searchbox', { name: 'Buscar en el menú' }).fill(name);
-  await menu(page)
-    .getByRole('button', { name: new RegExp(name) })
-    .click();
+  await tapDish(menu(page).getByRole('button', { name: new RegExp(name) }));
   if (opts.send) {
     await ticket(page)
       .getByRole('button', { name: /^Enviar/ })

@@ -143,7 +143,8 @@ export async function tablet(
   await pairByLink(page);
   await enter(page, 'Ana', '3333');
   await snapshot;
-  await expect(tile(page, own.label)).toBeVisible();
+  // The floor draws after the tablet's first database read, which on a loaded runner took over 5 s (#1343).
+  await expect(tile(page, own.label)).toBeVisible({ timeout: 30_000 });
   return page;
 }
 

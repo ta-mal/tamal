@@ -1,5 +1,5 @@
 import { type Browser, type BrowserContext, expect, type Page, test } from '@playwright/test';
-import { enter, keepSalesOnTablet, leaveOrder, orderOpened, pairByLink } from './helpers';
+import { enter, keepSalesOnTablet, leaveOrder, orderOpened, pairByLink, tapDish } from './helpers';
 
 /**
  * The optional name of an order with no table (#1246, D5), against the mock API: skipping it
@@ -43,9 +43,7 @@ const sinMesa = (page: Page) => page.getByRole('region', { name: 'Sin mesa' });
 
 async function addDish(page: Page, name: string): Promise<void> {
   await menu(page).getByRole('searchbox', { name: 'Buscar en el menú' }).fill(name);
-  await menu(page)
-    .getByRole('button', { name: new RegExp(name) })
-    .click();
+  await tapDish(menu(page).getByRole('button', { name: new RegExp(name) }));
 }
 
 /** The floor of a tablet of its own; `push` lets what it sells reach the shared mock. */

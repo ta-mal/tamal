@@ -1,6 +1,6 @@
 import AxeBuilder from '@axe-core/playwright';
 import { expect, type Page, test } from '@playwright/test';
-import { enter, giveOwnTable, keepSalesOnTablet, pairByLink, typePin } from './helpers';
+import { enter, giveOwnTable, keepSalesOnTablet, pairByLink, tapDish, typePin } from './helpers';
 
 /**
  * Discounts and courtesies (#169, proposed), against the mock API: a waiter asks and a manager
@@ -49,7 +49,7 @@ async function orderWith(
   const menu = page.getByRole('region', { name: 'Menú', exact: true });
   for (const name of names) {
     await menu.getByRole('searchbox', { name: 'Buscar en el menú' }).fill(name);
-    await menu.getByRole('button', { name: new RegExp(name) }).click();
+    await tapDish(menu.getByRole('button', { name: new RegExp(name) }));
     // The dish is on the ticket (and the list has scrolled to it) before anything else is
     // tapped: a tap on a line's button while a new dish moved the list could miss its click.
     await expect(ticket(page).getByRole('button', { name: `Descuento en ${name}` })).toBeVisible();

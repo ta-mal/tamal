@@ -1,6 +1,6 @@
 import AxeBuilder from '@axe-core/playwright';
 import { expect, type Locator, type Page, test } from '@playwright/test';
-import { enter, giveOwnTable, keepSalesOnTablet, leaveOrder, pairByLink } from './helpers';
+import { enter, giveOwnTable, keepSalesOnTablet, leaveOrder, pairByLink, tapDish } from './helpers';
 import { listOrderIds } from './server-orders';
 
 /**
@@ -132,7 +132,7 @@ test.describe('orders with no table (#164)', () => {
         .click();
       await expect(page.getByRole('heading', { name: title })).toBeVisible();
       await expect(ticket(page)).toContainText('El pedido está vacío');
-      await (await dish(page, water)).click();
+      await tapDish(await dish(page, water));
       await expect(total(page)).toHaveText('$35.00');
       // This order's own folio: other tests' orders on the floor do not matter.
       const folio = (await page.locator('.pos-folio').first().textContent()) ?? '';
@@ -171,7 +171,7 @@ test.describe('the order screen (#165)', () => {
     // No sheet, no keyboard: the table opens on the menu and one chip says how many (#1134).
     await expect(page.getByRole('group', { name: '¿Cuántas personas?' })).toBeVisible();
     await page.getByRole('button', { name: '4 personas' }).click();
-    await (await dish(page, water)).click();
+    await tapDish(await dish(page, water));
     await expect(total(page)).toHaveText('$35.00');
     await leaveOrder(page);
     await expect(table(page, label)).not.toContainText('Libre');
@@ -182,7 +182,7 @@ test.describe('the order screen (#165)', () => {
     page,
   }) => {
     const { water, label } = await startOrder(page);
-    await (await dish(page, water)).click();
+    await tapDish(await dish(page, water));
     await page.getByRole('button', { name: '2 personas' }).click();
     await page.getByRole('button', { name: 'Más personas' }).click();
     await expect(page.getByRole('button', { name: 'Más personas' })).toHaveText('7+');
@@ -202,7 +202,7 @@ test.describe('the order screen (#165)', () => {
     await page.getByRole('button', { name: '6 personas' }).click();
     await expect(page.getByRole('heading', { name: `Mesa ${label}` })).toBeVisible();
     // A face tap adds the dish (#1174); the seats are on the line's own sheet.
-    await (await dish(page, water)).click();
+    await tapDish(await dish(page, water));
     await ticket(page)
       .getByRole('button', { name: `Cambiar ${water}` })
       .click();
@@ -211,7 +211,7 @@ test.describe('the order screen (#165)', () => {
 
   test('a table opened with no guests said is occupied without them (#164)', async ({ page }) => {
     const { water, label } = await startOrder(page);
-    await (await dish(page, water)).click();
+    await tapDish(await dish(page, water));
     await leaveOrder(page);
     await expect(table(page, label)).not.toContainText('Libre');
     await expect(table(page, label)).not.toContainText('pers.');
@@ -222,8 +222,8 @@ test.describe('the order screen (#165)', () => {
   }) => {
     const { water, label } = await startOrder(page);
     const button = await dish(page, water);
-    await button.click();
-    await button.click();
+    await tapDish(button);
+    await tapDish(button);
     await expect(ticket(page).getByRole('list').getByRole('listitem')).toHaveCount(1);
     await expect(ticket(page)).toContainText(`2 ×`);
     await expect(ticket(page)).toContainText(water);
@@ -247,7 +247,7 @@ test.describe('the order screen (#165)', () => {
     await button.evaluate((node) => {
       node.setAttribute('data-same-node', 'yes');
     });
-    await button.click();
+    await tapDish(button);
     await expect(ticket(page).getByRole('list').getByRole('listitem')).toHaveCount(1);
     await expect(page.getByRole('button', { name: 'Dividir cuenta' })).toBeVisible();
     await expect(button).toHaveAttribute('data-same-node', 'yes');
@@ -261,8 +261,8 @@ test.describe('the order screen (#165)', () => {
     // This order stays on the server, on a table no other test or run has (#775).
     const { water } = await startOrder(page, true);
     const button = await dish(page, water);
-    await button.click();
-    await button.click();
+    await tapDish(button);
+    await tapDish(button);
     await expect(total(page)).toHaveText('$70.00');
     // The sync engine pushes at its next cycle (every 5 s): one order on the server, 2 waters.
     await expect
@@ -272,7 +272,7 @@ test.describe('the order screen (#165)', () => {
 
   test('a dish with options asks for them, with the extra price, and a note', async ({ page }) => {
     const { taco } = await startOrder(page);
-    await (await dish(page, taco)).click();
+    await tapDish(await dish(page, taco));
     const sheet = page.getByRole('dialog', { name: taco });
     const add = sheet.getByRole('button', { name: /^Elige/ });
     await expect(add).toBeVisible();
@@ -307,7 +307,7 @@ test.describe('the order screen (#165)', () => {
     page,
   }) => {
     const { taco } = await startOrder(page);
-    await (await dish(page, taco)).click();
+    await tapDish(await dish(page, taco));
     const sheet = page.getByRole('dialog', { name: taco });
     await sheet.getByLabel(/^Maíz/).click();
     await expect(sheet).toBeHidden();
@@ -329,7 +329,7 @@ test.describe('the order screen (#165)', () => {
 
   test('changes a line that was not sent: more, fewer, change, take off', async ({ page }) => {
     const { taco } = await startOrder(page);
-    await (await dish(page, taco)).click();
+    await tapDish(await dish(page, taco));
     await page.getByRole('dialog', { name: taco }).getByLabel(/^Maíz/).click();
     await expect(total(page)).toHaveText('$40.00');
 
@@ -371,7 +371,7 @@ test.describe('the order screen (#165)', () => {
 
   test('is the same with no network after a restart', async ({ page }) => {
     const { water, label } = await startOrder(page);
-    await (await dish(page, water)).click();
+    await tapDish(await dish(page, water));
     await expect(total(page)).toHaveText('$35.00');
     await expect(page.getByText('Al día', { exact: true })).toBeVisible({ timeout: 15_000 });
     await page.route('**/v1/**', (route) => route.abort('internetdisconnected'));
@@ -381,7 +381,7 @@ test.describe('the order screen (#165)', () => {
     await expect(ticket(page)).toContainText(water);
     await expect(total(page)).toHaveText('$35.00');
     // A dish added with no network is saved all the same, with nothing to wait for.
-    await (await dish(page, water)).click();
+    await tapDish(await dish(page, water));
     await expect(total(page)).toHaveText('$70.00');
   });
 
@@ -390,7 +390,7 @@ test.describe('the order screen (#165)', () => {
   }) => {
     const { taco } = await startOrder(page);
     await page.setViewportSize({ width: 768, height: 1024 });
-    await (await dish(page, taco)).click();
+    await tapDish(await dish(page, taco));
     await page.getByRole('dialog', { name: taco }).getByLabel(/^Maíz/).click();
     await expect(total(page)).toHaveText('$40.00');
     const steps = ticket(page).locator('.pos-step');

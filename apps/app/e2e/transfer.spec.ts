@@ -7,6 +7,7 @@ import {
   keepSalesOnTablet,
   leaveOrder,
   pairByLink,
+  tapDish,
   typePin,
 } from './helpers';
 
@@ -66,7 +67,7 @@ async function sell(page: Page, label: string, dish: string, send = false): Prom
   await expect(page.getByRole('heading', { name: `Mesa ${label}` })).toBeVisible();
   const menu = page.getByRole('region', { name: 'Menú', exact: true });
   await menu.getByRole('searchbox', { name: 'Buscar en el menú' }).fill(dish);
-  await menu.getByRole('button', { name: new RegExp(dish) }).click();
+  await tapDish(menu.getByRole('button', { name: new RegExp(dish) }));
   if (send) {
     await ticket(page).getByRole('button', { name: 'Enviar (1)' }).click();
     await backToTable(page);

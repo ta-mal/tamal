@@ -1,5 +1,5 @@
 import { expect, type Page, test } from '@playwright/test';
-import { enter, giveOwnTable, keepSalesOnTablet, openPay, pairByLink } from './helpers';
+import { enter, giveOwnTable, keepSalesOnTablet, openPay, pairByLink, tapDish } from './helpers';
 
 /**
  * #1144 slice 3 on a phone: a table with a payment strip above the menu (a part of the bill paid)
@@ -42,9 +42,7 @@ async function seat(page: Page, size: { width: number; height: number }): Promis
   await enter(page, 'Beto', '2222');
   await table(page, label).click();
   await menu(page).getByRole('searchbox', { name: 'Buscar en el menú' }).fill(name);
-  await menu(page)
-    .getByRole('button', { name: new RegExp(name) })
-    .click();
+  await tapDish(menu(page).getByRole('button', { name: new RegExp(name) }));
   await expect(page.getByTestId('order-total')).toHaveText('$35.00');
 }
 

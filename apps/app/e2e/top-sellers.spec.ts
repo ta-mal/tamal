@@ -106,9 +106,7 @@ async function newOrder(page: Page): Promise<void> {
 
 async function find(page: Page, name: string): Promise<void> {
   await menu(page).getByRole('searchbox', { name: 'Buscar en el menú' }).fill(name);
-  await menu(page)
-    .getByRole('button', { name: new RegExp(name) })
-    .click();
+  await tapDish(menu(page).getByRole('button', { name: new RegExp(name) }));
 }
 
 /** Sells the plain dish twice and the taco once (Maíz), sends it, and is back on Mesas. */

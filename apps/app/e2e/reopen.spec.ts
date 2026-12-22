@@ -1,6 +1,6 @@
 import AxeBuilder from '@axe-core/playwright';
 import { expect, type Locator, type Page, test } from '@playwright/test';
-import { enter, keepSalesOnTablet, openPay, pairByLink, typePin } from './helpers';
+import { enter, keepSalesOnTablet, openPay, pairByLink, tapDish, typePin } from './helpers';
 import { listOrderIds } from './server-orders';
 
 /**
@@ -122,12 +122,15 @@ async function paidCheck(page: Page, push = false, cashier = 'Beto'): Promise<st
   await page.locator('.pos-new', { hasText: 'Para llevar' }).click();
   const menu = page.getByRole('region', { name: 'Menú', exact: true });
   await menu.getByRole('searchbox', { name: 'Buscar en el menú' }).fill(name);
-  await menu.getByRole('button', { name: new RegExp(name) }).click();
+  await tapDish(menu.getByRole('button', { name: new RegExp(name) }));
   await openPay(page, page.getByRole('button', { name: /^Cobrar/ }));
   const pay = page.getByRole('dialog', { name: 'Cobrar' });
   await pay.getByLabel('Recibido').fill('300');
   await pay.getByRole('button', { name: 'Cobrar $210.00' }).click();
-  await expect(page.getByTestId('closed-notice')).toContainText('Recibo impreso.');
+  // The print outcome follows several database turns: over 5 s on a loaded runner (#1343).
+  await expect(page.getByTestId('closed-notice')).toContainText('Recibo impreso.', {
+    timeout: 20_000,
+  });
   await page.getByRole('button', { name: 'Listo' }).click();
   return name;
 }
@@ -246,7 +249,7 @@ test.describe('reopen a closed check (#727)', () => {
     await page.setViewportSize({ width: 1024, height: 768 });
     const menu = page.getByRole('region', { name: 'Menú', exact: true });
     await menu.getByRole('searchbox', { name: 'Buscar en el menú' }).fill(dish);
-    await menu.getByRole('button', { name: new RegExp(dish) }).click();
+    await tapDish(menu.getByRole('button', { name: new RegExp(dish) }));
     await expect(page.getByTestId('order-total')).toHaveText('$420.00');
     const send = ticket(page).getByRole('button', { name: /^Enviar/ });
     const bill = ticket(page).getByRole('button', { name: 'Cuenta', exact: true });
@@ -500,7 +503,7 @@ test.describe('the kitchen alert (#727)', () => {
     await page.locator('.pos-new', { hasText: 'Para llevar' }).click();
     const menu = page.getByRole('region', { name: 'Menú', exact: true });
     await menu.getByRole('searchbox', { name: 'Buscar en el menú' }).fill(name);
-    await menu.getByRole('button', { name: new RegExp(name) }).click();
+    await tapDish(menu.getByRole('button', { name: new RegExp(name) }));
     await openPay(page, page.getByRole('button', { name: /^Cobrar/ }));
     const pay = page.getByRole('dialog', { name: 'Cobrar' });
     await pay.getByLabel('Recibido').fill('100');

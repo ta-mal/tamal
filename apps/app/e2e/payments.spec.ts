@@ -1,6 +1,6 @@
 import AxeBuilder from '@axe-core/playwright';
 import { expect, type Page, test } from '@playwright/test';
-import { enter, giveOwnTable, keepSalesOnTablet, openPay, pairByLink } from './helpers';
+import { enter, giveOwnTable, keepSalesOnTablet, openPay, pairByLink, tapDish } from './helpers';
 import { listOrderIds } from './server-orders';
 
 /**
@@ -62,9 +62,7 @@ async function orderOf(
   await table(page, label).click();
   for (const dish of dishes) {
     await menu(page).getByRole('searchbox', { name: 'Buscar en el menú' }).fill(dish.name);
-    await menu(page)
-      .getByRole('button', { name: new RegExp(dish.name) })
-      .click();
+    await tapDish(menu(page).getByRole('button', { name: new RegExp(dish.name) }));
   }
   const total = dishes.reduce((sum, dish) => sum + dish.price, 0);
   await expect(page.getByTestId('order-total')).toHaveText(

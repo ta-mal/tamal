@@ -1,5 +1,5 @@
 import { expect, type Page, test } from '@playwright/test';
-import { enter, giveOwnTable, keepSalesOnTablet, pairByLink } from './helpers';
+import { enter, giveOwnTable, keepSalesOnTablet, pairByLink, tapDish } from './helpers';
 import { withLocationLock } from './locationLock';
 
 /**
@@ -68,10 +68,10 @@ test('"Por asiento" splits the bill in one tap: one check per seat', async ({ pa
     try {
       const { face } = await openOrder(page);
       await strip(page).getByRole('button', { name: 'Asiento 1' }).click();
-      await face.click(); // seat 1: $50.00
+      await tapDish(face); // seat 1: $50.00
       await strip(page).getByRole('button', { name: 'Asiento 2' }).click();
-      await face.click();
-      await face.click(); // seat 2: $100.00
+      await tapDish(face);
+      await tapDish(face); // seat 2: $100.00
       await expect(ticket(page).locator('.pos-tline')).toHaveCount(2);
 
       await page.getByRole('button', { name: 'Dividir cuenta' }).click(); // tap 1
@@ -114,12 +114,12 @@ test('"Por asiento" with a dish for the whole table starts it on check 1 and say
     await setSeats(page, url, true);
     try {
       const { face } = await openOrder(page);
-      await face.click(); // no seat: for the whole table, $50.00
+      await tapDish(face); // no seat: for the whole table, $50.00
       await strip(page).getByRole('button', { name: 'Asiento 1' }).click();
-      await face.click(); // seat 1: $50.00
+      await tapDish(face); // seat 1: $50.00
       await strip(page).getByRole('button', { name: 'Asiento 2' }).click();
-      await face.click();
-      await face.click(); // seat 2: $100.00
+      await tapDish(face);
+      await tapDish(face); // seat 2: $100.00
 
       await page.getByRole('button', { name: 'Dividir cuenta' }).click();
       const sheet = page.getByRole('dialog', { name: 'Dividir cuenta' });
@@ -184,7 +184,7 @@ test('on a phone the strip stays in reach and nothing scrolls sideways', async (
       await page.setViewportSize({ width: 390, height: 844 });
       const { face } = await openOrder(page);
       await strip(page).getByRole('button', { name: 'Asiento 2' }).click();
-      await face.click();
+      await tapDish(face);
       await expect(strip(page)).toBeInViewport();
       await expect(page.getByRole('button', { name: /^Enviar/ })).toBeInViewport();
       for (const chip of await strip(page).getByRole('button').all()) {
@@ -210,7 +210,7 @@ test('a location with seats off (the default) shows no seat strip', async ({ pag
   await withLocationLock(async () => {
     await setSeats(page, await locationUrl(page), false);
     const { face } = await openOrder(page);
-    await face.click();
+    await tapDish(face);
     await expect(ticket(page).locator('.pos-tline')).toHaveCount(1);
     await expect(strip(page)).toHaveCount(0);
     await expect(ticket(page)).not.toContainText('Asiento');
@@ -230,16 +230,16 @@ test('one tap on a seat, then each dish is one tap and goes to that seat', async
       ).toHaveAttribute('aria-pressed', 'true');
 
       await strip(page).getByRole('button', { name: 'Asiento 2' }).click(); // tap 1
-      await face.click(); // tap 2: first dish, on seat 2
+      await tapDish(face); // tap 2: first dish, on seat 2
       const lines = ticket(page).locator('.pos-tline');
       await expect(lines).toHaveCount(1);
       await expect(lines.first()).toContainText('Asiento 2');
-      await face.click(); // tap 3: one more for the same seat joins the line
+      await tapDish(face); // tap 3: one more for the same seat joins the line
       await expect(lines).toHaveCount(1);
       await expect(lines.first()).toContainText('2 ×');
 
       await strip(page).getByRole('button', { name: 'Asiento 3' }).click(); // tap 4
-      await face.click(); // tap 5: a second line, for seat 3
+      await tapDish(face); // tap 5: a second line, for seat 3
       await expect(lines).toHaveCount(2);
       await expect(lines.nth(1)).toContainText('Asiento 3');
 
@@ -257,7 +257,7 @@ test('one tap on a seat, then each dish is one tap and goes to that seat', async
         'true',
       );
       await strip(page).getByRole('button', { name: 'Toda la mesa, sin asiento' }).click();
-      await face.click();
+      await tapDish(face);
       await expect(lines).toHaveCount(4);
       await expect(lines.nth(3)).not.toContainText('Asiento');
     } finally {

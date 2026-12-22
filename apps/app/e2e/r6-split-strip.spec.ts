@@ -1,5 +1,5 @@
 import { expect, type Locator, type Page, test } from '@playwright/test';
-import { enter, giveOwnTable, keepSalesOnTablet, openPay, pairByLink } from './helpers';
+import { enter, giveOwnTable, keepSalesOnTablet, openPay, pairByLink, tapDish } from './helpers';
 import { makeDishes, menu, openOrder, shot, SIZES, ticket, unique } from './r6-helpers';
 
 /**
@@ -66,9 +66,7 @@ for (const size of SIZES) {
     await table(page, label).click();
     for (const dish of dishes) {
       await menu(page).getByRole('searchbox', { name: 'Buscar en el menú' }).fill(dish);
-      await menu(page)
-        .getByRole('button', { name: new RegExp(dish) })
-        .click();
+      await tapDish(menu(page).getByRole('button', { name: new RegExp(dish) }));
     }
     // The round is sent and the search is empty again, as at a real table.
     await menu(page).getByRole('searchbox', { name: 'Buscar en el menú' }).fill('');

@@ -1,5 +1,5 @@
 import { expect, type Page, test } from '@playwright/test';
-import { enter, giveOwnTable, keepSalesOnTablet, pairByLink, typePin } from './helpers';
+import { enter, giveOwnTable, keepSalesOnTablet, pairByLink, tapDish, typePin } from './helpers';
 
 /**
  * #1302: voiding one dish of a line of two. The sheet says "2 × name" and asks how many, the
@@ -44,8 +44,8 @@ async function sentTwo(page: Page): Promise<string> {
   await expect(page.getByRole('heading', { name: `Mesa ${table}` })).toBeVisible();
   const menu = page.getByRole('region', { name: 'Menú', exact: true });
   await menu.getByRole('searchbox', { name: 'Buscar en el menú' }).fill(name);
-  await menu.getByRole('button', { name: new RegExp(name) }).click();
-  await menu.getByRole('button', { name: new RegExp(name) }).click();
+  await tapDish(menu.getByRole('button', { name: new RegExp(name) }));
+  await tapDish(menu.getByRole('button', { name: new RegExp(name) }));
   await ticket(page).getByRole('button', { name: 'Enviar (2)' }).click();
   // After Enviar the tablet either stays on the order or goes to Mesas with a way back.
   const back = page.getByTestId('sent-toast').getByRole('button', { name: 'Volver a la mesa' });

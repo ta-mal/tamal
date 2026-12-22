@@ -1,5 +1,5 @@
 import { expect, type Locator, type Page, test } from '@playwright/test';
-import { enter, giveOwnTable, keepSalesOnTablet, pairByLink } from './helpers';
+import { enter, giveOwnTable, keepSalesOnTablet, pairByLink, tapDish } from './helpers';
 
 /**
  * Blind-test round 4, four small fixes: the "1 × X en el pedido" notice covers no control (#1218),
@@ -91,10 +91,11 @@ async function toFloor(page: Page, size: { width: number; height: number }): Pro
 
 async function addDish(page: Page, name: string): Promise<void> {
   await menu(page).getByRole('searchbox', { name: 'Buscar en el menú' }).fill(name);
-  await menu(page)
-    .getByRole('button', { name: new RegExp(name) })
-    .first()
-    .click();
+  await tapDish(
+    menu(page)
+      .getByRole('button', { name: new RegExp(name) })
+      .first(),
+  );
 }
 
 interface Box {

@@ -1,5 +1,5 @@
 import { expect, type Page, test } from '@playwright/test';
-import { enter, giveOwnTable, keepSalesOnTablet, pairByLink } from './helpers';
+import { enter, giveOwnTable, keepSalesOnTablet, pairByLink, tapDish } from './helpers';
 
 /**
  * #1329 (round 8): a dish tapped plain, then "+ Extras" on the same card with its "Deshacer"
@@ -45,9 +45,7 @@ test('a dish, then + Extras on its card: one line with the extra, not two', asyn
   await expect(page.getByRole('heading', { name: `Mesa ${label}` })).toBeVisible();
 
   await menu(page).getByRole('searchbox', { name: 'Buscar en el menú' }).fill(name);
-  await menu(page)
-    .getByRole('button', { name: new RegExp(name) })
-    .click();
+  await tapDish(menu(page).getByRole('button', { name: new RegExp(name) }));
   await expect(ticket(page).locator('.pos-tline')).toHaveCount(1);
   const tile = page.locator('.pos-tile', { has: page.locator('.pos-item', { hasText: name }) });
   await tile.getByRole('button', { name: '+ Extras' }).click();

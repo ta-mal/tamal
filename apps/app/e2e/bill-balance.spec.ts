@@ -1,5 +1,5 @@
 import { expect, type Page, test } from '@playwright/test';
-import { enter, giveOwnTable, keepSalesOnTablet, openPay, pairByLink } from './helpers';
+import { enter, giveOwnTable, keepSalesOnTablet, openPay, pairByLink, tapDish } from './helpers';
 
 /**
  * #1262: the bill on screen says which table, and after a part payment what is paid and what is
@@ -34,9 +34,7 @@ test('after paying part 1 of 3, the whole bill names the table and says paid and
   await enter(page, 'Beto', '2222');
   await table(page, label).click();
   await menu(page).getByRole('searchbox', { name: 'Buscar en el menú' }).fill(name);
-  await menu(page)
-    .getByRole('button', { name: new RegExp(name) })
-    .click();
+  await tapDish(menu(page).getByRole('button', { name: new RegExp(name) }));
   await page.getByRole('button', { name: 'Dividir cuenta' }).click();
   await page
     .getByRole('dialog', { name: 'Dividir cuenta' })
