@@ -212,9 +212,8 @@ export async function floorDrawn(page: Page): Promise<void> {
 
 /**
  * Taps a dish's face (a `.pos-item` button) with Enter: the same click, with no press to time
- * (#1339, #1341). A mouse press held 500 ms is the long press that opens "Marcar agotado", and on
- * a loaded runner a plain `click()` was seen held that long (run 50935878321). Use it wherever a
- * test taps a dish to add it; only a test of the long press itself presses the pointer.
+ * (#1339, #1341). Since TM-1346 a mouse press is never a long press, so a plain `click()` is
+ * safe too; this stays for the specs that already use it.
  */
 export async function tapDish(face: Locator): Promise<void> {
   await face.press('Enter');

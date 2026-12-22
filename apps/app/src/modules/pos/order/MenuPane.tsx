@@ -79,6 +79,9 @@ function useHold(onHold: (() => void) | undefined) {
   const start = useRef<{ x: number; y: number } | null>(null);
   const held = useRef(false);
   const pressing = useRef(false);
+  // TODO: #1348 clear this on pointerleave too (a mouse released outside the card keeps it set).
+  /** The last press was a mouse's (until the next press). */
+  const mouse = useRef(false);
   const stop = () => {
     if (timer.current !== null) window.clearTimeout(timer.current);
     timer.current = null;
@@ -93,6 +96,13 @@ function useHold(onHold: (() => void) | undefined) {
   };
   return {
     onPointerDown: (event: PointerEvent) => {
+      // TM-1346: a mouse press is never a long press (a mouse reaches "Marcar agotado" by the
+      // card's "⋯"); a finger or a pen is.
+      mouse.current = event.pointerType === 'mouse';
+      if (mouse.current) {
+        held.current = false;
+        return;
+      }
       pressing.current = true;
       held.current = false;
       stop();
@@ -105,16 +115,22 @@ function useHold(onHold: (() => void) | undefined) {
       if (Math.hypot(event.clientX - from.x, event.clientY - from.y) > HOLD_SLOP) stop();
     },
     onPointerUp: () => {
+      mouse.current = false;
       pressing.current = false;
       stop();
     },
     onPointerCancel: () => {
+      mouse.current = false;
       pressing.current = false;
       stop();
     },
     onPointerLeave: stop,
-    onContextMenu: (event: { preventDefault: () => void }) => {
+    onContextMenu: (event: { preventDefault: () => void; button?: number }) => {
       event.preventDefault();
+      // A mouse's right click (button 2) is a mouse press too. Android's long press and the
+      // keyboard's context-menu key come with button 0.
+      // Ctrl+click on a Mac comes with button 0 right after a mouse press.
+      if (event.button === 2 || mouse.current) return;
       // A right click with no press of ours going on is a new hold; one that follows our own
       // timer (Android's long press) is the same hold.
       if (!pressing.current) held.current = false;
