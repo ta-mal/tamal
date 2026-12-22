@@ -93,6 +93,7 @@ test.describe('"Listo" does not move while the receipt prints (#1179, #1182, #11
     for (const scene of CASES) {
       const reason = scene.receiptOk ? null : 'offline';
       test(`${size.name}, ${scene.name}`, async ({ page }) => {
+        test.setTimeout(60_000);
         await page.setViewportSize({ width: size.width, height: size.height });
         await slowPrinter(page, scene.fails);
         await checkOnFloor(page);
@@ -136,8 +137,13 @@ test.describe('"Listo" does not move while the receipt prints (#1179, #1182, #11
           }
         });
         await pay.getByRole('button', { name: 'Cobrar $210.00' }).click();
+        // The outcome comes after the kitchen step (its own turns in the tablet's database, a
+        // print of 400 ms here) and the receipt's print: on a loaded runner that chain took over
+        // the 5 s of a plain `expect` (#1343). The app itself waits up to 15 s for each document
+        // (PRINT_TIMEOUT_MS), so the wait is for the outcome, not for a guess at the load.
         await expect(page.getByTestId('closed-notice')).toContainText(
           reason === null ? 'Recibo impreso' : 'No salió el recibo',
+          { timeout: 20_000 },
         );
         const frames = await page.evaluate(
           () => (window as unknown as { listoFrames: Frame[] }).listoFrames,

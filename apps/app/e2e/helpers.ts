@@ -197,6 +197,17 @@ export async function orderOpened(page: Page): Promise<void> {
 }
 
 /**
+ * Waits until the floor's tables are drawn (#1343). "Hola, <name>" shows as soon as the PIN is
+ * accepted, but the tables come from the tablet's first download (`/v1/pos/snapshot`), and while
+ * it runs the floor says "Cargando las mesas…". On a loaded runner that download took over the
+ * 5 s of a plain `expect` (main CI run 51016540671: table 4 not found right after the greeting).
+ * The wait is for the areas to be drawn, which is the download's end, not a guess at its length.
+ */
+export async function floorDrawn(page: Page): Promise<void> {
+  await expect(page.getByRole('group', { name: 'Áreas' })).toBeVisible({ timeout: 30_000 });
+}
+
+/**
  * Taps a dish's face (a `.pos-item` button) with Enter: the same click, with no press to time
  * (#1339, #1341). A mouse press held 500 ms is the long press that opens "Marcar agotado", and on
  * a loaded runner a plain `click()` was seen held that long (run 50935878321). Use it wherever a

@@ -1,6 +1,6 @@
 import AxeBuilder from '@axe-core/playwright';
 import { expect, type Page, test } from '@playwright/test';
-import { enter, keepSalesOnTablet, leaveOrder, pairByLink } from './helpers';
+import { enter, floorDrawn, keepSalesOnTablet, leaveOrder, pairByLink } from './helpers';
 
 /**
  * The POS floor (#164), against the mock API: tables by area with their state, read from the
@@ -11,6 +11,7 @@ async function openFloor(page: Page): Promise<void> {
   await pairByLink(page);
   await enter(page, 'Ana', '3333');
   await expect(page.getByRole('heading', { name: 'Hola, Ana' })).toBeVisible();
+  await floorDrawn(page);
 }
 
 const table = (page: Page, label: string) =>
@@ -106,6 +107,7 @@ test.describe('the floor on the tablet (#164)', () => {
     await page.route('**/v1/**', (route) => route.abort('internetdisconnected'));
     await page.reload();
     await enter(page, 'Ana', '3333');
+    await floorDrawn(page);
     await expect(table(page, '4')).toContainText('$600.00');
     await expect(table(page, 'T1')).toContainText('Libre');
     await table(page, '4').click();
