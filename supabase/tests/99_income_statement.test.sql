@@ -37,6 +37,7 @@ select is((select tips from app.income_statement_days(:TA, array[:LOC]::uuid[], 
 -- the internal function is the database's; the read is for an account session only
 select ok(not has_function_privilege('authenticated', 'app.income_statement_days(uuid, uuid[], date, date)', 'execute'), 'the days are not for clients');
 select ok(not has_function_privilege('service_role', 'app.income_statement_days(uuid, uuid[], date, date)', 'execute'), 'nor for the service role');
+select ok(not has_function_privilege('authenticated', 'app.income_statement_gaps(uuid, uuid[], date, date)', 'execute'), 'nor what is missing from them');
 select ok(has_function_privilege('authenticated', 'app.read_income_statement(date, date, uuid, text)', 'execute'), 'the read is for authenticated');
 select ok(not has_function_privilege('anon', 'app.read_income_statement(date, date, uuid, text)', 'execute'), 'not for anon');
 
