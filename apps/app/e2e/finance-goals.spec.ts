@@ -155,20 +155,35 @@ for (const [name, size] of [
   });
 }
 
-test.describe('two days short, side by side, on a phone', () => {
-  test.use({ viewport: { width: 390, height: 844 } });
+for (const [name, size] of [
+  ['phone', { width: 390, height: 844 }],
+  ['laptop', { width: 1280, height: 800 }],
+] as const) {
+  test.describe(`a day short beside today, on a ${name}`, () => {
+    test.use({ viewport: size });
 
-  test('what each lacked does not run into the other', async ({ page }) => {
-    await goals(page, Array<number>(7).fill(20_000_000));
-    await openSummary(page);
-    const marks = page.locator('.finance-bar-mark');
-    await expect(marks).toHaveCount(2);
-    const [a, b] = await Promise.all([marks.nth(0).boundingBox(), marks.nth(1).boundingBox()]);
-    if (!a || !b) throw new Error('missing boxes');
-    expect(a.x + a.width).toBeLessThanOrEqual(b.x);
-    await expect(marks.first().locator('.finance-narrow')).toHaveText('$116k');
+    test('today says how it goes, and does not run into the other', async ({ page }) => {
+      await goals(page, Array<number>(7).fill(20_000_000));
+      await openSummary(page);
+      const marks = page.locator('.finance-bar-mark');
+      await expect(marks).toHaveCount(2);
+      const [a, b] = await Promise.all([marks.nth(0).boundingBox(), marks.nth(1).boundingBox()]);
+      if (!a || !b) throw new Error('missing boxes');
+      expect(a.x + a.width).toBeLessThanOrEqual(b.x);
+      await expect(marks.first()).toContainText('Faltó');
+      await expect(marks.nth(1)).toHaveText(
+        name === 'phone' ? /Van\s*50%/ : /Van \$100,636\s*de \$200,000/,
+        {
+          useInnerText: true,
+        },
+      );
+      await expect(page.getByTestId('chart-days')).toContainText('la meta de hoy es $200,000');
+      if (SHOTS !== undefined) {
+        await page.locator('.finance-chart').screenshot({ path: `${SHOTS}/1388-${name}.png` });
+      }
+    });
   });
-});
+}
 
 test('the goals window rises as it opens, and stays still with reduced motion (#1372)', async ({
   page,

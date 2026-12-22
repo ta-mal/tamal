@@ -33,6 +33,7 @@ export function CompareChart({
   heads,
   profitCompares = true,
   goals,
+  today,
 }: {
   bars: readonly CompareBar[];
   unit: ChartUnit;
@@ -42,6 +43,8 @@ export function CompareChart({
   profitCompares?: boolean;
   /** Each bar's sales goal (by day, Semana and Mes only). */
   goals?: readonly (number | null)[] | undefined;
+  /** The business day still open. */
+  today: string;
 }) {
   const id = useId();
   const [view, setView] = useState<'sales' | 'profit'>('sales');
@@ -52,7 +55,9 @@ export function CompareChart({
     past: compares ? (view === 'sales' ? b.pastSales : b.pastProfit) : null,
   }));
   const goalAt = view === 'sales' ? bars.map((_, i) => goals?.[i] ?? null) : [];
-  const progress = goalProgress(bars.map((b, i) => ({ sales: b.sales, goal: goalAt[i] ?? null })));
+  const progress = goalProgress(
+    bars.map((b, i) => ({ sales: b.sales, goal: goalAt[i] ?? null, today: b.date === today })),
+  );
   // a month's thin columns get the summary line only, as in the plain chart
   const lines = bars.length <= 7;
   const all = columns.flatMap((c) => [c.value, c.past ?? 0]);

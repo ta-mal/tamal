@@ -81,6 +81,20 @@ describe('goalProgress', () => {
   it('never says 100 % a centavo short', () => {
     expect(goalProgress([{ sales: 99_999, goal: 100_000 }])?.pct).toBe(99);
   });
+  it('leaves today out until it reaches its goal; a passed day short still counts', () => {
+    const passed = { sales: 50, goal: 100 };
+    expect(goalProgress([passed, { sales: 80, goal: 100, today: true }])).toEqual({
+      reached: 0,
+      days: 1,
+      pct: 50,
+    });
+    expect(goalProgress([passed, { sales: 100, goal: 100, today: true }])).toEqual({
+      reached: 1,
+      days: 2,
+      pct: 75,
+    });
+    expect(goalProgress([{ sales: 80, goal: 100, today: true }])).toBeNull();
+  });
   it('is null when no day counts yet', () => {
     expect(goalProgress([{ sales: null, goal: 100 }])).toBeNull();
   });
