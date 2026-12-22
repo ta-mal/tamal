@@ -40,7 +40,7 @@ async function find(page: Page, item: Item): Promise<void> {
 }
 
 test.describe('the menu on the tablet (#142)', () => {
-  test.describe.configure({ timeout: 90_000 }); // waits of 30 s on a loaded runner (#1345)
+  test.describe.configure({ timeout: 150_000 }); // waits of 30 s on a loaded runner (#1345)
   test('appears after the first run, and after a restart with no network', async ({
     page,
   }, info) => {
