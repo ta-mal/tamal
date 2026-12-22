@@ -67,12 +67,14 @@ for (const size of SIZES) {
       await menu(page).getByRole('searchbox', { name: 'Buscar en el menú' }).fill(name);
       await tapDish(menu(page).getByRole('button', { name: new RegExp(name) }));
     }
-    await ticket(page)
-      .getByRole('button', { name: /^Enviar/ })
-      .click();
+    // Send only when both dishes are on the order, and give the notices time: they come after
+    // local writes and the print attempts (#1345).
+    const send = ticket(page).getByRole('button', { name: /^Enviar/ });
+    await expect(send).toContainText(`(${names.length})`, { timeout: 30_000 });
+    await send.click();
 
     const alert = ticket(page).getByRole('alert');
-    await expect(alert).toBeVisible();
+    await expect(alert).toBeVisible({ timeout: 30_000 });
     // One entry per station, each with its own copy button.
     const entries = alert.getByRole('listitem');
     await expect(entries).toHaveCount(2);
