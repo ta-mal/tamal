@@ -214,6 +214,9 @@ const emptyAll = (): SqlStatement[] =>
  */
 // An order in `order_pending` (this device's changes the server has not confirmed, pushed or
 // not: `outbox.ts` removes the row only on the server's answer) is never pruned.
+// #1268: nor is a cancelled bill that was folded away (`merged_into_order_id`) while a dish still
+// stands on it: the tablet that put the dish there moves it on (`foldRescue.ts`) and only then
+// does the bill go.
 /** pos-core `NEXT_DRAWER_REACH`: the most calendar days a closed shift's next drawer may be. */
 const DRAWER_REACH_DAYS = 14;
 
@@ -222,6 +225,14 @@ function pruneOrders(serverTime: string): SqlStatement {
     sql: `DELETE FROM pos_order
           WHERE status IN ('closed', 'cancelled')
             AND id NOT IN (SELECT order_id FROM order_pending)
+            AND NOT (
+              status = 'cancelled'
+              AND json_extract(pos_order.doc, '$.merged_into_order_id') IS NOT NULL
+              AND EXISTS (
+                SELECT 1 FROM json_each(pos_order.doc, '$.lines') AS stranded
+                WHERE json_extract(stranded.value, '$.void') IS NULL
+                  AND json_extract(stranded.value, '$.superseded_by') IS NULL)
+            )
             AND NOT EXISTS (
               SELECT 1 FROM json_each(pos_order.doc, '$.payments') AS payment
               LEFT JOIN pos_shift AS named
