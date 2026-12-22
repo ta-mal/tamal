@@ -141,3 +141,9 @@ describe('headers', () => {
     });
   });
 });
+
+describe('primeCost without the previous statement', () => {
+  it('still says the period, with nothing to compare', () => {
+    expect(primeCost(lines(), null)).toMatchObject({ pct: 53, previous: null, moved: null });
+  });
+});

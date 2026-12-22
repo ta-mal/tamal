@@ -14,11 +14,6 @@ export const B = {
     gross_profit: 'ventas − insumos',
     net_profit: 'antes de impuestos',
   } as Partial<Record<string, string>>,
-  hero: {
-    ofSales: (pct: string) => `${pct}% de tus ventas`,
-    versus: (name: string) => `contra ${name}`,
-    same: (name: string) => `Igual que ${name}`,
-  },
   breakEven: {
     title: 'Punto de equilibrio',
     what: 'Lo que tenías que vender para no perder.',

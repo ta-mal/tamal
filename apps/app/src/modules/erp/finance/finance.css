@@ -136,25 +136,10 @@
   line-height: 1.1;
   overflow-wrap: anywhere;
 }
-.finance-hero-change {
-  font-weight: 600;
-  font-size: 0.9rem;
-  border-radius: 999px;
-  padding: 4px 12px;
-  background: rgb(255 255 255 / 0.18);
-}
-.finance-hero .tone-good {
-  background: #d9f5e6;
-  color: var(--foreground);
-}
-.finance-hero .tone-watch {
-  background: var(--warning-soft);
-  color: var(--warning-foreground);
-}
 .finance-figures {
   display: grid;
   gap: 12px;
-  grid-template-columns: minmax(0, 1fr);
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   min-width: 0;
 }
 .finance-figure {
@@ -165,6 +150,22 @@
 }
 .finance-figure p {
   margin: 0;
+}
+.finance-figure {
+  align-content: start;
+}
+.finance-figure-note {
+  color: var(--muted-foreground);
+  font-size: 0.8125rem;
+}
+/* two by two on a phone: a six-figure amount stays on one line */
+@media (max-width: 599px) {
+  .finance .finance-figure {
+    padding: 12px;
+  }
+  .finance .finance-figure-value {
+    font-size: 1.3rem;
+  }
 }
 .finance-figure-label {
   color: var(--muted-foreground);
@@ -220,7 +221,7 @@
 }
 
 /* Desktop, option B "Héroe" laptop: the green card with its chart (2/3) beside what is missing
-   (1/3), the three figures in a row, then De cada $100 and the dishes across. A phone stays one
+   (1/3), the four figures in a row, then the split of sales and the dishes across. A phone stays one
    column in the same order. */
 @media (min-width: 1024px) {
   .finance-board {
@@ -243,21 +244,13 @@
     grid-column: 1 / -1;
   }
   .finance-board .finance-figures {
-    grid-template-columns: repeat(3, minmax(0, 1fr));
+    grid-template-columns: repeat(4, minmax(0, 1fr));
   }
   .finance-board > .finance-split:has(~ .finance-dishes) {
     grid-column: 1;
   }
   .finance-board > .finance-split ~ .finance-dishes {
     grid-column: 2;
-  }
-  .finance-lead .finance-block-title {
-    position: absolute;
-    width: 1px;
-    height: 1px;
-    overflow: hidden;
-    clip: rect(0 0 0 0);
-    white-space: nowrap;
   }
   .finance-lead .finance-bars:not(.is-month) .finance-bar-value {
     opacity: 1;
@@ -277,6 +270,16 @@
   }
   .finance-lead .finance-chart {
     padding: 0 20px 18px;
+  }
+  .finance-lead:not(.is-loss) .finance-switch {
+    background: rgb(0 0 0 / 0.22);
+  }
+  .finance-lead:not(.is-loss) .finance-switch button {
+    color: #fff;
+  }
+  .finance-lead:not(.is-loss) .finance-switch button[aria-pressed='true'] {
+    background: #fff;
+    color: var(--foreground);
   }
   .finance-lead:not(.is-loss) .finance-block-title,
   .finance-lead:not(.is-loss) .finance-bar-day,
@@ -334,15 +337,7 @@
 .finance-hero.is-loss .finance-hero-label {
   color: var(--foreground);
 }
-.finance-hero.is-loss .finance-hero-change,
-.finance-hero.is-loss .tone-watch,
-.finance-hero.is-loss .tone-good {
-  background: none;
-  color: var(--foreground); /* loss red only for the pesos lost, not for the comparison */
-  padding: 0;
-}
-
-/* #1113: Te faltan, ganancia por día, De cada $100. */
+/* #1113: Para revisar, the daily chart, the split of the sales. */
 .finance-stack {
   display: grid;
   gap: 14px;
@@ -428,6 +423,42 @@
 .finance-split {
   padding: 16px;
   min-width: 0;
+}
+.finance-chart-head {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+}
+.finance-chart-head p {
+  margin: 0;
+}
+/* Ventas | Utilidad: the pressed one is raised, as the tabs */
+.finance-switch {
+  display: flex;
+  gap: 2px;
+  padding: 3px;
+  border-radius: 12px;
+  background: var(--secondary);
+  margin-left: auto;
+}
+.finance-switch button {
+  min-height: 44px;
+  padding: 0 16px;
+  border: 0;
+  border-radius: 10px;
+  background: none;
+  font: inherit;
+  font-weight: 500;
+  color: var(--muted-foreground);
+  cursor: pointer;
+}
+.finance-switch button[aria-pressed='true'] {
+  background: var(--card);
+  color: var(--foreground);
+  font-weight: 700;
+  box-shadow: 0 1px 2px rgb(6 46 35 / 0.08);
 }
 .finance-bars {
   --plot: 150px;
@@ -695,8 +726,8 @@
 .finance-result-sub strong {
   color: #fff;
 }
-.finance-result.is-loss .finance-result-sub,
-.finance-result.is-loss .finance-result-sub strong {
+.finance-hero.is-loss .finance-result-sub,
+.finance-hero.is-loss .finance-result-sub strong {
   color: var(--foreground);
 }
 /* the share bar rides inside the green card, in its light text */

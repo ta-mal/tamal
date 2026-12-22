@@ -9,8 +9,6 @@ import {
   previousName,
   previousRange,
   salesSplit,
-  splitOf100,
-  sumProfit,
 } from './summary';
 
 describe('periodRange', () => {
@@ -159,78 +157,47 @@ const lines = (net_sales: number, cost: number, pay: number, exp: number, fees: 
   net_profit: net_sales - cost - pay - exp - fees,
 });
 
-describe('splitOf100', () => {
-  const total = (p: ReturnType<typeof splitOf100>) =>
-    p === null ? null : p.supplies + p.payroll + p.expenses + p.fees + p.profit;
-  it('adds up to 100 with the remainder on the profit line', () => {
-    const p = splitOf100(lines(18450000, 6280000, 1600000, 2400000, 310000));
-    expect(total(p)).toBe(100);
-    expect(p).toMatchObject({ supplies: 34, payroll: 9, expenses: 13, fees: 2, profit: 42 });
-  });
-  it.each([
-    [300, 100, 100, 100, 0],
-    [700, 100, 100, 100, 100],
-    [999, 333, 333, 333, 0],
-    [1, 0, 0, 0, 0],
-    [3, 1, 1, 0, 0],
-  ])('awkward rounding %j still adds up', (sales, a, b, c, d) => {
-    expect(total(splitOf100(lines(sales, a, b, c, d)))).toBe(100);
-  });
-  it('never turns a profit into a negative line by rounding', () => {
-    const p = splitOf100(lines(1000, 249, 249, 249, 249 - 0)); // profit 4 of 1000
-    expect(p?.profit).toBeGreaterThanOrEqual(0);
-    expect(total(p)).toBe(100);
-  });
-  it('takes the excess off the largest cost when rounding would make a profit negative', () => {
-    expect(splitOf100(lines(200, 197, 1, 1, 1))).toEqual({
-      supplies: 97,
-      payroll: 1,
-      expenses: 1,
-      fees: 1,
-      profit: 0,
-    });
-  });
-  it.each([
-    [10000, 2449, 2449, 2449, 2654],
-    [1000, 251, 251, 251, 251],
-  ])('a real loss never reads as a profit by rounding %j', (sales, a, b, c, d) => {
-    const p = splitOf100(lines(sales, a, b, c, d));
-    expect(p?.profit).toBeLessThan(0);
-    expect(total(p)).toBe(100);
-  });
-  it('a loss is a negative profit line', () => {
-    const p = splitOf100(lines(1000, 600, 300, 200, 0));
-    expect(p?.profit).toBe(-10);
-    expect(total(p)).toBe(100);
-  });
-  it('is null without sales', () => {
-    expect(splitOf100(lines(0, 0, 0, 0, 0))).toBeNull();
-  });
-});
-
 describe('dayBars', () => {
-  const day = (start: string, net_profit: number) => ({ start, end: start, lines: { net_profit } });
-  const periods = [day('2026-12-14', 100), day('2026-12-15', -50), day('2026-12-16', 300)];
-  it('one bar per period with its short weekday, today as Hoy', () => {
-    const bars = dayBars(periods, '2026-12-16', 'week');
-    expect(bars.map((b) => [b.date, b.label, b.profit, b.today])).toEqual([
-      ['2026-12-14', 'Lun', 100, false],
-      ['2026-12-15', 'Mar', -50, false],
-      ['2026-12-16', 'Hoy', 300, true],
-    ]);
+  const day = (start: string, net_sales: number, net_profit: number) => ({
+    start,
+    lines: { net_sales, net_profit },
   });
-  it('the bars add up to the statement total', () => {
-    expect(sumProfit(dayBars(periods, '2026-12-16', 'week'))).toBe(350);
+  const periods = [
+    day('2026-12-14', 900, 100),
+    day('2026-12-15', 0, -50),
+    day('2026-12-16', 1200, 300),
+  ];
+
+  it('a week has 7 places, Monday to Sunday, today as Hoy', () => {
+    const bars = dayBars(periods, '2026-12-16', 'week', '2026-12-14');
+    expect(bars.map((b) => b.label)).toEqual(['Lun', 'Mar', 'Hoy', 'Jue', 'Vie', 'Sáb', 'Dom']);
+    expect(bars.map((b) => b.sales)).toEqual([900, 0, 1200, null, null, null, null]);
+    expect(bars.map((b) => b.profit)).toEqual([100, -50, 300, null, null, null, null]);
   });
-  it('month labels every fifth day with the day number', () => {
+  it('on a Monday only the first place has a figure', () => {
+    const bars = dayBars(periods.slice(0, 1), '2026-12-14', 'week', '2026-12-14');
+    expect(bars).toHaveLength(7);
+    expect(bars.filter((b) => b.sales !== null).map((b) => b.date)).toEqual(['2026-12-14']);
+  });
+  it('on a Sunday every place is a day of the week', () => {
+    const week = Array.from({ length: 7 }, (_, i) => day(`2026-12-${14 + i}`, i, i));
+    const bars = dayBars(week, '2026-12-20', 'week', '2026-12-14');
+    expect(bars).toHaveLength(7);
+    expect(bars.at(-1)).toMatchObject({ date: '2026-12-20', label: 'Hoy', sales: 6 });
+    expect(bars.every((b) => b.sales !== null)).toBe(true);
+  });
+  it('a day after today has no figure even if the statement lists it', () => {
+    const bars = dayBars(periods, '2026-12-15', 'week', '2026-12-14');
+    expect(bars[2]).toMatchObject({ sales: null, profit: null });
+  });
+  it('a month has one bar per day so far, labelled every fifth day', () => {
     const month = Array.from({ length: 12 }, (_, i) =>
-      day(`2026-12-${String(i + 1).padStart(2, '0')}`, 1),
+      day(`2026-12-${String(i + 1).padStart(2, '0')}`, 1, 1),
     );
-    expect(
-      dayBars(month, '2026-12-12', 'month')
-        .map((b) => b.label)
-        .join('|'),
-    ).toBe(['1', '', '', '', '5', '', '', '', '', '10', '', ''].join('|'));
+    const bars = dayBars(month, '2026-12-12', 'month', '2026-12-01');
+    expect(bars.map((b) => b.label).join('|')).toBe(
+      ['1', '', '', '', '5', '', '', '', '', '10', '', ''].join('|'),
+    );
   });
 });
 
