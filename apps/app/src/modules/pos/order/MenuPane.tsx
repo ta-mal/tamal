@@ -79,6 +79,7 @@ function useHold(onHold: (() => void) | undefined) {
   const start = useRef<{ x: number; y: number } | null>(null);
   const held = useRef(false);
   const pressing = useRef(false);
+  // TODO: #1348 clear this on pointerleave too (a mouse released outside the card keeps it set).
   /** The last press was a mouse's (until the next press). */
   const mouse = useRef(false);
   const stop = () => {

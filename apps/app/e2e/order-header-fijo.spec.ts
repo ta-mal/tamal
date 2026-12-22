@@ -53,6 +53,7 @@ async function holdOrderReads(page: Page): Promise<void> {
     };
     w.holdReads = false;
     w.held = [];
+    // TODO: #1348 hold the read by a test hook in the database driver, not by its SQL text.
     // eslint-disable-next-line @typescript-eslint/unbound-method -- called back with its worker
     const original = Worker.prototype.postMessage as (...args: unknown[]) => void;
     Worker.prototype.postMessage = function (this: Worker, message: unknown, ...rest: unknown[]) {

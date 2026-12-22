@@ -570,6 +570,7 @@ export function OrderScreen({ target, headingLevel, onLeave, onSent }: OrderScre
         hasPermission(pos.permissions, 'pos.sell') &&
         // The floor is read again when this screen opens: the button is there before that
         // answers, as the sheet opens only once it has (TM-1346).
+        // TODO: #1348 close `transferring` when the floor read fails (no sheet ever opens).
         (floor !== null || hasSeenFloor())
           ? () => {
               setTransferring(true);
