@@ -190,4 +190,25 @@ describe('the bill on screen says what the paper bill says (#1148)', () => {
     const [row] = billView(withMods, undefined, []).rows;
     expect(row?.extras).toEqual(['2 x Queso', 'Aguacate']);
   });
+
+  it('#1266: two whole-kilo lines of one dish stay two rows, an old line too when the menu says kilos', () => {
+    const two = addLine(addLine(twoDishes(), { item: PASTOR }, ana(3)), { item: PASTOR }, ana(4));
+    const pastor = (two.lines ?? []).filter((line) => line.menu_item_id === PASTOR.id);
+    expect(pastor.length).toBeGreaterThan(1);
+    expect(
+      billView(two, undefined, []).rows.filter((r) => r.menuItemId === PASTOR.id),
+    ).toHaveLength(1);
+    const flagged = (value: boolean | undefined): Order =>
+      computeOrder({
+        ...two,
+        lines: (two.lines ?? []).map((line) =>
+          line.menu_item_id === PASTOR.id ? { ...line, sold_by_weight: value } : line,
+        ),
+      } as Order);
+    const kilos = (order: Order, items?: ReadonlySet<string>) =>
+      billView(order, undefined, [], items).rows.filter((r) => r.menuItemId === PASTOR.id);
+    expect(kilos(flagged(true))).toHaveLength(pastor.length);
+    expect(kilos(flagged(undefined), new Set([PASTOR.id]))).toHaveLength(pastor.length);
+    expect(kilos(flagged(false))).toHaveLength(1);
+  });
 });

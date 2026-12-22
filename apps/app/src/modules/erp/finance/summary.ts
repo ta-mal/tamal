@@ -154,6 +154,7 @@ export function missingItems(missing: readonly string[]): MissingItem[] {
 export interface SplitLines {
   net_sales: number;
   cost_of_goods: number;
+  waste_value: number;
   payroll: number;
   expenses: number;
   card_fees: number;
@@ -252,10 +253,11 @@ export interface SalesSplit {
 /** "Cómo se reparten tus ventas" (#1354). Each part rounds on its own. Null without sales. */
 export function salesSplit(l: SplitLines): SalesSplit | null {
   if (l.net_sales <= 0) return null;
-  const left = l.net_sales - l.cost_of_goods - l.payroll - l.expenses - l.card_fees;
+  const supplies = l.cost_of_goods + l.waste_value;
+  const left = l.net_sales - supplies - l.payroll - l.expenses - l.card_fees;
   const loss = left < 0;
   const parts: [SalesPartKey, number][] = [
-    ['supplies', l.cost_of_goods],
+    ['supplies', supplies],
     ['payroll', l.payroll],
     ['expenses', l.expenses],
     ['fees', l.card_fees],

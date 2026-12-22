@@ -11,7 +11,7 @@ export const B = {
   before: 'antes',
   hints: {
     net_sales: 'sin IVA',
-    gross_profit: 'ventas − insumos',
+    gross_profit: 'ventas − insumos − merma',
     net_profit: 'antes de impuestos',
   } as Partial<Record<string, string>>,
   breakEven: {
@@ -27,7 +27,7 @@ export const B = {
   },
   prime: {
     title: 'Costo primo',
-    what: 'Insumos y nómina. No incluye gastos fijos ni variables.',
+    what: 'Insumos, merma y nómina. No incluye gastos fijos ni variables.',
     better: (pts: string, was: string) => `Mejoró ${pts} pts · antes ${was}%`,
     worse: (pts: string, was: string) => `Subió ${pts} pts · antes ${was}%`,
     same: (was: string) => `Igual que antes: ${was}%`,

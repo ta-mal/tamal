@@ -29,7 +29,7 @@ async function goFinance(page: Page): Promise<void> {
 async function openBreakdown(page: Page): Promise<void> {
   await signInDemo(page, 'dueño');
   await goFinance(page);
-  await expect(page.getByTestId('profit')).toHaveText('$80,383');
+  await expect(page.getByTestId('profit')).toHaveText('$79,523');
   await page.getByRole('tab', { name: 'Desglose' }).click();
   await expect(page.getByTestId('breakdown')).toBeVisible();
 }
@@ -56,7 +56,7 @@ for (const [name, size] of [
           ? ['Concepto', 'Esta semana', 'Efecto en utilidad']
           : ['Concepto', 'Esta semana', '% de ventas', 'Semana pasada', 'Efecto en utilidad'],
       );
-      await expect(page.locator('.finance-table tbody tr[data-row]')).toHaveCount(8);
+      await expect(page.locator('.finance-table tbody tr[data-row]')).toHaveCount(9);
       await expect(cell(page, 'net_sales', NOW)).toContainText('$184,500');
       await expect(cell(page, 'net_sales', PCT)).toHaveText('100.0%');
       await expect(cell(page, 'net_sales', BEFORE)).toHaveText('$171,200');
@@ -67,21 +67,26 @@ for (const [name, size] of [
       await expect(cell(page, 'cost_of_goods', PCT)).toHaveText('34.0%');
       if (name === 'phone')
         await expect(page.locator('[data-row="cost_of_goods"] th')).toContainText('34.0% ventas');
+      await expect(cell(page, 'waste_value', NOW)).toContainText('$860');
+      await expect(cell(page, 'waste_value', EFFECT)).toHaveText('−$140');
+      // waste is under the gross profit: 184,500 − 62,800 − 860
+      await expect(cell(page, 'gross_profit', NOW)).toContainText('$120,840');
+      await expect(cell(page, 'gross_profit', EFFECT)).toHaveText('+$6,860');
       await expect(cell(page, 'fixed', NOW)).toContainText('$8,517');
       await expect(cell(page, 'variable', NOW)).toContainText('$1,200');
-      await expect(cell(page, 'net_profit', EFFECT)).toHaveText('+$1,383');
-      await expect(page.getByTestId('result')).toHaveText('$80,383');
+      await expect(cell(page, 'net_profit', EFFECT)).toHaveText('+$523');
+      await expect(page.getByTestId('result')).toHaveText('$79,523');
       await expect(page.getByTestId('share').locator('li')).toHaveText([
-        'Insumos34.0%',
+        'Insumos y merma34.5%',
         'Nómina15.4%',
         'Gastos5.3%',
         'Comisiones1.7%',
-        'Utilidad43.6%',
+        'Utilidad43.1%',
       ]);
-      await expect(page.getByTestId('break-even')).toHaveText('$58,173');
-      await expect(page.getByText('Lo pasaste por $126,327')).toBeVisible();
-      await expect(page.getByTestId('prime')).toHaveText('49.5%');
-      await expect(page.getByText('Subió 2.2 pts · antes 47.3%')).toBeVisible();
+      await expect(page.getByTestId('break-even')).toHaveText('$58,603');
+      await expect(page.getByText('Lo pasaste por $125,897')).toBeVisible();
+      await expect(page.getByTestId('prime')).toHaveText('50.0%');
+      await expect(page.getByText('Subió 2.7 pts · antes 47.3%')).toBeVisible();
       await expect(page.getByText(/de cada \$100/i)).toHaveCount(0);
       const overflow = await page.evaluate(
         () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
@@ -120,9 +125,9 @@ test.describe('desglose rules', () => {
     await page.getByRole('tab', { name: 'Desglose' }).click();
     const api = ((await (await statement).json()) as { total: { lines: { net_profit: number } } })
       .total.lines.net_profit;
-    expect(api).toBe(8038338);
-    expect(inSummary).toBe('$80,383');
-    await expect(cell(page, 'net_profit', NOW)).toContainText('$80,383');
+    expect(api).toBe(7952338);
+    expect(inSummary).toBe('$79,523');
+    await expect(cell(page, 'net_profit', NOW)).toContainText('$79,523');
     await expect(cell(page, 'net_profit', NOW)).not.toHaveClass(/is-loss/);
   });
 

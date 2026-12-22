@@ -1745,7 +1745,8 @@
             "type": "string"
           },
           "gross_margin_pct": {
-            "$ref": "#/components/schemas/PctMetric"
+            "$ref": "#/components/schemas/PctMetric",
+            "description": "The statement's gross_profit (waste subtracted) over its net_sales."
           },
           "location_id": {
             "anyOf": [
@@ -13121,7 +13122,7 @@
             "type": "array"
           },
           "gross_profit": {
-            "description": "Integer centavos (MXN).",
+            "description": "net_sales - cost_of_goods - waste_value. Exactly.",
             "maximum": 9007199254740991.0,
             "minimum": -9007199254740991.0,
             "title": "Gross Profit",
@@ -13172,7 +13173,7 @@
             "type": "integer"
           },
           "waste_value": {
-            "description": "Centavos, >= 0.",
+            "description": "Food thrown away, a dish voided after it was cooked included. A cost of sales, its own line: it is not in cost_of_goods, and gross_profit subtracts both.",
             "maximum": 9007199254740991.0,
             "minimum": 0.0,
             "title": "Waste Value",
@@ -13188,9 +13189,9 @@
           "payroll",
           "card_fees",
           "net_profit",
+          "waste_value",
           "tips",
-          "discounts",
-          "waste_value"
+          "discounts"
         ],
         "title": "StatementLines",
         "type": "object"

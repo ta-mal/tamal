@@ -4,7 +4,7 @@ Owner: both founders. Rules: `docs/tamal/03-api-contract.md` section 4, `tamal_c
 
 ## Now
 
-Status (2026-12-08): integer centavos; prices include IVA; one totals engine; POS sales facts take its amounts, within provisional plausibility bounds that wait on ERMO (TM-291, on main with #332).
+Status (2026-12-22): waste is subtracted from the profit (TM-1356, contract v0.69.0, waits on ERMO's approval); integer centavos; prices include IVA; one totals engine; POS sales facts take its amounts, within provisional plausibility bounds that wait on ERMO (TM-291, on main with #332).
 
 - 2026-12-17: #175 (in progress, branch `TM-175-cash-leftovers`, no contract change): the corte of a closed shift says when the shift is held (entry below, proposed).
 - 2026-12-15: #1000 (in progress, branch `TM-1000-caja-cap-notice`, no contract change): Caja's too-big notice also names the float and the movements, an open close sheet shows it, and the #994 "Recorded by" line is corrected by an entry (entries below, proposed).
@@ -31,6 +31,17 @@ Status (2026-12-08): integer centavos; prices include IVA; one totals engine; PO
 - Pay-at-table commission is in `product-scope.md`, "Pay-at-table QR".
 
 ## Decisions
+
+### 2026-12-22 · Waste is subtracted from the profit: TM-1356
+
+- Status: proposed (Arturo decided it; ERMO has not confirmed)
+- Decided by: Arturo (issue #1356, "Decision (Arturo, 2026-12-22): subtract it").
+- Why: in a restaurant's income statement food thrown away is part of the cost of sales; as a memo line the profit read higher than the real one.
+- What it means:
+  - `gross_profit` = `net_sales` - `cost_of_goods` - `waste_value`; `net_profit`, `net_margin_pct` and the dashboard's profit and gross margin follow (contract v0.69.0, migration `20261222090000_income_statement_waste.sql`). `cost_of_goods` does not change.
+  - Dish ranking (`dish_performance`) stays on recipe cost: waste is not shared out among dishes.
+  - A partial void of a cooked line wastes only the units voided (#1312, `20261222080000_partial_void_waste.sql`). Waste written before it is not corrected.
+- Links: #1356, #1312, `supabase/migrations/20261222090000_income_statement_waste.sql`, `apps/api/tests/pos/test_depletion_db.py`.
 
 ### 2026-12-14 · Transfer and other payments on the tablet; drawer with no shift stays refused: #173
 

@@ -337,6 +337,8 @@ def test_the_previous_window_differs_and_matches_the_dashboards_previous() -> No
     assert before["net_profit"] == dashboard["net_profit"]["previous"]
     assert (
         before["expenses"] >= 0
+        and before["gross_profit"]
+        == before["net_sales"] - before["cost_of_goods"] - before["waste_value"]
         and before["gross_profit"] - before["expenses"] - before["payroll"] - before["card_fees"]
         == before["net_profit"]
     )
@@ -360,7 +362,23 @@ def test_the_daily_profits_of_any_current_window_add_up_to_the_dashboards() -> N
 
 def test_the_demo_adds_up() -> None:
     statement = client.get("/v1/finance/income-statement", params=WEEK).json()["total"]["lines"]
-    assert statement["gross_profit"] == statement["net_sales"] - statement["cost_of_goods"]
+    # TM-1356: waste is a cost of sales; the dashboard's gross margin is the statement's
+    assert statement["waste_value"] > 0
+    assert statement["gross_profit"] == (
+        statement["net_sales"] - statement["cost_of_goods"] - statement["waste_value"]
+    )
+    # the mock's dashboard is the current window's, the demo WEEK its previous one
+    home = client.get("/v1/reports/dashboard", params=WEEK).json()
+    current = client.get(
+        "/v1/finance/income-statement", params={"start": "2026-11-30", "end": "2026-12-01"}
+    ).json()["total"]["lines"]
+    assert home["net_profit"]["value"] == current["net_profit"]
+    assert float(home["gross_margin_pct"]["value"]) == round(
+        100 * current["gross_profit"] / current["net_sales"], 4
+    )
+    assert float(home["gross_margin_pct"]["previous"]) == round(
+        100 * statement["gross_profit"] / statement["net_sales"], 4
+    )
     assert statement["expenses"] == sum(x["amount"] for x in statement["expenses_by_category"])
     # the seed opens every day: the demo week (23-29 November, 7 of November's 30 open days)
     # charges 7/30 of the 30,000.00 rent (100000 a day) and the light by the same rule

@@ -8,7 +8,7 @@ import type {
   Totals,
 } from '@tamal/api-client';
 import { blank, center, qr, row, rule, type Ticket, type TicketBlock } from '@tamal/escpos';
-import { type CreditShare, creditShares } from '@tamal/money';
+import { billBalance, type CreditShare, creditShares } from '@tamal/money';
 import { destinationOf, staffName, type TicketContext } from './context';
 import {
   formatCentavos,
@@ -253,7 +253,18 @@ function build(input: BillInput, paid: boolean): Ticket {
   }
   // TODO: #1369 the IVA label reads only the own dishes; include the shared ones of a split by seat.
   blocks.push(...totalsBlocks(totals, lines));
-  if (!paid) blocks.push(...creditBlocks(share, false, totals.paid));
+  if (!paid) {
+    blocks.push(...creditBlocks(share, false, totals.paid));
+    // #1266: a part payment on the order or on this check, as the bill on screen says it. A
+    // check that another check's credit covers already printed its own lines above.
+    const balance = billBalance(order, input.checkId);
+    if (balance !== null) {
+      blocks.push(
+        row(paper.bill.paid, formatCentavos(balance.paid)),
+        row(paper.bill.due, formatCentavos(balance.due), { bold: true }),
+      );
+    }
+  }
 
   if (check === undefined && checks.length > 1) {
     blocks.push(rule());

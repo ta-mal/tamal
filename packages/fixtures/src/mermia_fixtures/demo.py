@@ -1239,7 +1239,7 @@ def _statement_lines(
     waste: int,
 ) -> f.StatementLines:
     expenses = rent + utilities + maintenance
-    gross = net_sales - cogs
+    gross = net_sales - cogs - waste
     profit = gross - expenses - payroll - card_fees
     names = {k.key: k.name for k in t.EXPENSE_CATEGORIES}
     return f.StatementLines(
@@ -1304,8 +1304,8 @@ def income_statement(
         # Only windows that end before the frozen demo clock's week (2026-11-30) are "the previous
         # one": the dashboard's previous figures (sales 171,200, insumos 56,500, profit 79,000),
         # the maintenance taking up the slack. Fixed date, never the real one.
-        payroll, fees = 2450000, 230000
-        spent = 17120000 - 5650000 - 7900000
+        payroll, fees = 2378000, 230000  # less than the week's, so the previous profit stays
+        spent = 17120000 - 5650000 - 72000 - 7900000  # 72000 = that week's waste
         amounts = (
             17120000,
             5650000,
@@ -1403,10 +1403,8 @@ def dashboard() -> f.Dashboard:
         net_sales=f.Metric(value=lines.net_sales, previous=17120000, change_pct=D("7.8")),
         cost_of_goods=f.Metric(value=lines.cost_of_goods, previous=5650000, change_pct=D("11.2")),
         gross_margin_pct=f.PctMetric(
-            value=(D(lines.net_sales - lines.cost_of_goods) * 100 / lines.net_sales).quantize(
-                D("0.0001")
-            ),
-            previous=D("67"),
+            value=(D(lines.gross_profit) * 100 / lines.net_sales).quantize(D("0.0001")),
+            previous=D("66.5771"),  # (171,200 - 56,500 - 720) / 171,200
         ),
         net_profit=f.Metric(
             value=lines.net_profit,
