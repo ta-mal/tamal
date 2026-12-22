@@ -1,7 +1,7 @@
 import type { Centavos, DecimalString, Order, OrderLine } from '@tamal/api-client';
-import { creditShares, tipSuggestions } from '@tamal/money';
-import { amountLeft, isSent, orderTitle } from '../orders';
-import { wholeQty } from './lines';
+import { billBalance, creditShares, tipSuggestions } from '@tamal/money';
+import { isSent, orderTitle } from '../orders';
+import { isWeightLine, wholeQty } from './lines';
 
 /** One dish of the bill on screen: what the waiter shows the guest. */
 export interface BillRow {
@@ -60,7 +60,10 @@ const costs = (m: { price_delta?: number | undefined }): boolean =>
  * options and sent state, whole quantities. The amounts are the lines' own, added whole; a dish
  * sold by weight, or with its own discount, stays a row of its own.
  */
-function mergeRows(lines: readonly OrderLine[]): BillRow[] {
+function mergeRows(
+  lines: readonly OrderLine[],
+  weightItems: ReadonlySet<string> | undefined,
+): BillRow[] {
   const rows: BillRow[] = [];
   const at = new Map<string, number>();
   for (const line of lines) {
@@ -81,7 +84,7 @@ function mergeRows(lines: readonly OrderLine[]): BillRow[] {
     };
     const whole = wholeQty(line.qty);
     const key =
-      whole === null || line.discount != null
+      whole === null || line.discount != null || isWeightLine(line, weightItems)
         ? null
         : JSON.stringify([
             line.menu_item_id,
@@ -115,6 +118,7 @@ export function billView(
   order: Order,
   checkId: string | undefined,
   tipPercents: readonly DecimalString[],
+  weightItems?: ReadonlySet<string>,
 ): BillView {
   const check = checkId === undefined ? undefined : order.checks.find((c) => c.id === checkId);
   const equal = order.split_mode === 'equal';
@@ -131,14 +135,11 @@ export function billView(
           taken: share.taken as Centavos,
           due: share.net as Centavos,
         };
-  const left =
-    check === undefined ? (amountLeft(order) ?? Math.max(0, order.totals.due)) : (share?.net ?? 0);
   return {
     destination: orderTitle(order),
-    balance:
-      credit === null && totals.paid > 0 ? { paid: totals.paid, due: left as Centavos } : null,
+    balance: billBalance(order, checkId),
     seq: check === undefined ? null : check.seq,
-    rows: mergeRows(lines),
+    rows: mergeRows(lines, weightItems),
     subtotal: totals.subtotal,
     discount: totals.discount,
     tax: totals.tax,
