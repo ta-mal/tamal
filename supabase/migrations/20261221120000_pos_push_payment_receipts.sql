@@ -19,9 +19,11 @@ begin
   if new.reversal_at is null then
     new.reversal_received_at := null;
   elsif tg_op = 'INSERT' or old.reversal_received_at is null
-      or (old.reversal_at, old.reversal_by, old.reversal_authorized_by, old.reversal_reason_code)
+      or (old.reversal_at, old.reversal_by, old.reversal_authorized_by, old.reversal_authorization_proof,
+          old.reversal_reason_code, old.reversal_note)
          is distinct from
-         (new.reversal_at, new.reversal_by, new.reversal_authorized_by, new.reversal_reason_code) then
+         (new.reversal_at, new.reversal_by, new.reversal_authorized_by, new.reversal_authorization_proof,
+          new.reversal_reason_code, new.reversal_note) then
     new.reversal_received_at := now();
   else
     new.reversal_received_at := old.reversal_received_at;
@@ -33,7 +35,7 @@ create trigger stamp_reversal_received before insert or update on public.pos_pay
   for each row execute function app.pos_payment_stamp_reversal_received();
 
 -- Reversals stored before this migration: no receipt was kept, so the payment's own (a gap of 0:
--- they stay as the feature shipped; `updated_at` is never moved by a write, so it says no more).
+-- they stay as the feature shipped; `updated_at` moves on any write, so it says no more).
 -- No sync trigger runs: tablets do not pull these orders again for it.
 alter table public.pos_payment disable trigger guard_fact_update;
 alter table public.pos_payment disable trigger stamp_reversal_received;

@@ -61,6 +61,26 @@ select lives_ok($$update public.pos_payment set updated_at = now() where id = 'a
                 'a later write of the row');
 select is((select y.reversal_received_at from public.pos_payment y where y.id = :P1), now(),
           'does not move it');
+-- A reversal that replaces the held one is received now; the same one written again is not. (The
+-- guard allows no such replacement from a writer today, so it is off here, and the stamp is off
+-- while an old receipt is set up: this is the trigger's own rule.)
+alter table public.pos_payment disable trigger guard_fact_update;
+alter table public.pos_payment disable trigger stamp_reversal_received;
+update public.pos_payment set reversal_received_at = now() - interval '2 hours' where id = :P1;
+alter table public.pos_payment enable trigger stamp_reversal_received;
+update public.pos_payment set reversal_note = reversal_note where id = :P1;
+select is((select y.reversal_received_at from public.pos_payment y where y.id = :P1), now() - interval '2 hours',
+          'the same reversal written again keeps its receipt');
+update public.pos_payment set reversal_at = reversal_at - interval '1 minute' where id = :P1;
+select is((select y.reversal_received_at from public.pos_payment y where y.id = :P1), now(),
+          'another reversal in its place is received now');
+alter table public.pos_payment disable trigger stamp_reversal_received;
+update public.pos_payment set reversal_received_at = now() - interval '2 hours' where id = :P1;
+alter table public.pos_payment enable trigger stamp_reversal_received;
+update public.pos_payment set reversal_note = 'otra nota' where id = :P1;
+alter table public.pos_payment enable trigger guard_fact_update;
+select is((select y.reversal_received_at from public.pos_payment y where y.id = :P1), now(),
+          'one that differs only in its note too');
 insert into public.pos_payment (id, tenant_id, location_id, order_id, check_id, shift_id, method, amount, tip,
                                 created_at_device, created_by, device_id, reversal_at, reversal_by, reversal_reason_code,
                                 reversal_received_at)
