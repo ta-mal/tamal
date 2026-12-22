@@ -1,5 +1,12 @@
 import { expect, type Locator, test } from '@playwright/test';
-import { enter, giveOwnTable, keepSalesOnTablet, leaveOrder, pairByLink } from './helpers';
+import {
+  enter,
+  floorDrawn,
+  giveOwnTable,
+  keepSalesOnTablet,
+  leaveOrder,
+  pairByLink,
+} from './helpers';
 import { makeDishes, shot, SIZES, tapFace, unique } from './r6-helpers';
 
 /**
@@ -45,6 +52,7 @@ for (const size of SIZES) {
     await keepSalesOnTablet(page);
     await pairByLink(page);
     await enter(page, 'Ana', '3333');
+    await floorDrawn(page); // the tables come from the first download (#1345)
     await expect(page.locator('.pos-table').first()).toBeVisible();
     // Two takeouts with names, as at a counter: their cards sit above the tables.
     for (const name of ['Carlos', 'Lupita']) {
