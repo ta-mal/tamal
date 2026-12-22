@@ -52,6 +52,15 @@ for (const [name, size] of [
       await page.getByRole('button', { name: /Nuevo costo fijo/ }).click();
       const sheet = page.getByRole('dialog', { name: 'Nuevo costo fijo' });
       await settled(sheet);
+      await expect(
+        sheet.getByText(
+          'Con factura, escribe el monto sin IVA. Sin factura, el total que pagaste.',
+        ),
+      ).toBeVisible();
+      await expect(sheet.getByTestId('ledger-amount')).toHaveAccessibleDescription(
+        'Con factura, escribe el monto sin IVA. Sin factura, el total que pagaste.',
+      );
+      await expect(sheet.getByRole('button', { name: 'Guardar' })).toBeInViewport({ ratio: 1 });
       await sheet.getByLabel('Nombre').fill('Internet');
       for (const d of ['1', '2', '5', '0', '5', '0'])
         await sheet.getByRole('button', { name: d, exact: true }).click();
@@ -83,6 +92,13 @@ for (const [name, size] of [
       await page.getByRole('button', { name: /Nueva nómina/ }).click();
       const sheet = page.getByRole('dialog', { name: 'Nueva nómina' });
       await settled(sheet);
+      await expect(
+        sheet.getByText('Incluye IMSS, aguinaldo y prestaciones, no solo lo que depositas.'),
+      ).toBeVisible();
+      await expect(sheet.getByTestId('ledger-amount')).toHaveAccessibleDescription(
+        'Incluye IMSS, aguinaldo y prestaciones, no solo lo que depositas.',
+      );
+      await expect(sheet.getByRole('button', { name: 'Guardar' })).toBeInViewport({ ratio: 1 });
       for (const d of ['9', '0', '0', '0', '0', '0', '0'])
         // $90,000.00
         await sheet.getByRole('button', { name: d, exact: true }).click();

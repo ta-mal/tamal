@@ -65,6 +65,11 @@ for (const [name, size] of [
       expect(one.height).toBeGreaterThanOrEqual(47.5);
       expect(one.y + one.height).toBeLessThanOrEqual(foot.y);
       expect(one.y + one.height).toBeLessThanOrEqual(dialog.y + dialog.height);
+      // the form says what to write (#1371), and Guardar stays in view under it
+      const hint = 'Con factura, escribe el monto sin IVA. Sin factura, el total que pagaste.';
+      await expect(sheet.getByText(hint)).toBeVisible();
+      await expect(sheet.getByTestId('expense-amount')).toHaveAccessibleDescription(hint);
+      await expect(sheet.getByRole('button', { name: 'Guardar' })).toBeInViewport({ ratio: 1 });
       // typing the amount is not counted: $1,250.50
       for (const d of ['1', '2', '5', '0', '5', '0'])
         await sheet.getByRole('button', { name: d, exact: true }).click();
