@@ -47,9 +47,8 @@ export const SUMMARY_ES = {
   },
   goals: {
     open: 'Metas',
-    dayLine: 'Meta del día',
     progress: (reached: number, days: number, pct: number) =>
-      `llegaste ${reached} de ${days} ${days === 1 ? 'día' : 'días'} · ${pct}% de la meta`,
+      `Llegaste ${reached} de ${days} ${days === 1 ? 'día' : 'días'} · ${pct}% de la meta`,
     title: 'Metas de venta',
     place: 'Sucursal',
     pickPlace: 'Elige una sucursal',

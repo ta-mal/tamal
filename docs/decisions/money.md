@@ -71,7 +71,7 @@ Status (2026-12-22): inventory shortages (TM-1375, contract v0.71.0) and waste (
 - What it means:
   - `gross_profit` = `net_sales` - `cost_of_goods` - `waste_value`; `net_profit`, `net_margin_pct` and the dashboard's profit and gross margin follow (contract v0.69.0, migration `20261222090000_income_statement_waste.sql`). `cost_of_goods` does not change.
   - Dish ranking (`dish_performance`) stays on recipe cost: waste is not shared out among dishes.
-  - Known gap, #1312: a partial void of a cooked line counts the units that stayed twice (2 ordered, 1 voided: 1 unit in cost of goods and 2 in waste). It is the depletion's (`app.void_sale_line`), and it now reaches the profit.
+  - A partial void of a cooked line wastes only the units voided (#1312, `20261222080000_partial_void_waste.sql`). Waste written before it is not corrected.
 - Links: #1356, #1312, `supabase/migrations/20261222090000_income_statement_waste.sql`, `apps/api/tests/pos/test_depletion_db.py`.
 
 ### 2026-12-14 · Transfer and other payments on the tablet; drawer with no shift stays refused: #173
