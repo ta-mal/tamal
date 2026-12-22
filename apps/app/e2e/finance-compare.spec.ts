@@ -220,7 +220,9 @@ for (const [name, size] of [
       await soldLessBefore2026(page);
       await openFinance(page, 'comparar=anio');
       await expect(page.locator('.finance-cmp-col')).toHaveCount(2);
-      await expect(page.getByTestId('chart-goals')).toContainText('de la meta');
+      await expect(page.getByTestId('chart-key')).toContainText('Meta del día');
+      await expect(page.locator('.finance-cmp-goal').first()).toBeVisible();
+      await expect(page.getByTestId('chart-goals')).toHaveCount(0);
       expect(await clipped(page)).toEqual([]);
       await shot(page, `week-vs-year-${name}`);
     });
