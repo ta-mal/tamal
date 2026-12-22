@@ -2,7 +2,6 @@ import { type KeyboardEvent, useCallback, useId, useMemo, useRef } from 'react';
 import { type Dashboard, type IncomeStatement, isApiError } from '@tamal/api-client';
 import { connectionStatus } from '../../../connectivity/connectivity';
 import { useConnectivity } from '../../../connectivity/store';
-import { formatCentavos } from '../../../strings';
 import type { AdminContextValue } from '../../admin/AdminContext';
 import { useServerData } from '../../admin/kit';
 import { useUrlParam } from '../../../useUrlParam';
@@ -19,11 +18,13 @@ import {
   isLoss,
   missingItems,
   periodRange,
-  previousName,
-  splitOf100,
+  pesos,
+  previousRange,
+  salesSplit,
 } from './summary';
 import { Breakdown } from './Breakdown';
-import { Missing, Per100, ProfitChart } from './SummaryBlocks';
+import { DayChart, Missing, ResultFigure, SalesShare } from './SummaryBlocks';
+import { primeCost } from './statement';
 import { BestWorstDishes } from './BestWorstDishes';
 import { SUMMARY_ES as T } from './summaryStrings';
 
@@ -37,78 +38,19 @@ const parsePeriod = (raw: string): Word | null =>
 const parseTab = (raw: string): 'resumen' | 'desglose' | null => (raw === 'desglose' ? raw : null);
 const parseText = (raw: string): string => raw;
 
-/** Whole pesos, as the B sketch ("$50,650"): the Resumen reads at a glance; the Desglose keeps centavos. */
-export function pesos(centavos: number): string {
-  return formatCentavos(Math.round(centavos / 100) * 100).replace(/\.00$/, '');
-}
-
 const ARROW = { up: '▲', down: '▼', same: '■' } as const;
-
-function Change({
-  change,
-  text,
-  className,
-}: {
-  change: MoneyChange | PointsChange;
-  text: string;
-  className: string;
-}) {
-  return (
-    <span className={`${className} tone-${change.tone}`} data-tone={change.tone}>
-      <span aria-hidden="true">{ARROW[change.direction]}</span> {text}
-      {/* the judgement is the colour on screen; a screen reader still hears it */}
-      {change.tone === 'watch' && <span className="sr-only"> · {T.review}</span>}
-    </span>
-  );
-}
-
-function moneyText(change: MoneyChange, name: string): string {
-  if (change.direction === 'same') return T.same(name);
-  return `${change.sign}${pesos(change.amount)} ${T.vs(name)}`;
-}
-
-function pctText(pct: string | null | undefined): string {
-  if (pct === null || pct === undefined) return '';
-  const n = Number(pct);
-  return ` · ${n > 0 ? '+' : n < 0 ? '−' : ''}${Math.abs(n).toFixed(1)}%`;
-}
-
-const DAY_SHORT = ['dom', 'lun', 'mar', 'mié', 'jue', 'vie', 'sáb'];
-const MONTH_SHORT = [
-  'ene',
-  'feb',
-  'mar',
-  'abr',
-  'may',
-  'jun',
-  'jul',
-  'ago',
-  'sep',
-  'oct',
-  'nov',
-  'dic',
-];
-const dayText = (iso: string, withMonth: boolean): string => {
-  const [y = 0, m = 1, d = 1] = iso.split('-').map(Number);
-  const wd = DAY_SHORT[new Date(Date.UTC(y, m - 1, d)).getUTCDay()] ?? '';
-  return `${wd} ${String(d)}${withMonth ? ` ${MONTH_SHORT[m - 1] ?? ''}` : ''}`;
-};
-/** "lun 14 – dom 20 dic"; one day alone "dom 20 dic"; across months each day says its month. */
-export function rangeText(range: DateRange): string {
-  if (range.start === range.end) return dayText(range.end, true);
-  const sameMonth = range.start.slice(0, 7) === range.end.slice(0, 7);
-  return `${dayText(range.start, !sameMonth)} – ${dayText(range.end, true)}`;
-}
 
 interface Loaded {
   key: string;
   dashboard: Dashboard;
   /** Null when only the by-day detail could not load: the figures still show. */
   statement: IncomeStatement | null;
+  /** The previous period's statement, for the prime cost; null without it. */
+  before: IncomeStatement | null;
 }
 
 /**
- * Finanzas › Resumen (#1111): the "Ganaste" card and the three figures, with the tabs
+ * Finanzas › Resumen (#1111, #1355): the profit with its daily chart, four figures, with the tabs
  * Resumen | Desglose sharing the period and the branch. The numbers are the API's
  * (`GET /v1/reports/dashboard`); this only reads and says them. The period, branch and tab live in the
  * address bar (`?periodo=mes&sucursal=<id>&vista=desglose`, #1122), so reload, back/forward and a
@@ -147,18 +89,25 @@ export function FinanceSummary({
       end: range.end,
       ...(place === ALL ? {} : { location_id: place }),
     };
-    // in parallel: the figures and the days come from two endpoints
-    const [dashboard, statement] = await Promise.allSettled([
+    const branch = place === ALL ? {} : { location_id: place };
+    // only the dashboard is essential: a statement that fails costs its detail, not the screen
+    const optional = (r: DateRange, granularity: 'day' | 'total') =>
+      api
+        .call('getIncomeStatement', {
+          query: { start: r.start, end: r.end, granularity, ...branch },
+        })
+        .catch((e: unknown) => {
+          // an expired session ends the screen
+          if (isApiError(e) && e.status === 401) throw e;
+          return null;
+        });
+    // in parallel: the figures, the days and the previous period come from separate calls
+    const [dashboard, statement, before] = await Promise.all([
       api.call('getDashboard', { query: where }),
-      api.call('getIncomeStatement', { query: { ...where, granularity: 'day' } }),
+      optional(range, 'day'),
+      optional(previousRange(range), 'total'),
     ]);
-    if (dashboard.status === 'rejected') throw dashboard.reason;
-    if (statement.status === 'rejected') {
-      // an expired session ends the screen; any other failure only costs the detail
-      if (isApiError(statement.reason) && statement.reason.status === 401) throw statement.reason;
-      return { key, dashboard: dashboard.value, statement: null };
-    }
-    return { key, dashboard: dashboard.value, statement: statement.value };
+    return { key, dashboard, statement, before };
   }, [api, key, range, place]);
   const { data, failed, reload } = useServerData(fetchIt, key, onExpired, T.error);
   const current = data !== null && data.key === key ? data : null;
@@ -269,11 +218,13 @@ export function FinanceSummary({
             <span className="finance-bone" />
             <span className="finance-bone" />
             <span className="finance-bone" />
+            <span className="finance-bone" />
           </div>
         ) : (
           <Figures
             d={current.dashboard}
             statement={current.statement}
+            before={current.before}
             period={period}
             range={range}
             today={today}
@@ -289,6 +240,7 @@ export function FinanceSummary({
 function Figures({
   d,
   statement,
+  before,
   period,
   range,
   today,
@@ -297,13 +249,13 @@ function Figures({
 }: {
   d: Dashboard;
   statement: IncomeStatement | null;
+  before: IncomeStatement | null;
   period: Period;
   range: DateRange;
   today: string;
   onOpenExpenses: (() => void) | undefined;
   onRetry: () => void;
 }) {
-  const name = previousName(range);
   const missing =
     statement === null ? (
       <p className="finance-detail-error" role="status">
@@ -326,87 +278,145 @@ function Figures({
       </div>
     );
   }
-  const profit = compareMoney(d.net_profit.value, d.net_profit.previous ?? null, 'income');
-  const sales = compareMoney(d.net_sales.value, d.net_sales.previous ?? null, 'income');
-  const cost = compareMoney(d.cost_of_goods.value, d.cost_of_goods.previous ?? null, 'cost');
-  const margin = comparePoints(d.gross_margin_pct.value, d.gross_margin_pct.previous ?? null);
-  const marginValue = d.gross_margin_pct.value;
   const loss = isLoss(d.net_profit.value);
-  const split = statement === null ? null : splitOf100(statement.total.lines);
+  const split = statement === null ? null : salesSplit(statement.total.lines);
   return (
     <div className="finance-stack finance-board">
       <div className={loss ? 'finance-lead is-loss' : 'finance-lead'}>
         <section
           className={loss ? 'finance-hero is-loss' : 'finance-hero'}
-          aria-label={loss ? T.heroLoss : T.hero}
+          aria-label={loss ? T.result.loss : T.result.profit}
         >
-          <div className="finance-hero-main">
-            <p className="finance-hero-label">
-              {loss ? T.heroLoss : T.hero} {T.heroWhen[period]} ·{' '}
-              <span className="finance-hero-dates">{rangeText(range)}</span>
-            </p>
-            <p className="finance-hero-value mono" data-testid="profit">
-              {pesos(Math.abs(d.net_profit.value))}
-            </p>
-          </div>
-          {d.net_profit.previous === null || d.net_profit.previous === undefined ? (
-            <p className="finance-hero-change">{T.noPrevious}</p>
-          ) : (
-            <Change
-              className="finance-hero-change"
-              change={profit}
-              text={moneyText(profit, name) + pctText(d.net_profit.change_pct)}
-            />
-          )}
+          <ResultFigure
+            profit={d.net_profit.value}
+            sales={d.net_sales.value}
+            previous={d.net_profit.previous ?? null}
+            range={range}
+            testId="profit"
+          />
         </section>
         {statement !== null && period !== 'day' && (
-          <ProfitChart
-            bars={dayBars(statement.periods, today, period)}
-            money={pesos}
-            period={period}
-          />
+          <DayChart bars={dayBars(statement.periods, today, period, range.start)} period={period} />
         )}
       </div>
       {missing}
-      <div className="finance-figures">
-        <Figure label={T.figures.sales} value={pesos(d.net_sales.value)}>
-          <Change className="finance-change" change={sales} text={moneyText(sales, name)} />
-        </Figure>
-        <Figure label={T.figures.cost} value={pesos(d.cost_of_goods.value)}>
-          <Change className="finance-change" change={cost} text={moneyText(cost, name)} />
-        </Figure>
-        <Figure
-          label={T.figures.margin}
-          value={marginValue === null ? '—' : `${Number(marginValue).toFixed(1)}%`}
-        >
-          <Change
-            className="finance-change"
-            change={margin}
-            text={
-              margin.direction === 'same'
-                ? T.same(name)
-                : `${margin.sign}${margin.points} ${T.points} ${T.vs(name)}`
-            }
-          />
-        </Figure>
-      </div>
-      {split !== null && <Per100 split={split} />}
+      <KeyFigures d={d} statement={statement} before={before} />
+      {split !== null && <SalesShare split={split} className="card card-glass" />}
       <BestWorstDishes d={d} />
     </div>
   );
 }
 
+/** "▲ 1.8%": the arrow is for the eye, the word for a screen reader. */
+function Moved({ change, text }: { change: MoneyChange | PointsChange; text: string }) {
+  return (
+    <span className={`finance-change tone-${change.tone}`} data-tone={change.tone}>
+      <span aria-hidden="true">{ARROW[change.direction]}</span>
+      {change.direction !== 'same' && (
+        <span className="sr-only">{T.moved[change.direction]}</span>
+      )}{' '}
+      {text}
+      {/* the judgement is the colour on screen; a screen reader still hears it */}
+      {change.tone === 'watch' && <span className="sr-only"> · {T.review}</span>}
+    </span>
+  );
+}
+
+/** A money figure's change as a percent, the API's own; nothing without a previous figure. */
+function MovedPct({ metric }: { metric: Dashboard['net_sales'] }) {
+  if (metric.change_pct === null || metric.change_pct === undefined) return null;
+  return (
+    <Moved
+      change={compareMoney(metric.value, metric.previous ?? null, 'income')}
+      text={`${Math.abs(Number(metric.change_pct)).toFixed(1)}%`}
+    />
+  );
+}
+
+/** Ventas netas, Ticket promedio, Margen bruto and Costo primo. */
+function KeyFigures({
+  d,
+  statement,
+  before,
+}: {
+  d: Dashboard;
+  statement: IncomeStatement | null;
+  before: IncomeStatement | null;
+}) {
+  const tickets = d.tickets.value;
+  const margin = d.gross_margin_pct;
+  const marginChange = comparePoints(margin.value, margin.previous ?? null);
+  const prime =
+    statement === null ? null : primeCost(statement.total.lines, before?.total.lines ?? null);
+  const was = (centavos: number | null | undefined) =>
+    centavos === null || centavos === undefined ? null : T.before(pesos(centavos));
+  const line = (...parts: (string | null)[]) => parts.filter((p) => p !== null).join(' · ');
+  return (
+    <div className="finance-figures">
+      <Figure id="sales" label={T.figures.sales} value={pesos(d.net_sales.value)}>
+        <MovedPct metric={d.net_sales} />
+        <p className="finance-figure-note">{line(was(d.net_sales.previous), T.noVat)}</p>
+      </Figure>
+      <Figure
+        id="ticket"
+        label={T.figures.ticket}
+        value={tickets === 0 ? '—' : pesos(d.average_ticket.value)}
+      >
+        {tickets > 0 && <MovedPct metric={d.average_ticket} />}
+        <p className="finance-figure-note">
+          {tickets === 0 ? T.noTickets : line(was(d.average_ticket.previous), T.tickets(tickets))}
+        </p>
+      </Figure>
+      <Figure
+        id="margin"
+        label={T.figures.margin}
+        value={margin.value === null ? '—' : `${Number(margin.value).toFixed(1)}%`}
+      >
+        {margin.value !== null && margin.previous !== null && margin.previous !== undefined && (
+          <>
+            <Moved change={marginChange} text={`${marginChange.points} ${T.points}`} />
+            <p className="finance-figure-note">
+              {T.before(`${Number(margin.previous).toFixed(1)}%`)}
+            </p>
+          </>
+        )}
+      </Figure>
+      <Figure
+        id="prime"
+        label={T.figures.prime}
+        value={prime === null ? '—' : `${prime.pct.toFixed(1)}%`}
+      >
+        {typeof prime?.moved === 'number' && (
+          <Moved
+            change={{
+              // a rise inside the normal range is said, not alarmed
+              tone: prime.moved < 0 ? 'good' : prime.moved > 0 && prime.high ? 'watch' : 'neutral',
+              direction: prime.moved < 0 ? 'down' : prime.moved > 0 ? 'up' : 'same',
+              sign: '',
+              points: '',
+            }}
+            text={`${Math.abs(prime.moved).toFixed(1)} ${T.points}`}
+          />
+        )}
+        <p className="finance-figure-note">{T.normal}</p>
+      </Figure>
+    </div>
+  );
+}
+
 function Figure({
+  id,
   label,
   value,
   children,
 }: {
+  id: string;
   label: string;
   value: string;
   children: React.ReactNode;
 }) {
   return (
-    <div className="finance-figure card card-glass">
+    <div className="finance-figure card card-glass" data-figure={id}>
       <p className="finance-figure-label">{label}</p>
       <p className="finance-figure-value mono">{value}</p>
       {children}
