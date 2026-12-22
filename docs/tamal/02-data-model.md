@@ -676,6 +676,7 @@ the API calls `nota_photo` `photo`.
 | `expense` | `location_id`, `category_id`, `amount`, `business_date`, `payment_method`, `description`, `supplier_id`, `receipt_file_id`, `cash_movement_id` (unique), `created_by` | Class L, and only for roles with `finance.read`. |
 | `recurring_expense` | `location_id`, `category_id`, `name`, `amount`, `period`, `proration` (`open_days`, `calendar_days`), `starts_on`, `ends_on` | Same access as `expense`. |
 | `payroll_entry` | `location_id`, `period_start`, `period_end`, `amount`, `area`, `note` | Same access as `expense`. |
+| `sales_goal` | `location_id`, `weekday` (1 = Monday to 7), `amount` (centavos, above 0, without IVA) | TM-1357. One per location and weekday; no row = no goal; no history. Same access as `expense`. |
 | `capture_usage` | `period char(7)` (`2026-12`), `kind`, `used int` | Unique `(tenant_id, period, kind)`. Backend-only. |
 
 Functions to write with these tables (SQL, in centavos):
@@ -683,6 +684,9 @@ Functions to write with these tables (SQL, in centavos):
 - `explode_sale_line(order_line)`: recipe in effect on the business date, plus modifier
   effects, to stock movements. A prepared ingredient with stock is discounted as itself.
 - `daily_fixed_cost(location, date)`: recurring expenses and payroll spread over the open days.
+- `read_sales_goals(location, after, limit)` and `replace_sales_goals(location, goals)` over
+  `sales_goal` (`location_id`, `weekday` 1 to 7, `amount` centavos above 0; one per location and
+  weekday; `finance.read`, TM-1357).
 - `income_statement(location, start, end, granularity)`. Gross profit is net sales less cost of
   goods and less waste (TM-1356).
 - `count_variance(count)`: a definer, since the expected quantities it reads
@@ -720,6 +724,7 @@ Functions to write with these tables (SQL, in centavos):
 | `Count`, `Variance` | `stock_count`, `stock_count_line` |
 | `Purchase`, `PurchaseLine` | `purchase_doc`, `purchase_line` |
 | `Expense`, `RecurringExpense`, `PayrollEntry` | `expense`, `recurring_expense`, `payroll_entry` |
+| `SalesGoalWeek` | `sales_goal` (a branch's rows) |
 | `DishCost` | `dish_cost_snapshot` + the costing functions |
 | `Alert` | `alert` |
 

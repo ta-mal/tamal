@@ -233,7 +233,7 @@ select is((select count(*) from result where expected is distinct from actual), 
           'authenticated sees exactly the rows its claims allow, in every table and scenario');
 select is((select count(*) from result), (select count(*) from cls) * (select count(*) from scenario),
           'the matrix covers every table and every scenario');
-select is((select count(*) from cls), 89::bigint, 'the matrix has all 89 tables');
+select is((select count(*) from cls), 90::bigint, 'the matrix has all 90 tables');
 select is((select count(*) from scenario), 121::bigint,
           'the matrix has 9 claim shapes without an app_role and 8 of them under each of 14 pairs of app_role and session');
 select is((select string_agg(tbl || '=' || perm, ',' order by tbl) from cls where perm is not null),
@@ -247,7 +247,7 @@ select is((select string_agg(tbl || '=' || perm, ',' order by tbl) from cls wher
           'price_suggestion=costing.read,production_batch=inventory.read,production_batch_cost=costing.read,'
           'purchase_doc=purchasing.read,'
           'purchase_line=purchasing.read,recipe=costing.read,recipe_line=costing.read,recurring_expense=finance.read,'
-          'sale_line=reports.read,sale_ticket=reports.read,source=reports.read,stock_count=inventory.read,'
+          'sale_line=reports.read,sale_ticket=reports.read,sales_goal=finance.read,source=reports.read,stock_count=inventory.read,'
           'stock_count_expected=costing.read,stock_count_line=inventory.read,stock_level=inventory.read,'
           'stock_movement=costing.read,storage_area=inventory.read,supplier=purchasing.read,'
           'unit_conversion=inventory.read,waste_entry=inventory.read,waste_entry_cost=costing.read',
@@ -278,10 +278,10 @@ select is((select string_agg(tbl, ',' order by tbl) from cls where perm is null 
 -- TM-122: 2 pairs hold finance.read (owner, admin, by account only):
 --   L inventory.read: 7 tables, 10 pairs, 3 shapes                           = 210
 --     (TM-562: stock_movement left for costing.read)
---   L finance.read: 3 tables, 2 pairs, 3 shapes                              =  18
-select is((select count(*) from result where perm is not null and expected <> '0'), 1101::bigint,
+--   L finance.read: 4 tables, 2 pairs, 3 shapes                              =  24
+select is((select count(*) from result where perm is not null and expected <> '0'), 1107::bigint,
           'a permission table is readable only in the claim shapes of its class and by the roles that hold the permission');
-select is((select count(*) from result where perm is not null and actual <> '0'), 1101::bigint,
+select is((select count(*) from result where perm is not null and actual <> '0'), 1107::bigint,
           'and in no other combination of claims, role and session');
 select is((select count(*) from result r join cls c on c.tbl = r.tbl
            where c.eff_perm in ('reports.read', 'costing.read', 'purchasing.read', 'alerts.read')

@@ -1,12 +1,12 @@
 /**
- * Generated from packages/api-contracts/openapi/tamal.v1.json (contract 0.69.0).
+ * Generated from packages/api-contracts/openapi/tamal.v1.json (contract 0.70.0).
  * Do not edit: run `pnpm generate:api`.
  */
 import type { OperationName } from './operations';
 import type { Permission, Role } from './schemas';
 
 /** The version of the contract these files were generated from. */
-export const API_VERSION = '0.69.0';
+export const API_VERSION = '0.70.0';
 
 /** The two bearer tokens of the API: a person's session, and a paired POS device. */
 export type AuthScheme = 'userAuth' | 'deviceAuth';
@@ -126,6 +126,7 @@ export const OPERATION_ACCESS = {
   listPurchases: { auth: 'userAuth', permission: 'purchasing.read', idempotencyKey: false },
   listRecipes: { auth: 'userAuth', permission: 'costing.read', idempotencyKey: false },
   listRecurringExpenses: { auth: 'userAuth', permission: 'finance.read', idempotencyKey: false },
+  listSalesGoals: { auth: 'userAuth', permission: 'finance.read', idempotencyKey: false },
   listSalesReview: { auth: 'userAuth', permission: 'reports.read', idempotencyKey: false },
   listShifts: { auth: 'userAuth', permission: 'reports.read', idempotencyKey: false },
   listStaff: { auth: 'userAuth', permission: 'staff.manage', idempotencyKey: false },
@@ -144,6 +145,7 @@ export const OPERATION_ACCESS = {
   pushPosChanges: { auth: 'deviceAuth', permission: null, idempotencyKey: true },
   refundQrPayment: { auth: 'deviceAuth', permission: null, idempotencyKey: true },
   renameDevice: { auth: 'userAuth', permission: 'devices.manage', idempotencyKey: false },
+  replaceSalesGoals: { auth: 'userAuth', permission: 'finance.write', idempotencyKey: false },
   reversePurchase: { auth: 'userAuth', permission: 'purchasing.write', idempotencyKey: false },
   revokeDevice: { auth: 'userAuth', permission: 'devices.manage', idempotencyKey: false },
   revokeTablePayToken: { auth: 'userAuth', permission: 'catalog.write', idempotencyKey: false },
