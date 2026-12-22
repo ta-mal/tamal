@@ -19,7 +19,7 @@
   }
   /* "Enviado 09:06" under every line repeats the round's head ("Ronda de 09:06"): a word for a
      screen reader, no row of its own. */
-  .pos-ticket.is-open .pos-tline .pos-sent-mark {
+  .pos-ticket.is-open .pos-tline:not(.is-voided) .pos-sent-mark {
     position: absolute;
     width: 1px;
     height: 1px;

@@ -447,8 +447,9 @@ export function Ticket({
   // The selected line opens its buttons: bring all of it into the lines' box (only the box moves).
   useLayoutEffect(() => {
     const list = scrollRef.current;
-    // Tablets only: the phone shows every line's buttons, so nothing opens.
-    if (list === null || selectedKey === null || !window.matchMedia(TABLET).matches) {
+    // A tablet, or a phone's open sheet (#1306): only the selected line shows its buttons. The
+    // phone's bar has no list on screen, so nothing opens there.
+    if (list === null || selectedKey === null || !(window.matchMedia(TABLET).matches || open)) {
       return;
     }
     const li = [...list.querySelectorAll<HTMLElement>('[data-line-key]')].find(
@@ -466,7 +467,7 @@ export function Ticket({
     if (tablet && selectedKey === last && list.clientHeight >= SHORT_LIST) {
       list.scrollTop = list.scrollHeight;
     }
-  }, [scrollRef, selectedKey, selectedSent, last, tablet]);
+  }, [scrollRef, selectedKey, selectedSent, last, tablet, open]);
   const rounds = roundsOf(rows);
   const latest = latestRound(rounds);
   // How many dishes a round holds: what its "Repetir" brings back, and what its header says.

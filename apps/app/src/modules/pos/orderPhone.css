@@ -410,6 +410,7 @@
   .pos-ticket:not(.is-open) .pos-ticket-bar.is-empty {
     min-height: 36px;
     margin-block: 0 4px;
+    border-color: transparent;
     cursor: default;
   }
   .pos-ticket-bar > span {
