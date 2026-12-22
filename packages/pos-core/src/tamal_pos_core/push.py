@@ -1,5 +1,6 @@
 """One whole push: every document of a `PushRequest`, merged against what the server has."""
 
+import datetime as dt
 from collections.abc import Mapping
 from dataclasses import dataclass, field, replace
 from uuid import UUID
@@ -47,6 +48,10 @@ class StoredDocuments:
     first wrote this push): their lines are no merge's copies (#626)."""
     shifts: Mapping[UUID, Shift] = field(default_factory=dict)
     cash_movements: Mapping[UUID, CashMovement] = field(default_factory=dict)
+    payments_received: Mapping[UUID, dt.datetime] = field(default_factory=dict)
+    """#1334: when the server first stored each payment of `orders` (its own clock)."""
+    reversals_received: Mapping[UUID, dt.datetime] = field(default_factory=dict)
+    """#1334: when it first stored each of their reversals, by payment id."""
     pin_sessions: Mapping[UUID, PinSession] = field(default_factory=dict)
     """The PIN sessions of the pushing device: the ones the push names, and the ones that can
     stand behind what it brings (those that started within `pin_session_max` before the
@@ -208,6 +213,8 @@ def merge_push(request: PushRequest, stored: StoredDocuments, ctx: PushContext) 
     ctx = replace(
         ctx,
         sent_at=request.sent_at,
+        payments_received=stored.payments_received,
+        reversals_received=stored.reversals_received,
         closed_shifts={**ctx.closed_shifts, **closed_before},
     )
     results: list[PushResult] = []

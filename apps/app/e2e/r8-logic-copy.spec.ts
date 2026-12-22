@@ -70,6 +70,26 @@ test.describe('Deshacer cobro in words, and the closed account (#1319, #1326)', 
   });
 });
 
+test.describe('Deshacer cobro in the closed account (#1334)', () => {
+  test('opening the closed account within 10 s keeps the undo, beside Reabrir cuenta', async ({
+    page,
+  }) => {
+    const { label } = await checkOnTable(page);
+    await mesa(page, label).click();
+    await openPay(page, page.getByRole('button', { name: /^Cobrar/ }));
+    await pay(page).getByRole('button', { name: '$300.00', exact: true }).click();
+    await page.getByRole('button', { name: 'Listo', exact: true }).click();
+    await page.getByTestId('closed-checks').locator('.pos-card', { hasText: label }).click();
+    const account = page.getByTestId('closed-account');
+    await expect(account.getByRole('button', { name: 'Reabrir cuenta' })).toBeVisible();
+    await expect(page.getByTestId('undo-charge')).toHaveCount(0);
+    await account.getByTestId('undo-charge-sheet').click();
+    // No manager asked: the account is open again, its payment struck.
+    await expect(account).toHaveCount(0);
+    await expect(page.getByText(/Reabierta por Beto/).first()).toContainText('Cobro deshecho');
+  });
+});
+
 test.describe('Deshacer cobro for a part payment (TM-1319)', () => {
   test('a $100.00 part on a $300.00 check is taken back on the sheet and asked again', async ({
     page,

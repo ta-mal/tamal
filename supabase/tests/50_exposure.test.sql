@@ -69,6 +69,8 @@ select is((select count(*) from pg_trigger t join pg_class c on c.oid = t.tgreli
                               'no_row_delete', 'no_row_mutation', 'no_truncate',
                               -- TM-246: an order's header and a check's label never change
                               'guard_fixed_columns',
+                              -- #1334: the server's receipt of a payment's reversal
+                              'stamp_reversal_received',
                               -- TM-257: the database takes the sync numbers and records what devices copy
                               'touch_sync', 'touch_sync_order_ins', 'touch_sync_order_upd', 'touch_sync_order_del',
                               'guard_sync_counter', 'sync_location_changed', 'sync_settings_changed',
@@ -135,7 +137,7 @@ select is((select string_agg(x.tbl || ':' || x.names, E'\n' order by x.tbl colla
             'pos_order:guard_fixed_columns,stamp_end,touch_sync,touch_sync_steps',
             'pos_order_event:no_row_mutation,no_truncate,touch_sync_order_ins',
             'pos_order_line:guard_fact_update,no_row_delete,no_truncate,touch_sync_order_ins,touch_sync_order_upd',
-            'pos_payment:guard_fact_update,no_row_delete,no_truncate,touch_sync_order_ins,touch_sync_order_upd',
+            'pos_payment:guard_fact_update,no_row_delete,no_truncate,stamp_reversal_received,touch_sync_order_ins,touch_sync_order_upd',
             'pos_pin_session:no_row_mutation,no_truncate',
             'pos_push_key:guard_fixed_columns',
             'pos_shift:guard_fact_update,stamp_close,took_part,touch_sync',

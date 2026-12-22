@@ -10,7 +10,7 @@ import datetime as dt
 import json
 import logging
 from collections.abc import Iterable, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import Any
 from uuid import UUID
 
@@ -78,6 +78,10 @@ class Stored:
     """Ids whose stored document no longer passes the contract's models (stored before a limit
     of section 4 existed), or whose stored kind this API does not know yet (#923): `out_of_range`,
     and the server keeps it as it is."""
+    payments_received: dict[UUID, dt.datetime] = field(default_factory=dict)
+    """#1334: when the server first stored each payment of the pushed orders (its own clock)."""
+    reversals_received: dict[UUID, dt.datetime] = field(default_factory=dict)
+    """#1334: and each payment's reversal, by payment id."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -252,6 +256,20 @@ def load_documents(
         elsewhere=frozenset(found["elsewhere"]),
         broken=frozenset(broken),
     )
+
+
+def load_payment_receipts(
+    conn: Conn, device_id: UUID, orders: Iterable[UUID]
+) -> tuple[dict[UUID, dt.datetime], dict[UUID, dt.datetime]]:
+    """#1334: when the server first stored each payment of these orders and its reversal (by
+    payment id), by its own clock. The merge bounds a no-PIN undo by the gap between them."""
+    rows = conn.execute(
+        "select id, received_at, reversal_received_at from app.pos_push_payment_receipts(%s, %s)",
+        (device_id, list(orders)),
+    ).fetchall()
+    paid = {payment_id: received for payment_id, received, _ in rows}
+    undone = {payment_id: back for payment_id, _, back in rows if back is not None}
+    return paid, undone
 
 
 def _permissions(role: str) -> frozenset[Permission]:

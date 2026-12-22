@@ -43,7 +43,7 @@ import hashlib
 import json
 import logging
 from collections.abc import Callable, Mapping, Set
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from functools import partial
 from uuid import UUID
 
@@ -66,6 +66,7 @@ from tamal_contracts.sync import (
 )
 from tamal_pos_core import PushContext, PushMerge, StoredDocuments, business_date, merge_push
 from tamal_pos_core.context import DEFAULT_PIN_SESSION_MAX
+from tamal_pos_core.undo_charge import UNDO_CHARGE_REASON
 
 log = logging.getLogger(__name__)
 
@@ -283,6 +284,17 @@ def _merge_and_write(
         cash_movements=[movement.id for movement in cash],
         pin_sessions=[session.id for session in sessions],
     )
+    # #1334: only an order that holds or brings a no-PIN undo needs the server's receipts of its
+    # payments and reversals.
+    if any(
+        x.reversal is not None and x.reversal.reason_code == UNDO_CHARGE_REASON
+        for order in [*orders, *stored.orders.values()]
+        for x in order.payments
+    ):
+        paid_at, reversed_at = push_store.load_payment_receipts(
+            conn, device.device_id, [order.id for order in orders]
+        )
+        stored = replace(stored, payments_received=paid_at, reversals_received=reversed_at)
     # #292: a payment into another location's shift is stored as sent: the contract rejects a
     # cash movement for it but never a sale (03 section 5.2). The shift report counts only the
     # payments of its own location, and since contract v0.9 the reports of the order's location
@@ -367,6 +379,8 @@ def _merge_and_write(
                 refused_orders=stored.elsewhere | stored.broken | {id for _, id in late} | capped,
                 shifts=stored.shifts,
                 cash_movements=stored.cash_movements,
+                payments_received=stored.payments_received,
+                reversals_received=stored.reversals_received,
                 pin_sessions={**{s.id: s for s in known.pin_sessions}, **stored.pin_sessions},
             ),
             ctx,

@@ -104,6 +104,7 @@ from tamal_pos_core.shift_values import (
     stands_as_recount,
     with_received,
 )
+from tamal_pos_core.undo_charge import unvouched_undos
 
 
 @dataclass(frozen=True, slots=True)
@@ -682,7 +683,9 @@ def merge_order(
         if ctx.proof_keys is not UNCHECKED and not approver_lost_void(stored, merged, ctx.staff):
             flags.add(SyncFlag.identity_unverified)
     auto = auto_join_of(merged, sight) if sight is not None else NO_AUTO_JOIN
-    flags |= state_flags_of_order(merged, ctx, auto)
+    # #1334: a no-PIN undo the server received too long after the payment is stored, never
+    # refused, and held `permission_missing` like any act without its permission.
+    flags |= state_flags_of_order(merged, ctx, auto, unvouched_undos(stored, merged, ctx))
     # #879: only the server makes a `qr` payment, its events or its reversal (section 5.10).
     # The mark `device_qr_fact` is sticky (carried from `stored` by `_finish`) and the hold rides
     # on it, so it ends with its own cause and no other (#903).

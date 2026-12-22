@@ -4,7 +4,8 @@ import { useEffect, useMemo, useState } from 'react';
 import { useOrderCommands } from '../../../local/orderStore';
 import { formatCentavos, S } from '../../../strings';
 import { usePosContext } from '../PosContext';
-import { clearUndo } from '../undoOffer';
+import { UndoOnSheet } from '../UndoChargeToast';
+import { clearUndo, useUndoOffer } from '../undoOffer';
 import { messageOf, printFailureText } from '../useOrderActions';
 import '../bill.css';
 import '../closedAccount.css';
@@ -29,11 +30,14 @@ export function ClosedAccount({
   onReopen: () => void;
 }) {
   const T = S.pos.reopen;
-  // Someone who opens a closed account has moved on from the 10-second "Deshacer cobro": its
-  // toast would sit over "Reabrir cuenta" at the foot of this screen.
+  // The 10-second "Deshacer cobro" of this very account stays, as a button beside "Reabrir
+  // cuenta" (#1334; the toast would sit over it, so the button hides the toast). Another
+  // account's offer has no business here: it goes.
+  const standing = useUndoOffer();
+  const undoPayment = standing?.orderId === order.id ? standing.paymentId : null;
   useEffect(() => {
-    clearUndo();
-  }, []);
+    if (undoPayment === null) clearUndo();
+  }, [undoPayment]);
   const pos = usePosContext();
   const commands = useOrderCommands();
   const view = useMemo(() => billView(order, undefined, []), [order]);
@@ -133,6 +137,14 @@ export function ClosedAccount({
         </p>
       )}
       <div className="pos-closed-actions">
+        {undoPayment !== null && (
+          <UndoOnSheet
+            paymentId={undoPayment}
+            onUndone={() => {
+              // The account is open again: the order screen replaces this one.
+            }}
+          />
+        )}
         {mayReprint && (
           <button
             type="button"
