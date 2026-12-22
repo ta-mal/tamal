@@ -1,10 +1,47 @@
+import type { CompareMode } from './periods';
 import type { Period } from './summary';
 
 /** Mexican Spanish texts of Finanzas › Resumen (#1111). */
 export const SUMMARY_ES = {
   tabs: { label: 'Vista de finanzas', summary: 'Resumen', breakdown: 'Desglose' },
-  periodLabel: 'Periodo',
-  periods: { day: 'Día', week: 'Semana', month: 'Mes' } satisfies Record<Period, string>,
+  periods: {
+    day: 'Día',
+    week: 'Semana',
+    month: 'Mes',
+    year: 'Año',
+    custom: 'Elegir fechas',
+  } satisfies Record<Period, string>,
+  compare: {
+    previous: 'Periodo anterior',
+    year: 'Año pasado',
+    other: 'Otras fechas',
+  } satisfies Record<CompareMode, string>,
+  panel: {
+    title: 'Periodo',
+    view: 'Ver',
+    from: 'Desde',
+    to: 'Hasta',
+    compare: 'Comparar con',
+    previous: 'Periodo anterior',
+    year: 'Mismo periodo del año pasado',
+    other: 'Otras fechas',
+    otherHint: 'Las que tú elijas',
+    start: 'Empieza el',
+    ends: (date: string, days: number) =>
+      days === 1
+        ? { lead: 'Termina el ', date, tail: ': el mismo día.' }
+        : { lead: 'Termina el ', date, tail: `: los mismos ${days} días.` },
+    apply: 'Ver comparación',
+    errors: {
+      missing: 'Escribe las dos fechas.',
+      order: 'El inicio no puede ser después del fin.',
+      future: 'No se pueden elegir fechas futuras.',
+      long: 'Elige 366 días como máximo.',
+    },
+    otherError: (latest: string) =>
+      `Para terminar antes de hoy, empieza a más tardar el ${latest}.`,
+    otherMissing: 'Escribe en qué fecha empieza.',
+  },
   placeLabel: 'Sucursal',
   allPlaces: 'Todas las sucursales',
   newExpense: '+ Nuevo gasto',
@@ -28,6 +65,8 @@ export const SUMMARY_ES = {
     day: 'Aún no hay ventas hoy',
     week: 'Aún no hay ventas esta semana',
     month: 'Aún no hay ventas este mes',
+    year: 'Aún no hay ventas este año',
+    custom: 'No hay ventas en esas fechas',
   } satisfies Record<Period, string>,
   missing: {
     title: 'Para revisar',
@@ -38,6 +77,10 @@ export const SUMMARY_ES = {
     switch: 'Qué muestra la gráfica',
     views: { sales: 'Ventas', profit: 'Utilidad' },
     title: { sales: 'Ventas netas por día', profit: 'Utilidad por día' },
+    by: { day: 'día', week: 'semana', month: 'mes' },
+    what: { sales: 'Ventas netas', profit: 'Utilidad' },
+    best: 'Mejor',
+    worst: 'Peor',
     bar: (day: string, value: string) => `${day}: ${value}`,
     lost: (value: string) => `perdiste ${value}`,
     met: '✓ Meta',

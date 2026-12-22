@@ -1,18 +1,50 @@
 import { type CSSProperties, useId, useState } from 'react';
 import {
-  type DateRange,
   type DayBar,
   isLoss,
   type MissingItem,
   percentOf,
-  type Period,
+  type ShortPeriod,
   pesos,
-  previousName,
-  rangeText,
   type SalesSplit,
 } from './summary';
 import { compactPesos, goalProgress, shortfall } from './goals';
 import { SUMMARY_ES as T } from './summaryStrings';
+
+/** The chart's title with its Ventas | Utilidad switch. */
+export function ChartHead({
+  id,
+  title,
+  view,
+  onView,
+}: {
+  id: string;
+  title: string;
+  view: 'sales' | 'profit';
+  onView: (view: 'sales' | 'profit') => void;
+}) {
+  return (
+    <div className="finance-chart-head">
+      <p id={id} className="finance-block-title">
+        {title}
+      </p>
+      <div role="group" aria-label={T.chart.switch} className="finance-switch">
+        {(['sales', 'profit'] as const).map((v) => (
+          <button
+            key={v}
+            type="button"
+            aria-pressed={view === v}
+            onClick={() => {
+              onView(v);
+            }}
+          >
+            {T.chart.views[v]}
+          </button>
+        ))}
+      </div>
+    </div>
+  );
+}
 
 const WEEKDAY = ['domingo', 'lunes', 'martes', 'miércoles', 'jueves', 'viernes', 'sábado'];
 const SHORT = ['dom', 'lun', 'mar', 'mié', 'jue', 'vie', 'sáb'];
@@ -96,7 +128,7 @@ export function DayChart({
   goals,
 }: {
   bars: readonly DayBar[];
-  period: Period;
+  period: ShortPeriod;
   /** Each bar's sales goal, null without one; absent when the goals did not load. */
   goals?: readonly (number | null)[] | undefined;
 }) {
@@ -130,25 +162,7 @@ export function DayChart({
   const tone = (c: number) => (c < 0 ? 'mono is-loss-value' : 'mono');
   return (
     <section className="finance-chart card card-glass" aria-labelledby={title}>
-      <div className="finance-chart-head">
-        <p id={title} className="finance-block-title">
-          {T.chart.title[view]}
-        </p>
-        <div role="group" aria-label={T.chart.switch} className="finance-switch">
-          {(['sales', 'profit'] as const).map((v) => (
-            <button
-              key={v}
-              type="button"
-              aria-pressed={view === v}
-              onClick={() => {
-                setView(v);
-              }}
-            >
-              {T.chart.views[v]}
-            </button>
-          ))}
-        </div>
-      </div>
+      <ChartHead id={title} title={T.chart.title[view]} view={view} onView={setView} />
       {hasGoals && (
         <p className="finance-goals-line" data-testid="chart-goals">
           {lines && (
@@ -263,24 +277,26 @@ export function ResultFigure({
   profit,
   sales,
   previous,
-  range,
+  dates,
+  was,
   testId,
 }: {
   profit: number;
   sales: number;
-  /** The previous period's profit; null when there is nothing to compare with. */
+  /** The compared period's profit; null when there is nothing to compare with. */
   previous: number | null;
-  range: DateRange;
+  /** The period's dates and the compared period's name. */
+  dates: string;
+  was: string;
   testId: string;
 }) {
   const pct = percentOf(Math.abs(profit), sales);
   const diff = previous === null ? null : profit - previous;
-  const was = previousName(range);
   return (
     <div className="finance-hero-main">
       <p className="finance-hero-label">
         {isLoss(profit) ? T.result.loss : T.result.profit} ·{' '}
-        <span className="finance-hero-dates">{rangeText(range)}</span>
+        <span className="finance-hero-dates">{dates}</span>
       </p>
       <p className="finance-hero-value mono" data-testid={testId}>
         {pesos(Math.abs(profit))}

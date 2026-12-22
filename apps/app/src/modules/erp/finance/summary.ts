@@ -1,7 +1,9 @@
 /** The pure rules of Finanzas (#1111): the period, and how figures and changes are said. */
 import { formatCentavos } from '../../../strings';
 
-export type Period = 'day' | 'week' | 'month';
+export type Period = 'day' | 'week' | 'month' | 'year' | 'custom';
+/** The periods that end today and are named by it. */
+export type ShortPeriod = 'day' | 'week' | 'month';
 export interface DateRange {
   start: string;
   end: string;
@@ -34,15 +36,17 @@ const utc = (s: string): number => {
 const iso = (ms: number): string => new Date(ms).toISOString().slice(0, 10);
 
 /**
- * Day: the business date. Week: its Monday to it. Month: the 1st to it. `businessDate` is a plain
+ * Day: the business date. Week: its Monday to it. Month: the 1st to it. Year: 1 January to it
+ * (chosen dates are in `periods.ts`). `businessDate` is a plain
  * date, "2026-12-19" (see `FinanceSummary`, which works it out in the restaurant's zone).
  */
-export function periodRange(period: Period, businessDate: string): DateRange {
+export function periodRange(period: Exclude<Period, 'custom'>, businessDate: string): DateRange {
   const end = utc(businessDate);
   const date = new Date(end);
   let start = end;
   if (period === 'week') start = end - ((date.getUTCDay() + 6) % 7) * DAY;
   if (period === 'month') start = end - (date.getUTCDate() - 1) * DAY;
+  if (period === 'year') start = Date.UTC(date.getUTCFullYear(), 0, 1);
   return { start: iso(start), end: iso(end) };
 }
 
@@ -178,7 +182,7 @@ const WEEKDAY_SHORT = ['Dom', 'Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb'];
 export function dayBars(
   periods: readonly { start: string; lines: { net_sales: number; net_profit: number } }[],
   today: string,
-  period: Period,
+  period: ShortPeriod,
   start: string,
 ): DayBar[] {
   const dates =

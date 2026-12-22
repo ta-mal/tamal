@@ -1,6 +1,6 @@
 /** The pure rules of Finanzas › Desglose (#1354): the income statement and the figures on it. */
 import type { ExpenseCategory, StatementLines } from '@tamal/api-client';
-import { type DateRange, type Period, percentOf, previousName } from './summary';
+import { type DateRange, percentOf, previousName, type ShortPeriod } from './summary';
 
 /** Category id to its kind, archived categories included. */
 export type Kinds = ReadonlyMap<string, ExpenseCategory['kind']>;
@@ -151,7 +151,10 @@ export function primeCost(now: StatementLines, before: StatementLines | null): P
 }
 
 /** "Esta semana" / "Semana pasada": the column heads, from the same names Resumen says. */
-export function headers(period: Period, range: DateRange): { current: string; previous: string } {
+export function headers(
+  period: ShortPeriod,
+  range: DateRange,
+): { current: string; previous: string } {
   const was = previousName(range).replace(/^(el|la) /, '');
   return {
     current: { day: 'Hoy', week: 'Esta semana', month: 'Este mes' }[period],

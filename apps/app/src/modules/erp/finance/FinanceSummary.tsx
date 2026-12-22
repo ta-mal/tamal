@@ -22,13 +22,30 @@ import {
   type MoneyChange,
   type Period,
   type PointsChange,
+  type ShortPeriod,
   isLoss,
   missingItems,
   periodRange,
   pesos,
-  previousRange,
+  rangeText,
   salesSplit,
 } from './summary';
+import {
+  chartUnit,
+  type CompareBar,
+  compareBars,
+  type CompareMode,
+  type Comparison,
+  comparison,
+  customRange,
+  datesText,
+  daysIn,
+  latestOtherStart,
+  parseDay,
+  withPrevious,
+} from './periods';
+import { CompareChart } from './CompareChart';
+import { type Choice, PeriodSheet } from './PeriodSheet';
 import { Breakdown } from './Breakdown';
 import { DayChart, Missing, ResultFigure, SalesShare } from './SummaryBlocks';
 import { primeCost } from './statement';
@@ -37,13 +54,17 @@ import { type ClosedDays, dayGoal } from './goals';
 import { SalesGoalsSheet } from './SalesGoalsSheet';
 import { SUMMARY_ES as T } from './summaryStrings';
 
-const PERIODS: readonly Period[] = ['day', 'week', 'month'];
 const ALL = '';
-// The address-bar words (#1122); anything else falls back to Semana / Todas / Resumen.
-const WORDS = { day: 'dia', week: 'semana', month: 'mes' } as const;
+// The address-bar words (#1122, #1373); anything else falls back to Semana / Periodo anterior /
+// Todas / Resumen.
+const WORDS = { day: 'dia', week: 'semana', month: 'mes', year: 'anio', custom: 'fechas' } as const;
 type Word = (typeof WORDS)[Period];
 const parsePeriod = (raw: string): Word | null =>
   Object.values(WORDS).find((w) => w === raw) ?? null;
+const MODE_WORDS = { previous: 'anterior', year: 'anio', other: 'otras' } as const;
+type ModeWord = (typeof MODE_WORDS)[CompareMode];
+const parseMode = (raw: string): ModeWord | null =>
+  Object.values(MODE_WORDS).find((w) => w === raw) ?? null;
 const parseTab = (raw: string): 'resumen' | 'desglose' | null => (raw === 'desglose' ? raw : null);
 const parseText = (raw: string): string => raw;
 
@@ -54,15 +75,16 @@ interface Loaded {
   dashboard: Dashboard;
   /** Null when only the by-day detail could not load: the figures still show. */
   statement: IncomeStatement | null;
-  /** The previous period's statement, for the prime cost; null without it. */
+  /** The compared period's statement, for the prime cost and the chart; null without it. */
   before: IncomeStatement | null;
 }
 
 /**
  * Finanzas › Resumen (#1111, #1355): the profit with its daily chart, four figures, with the tabs
- * Resumen | Desglose sharing the period and the branch. The numbers are the API's
- * (`GET /v1/reports/dashboard`); this only reads and says them. The period, branch and tab live in the
- * address bar (`?periodo=mes&sucursal=<id>&vista=desglose`, #1122), so reload, back/forward and a
+ * Resumen | Desglose sharing the period, the comparison and the branch. The numbers are the API's
+ * (`GET /v1/reports/dashboard`); this only reads and says them. The period, comparison, branch and
+ * tab live in the address bar
+ * (`?periodo=fechas&desde=…&hasta=…&comparar=otras&contra=…&sucursal=<id>&vista=desglose`, #1122), so reload, back/forward and a
  * shared link keep them.
  */
 export function FinanceSummary({
@@ -83,41 +105,71 @@ export function FinanceSummary({
     setTabWord(t === 'breakdown' ? 'desglose' : 'resumen');
   };
   const [word, setWord] = useUrlParam('periodo', parsePeriod, WORDS.week);
-  const period = PERIODS.find((p) => WORDS[p] === word) ?? 'week';
+  const [fromRaw, setFrom] = useUrlParam('desde', parseDay, '');
+  const [toRaw, setTo] = useUrlParam('hasta', parseDay, '');
+  const [modeWord, setModeWord] = useUrlParam('comparar', parseMode, MODE_WORDS.previous);
+  const [otherRaw, setOther] = useUrlParam('contra', parseDay, '');
   const [rawPlace, setPlace] = useUrlParam('sucursal', parseText, ALL);
   // a branch the person cannot see (or one that no longer exists) is Todas, silently
   const place = locations.some((l) => l.id === rawPlace) ? rawPlace : ALL;
   const today = useBusinessDate();
-  const range = useMemo(() => periodRange(period, today), [period, today]);
-  const key = `${range.start}:${range.end}:${place}`;
+  const asked =
+    (Object.keys(WORDS) as Period[]).find((p) => WORDS[p] === word) ?? ('week' as const);
+  const chosen = asked === 'custom' ? customRange(fromRaw, toRaw, today) : null;
+  // chosen dates that do not hold up are Semana
+  const period: Period = asked === 'custom' && chosen === null ? 'week' : asked;
+  const [start, end] = (() => {
+    const r = period === 'custom' ? chosen : periodRange(period, today);
+    return [r?.start ?? today, r?.end ?? today];
+  })();
+  const range = useMemo(() => ({ start, end }), [start, end]);
+  const askedMode =
+    (Object.keys(MODE_WORDS) as CompareMode[]).find((m) => MODE_WORDS[m] === modeWord) ??
+    'previous';
+  const mode: CompareMode =
+    askedMode === 'other' && (otherRaw === '' || otherRaw > latestOtherStart(range, today))
+      ? 'previous'
+      : askedMode;
+  const other = mode === 'other' ? otherRaw : '';
+  const cmp = useMemo(() => comparison(period, range, mode, other), [period, range, mode, other]);
+  // Día, Semana and Mes keep their words; a year and chosen dates say the year
+  const dates = period === 'year' || period === 'custom' ? datesText(range) : rangeText(range);
+  const key = `${range.start}:${range.end}:${cmp.range.start}:${cmp.range.end}:${mode}:${period}:${place}`;
+  const apply = (c: Choice) => {
+    setWord(WORDS[c.period]);
+    setFrom(c.period === 'custom' ? c.from : '');
+    setTo(c.period === 'custom' ? c.to : '');
+    setModeWord(MODE_WORDS[c.mode]);
+    setOther(c.mode === 'other' ? c.other : '');
+    setPicking(false);
+  };
+  const [picking, setPicking] = useState(false);
   const ids = useId();
 
   const fetchIt = useCallback(async (): Promise<Loaded> => {
-    const where = {
-      start: range.start,
-      end: range.end,
-      ...(place === ALL ? {} : { location_id: place }),
-    };
     const branch = place === ALL ? {} : { location_id: place };
+    const where = (r: DateRange) => ({ start: r.start, end: r.end, ...branch });
     // only the dashboard is essential: a statement that fails costs its detail, not the screen
     const optional = (r: DateRange, granularity: 'day' | 'total') =>
       api
-        .call('getIncomeStatement', {
-          query: { start: r.start, end: r.end, granularity, ...branch },
-        })
+        .call('getIncomeStatement', { query: { ...where(r), granularity } })
         .catch((e: unknown) => {
           // an expired session ends the screen
           if (isApiError(e) && e.status === 401) throw e;
           return null;
         });
-    // in parallel: the figures, the days and the previous period come from separate calls
-    const [dashboard, statement, before] = await Promise.all([
-      api.call('getDashboard', { query: where }),
+    // in parallel: the figures, the days and the compared period come from separate calls
+    const [now, past, statement, before] = await Promise.all([
+      api.call('getDashboard', { query: where(range) }),
+      // the dashboard only knows the previous period: any other is asked for
+      cmp.mode === 'previous' ? null : api.call('getDashboard', { query: where(cmp.range) }),
       optional(range, 'day'),
-      optional(previousRange(range), 'total'),
+      // by day only where the chart draws both periods
+      optional(cmp.range, cmp.mode === 'previous' ? 'total' : 'day'),
     ]);
+    const dashboard = past === null ? now : withPrevious(now, past);
     return { key, dashboard, statement, before };
-  }, [api, key, range, place]);
+  }, [api, key, range, cmp, place]);
   const { data, failed, reload } = useServerData(fetchIt, key, onExpired, T.error);
   const current = data !== null && data.key === key ? data : null;
   // the goals are apart from the figures: when they fail, the chart just has none
@@ -178,44 +230,6 @@ export function FinanceSummary({
           </div>
         </div>
         <div className="finance-controls">
-          <div className="field finance-pill">
-            <label htmlFor={`${ids}-period`} className="sr-only">
-              {T.periodLabel}
-            </label>
-            <select
-              id={`${ids}-period`}
-              value={period}
-              onChange={(e) => {
-                const p = PERIODS.find((x) => x === e.target.value);
-                if (p !== undefined) setWord(WORDS[p]);
-              }}
-            >
-              {PERIODS.map((p) => (
-                <option key={p} value={p}>
-                  {T.periods[p]}
-                </option>
-              ))}
-            </select>
-          </div>
-          <div className="field finance-pill finance-place">
-            <label htmlFor={`${ids}-place`} className="sr-only">
-              {T.placeLabel}
-            </label>
-            <select
-              id={`${ids}-place`}
-              value={place}
-              onChange={(e) => {
-                setPlace(e.target.value);
-              }}
-            >
-              <option value={ALL}>{T.allPlaces}</option>
-              {locations.map((l) => (
-                <option key={l.id} value={l.id}>
-                  {l.name}
-                </option>
-              ))}
-            </select>
-          </div>
           {/* here and not on the chart: goals are set before the week has sales */}
           {tab === 'summary' &&
             goals.data !== null &&
@@ -238,9 +252,59 @@ export function FinanceSummary({
           {status !== 'online' && <span className="chip chip-warn">{T.offline}</span>}
         </div>
       </div>
+      <div className="finance-filters">
+        {(
+          [
+            ['view', T.panel.view, T.periods[period]],
+            ['compare', T.panel.compare, T.compare[mode]],
+          ] as const
+        ).map(([k, label, value]) => (
+          <div key={k} className="finance-filter">
+            <span id={`${ids}-${k}-label`}>{label}</span>
+            <button
+              type="button"
+              id={`${ids}-${k}`}
+              className={k === 'compare' && mode !== 'previous' ? 'is-on' : undefined}
+              aria-labelledby={`${ids}-${k}-label ${ids}-${k}`}
+              aria-haspopup="dialog"
+              onClick={() => {
+                setPicking(true);
+              }}
+            >
+              {value} <span aria-hidden="true">▾</span>
+            </button>
+          </div>
+        ))}
+        <div className="field finance-pill finance-place">
+          <label htmlFor={`${ids}-place`} className="sr-only">
+            {T.placeLabel}
+          </label>
+          <select
+            id={`${ids}-place`}
+            value={place}
+            onChange={(e) => {
+              setPlace(e.target.value);
+            }}
+          >
+            <option value={ALL}>{T.allPlaces}</option>
+            {locations.map((l) => (
+              <option key={l.id} value={l.id}>
+                {l.name}
+              </option>
+            ))}
+          </select>
+        </div>
+      </div>
       <div role="tabpanel" id={`${ids}-panel`} aria-labelledby={`${ids}-${tab}`}>
         {tab === 'breakdown' ? (
-          <Breakdown admin={admin} period={period} range={range} place={place} />
+          <Breakdown
+            admin={admin}
+            period={period}
+            range={range}
+            place={place}
+            cmp={cmp}
+            dates={dates}
+          />
         ) : failed !== null && current === null ? (
           <div className="stack">
             <p className="notice notice-error" role="alert">
@@ -265,6 +329,8 @@ export function FinanceSummary({
             before={current.before}
             period={period}
             range={range}
+            cmp={cmp}
+            dates={dates}
             today={today}
             onOpenExpenses={onOpenExpenses}
             onRetry={reload}
@@ -273,6 +339,16 @@ export function FinanceSummary({
           />
         )}
       </div>
+      {picking && (
+        <PeriodSheet
+          choice={{ period, mode, from: range.start, to: range.end, other }}
+          today={today}
+          onClose={() => {
+            setPicking(false);
+          }}
+          onApply={apply}
+        />
+      )}
       {editing && goals.data !== null && (
         <SalesGoalsSheet
           admin={admin}
@@ -302,6 +378,8 @@ function Figures({
   before,
   period,
   range,
+  cmp,
+  dates,
   today,
   onOpenExpenses,
   onRetry,
@@ -313,16 +391,40 @@ function Figures({
   before: IncomeStatement | null;
   period: Period;
   range: DateRange;
+  cmp: Comparison;
+  dates: string;
   today: string;
   onOpenExpenses: (() => void) | undefined;
   onRetry: () => void;
   goals: { weeks: SalesGoalWeek[]; closed: ClosedDays } | null;
   place: string;
 }) {
+  // the plain chart of a week or a month against the one before; any other shows bars by day,
+  // week or month, beside the compared ones when there is a comparison to see
+  const plain: ShortPeriod | null =
+    cmp.mode === 'previous' && (period === 'week' || period === 'month') ? period : null;
   const bars =
-    statement === null || period === 'day'
+    statement === null || plain === null
       ? null
-      : dayBars(statement.periods, today, period, range.start);
+      : dayBars(statement.periods, today, plain, range.start);
+  const unit = chartUnit(range);
+  const paired: CompareBar[] | null =
+    statement === null || plain !== null || period === 'day' || daysIn(range) === 1
+      ? null
+      : compareBars({
+          range,
+          now: statement.periods,
+          compared: cmp.mode === 'previous' ? undefined : cmp.range,
+          before: cmp.mode === 'previous' ? undefined : before?.periods,
+          mode: cmp.mode,
+          period,
+          unit,
+        });
+  // goals only in Semana and Mes (#1373)
+  const goalsOf = (list: readonly { date: string }[]) =>
+    goals === null || (period !== 'week' && period !== 'month')
+      ? undefined
+      : list.map((b) => dayGoal(b.date, goals.weeks, goals.closed, place));
   const missing =
     statement === null ? (
       <p className="finance-detail-error" role="status">
@@ -358,24 +460,25 @@ function Figures({
             profit={d.net_profit.value}
             sales={d.net_sales.value}
             previous={d.net_profit.previous ?? null}
-            range={range}
+            dates={dates}
+            was={cmp.name}
             testId="profit"
           />
         </section>
-        {bars !== null && (
-          <DayChart
-            bars={bars}
-            period={period}
-            goals={
-              goals === null
-                ? undefined
-                : bars.map((b) => dayGoal(b.date, goals.weeks, goals.closed, place))
-            }
+        {bars !== null && plain !== null && (
+          <DayChart bars={bars} period={plain} goals={goalsOf(bars)} />
+        )}
+        {paired !== null && (
+          <CompareChart
+            bars={paired}
+            unit={unit}
+            heads={cmp.mode === 'previous' || before === null ? null : cmp.head}
+            goals={goalsOf(paired)}
           />
         )}
       </div>
       {missing}
-      <KeyFigures d={d} statement={statement} before={before} />
+      <KeyFigures d={d} statement={statement} before={before} tag={cmp.tag} />
       {split !== null && <SalesShare split={split} className="card card-glass" />}
       <BestWorstDishes d={d} />
     </div>
@@ -413,18 +516,22 @@ function KeyFigures({
   d,
   statement,
   before,
+  tag,
 }: {
   d: Dashboard;
   statement: IncomeStatement | null;
   before: IncomeStatement | null;
+  /** What the compared figures are called; null for "antes". */
+  tag: string | null;
 }) {
   const tickets = d.tickets.value;
   const margin = d.gross_margin_pct;
   const marginChange = comparePoints(margin.value, margin.previous ?? null);
   const prime =
     statement === null ? null : primeCost(statement.total.lines, before?.total.lines ?? null);
+  const said = (value: string) => (tag === null ? T.before(value) : `${tag}: ${value}`);
   const was = (centavos: number | null | undefined) =>
-    centavos === null || centavos === undefined ? null : T.before(pesos(centavos));
+    centavos === null || centavos === undefined ? null : said(pesos(centavos));
   const line = (...parts: (string | null)[]) => parts.filter((p) => p !== null).join(' · ');
   return (
     <div className="finance-figures">
@@ -450,9 +557,7 @@ function KeyFigures({
         {margin.value !== null && margin.previous !== null && margin.previous !== undefined && (
           <>
             <Moved change={marginChange} text={`${marginChange.points} ${T.points}`} />
-            <p className="finance-figure-note">
-              {T.before(`${Number(margin.previous).toFixed(1)}%`)}
-            </p>
+            <p className="finance-figure-note">{said(`${Number(margin.previous).toFixed(1)}%`)}</p>
           </>
         )}
       </Figure>
