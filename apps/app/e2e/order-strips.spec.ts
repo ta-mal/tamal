@@ -163,6 +163,8 @@ test.describe('the strips that scroll on the order screen (#986)', () => {
   test('checks: with every check paid the strip scrolls and the keyboard reaches it', async ({
     page,
   }) => {
+    // Six payments and a reopen: over the default 30 s when the runner is slow (#1345).
+    test.setTimeout(120_000);
     await seat(page);
     // Six parts: the paid ones are narrow (no Imprimir), and four would still fit side by side.
     await split(page, 6);
@@ -203,6 +205,8 @@ test.describe('the strips that scroll on the order screen (#986)', () => {
   test('payments: with every payment reversed the strip scrolls and the keyboard reaches it', async ({
     page,
   }) => {
+    // Three payments and three reversals: over the default 30 s when the runner is slow (#1345).
+    test.setTimeout(120_000);
     await seat(page);
     for (let n = 0; n < 3; n += 1) await payPart(page, 10);
     for (let n = 0; n < 3; n += 1) {

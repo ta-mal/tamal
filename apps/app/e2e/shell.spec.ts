@@ -226,7 +226,10 @@ test.describe('moving around (#139)', () => {
 
   test('locking the tablet from any place asks for a PIN again', async ({ page }) => {
     await openTabletAs(page, 'Chuy', '4444');
-    await expect(page.getByRole('heading', { name: 'Inventario' })).toBeVisible();
+    // The places come from `/v1/me`, which can answer late on a loaded runner (#1345).
+    await expect(page.getByRole('heading', { name: 'Inventario' })).toBeVisible({
+      timeout: 30_000,
+    });
     await page.getByRole('button', { name: 'Bloquear' }).click();
     await expect(page.getByRole('heading', { name: '¿Quién eres?' })).toBeVisible();
   });
