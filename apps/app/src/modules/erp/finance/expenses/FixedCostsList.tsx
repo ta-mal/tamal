@@ -227,7 +227,7 @@ export function FixedCostSheet({
           }}
         />
       </div>
-      <AmountField cents={cents} onChange={setCents} />
+      <AmountField cents={cents} hint={T.fixed.amountHint} onChange={setCents} />
       <div className="field">
         <label htmlFor={`${ids}-cat`}>{T.fixed.category}</label>
         <select
