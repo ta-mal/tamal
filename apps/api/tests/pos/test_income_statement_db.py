@@ -321,7 +321,7 @@ MONTH_A = {
     "net_sales": 76741, "cost_of_goods": 16500, "gross_profit": 54841,
     "expenses_by_category": [("Renta", 31007), ("Mantenimiento", 2500), ("Insumos", 1000)],
     "expenses": 34507, "payroll": 61000, "card_fees": 1962, "net_profit": -42628, "net_margin_pct": "-55.5479",
-    "tips": 5200, "discounts": 3259, "waste_value": 5400,
+    "tips": 5200, "discounts": 3259, "waste_value": 5400, "inventory_shortage": 0,
 }  # fmt: skip
 MISSING_MONTH = [
     "Falta la nómina del 1 de marzo",

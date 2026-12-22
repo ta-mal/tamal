@@ -8,6 +8,7 @@ const lines = (o: Record<string, unknown> = {}): StatementLines =>
     net_sales: 1_000_000,
     cost_of_goods: 350_000,
     waste_value: 10_000,
+    inventory_shortage: 0,
     gross_profit: 640_000,
     expenses_by_category: [
       { category_id: 'rent', name: 'Renta', amount: 100_000 },
@@ -111,6 +112,39 @@ describe('statementRows', () => {
   it('a loss reads as a loss, only on the profit line', () => {
     const lost = statementRows(lines({ net_profit: -1 }), before, kinds);
     expect(lost.filter((r) => r.loss).map((r) => r.key)).toEqual(['net_profit']);
+  });
+});
+
+describe('inventory shortage (#1375)', () => {
+  const short = lines({ inventory_shortage: 8_000, gross_profit: 632_000, net_profit: 282_000 });
+  const found = (rows: ReturnType<typeof statementRows>) =>
+    rows.find((r) => r.key === 'inventory_shortage');
+
+  it('has its own line under the waste, and the effects still add up', () => {
+    const rows = statementRows(short, before, kinds);
+    expect(rows.map((r) => r.label).slice(2, 5)).toEqual([
+      'Merma',
+      'Faltantes de inventario',
+      'Utilidad bruta',
+    ]);
+    expect(found(rows)).toMatchObject({ value: 8_000, effect: -8_000 });
+    const own = rows.filter((r) => !r.total && r.key !== 'net_sales');
+    expect(own.reduce((s, r) => s + r.effect, 100_000)).toBe(
+      rows.find((r) => r.key === 'net_profit')?.effect,
+    );
+  });
+  it('is hidden when both periods are 0, and stays when only this one is', () => {
+    expect(found(statementRows(lines(), before, kinds))).toBeUndefined();
+    expect(found(statementRows(lines(), short, kinds))).toMatchObject({ value: 0, effect: 8_000 });
+  });
+  it('is called a surplus when the counts found more', () => {
+    const over = lines({ inventory_shortage: -700 });
+    expect(found(statementRows(over, before, kinds))?.label).toBe('Sobrante de inventario');
+    expect(found(statementRows(lines(), over, kinds))?.label).toBe('Sobrante de inventario');
+  });
+  it('counts with the supplies in the break-even and the prime cost', () => {
+    expect(breakEven(short, kinds)).toBe(498_221);
+    expect(primeCost(short, before)?.pct).toBe(54.8);
   });
 });
 

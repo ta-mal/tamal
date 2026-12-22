@@ -77,12 +77,16 @@ async function seedPrinter(page: Page, host: string): Promise<void> {
  * moved under it (Mesas, in Firefox on a slow runner), so wait for the Negocio group first.
  */
 async function goToPrinters(page: Page): Promise<void> {
-  await expect(navigation(page).getByText('Negocio', { exact: true })).toBeVisible();
+  // `/v1/me` took over 5 s on a loaded runner (#1345).
+  await expect(navigation(page).getByText('Negocio', { exact: true })).toBeVisible({
+    timeout: 30_000,
+  });
   await navigation(page).getByRole('button', { name: 'Impresoras' }).click();
   await expect(page.getByRole('heading', { name: 'Impresoras', level: 2 })).toBeVisible();
 }
 
 async function openPrinters(page: Page): Promise<void> {
+  test.setTimeout(150_000); // the waits below can take 30 s each on a loaded runner (#1345)
   await keepSalesOnTablet(page);
   await plugTransport(page);
   await pairByLink(page);

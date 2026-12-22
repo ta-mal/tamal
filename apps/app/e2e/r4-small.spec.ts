@@ -1,5 +1,5 @@
 import { expect, type Locator, type Page, test } from '@playwright/test';
-import { enter, giveOwnTable, keepSalesOnTablet, pairByLink, tapDish } from './helpers';
+import { enter, floorDrawn, giveOwnTable, keepSalesOnTablet, pairByLink, tapDish } from './helpers';
 
 /**
  * Blind-test round 4, four small fixes: the "1 × X en el pedido" notice covers no control (#1218),
@@ -86,6 +86,7 @@ async function toFloor(page: Page, size: { width: number; height: number }): Pro
   await keepSalesOnTablet(page);
   await pairByLink(page);
   await enter(page, 'Beto', '2222');
+  await floorDrawn(page); // the tables come from the first download (#1345)
   return label;
 }
 
