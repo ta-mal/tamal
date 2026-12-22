@@ -13217,10 +13217,17 @@
             "type": "array"
           },
           "gross_profit": {
-            "description": "net_sales - cost_of_goods - waste_value. Exactly.",
+            "description": "net_sales - cost_of_goods - waste_value - inventory_shortage. Exactly.",
             "maximum": 9007199254740991.0,
             "minimum": -9007199254740991.0,
             "title": "Gross Profit",
+            "type": "integer"
+          },
+          "inventory_shortage": {
+            "description": "What the stock counts found missing, at cost; negative when they found more. A cost of sales on its own line: gross_profit subtracts it. Waste is not in it.",
+            "maximum": 9007199254740991.0,
+            "minimum": -9007199254740991.0,
+            "title": "Inventory Shortage",
             "type": "integer"
           },
           "net_margin_pct": {
@@ -13285,6 +13292,7 @@
           "card_fees",
           "net_profit",
           "waste_value",
+          "inventory_shortage",
           "tips",
           "discounts"
         ],
@@ -15563,7 +15571,7 @@
   "info": {
     "description": "\nOne API for the Tamal app: the POS and the ERP are two modules over the same data.\n\n**Conventions** (full text in `docs/tamal/03-api-contract.md`):\n- Money is an integer number of **centavos**. Quantities, unit prices, percentages and rates\n  are **decimal strings** (`\"1.5\"`). Instants carry a UTC offset.\n- Every error has the same body: `{\"error\": {\"code\", \"message\", \"message_es\", ...}}`.\n- Lists are paged: `{\"items\": [...], \"next_cursor\": \"...\"}`.\n- `x-permission` on an operation is the permission the caller needs, and `x-role-permissions`\n  at the top of this document is what each role may do (`tamal_contracts.permissions`).\n- `userAuth` is a person's session (their account, or a PIN typed on a paired device);\n  `deviceAuth` is a paired POS device.\n",
     "title": "Tamal API",
-    "version": "0.70.0"
+    "version": "0.71.0"
   },
   "openapi": "3.1.0",
   "paths": {

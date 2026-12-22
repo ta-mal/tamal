@@ -147,9 +147,9 @@ export interface MissingItem {
   text: string;
   to: 'expenses' | null;
 }
-// Only "Falta la nómina ..." (the backend's sentence) is recorded in Finanzas › Gastos y nómina; the
-// other sentences of the statement (imported sales, recount, margin) have nowhere to be recorded.
-const RECORDED_IN_EXPENSES = /^Falta la nómina\b/;
+// Only the missing payroll and the purchases to capture as an expense (the backend's sentences) are
+// recorded in Finanzas › Gastos y nómina; the statement's other sentences have nowhere to be recorded.
+const RECORDED_IN_EXPENSES = /^Falta la nómina\b|de compras sin insumo no se restan/;
 export function missingItems(missing: readonly string[]): MissingItem[] {
   return missing.map((text) => ({ text, to: RECORDED_IN_EXPENSES.test(text) ? 'expenses' : null }));
 }
@@ -159,6 +159,7 @@ export interface SplitLines {
   net_sales: number;
   cost_of_goods: number;
   waste_value: number;
+  inventory_shortage: number;
   payroll: number;
   expenses: number;
   card_fees: number;
@@ -257,7 +258,7 @@ export interface SalesSplit {
 /** "Cómo se reparten tus ventas" (#1354). Each part rounds on its own. Null without sales. */
 export function salesSplit(l: SplitLines): SalesSplit | null {
   if (l.net_sales <= 0) return null;
-  const supplies = l.cost_of_goods + l.waste_value;
+  const supplies = l.cost_of_goods + l.waste_value + l.inventory_shortage;
   const left = l.net_sales - supplies - l.payroll - l.expenses - l.card_fees;
   const loss = left < 0;
   const parts: [SalesPartKey, number][] = [

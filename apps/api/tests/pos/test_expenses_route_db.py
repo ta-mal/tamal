@@ -28,7 +28,7 @@ from route_rig import auth
 pytestmark = pytest.mark.db
 
 CATS, EXPS = "/v1/finance/expense-categories", "/v1/finance/expenses"
-NINE = {
+DEFAULTS = {
     "Renta",
     "Luz",
     "Agua",
@@ -38,6 +38,7 @@ NINE = {
     "Limpieza",
     "Otros",
     "Sin categoría",
+    "Comisiones de apps de entrega",
 }
 
 
@@ -248,10 +249,10 @@ def test_an_expense_from_the_drawer_changes_only_category_and_description(w: Wor
 
 
 # Categories ---------------------------------------------------------------------------------
-def test_the_nine_default_categories(w: World) -> None:
+def test_the_default_categories(w: World) -> None:
     got = w.api.get(CATS, headers=w.as_(w.mine))
     assert got.status_code == 200, got.text
-    assert {c["name"] for c in got.json()["items"]} == NINE
+    assert {c["name"] for c in got.json()["items"]} == DEFAULTS
     kinds = {c["name"]: c["kind"] for c in got.json()["items"]}
     assert [n for n, k in kinds.items() if k == "fixed"] and {n for n, k in kinds.items() if k == "fixed"} == {
         "Renta", "Luz", "Agua", "Gas"
@@ -260,7 +261,7 @@ def test_the_nine_default_categories(w: World) -> None:
     w.admin.execute("select app.seed_expense_categories(%s)", (w.mine.tenant,))
     assert (
         w.one("select count(*) from public.expense_category where tenant_id = %s", w.mine.tenant)
-        == 9
+        == 10
     )
 
 
@@ -465,7 +466,7 @@ def test_a_role_without_finance_gets_403_on_every_finance_route_and_writes_nothi
         )
     assert (
         w.one("select count(*) from public.expense_category where tenant_id = %s", w.mine.tenant)
-        == 9
+        == 10
     )
     assert w.one("select count(*) from public.expense where tenant_id = %s", w.mine.tenant) == 0
 
