@@ -1,5 +1,6 @@
 import { AxeBuilder } from '@axe-core/playwright';
 import { expect, type Page, test } from '@playwright/test';
+import { pickPeriod, viewPill } from './finance-helpers';
 import { navigation, signInDemo } from './shell-helpers';
 
 /**
@@ -109,13 +110,13 @@ for (const [name, size] of [
 test('the tabs share the period and the branch', async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 800 });
   await openSummary(page);
-  await expect(page.getByLabel('Periodo')).toHaveValue('week');
+  await expect(viewPill(page)).toHaveAccessibleName('Ver Semana');
   await expect(page.getByLabel('Sucursal')).toHaveValue('');
-  await page.getByLabel('Periodo').selectOption({ label: 'Mes' });
+  await pickPeriod(page, 'Mes');
   await page.getByRole('tab', { name: 'Desglose' }).click();
   await expect(page.getByTestId('breakdown')).toBeVisible();
   await page.getByRole('tab', { name: 'Resumen' }).click();
-  await expect(page.getByLabel('Periodo')).toHaveValue('month');
+  await expect(viewPill(page)).toHaveAccessibleName('Ver Mes');
   await expect(page.getByLabel('Sucursal')).toHaveValue('');
 });
 
@@ -320,7 +321,7 @@ test.describe('Para revisar, the daily chart, the split of sales (#1113, #1355)'
             await route.fulfill({ response: res, json: body });
           });
           await openSummary(page);
-          await page.getByLabel('Periodo').selectOption({ label: period });
+          await pickPeriod(page, period);
           await page.getByRole('button', { name: 'Utilidad', exact: true }).click();
           await expect(page.locator('.finance-bar.is-neg')).toHaveCount(1);
           const chart = await page.getByTestId('chart-bars').boundingBox();
@@ -360,14 +361,14 @@ test.describe('Para revisar, the daily chart, the split of sales (#1113, #1355)'
 
   test('the day period has no chart', async ({ page }) => {
     await openSummary(page);
-    await page.getByLabel('Periodo').selectOption({ label: 'Día' });
+    await pickPeriod(page, 'Día');
     await expect(page.getByTestId('profit')).toBeVisible();
     await expect(page.getByTestId('chart-bars')).toHaveCount(0);
   });
 
   test('the month has one bar per day', async ({ page }) => {
     await openSummary(page);
-    await page.getByLabel('Periodo').selectOption({ label: 'Mes' });
+    await pickPeriod(page, 'Mes');
     // the clock is frozen on the mock's demo day (2026-12-01): the month so far is one day
     await expect(page.locator('.finance-bar')).toHaveCount(1);
   });

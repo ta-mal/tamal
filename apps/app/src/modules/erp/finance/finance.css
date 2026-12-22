@@ -1168,3 +1168,326 @@
   border-top: 1px solid var(--border);
   font-weight: 700;
 }
+
+/* "Ver" and "Comparar con" (#1373): two pills that open the panel, with the branch at the right. */
+.finance-filters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px 20px;
+  align-items: center;
+}
+.finance-filter {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 0.875rem;
+  color: var(--muted-foreground);
+}
+.finance-filter button {
+  min-height: 44px;
+  padding: 0 16px;
+  border: 1px solid var(--input);
+  border-radius: 999px;
+  background: var(--card);
+  color: var(--foreground);
+  font: inherit;
+  font-weight: 600;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.finance-filter button.is-on {
+  border: 2px solid var(--primary);
+}
+.finance-filters .finance-place {
+  margin-left: auto;
+}
+@media (max-width: 599px) {
+  .finance-filters {
+    gap: 8px;
+  }
+  .finance-filter {
+    flex: 1 1 0;
+    flex-direction: column;
+    align-items: stretch;
+    gap: 4px;
+    min-width: 0;
+  }
+  .finance-filter button {
+    padding: 0 8px;
+  }
+  .finance-filters .finance-place {
+    flex: 1 1 100%;
+  }
+}
+
+/* The panel: the sheet of a phone, a window on a laptop. */
+.finance-period {
+  display: grid;
+  gap: 12px;
+}
+.finance-period h3,
+.finance-period p {
+  margin: 0;
+}
+.finance-period h3 {
+  font-size: 1rem;
+}
+.finance-period-views {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.finance-period-views button {
+  min-height: 44px;
+  padding: 0 16px;
+  border: 1px solid var(--input);
+  border-radius: 999px;
+  background: var(--card);
+  color: var(--foreground);
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+.finance-period-views button[aria-pressed='true'] {
+  background: var(--foreground);
+  border-color: var(--foreground);
+  color: var(--card);
+}
+.finance-dates {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+  align-items: end;
+}
+.finance-dates p {
+  color: var(--muted-foreground);
+  font-size: 0.875rem;
+}
+.finance-dates p strong {
+  color: var(--foreground);
+}
+.finance-date {
+  display: grid;
+  gap: 6px;
+  min-width: 0;
+}
+.finance-date label {
+  font-size: 0.8125rem;
+  font-weight: 600;
+  color: var(--muted-foreground);
+}
+.finance-date input {
+  box-sizing: border-box;
+  width: 100%;
+  min-width: 0;
+  height: 48px;
+  padding: 0 12px;
+  border: 1px solid var(--input);
+  border-radius: var(--radius-sm);
+  background: var(--card);
+  color: var(--foreground);
+  font: inherit;
+}
+.finance-period-modes {
+  display: grid;
+  gap: 8px;
+}
+.finance-period-modes label {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 64px;
+  padding: 8px 14px;
+  border: 2px solid var(--border);
+  border-radius: 14px;
+  background: var(--card);
+  cursor: pointer;
+}
+.finance-period-modes label.is-on {
+  border-color: var(--primary);
+  background: var(--accent);
+}
+.finance-period-modes input {
+  width: 20px;
+  height: 20px;
+  flex-shrink: 0;
+  accent-color: var(--primary);
+}
+.finance-period-modes label > span {
+  display: grid;
+  gap: 2px;
+}
+.finance-period-modes label > span > span {
+  color: var(--muted-foreground);
+  font-size: 0.875rem;
+}
+.finance-period-error {
+  color: var(--loss);
+  font-weight: 600;
+  font-size: 0.875rem;
+}
+
+/* The chart of two periods side by side: the compared bar, then this one; figures under. */
+.finance-cmp-key {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 4px 16px;
+  margin: 8px 0 0;
+  font-size: 0.875rem;
+}
+.finance-cmp-key span {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.finance-cmp-key i {
+  width: 12px;
+  height: 12px;
+  border-radius: 4px;
+}
+.finance-cmp-key .is-past {
+  background: var(--chart-neutral);
+}
+.finance-cmp-key .is-now {
+  background: var(--emerald);
+}
+.finance-cmp-key .is-goal {
+  width: 22px;
+  height: 0;
+  border-radius: 0;
+  border-top: 3px dotted currentColor;
+}
+.finance-cmp {
+  --plot: 170px;
+  display: flex;
+  gap: 4px;
+  align-items: flex-start;
+  padding-top: 12px;
+  min-width: 0;
+}
+.finance-cmp.is-dense {
+  gap: 2px;
+}
+.finance-cmp-col {
+  flex: 1 1 0;
+  min-width: 0;
+  display: grid;
+  /* a long name never widens its column over the next one's bars */
+  grid-template-columns: minmax(0, 1fr);
+  justify-items: center;
+  line-height: 1.45;
+  font-size: 0.8125rem;
+  white-space: nowrap;
+}
+.finance-cmp-plot {
+  position: relative;
+  justify-self: stretch;
+  display: flex;
+  justify-content: center;
+  gap: 2px;
+  height: var(--plot);
+  margin-bottom: 6px;
+}
+.finance-cmp-fill {
+  position: relative;
+  flex: 0 1 38%;
+  max-width: 40px;
+}
+.finance-cmp-fill::after {
+  content: '';
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: calc(var(--down) * var(--plot));
+  height: calc(var(--h) * var(--plot));
+  min-height: 3px;
+  border-radius: 6px 6px 2px 2px;
+}
+.finance-cmp-fill.is-neg::after {
+  bottom: auto;
+  top: calc(var(--up) * var(--plot));
+  border-radius: 2px 2px 6px 6px;
+}
+.finance-cmp-fill.is-past {
+  flex-basis: 30%;
+}
+.finance-cmp-fill.is-past::after {
+  background: var(--chart-neutral);
+}
+.finance-cmp-fill.is-now::after {
+  background: var(--emerald);
+}
+.finance-cmp-goal {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: calc((var(--down) + var(--g)) * var(--plot));
+  border-top: 3px dotted var(--foreground);
+}
+.finance-cmp-label {
+  font-weight: 700;
+  min-height: 1.45em;
+}
+/* a dense chart names every few bars: the name may run over its empty neighbours */
+.finance-cmp.is-dense .finance-cmp-col {
+  justify-items: start;
+}
+@media (max-width: 599px) {
+  .finance-cmp {
+    --plot: 140px;
+    gap: 2px;
+    font-size: 0.75rem;
+  }
+  .finance-cmp-col {
+    font-size: 0.75rem;
+    letter-spacing: -0.02em;
+  }
+  /* more than a week of columns on a phone: only the name; the figures are in the chips below */
+  .finance-cmp.is-many .finance-cmp-value,
+  .finance-cmp.is-many .finance-cmp-change {
+    display: none;
+  }
+  /* seven columns: the figure fits, the change goes on a smaller line */
+  .finance-cmp-change {
+    font-size: 0.6875rem;
+  }
+  .finance-cmp.is-many + .finance-chart-legend.is-week {
+    display: flex;
+  }
+  /* twelve months in under 28 px each */
+  .finance-cmp.is-many .finance-cmp-col {
+    font-size: 0.6875rem;
+    letter-spacing: -0.04em;
+  }
+}
+@media (min-width: 1024px) {
+  /* many columns take the whole width; "Para revisar" goes under them */
+  .finance-board:has(.finance-cmp.is-many) > .finance-lead {
+    grid-column: 1 / -1;
+  }
+  .finance-board:has(.finance-cmp.is-many) > .finance-missing,
+  .finance-board:has(.finance-cmp.is-many) > .finance-detail-error {
+    grid-column: 1 / -1;
+    grid-row: auto;
+  }
+  .finance-lead:not(.is-loss) .finance-cmp,
+  .finance-lead:not(.is-loss) .finance-cmp-key {
+    color: #fff;
+  }
+  .finance-lead:not(.is-loss) .finance-cmp-change {
+    color: #d7f5e6;
+  }
+  .finance-lead:not(.is-loss) .is-past::after,
+  .finance-lead:not(.is-loss) .finance-cmp-key .is-past {
+    background: rgba(255, 255, 255, 0.32);
+  }
+  .finance-lead:not(.is-loss) .is-now::after,
+  .finance-lead:not(.is-loss) .finance-cmp-key .is-now {
+    background: #d9f5e6;
+  }
+  .finance-lead:not(.is-loss) .finance-cmp-goal,
+  .finance-lead:not(.is-loss) .finance-cmp-key .is-goal {
+    border-color: #f2d45c;
+  }
+}

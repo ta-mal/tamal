@@ -41,5 +41,7 @@ export const B = {
     day: 'Aún no hay ventas hoy',
     week: 'Aún no hay ventas esta semana',
     month: 'Aún no hay ventas este mes',
+    year: 'Aún no hay ventas este año',
+    custom: 'No hay ventas en esas fechas',
   } satisfies Record<Period, string>,
 } as const;

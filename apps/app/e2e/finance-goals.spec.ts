@@ -1,5 +1,6 @@
 import { AxeBuilder } from '@axe-core/playwright';
 import { expect, type Page, test } from '@playwright/test';
+import { pickPeriod } from './finance-helpers';
 import { navigation, signInDemo } from './shell-helpers';
 
 /**
@@ -68,7 +69,7 @@ test('a month, with no line per day, says the goals in one sentence', async ({ p
   // the mock gives its whole $184,500 to the month's only day so far
   await goals(page, Array<number>(7).fill(9_000_000));
   await openSummary(page);
-  await page.getByLabel('Periodo').selectOption({ label: 'Mes' });
+  await pickPeriod(page, 'Mes');
   await expect(page.getByTestId('chart-goals')).toHaveText('Llegaste 1 de 1 día · 205% de la meta');
 });
 
