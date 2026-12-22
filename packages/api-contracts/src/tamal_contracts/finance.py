@@ -10,7 +10,7 @@ import datetime as dt
 from enum import StrEnum
 from uuid import UUID
 
-from pydantic import AwareDatetime, Field, JsonValue
+from pydantic import AwareDatetime, Field, JsonValue, field_validator
 
 from tamal_contracts.common import (
     BaseUnit,
@@ -314,6 +314,34 @@ class IncomeStatement(Model):
     granularity: Granularity
     periods: list[StatementPeriod]
     total: StatementPeriod
+
+
+# Sales goals ------------------------------------------------------------------------------------
+
+
+class SalesGoalDay(Model):
+    weekday: int = Field(strict=True, ge=1, le=7, description="1 = Monday ... 7 = Sunday.")
+    amount: PositiveCents = Field(description="The day's sales goal, without IVA.")
+
+
+class SalesGoalWeek(Model):
+    """A branch's goals by weekday. A weekday that is not listed has no goal."""
+
+    location_id: UUID
+    goals: list[SalesGoalDay]
+
+
+class SalesGoalWeekPut(Model):
+    """The whole week: a weekday left out loses its goal; an empty list clears the branch."""
+
+    goals: list[SalesGoalDay] = Field(max_length=7)
+
+    @field_validator("goals")
+    @classmethod
+    def _one_per_weekday(cls, goals: list[SalesGoalDay]) -> list[SalesGoalDay]:
+        if len({g.weekday for g in goals}) != len(goals):
+            raise ValueError("a weekday appears more than once")
+        return goals
 
 
 # Reports ---------------------------------------------------------------------------------------

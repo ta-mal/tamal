@@ -684,3 +684,62 @@ def read_statement(
 
     row = _run(s, "location", location_id, CHECK_ES, read)
     return f.IncomeStatement.model_validate(row[0])
+
+
+# Sales goals (TM-1357, `migrations/20261222100000_sales_goals.sql`) ------------
+def _sales_goals(s: Session, location_id: UUID | None, after_id: UUID | None, limit: int) -> Any:
+    rows = _run(
+        s, "location" if location_id else "sales goal", location_id, CHECK_ES,
+        lambda: s.conn.execute(
+            "select location_id, goals from app.read_sales_goals(%s, %s, %s)",
+            (location_id, after_id, limit),
+        ).fetchall(),
+    )  # fmt: skip
+    return [f.SalesGoalWeek(location_id=r[0], goals=r[1]) for r in rows]
+
+
+@router.get(
+    "/finance/sales-goals",
+    tags=[TAG],
+    summary="List the sales goals by branch and weekday",
+    description="One item per branch you can see (or the one asked), with no goals when it has"
+    " none. A `location_id` you cannot see is `404`.",
+    responses={404: _RESPONSES[404]},
+    **perm(P.finance_read),
+)
+def list_sales_goals(
+    s: UserSession,
+    location_id: Annotated[UUID | None, Query()] = None,
+    limit: Limit = 100,
+    cursor: CursorParam = None,
+) -> Page[f.SalesGoalWeek]:
+    _need(s, P.finance_read, "sales goal")
+    got = _sales_goals(s, location_id, after(cursor), limit + 1)
+    return page(got, limit, lambda m: m.location_id)
+
+
+@router.put(
+    "/finance/sales-goals/{location_id}",
+    tags=[TAG],
+    summary="Replace a branch's sales goals",
+    description="Replaces the branch's whole week at once: a weekday left out loses its goal, and"
+    " an empty list clears it. Sending the same week again changes nothing. Changing a goal also"
+    " changes how past weeks read.",
+    responses={404: _RESPONSES[404], 422: _RESPONSES[422]},
+    **perm(P.finance_write),
+)
+def replace_sales_goals(
+    location_id: UUID, body: f.SalesGoalWeekPut, s: UserSession
+) -> f.SalesGoalWeek:
+    _need(s, P.finance_write, "sales goal", location_id)
+    goals = Jsonb(body.model_dump(mode="json")["goals"])
+    _run(
+        s, "location", location_id, CHECK_ES,
+        lambda: s.conn.execute(
+            "select app.replace_sales_goals(%s, %s, %s)", (location_id, goals, s.request_id)
+        ),
+    )  # fmt: skip
+    # the week just written: the request's own transaction, the branch already checked
+    return f.SalesGoalWeek(
+        location_id=location_id, goals=sorted(body.goals, key=lambda g: g.weekday)
+    )

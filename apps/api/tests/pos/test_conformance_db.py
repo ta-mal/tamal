@@ -301,6 +301,11 @@ def catalog(w: Walk, who: dict[str, str]) -> UUID:
         params={"start": "2026-12-01", "end": SALES_TODAY.isoformat(), "location_id": loc["id"]},
     )  # fmt: skip
     w.call("DELETE", "/v1/finance/payroll/{id}", 204, who, id=pay["id"])
+    w.call(  # TM-1357: the branch's week of sales goals, then read back
+        "PUT", "/v1/finance/sales-goals/{location_id}", 200, who, location_id=loc["id"],
+        body={"goals": [{"weekday": 1, "amount": 2000000}]},
+    )  # fmt: skip
+    w.call("GET", "/v1/finance/sales-goals", 200, who, params={"location_id": loc["id"]})
     w.call("DELETE", "/v1/finance/expense-categories/{id}", 204, who, id=exp_cat["id"])
     # archive what the walk made, the item first (a category with an active item is refused)
     for template, row in (

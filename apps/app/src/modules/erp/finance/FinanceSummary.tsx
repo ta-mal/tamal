@@ -1,5 +1,12 @@
-import { type KeyboardEvent, useCallback, useId, useMemo, useRef } from 'react';
-import { type Dashboard, type IncomeStatement, isApiError } from '@tamal/api-client';
+import { type KeyboardEvent, useCallback, useId, useMemo, useRef, useState } from 'react';
+import {
+  type Dashboard,
+  type IncomeStatement,
+  isApiError,
+  roleHasPermission,
+  type SalesGoalWeek,
+} from '@tamal/api-client';
+import { toast } from 'sonner';
 import { connectionStatus } from '../../../connectivity/connectivity';
 import { useConnectivity } from '../../../connectivity/store';
 import type { AdminContextValue } from '../../admin/AdminContext';
@@ -26,6 +33,8 @@ import { Breakdown } from './Breakdown';
 import { DayChart, Missing, ResultFigure, SalesShare } from './SummaryBlocks';
 import { primeCost } from './statement';
 import { BestWorstDishes } from './BestWorstDishes';
+import { type ClosedDays, dayGoal } from './goals';
+import { SalesGoalsSheet } from './SalesGoalsSheet';
 import { SUMMARY_ES as T } from './summaryStrings';
 
 const PERIODS: readonly Period[] = ['day', 'week', 'month'];
@@ -111,6 +120,21 @@ export function FinanceSummary({
   }, [api, key, range, place]);
   const { data, failed, reload } = useServerData(fetchIt, key, onExpired, T.error);
   const current = data !== null && data.key === key ? data : null;
+  // the goals are apart from the figures: when they fail, the chart just has none
+  const fetchGoals = useCallback(async () => {
+    const [weeks, places] = await Promise.all([
+      api.listAll('listSalesGoals'),
+      // without the branches' closed days, every branch counts as open
+      api.listAll('listLocations').catch((e: unknown) => {
+        if (isApiError(e) && e.status === 401) throw e;
+        return [];
+      }),
+    ]);
+    const closed: ClosedDays = new Map(places.map((l) => [l.id, l.closed_weekdays ?? []]));
+    return { weeks, closed };
+  }, [api]);
+  const goals = useServerData(fetchGoals, api, onExpired, T.error);
+  const [editing, setEditing] = useState(false);
   const status = connectionStatus(useConnectivity());
   const tabs = useRef<Record<string, HTMLButtonElement | null>>({});
 
@@ -192,6 +216,20 @@ export function FinanceSummary({
               ))}
             </select>
           </div>
+          {/* here and not on the chart: goals are set before the week has sales */}
+          {tab === 'summary' &&
+            goals.data !== null &&
+            roleHasPermission(admin.role, 'finance.write') && (
+              <button
+                type="button"
+                className="btn btn-outline finance-goals-open"
+                onClick={() => {
+                  setEditing(true);
+                }}
+              >
+                {T.goals.open}
+              </button>
+            )}
           {onNewExpense !== undefined && (
             <button type="button" className="btn btn-primary finance-new" onClick={onNewExpense}>
               {T.newExpense}
@@ -230,9 +268,30 @@ export function FinanceSummary({
             today={today}
             onOpenExpenses={onOpenExpenses}
             onRetry={reload}
+            goals={goals.data}
+            place={place}
           />
         )}
       </div>
+      {editing && goals.data !== null && (
+        <SalesGoalsSheet
+          admin={admin}
+          weeks={goals.data.weeks}
+          place={place}
+          today={today}
+          onClose={() => {
+            setEditing(false);
+          }}
+          onSaved={(week) => {
+            goals.change((g) => ({
+              ...g,
+              weeks: g.weeks.map((w) => (w.location_id === week.location_id ? week : w)),
+            }));
+            setEditing(false);
+            toast.success(T.goals.saved);
+          }}
+        />
+      )}
     </div>
   );
 }
@@ -246,6 +305,8 @@ function Figures({
   today,
   onOpenExpenses,
   onRetry,
+  goals,
+  place,
 }: {
   d: Dashboard;
   statement: IncomeStatement | null;
@@ -255,7 +316,13 @@ function Figures({
   today: string;
   onOpenExpenses: (() => void) | undefined;
   onRetry: () => void;
+  goals: { weeks: SalesGoalWeek[]; closed: ClosedDays } | null;
+  place: string;
 }) {
+  const bars =
+    statement === null || period === 'day'
+      ? null
+      : dayBars(statement.periods, today, period, range.start);
   const missing =
     statement === null ? (
       <p className="finance-detail-error" role="status">
@@ -295,8 +362,16 @@ function Figures({
             testId="profit"
           />
         </section>
-        {statement !== null && period !== 'day' && (
-          <DayChart bars={dayBars(statement.periods, today, period, range.start)} period={period} />
+        {bars !== null && (
+          <DayChart
+            bars={bars}
+            period={period}
+            goals={
+              goals === null
+                ? undefined
+                : bars.map((b) => dayGoal(b.date, goals.weeks, goals.closed, place))
+            }
+          />
         )}
       </div>
       {missing}

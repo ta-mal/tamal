@@ -125,6 +125,7 @@ GETS: list[tuple[str, dict[str, str]]] = [
     (f"/v1/locations/{LOC}/pay-tokens", {}),
     (f"/v1/locations/{LOC}/payment-account", {}),
     (f"/v1/locations/{LOC}/qr-pay", {}),
+    ("/v1/finance/sales-goals", {}),
 ]
 # #870: the GETs that need what a test makes first (a table token, a checkout, a refund);
 # test_mock_qr_guest.py and test_mock_qr_restaurant.py call each of them.
@@ -402,6 +403,25 @@ def test_the_demo_adds_up() -> None:
     assert (
         variance["lines"][0]["name"] == "Bistec de res"
         and variance["lines"][0]["difference_value"] == -42000  # 2 kg of bistec at $210/kg
+    )
+
+
+def test_the_demo_has_one_branch_with_a_whole_week_of_goals_and_one_missing_a_day() -> None:
+    items = client.get("/v1/finance/sales-goals").json()["items"]
+    days = [[g["weekday"] for g in w["goals"]] for w in items]
+    assert items[0]["location_id"] == LOC and days == [[1, 2, 3, 4, 5, 6, 7], [1, 3, 4, 5, 6, 7]]
+    one = client.get("/v1/finance/sales-goals", params={"location_id": LOC}).json()["items"]
+    assert one == items[:1]
+    put = client.put(
+        f"/v1/finance/sales-goals/{LOC}",
+        json={"goals": [{"weekday": 7, "amount": 5}, {"weekday": 1, "amount": 3}]},
+    )
+    assert [g["weekday"] for g in put.json()["goals"]] == [1, 7]
+    twice = {"goals": [{"weekday": 1, "amount": 3}, {"weekday": 1, "amount": 4}]}
+    assert client.put(f"/v1/finance/sales-goals/{LOC}", json=twice).status_code == 422
+    assert (
+        client.put(f"/v1/finance/sales-goals/{uuid4()}", json=twice | {"goals": []}).status_code
+        == 404
     )
 
 
@@ -1149,7 +1169,7 @@ def test_an_un_paired_device_is_told_so() -> None:
 
 def test_the_server_answers_with_no_token_at_all() -> None:
     health = Health.model_validate(client.get("/v1/health").json())
-    assert health.status == "ok" and health.api_version == SPEC["info"]["version"] == "0.69.0"
+    assert health.status == "ok" and health.api_version == SPEC["info"]["version"] == "0.70.0"
     assert health.min_app_version == "0.1.0"
 
 

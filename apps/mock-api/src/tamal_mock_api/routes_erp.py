@@ -792,6 +792,34 @@ def get_income_statement(
     return demo.income_statement(granularity, start, end)
 
 
+@router.get(
+    "/finance/sales-goals",
+    tags=[FINANCE],
+    summary="List the sales goals by branch and weekday",
+    **perm(P.finance_read),
+)
+def list_sales_goals(
+    location_id: OptionalLocation = None, limit: Limit = 100, cursor: CursorParam = None
+) -> Page[f.SalesGoalWeek]:
+    rows = [w for w in demo.SALES_GOALS if location_id in (None, w.location_id)]
+    return page(rows, limit, cursor)
+
+
+@router.put(
+    "/finance/sales-goals/{location_id}",
+    tags=[FINANCE],
+    summary="Replace a branch's sales goals",
+    **perm(P.finance_write),
+)
+def replace_sales_goals(location_id: UUID, body: f.SalesGoalWeekPut) -> f.SalesGoalWeek:
+    # the mock stores nothing: it echoes the week it would have saved
+    if location_id not in [w.location_id for w in demo.SALES_GOALS]:
+        raise not_found("location")
+    return f.SalesGoalWeek(
+        location_id=location_id, goals=sorted(body.goals, key=lambda g: g.weekday)
+    )
+
+
 # Reports and alerts --------------------------------------------------------------------------
 
 
