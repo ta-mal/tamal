@@ -52,7 +52,10 @@ export function BillSheet({
       stopped = true;
     };
   }, []);
-  const view = useMemo(() => billView(order, checkId, presets), [order, checkId, presets]);
+  const view = useMemo(
+    () => billView(order, checkId, presets, weightItems),
+    [order, checkId, presets, weightItems],
+  );
   return (
     <Sheet
       onClose={onClose}
