@@ -683,7 +683,8 @@ Functions to write with these tables (SQL, in centavos):
 - `explode_sale_line(order_line)`: recipe in effect on the business date, plus modifier
   effects, to stock movements. A prepared ingredient with stock is discounted as itself.
 - `daily_fixed_cost(location, date)`: recurring expenses and payroll spread over the open days.
-- `income_statement(location, start, end, granularity)`.
+- `income_statement(location, start, end, granularity)`. Gross profit is net sales less cost of
+  goods and less waste (TM-1356).
 - `count_variance(count)`: a definer, since the expected quantities it reads
   (`stock_count_expected`) were `inventory.write`, which `support` lacks (contract v0.27, #564);
   since TM-659 they are `costing.read`, so it may be built as an invoker.

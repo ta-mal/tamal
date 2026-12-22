@@ -40,5 +40,38 @@ select ok(not has_function_privilege('service_role', 'app.income_statement_days(
 select ok(has_function_privilege('authenticated', 'app.read_income_statement(date, date, uuid, text)', 'execute'), 'the read is for authenticated');
 select ok(not has_function_privilege('anon', 'app.read_income_statement(date, date, uuid, text)', 'execute'), 'not for anon');
 
+-- TM-1356: waste is part of the cost of sales: gross and net profit fall by exactly it, at every granularity. A voided dish that was
+-- cooked (sale, its return, then waste) is in waste_value only, never also in cost_of_goods; a sold dish is in cost_of_goods only.
+\set ING '''1a1a1a1a-0000-7000-8000-000000000196'''
+\set USER '''05e5e5e5-0000-7000-8000-000000000196'''
+insert into public.app_user (id, name) values (:USER, 'Dueña');
+insert into public.membership (tenant_id, user_id, role, location_ids, all_locations) values (:TA, :USER, 'owner', null, true);
+insert into public.ingredient (id, tenant_id, name, base_unit) values (:ING, :TA, 'Maiz', 'g');
+insert into public.stock_movement (tenant_id, location_id, ingredient_id, kind, qty_delta, unit_cost, value, occurred_at, business_date,
+                                   source_type, source_id, source_line_id)
+select :TA, :LOC, :ING, k::app.stock_movement_kind, q, 10, (q * 1000)::bigint, '2099-03-15 18:00+00', '2099-03-15', s,
+       case when s = 'order_line' then '0e0e0e0e-0000-7000-8000-000000000196'::uuid else gen_random_uuid() end,
+       case when s = 'order_line' then l::uuid end
+from (values ('sale', -3, 'order_line', '11111111-0000-7000-8000-000000000196'),
+             ('sale_return', 3, 'order_line', '11111111-0000-7000-8000-000000000196'),
+             ('waste', -3, 'waste', null),
+             ('sale', -1.5, 'order_line', '22222222-0000-7000-8000-000000000196'),
+             ('waste', -0.9, 'waste', null)) v (k, q, s, l);
+
+set local role authenticated;
+select set_config('request.jwt.claims', json_build_object('tenant_id', :TA, 'app_user_id', :USER, 'app_role', 'owner',
+                                                          'session', 'account', 'location_ids', null)::text, true);
+-- net sales 10000; cost 1500; waste 3000 + 900 = 3900; gross 4600; card fee 305; net 4295
+select is((select concat_ws('/', l ->> 'net_sales', l ->> 'cost_of_goods', l ->> 'waste_value', l ->> 'gross_profit', l ->> 'net_profit',
+                            l ->> 'net_margin_pct')
+           from (select app.read_income_statement('2099-03-15', '2099-03-15', :LOC, g) -> 'total' -> 'lines' as l) x),
+          '10000/1500/3900/4600/4295/42.9500', 'waste comes off the profit: ' || g)
+from unnest(array['day', 'week', 'month', 'total']) g;
+select is((select p -> 'lines' ->> 'net_profit' from jsonb_array_elements(
+             app.read_income_statement('2099-03-09', '2099-03-22', :LOC, g) -> 'periods') p where p -> 'lines' ->> 'waste_value' <> '0'),
+          '4295', 'and in its own period: ' || g)
+from unnest(array['day', 'week']) g;
+reset role;
+
 select * from finish();
 rollback;

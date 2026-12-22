@@ -517,3 +517,43 @@ def test_a_second_worker_gets_none_and_a_busy_tenant_waits(kitchen: Kitchen) -> 
         out = kitchen.run()
         assert out["busy_tenants"] == 1 and out["sold"] == 0
     assert kitchen.run()["sold"] == 1  # the next run takes it
+
+
+@pytest.mark.parametrize(("void", "cost", "waste"), [(None, 520, 0), (False, 0, 0), (True, 0, 520)])
+def test_the_income_statement_counts_a_dish_once(
+    kitchen: Kitchen, void: bool | None, cost: int, waste: int
+) -> None:
+    """TM-1356: waste comes off the profit, so no dish may be in both cost_of_goods and waste_value:
+    a sold dish is cost, a void before preparation is neither, a void after it is waste only."""
+    rig = kitchen.rig
+
+    def statement(day: object) -> tuple[int, int]:
+        with psycopg.connect(rig.db_url) as a:  # the function is the owner's, no client's
+            row = a.execute(
+                "select cost_of_goods, waste_value from app.income_statement_days(%s, %s, %s, %s)",
+                (rig.tenant, [rig.here], day, day),
+            ).fetchone()
+        assert row
+        return int(row[0]), int(row[1])
+
+    day = kitchen.sold(sent=False).business_date
+    cost_before, waste_before = statement(day)
+    order = kitchen.sold()
+    kitchen.run()
+    if void is not None:
+        kitchen.void(order, prepared=void)
+        kitchen.run()
+    # the order's cost counts once it is a fact: closed, with its paid ticket
+    kitchen.admin(
+        "update public.pos_order set status = 'closed', closed_at = opened_at where id = %s",
+        order.id,
+    )
+    kitchen.admin(
+        "insert into public.sale_ticket (tenant_id, location_id, source_id, external_id, batch_id,"
+        " business_date, subtotal, discount, tax, tip, total, status)"
+        " select %s, %s, x.source_id, %s, x.batch_id, %s, 0, 0, 0, 0, 0, 'paid'"
+        " from app.pos_sales_batch(%s, %s, %s) x",
+        rig.tenant, rig.here, str(order.id), day, rig.tenant, rig.here, day,
+    )  # fmt: skip
+    after = statement(day)
+    assert (after[0] - cost_before, after[1] - waste_before) == (cost, waste)
