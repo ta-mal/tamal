@@ -58,12 +58,18 @@ test('"Todas" draws a day only when every branch has a goal for it', async ({ pa
   await expect(day(page, '2026-11-30')).toHaveAttribute('data-goal', '3300000');
   await expect(day(page, '2026-11-30')).toContainText('✓ Meta');
   await expect(day(page, '2026-12-01')).not.toHaveAttribute('data-goal');
-  await expect(page.getByTestId('chart-goals')).toContainText(
-    'llegaste 1 de 1 día · 254% de la meta',
-  );
-  await page.getByRole('button', { name: 'Utilidad', exact: true }).click();
+  // a week says it on its bars
   await expect(page.getByTestId('chart-goals')).toHaveCount(0);
+  await page.getByRole('button', { name: 'Utilidad', exact: true }).click();
   await expect(page.locator('.finance-bar-goal')).toHaveCount(0);
+});
+
+test('a month, with no line per day, says the goals in one sentence', async ({ page }) => {
+  // the mock gives its whole $184,500 to the month's only day so far
+  await goals(page, Array<number>(7).fill(9_000_000));
+  await openSummary(page);
+  await page.getByLabel('Periodo').selectOption({ label: 'Mes' });
+  await expect(page.getByTestId('chart-goals')).toHaveText('Llegaste 1 de 1 día · 205% de la meta');
 });
 
 for (const [name, size] of [
@@ -79,9 +85,7 @@ for (const [name, size] of [
       await openSummary(page);
       await expect(day(page, '2026-11-30')).toContainText('Faltó $6,136');
       await expect(day(page, '2026-12-01')).toContainText('✓ Meta');
-      await expect(page.getByTestId('chart-goals')).toContainText(
-        'llegaste 1 de 2 días · 102% de la meta',
-      );
+      await expect(page.getByTestId('chart-goals')).toHaveCount(0);
       const chart = await page.getByTestId('chart-bars').boundingBox();
       const line = await day(page, '2026-12-06').locator('.finance-bar-goal').boundingBox();
       if (chart === null || line === null) throw new Error('missing boxes');

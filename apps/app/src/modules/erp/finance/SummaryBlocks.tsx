@@ -144,7 +144,8 @@ export function DayChart({
   // goals are about sales: the profit view has none
   const goalAt = view === 'sales' ? bars.map((_, i) => goals?.[i] ?? null) : [];
   const hasGoals = goalAt.some((g) => g !== null);
-  // shortcut: a month's thin bars get the summary line only, no line or mark per day
+  // shortcut: a month's thin bars get the summary line only, no line or mark per day; a week has
+  // both on its bars, so it needs no summary
   const lines = hasGoals && period === 'week';
   const progress = goalProgress(bars.map((b, i) => ({ sales: b.sales, goal: goalAt[i] ?? null })));
   // the goal fits the scale even when it is above every bar
@@ -164,17 +165,9 @@ export function DayChart({
   return (
     <section className="finance-chart card card-glass" aria-labelledby={title}>
       <ChartHead id={title} title={T.chart.title[view]} view={view} onView={setView} />
-      {hasGoals && (
+      {hasGoals && !lines && progress !== null && (
         <p className="finance-goals-line" data-testid="chart-goals">
-          {lines && (
-            <span className="finance-goals-key">
-              <span className="finance-goals-swatch" aria-hidden="true" />
-              {T.goals.dayLine}
-            </span>
-          )}
-          {progress !== null && (
-            <span>{T.goals.progress(progress.reached, progress.days, progress.pct)}</span>
-          )}
+          {T.goals.progress(progress.reached, progress.days, progress.pct)}
         </p>
       )}
       <ul className="finance-sr" data-testid="chart-days">

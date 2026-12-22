@@ -85,15 +85,9 @@ export function CompareChart({
         view={view}
         onView={setView}
       />
-      {progress !== null && (
+      {!lines && progress !== null && (
         <p className="finance-goals-line" data-testid="chart-goals">
-          {lines && (
-            <span className="finance-goals-key">
-              <span className="finance-goals-swatch" aria-hidden="true" />
-              {T.goals.dayLine}
-            </span>
-          )}
-          <span>{T.goals.progress(progress.reached, progress.days, progress.pct)}</span>
+          {T.goals.progress(progress.reached, progress.days, progress.pct)}
         </p>
       )}
       {compares && (
@@ -106,6 +100,12 @@ export function CompareChart({
             <i className="is-now" aria-hidden="true" />
             {heads.current}
           </span>
+          {goalTop > 0 && (
+            <span>
+              <i className="is-goal" aria-hidden="true" />
+              {T.goals.dayLine}
+            </span>
+          )}
         </p>
       )}
       <ul className="finance-sr" data-testid="chart-days">
