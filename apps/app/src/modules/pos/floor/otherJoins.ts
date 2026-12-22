@@ -8,27 +8,20 @@ import type { Floor } from '../../../local/queries';
  */
 export type KnownMarks = Map<string, Set<string>>;
 
-/** A bill this tablet had not seen before is only news when its mark is this recent. */
-// TODO: #1298 the mark's time is the other tablet's clock.
-export const NEW_BILL_MARK_MS = 120_000;
-
 const marksOf = (order: Order) =>
   (order.events ?? []).filter((event) => event.kind === 'merged_in');
 
 /**
- * The tables whose bills another device joined since the last call. `known` is updated in place;
- * the first call (`known` empty and `first`) only learns what is already there. A bill that
- * appears later (the other tablet made it and joined it already) counts only for a mark of the
- * last two minutes, so a first pull of old history says nothing. A join this device made itself
- * is told by its own words and never counted here.
+ * The tables whose bills another device joined since the last call. `known` is updated in place.
+ * #1298 (proposed, recommended default): no clock is read, since a mark's time is the other
+ * tablet's clock. The first floor this tablet holds any bill of (`known` still empty) is what it
+ * already had or its first pull of history: it is only learned, said nothing about, whether it is
+ * the first call or a later one after an empty floor. Every bill that appears after that is news
+ * when it carries a mark of another device. A join this device made itself is told by its own
+ * words and never counted here.
  */
-export function joinsByOthers(
-  floor: Floor,
-  known: KnownMarks,
-  first: boolean,
-  deviceId: string | null,
-  nowMs: number,
-): string[] {
+export function joinsByOthers(floor: Floor, known: KnownMarks, deviceId: string | null): string[] {
+  const first = known.size === 0;
   const tables: string[] = [];
   for (const area of floor.areas) {
     for (const each of area.tables) {
@@ -38,11 +31,7 @@ export function joinsByOthers(
         const before = known.get(order.id);
         known.set(order.id, new Set([...(before ?? []), ...marks.map((mark) => mark.id)]));
         if (first || told) continue;
-        const fresh = marks.filter((mark) =>
-          before === undefined
-            ? nowMs - Date.parse(mark.at) <= NEW_BILL_MARK_MS
-            : !before.has(mark.id),
-        );
+        const fresh = marks.filter((mark) => !before?.has(mark.id));
         if (fresh.length === 0 || fresh.every((mark) => mark.device_id === deviceId)) continue;
         told = true;
         tables.push(each.table.id);

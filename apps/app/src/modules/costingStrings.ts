@@ -7,7 +7,9 @@ import type { CostConfidence, PriceSource } from '@tamal/api-client';
  *
  * DECISION (proposed, 2026-12-14, TM-191): the wording below, the default order (what leaves
  * the most first), "Sin costo" for a dish with no recipe or an unpriced ingredient, "Estimado"
- * for an old or guessed price, and "Arriba del objetivo (30 %)" for a dish above its target.
+ * for an old or guessed price.
+ *
+ * TM-1353 (approved 2026-12-22): the screen speaks of margin against its goal, not of cost %.
  */
 export const COSTING_ES = {
   loading: 'Calculando los costos…',
@@ -26,22 +28,20 @@ export const COSTING_ES = {
   pricesWhat: 'Cómo ha cambiado el precio de cada insumo.',
   place: 'Sucursal',
   segmentsLabel: 'Qué platillos ver',
-  segments: { all: 'Todos', over: 'Pasan de su objetivo', norecipe: 'Sin receta' },
-  stripCount: (n: number) =>
-    n === 1 ? 'platillo pasa de su objetivo' : 'platillos pasan de su objetivo',
-  stripTitle: 'Lo más urgente',
-  stripDish: (name: string, pct: string, target: string) =>
-    `${name}: ${pct} (su objetivo, ${target})`,
+  segments: { all: 'Todos', over: 'Abajo de su meta', norecipe: 'Sin receta' },
+  reachN: (reach: number, total: number) => `${String(reach)} de ${String(total)}`,
+  reachWords: (total: number) =>
+    total === 1 ? 'platillo llega a su meta de margen' : 'platillos llegan a su meta de margen',
   charge: (price: string) => `Cóbralo a ${price}`,
   orLower: (cost: string) => `o baja su costo a ${cost} por plato`,
-  waysOut: 'Dos formas de volver a su objetivo',
+  waysOut: 'Dos formas de llegar a su meta',
   noData: 'sin dato',
-  target: (t: string) => `obj. ${t}`,
+  goal: (goal: string) => `meta ${goal}`,
+  reaches: 'llega a su meta',
+  below: 'abajo de su meta',
+  explain:
+    'Ganancia bruta = precio sin IVA − costo de insumos. Margen = ganancia bruta ÷ precio sin IVA. Verde: llega a su meta o la pasa.',
   close: 'Cerrar detalle',
-  colAction: 'Qué hacer',
-  colPctTarget: 'Costo % y su objetivo',
-  colMarginShort: 'Te deja',
-  barLabel: (pct: string, target: string) => `${pct} de costo; su objetivo, ${target}`,
   listLabel: 'Costo de cada platillo',
   tableLabel: 'Costo de cada platillo',
   count: (shown: number, total: number) =>
@@ -50,14 +50,13 @@ export const COSTING_ES = {
       : `${String(shown)} de ${String(total)} platillos`,
   colDish: 'Platillo',
   colCategory: 'Categoría',
-  colPrice: 'Precio con IVA',
-  colPriceShort: 'Precio',
+  colPrice: 'Precio (con IVA)',
   colPriceNet: 'Precio sin IVA',
   colCost: 'Costo',
-  colPct: 'Costo %',
-  colTarget: 'Objetivo %',
+  colProfit: 'Ganancia bruta',
   colMargin: 'Margen',
-  colMarginCard: 'Margen con comisión de tarjeta',
+  colGoal: 'Meta de margen',
+  colMarginCard: 'Ganancia bruta con comisión de tarjeta',
   colSuggested: 'Precio sugerido',
   colStatus: 'Estado',
   none: '—',
@@ -66,7 +65,7 @@ export const COSTING_ES = {
   costWord: 'Costo',
   marginWord: 'Margen',
   noCategory: 'Sin categoría',
-  overTargetBy: (target: string) => `Arriba del objetivo (${target})`,
+  belowGoal: (goal: string) => `Abajo de su meta (${goal})`,
   confidence: {
     confirmed: 'Confirmado',
     estimated: 'Estimado',
@@ -82,7 +81,7 @@ export const COSTING_ES = {
   detailLoading: 'Cargando el detalle…',
   detailError: 'No se pudo cargar el detalle de este platillo.',
   summary: 'Resumen',
-  noSuggested: 'Con el precio actual ya cumple el objetivo.',
+  noSuggested: 'Con el precio actual ya llega a su meta.',
   components: 'De dónde sale el costo',
   componentsLabel: 'Ingredientes del platillo',
   noComponents: 'Este platillo todavía no tiene receta.',

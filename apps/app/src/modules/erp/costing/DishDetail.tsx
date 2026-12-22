@@ -8,12 +8,13 @@ import {
   costToTarget,
   dateEs,
   fewerZeros,
+  marginAgainstGoal,
   pct1,
   pesos,
   pesosRound,
   topComponents,
 } from './costing';
-import { CostChips } from './DishRows';
+import { CostChips, Margin } from './DishRows';
 import { PriceHistory } from './PriceHistory';
 
 /** How many ingredients get their price history shown: the ones that weigh most. */
@@ -87,9 +88,14 @@ export function DishDetail({
         <Figure label={T.colPrice} value={pesos(d.price)} />
         <Figure label={T.colPriceNet} value={pesos(d.price_net)} />
         <Figure label={T.colCost} value={d.cost == null ? T.noCost : pesos(d.cost)} />
-        <Figure label={T.colPct} value={pct1(d.food_cost_pct)} />
-        <Figure label={T.colTarget} value={pct1(d.target_food_cost_pct)} />
-        <Figure label={T.colMargin} value={d.margin == null ? T.none : pesos(d.margin)} />
+        <div>
+          <dt>{T.colMargin}</dt>
+          <dd>
+            <Margin dish={d} withGoal={false} />
+          </dd>
+        </div>
+        <Figure label={T.colGoal} value={marginAgainstGoal(d).goal} />
+        <Figure label={T.colProfit} value={d.margin == null ? T.none : pesos(d.margin)} />
         <Figure
           label={T.colMarginCard}
           value={d.margin_after_card_fee == null ? T.none : pesos(d.margin_after_card_fee)}
