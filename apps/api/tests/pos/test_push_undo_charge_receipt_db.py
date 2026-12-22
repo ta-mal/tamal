@@ -52,6 +52,22 @@ def test_an_undo_received_an_hour_after_the_payment_needs_a_manager(rig: Rig) ->
     assert stored is not None and stored.payments[0].reversal is not None  # stored, never refused
 
 
+def test_an_honest_undo_stays_clean_when_the_order_is_pushed_again_later(rig: Rig) -> None:
+    """From the receipts the database kept (payment and reversal), not from this push's clock."""
+    tablet, cashier = rig.device(), rig.person("cashier")
+    order = charged_part(rig, tablet, cashier)
+    undo = undone(order, cashier)
+    soon = dt.datetime.now(dt.UTC) + dt.timedelta(seconds=5)
+    assert (
+        SyncFlag.permission_missing
+        not in rig.push(tablet, orders=[undo], sent=soon).results[0].flags
+    )
+    # The same order again two hours on (a second tablet, a retry): still clean.
+    later = soon + dt.timedelta(hours=2)
+    again = rig.push(tablet, orders=[undo], sent=later)
+    assert SyncFlag.permission_missing not in again.results[0].flags
+
+
 def test_an_undo_received_right_after_the_payment_is_clean(rig: Rig) -> None:
     tablet, cashier = rig.device(), rig.person("cashier")
     order = charged_part(rig, tablet, cashier)
