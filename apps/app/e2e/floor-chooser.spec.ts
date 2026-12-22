@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { type BrowserContext, expect, type Page, test } from '@playwright/test';
-import { enter, leaveOrder, pairByLink } from './helpers';
+import { enter, leaveOrder, pairByLink, tapDish } from './helpers';
 import { listOrderIds } from './server-orders';
 
 /**
@@ -60,7 +60,7 @@ const tile = (page: Page, label: string) =>
 async function add(page: Page, dish: string): Promise<void> {
   const menu = page.getByRole('region', { name: 'Menú', exact: true });
   await menu.getByRole('searchbox', { name: 'Buscar en el menú' }).fill(dish);
-  await menu.getByRole('button', { name: new RegExp(dish) }).click();
+  await tapDish(menu.getByRole('button', { name: new RegExp(dish) }));
 }
 
 test('a table with two orders asks which, and picking one opens it straight (#1166)', async ({
