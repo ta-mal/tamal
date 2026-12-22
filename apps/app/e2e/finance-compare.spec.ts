@@ -288,7 +288,7 @@ test('the default view keeps its figures and words', async ({ page }) => {
     'Ventas netas · sin IVA $184,500 100.0% $171,200 +$13,300',
     'Costo de insumos $62,800 34.0% $56,500 −$6,300',
     'Merma $860 0.5% $720 −$140',
-    'Utilidad bruta · ventas − insumos − merma $120,840 65.5% $113,980 +$6,860',
+    'Utilidad bruta · ventas − insumos − merma − faltantes $120,840 65.5% $113,980 +$6,860',
     'Nómina $28,500 15.4% $23,780 −$4,720',
     '▸ Gastos fijos · renta, luz, agua y gas $8,517 4.6% $8,517 $0',
     '▸ Gastos variables · mantenimiento $1,200 0.7% $383 −$817',
