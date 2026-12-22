@@ -107,6 +107,8 @@ for (const size of SIZES) {
         .click();
       await expect(page.getByRole('heading', { name: 'Para llevar' })).toBeVisible();
       await page.getByRole('button', { name: 'Nombre (opcional)' }).click();
+      // Typing starts once the sheet's field has the focus (main CI lost the first letters).
+      await expect(page.getByRole('textbox', { name: 'Nombre' })).toBeFocused();
       await page.keyboard.type(who);
       await page.keyboard.press('Enter');
       await expect(page.getByRole('heading', { name: `${who} · Para llevar` })).toBeVisible();
