@@ -314,8 +314,7 @@
   .finance-lead:not(.is-loss) .finance-goals-line {
     color: #d7f5e6;
   }
-  .finance-lead:not(.is-loss) .finance-bar-goal,
-  .finance-lead:not(.is-loss) .finance-goals-swatch {
+  .finance-lead:not(.is-loss) .finance-bar-goal {
     border-color: #f2d45c;
   }
   .finance-lead:not(.is-loss) .finance-bar.is-today .finance-bar-fill {
@@ -586,23 +585,11 @@
   color: var(--primary);
 }
 .finance-goals-line {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: flex-end;
-  gap: 4px 10px;
+  text-align: right;
   margin: 8px 0 0;
   font-size: 0.875rem;
   font-weight: 600;
   color: var(--muted-foreground);
-}
-.finance-goals-key {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-}
-.finance-goals-swatch {
-  width: 22px;
-  border-top: 3px dotted currentColor;
 }
 /* On a phone a value over a bar covers the one beside it: a week says them below, as a month does. */
 .finance-chart-legend.is-week,
