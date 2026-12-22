@@ -504,11 +504,11 @@ function sendInRound(
 ): Order {
   const roundOf = (lineId: string): string | undefined => {
     const known = tapRounds.get(lineId);
-    // #1298: the round of a tap that is over and put no line out does not exist: this tap's
-    // lines all go in this tap's own round.
+    // #1298: the round of another tap counts only once a line went out in it, whether or not
+    // that tap is still printing: until then this tap's lines all go in this tap's own round.
     const exists =
       known === undefined ||
-      isInFlight(known) ||
+      known === roundId ||
       (order.lines ?? []).some((line) => line.round_id === known && line.sent_at != null);
     return exists || roundId === undefined ? (known ?? roundId) : roundId;
   };

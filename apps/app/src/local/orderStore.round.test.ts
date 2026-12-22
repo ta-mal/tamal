@@ -287,14 +287,18 @@ describe('the round id of a send', () => {
     const atPrinter = signal();
     const setUp = signal();
     let kitchenCalls = 0;
+    let barCalls = 0;
     const printer: PrintDriver = {
       print: async (job) => {
-        // Tap 1's kitchen ticket stalls, then times out; every later ticket works.
+        // Tap 1's kitchen ticket stalls, then times out, and so does its bar ticket; every later
+        // ticket (tap 2's) works.
         if (job.stationName === 'Cocina' && kitchenCalls++ === 0) {
           atPrinter.fire();
           await stalled;
           return { ok: false, reason: 'timeout' };
         }
+        if (job.stationName === 'Barra' && barCalls++ === 0)
+          return { ok: false, reason: 'timeout' };
         return { ok: true };
       },
     };
@@ -312,21 +316,24 @@ describe('the round id of a send', () => {
       { menuItemId: TACO.id },
     );
     order = await commands.addDish({ orderId: order.id, tableId: null }, { menuItemId: BEBIDA.id });
-    const taco = order.lines?.find((l) => l.menu_item_id === TACO.id);
-    const tap1 = commands.sendOrder(order.id, [taco?.id ?? '']);
+    const firstTapIds = (order.lines ?? []).map((l) => l.id);
+    // A dish added after tap 1 started only goes out with tap 2 (two stations at tap 1).
+    const extra = await commands.addDish(
+      { orderId: order.id, tableId: null },
+      { menuItemId: TACO.id, qty: 3 },
+    );
+    const tap1 = commands.sendOrder(order.id, firstTapIds);
     await atPrinter.promise;
     const tap2 = commands.sendOrder(order.id);
     await setUp.promise;
     release();
     await Promise.all([tap1, tap2]);
 
-    const lines = (await readOrder(db, order.id))?.lines ?? [];
-    const food = lines.find((l) => l.menu_item_id === TACO.id);
-    const drink = lines.find((l) => l.menu_item_id === BEBIDA.id);
-    expect(food?.sent_at).not.toBeNull();
-    expect(drink?.sent_at).not.toBeNull();
-    expect(food?.round_id).toMatch(UUID);
-    expect(drink?.round_id).toBe(food?.round_id);
+    const lines = (await readOrder(db, extra.id))?.lines ?? [];
+    expect(lines).toHaveLength(3);
+    for (const line of lines) expect(line.sent_at).not.toBeNull();
+    expect(lines[0]?.round_id).toMatch(UUID);
+    expect(new Set(lines.map((line) => line.round_id)).size).toBe(1);
   });
 
   it('a repeated copy has no round until it is sent, and then has one of its own', async () => {

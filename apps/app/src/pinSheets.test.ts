@@ -20,6 +20,9 @@ const asks: [string, (name: string) => string][] = [
   ['sold out', S.pos.menu.mark.typePin],
 ];
 
+// The screens under modules/pos that call those words (raise it with a new PIN sheet).
+const FILES_THAT_ASK = 11;
+
 describe('PIN boxes name no one the waiter did not pick', () => {
   for (const [what, ask] of asks) {
     it(what, () => {
@@ -54,8 +57,8 @@ describe('PIN boxes name no one the waiter did not pick', () => {
       }
     }
     // The sheets listed above all ask; none may be missed by a rename of these words.
-    expect(new Set(calls.map((call) => call.file)).size).toBeGreaterThanOrEqual(asks.length - 2);
-    expect(calls.filter((call) => !call.args.includes('pickedName'))).toEqual([]);
+    expect(new Set(calls.map((call) => call.file)).size).toBe(FILES_THAT_ASK);
+    expect(calls.filter((call) => call.args.trim() !== 'pin.pickedName')).toEqual([]);
   });
 
   it('the join sheet hint for a reopened bill names no manager either', () => {
