@@ -621,6 +621,18 @@ describe('split by seat (#1201)', () => {
     expect(totalsMatch(shared)).toBe(true);
   });
 
+  it("changing the seat of a dish moves it to that seat's check", () => {
+    const split = splitBySeat(seated(), ana(10)); // gringa seat 1 -> check 1, taco and agua seat 2
+    const gringa = split.lines?.find((l) => l.name === 'Gringa');
+    const taco = split.lines?.find((l) => l.name === 'Taco al pastor');
+    const moved = replaceLine(split, gringa?.id ?? '', { item: GRINGA, seat: 2 }, ana(11));
+    const now = moved.lines?.at(-1);
+    expect(now?.seat).toBe(2);
+    expect(now?.check_id).toBe(taco?.check_id);
+    const shared = replaceLine(split, gringa?.id ?? '', { item: GRINGA }, ana(12));
+    expect(dues(shared).reduce((a, b) => a + b, 0)).toBe(shared.totals.total);
+  });
+
   it('a split by seat goes back to one check', () => {
     const whole = unsplit(splitBySeat(seated(), ana(10)), ana(11));
     expect(whole.split_mode).toBe('none');

@@ -195,10 +195,10 @@ def compute_order(order: Order) -> Order:
         # and its amounts are divided evenly (the first checks take the extra centavo).
         by_seat = order.split_mode is SplitMode.by_seat
         members = [c for c in ordered if c.in_split] if by_seat else []
-        shared = [x.amounts for x in lines if counts(x) and x.seat is None] if members else []
+        unseated = [x.amounts for x in lines if counts(x) and x.seat is None] if members else []
         share = {c.id: (0, 0, 0) for c in ordered}
-        if shared:
-            s_total, s_tax, s_discount = _line_sums(shared)
+        if unseated:
+            s_total, s_tax, s_discount = _line_sums(unseated)
             n = len(members)
             for c, a, b, d in zip(
                 members,
@@ -212,7 +212,7 @@ def compute_order(order: Order) -> Order:
             own = [
                 x.amounts
                 for x in lines
-                if counts(x) and x.check_id == check.id and not (shared and x.seat is None)
+                if counts(x) and x.check_id == check.id and not (members and x.seat is None)
             ]
             o_total, o_tax, o_discount = _line_sums(own)
             a, b, d = share[check.id]

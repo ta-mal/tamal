@@ -251,6 +251,7 @@ function build(input: BillInput, paid: boolean): Ticket {
     // The lines above are the table's; this bill is one equal part of them.
     blocks.push(row(paper.bill.tableTotal, formatCentavos(order.totals.total)));
   }
+  // TODO: #1369 the IVA label reads only the own dishes; include the shared ones of a split by seat.
   blocks.push(...totalsBlocks(totals, lines));
   if (!paid) blocks.push(...creditBlocks(share, false, totals.paid));
 

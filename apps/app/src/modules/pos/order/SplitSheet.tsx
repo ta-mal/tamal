@@ -69,13 +69,13 @@ export function SplitSheet({
     return Object.entries(bySeat.placement).every(([line, seq]) => now[line] === seq);
   }, [order, bySeat]);
   const lines = useMemo(() => (order.lines ?? []).filter(counts), [order.lines]);
-  const [mode, setMode] = useState<Mode>(order.split_mode === 'by_item' ? 'by_item' : 'equal');
+  // A split by seat is a split by dish whose dishes sit where the order holds them (#1289).
+  const byDish = order.split_mode === 'by_item' || order.split_mode === 'by_seat';
+  const [mode, setMode] = useState<Mode>(byDish ? 'by_item' : 'equal');
   const [parts, setParts] = useState(
     order.split_mode === 'equal' ? Math.max(2, order.checks.length) : 2,
   );
-  const [count, setCount] = useState(
-    order.split_mode === 'by_item' ? Math.max(2, order.checks.length) : 2,
-  );
+  const [count, setCount] = useState(byDish ? Math.max(2, order.checks.length) : 2);
   // What the person chose. A dish with no choice (it arrived or changed after the sheet opened)
   // stays where the order holds it, else on check 1 (`placeDishes`).
   const [picked, setPlacement] = useState<Record<string, number>>(() => openingChoices());

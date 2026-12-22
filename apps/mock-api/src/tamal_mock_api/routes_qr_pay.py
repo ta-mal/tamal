@@ -399,6 +399,7 @@ def _table_label(table_id: UUID, order: p.Order | None) -> str:
 
 def _is_shared(order: p.Order, line: p.OrderLine) -> bool:
     """#1289: in a split by seat a dish with no seat belongs to every check of the split."""
+    # TODO: #1369 the guest bill has no field for a check's part of the shared dishes.
     return order.split_mode is p.SplitMode.by_seat and line.seat is None
 
 

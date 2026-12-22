@@ -1105,7 +1105,7 @@ export interface GuestCheck {
 export interface GuestBillLine {
   /** What it costs after discounts, with IVA. */
   amount: Centavos;
-  /** The check the line is on; null when the order is split in equal parts. */
+  /** The check the line is on; null when the order is split in equal parts, and for a dish with no seat in a split by seat (shared by every check, since v0.71.0). */
   check_id: string | null;
   /** Its own discount and its share of the order's. */
   discount: Centavos;

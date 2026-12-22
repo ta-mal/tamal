@@ -607,6 +607,10 @@ function put(order: Order, input: LineInput, actor: Actor, replaced: OrderLine |
     added.replaces_line_id = replaces.id;
     // In a split the new version stays on the check of the dish it replaces (#172).
     added.check_id = replaces.check_id;
+    // #1289: in a split by seat a dish moved to another seat is billed to that seat's check.
+    if (order.split_mode === 'by_seat' && added.seat !== replaces.seat) {
+      added.check_id = newDishCheck(order, added.seat);
+    }
     if (replaces.discount != null) added.discount = replaces.discount;
     // The family counts its newest line: the change must be newer than the line it replaces,
     // whatever this clock says (a tablet whose clock ran ahead made that line).

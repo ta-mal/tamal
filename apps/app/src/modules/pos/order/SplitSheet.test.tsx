@@ -91,6 +91,13 @@ describe('"Por asiento" (#1201)', () => {
     expect(html(shared, true)).not.toMatch(/pos-split-seat[^>]*aria-pressed="true"/);
   });
 
+  it('opens a saved split by seat on "Por platillo" with all its checks (#1289)', () => {
+    const three = addLine(two, { item: item(215, 'Flan', 4000), seat: 3 }, actor(4));
+    const markup = html(splitBySeat(three, actor(5)), true);
+    expect(markup).toMatch(/role="radio"[^>]*aria-checked="true"[^>]*>Por platillo/);
+    expect(markup).toContain('Cuenta 3');
+  });
+
   it('does not show with seats off, with one seat, or with none', () => {
     expect(html(two, false)).not.toContain('Por asiento');
     expect(html(dinner, true)).not.toContain('Por asiento');
