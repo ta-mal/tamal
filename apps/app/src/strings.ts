@@ -733,6 +733,9 @@ export const S = {
       // DECISION (proposed, 2026-12-20, #1144): on the phone the ticket is a bar (what waits to
       // go, the total) that opens the order as a sheet, and a close button on the sheet.
       barUnsent: (n: number) => `${n} sin enviar`,
+      // DECISION (proposed, 2026-12-22, #1306): an empty order's bar on a phone says "Pedido vacío"
+      // and shows $0.00; recommended default.
+      barEmpty: 'Pedido vacío',
       seeOrder: (what: string, total: string) => `Ver pedido: ${what}, ${total}`,
       closeOrder: 'Cerrar pedido',
       // DECISION (proposed, 2026-12-13, #174): the button that prints the bill before payment
@@ -1045,6 +1048,9 @@ export const S = {
       // of them the void takes, one chip each, the first one chosen.
       titleOf: (qty: string, name: string) => `Anular ${qty} × ${name}`,
       howMany: '¿Cuántos?',
+      // DECISION (proposed, 2026-12-22, #1306): over the keypad, so the count chosen stays in
+      // view on a short phone while the PIN is typed; recommended default.
+      countOver: (count: number, units: number) => `Se anulan ${String(count)} de ${String(units)}`,
       allOf: (qty: number) => `Todos (${String(qty)})`,
       voidedToastPart: (qty: number, name: string) => `${String(qty)} × ${name} anulado.`,
       subtitle: 'Ya se envió a cocina. Un gerente debe autorizarlo con su PIN.',

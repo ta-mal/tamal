@@ -260,6 +260,11 @@ export function VoidSheet({
             )}
             {!canVoid && (
               <section className="pos-void-pad" aria-label={S.pos.voidSheet.who} data-ready={ready}>
+                {units !== null && (
+                  <p className="pos-void-count" data-testid="void-count">
+                    {S.pos.voidSheet.countOver(count, units)}
+                  </p>
+                )}
                 <PinPad
                   length={pin.padSize}
                   typed={pin.typed}

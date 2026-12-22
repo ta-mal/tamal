@@ -2626,3 +2626,14 @@ Status (2026-12-08): `GET /v1/pos/snapshot`, `GET /v1/pos/sync/pull` and `POST /
 - DECISION (2, mouse-no): a mouse press of any length, and a mouse's right click, never opens the dish's long-press action; a finger or a pen still does (500 ms), and the keyboard's context-menu key is as before. A mouse reaches "Marcar agotado" through the dish card's "⋯" (it already exists, #1278). Only the dish card changes: a table tile's long press (#1242) is untouched.
 - What it means: Beto taps "Seguir pedido" on a slow tablet and taps the pencil as soon as he sees it: nothing moves under his finger and nothing opens until the order is drawn. Ana with a mouse holds a dish for a second: the dish is added, no PIN box; she uses the "⋯" to mark it agotado.
 - Links: issue #1346; PR #1342; `apps/app/e2e/order-header-fijo.spec.ts`, `apps/app/e2e/dish-sold-out.spec.ts`; `apps/app/src/modules/pos/order/OrderScreen.tsx`, `OrderHeader.tsx`, `MenuPane.tsx`.
+
+### 2026-12-22 · Phone leftovers of round 8: empty order bar, void count, four lines in the order sheet (#1306, #1350, proposed, recommended default)
+
+- Status: proposed
+- Decided by: proposed, recommended default (Guillermo approves the POS alone; nobody has answered yet).
+- Why: blind round 8, testers B, C and D on 390x844, 390x667 and 360x640: an empty order shows guests and seats but no total; the void sheet's count scrolls out of view while the PIN is typed; the open order sheet shows 0 to 2 lines after three rounds (a tablet shows four).
+- DECISION (1, vacio-barra): on a phone an empty order has a slim line where the bar would be, "Pedido vacío" and "$0.00" (not a button: there is nothing to open). The guests' chips stay while the order is empty.
+- DECISION (2, void-cuantos): the void sheet's keypad has a line over it, "Se anulan 1 de 2", only for a line of several units, so the count chosen stays in view while the PIN is typed.
+- DECISION (3, hoja-4-lineas): a phone's open order sheet works like a tablet's ticket: only the tapped (else newest) line shows its buttons (Descuento, Anular), "Enviado 09:06" under each line goes (the round's head has the time), "Descuento a la cuenta" and "Dividir cuenta" end the list of lines, the printer notice is one row "Cocina [Reimprimir] Barra [Reimprimir]", and on a 667 or 640 px phone its reason line waits. Cost: voiding, discounting, or changing the count of a line on a phone is one tap more when it is not the newest one (tap the line, then its buttons show). "Enviado hh:mm" is dropped from sent lines (voided lines keep their "Anulado" mark).
+- What it means: Ana opens a table on a phone: the bottom shows "Pedido vacío $0.00". After three rounds she opens "Ver pedido" and reads at least four lines at once.
+- Links: issues #1306, #1350; `apps/app/e2e/r9-phone-leftovers.spec.ts`; `apps/app/src/modules/pos/order/Ticket.tsx`, `VoidSheet.tsx`, `orderSheetLines.css`.

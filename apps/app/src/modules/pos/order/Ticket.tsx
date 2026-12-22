@@ -120,8 +120,8 @@ function LineBody({
     return `${name} ${delta > 0 ? S.pos.item.extra(amount) : amount}`;
   });
   if (line.seat != null) subs.push(S.pos.item.seatN(line.seat));
-  // The phone shows every line's buttons: nothing there to select, so no button role either.
-  const pick = useTablet() ? pickOnTablet : undefined;
+  // #1306: a phone's open sheet also shows only the selected line's buttons, so four lines fit.
+  const pick = pickOnTablet;
   const byWeight = weight;
   return (
     <span
@@ -447,8 +447,9 @@ export function Ticket({
   // The selected line opens its buttons: bring all of it into the lines' box (only the box moves).
   useLayoutEffect(() => {
     const list = scrollRef.current;
-    // Tablets only: the phone shows every line's buttons, so nothing opens.
-    if (list === null || selectedKey === null || !window.matchMedia(TABLET).matches) {
+    // A tablet, or a phone's open sheet (#1306): only the selected line shows its buttons. The
+    // phone's bar has no list on screen, so nothing opens there.
+    if (list === null || selectedKey === null || !(window.matchMedia(TABLET).matches || open)) {
       return;
     }
     const li = [...list.querySelectorAll<HTMLElement>('[data-line-key]')].find(
@@ -466,7 +467,7 @@ export function Ticket({
     if (tablet && selectedKey === last && list.clientHeight >= SHORT_LIST) {
       list.scrollTop = list.scrollHeight;
     }
-  }, [scrollRef, selectedKey, selectedSent, last, tablet]);
+  }, [scrollRef, selectedKey, selectedSent, last, tablet, open]);
   const rounds = roundsOf(rows);
   const latest = latestRound(rounds);
   // How many dishes a round holds: what its "Repetir" brings back, and what its header says.
@@ -482,8 +483,9 @@ export function Ticket({
     line.discount == null ? null : discountWords(line.discount, names, discountReasons);
   const orderDiscount = order?.discount ?? null;
   // #1303: on a tablet the whole-check buttons (Descuento a la cuenta, Dividir cuenta) end the
-  // list of lines, where a receipt has them, and cost the foot no row; on a phone they stay in
-  // the sheet's foot.
+  // list of lines, where a receipt has them, and cost the foot no row; #1306: so they do in a
+  // phone's open sheet (the bar has no list, and its foot hides them).
+  const inList = tablet || open;
   const allSent = (Tag: 'p' | 'span') => (
     <Tag className="pos-all-sent">
       <Icon name="check" />
@@ -491,7 +493,7 @@ export function Ticket({
     </Tag>
   );
   const wholeCheck = rows.length > 0 && order !== null && order.status === 'open' && (
-    <div className={`pos-order-discount${tablet ? ' is-tail' : ''}`}>
+    <div className={`pos-order-discount${inList ? ' is-tail' : ''}`}>
       {orderDiscount === null ? (
         <button
           type="button"
@@ -706,7 +708,7 @@ export function Ticket({
             </ul>
           </>
         )}
-        {tablet && wholeCheck}
+        {inList && wholeCheck}
       </div>
 
       <footer className="pos-ticket-foot">
@@ -792,7 +794,7 @@ export function Ticket({
                   : S.pos.ticket.reprintVoid}
               </button>
             ))}
-          {!tablet && wholeCheck}
+          {!inList && wholeCheck}
           {order !== null && order.totals.discount > 0 && (
             <dl className="pos-paid-lines pos-discount-lines">
               <div>
@@ -840,6 +842,14 @@ export function Ticket({
         </div>
         {/* The buttons sit under the sums and nothing above them can move them: the foot is
             anchored to the bottom of the ticket, and Cobrar is its last row (#953). */}
+        {/* #1306: on a phone an empty order says so and shows its total ($0.00) in the bar's
+            place; there is nothing to open, so it is not a button. */}
+        {rows.length === 0 && (
+          <p className="pos-ticket-bar is-empty" data-testid="order-bar-empty">
+            <span>{S.pos.ticket.barEmpty}</span>
+            <b data-testid="order-bar-amount">{formatCentavos(order?.totals.total ?? 0)}</b>
+          </p>
+        )}
         {rows.length > 0 && (
           <button
             type="button"

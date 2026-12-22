@@ -361,10 +361,10 @@
   /* The title and count are for a screen reader; the guests' chips (before the first send) are
      taps. Once a number is chosen and a dish is on the order, the row leaves the bar (#1219) and
      the sheet has it; on an empty order there is no bar to open the sheet from, so it stays. */
-  .pos-ticket:not(.is-open):has(.pos-ticket-bar) .pos-guest-chips[data-chosen] {
+  .pos-ticket:not(.is-open):has(button.pos-ticket-bar) .pos-guest-chips[data-chosen] {
     display: none;
   }
-  .pos-ticket:not(.is-open):has(.pos-ticket-bar)
+  .pos-ticket:not(.is-open):has(button.pos-ticket-bar)
     > .pos-ticket-head:has(.pos-guest-chips[data-chosen]) {
     position: absolute;
     width: 1px;
@@ -405,6 +405,13 @@
     font: inherit;
     text-align: left;
     cursor: pointer;
+  }
+  /* #1306: an empty order's bar is a line, not a button: the words and $0.00, slim. */
+  .pos-ticket:not(.is-open) .pos-ticket-bar.is-empty {
+    min-height: 36px;
+    margin-block: 0 4px;
+    border-color: transparent;
+    cursor: default;
   }
   .pos-ticket-bar > span {
     flex: 1;
