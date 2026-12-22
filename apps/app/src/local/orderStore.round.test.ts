@@ -336,6 +336,70 @@ describe('the round id of a send', () => {
     expect(new Set(lines.map((line) => line.round_id)).size).toBe(1);
   });
 
+  it('a first tap at two stations keeps its round when a second tap that added a dish overlaps (#1296)', async () => {
+    const memory = openTestDb();
+    const db = Object.create(memory, { persistent: { value: true } }) as typeof memory;
+    await migrate(db);
+    await applySnapshot(
+      db,
+      snapshotOf({ stations: [COCINA, BARRA], menu_items: [TACO, BEBIDA], staff: [ANA] }),
+    );
+    let now = Date.parse('2026-12-16T18:00:00Z');
+    let release: () => void = () => undefined;
+    const stalled = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    const atPrinter = signal();
+    const setUp = signal();
+    let kitchenCalls = 0;
+    const printer: PrintDriver = {
+      print: async (job) => {
+        // Only tap 1's kitchen ticket is slow; every ticket prints.
+        if (job.stationName === 'Cocina' && kitchenCalls++ === 0) {
+          atPrinter.fire();
+          await stalled;
+        }
+        return { ok: true };
+      },
+    };
+    const commands = createOrderCommands(
+      () => Promise.resolve(db),
+      WHO,
+      () => {
+        if (atPrinter.fired) setUp.fire();
+        return (now += 1000);
+      },
+      () => printer,
+    );
+    let order = await commands.addDish(
+      { orderId: null, tableId: TABLE_ID },
+      { menuItemId: TACO.id },
+    );
+    order = await commands.addDish({ orderId: order.id, tableId: null }, { menuItemId: BEBIDA.id });
+    const firstTapIds = (order.lines ?? []).map((l) => l.id);
+    order = await commands.addDish(
+      { orderId: order.id, tableId: null },
+      { menuItemId: TACO.id, qty: 3 },
+    );
+    const tap1 = commands.sendOrder(order.id, firstTapIds);
+    await atPrinter.promise;
+    const tap2 = commands.sendOrder(order.id);
+    await setUp.promise;
+    release();
+    await Promise.all([tap1, tap2]);
+
+    const lines = (await readOrder(db, order.id))?.lines ?? [];
+    const [taco, drink, extra] = [
+      lines.find((l) => l.id === firstTapIds[0]),
+      lines.find((l) => l.id === firstTapIds[1]),
+      lines.find((l) => !firstTapIds.includes(l.id)),
+    ];
+    expect(taco?.round_id).toMatch(UUID);
+    expect(drink?.round_id).toBe(taco?.round_id);
+    expect(extra?.round_id).toMatch(UUID);
+    expect(extra?.round_id).not.toBe(taco?.round_id);
+  });
+
   it('two overlapping taps that timed out everywhere, then confirmed, are one round (#1298)', async () => {
     const memory = openTestDb();
     const db = Object.create(memory, { persistent: { value: true } }) as typeof memory;

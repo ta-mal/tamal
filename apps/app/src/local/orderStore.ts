@@ -498,8 +498,16 @@ function sendInRound(
 ): Order {
   const roundOf = (lineId: string): string | undefined => {
     const known = tapRounds.get(lineId);
-    // #1298: the round of another tap counts only once a line went out in it, whether or not
-    // that tap is still printing: until then this tap's lines all go in this tap's own round.
+    // #1298: once a line of this tap's own round went out, every other line of this tap goes in
+    // it too, whatever an overlapping tap recorded for it.
+    if (
+      roundId !== undefined &&
+      (order.lines ?? []).some((line) => line.round_id === roundId && line.sent_at != null)
+    ) {
+      return roundId;
+    }
+    // The round of another tap counts only once a line went out in it, whether or not that tap
+    // is still printing: until then this tap's lines all go in this tap's own round.
     const exists =
       known === undefined ||
       known === roundId ||
