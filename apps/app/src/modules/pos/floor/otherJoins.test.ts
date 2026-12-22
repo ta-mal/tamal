@@ -35,32 +35,42 @@ describe('joins another tablet made, seen from the floor', () => {
   it('says nothing about marks the floor already held when it opened', () => {
     const known: KnownMarks = new Map();
     const floor = floorOf([withMark(bill(1), 'm1', OTHER)]);
-    expect(joinsByOthers(floor, known, true, ME, T0_MS)).toEqual([]);
-    expect(joinsByOthers(floor, known, false, ME, T0_MS)).toEqual([]);
+    expect(joinsByOthers(floor, known, ME)).toEqual([]);
+    expect(joinsByOthers(floor, known, ME)).toEqual([]);
   });
 
   it('names the table when a pull brings a new mark from another device, once', () => {
     const known: KnownMarks = new Map();
-    joinsByOthers(floorOf([bill(1), bill(2)]), known, true, ME, T0_MS);
+    joinsByOthers(floorOf([bill(1), bill(2)]), known, ME);
     const after = floorOf([withMark(bill(1), 'm1', OTHER)]);
-    expect(joinsByOthers(after, known, false, ME, T0_MS)).toEqual([MESA.id]);
-    expect(joinsByOthers(after, known, false, ME, T0_MS)).toEqual([]);
+    expect(joinsByOthers(after, known, ME)).toEqual([MESA.id]);
+    expect(joinsByOthers(after, known, ME)).toEqual([]);
   });
 
   it('never tells this tablet about its own join', () => {
     const known: KnownMarks = new Map();
-    joinsByOthers(floorOf([bill(1), bill(2)]), known, true, ME, T0_MS);
-    expect(joinsByOthers(floorOf([withMark(bill(1), 'm1', ME)]), known, false, ME, T0_MS)).toEqual(
-      [],
-    );
+    joinsByOthers(floorOf([bill(1), bill(2)]), known, ME);
+    expect(joinsByOthers(floorOf([withMark(bill(1), 'm1', ME)]), known, ME)).toEqual([]);
   });
 
-  it('counts a bill it never saw only for a recent mark (a first pull of old history is silent)', () => {
+  // #1298: no clock decides this, so another tablet's clock, slow or fast, changes nothing.
+  it('a first pull of old history onto an empty floor is silent, whatever the marks say', () => {
     const known: KnownMarks = new Map();
-    joinsByOthers(floorOf([]), known, true, ME, T0_MS);
-    const old = withMark(bill(1), 'm1', OTHER, T0_MS - 3_600_000);
-    expect(joinsByOthers(floorOf([old]), known, false, ME, T0_MS)).toEqual([]);
-    const recent = withMark(bill(2), 'm2', OTHER, T0_MS - 10_000);
-    expect(joinsByOthers(floorOf([old, recent]), known, false, ME, T0_MS)).toEqual([MESA.id]);
+    expect(joinsByOthers(floorOf([]), known, ME)).toEqual([]);
+    const history = floorOf([
+      withMark(bill(1), 'm1', OTHER, T0_MS - 3_600_000),
+      withMark(bill(2), 'm2', OTHER, T0_MS + 3_600_000),
+    ]);
+    expect(joinsByOthers(history, known, ME)).toEqual([]);
+    expect(joinsByOthers(history, known, ME)).toEqual([]);
+  });
+
+  it('a join whose mark carries a slow or fast clock is told all the same once the floor has bills', () => {
+    const known: KnownMarks = new Map();
+    joinsByOthers(floorOf([bill(1)]), known, ME);
+    const slow = withMark(bill(2), 'm1', OTHER, T0_MS - 3_600_000);
+    expect(joinsByOthers(floorOf([bill(1), slow]), known, ME)).toEqual([MESA.id]);
+    const fast = withMark(bill(3), 'm2', OTHER, T0_MS + 3_600_000);
+    expect(joinsByOthers(floorOf([bill(1), slow, fast]), known, ME)).toEqual([MESA.id]);
   });
 });

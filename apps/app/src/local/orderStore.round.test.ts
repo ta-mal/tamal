@@ -47,6 +47,25 @@ async function tablet() {
   return { db, commands };
 }
 
+/** A one-time flag a test can wait on, so overlapping taps need no sleeps. */
+function signal() {
+  let resolve: () => void = () => undefined;
+  const promise = new Promise<void>((done) => {
+    resolve = done;
+  });
+  const flag = { fired: false };
+  return {
+    promise,
+    get fired() {
+      return flag.fired;
+    },
+    fire: () => {
+      flag.fired = true;
+      resolve();
+    },
+  };
+}
+
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 
 describe('the round id of a send', () => {
@@ -206,17 +225,26 @@ describe('the round id of a send', () => {
       release = resolve;
     });
     let stalls = 0;
+    const atPrinter = signal();
+    const setUp = signal();
     const printer: PrintDriver = {
       print: async (job) => {
         // Only the first kitchen ticket (tap 1's) is slow.
-        if (job.stationName === 'Cocina' && stalls++ === 0) await stalled;
+        if (job.stationName === 'Cocina' && stalls++ === 0) {
+          atPrinter.fire();
+          await stalled;
+        }
         return { ok: true };
       },
     };
     const commands = createOrderCommands(
       () => Promise.resolve(db),
       WHO,
-      () => (now += 1000),
+      () => {
+        // Tap 2's setup reads the clock once, for its round id, right after it has read the lines.
+        if (atPrinter.fired) setUp.fire();
+        return (now += 1000);
+      },
       () => printer,
     );
     let order = await commands.addDish(
@@ -227,9 +255,9 @@ describe('the round id of a send', () => {
     const taco = order.lines?.find((l) => l.menu_item_id === TACO.id);
     const tap1 = commands.sendOrder(order.id, [taco?.id ?? '']);
     // Tap 1 is at the printer; tap 2's setup does not wait for it and sees the taco unsent.
-    await new Promise((resolve) => setTimeout(resolve, 100));
+    await atPrinter.promise;
     const tap2 = commands.sendOrder(order.id);
-    await new Promise((resolve) => setTimeout(resolve, 100));
+    await setUp.promise;
     release();
     await Promise.all([tap1, tap2]);
 
@@ -241,6 +269,64 @@ describe('the round id of a send', () => {
     expect(food?.round_id).toMatch(UUID);
     expect(drink?.round_id).toMatch(UUID);
     expect(drink?.round_id).not.toBe(food?.round_id);
+  });
+
+  it('a second tap whose first tap failed at every station sends all its lines in one round (#1298)', async () => {
+    const memory = openTestDb();
+    const db = Object.create(memory, { persistent: { value: true } }) as typeof memory;
+    await migrate(db);
+    await applySnapshot(
+      db,
+      snapshotOf({ stations: [COCINA, BARRA], menu_items: [TACO, BEBIDA], staff: [ANA] }),
+    );
+    let now = Date.parse('2026-12-16T18:00:00Z');
+    let release: () => void = () => undefined;
+    const stalled = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    const atPrinter = signal();
+    const setUp = signal();
+    let kitchenCalls = 0;
+    const printer: PrintDriver = {
+      print: async (job) => {
+        // Tap 1's kitchen ticket stalls, then times out; every later ticket works.
+        if (job.stationName === 'Cocina' && kitchenCalls++ === 0) {
+          atPrinter.fire();
+          await stalled;
+          return { ok: false, reason: 'timeout' };
+        }
+        return { ok: true };
+      },
+    };
+    const commands = createOrderCommands(
+      () => Promise.resolve(db),
+      WHO,
+      () => {
+        if (atPrinter.fired) setUp.fire();
+        return (now += 1000);
+      },
+      () => printer,
+    );
+    let order = await commands.addDish(
+      { orderId: null, tableId: TABLE_ID },
+      { menuItemId: TACO.id },
+    );
+    order = await commands.addDish({ orderId: order.id, tableId: null }, { menuItemId: BEBIDA.id });
+    const taco = order.lines?.find((l) => l.menu_item_id === TACO.id);
+    const tap1 = commands.sendOrder(order.id, [taco?.id ?? '']);
+    await atPrinter.promise;
+    const tap2 = commands.sendOrder(order.id);
+    await setUp.promise;
+    release();
+    await Promise.all([tap1, tap2]);
+
+    const lines = (await readOrder(db, order.id))?.lines ?? [];
+    const food = lines.find((l) => l.menu_item_id === TACO.id);
+    const drink = lines.find((l) => l.menu_item_id === BEBIDA.id);
+    expect(food?.sent_at).not.toBeNull();
+    expect(drink?.sent_at).not.toBeNull();
+    expect(food?.round_id).toMatch(UUID);
+    expect(drink?.round_id).toBe(food?.round_id);
   });
 
   it('a repeated copy has no round until it is sent, and then has one of its own', async () => {
