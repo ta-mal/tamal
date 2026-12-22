@@ -170,3 +170,99 @@ def test_a_period_with_all_its_costs_says_nothing_new(w: World) -> None:
     s.move(w.loc, "sale", 5, 1, 10, line=o["line0"])
     s.move(w.loc, "waste", 6, 1, 10)
     assert said(w, location_id=str(w.loc)) == []
+
+
+# TM-1377: what is not in the profit at all -----------------------------------------------------------------------------------
+
+
+def purchase(
+    w: World,
+    loc: UUID,
+    day: int,
+    total: int,
+    *,
+    status: str = "confirmed",
+    linked: bool = False,
+    reverses: UUID | None = None,
+) -> UUID:
+    """A purchase of one line of `total` centavos, linked to an ingredient or not."""
+    t = w.mine.tenant
+    supplier = w.admin.execute(
+        "insert into public.supplier (tenant_id, name, kind) values (%s, %s, 'market') returning id",
+        (t, f"Proveedor {uuid4().hex[:8]}"),
+    ).fetchone()
+    assert supplier
+    doc = w.admin.execute(
+        """insert into public.purchase_doc (tenant_id, supplier_id, kind, location_id, status, document_date, reverses_purchase_id)
+           values (%s, %s, 'manual', %s, %s::app.purchase_status, %s, %s) returning id""",
+        (t, supplier[0], loc, status, d(day), reverses),
+    ).fetchone()
+    assert doc
+    w.admin.execute(
+        """insert into public.purchase_line (tenant_id, purchase_doc_id, description, qty, unit, unit_price_net, ingredient_id,
+                                             line_total, match)
+           values (%s, %s, 'HIELO', 1, 'pza', %s, %s, %s, %s)""",
+        (t, doc[0], total / 100, ingredient(w, f"Hielo {uuid4().hex[:8]}") if linked else None, total,
+         "matched" if linked else "unmatched"),
+    )  # fmt: skip
+    return UUID(str(doc[0]))
+
+
+def hold(w: World, loc: UUID, day: int, order: UUID) -> None:
+    """The gap the push writes for a flagged order (app.pos_sales_project)."""
+    w.admin.execute(
+        """insert into public.pos_sales_gap (tenant_id, location_id, order_id, business_date, reason, detail)
+           values (%s, %s, %s, %s, 'held: sync_conflict', 'flagged')""",
+        (w.mine.tenant, loc, order, d(day)),
+    )
+
+
+def test_confirmed_purchases_with_no_ingredient_say_their_pesos(w: World) -> None:
+    purchase(w, w.loc, 5, 12_000)
+    purchase(w, w.loc, 6, 500_000, linked=True)
+    purchase(w, w.loc, 7, 700_000, status="draft")
+    purchase(w, w.loc2, 8, 3_050)
+    assert said(w, location_id=str(w.loc)) == [
+        "$120 de compras sin insumo no se restan: captúralas como gasto"
+    ]
+    assert said(w) == ["$150.50 de compras sin insumo no se restan: captúralas como gasto"]
+    lines = get(w).json()["total"]["lines"]
+    assert lines["net_profit"] == 0  # said, never subtracted
+
+
+@pytest.mark.parametrize("original", ["confirmed", "reversed"])
+def test_a_reversed_purchase_does_not_count_nor_does_its_reversal(w: World, original: str) -> None:
+    first = purchase(w, w.loc, 5, 12_000, status=original)
+    purchase(w, w.loc, 6, 12_000, reverses=first)
+    assert said(w, location_id=str(w.loc)) == []
+
+
+def test_orders_held_for_review_are_counted_until_cleared(w: World) -> None:
+    s = Sales(w)
+    one = sale(s, w.loc, 5, ("X", 11600), facts=False)["order"]
+    hold(w, w.loc, 5, one)
+    assert said(w, location_id=str(w.loc)) == ["1 cuenta en revisión no suma ventas ni costos"]
+    two = sale(s, w.loc2, 6, ("X", 11600), facts=False)["order"]
+    hold(w, w.loc2, 6, two)
+    assert said(w) == ["2 cuentas en revisión no suman ventas ni costos"]
+    # cleared: the push writes its facts and drops the gap
+    s.write_facts(one, "closed")
+    w.admin.execute("delete from public.pos_sales_gap where order_id = %s", (one,))
+    assert said(w, location_id=str(w.loc)) == []
+
+
+def test_a_held_change_of_an_order_that_still_counts_or_never_would_is_not_said(w: World) -> None:
+    s = Sales(w)
+    # it keeps its last clean facts, so it does add its sale
+    counted = sale(s, w.loc, 5, ("X", 11600))["order"]
+    hold(w, w.loc, 5, counted)
+    cancelled = sale(s, w.loc, 5, ("X", 11600), status="cancelled", facts=False)["order"]
+    hold(w, w.loc, 5, cancelled)
+    # not a hold: another reason of the review list
+    other = sale(s, w.loc, 5, ("X", 11600), facts=False)["order"]
+    w.admin.execute(
+        """insert into public.pos_sales_gap (tenant_id, location_id, order_id, business_date, reason, detail)
+           values (%s, %s, %s, %s, 'before cut-over', 'x')""",
+        (w.mine.tenant, w.loc, other, d(5)),
+    )
+    assert said(w, location_id=str(w.loc)) == []

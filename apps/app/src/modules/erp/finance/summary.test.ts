@@ -136,6 +136,15 @@ describe('isLoss', () => {
 });
 
 describe('missingItems', () => {
+  it('links the purchases to capture as an expense too', () => {
+    expect(
+      missingItems([
+        '$120 de compras sin insumo no se restan: captúralas como gasto',
+        '2 cuentas en revisión no suman ventas ni costos',
+        '$1,250 de ventas sin receta: su costo cuenta como $0',
+      ]).map((m) => m.to),
+    ).toEqual(['expenses', null, null]);
+  });
   it('links only the missing payroll to the expenses section', () => {
     expect(
       missingItems([
