@@ -143,9 +143,9 @@ export interface MissingItem {
   text: string;
   to: 'expenses' | null;
 }
-// Only "Falta la nómina ..." (the backend's sentence) is recorded in Finanzas › Gastos y nómina; the
-// other sentences of the statement (imported sales, recount, margin) have nowhere to be recorded.
-const RECORDED_IN_EXPENSES = /^Falta la nómina\b/;
+// Only the missing payroll and the purchases to capture as an expense (the backend's sentences) are
+// recorded in Finanzas › Gastos y nómina; the statement's other sentences have nowhere to be recorded.
+const RECORDED_IN_EXPENSES = /^Falta la nómina\b|de compras sin insumo no se restan/;
 export function missingItems(missing: readonly string[]): MissingItem[] {
   return missing.map((text) => ({ text, to: RECORDED_IN_EXPENSES.test(text) ? 'expenses' : null }));
 }
