@@ -1,8 +1,17 @@
-import { type CSSProperties, useId } from 'react';
-import { type DayBar, type MissingItem, type Period, type Split, isLoss } from './summary';
+import { type CSSProperties, useId, useState } from 'react';
+import {
+  type DateRange,
+  type DayBar,
+  isLoss,
+  type MissingItem,
+  percentOf,
+  type Period,
+  pesos,
+  previousName,
+  rangeText,
+  type SalesSplit,
+} from './summary';
 import { SUMMARY_ES as T } from './summaryStrings';
-
-type Money = (centavos: number) => string;
 
 const WEEKDAY = ['domingo', 'lunes', 'martes', 'miércoles', 'jueves', 'viernes', 'sábado'];
 const SHORT = ['dom', 'lun', 'mar', 'mié', 'jue', 'vie', 'sáb'];
@@ -10,8 +19,6 @@ const short = (date: string): string => {
   const [y = 0, m = 1, d = 1] = date.split('-').map(Number);
   return `${SHORT[new Date(Date.UTC(y, m - 1, d)).getUTCDay()] ?? ''} ${d}`;
 };
-const signed = (money: Money, centavos: number): string =>
-  centavos < 0 ? `−${money(-centavos)}` : money(centavos);
 const spoken = (date: string): string => {
   const [y = 0, m = 1, d = 1] = date.split('-').map(Number);
   return `${WEEKDAY[new Date(Date.UTC(y, m - 1, d)).getUTCDay()] ?? ''} ${d}`;
@@ -76,44 +83,61 @@ export function Missing({
 }
 
 /**
- * One bar per business day, height = that day's net profit; below a zero line when negative (a
- * neutral tone: the loss red is for pesos lost, only in the value text). The values are in each
- * bar's accessible name and show on hover and focus; today's value always shows.
+ * One bar per business day: net sales or net profit, by the switch (it opens on sales). A negative
+ * profit goes below a zero line (a neutral tone: the loss red is for pesos lost, only in the value
+ * text); a day that has not come is an empty place. The values are in the list for a screen reader
+ * and show on hover; today's, the best and the worst always show.
  * shortcut: the bars rise when mounted, not when scrolled into view; upgrade with an observer.
  */
-export function ProfitChart({
-  bars,
-  money,
-  period,
-}: {
-  bars: readonly DayBar[];
-  money: Money;
-  period: Period;
-}) {
+export function DayChart({ bars, period }: { bars: readonly DayBar[]; period: Period }) {
   const id = useId();
-  if (bars.length === 0) return null;
-  const up = Math.max(0, ...bars.map((b) => b.profit));
-  const down = Math.max(0, ...bars.map((b) => -b.profit));
+  const [view, setView] = useState<'sales' | 'profit'>('sales');
+  const days = bars.flatMap((b) => {
+    const value = b[view];
+    return value === null ? [] : [{ ...b, value }];
+  });
+  const [first] = days;
+  if (first === undefined) return null;
+  const up = Math.max(0, ...days.map((b) => b.value));
+  const down = Math.max(0, ...days.map((b) => -b.value));
   const span = up + down || 1;
   // the best and the worst day show their value too, not only today
-  const best = bars.reduce((x, b) => (b.profit > x.profit ? b : x));
-  const worst = bars.reduce((x, b) => (b.profit < x.profit ? b : x));
+  const best = days.reduce((x, b) => (b.value > x.value ? b : x), first);
+  const worst = days.reduce((x, b) => (b.value < x.value ? b : x), first);
   const shown = new Set([best.date, worst.date]);
   const title = `${id}-title`;
   // a month's bars are thinner than a value: the values go in one line under the chart instead
   const month = period === 'month';
-  const today = bars.find((b) => b.today);
+  const today = days.find((b) => b.today);
+  const signed = (c: number) => (c < 0 ? `−${pesos(-c)}` : pesos(c));
+  const tone = (c: number) => (c < 0 ? 'mono is-loss-value' : 'mono');
   return (
     <section className="finance-chart card card-glass" aria-labelledby={title}>
-      <p id={title} className="finance-block-title">
-        {T.chart.title}
-      </p>
-      <ul className="finance-sr" data-testid="profit-days">
-        {bars.map((b) => (
+      <div className="finance-chart-head">
+        <p id={title} className="finance-block-title">
+          {T.chart.title[view]}
+        </p>
+        <div role="group" aria-label={T.chart.switch} className="finance-switch">
+          {(['sales', 'profit'] as const).map((v) => (
+            <button
+              key={v}
+              type="button"
+              aria-pressed={view === v}
+              onClick={() => {
+                setView(v);
+              }}
+            >
+              {T.chart.views[v]}
+            </button>
+          ))}
+        </div>
+      </div>
+      <ul className="finance-sr" data-testid="chart-days">
+        {days.map((b) => (
           <li key={b.date}>
             {T.chart.bar(
               spoken(b.date),
-              b.profit < 0 ? T.chart.lost(money(-b.profit)) : money(b.profit),
+              b.value < 0 ? T.chart.lost(pesos(-b.value)) : pesos(b.value),
             )}
           </li>
         ))}
@@ -121,25 +145,30 @@ export function ProfitChart({
       <div
         className={month ? 'finance-bars is-month' : 'finance-bars'}
         aria-hidden="true"
-        data-testid="profit-bars"
+        data-testid="chart-bars"
         style={{ '--up': up / span, '--down': down / span } as CSSProperties}
       >
         {bars.map((b, i) => {
-          const amount = b.profit < 0 ? `−${money(-b.profit)}` : money(b.profit);
-          // a month's bars are thin: the hover tip names the day too
-          const value = month ? `${short(b.date)} · ${amount}` : amount;
-          const cls = ['finance-bar', b.today && 'is-today', b.profit < 0 && 'is-neg'];
+          const value = b[view];
+          const cls = ['finance-bar', b.today && 'is-today', (value ?? 0) < 0 && 'is-neg'];
           if (b.today || shown.has(b.date)) cls.push('is-shown');
           return (
             <div
               key={b.date}
               className={cls.filter(Boolean).join(' ')}
               data-date={b.date}
-              data-profit={b.profit}
-              style={{ '--i': i, '--h': Math.abs(b.profit) / span } as CSSProperties}
+              data-value={value ?? undefined}
+              style={{ '--i': i, '--h': Math.abs(value ?? 0) / span } as CSSProperties}
             >
-              <span className="finance-bar-value mono">{value}</span>
-              <span className="finance-bar-fill" />
+              {value !== null && (
+                <>
+                  {/* a month's bars are thin: the hover tip names the day too */}
+                  <span className="finance-bar-value mono">
+                    {month ? `${short(b.date)} · ${signed(value)}` : signed(value)}
+                  </span>
+                  <span className="finance-bar-fill" />
+                </>
+              )}
               <span className="finance-bar-day">{b.label}</span>
             </div>
           );
@@ -148,20 +177,15 @@ export function ProfitChart({
       {month && (
         <p className="finance-chart-legend" data-testid="chart-legend">
           <span>
-            Mejor: {short(best.date)} · <span className="mono">{signed(money, best.profit)}</span>
+            Mejor: {short(best.date)} · <span className="mono">{signed(best.value)}</span>
           </span>
           <span>
             Peor: {short(worst.date)} ·{' '}
-            <span className={worst.profit < 0 ? 'mono is-loss-value' : 'mono'}>
-              {signed(money, worst.profit)}
-            </span>
+            <span className={tone(worst.value)}>{signed(worst.value)}</span>
           </span>
           {today && (
             <span className="is-today">
-              Hoy:{' '}
-              <span className={today.profit < 0 ? 'mono is-loss-value' : 'mono'}>
-                {signed(money, today.profit)}
-              </span>
+              Hoy: <span className={tone(today.value)}>{signed(today.value)}</span>
             </span>
           )}
         </p>
@@ -170,64 +194,93 @@ export function ProfitChart({
   );
 }
 
-const PARTS = [
-  ['supplies', T.split.supplies],
-  ['payroll', T.split.payroll],
-  ['expenses', T.split.expenses],
-  ['fees', T.split.fees],
-] as const;
+/**
+ * The top of Resumen and of Desglose: what the period left, its % of sales and the change in pesos.
+ * A loss has its own words.
+ */
+export function ResultFigure({
+  profit,
+  sales,
+  previous,
+  range,
+  testId,
+}: {
+  profit: number;
+  sales: number;
+  /** The previous period's profit; null when there is nothing to compare with. */
+  previous: number | null;
+  range: DateRange;
+  testId: string;
+}) {
+  const pct = percentOf(Math.abs(profit), sales);
+  const diff = previous === null ? null : profit - previous;
+  const was = previousName(range);
+  return (
+    <div className="finance-hero-main">
+      <p className="finance-hero-label">
+        {isLoss(profit) ? T.result.loss : T.result.profit} ·{' '}
+        <span className="finance-hero-dates">{rangeText(range)}</span>
+      </p>
+      <p className="finance-hero-value mono" data-testid={testId}>
+        {pesos(Math.abs(profit))}
+      </p>
+      <p className="finance-result-sub">
+        {pct !== null && <>{T.result.ofSales(pct)} · </>}
+        {diff === null ? (
+          T.noPrevious
+        ) : diff === 0 ? (
+          T.same(was)
+        ) : (
+          <>
+            <strong className="mono">
+              {diff > 0 ? '+' : '−'}
+              {pesos(Math.abs(diff))}
+            </strong>{' '}
+            {T.result.versus(was)}
+          </>
+        )}
+      </p>
+    </div>
+  );
+}
 
-/** "De cada $100 que vendiste": a stacked bar and a one-line legend; a loss says "Perdiste $X de cada $100". */
-export function Per100({ split }: { split: Split }) {
+/** "Cómo se reparten tus ventas": a stacked bar and its legend in % of sales. */
+export function SalesShare({ split, className = '' }: { split: SalesSplit; className?: string }) {
   const id = useId();
-  const loss = isLoss(split.profit);
-  // On a loss the costs are more than 100: the bar shows them in proportion to each other.
-  const shown: { k: string; label: string; n: number }[] = PARTS.map(([k, label]) => ({
-    k,
-    label,
-    n: split[k],
-  }));
-  if (!loss) shown.push({ k: 'profit', label: T.split.profit, n: split.profit });
-  const width = shown.reduce((a, p) => a + p.n, 0) || 1;
+  // On a loss the costs are more than the sales: the bar shows them in proportion to each other.
+  const shown = split.parts.filter((p) => p.key !== 'loss' && p.centavos > 0);
+  const width = shown.reduce((a, p) => a + p.centavos, 0) || 1;
   return (
     <section
-      className={loss ? 'finance-split card card-glass is-loss' : 'finance-split card card-glass'}
+      className={`finance-split ${className}${split.loss ? ' is-loss' : ''}`}
       aria-labelledby={id}
     >
       <p id={id} className="finance-block-title">
-        {loss ? T.split.lossTitle(-split.profit) : T.split.title}
+        {T.share.title}
       </p>
       <div className="finance-split-bar" aria-hidden="true">
-        {shown
-          .filter((p) => p.n > 0)
-          .map((p) => (
-            <span
-              key={p.k}
-              className={`part-${p.k}`}
-              style={{ width: `${(p.n / width) * 100}%` }}
-            />
-          ))}
-      </div>
-      <ul className="finance-split-legend" data-testid="split">
         {shown.map((p) => (
+          <span
+            key={p.key}
+            className={`part-${p.key}`}
+            style={{ width: `${(p.centavos / width) * 100}%` }}
+          />
+        ))}
+      </div>
+      <ul className="finance-split-legend" data-testid="share">
+        {split.parts.map((p) => (
           <li
-            key={p.k}
-            data-part={p.k}
-            data-pesos={p.n}
-            className={p.k === 'profit' ? 'is-profit-line' : undefined}
+            key={p.key}
+            data-part={p.key}
+            className={
+              p.key === 'profit' ? 'is-profit-line' : p.key === 'loss' ? 'is-loss-line' : undefined
+            }
           >
-            <span className={`finance-swatch part-${p.k}`} aria-hidden="true" />
-            <span>{p.label}</span>
-            <span className="mono">{T.split.of(p.n)}</span>
+            <span className={`finance-swatch part-${p.key}`} aria-hidden="true" />
+            <span>{T.share[p.key]}</span>
+            <span className="mono">{p.pct}%</span>
           </li>
         ))}
-        {loss && (
-          <li data-part="profit" data-pesos={split.profit} className="is-loss-line">
-            <span className="finance-swatch part-loss" aria-hidden="true" />
-            <span>{T.split.loss}</span>
-            <span className="mono">{T.split.of(-split.profit)}</span>
-          </li>
-        )}
       </ul>
     </section>
   );

@@ -98,11 +98,6 @@ export function segmentCounts(rows: readonly DishCost[]): Record<Segment, number
   };
 }
 
-/** The dish over its own target by the most points, or null when none is over. */
-export function mostUrgent(rows: readonly DishCost[]): DishCost | null {
-  return sortByUrgency(rows.filter((r) => r.over_target))[0] ?? null;
-}
-
 /** The cost per portion that would hit the dish's target: its share of the price without IVA. */
 export function costToTarget(d: DishCost): number {
   return Math.round((d.price_net * Number(d.target_food_cost_pct)) / 100);
@@ -114,10 +109,25 @@ export function pct1(value: string | null | undefined): string {
   return `${String(Math.round(Number(value) * 10) / 10)}%`;
 }
 
-/** The bar's scale: 0 to 60 % of the price. A dish past it fills the bar. */
-const BAR_MAX = 60;
-const onBar = (value: string) => Math.min(100, Math.round((Number(value) / BAR_MAX) * 1000) / 10);
+/** How many dishes reach their margin goal, out of those that have a cost. */
+export function reachCount(rows: readonly DishCost[]): { reach: number; total: number } {
+  const costed = rows.filter((r) => order(r.food_cost_pct) !== null);
+  return { reach: costed.filter((r) => !r.over_target).length, total: costed.length };
+}
 
-export function barPositions(pct: string, target: string): { fill: number; mark: number } {
-  return { fill: onBar(pct), mark: onBar(target) };
+/**
+ * The same figures read as earnings: margin = 100 - cost %, goal = 100 - target %. Kept in
+ * whole tenths so no float noise shows. The API's `over_target` decides the side: rounding
+ * must never make a dish below its goal read as on it (69.96 against 70 shows "69.9%").
+ */
+export function marginAgainstGoal(d: DishCost): { margin: string | null; goal: string } {
+  const tenths = (pct: string) => Math.round((100 - Number(pct)) * 10);
+  const goal = tenths(d.target_food_cost_pct);
+  const label = `${String(goal / 10)}%`;
+  if (d.food_cost_pct === null || d.food_cost_pct === undefined) {
+    return { margin: null, goal: label };
+  }
+  const real = tenths(d.food_cost_pct);
+  const margin = d.over_target ? Math.min(real, goal - 1) : Math.max(real, goal);
+  return { margin: `${(margin / 10).toFixed(1)}%`, goal: label };
 }

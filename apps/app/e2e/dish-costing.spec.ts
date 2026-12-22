@@ -4,8 +4,8 @@ import { navigation, signInDemo } from './shell-helpers';
 
 /**
  * The dish costing screens (#191), against the mock. The mock's costing answers are fixed and
- * read-only, so these tests share them safely: 40 dishes, 12 above the 30 % target, many with no
- * recipe (no cost). "Alambre de res" leaves the most ($63.64).
+ * read-only, so these tests share them safely: 40 dishes, 12 above the 32 % target (below the 68 %
+ * margin goal), some with no recipe (no cost). "Alambre de res" leaves the most ($63.64).
  */
 
 /** "Costos" is in the bar or rail; on a phone it sits behind "Más". */
@@ -43,7 +43,7 @@ const rowOf = (page: Page, name: string) =>
   rows(page).filter({ has: page.locator('.costing-name', { hasText: name }) });
 const cards = (page: Page) =>
   page.getByRole('list', { name: 'Costo de cada platillo' }).getByRole('listitem');
-const strip = (page: Page) => page.getByRole('region', { name: 'Lo más urgente' });
+const strip = (page: Page) => page.locator('.costing-strip');
 
 test.describe('dish costing (#191, #1237)', () => {
   test('is a full-width screen: pill tabs in the header and no list of sections beside it', async ({
@@ -75,22 +75,38 @@ test.describe('dish costing (#191, #1237)', () => {
     expect(Math.max(...tops) - Math.min(...tops)).toBeLessThanOrEqual(6);
   });
 
-  test('lists the dishes most over their own target first, with the API numbers and no tint', async ({
+  test('lists the dishes furthest below their margin goal first, with profit and margin', async ({
     page,
   }) => {
     await openCosting(page);
+    await expect(table(page).getByRole('columnheader')).toHaveText([
+      'Platillo',
+      'Precio (con IVA)',
+      'Costo',
+      'Ganancia bruta',
+      'Margen',
+    ]);
     const first = rows(page).first();
-    await expect(first).toContainText('Cóbralo a $');
-    await expect(first.locator('.costing-pct-fig')).toHaveAttribute('data-over', 'true');
-    // a dish over its target is told how to fix it; a dish within it is told nothing
-    await expect(rowOf(page, 'Alambre de res')).toContainText('49.1%');
-    await expect(rowOf(page, 'Alambre de res')).toContainText('obj. 32%');
-    await expect(rowOf(page, 'Alambre de res')).toContainText('$145');
-    await expect(rowOf(page, 'Alambre de res')).toContainText('$61.36');
-    await expect(rowOf(page, 'Alambre de res')).toContainText('$64');
-    await expect(rowOf(page, 'Agua de jamaica')).not.toContainText('Cóbralo');
-    // the ones with no cost come last, marked with words, and never a whole-row colour
-    await expect(rows(page).last()).toContainText('sin dato');
+    await expect(first.locator('.costing-pill')).toHaveAttribute('data-over', 'true');
+    await expect(first.locator('.costing-pill')).toContainText('▼');
+    const alambre = rowOf(page, 'Alambre de res');
+    await expect(alambre).toContainText('$145');
+    await expect(alambre).toContainText('$61.36');
+    await expect(alambre).toContainText('$63.64');
+    await expect(alambre).toContainText('meta 68%');
+    await expect(alambre.locator('.costing-pill')).toContainText('50.9%');
+    await expect(alambre.locator('.costing-pill')).toContainText('abajo de su meta');
+    const jamaica = rowOf(page, 'Agua de jamaica').locator('.costing-pill');
+    await expect(jamaica).toHaveAttribute('data-over', 'false');
+    await expect(jamaica).toContainText('▲');
+    await expect(jamaica).toContainText('llega a su meta');
+    // the price to charge is told only in the detail
+    await expect(table(page)).not.toContainText('Cóbralo');
+    // the ones with no cost come last: words, no figure and no colour
+    const last = rows(page).last();
+    await expect(last).toContainText('sin dato');
+    await expect(last.locator('.costing-pill')).toHaveCount(0);
+    await expect(page.getByText(/^Ganancia bruta = precio sin IVA/)).toBeVisible();
     const tint = await first.evaluate(
       (el) => getComputedStyle(el.querySelectorAll('td')[0] ?? el).backgroundColor,
     );
@@ -103,19 +119,21 @@ test.describe('dish costing (#191, #1237)', () => {
     expect(text).not.toMatch(/\d+\.\d{2,}\s?%/);
   });
 
-  test('the strip counts the dishes over their target and names the most urgent', async ({
+  test('the header counts the dishes with a cost that reach their margin goal', async ({
     page,
   }) => {
     await openCosting(page);
-    await expect(strip(page)).toContainText('12');
-    await expect(strip(page)).toContainText('platillos pasan de su objetivo');
-    await expect(strip(page)).toContainText('Cóbralo a $');
-    await expect(strip(page)).toContainText('o baja su costo a $');
-    // the strip's count is the count of rows the filter lists
-    await page.getByRole('button', { name: /Pasan de su objetivo/ }).click();
+    await expect(rows(page)).toHaveCount(40);
+    const noRecipe = await rows(page).filter({ hasText: 'sin dato' }).count();
+    const costed = 40 - noRecipe;
+    await expect(strip(page)).toContainText(`${String(costed - 12)} de ${String(costed)}`);
+    await expect(strip(page)).toContainText('platillos llegan a su meta de margen');
+    await page.getByRole('button', { name: /Abajo de su meta/ }).click();
     await expect(rows(page)).toHaveCount(12);
     await expect(page.getByText('12 de 40 platillos')).toBeVisible();
-    for (const row of await rows(page).all()) await expect(row).toContainText('Cóbralo a $');
+    for (const row of await rows(page).all()) {
+      await expect(row.locator('.costing-pill')).toHaveAttribute('data-over', 'true');
+    }
   });
 
   test('the segmented filter shows counts and lists the dishes with no recipe', async ({
@@ -149,11 +167,17 @@ test.describe('dish costing (#191, #1237)', () => {
     await rowOf(page, 'Gringa de pastor').getByRole('button').click();
     const side = page.locator('.costing-side');
     await expect(side.getByRole('heading', { name: 'Gringa de pastor' })).toBeFocused();
+    // neither the list's margin column nor the detail's figures are cut off
+    for (const box of [table(page), side]) {
+      expect(await box.evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(0);
+    }
     // the list is still there beside it
     await expect(rowOf(page, 'Alambre de res')).toBeVisible();
-    const ways = side.getByRole('region', { name: 'Dos formas de volver a su objetivo' });
+    const ways = side.getByRole('region', { name: 'Dos formas de llegar a su meta' });
     await expect(ways).toContainText('Cóbralo a $115');
     await expect(ways).toContainText('o baja su costo a $');
+    await expect(side).toContainText('Meta de margen');
+    await expect(side.locator('.costing-pill')).toContainText('▼');
     const parts = side.getByRole('region', { name: 'Ingredientes del platillo' });
     await expect(parts.getByRole('row').nth(1)).toContainText('%');
     expect(await parts.getByRole('row').count()).toBeGreaterThan(2);
@@ -178,7 +202,7 @@ test.describe('dish costing (#191, #1237)', () => {
     );
     await openCosting(page);
     await rowOf(page, 'Gringa de pastor').getByRole('button').click();
-    await expect(page.getByText('Con el precio actual ya cumple el objetivo.')).toBeVisible();
+    await expect(page.getByText('Con el precio actual ya llega a su meta.')).toBeVisible();
     await expect(page.locator('.costing-side').getByText(/Cóbralo a/)).toHaveCount(0);
   });
 
@@ -243,13 +267,16 @@ test.describe('dish costing (#191, #1237)', () => {
       () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
     );
     expect(overflow).toBeLessThanOrEqual(0);
-    await expect(cards(page).first()).toContainText('Cóbralo a $');
+    await expect(cards(page).first()).toContainText('meta 68%');
+    await expect(cards(page).first()).toContainText('▼');
+    await expect(cards(page).first()).toContainText('Ganancia bruta');
+    await expect(cards(page).first()).not.toContainText('Cóbralo');
     const list = await new AxeBuilder({ page }).analyze();
     expect(list.violations).toEqual([]);
     await cards(page).first().getByRole('button').click();
     await expect(page.getByRole('button', { name: 'Volver a la lista' })).toBeVisible();
     await expect(
-      page.getByRole('region', { name: 'Dos formas de volver a su objetivo' }),
+      page.getByRole('region', { name: 'Dos formas de llegar a su meta' }),
     ).toBeVisible();
     const detail = await new AxeBuilder({ page }).analyze();
     expect(detail.violations).toEqual([]);
