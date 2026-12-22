@@ -4,7 +4,7 @@ Owner: both founders. Rules: `docs/tamal/03-api-contract.md` section 4, `tamal_c
 
 ## Now
 
-Status (2026-12-22): inventory shortages (TM-1375, contract v0.71.0) and waste (TM-1356, contract v0.69.0) are subtracted from the profit, both wait on ERMO's approval; a cost the statement counts as $0 is always said (TM-1376), and so are unlinked purchases and held orders (TM-1377); integer centavos; prices include IVA; one totals engine; POS sales facts take its amounts, within provisional plausibility bounds that wait on ERMO (TM-291, on main with #332).
+Status (2026-12-22): inventory shortages (TM-1375, contract v0.71.0) and waste (TM-1356, contract v0.69.0) are subtracted from the profit, both wait on ERMO's approval; a cost the statement counts as $0 is always said (TM-1376), and so are unlinked purchases and held orders (TM-1377); delivery app commissions have a ready expense category (TM-1378); integer centavos; prices include IVA; one totals engine; POS sales facts take its amounts, within provisional plausibility bounds that wait on ERMO (TM-291, on main with #332).
 
 - 2026-12-17: #175 (in progress, branch `TM-175-cash-leftovers`, no contract change): the corte of a closed shift says when the shift is held (entry below, proposed).
 - 2026-12-15: #1000 (in progress, branch `TM-1000-caja-cap-notice`, no contract change): Caja's too-big notice also names the float and the movements, an open close sheet shows it, and the #994 "Recorded by" line is corrected by an entry (entries below, proposed).
@@ -31,6 +31,14 @@ Status (2026-12-22): inventory shortages (TM-1375, contract v0.71.0) and waste (
 - Pay-at-table commission is in `product-scope.md`, "Pay-at-table QR".
 
 ## Decisions
+
+### 2026-12-22 · A ready category for delivery app commissions: TM-1378
+
+- Status: proposed (Arturo approved it; ERMO has not confirmed)
+- Decided by: Arturo (issue #1378, "Approved by Arturo on 2026-12-22").
+- Why: delivery apps keep a large part of each sale and nothing asked for it; the POS does not record which app an order came from, so it cannot be calculated.
+- What it means: "Comisiones de apps de entrega" (variable) is in the starter set of a new restaurant and added to the existing ones; one with a category of that name, in any capitals, keeps its own (migration `20261222140000_delivery_commission_category.sql`).
+- Links: #1378, `apps/api/tests/pos/test_delivery_commission_category_db.py`.
 
 ### 2026-12-22 · Unlinked purchases and held orders are said, not subtracted: TM-1377
 
