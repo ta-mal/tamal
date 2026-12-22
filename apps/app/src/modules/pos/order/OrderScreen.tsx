@@ -22,7 +22,7 @@ import {
   useVoidInfo,
 } from '../../../local/orderStore';
 import { activeQrCheckouts } from '../../../local/qrPay';
-import { useLocalFloor } from '../../../local/store';
+import { hasSeenFloor, peekFloorOrder, useLocalFloor } from '../../../local/store';
 import { useStations } from '../../../local/useStations';
 import { lastTickets, lastVoidTickets } from './lastTickets';
 import { lostUnderSheetBody, moneyKeptOn } from './lostUnderSheet';
@@ -524,17 +524,31 @@ export function OrderScreen({ target, headingLevel, onLeave, onSent }: OrderScre
           ? S.pos.orderTitle.takeout
           : S.pos.orderTitle.noTable;
   titleRef.current = fallbackTitle;
+  // TM-1346: an order that already exists is read from the tablet's database. While that read is
+  // on its way the header is drawn from the order as the floor showed it, with its buttons in
+  // their final place and not yet pressable, so a tap never lands on a button that then moves.
+  const provisional =
+    order === null && orderId !== null && !loaded && target.orderId !== null
+      ? peekFloorOrder(orderId)
+      : null;
+  const shown = order ?? provisional;
+  const chipOffered =
+    provisional === null
+      ? nameState.offered
+      : provisional.table_id == null && provisional.status === 'open';
+  const chipName = provisional === null ? nameState.name : (provisional.name ?? null);
   const header = (
     <OrderHeader
-      order={order}
+      order={shown}
+      pending={provisional !== null}
       foldGuests={!guestState.offered}
       fallbackTitle={
         nameState.name === null ? fallbackTitle : `${nameState.name} · ${fallbackTitle}`
       }
       nameChip={
-        canSell && nameState.offered
+        canSell && chipOffered
           ? {
-              name: nameState.name,
+              name: chipName,
               onOpen: () => {
                 setNaming(true);
               },
@@ -551,21 +565,23 @@ export function OrderScreen({ target, headingLevel, onLeave, onSent }: OrderScre
       }}
       headingLevel={headingLevel}
       onTransfer={
-        order?.status === 'open' &&
+        shown?.status === 'open' &&
         pos !== null &&
         hasPermission(pos.permissions, 'pos.sell') &&
-        floor !== null
+        // The floor is read again when this screen opens: the button is there before that
+        // answers, as the sheet opens only once it has (TM-1346).
+        (floor !== null || hasSeenFloor())
           ? () => {
               setTransferring(true);
             }
           : undefined
       }
       onCancel={
-        order?.status === 'open' &&
+        shown?.status === 'open' &&
         pos !== null &&
         hasPermission(pos.permissions, 'pos.sell') &&
-        !(order.payments ?? []).some((p) => p.reversal == null) &&
-        activeQrCheckouts(order, Date.now()).length === 0
+        !(shown.payments ?? []).some((p) => p.reversal == null) &&
+        activeQrCheckouts(shown, Date.now()).length === 0
           ? () => {
               setCancelling(true);
             }

@@ -1,5 +1,5 @@
 import { useEffect, useState, useSyncExternalStore } from 'react';
-import type { PinSession } from '@tamal/api-client';
+import type { Order, PinSession } from '@tamal/api-client';
 import { saveSession } from './sessionOutbox';
 import { connectivity } from '../connectivity/store';
 import { openLocalDb } from '../db/open';
@@ -54,6 +54,7 @@ export async function rememberSession(session: PinSession): Promise<void> {
  * database that will not open is left as it is: the next start without a pairing tries again.
  */
 export function forgetLocal(): void {
+  lastFloor = null;
   // The printers and the tickets waiting for them belong to the location too.
   forgetPrinting();
   localSync.forget().catch(() => undefined);
@@ -70,6 +71,30 @@ export interface LocalFloor {
   failed: boolean;
 }
 
+/** The last floor read, kept for `peekFloorOrder`. */
+let lastFloor: Floor | null = null;
+
+/**
+ * An open order as the floor last showed it, or null (TM-1346). The order screen draws its
+ * header from it while the order's own read is still on its way, so the header's buttons are in
+ * their final place from the first frame. Only for what is drawn, never for a write.
+ */
+export function peekFloorOrder(orderId: string): Order | null {
+  if (lastFloor === null) return null;
+  for (const each of lastFloor.elsewhere) if (each.id === orderId) return each;
+  for (const area of lastFloor.areas) {
+    for (const entry of area.tables) {
+      for (const each of entry.orders) if (each.id === orderId) return each;
+    }
+  }
+  return null;
+}
+
+/** True once a floor was read on this device: a screen that mounts later reads it again at once. */
+export function hasSeenFloor(): boolean {
+  return lastFloor !== null;
+}
+
 /** The floor on the device, read again every time the sync changed the local data. */
 export function useLocalFloor(): LocalFloor {
   const { changes: synced, hasSnapshot } = useSyncState();
@@ -84,6 +109,7 @@ export function useLocalFloor(): LocalFloor {
       .then((db) => (hasSnapshot === false ? NO_FLOOR : readFloor(db)))
       .then(
         (floor) => {
+          lastFloor = floor;
           if (!stopped) setState({ floor, failed: false });
         },
         () => {

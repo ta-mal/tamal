@@ -18,6 +18,11 @@ interface OrderHeaderProps {
   onTransfer?: (() => void) | undefined;
   /** Cancel the whole check (#168); left out: no button. */
   onCancel?: (() => void) | undefined;
+  /**
+   * TM-1346: the order is still being read, and `order` is what the floor showed. The chip and
+   * the two buttons are already in their place but cannot be pressed yet.
+   */
+  pending?: boolean;
 }
 
 /** The bar at the top of an order: the way back to the floor, which order it is, its folio. */
@@ -30,6 +35,7 @@ export function OrderHeader({
   nameChip,
   onTransfer,
   onCancel,
+  pending = false,
 }: OrderHeaderProps) {
   const Title = headingLevel === 1 ? 'h1' : 'h2';
   const people = foldGuests && order?.guests != null ? ` · ${S.pos.guests(order.guests)}` : '';
@@ -50,6 +56,7 @@ export function OrderHeader({
         <button
           type="button"
           className="pos-name-chip"
+          disabled={pending}
           title={
             nameChip.name === null ? S.pos.orderScreen.name.chip : S.pos.orderScreen.name.change
           }
@@ -65,6 +72,7 @@ export function OrderHeader({
         <button
           type="button"
           className="pos-transfer-button"
+          disabled={pending}
           aria-label={S.pos.transferSheet.open}
           title={S.pos.transferSheet.open}
           onClick={onTransfer}
@@ -77,6 +85,7 @@ export function OrderHeader({
         <button
           type="button"
           className="pos-transfer-button pos-cancel-button"
+          disabled={pending}
           aria-label={S.pos.cancelSheet.open}
           title={S.pos.cancelSheet.open}
           onClick={onCancel}

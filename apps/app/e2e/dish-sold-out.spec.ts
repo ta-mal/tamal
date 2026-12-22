@@ -69,6 +69,28 @@ async function hold(page: Page, dish: string): Promise<void> {
   await face(page, dish).dispatchEvent('contextmenu');
 }
 
+/**
+ * A finger held on the dish for `ms`: the pointer events of a touch screen (a mouse is not a
+ * long press, TM-1346). No click follows, as when the hold already opened the sheet.
+ */
+async function touchHold(page: Page, dish: string, ms = 700): Promise<void> {
+  const target = face(page, dish);
+  const box = await target.boundingBox();
+  if (box === null) throw new Error('The dish has no box.');
+  const init = {
+    pointerType: 'touch',
+    pointerId: 7,
+    isPrimary: true,
+    button: 0,
+    buttons: 1,
+    clientX: box.x + box.width / 2,
+    clientY: box.y + box.height / 2,
+  };
+  await target.dispatchEvent('pointerdown', init);
+  await page.waitForTimeout(ms);
+  await target.dispatchEvent('pointerup', { ...init, buttons: 0 });
+}
+
 /** The manager chosen when the tablet asks who (several have a PIN), then their PIN. */
 async function authorize(page: Page, pin: string): Promise<void> {
   const marisol = sheet(page).getByRole('radio', { name: 'Marisol' });
@@ -120,7 +142,37 @@ test.describe('a dish sold out from the tablet (#1244)', () => {
     }
   });
 
-  test('a wrong PIN marks nothing and says so; a long press with a mouse opens the sheet', async ({
+  test('a mouse press is never a long press: held a second or right-clicked it opens nothing, and the "⋯" is the mouse way in', async ({
+    page,
+    browser,
+    baseURL,
+  }) => {
+    const name = unique('Atole');
+    const id = await makeDish(page, name);
+    try {
+      const a = await tablet(browser, baseURL, name);
+      const box = await face(a, name).boundingBox();
+      if (box === null) throw new Error('The dish has no box.');
+      await a.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+      await a.mouse.down();
+      await a.waitForTimeout(1_000);
+      await a.mouse.up();
+      // A slow click is a tap: the dish is added, and nothing else opened.
+      await expect(a.getByText('El pedido está vacío')).toHaveCount(0);
+      await expect(sheet(a)).toHaveCount(0);
+      await a.mouse.click(box.x + box.width / 2, box.y + box.height / 2, { button: 'right' });
+      await a.waitForTimeout(700);
+      await expect(sheet(a)).toHaveCount(0);
+      // The way for a mouse: the dish card's own "⋯".
+      const card = a.locator('.pos-tile', { has: a.locator('.pos-item', { hasText: name }) });
+      await card.getByRole('button', { name: 'Marcar agotado' }).click();
+      await expect(sheet(a)).toContainText(`Marcar agotado: ${name}`);
+    } finally {
+      await putBack(page, id);
+    }
+  });
+
+  test('a wrong PIN marks nothing and says so; a long press with a finger opens the sheet', async ({
     page,
     browser,
     baseURL,
@@ -129,12 +181,7 @@ test.describe('a dish sold out from the tablet (#1244)', () => {
     const id = await makeDish(page, name);
     try {
       const a = await tablet(browser, baseURL, name);
-      const box = await face(a, name).boundingBox();
-      if (box === null) throw new Error('The dish has no box.');
-      await a.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
-      await a.mouse.down();
-      await a.waitForTimeout(700);
-      await a.mouse.up();
+      await touchHold(a, name);
       await expect(sheet(a)).toContainText(`Marcar agotado: ${name}`);
       // Holding did not also add the dish.
       await expect(a.getByText('El pedido está vacío')).toBeVisible();
