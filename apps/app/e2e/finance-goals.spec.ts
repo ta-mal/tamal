@@ -122,6 +122,8 @@ for (const [name, size] of [
       await expect(form.getByLabel('Lunes')).toHaveAccessibleDescription('Esta semana: $83,864');
       await expect(form.getByLabel('Domingo')).toHaveAccessibleDescription('Esta semana: —');
       await expect(form.getByTestId('goals-total')).toHaveText('$190,000');
+      // the window fades in (#1372): its contrast is measured once it is still
+      await form.evaluate((el) => Promise.all(el.getAnimations().map((a) => a.finished)));
       expect((await new AxeBuilder({ page }).include('.pos-sheet').analyze()).violations).toEqual(
         [],
       );
