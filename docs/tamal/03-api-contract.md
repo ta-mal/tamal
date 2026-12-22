@@ -693,7 +693,10 @@ dish voided after it was cooked is in `waste_value` only (its sale is given back
 `inventory_shortage` is minus the value of the `count_adjustment` movements of the period, by
 their own business day: positive is missing stock, negative a surplus, a movement with no value
 counts 0, and `manual_adjustment` never counts. Waste already left the expected stock, so it is
-not counted again. `tips` and
+not counted again. A cost counted as $0 is always said in `quality.missing_es` (TM-1376), with
+several locations summed over them all: the pesos of the sales of dishes with no recipe (below
+10 %; from 10 % the "Margen poco confiable" sentence says it, never both), how many ingredients
+moved with no price, and how many sold lines were not taken from stock. `tips` and
 `discounts` are memo lines. The dashboard's `net_profit` and `gross_margin_pct` are the
 statement's.
 
