@@ -252,7 +252,7 @@ export function PayrollSheet({
           : undefined
       }
     >
-      <AmountField cents={cents} onChange={setCents} />
+      <AmountField cents={cents} hint={T.payroll.amountHint} onChange={setCents} />
       {(locations.length > 1 || row !== null) && (
         <PlaceSelect
           id={`${ids}-place`}

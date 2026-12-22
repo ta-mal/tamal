@@ -34,6 +34,18 @@ const money = (value: number | null | undefined) =>
 const earned = (value: number | null | undefined) =>
   value === null || value === undefined ? S.dishCosts.none : pesos(value);
 
+/** The menu price and, under it, the one without IVA: what the profit is taken from. */
+function Price({ dish }: { dish: DishCost }) {
+  return (
+    <>
+      {pesosRound(dish.price)}
+      {dish.price_net > 0 && (
+        <span className="costing-net">{S.dishCosts.netPrice(pesos(dish.price_net))}</span>
+      )}
+    </>
+  );
+}
+
 /** The margin beside its goal. The sign and the hidden words say the state, not only the colour. */
 export function Margin({ dish, withGoal = true }: { dish: DishCost; withGoal?: boolean }) {
   const T = S.dishCosts;
@@ -103,7 +115,9 @@ export function DishRows({ rows, mode, categoryNames, selectedId, onOpen }: Prop
             <dl className="costing-figures">
               <div>
                 <dt>{T.priceWord}</dt>
-                <dd>{pesosRound(d.price)}</dd>
+                <dd>
+                  <Price dish={d} />
+                </dd>
               </div>
               <div>
                 <dt>{T.costWord}</dt>
@@ -150,7 +164,9 @@ export function DishRows({ rows, mode, categoryNames, selectedId, onOpen }: Prop
                   onOpen={onOpen}
                 />
               </th>
-              <td className="num">{pesosRound(d.price)}</td>
+              <td className="num">
+                <Price dish={d} />
+              </td>
               <td className="num col-cost">{money(d.cost)}</td>
               <td className="num">{earned(d.margin)}</td>
               <td className="num">
