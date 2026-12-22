@@ -3,8 +3,8 @@ import { expect, type Page, test } from '@playwright/test';
 import { navigation, signInDemo } from './shell-helpers';
 
 /**
- * Finanzas › Resumen (#1111, #1355) against the mock API, which answers profit $80,383, sales
- * $184,500, margin 66.0%. Read only.
+ * Finanzas › Resumen (#1111, #1355) against the mock API, which answers profit $79,523, sales
+ * $184,500, margin 65.5%. Read only.
  * Screenshots go where SHOTS says (not committed).
  */
 const SHOTS = process.env.TAMAL_SHOTS_DIR;
@@ -30,7 +30,7 @@ async function goFinance(page: Page): Promise<void> {
 async function openSummary(page: Page): Promise<void> {
   await signInDemo(page, 'dueño');
   await goFinance(page);
-  await expect(page.getByTestId('profit')).toHaveText('$80,383');
+  await expect(page.getByTestId('profit')).toHaveText('$79,523');
 }
 
 for (const [name, size] of [
@@ -43,14 +43,14 @@ for (const [name, size] of [
     test('shows the profit and the four figures, with no horizontal scroll', async ({ page }) => {
       await openSummary(page);
       const hero = page.getByRole('region', { name: 'Utilidad de operación' });
-      await expect(hero).toContainText('43.6% de tus ventas · +$1,383 contra la semana pasada');
+      await expect(hero).toContainText('43.1% de tus ventas · +$523 contra la semana pasada');
       const figure_ = (id: string) => page.locator(`[data-figure="${id}"]`);
       await expect(figure_('sales')).toContainText('$184,500');
       await expect(figure_('sales')).toContainText('antes $171,200 · sin IVA');
       await expect(figure_('ticket')).toContainText(/\$\d/);
       await expect(figure_('ticket')).toContainText(/antes \$[\d,]+ · [\d,]+ cuentas/);
-      await expect(figure_('margin')).toContainText('66.0%');
-      await expect(figure_('prime')).toContainText('49.5%');
+      await expect(figure_('margin')).toContainText('65.5%');
+      await expect(figure_('prime')).toContainText('50.0%');
       await expect(figure_('prime')).toContainText('lo normal: 55–65%');
       await expect(page.getByTestId('share').locator('li')).toHaveCount(5);
       await expect(page.getByText(/de cada \$100/i)).toHaveCount(0);
@@ -135,7 +135,7 @@ test('an error says so and retrying loads it', async ({ page }) => {
   await expect(page.getByRole('alert')).toBeVisible();
   fail = false;
   await page.getByRole('button', { name: 'Intentar de nuevo' }).click();
-  await expect(page.getByTestId('profit')).toHaveText('$80,383');
+  await expect(page.getByTestId('profit')).toHaveText('$79,523');
 });
 
 test('no sales says so', async ({ page }) => {
@@ -254,7 +254,7 @@ test.describe('Para revisar, the daily chart, the split of sales (#1113, #1355)'
     await expect(profit).toHaveAttribute('aria-pressed', 'true');
     await expect(sales).toHaveAttribute('aria-pressed', 'false');
     await expect(page.getByText('Utilidad por día')).toBeVisible();
-    expect(await sum()).toBe(8038338);
+    expect(await sum()).toBe(7952338);
   });
 
   test('no tickets shows no average', async ({ page }) => {
@@ -283,7 +283,7 @@ test.describe('Para revisar, the daily chart, the split of sales (#1113, #1355)'
     );
     await signInDemo(page, 'dueño');
     await goFinance(page);
-    await expect(page.getByTestId('profit')).toHaveText('$80,383');
+    await expect(page.getByTestId('profit')).toHaveText('$79,523');
     await expect(page.getByText('No pudimos cargar el detalle')).toBeVisible();
     await expect(page.getByTestId('chart-bars')).toHaveCount(0);
     await expect(page.getByTestId('share')).toHaveCount(0);

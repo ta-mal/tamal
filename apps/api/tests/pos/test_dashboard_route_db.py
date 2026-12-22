@@ -48,14 +48,17 @@ def test_the_profit_of_a_week_is_the_income_statements_and_previous_is_the_week_
     # by hand (test_income_statement_db WEEKS): this week 27241 sales, 4500 cost, 13702 profit; the week before 44500, 10500, -16223
     assert (body["net_sales"]["value"], body["net_sales"]["previous"]) == (27241, 44500)
     assert (body["cost_of_goods"]["value"], body["cost_of_goods"]["previous"]) == (4500, 10500)
-    assert (body["net_profit"]["value"], body["net_profit"]["previous"]) == (13702, -16223)
+    assert (body["net_profit"]["value"], body["net_profit"]["previous"]) == (
+        12802,
+        -16223,
+    )  # TM-1356: 13702 - 900 of waste
     assert body["net_profit"]["value"] == statement_profit(
         w, "2026-03-09", "2026-03-15", location_id=str(w.loc)
     )
     assert body["net_profit"]["previous"] == statement_profit(
         w, "2026-03-02", "2026-03-08", location_id=str(w.loc)
     )
-    assert Decimal(body["net_profit"]["change_pct"]) == pct(13702, -16223)
+    assert Decimal(body["net_profit"]["change_pct"]) == pct(12802, -16223)
     assert Decimal(body["net_sales"]["change_pct"]) == pct(27241, 44500)
     assert (body["location_id"], body["start"], body["end"]) == (
         str(w.loc),
@@ -101,7 +104,7 @@ def test_a_month_has_its_previous_and_change_pct_is_null_when_previous_is_zero(w
     assert body["net_sales"] == {"value": 76741, "previous": 0, "change_pct": None}
     assert body["net_profit"]["previous"] == 0 and body["net_profit"]["change_pct"] is None
     assert body["gross_margin_pct"]["previous"] is None
-    assert Decimal(body["gross_margin_pct"]["value"]) == Decimal("78.4991")  # 60241 / 76741 x 100
+    assert Decimal(body["gross_margin_pct"]["value"]) == Decimal("71.4625")  # 54841 / 76741 x 100
 
 
 def test_a_waiter_a_manager_a_cashier_kitchen_and_a_pin_session_get_403(

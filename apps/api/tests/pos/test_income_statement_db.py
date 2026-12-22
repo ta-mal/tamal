@@ -308,19 +308,19 @@ def get(w: World, who: Any = None, **params: Any) -> Any:
 # The month of location A, by hand -------------------------------------------------------------------------------------------
 # net_sales   = 10000 + 4500 (O1) + 20000 (O2) + 10000 (O3) + 17241 (O5) + 10000 (O6) + 5000 (O7) = 76741     (O4 is cancelled, O3's Y is voided)
 # cost        = 3000 + 4500 (2nd) + 3000 + 4500 - 4500 (the return, on the sale's day) + 4500 + 1500 = 16500
-# gross_profit= 76741 - 16500 = 60241
+# gross_profit= 76741 - 16500 - 5400 (waste, TM-1356) = 54841
 # expenses    = rent 31007 + maintenance 2500 + supplies 800 + 200 = 34507
 # payroll     = 40000 + 21000 = 61000
 # card_fees   = per day, half up: 17820 x 0.035 x 1.16 = 723.49 -> 723 (O1); the reversed card pays nothing; 23000 x 0.0406 = 933.8 -> 934 (O5);
 #               7500 x 0.0406 = 304.5 -> 305 (O6, half up) = 1962
-# net_profit  = 60241 - 34507 - 61000 - 1962 = -37228;  net_margin = -37228 / 76741 x 100 = -48.5112
+# net_profit  = 54841 - 34507 - 61000 - 1962 = -42628;  net_margin = -42628 / 76741 x 100 = -55.5479
 # tips        = 1000 + 500 + 200 + 3000 + 500 = 5200 (the reversed payment's 300 is not a tip)
 # discounts   = 500 + 2759 = 3259;  waste = 900 + 4500 = 5400
 # without recipe: Z = 4500 + 10000 = 14500 of 76741 = 18.8947 %
 MONTH_A = {
-    "net_sales": 76741, "cost_of_goods": 16500, "gross_profit": 60241,
+    "net_sales": 76741, "cost_of_goods": 16500, "gross_profit": 54841,
     "expenses_by_category": [("Renta", 31007), ("Mantenimiento", 2500), ("Insumos", 1000)],
-    "expenses": 34507, "payroll": 61000, "card_fees": 1962, "net_profit": -37228, "net_margin_pct": "-48.5112",
+    "expenses": 34507, "payroll": 61000, "card_fees": 1962, "net_profit": -42628, "net_margin_pct": "-55.5479",
     "tips": 5200, "discounts": 3259, "waste_value": 5400,
 }  # fmt: skip
 MISSING_MONTH = [
@@ -366,13 +366,14 @@ def test_the_demo_month_matches_the_hand_numbers_line_by_line(w: World) -> None:
 #   cost        0 | 3000+4500+3000+4500-4500 = 10500 | 4500 | 0 (the return is on the 3rd) | 0 | 1500   (sum 16500)
 #   expenses    1000 | 7000+2500 = 9500 | 7000+800 = 7800 | 7000+200 = 7200 | 7000 | 1000+1007 = 2007   (sum 34507)
 #   payroll     0 | 40000 | 0 | 21000 | 0 | 0                                                    (sum 61000)
+#   waste       0 | 0 | 900 | 4500 | 0 | 0                                                      (sum 5400)
 #   card_fees   0 | 723 | 934+305 = 1239 | 0 | 0 | 0                                              (sum 1962)
-#   net_profit  -1000 | 44500-10500-9500-40000-723 = -16223 | 27241-4500-7800-1239 = 13702 | -28200 | -7000 | 5000-1500-2007 = 1493   (sum -37228)
+#   net_profit  -1000 | 44500-10500-9500-40000-723 = -16223 | 27241-4500-900-7800-1239 = 12802 | -7200-21000-4500 = -32700 | -7000 | 5000-1500-2007 = 1493   (sum -42628)
 WEEKS = [
     ("2026-03-01", "2026-03-01", 0, 0, 1000, 0, 0, -1000, ["Falta la nómina del 1 de marzo"]),
     ("2026-03-02", "2026-03-08", 44500, 10500, 9500, 40000, 723, -16223, ["Margen poco confiable: 10 % de las ventas no tiene receta"]),
-    ("2026-03-09", "2026-03-15", 27241, 4500, 7800, 0, 1239, 13702, ["Falta la nómina del 9 al 15 de marzo", "Margen poco confiable: 37 % de las ventas no tiene receta"]),
-    ("2026-03-16", "2026-03-22", 0, 0, 7200, 21000, 0, -28200, []),
+    ("2026-03-09", "2026-03-15", 27241, 4500, 7800, 0, 1239, 12802, ["Falta la nómina del 9 al 15 de marzo", "Margen poco confiable: 37 % de las ventas no tiene receta"]),
+    ("2026-03-16", "2026-03-22", 0, 0, 7200, 21000, 0, -32700, []),
     ("2026-03-23", "2026-03-29", 0, 0, 7000, 0, 0, -7000, ["Falta la nómina del 23 al 29 de marzo"]),
     ("2026-03-30", "2026-03-31", 5000, 1500, 2007, 0, 0, 1493, ["Falta la nómina del 30 al 31 de marzo"]),
 ]  # fmt: skip
@@ -394,12 +395,13 @@ def test_weeks_are_monday_to_sunday_cut_to_the_range_and_add_up_to_the_month(w: 
     month_a(w)
     body = get(w, location_id=str(w.loc), granularity="week").json()
     assert [(p["start"], p["end"]) for p in body["periods"]] == [(s, e) for s, e, *_ in WEEKS]
-    for p, (_, _, sales, cogs, exp, pay, fees, net, missing) in zip(
-        body["periods"], WEEKS, strict=True
+    wasted = [0, 0, 900, 4500, 0, 0]
+    for p, (_, _, sales, cogs, exp, pay, fees, net, missing), waste in zip(
+        body["periods"], WEEKS, wasted, strict=True
     ):
         ln = p["lines"]
         assert (ln["net_sales"], ln["cost_of_goods"], ln["gross_profit"], ln["expenses"], ln["payroll"], ln["card_fees"], ln["net_profit"]) == (
-            sales, cogs, sales - cogs, exp, pay, fees, net), p["start"]  # fmt: skip
+            sales, cogs, sales - cogs - waste, exp, pay, fees, net), p["start"]  # fmt: skip
         assert p["quality"]["missing_es"] == missing, p["start"]
     assert [p["lines"]["waste_value"] for p in body["periods"]] == [0, 0, 900, 4500, 0, 0]
     assert [p["lines"]["tips"] for p in body["periods"]] == [0, 1700, 3500, 0, 0, 0]
@@ -431,7 +433,7 @@ def test_days_and_the_month_hold_the_same_identity_and_the_days_add_up_to_the_mo
     for body in (days, month):
         for p in [*body["periods"], body["total"]]:
             ln = p["lines"]
-            assert ln["gross_profit"] == ln["net_sales"] - ln["cost_of_goods"]
+            assert ln["gross_profit"] == ln["net_sales"] - ln["cost_of_goods"] - ln["waste_value"]
             assert (
                 ln["net_profit"]
                 == ln["gross_profit"] - ln["expenses"] - ln["payroll"] - ln["card_fees"]
@@ -465,17 +467,17 @@ def test_without_a_location_it_is_the_sum_of_every_location_and_location_id_is_n
     month_b(w, s)
     both = get(w).json()
     assert both["location_id"] is None
-    # A + B: sales 76741 + 10000, cost 16500 + 2000, expenses 34507 + 500, payroll 61000, fees 1962 + 471 (11600 x 0.0406 = 470.96)
+    # A + B: sales 76741 + 10000, cost 16500 + 2000, waste 5400, expenses 34507 + 500, payroll 61000, fees 1962 + 471 (11600 x 0.0406 = 470.96)
     ln = lines_of(both["total"])
     assert (ln["net_sales"], ln["cost_of_goods"], ln["gross_profit"], ln["expenses"], ln["payroll"], ln["card_fees"], ln["net_profit"]) == (
-        86741, 18500, 68241, 35007, 61000, 2433, 68241 - 35007 - 61000 - 2433)  # fmt: skip
+        86741, 18500, 62841, 35007, 61000, 2433, 62841 - 35007 - 61000 - 2433)  # fmt: skip
     assert ln["expenses_by_category"] == [
         ("Renta", 31007),
         ("Mantenimiento", 2500),
         ("Insumos", 1000),
         ("Otros", 500),
     ]
-    assert ln["net_profit"] == -30199 and ln["net_margin_pct"] == "-34.8151"  # -30199 / 86741 x 100
+    assert ln["net_profit"] == -35599 and ln["net_margin_pct"] == "-41.0406"  # -35599 / 86741 x 100
     assert both["total"]["quality"]["sales_without_recipe_pct"] == "16.7164"  # 14500 / 86741
     # the same location alone is still the month of A, and B alone is B
     assert lines_of(get(w, location_id=str(w.loc)).json()["total"]) == MONTH_A

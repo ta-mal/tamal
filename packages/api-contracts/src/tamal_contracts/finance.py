@@ -282,17 +282,20 @@ class StatementQuality(Model):
 class StatementLines(Model):
     net_sales: NonNegativeCents = Field(description="Without IVA, after discounts.")
     cost_of_goods: NonNegativeCents
-    gross_profit: Cents
+    gross_profit: Cents = Field(description="net_sales - cost_of_goods - waste_value. Exactly.")
     expenses_by_category: list[CategoryAmount]
     expenses: NonNegativeCents
     payroll: NonNegativeCents
     card_fees: NonNegativeCents
     net_profit: Cents = Field(description="gross_profit - expenses - payroll - card_fees. Exactly.")
     net_margin_pct: Pct | None = None
+    waste_value: NonNegativeCents = Field(
+        description="Food thrown away, a dish voided after it was cooked included. A cost of "
+        "sales, its own line: it is not in cost_of_goods, and gross_profit subtracts both."
+    )
     # Memo lines: informative, not part of the sum.
     tips: NonNegativeCents
     discounts: NonNegativeCents
-    waste_value: NonNegativeCents
 
 
 class StatementPeriod(Model):
@@ -357,7 +360,9 @@ class Dashboard(Model):
     end: dt.date
     net_sales: Metric
     cost_of_goods: Metric
-    gross_margin_pct: PctMetric
+    gross_margin_pct: PctMetric = Field(
+        description="The statement's gross_profit (waste subtracted) over its net_sales."
+    )
     net_profit: Metric
     tickets: CountMetric
     average_ticket: Metric

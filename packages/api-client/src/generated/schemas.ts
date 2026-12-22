@@ -1,5 +1,5 @@
 /**
- * Generated from packages/api-contracts/openapi/tamal.v1.json (contract 0.68.0).
+ * Generated from packages/api-contracts/openapi/tamal.v1.json (contract 0.69.0).
  * Do not edit: run `pnpm generate:api`.
  */
 export type AdjustmentKind = 'opening_balance' | 'manual_adjustment';
@@ -779,6 +779,7 @@ export interface Dashboard {
   cost_of_goods: Metric;
   detected_losses?: DetectedLosses | null;
   end: string;
+  /** The statement's gross_profit (waste subtracted) over its net_sales. */
   gross_margin_pct: PctMetric;
   location_id: string | null;
   net_profit: Metric;
@@ -1267,7 +1268,7 @@ export interface StatementLines {
   /** Centavos, >= 0. */
   expenses: Centavos;
   expenses_by_category: CategoryAmount[];
-  /** Integer centavos (MXN). */
+  /** net_sales - cost_of_goods - waste_value. Exactly. */
   gross_profit: Centavos;
   net_margin_pct?: DecimalString | null;
   /** gross_profit - expenses - payroll - card_fees. Exactly. */
@@ -1278,7 +1279,7 @@ export interface StatementLines {
   payroll: Centavos;
   /** Centavos, >= 0. */
   tips: Centavos;
-  /** Centavos, >= 0. */
+  /** Food thrown away, a dish voided after it was cooked included. A cost of sales, its own line: it is not in cost_of_goods, and gross_profit subtracts both. */
   waste_value: Centavos;
 }
 
