@@ -13,16 +13,7 @@ import { Spinner } from '../../../ui/Shell';
 import type { AdminContextValue } from '../../admin/AdminContext';
 import { useServerData } from '../../admin/kit';
 import './costing.css';
-import {
-  costToTarget,
-  filterDishes,
-  mostUrgent,
-  pct1,
-  pesosRound,
-  type Segment,
-  segmentCounts,
-  sortByUrgency,
-} from './costing';
+import { filterDishes, reachCount, type Segment, segmentCounts, sortByUrgency } from './costing';
 import { DishDetail } from './DishDetail';
 import { DishRows } from './DishRows';
 
@@ -53,7 +44,7 @@ function useMedia(query: string): boolean {
 
 /**
  * Costos (#1237, "Lista clara"): the screen's two sections as pill tabs, a one-line toolbar, a
- * strip with what is most urgent and a lean list, most over its own target first. Tapping a
+ * strip with how many dishes reach their margin goal and a lean list, furthest below first. Tapping a
  * dish opens its detail beside the list on a laptop and over it on a phone. The numbers are the
  * API's (`GET /v1/costing/dishes`); this screen only orders and filters them.
  */
@@ -146,7 +137,7 @@ function Dishes({ admin }: { admin: AdminContextValue }) {
     [data, text, categoryId, segment],
   );
   const counts = useMemo(() => segmentCounts(data?.dishes ?? []), [data]);
-  const urgent = useMemo(() => (data === null ? null : mostUrgent(data.dishes)), [data]);
+  const goals = useMemo(() => reachCount(data?.dishes ?? []), [data]);
   const categoryNames = useMemo(
     () => new Map((data?.categories ?? []).map((c) => [c.id, c.name])),
     [data],
@@ -189,28 +180,11 @@ function Dishes({ admin }: { admin: AdminContextValue }) {
         </p>
       ) : (
         <>
-          {urgent !== null && (
-            <section className="costing-strip" aria-label={T.stripTitle}>
-              <p className="costing-strip-count">
-                <span className="costing-strip-n">{counts.over}</span> {T.stripCount(counts.over)}
-              </p>
-              <div className="costing-strip-top">
-                <p className="costing-strip-label">{T.stripTitle}</p>
-                <p className="costing-strip-dish">
-                  {T.stripDish(
-                    urgent.name,
-                    pct1(urgent.food_cost_pct),
-                    pct1(urgent.target_food_cost_pct),
-                  )}
-                </p>
-                {urgent.suggested_price !== null && urgent.suggested_price !== undefined && (
-                  <p>
-                    <strong>{T.charge(pesosRound(urgent.suggested_price))}</strong>{' '}
-                    {T.orLower(pesosRound(costToTarget(urgent)))}
-                  </p>
-                )}
-              </div>
-            </section>
+          {goals.total > 0 && (
+            <p className="costing-strip">
+              <span className="costing-strip-n">{T.reachN(goals.reach, goals.total)}</span>
+              {T.reachWords(goals.total)}
+            </p>
           )}
           <div className="costing-toolbar">
             <div className="field costing-search">
@@ -307,6 +281,7 @@ function Dishes({ admin }: { admin: AdminContextValue }) {
               {detail !== null && <aside className="costing-side card">{detail}</aside>}
             </div>
           )}
+          {shown.length > 0 && <p className="hint">{T.explain}</p>}
         </>
       )}
     </div>
