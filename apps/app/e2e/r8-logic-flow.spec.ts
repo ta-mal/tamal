@@ -1,4 +1,5 @@
 import { expect, type Page, test } from '@playwright/test';
+import { tapDish } from './helpers';
 import {
   addDish,
   makeDishes,
@@ -110,7 +111,7 @@ test.describe('"Lo más pedido" keeps its order during a visit (#1323)', () => {
 
 /** Taps the tile at `index` of the tab as it stands. */
 async function tapTile(page: Page, index: number): Promise<void> {
-  await faces(page).nth(index).click();
+  await tapDish(faces(page).nth(index));
 }
 
 test.describe('Enviar y ver cuenta (#1322)', () => {

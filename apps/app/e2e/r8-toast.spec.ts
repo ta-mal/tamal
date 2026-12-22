@@ -1,5 +1,5 @@
 import { expect, type Page, test } from '@playwright/test';
-import { openOrder } from './helpers';
+import { openOrder, tapDish } from './helpers';
 import { fullTable } from './r8-helpers';
 import { clearSearch, isPhone, shot, SIZES } from './r7-helpers';
 import { ticket } from './ticket-helpers';
@@ -17,9 +17,7 @@ import { ticket } from './ticket-helpers';
  * está agotado" and adds nothing (main CI, TM-1337). If the category on screen is not the one
  * that holds the test's dishes, the first real category is opened.
  *
- * The tap is the keyboard's Enter: a mouse press held for 500 ms is a long press ("Marcar
- * agotado" and a manager's PIN), and on a loaded CI runner a click's press-to-release gap went
- * past it. Enter is the same button's click with no press to time.
+ * The tap is the shared `tapDish` (Enter), so a slow press is never a long press.
  */
 async function tapFace(page: Page, dish: string): Promise<void> {
   const face = page
@@ -28,7 +26,7 @@ async function tapFace(page: Page, dish: string): Promise<void> {
   if ((await face.count()) === 0) {
     await page.locator('.pos-cats .pos-chip:not([data-tab="top"])').first().click();
   }
-  await face.press('Enter');
+  await tapDish(face);
 }
 
 /** What the notice overlaps: dishes in the menu's window and lines in the sheet's or list's window. */
