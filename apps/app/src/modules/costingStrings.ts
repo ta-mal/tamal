@@ -28,7 +28,7 @@ export const COSTING_ES = {
   pricesWhat: 'Cómo ha cambiado el precio de cada insumo.',
   place: 'Sucursal',
   segmentsLabel: 'Qué platillos ver',
-  segments: { all: 'Todos', over: 'Abajo de su meta', norecipe: 'Sin receta' },
+  segments: { all: 'Todos', over: 'Margen bajo', norecipe: 'Sin receta' },
   reachN: (reach: number, total: number) => `${String(reach)} de ${String(total)}`,
   reachWords: (total: number) =>
     total === 1 ? 'platillo llega a su meta de margen' : 'platillos llegan a su meta de margen',
@@ -61,6 +61,7 @@ export const COSTING_ES = {
   colStatus: 'Estado',
   none: '—',
   noCost: 'Sin costo',
+  netPrice: (price: string) => `${price} sin IVA`,
   priceWord: 'Precio',
   costWord: 'Costo',
   marginWord: 'Margen',
