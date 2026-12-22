@@ -469,51 +469,45 @@ const TAP_ROUNDS_KEPT = 2000;
  * that exists (another station of that tap printed) is kept for the lines it left unconfirmed.
  * #1296, #1298: a tap still printing has put nothing out yet, so an overlapping second tap takes
  * the lines into its own round, all of them, whatever happens to the first tap's tickets
- * (confirmed, rerouted or sent again). The first tap's own send still uses its own round
- * (`roundOf`), so a ticket that prints at the first tap keeps the first tap's round.
+ * (confirmed, rerouted or sent again). The tap's own sends use the rounds as they stood at the
+ * tap (the map returned here), so a ticket that prints at the first tap keeps the first tap's
+ * round and a line left from an earlier round that went out keeps that round.
  */
-function rememberTap(order: Order, lineIds: Iterable<string>, roundId: string): void {
+function rememberTap(
+  order: Order,
+  lineIds: Iterable<string>,
+  roundId: string,
+): ReadonlyMap<string, string> {
   const exists = (round: string): boolean =>
     (order.lines ?? []).some((line) => line.round_id === round && line.sent_at != null);
+  const atTheTap = new Map<string, string>();
   for (const lineId of lineIds) {
     const known = tapRounds.get(lineId);
-    if (known === undefined || !exists(known)) tapRounds.set(lineId, roundId);
+    const round = known === undefined || !exists(known) ? roundId : known;
+    tapRounds.set(lineId, round);
+    atTheTap.set(lineId, round);
   }
   for (const oldest of tapRounds.keys()) {
     if (tapRounds.size <= TAP_ROUNDS_KEPT) break;
     tapRounds.delete(oldest);
   }
+  return atTheTap;
 }
 
 /**
- * `sendLines` in the round of the tap that first tried each line; `roundId` (this tap's) for a
- * line no tap tried before, a round of its own when none is given.
+ * `sendLines` in the round of the tap that first tried each line, a round of its own for a line
+ * no tap tried. A tap's own send passes `tap`: each line goes in the round it had at that tap
+ * (#1298: whatever an overlapping tap recorded since), else in the tap's round.
  */
 function sendInRound(
   order: Order,
   lineIds: readonly string[],
   stationId: string | null,
   actor: Actor,
-  roundId?: string,
+  tap?: { roundId: string; rounds: ReadonlyMap<string, string> },
 ): Order {
-  const roundOf = (lineId: string): string | undefined => {
-    const known = tapRounds.get(lineId);
-    // #1298: once a line of this tap's own round went out, every other line of this tap goes in
-    // it too, whatever an overlapping tap recorded for it.
-    if (
-      roundId !== undefined &&
-      (order.lines ?? []).some((line) => line.round_id === roundId && line.sent_at != null)
-    ) {
-      return roundId;
-    }
-    // The round of another tap counts only once a line went out in it, whether or not that tap
-    // is still printing: until then this tap's lines all go in this tap's own round.
-    const exists =
-      known === undefined ||
-      known === roundId ||
-      (order.lines ?? []).some((line) => line.round_id === known && line.sent_at != null);
-    return exists || roundId === undefined ? (known ?? roundId) : roundId;
-  };
+  const roundOf = (lineId: string): string | undefined =>
+    tap === undefined ? tapRounds.get(lineId) : (tap.rounds.get(lineId) ?? tap.roundId);
   return sendLines(order, lineIds, stationId, actor, roundOf);
 }
 
@@ -2214,7 +2208,7 @@ export function createOrderCommands(
       // A line a station could not confirm keeps this tap's round when it is sent later, also
       // by another tap (a line left from an earlier tap keeps that tap's round when that round
       // went out: `rememberTap`).
-      rememberTap(atTheTap, tapped, roundId);
+      const tap = { roundId, rounds: rememberTap(atTheTap, tapped, roundId) };
       {
         const result: SendResult = { sent: [], failed: [], unprinted: [] };
         let saveFailure: Error | undefined;
@@ -2392,7 +2386,7 @@ export function createOrderCommands(
                       failure.lineIds,
                       station.id,
                       actor,
-                      roundId,
+                      tap,
                     );
                     if (marked !== latest) {
                       await db.batch(saveOrder(marked, now));
@@ -2407,7 +2401,7 @@ export function createOrderCommands(
                     lines.map((line) => line.id),
                     station.id,
                     actor,
-                    roundId,
+                    tap,
                   );
                   // The owed dishes came out with this ticket: they are no longer owed.
                   const after =
