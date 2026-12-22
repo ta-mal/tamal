@@ -9,6 +9,7 @@ import {
   type SalesSplit,
 } from './summary';
 import { compactPesos, goalProgress, shortfall } from './goals';
+import type { Gap } from './periods';
 import { SUMMARY_ES as T } from './summaryStrings';
 
 /** The chart's title with its Ventas | Utilidad switch. */
@@ -269,6 +270,22 @@ export function DayChart({
   );
 }
 
+/** Says why only part of the figures are compared (#1374). */
+export function GapNotice({ gap, name }: { gap: Gap | null; name: string }) {
+  if (gap === null || gap === 'unknown') return null;
+  const Name = name.charAt(0).toUpperCase() + name.slice(1);
+  const [title, why] = {
+    'no-costs': [T.gap.hasNoCosts(Name), T.gap.noCostsWhy],
+    'part-costs': [T.gap.partHasNoCosts(name), T.gap.partWhy],
+    'no-sales': [T.gap.noSalesTitle(Name), T.gap.noSalesWhy],
+  }[gap];
+  return (
+    <p className="finance-gap">
+      <strong>{title}.</strong> {why}
+    </p>
+  );
+}
+
 /**
  * The top of Resumen and of Desglose: what the period left, its % of sales and the change in pesos.
  * A loss has its own words.
@@ -279,6 +296,7 @@ export function ResultFigure({
   previous,
   dates,
   was,
+  gap = null,
   testId,
 }: {
   profit: number;
@@ -288,10 +306,18 @@ export function ResultFigure({
   /** The period's dates and the compared period's name. */
   dates: string;
   was: string;
+  /** Why the profit is not compared (#1374); null when it is. */
+  gap?: Gap | null;
   testId: string;
 }) {
   const pct = percentOf(Math.abs(profit), sales);
   const diff = previous === null ? null : profit - previous;
+  const uncompared = {
+    'no-costs': T.gap.noCostsOf(was),
+    'part-costs': T.gap.partCostsOf(was),
+    'no-sales': T.gap.noSales,
+    unknown: T.gap.none,
+  };
   return (
     <div className="finance-hero-main">
       <p className="finance-hero-label">
@@ -303,7 +329,9 @@ export function ResultFigure({
       </p>
       <p className="finance-result-sub">
         {pct !== null && <>{T.result.ofSales(pct)} · </>}
-        {diff === null ? (
+        {gap !== null ? (
+          uncompared[gap]
+        ) : diff === null ? (
           T.noPrevious
         ) : diff === 0 ? (
           T.same(was)

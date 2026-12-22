@@ -1250,6 +1250,10 @@ QUALITY = f.StatementQuality(
 )
 
 
+# the week before had every day's costs: a comparison with it compares everything (#1374)
+PREVIOUS_QUALITY = QUALITY.model_copy(update={"missing_es": QUALITY.missing_es[:2]})
+
+
 def _statement_lines(
     net_sales: int,
     cogs: int,
@@ -1324,7 +1328,9 @@ def income_statement(
         215000,
         86000,
     )
+    quality = QUALITY
     if start is not None and end is not None and end < dt.date(2026, 11, 30):
+        quality = PREVIOUS_QUALITY
         # Only windows that end before the frozen demo clock's week (2026-11-30) are "the previous
         # one": the dashboard's previous figures (sales 171,200, insumos 56,500, profit 79,000),
         # the maintenance taking up the slack. Fixed date, never the real one.
@@ -1343,7 +1349,7 @@ def income_statement(
             72000,
         )
     total = f.StatementPeriod(
-        start=WEEK_START, end=WEEK_END, quality=QUALITY, lines=_statement_lines(*amounts)
+        start=WEEK_START, end=WEEK_END, quality=quality, lines=_statement_lines(*amounts)
     )
     periods = [total]
     if granularity == f.Granularity.day and start is not None and end is not None:
@@ -1355,7 +1361,7 @@ def income_statement(
             f.StatementPeriod(
                 start=d,
                 end=d,
-                quality=QUALITY,
+                quality=quality,
                 lines=_statement_lines(*(share[i] for share in shares)),
             )
             for i, d in enumerate(days)

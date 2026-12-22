@@ -1497,3 +1497,13 @@
     border-color: #f2d45c;
   }
 }
+
+/* a compared period that is not compared in full (#1374): a calm notice, not an alarm */
+.finance-gap {
+  margin: 0;
+  padding: 12px 16px;
+  border-radius: 12px;
+  background: var(--warning-soft);
+  font-size: 0.875rem;
+  line-height: 1.45;
+}

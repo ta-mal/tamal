@@ -59,6 +59,21 @@ export const SUMMARY_ES = {
   moved: { up: 'subió', down: 'bajó' },
   same: (name: string) => `Igual que ${name}`,
   noPrevious: 'Sin periodo anterior para comparar',
+  // a compared period that cannot be compared in full (#1374)
+  gap: {
+    none: 'Sin comparación',
+    noSales: 'sin ventas en ese periodo',
+    noCostsOf: (name: string) => `sin costos de ${name} para comparar`,
+    partCostsOf: (name: string) => `sin costos de parte de ${name} para comparar`,
+    hasNoCosts: (name: string) => `${name} no tiene costos`,
+    partHasNoCosts: (name: string) => `Parte de ${name} no tiene costos`,
+    noCostsWhy:
+      'Esas ventas vienen de Soft Restaurant, así que solo comparamos ventas y ticket promedio.',
+    partWhy:
+      'Algunas ventas vienen de Soft Restaurant, así que solo comparamos ventas y ticket promedio.',
+    noSalesTitle: (name: string) => `${name}: sin ventas en ese periodo`,
+    noSalesWhy: 'No hay con qué comparar.',
+  },
   review: 'Revisa',
   points: 'pts',
   empty: {

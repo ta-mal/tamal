@@ -227,6 +227,129 @@ for (const [name, size] of [
   });
 }
 
+/** The compared statement (it starts before `period` does) says what `change` leaves in it. */
+async function comparedStatement(
+  page: Page,
+  change: (lines: Record<string, number>, quality: { missing_es: string[] }) => void,
+  period = '2026-11-30',
+): Promise<void> {
+  await page.route('**/v1/finance/income-statement*', async (route) => {
+    const res = await route.fetch();
+    if ((new URL(route.request().url()).searchParams.get('start') ?? '') >= period) {
+      await route.fulfill({ response: res });
+      return;
+    }
+    const body = (await res.json()) as {
+      total: { lines: Record<string, number>; quality: { missing_es: string[] } };
+    };
+    change(body.total.lines, body.total.quality);
+    await route.fulfill({ response: res, json: body });
+  });
+}
+const IMPORTED =
+  'Sin costo de lo vendido ni comisiones del 1 al 15 de diciembre (ventas importadas de Soft Restaurant)';
+const COST_ROWS = [
+  'cost_of_goods',
+  'waste_value',
+  'gross_profit',
+  'payroll',
+  'fixed',
+  'variable',
+  'card_fees',
+  'net_profit',
+];
+
+for (const [name, size] of [
+  ['phone', { width: 390, height: 844 }],
+  ['laptop', { width: 1280, height: 800 }],
+] as const) {
+  test.describe(`a compared period without costs at ${name}`, () => {
+    test.use({ viewport: size });
+
+    test('compares only net sales and the average ticket, and says why', async ({ page }) => {
+      await comparedStatement(
+        page,
+        (lines, quality) => {
+          lines.cost_of_goods = 0;
+          lines.card_fees = 0;
+          quality.missing_es = [IMPORTED];
+        },
+        '2026-01-01',
+      );
+      await openFinance(page, 'periodo=anio&comparar=anio');
+      const notice = page.locator('.finance-gap');
+      await expect(notice).toHaveText(
+        '2025 no tiene costos. Esas ventas vienen de Soft Restaurant, así que solo comparamos ventas y ticket promedio.',
+      );
+      const hero = page.getByRole('region', { name: 'Utilidad de operación' });
+      await expect(hero).toContainText('sin costos de 2025 para comparar');
+      await expect(hero).not.toContainText('contra');
+      for (const id of ['margin', 'prime']) {
+        const figure = page.locator(`[data-figure="${id}"]`);
+        await expect(figure).toContainText('Sin comparación');
+        await expect(figure.locator('[data-tone]')).toHaveCount(0);
+      }
+      await expect(page.locator('[data-figure="sales"] [data-tone]')).toHaveCount(1);
+      await expect(page.locator('[data-figure="ticket"] [data-tone]')).toHaveCount(1);
+      // the profit of a year without costs is not drawn beside this one
+      await page.getByRole('button', { name: 'Utilidad', exact: true }).click();
+      await expect(page.locator('.finance-cmp-fill.is-past')).toHaveCount(0);
+      await expect(page.getByTestId('chart-key')).toHaveCount(0);
+      await page.getByRole('button', { name: 'Ventas', exact: true }).click();
+      await expect(page.locator('.finance-cmp-fill.is-past')).toHaveCount(12);
+      expect(await overflow(page)).toBeLessThanOrEqual(0);
+      expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
+      await shot(page, `no-costs-resumen-${name}`);
+
+      await page.getByRole('tab', { name: 'Desglose' }).click();
+      await expect(page.locator('.finance-table thead th').last()).toHaveText('Cambio');
+      for (const key of COST_ROWS) {
+        const effect = page.locator(`[data-row="${key}"] td`).last();
+        await expect(effect).toHaveText('—');
+        await expect(effect).toHaveClass(/tone-neutral/);
+        await expect(page.locator(`[data-row="${key}"] td.finance-previous`)).toHaveText(
+          'sin dato',
+        );
+      }
+      await expect(page.locator('[data-row="net_sales"] td').last()).toHaveText(/^\+\$/);
+      // this year keeps its own costs
+      await expect(page.locator('[data-row="cost_of_goods"] td').first()).not.toContainText(/^\$0/);
+      await expect(page.locator('.finance-card').last()).not.toContainText('antes');
+      await expect(notice).toBeVisible();
+      expect(await overflow(page)).toBeLessThanOrEqual(0);
+      await shot(page, `no-costs-desglose-${name}`);
+    });
+  });
+}
+
+test('a compared period with only part of its days without costs says so', async ({ page }) => {
+  await comparedStatement(page, (_, quality) => {
+    quality.missing_es = [IMPORTED];
+  });
+  await openFinance(page);
+  await expect(page.locator('.finance-gap')).toContainText(
+    'Parte de la semana pasada no tiene costos.',
+  );
+  await expect(page.locator('[data-figure="margin"]')).toContainText('Sin comparación');
+});
+
+test('a compared period without sales says so and compares nothing', async ({ page }) => {
+  await comparedStatement(page, (lines) => {
+    lines.net_sales = 0;
+  });
+  await openFinance(page);
+  await expect(page.locator('.finance-gap')).toContainText(
+    'La semana pasada: sin ventas en ese periodo.',
+  );
+  await expect(page.getByRole('region', { name: 'Utilidad de operación' })).toContainText(
+    'sin ventas en ese periodo',
+  );
+  await expect(page.locator('.finance-figure [data-tone]')).toHaveCount(0);
+  await page.getByRole('tab', { name: 'Desglose' }).click();
+  await expect(page.locator('[data-row="net_sales"] td').last()).toHaveText('—');
+  await expect(page.locator('.finance-table .tone-good, .finance-table .tone-bad')).toHaveCount(0);
+});
+
 test('a bad value in the address is Semana and Periodo anterior', async ({ page }) => {
   for (const query of [
     'periodo=fechas&desde=2026-02-30&hasta=2026-11-30&comparar=ayer',

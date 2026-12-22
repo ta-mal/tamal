@@ -11,8 +11,8 @@ import {
   type Row,
   statementRows,
 } from './statement';
-import { ResultFigure, SalesShare } from './SummaryBlocks';
-import type { Comparison } from './periods';
+import { GapNotice, ResultFigure, SalesShare } from './SummaryBlocks';
+import { type Comparison, comparisonGap, type Gap } from './periods';
 import { type DateRange, isLoss, type Period, pesos, salesSplit } from './summary';
 import { SUMMARY_ES as S } from './summaryStrings';
 
@@ -104,26 +104,31 @@ export function Breakdown({
   if (lines.net_sales === 0 && lines.expenses === 0 && lines.payroll === 0)
     return <p className="hint finance-empty">{T.empty[period]}</p>;
   const before = current.before.total.lines;
+  const gap = comparisonGap(current.before.total);
   return (
     <div className="finance-stack">
-      <Result now={lines} before={before} dates={dates} was={cmp.name} />
+      <Result now={lines} before={before} dates={dates} was={cmp.name} gap={gap} />
+      <GapNotice gap={gap} name={cmp.name} />
       <div className="finance-all card card-glass">
         <div className="finance-all-head">
           <h2 className="finance-block-title">{T.title}</h2>
-          <p>
-            {T.legend.lead} <span className="tone-good">{T.legend.added}</span> ·{' '}
-            <span className="tone-bad">{T.legend.took}</span>
-          </p>
+          {gap === null && (
+            <p>
+              {T.legend.lead} <span className="tone-good">{T.legend.added}</span> ·{' '}
+              <span className="tone-bad">{T.legend.took}</span>
+            </p>
+          )}
         </div>
         <Table
           rows={statementRows(lines, before, current.kinds)}
           head={cmp.head}
           before={cmp.tag ?? T.before}
+          gap={gap}
         />
       </div>
       <div className="finance-cards">
         <BreakEvenCard lines={lines} kinds={current.kinds} />
-        <PrimeCard now={lines} before={before} />
+        <PrimeCard now={lines} before={gap === null ? before : null} />
       </div>
     </div>
   );
@@ -134,11 +139,13 @@ function Result({
   before,
   dates,
   was,
+  gap,
 }: {
   now: StatementLines;
   before: StatementLines;
   dates: string;
   was: string;
+  gap: Gap | null;
 }) {
   const loss = isLoss(now.net_profit);
   const split = salesSplit(now);
@@ -150,7 +157,8 @@ function Result({
       <ResultFigure
         profit={now.net_profit}
         sales={now.net_sales}
-        previous={before.net_profit}
+        previous={gap === null ? before.net_profit : null}
+        gap={gap}
         dates={dates}
         was={was}
         testId="result"
@@ -195,12 +203,16 @@ function Cells({
   row,
   previousHead,
   before,
+  compares,
 }: {
   r: DetailRow;
   row?: Row;
   previousHead: string;
   before: string;
+  /** False where there is nothing to compare with (#1374): no figure, no colour. */
+  compares: boolean;
 }) {
+  const previous = compares ? money(r.previous) : T.noData;
   return (
     <>
       <td className={`num mono${row?.loss === true ? ' is-loss' : ''}`}>
@@ -209,12 +221,14 @@ function Cells({
         <span className="finance-under">
           <span className="sr-only">{previousHead}: </span>
           <span aria-hidden="true">{before} </span>
-          {money(r.previous)}
+          {previous}
         </span>
       </td>
       <td className="finance-share-col">{row && <Share row={row} />}</td>
-      <td className="num mono muted finance-previous">{money(r.previous)}</td>
-      <td className={`num mono finance-effect tone-${toneOf(r.effect)}`}>{signed(r.effect)}</td>
+      <td className="num mono muted finance-previous">{previous}</td>
+      <td className={`num mono finance-effect tone-${compares ? toneOf(r.effect) : 'neutral'}`}>
+        {compares ? signed(r.effect) : '—'}
+      </td>
     </>
   );
 }
@@ -235,11 +249,15 @@ function Table({
   rows,
   head,
   before,
+  gap,
 }: {
   rows: Row[];
   head: { current: string; previous: string };
   before: string;
+  gap: Gap | null;
 }) {
+  // without costs, net sales still compare; with no sales, nothing does
+  const compares = (key: string) => gap === null || (gap !== 'no-sales' && key === 'net_sales');
   const [open, setOpen] = useState<ReadonlySet<string>>(new Set());
   const flip = (k: string) => {
     setOpen((s) => {
@@ -267,7 +285,7 @@ function Table({
               {head.previous}
             </th>
             <th scope="col" className="num">
-              {T.effect}
+              {gap === null ? T.effect : T.change}
             </th>
           </tr>
         </thead>
@@ -303,13 +321,24 @@ function Table({
                       <span className="finance-under">{T.ofSalesShort(r.pct)}</span>
                     )}
                   </th>
-                  <Cells r={r} row={r} previousHead={head.previous} before={before} />
+                  <Cells
+                    r={r}
+                    row={r}
+                    previousHead={head.previous}
+                    before={before}
+                    compares={compares(r.key)}
+                  />
                 </tr>
                 {open.has(r.key) &&
                   r.detail.map((d) => (
                     <tr key={d.key} className="is-detail">
                       <th scope="row">{d.label}</th>
-                      <Cells r={d} previousHead={head.previous} before={before} />
+                      <Cells
+                        r={d}
+                        previousHead={head.previous}
+                        before={before}
+                        compares={compares(d.key)}
+                      />
                     </tr>
                   ))}
               </Fragment>
@@ -368,7 +397,7 @@ function BreakEvenCard({ lines, kinds }: { lines: StatementLines; kinds: Kinds |
   );
 }
 
-function PrimeCard({ now, before }: { now: StatementLines; before: StatementLines }) {
+function PrimeCard({ now, before }: { now: StatementLines; before: StatementLines | null }) {
   const id = useId();
   const prime = primeCost(now, before);
   if (prime === null) return null;
