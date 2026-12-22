@@ -274,6 +274,7 @@ test.describe('pairing a tablet (contract 5.8)', () => {
 });
 
 test.describe('the PIN (contract 5.7)', () => {
+  test.describe.configure({ timeout: 90_000 }); // waits of 30 s on a loaded runner (#1345)
   test('a right PIN opens the tablet; locking asks again', async ({ page }) => {
     await pairByLink(page);
     await enter(page, 'Ana', '3333');

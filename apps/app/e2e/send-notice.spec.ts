@@ -61,6 +61,7 @@ for (const size of SIZES) {
   test(`two stations that did not print are two short notices, clear of the order at ${tag}`, async ({
     page,
   }) => {
+    test.setTimeout(90_000); // the waits below can take 30 s each on a loaded runner (#1345)
     await page.setViewportSize(size);
     const { names } = await setUp(page);
     for (const name of names) {

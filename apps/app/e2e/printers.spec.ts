@@ -86,6 +86,7 @@ async function goToPrinters(page: Page): Promise<void> {
 }
 
 async function openPrinters(page: Page): Promise<void> {
+  test.slow(); // the waits below can take 30 s each on a loaded runner (#1345)
   await keepSalesOnTablet(page);
   await plugTransport(page);
   await pairByLink(page);

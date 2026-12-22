@@ -225,6 +225,7 @@ test.describe('moving around (#139)', () => {
   });
 
   test('locking the tablet from any place asks for a PIN again', async ({ page }) => {
+    test.setTimeout(90_000); // the waits can take 30 s each on a loaded runner (#1345)
     await openTabletAs(page, 'Chuy', '4444');
     // The places come from `/v1/me`, which can answer late on a loaded runner (#1345).
     await expect(page.getByRole('heading', { name: 'Inventario' })).toBeVisible({
