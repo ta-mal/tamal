@@ -2466,7 +2466,7 @@ Status (2026-12-08): `GET /v1/pos/snapshot`, `GET /v1/pos/sync/pull` and `POST /
 
 ### 2026-12-21 · "Por asiento" in Dividir (#1201 slice 3, proposed, recommended default)
 
-- Status: proposed
+- Status: proposed; its second decision (dishes with no seat start on check 1) is superseded by "Por asiento shares the dishes with no seat (#1289)" of 2026-12-22
 - Decided by: proposed, recommended default (ERMO did not answer; design 08 section 5.5 asks for "Por asiento: 1 tap, one check per seat", the 2026-12-20 gap audit adds "shared items split evenly across their seats").
 - Why: Toast splits by seat and Square makes one check per seat; with the seat strip every dish already has its seat, so the split can be one tap.
 - DECISION (proposed): when the location has seats on and two or more seats are in use, the split sheet shows "Por asiento" first, wide, with "N asientos". One tap saves one check per seat in use, in seat order (seats 1 and 3 make checks 1 and 2), each seat's dishes on its check, as the existing by-dish split: each check is the sum of its own dishes (money rule 9), so there is nothing to round and no centavo to hand out. Dividir (1 tap) + Por asiento (1 tap) = 2 taps from the order. Opened again, the button is pressed when the saved split is that one; tapping it closes the sheet. Equal parts keep the extra centavo on the first parts (T8, unchanged).
