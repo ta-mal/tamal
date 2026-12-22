@@ -234,6 +234,34 @@
   }
 }
 
+/*
+ * ---- POS device: the rail stays icons at 76 px (D26, design 3, 7 and question 8) -----------
+ * A paired tablet gives the width to the menu (4 tile columns at 1280): names sit under the
+ * icons at 12 px as on the phone bar, no group titles, no sections. A manager's laptop (no
+ * `.shell-pos`) keeps the rails above.
+ */
+@container shell (min-width: 600px) {
+  .shell-pos .frame {
+    grid-template-columns: 76px minmax(0, 1fr);
+  }
+  .shell-pos .rail {
+    padding-left: max(6px, env(safe-area-inset-left));
+  }
+  .shell-pos .rail-group-title,
+  .shell-pos .rail-sub {
+    display: none;
+  }
+  .shell-pos .rail .nav-item {
+    flex-direction: column;
+    justify-content: center;
+    gap: 4px;
+    min-height: 56px;
+    padding: 6px 4px;
+    font-size: 12px;
+    text-align: center;
+  }
+}
+
 /* ---- "Más": a sheet from the bottom of a phone ------------------------------------------- */
 
 .sheet {

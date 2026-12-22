@@ -10,6 +10,7 @@ import { syncApiOf } from './local/sync';
 import { checkPaired, type StaffRefresh, startStaffRefresh, unpairedBy } from './device/sync';
 import { type Paired, type Secrets, Tablet, type UnpairedReason } from './device/tablet';
 import { StaffTokens } from './pin/pinSession';
+import { dropHeld, holdFor } from './pin/resume';
 import { useIdleLock } from './pin/useIdleLock';
 import { HomeScreen } from './screens/HomeScreen';
 import { LockScreen } from './screens/LockScreen';
@@ -187,17 +188,33 @@ export function DeviceApp({ onManager }: { onManager: () => void }) {
     return stop;
   }, [api, paired, unpair]);
 
+  // D27: who the idle lock sent away, so their PIN returns to the screen they had open.
+  const [returning, setReturning] = useState<string | null>(null);
   const lock = useCallback((message: string | null) => {
+    // A lock the person asked for, or a session that ended, starts from Mesas.
+    dropHeld();
+    setReturning(null);
     setPerson(null);
     setNotice(message);
   }, []);
+  const personId = person?.who.id ?? null;
   const idle = useCallback(() => {
     lock(S.lock.idle);
-  }, [lock]);
+    if (personId !== null) {
+      holdFor(personId);
+      setReturning(personId);
+    }
+  }, [lock, personId]);
   useIdleLock(person !== null, idle);
+  const somebodyElse = useCallback(() => {
+    dropHeld();
+    setReturning(null);
+  }, []);
 
   const enter = useCallback(
     (who: PosStaff, session: PinSession) => {
+      if (who.id !== returning) dropHeld();
+      setReturning(null);
       const tokens = new StaffTokens((s) => api.call('startPinSession', { body: s }), session);
       // Written down first, so the first order this person sends finds its session on the way.
       void rememberSession(session).then(() => {
@@ -205,7 +222,7 @@ export function DeviceApp({ onManager }: { onManager: () => void }) {
         setPerson({ who, tokens });
       });
     },
-    [api],
+    [api, returning],
   );
 
   switch (view.k) {
@@ -285,6 +302,8 @@ export function DeviceApp({ onManager }: { onManager: () => void }) {
           tablet={tablet}
           online={online && !unreachable}
           notice={notice}
+          returning={returning}
+          onSomebodyElse={somebodyElse}
           onEnter={enter}
         />
       ) : (

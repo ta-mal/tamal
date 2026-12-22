@@ -330,6 +330,10 @@ export const S = {
       name === '' ? 'Se puede intentar de nuevo en' : `${name} puede intentar de nuevo en`,
     erase: 'Borrar',
     other: 'Cambiar de persona',
+    // DECISION (proposed, recommended default, 2026-12-22, #1394): after an idle lock the same
+    // person's PIN returns to the screen that was open; the button for anyone else starts on Mesas.
+    resume: (name: string) => `${name}, escribe tu PIN para seguir`,
+    somebodyElse: 'Soy otra persona',
     idle: 'La tablet se bloqueó porque nadie la usó. Escribe tu PIN para seguir.',
     alreadyPaired: (location: string) =>
       `Esta tablet ya está vinculada a ${location}. Para cambiarla de lugar, un gerente debe desvincularla primero.`,

@@ -26,6 +26,7 @@ import { hasSeenFloor, peekFloorOrder, useLocalFloor } from '../../../local/stor
 import { useStations } from '../../../local/useStations';
 import { lastTickets, lastVoidTickets } from './lastTickets';
 import { lostUnderSheetBody, moneyKeptOn } from './lostUnderSheet';
+import { noteWhere } from '../../../pin/resume';
 import { S } from '../../../strings';
 import { ClosedNotice, PaySheet } from '../pay/PaySheet';
 import { usePosContext } from '../PosContext';
@@ -126,6 +127,10 @@ function seatsOf(
 export function OrderScreen({ target, headingLevel, onLeave, onSent }: OrderScreenProps) {
   const [orderId, setOrderId] = useState(target.orderId);
   const { order, loaded } = useLocalOrder(orderId);
+  // D27: an idle lock returns the same person to this order, also one made from a free table.
+  useEffect(() => {
+    noteWhere({ order: { ...target, orderId, pay: false, split: false } });
+  }, [target, orderId]);
   const { catalog } = useLocalCatalog();
   const [sheet, setSheet] = useState<ItemSheetTarget | null>(null);
   const [soldOut, setSoldOut] = useState<string | null>(null);

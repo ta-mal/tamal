@@ -16,6 +16,10 @@ interface Props {
   tablet: Tablet;
   online: boolean;
   notice: string | null;
+  /** D27: the person an idle lock sent away; their name is already picked, only the PIN is left. */
+  returning?: string | null;
+  /** "Soy otra persona": the person who was away is not the one at the tablet. */
+  onSomebodyElse?: () => void;
   onEnter: (person: PosStaff, session: PinSession) => void;
 }
 
@@ -29,6 +33,8 @@ export function LockScreen({
   tablet,
   online,
   notice,
+  returning = null,
+  onSomebodyElse,
   onEnter,
 }: Props) {
   const people = (staff ?? []).filter((p) => p.is_active && p.pin !== null);
@@ -68,6 +74,18 @@ export function LockScreen({
     setNow(at);
     setWho(person);
   }
+
+  // The person an idle lock sent away is picked for them (D27): one PIN, no name to tap first.
+  const preselected = useRef(false);
+  useEffect(() => {
+    if (returning === null || preselected.current) return;
+    const back = people.find((p) => p.id === returning);
+    if (back === undefined) return;
+    preselected.current = true;
+    void choose(back);
+    // `choose` is stable in effect: it only reads the tablet and sets state (once, guarded above).
+  }, [returning, people]);
+  const resuming = returning !== null && who?.id === returning;
 
   const check = useCallback(
     async (person: PosStaff, entered: number[]) => {
@@ -178,7 +196,11 @@ export function LockScreen({
         {who?.pin != null ? (
           <section ref={pad} className="lock-pad card" aria-labelledby="pin-title">
             <h2 id="pin-title" className="pin-title">
-              {wait > 0 ? S.lock.waitTitle : S.lock.hello(who.display_name)}
+              {wait > 0
+                ? S.lock.waitTitle
+                : resuming
+                  ? S.lock.resume(who.display_name)
+                  : S.lock.hello(who.display_name)}
             </h2>
             <PinPad
               length={who.pin.digits}
@@ -195,10 +217,11 @@ export function LockScreen({
               className="btn btn-ghost"
               disabled={checking}
               onClick={() => {
+                if (resuming) onSomebodyElse?.();
                 setWho(null);
               }}
             >
-              {S.lock.other}
+              {resuming ? S.lock.somebodyElse : S.lock.other}
             </button>
           </section>
         ) : (
