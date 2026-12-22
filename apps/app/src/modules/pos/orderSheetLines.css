@@ -1,0 +1,105 @@
+/* The phone's open order sheet keeps four whole lines (#1306, the round 8 ask of #1273): a tablet
+   shows four or more, and a waiter checks what was ordered before sending the next round. Only
+   the selected line (the tapped one, else the newest) shows its buttons; the printer's notice is
+   one row of "Cocina [Reimprimir]" per station, as on the bar; the sheet reaches higher. Loaded
+   after orderFit.css and orderPhone.css. */
+@media (max-width: 720px) {
+  .pos-ticket.is-open {
+    max-height: calc(100dvh - 24px);
+  }
+  .pos-ticket.is-open .pos-tline:not(.is-selected) > .pos-tline-controls,
+  .pos-ticket.is-open .pos-tline.is-sent:not(.is-selected) > .pos-tline-actions {
+    display: none;
+  }
+  .pos-ticket.is-open .pos-tline-main {
+    cursor: pointer;
+  }
+  .pos-ticket.is-open .pos-tline {
+    padding-block: 4px;
+  }
+  /* "Enviado 09:06" under every line repeats the round's head ("Ronda de 09:06"): a word for a
+     screen reader, no row of its own. */
+  .pos-ticket.is-open .pos-tline .pos-sent-mark {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+  /* The whole check's buttons end the list, in one row, as on a tablet (they cost the foot no row). */
+  .pos-ticket.is-open .pos-order-discount.is-tail {
+    flex-wrap: nowrap;
+    justify-content: space-between;
+    gap: 8px;
+    padding-top: 6px;
+  }
+  .pos-ticket.is-open .pos-order-discount.is-tail .pos-disc-btn {
+    flex: 1 1 0;
+    min-width: 0;
+    padding-inline: 8px;
+    white-space: normal;
+    line-height: 1.15;
+  }
+
+  .pos-ticket.is-open .pos-send-note {
+    margin: 0;
+    padding: 4px 8px;
+  }
+  .pos-ticket.is-open .pos-send-lead {
+    display: none;
+  }
+  .pos-ticket.is-open .pos-send-tail {
+    margin: 2px 0 0;
+    font-size: 12px;
+    line-height: 1.2;
+  }
+  .pos-ticket.is-open .pos-send-list {
+    display: flex;
+    gap: 8px;
+  }
+  .pos-ticket.is-open .pos-send-item {
+    flex: 1 1 0;
+    min-width: 0;
+    flex-wrap: nowrap;
+    gap: 6px;
+  }
+  .pos-ticket.is-open .pos-send-item > strong {
+    flex: 1 1 auto;
+    min-width: 0;
+    overflow: hidden;
+    font-size: 0;
+  }
+  .pos-ticket.is-open .pos-send-item > strong::after {
+    content: attr(data-station);
+    font-size: 14px;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+  }
+  .pos-ticket.is-open .pos-send-item > span {
+    display: none;
+  }
+  .pos-ticket.is-open .pos-send-reprint {
+    padding-inline: 10px;
+    font-size: 13px;
+  }
+}
+
+/* A short phone (667 and 640 px): the notice's reason waits (the station names and Reimprimir
+   say what happened), the sheet reaches nearly the top edge, and a round's head is a 40 px row. */
+@media (max-width: 720px) and (max-height: 700px) {
+  .pos-ticket.is-open {
+    max-height: calc(100dvh - 8px);
+  }
+  .pos-ticket.is-open .pos-send-tail {
+    display: none;
+  }
+  .pos-ticket.is-open .pos-round,
+  .pos-ticket.is-open .pos-round-repeat {
+    min-height: 40px;
+  }
+  /* CI's fonts are a few px taller than a Mac's: slack under the fourth line. */
+  .pos-ticket.is-open .pos-tline {
+    padding-block: 2px;
+  }
+}

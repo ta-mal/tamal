@@ -141,6 +141,12 @@
   .pos-void-pad {
     padding: 6px;
   }
+  .pos-void-count {
+    margin: 0 0 2px;
+    text-align: center;
+    font-weight: 700;
+    font-size: 15px;
+  }
   .pos-void-pad .pinpad {
     gap: 6px;
   }
