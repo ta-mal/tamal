@@ -80,9 +80,8 @@ export function useFloorJoinWatch(
   const said = useRef(onJoins);
   said.current = onJoins;
   useEffect(() => {
-    const first = known.current === null;
     known.current ??= new Map();
-    const tables = joinsByOthers(floor, known.current, first, deviceId, Date.now());
+    const tables = joinsByOthers(floor, known.current, deviceId);
     if (tables.length > 0) said.current(tables);
   }, [floor, deviceId]);
 }
