@@ -1,4 +1,4 @@
-import type { Centavos, Check } from '@tamal/api-client';
+import type { Centavos, Check, Order } from '@tamal/api-client';
 import { cappedSum } from './cash';
 
 /**
@@ -38,6 +38,39 @@ export function creditShares(checks: readonly Check[]): Map<string, CreditShare>
     shares.set(check.id, { taken, net: due - taken });
   }
   return shares;
+}
+
+/**
+ * #1220: what a partly paid order still owes, by the rule Cobrar and the bill use: the sum of
+ * each check's `creditShares` net; an order with no checks owes its own `totals.due`. Null when
+ * nothing was paid yet, when all is paid, or when the figure equals the total.
+ */
+export function amountLeft(order: Order): Centavos | null {
+  if (order.totals.paid <= 0) return null;
+  const left =
+    order.checks.length === 0
+      ? Math.max(0, order.totals.due)
+      : cappedSum([...creditShares(order.checks).values()].map((share) => share.net as Centavos));
+  return left > 0 && left < order.totals.total ? (left as Centavos) : null;
+}
+
+/**
+ * #1262, #1266: once something is paid, what is paid and what is still asked, for the whole
+ * order or one of its checks; the figures the bill on screen and on paper both print. Null while
+ * nothing is paid, or when the check's credit block already says it (#1058).
+ */
+export function billBalance(
+  order: Order,
+  checkId?: string,
+): { paid: Centavos; due: Centavos } | null {
+  const check = checkId === undefined ? undefined : order.checks.find((c) => c.id === checkId);
+  const totals = check === undefined ? order.totals : check.totals;
+  const share = check === undefined ? undefined : creditShares(order.checks).get(check.id);
+  if (share !== undefined && share.taken > 0) return null;
+  if (totals.paid <= 0) return null;
+  const left =
+    check === undefined ? (amountLeft(order) ?? Math.max(0, order.totals.due)) : (share?.net ?? 0);
+  return { paid: totals.paid, due: left as Centavos };
 }
 
 /** What each check still owes: its due, less its part of the credit. */
