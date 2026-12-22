@@ -72,7 +72,10 @@ test('"Por asiento" splits the bill in one tap: one check per seat', async ({ pa
       await strip(page).getByRole('button', { name: 'Asiento 2' }).click();
       await tapDish(face);
       await tapDish(face); // seat 2: $100.00
-      await expect(ticket(page).locator('.pos-tline')).toHaveCount(2);
+      await expect(ticket(page).locator('.pos-tline')).toHaveCount(2, { timeout: 30_000 });
+      await expect(ticket(page).locator('.pos-tline').nth(1)).toContainText('2 ×', {
+        timeout: 30_000,
+      });
 
       await page.getByRole('button', { name: 'Dividir cuenta' }).click(); // tap 1
       const sheet = page.getByRole('dialog', { name: 'Dividir cuenta' });
@@ -120,6 +123,11 @@ test('"Por asiento" with a dish for the whole table starts it on check 1 and say
       await strip(page).getByRole('button', { name: 'Asiento 2' }).click();
       await tapDish(face);
       await tapDish(face); // seat 2: $100.00
+      // Each tap is a local write that lands later on a loaded runner: split only when all
+      // four taps are on the order, or the sheet and the save see different dishes (#1345).
+      const lines = ticket(page).locator('.pos-tline');
+      await expect(lines).toHaveCount(3, { timeout: 30_000 });
+      await expect(lines.nth(2)).toContainText('2 ×', { timeout: 30_000 });
 
       await page.getByRole('button', { name: 'Dividir cuenta' }).click();
       const sheet = page.getByRole('dialog', { name: 'Dividir cuenta' });

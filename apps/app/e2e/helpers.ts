@@ -106,7 +106,10 @@ export async function pairByLink(page: Page, code: string = DEMO.pairs): Promise
   const paired = page.waitForResponse((r) => r.url().endsWith('/v1/devices/pair') && r.ok());
   await page.getByRole('button', { name: 'Vincular', exact: true }).click();
   const body = (await (await paired).json()) as { device: { id: string } };
-  await expect(page.getByRole('heading', { name: '¿Quién eres?' })).toBeVisible();
+  // The tablet's first download runs before the lock screen is drawn (#1345).
+  await expect(page.getByRole('heading', { name: '¿Quién eres?' })).toBeVisible({
+    timeout: 30_000,
+  });
   return body.device.id;
 }
 
