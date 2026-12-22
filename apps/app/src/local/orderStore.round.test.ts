@@ -336,6 +336,70 @@ describe('the round id of a send', () => {
     expect(new Set(lines.map((line) => line.round_id)).size).toBe(1);
   });
 
+  it('two overlapping taps that timed out everywhere, then confirmed, are one round (#1298)', async () => {
+    const memory = openTestDb();
+    const db = Object.create(memory, { persistent: { value: true } }) as typeof memory;
+    await migrate(db);
+    await applySnapshot(
+      db,
+      snapshotOf({ stations: [COCINA, BARRA], menu_items: [TACO, BEBIDA], staff: [ANA] }),
+    );
+    let now = Date.parse('2026-12-16T18:00:00Z');
+    let release: () => void = () => undefined;
+    const stalled = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    const atPrinter = signal();
+    const setUp = signal();
+    let kitchenCalls = 0;
+    const printer: PrintDriver = {
+      print: async (job) => {
+        if (job.stationName === 'Cocina' && kitchenCalls++ === 0) {
+          atPrinter.fire();
+          await stalled;
+        }
+        return { ok: false, reason: 'timeout' };
+      },
+    };
+    const commands = createOrderCommands(
+      () => Promise.resolve(db),
+      WHO,
+      () => {
+        if (atPrinter.fired) setUp.fire();
+        return (now += 1000);
+      },
+      () => printer,
+    );
+    let order = await commands.addDish(
+      { orderId: null, tableId: TABLE_ID },
+      { menuItemId: TACO.id },
+    );
+    order = await commands.addDish({ orderId: order.id, tableId: null }, { menuItemId: BEBIDA.id });
+    const firstTapIds = (order.lines ?? []).map((l) => l.id);
+    order = await commands.addDish(
+      { orderId: order.id, tableId: null },
+      { menuItemId: TACO.id, qty: 3 },
+    );
+    const tap1 = commands.sendOrder(order.id, firstTapIds);
+    await atPrinter.promise;
+    const tap2 = commands.sendOrder(order.id);
+    await setUp.promise;
+    release();
+    await Promise.allSettled([tap1, tap2]);
+    const before = (await readOrder(db, order.id))?.lines ?? [];
+    expect(before.every((line) => line.sent_at == null)).toBe(true);
+    const food = before.filter((l) => l.menu_item_id === TACO.id).map((l) => l.id);
+    const drink = before.filter((l) => l.menu_item_id === BEBIDA.id).map((l) => l.id);
+    await commands.confirmSent(order.id, COCINA.id, food);
+    await commands.confirmSent(order.id, BARRA.id, drink);
+
+    const lines = (await readOrder(db, order.id))?.lines ?? [];
+    expect(lines).toHaveLength(3);
+    for (const line of lines) expect(line.sent_at).not.toBeNull();
+    expect(lines[0]?.round_id).toMatch(UUID);
+    expect(new Set(lines.map((line) => line.round_id)).size).toBe(1);
+  });
+
   it('a repeated copy has no round until it is sent, and then has one of its own', async () => {
     const { db, commands } = await tablet();
     const first = await commands.addDish(
