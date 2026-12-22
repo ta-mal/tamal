@@ -2387,6 +2387,30 @@ export interface PageRecurringExpense {
   next_cursor?: string | null;
 }
 
+export interface SalesGoalDay {
+  /** The day's sales goal, without IVA. */
+  amount: Centavos;
+  /**
+   * 1 = Monday ... 7 = Sunday.
+   * @minimum 1
+   * @maximum 7
+   */
+  weekday: number;
+}
+
+/**
+ * A branch's goals by weekday. A weekday that is not listed has no goal.
+ */
+export interface SalesGoalWeek {
+  goals: SalesGoalDay[];
+  location_id: string;
+}
+
+export interface PageSalesGoalWeek {
+  items: SalesGoalWeek[];
+  next_cursor?: string | null;
+}
+
 /**
  * How a person cleared a shift's `sync_conflict` (contract 03 section 5.9, since v0.8):
  * the float and the count that stand. Set by the server.
@@ -3210,6 +3234,14 @@ export interface ReorderSuggestions {
 }
 
 export type ReviewOutcome = 'cleared' | 'acknowledged';
+/**
+ * The whole week: a weekday left out loses its goal; an empty list clears the branch.
+ */
+export interface SalesGoalWeekPut {
+  /** @maxItems 7 */
+  goals: SalesGoalDay[];
+}
+
 export type SalesGroupBy =
   'day' | 'hour' | 'item' | 'category' | 'staff' | 'payment_method' | 'channel';
 export interface SalesRow {
@@ -3789,6 +3821,18 @@ export type ListRecurringExpensesParams = {
 export type CreateRecurringExpenseHeaders = {
   /** Send the same key when you retry a create; the first answer is replayed. */
   'idempotency-key'?: string | null;
+};
+
+export type ListSalesGoalsParams = {
+  /** None = every location you can see. */
+  location_id?: string | null;
+  /**
+   * @minimum 1
+   * @maximum 200
+   */
+  limit?: number;
+  /** `next_cursor` of the previous page. */
+  cursor?: string | null;
 };
 
 export type ListAreasParams = {

@@ -85,6 +85,7 @@ import type {
   ListPurchasesParams,
   ListRecipesParams,
   ListRecurringExpensesParams,
+  ListSalesGoalsParams,
   ListSalesReviewParams,
   ListShiftsParams,
   ListStaffParams,
@@ -133,6 +134,7 @@ import type {
   PagePurchaseSummary,
   PageRecipe,
   PageRecurringExpense,
+  PageSalesGoalWeek,
   PageShift,
   PageStaff,
   PageStation,
@@ -181,6 +183,8 @@ import type {
   RecurringExpenseUpdate,
   RefundQrPaymentHeaders,
   ReorderSuggestions,
+  SalesGoalWeek,
+  SalesGoalWeekPut,
   SalesReport,
   SalesReviewDecision,
   SalesReviewResult,
@@ -2693,6 +2697,27 @@ export const operations = {
     mock: null,
     deprecated: false,
   },
+  listSalesGoals: {
+    operationId: 'list_sales_goals',
+    operationName: 'listSalesGoals',
+    method: 'GET',
+    path: '/v1/finance/sales-goals',
+    url: '/v1/finance/sales-goals',
+    route: 'GET /v1/finance/sales-goals',
+    tag: 'finance',
+    tags: ['Finance'],
+    pathParams: [],
+    queryParams: ['location_id', 'limit', 'cursor'],
+    serialization: {
+      explode: [],
+      arrayFormat: [],
+      deepObject: [],
+      explodeOnly: false,
+    },
+    body: null,
+    mock: null,
+    deprecated: false,
+  },
   listSalesReview: {
     operationId: 'list_sales_review',
     operationName: 'listSalesReview',
@@ -3090,6 +3115,35 @@ export const operations = {
       {
         name: 'id',
         key: 'id',
+      },
+    ],
+    queryParams: [],
+    serialization: {
+      explode: [],
+      arrayFormat: [],
+      deepObject: [],
+      explodeOnly: true,
+    },
+    body: {
+      contentType: 'application/json',
+      required: true,
+    },
+    mock: null,
+    deprecated: false,
+  },
+  replaceSalesGoals: {
+    operationId: 'replace_sales_goals',
+    operationName: 'replaceSalesGoals',
+    method: 'PUT',
+    path: '/v1/finance/sales-goals/{location_id}',
+    url: '/v1/finance/sales-goals/{location_id}',
+    route: 'PUT /v1/finance/sales-goals/:locationId',
+    tag: 'finance',
+    tags: ['Finance'],
+    pathParams: [
+      {
+        name: 'location_id',
+        key: 'locationId',
       },
     ],
     queryParams: [],
@@ -4731,6 +4785,14 @@ export type OperationTypes = {
     response: PageRecurringExpense;
     error: ErrorResponse;
   };
+  listSalesGoals: {
+    pathParams: never;
+    query: ListSalesGoalsParams;
+    body: never;
+    headers: never;
+    response: PageSalesGoalWeek;
+    error: ErrorResponse;
+  };
   listSalesReview: {
     pathParams: never;
     query: ListSalesReviewParams;
@@ -4873,6 +4935,14 @@ export type OperationTypes = {
     body: DeviceUpdate;
     headers: never;
     response: Device;
+    error: ErrorResponse;
+  };
+  replaceSalesGoals: {
+    pathParams: { locationId: string };
+    query: never;
+    body: SalesGoalWeekPut;
+    headers: never;
+    response: SalesGoalWeek;
     error: ErrorResponse;
   };
   reversePurchase: {

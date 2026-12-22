@@ -1176,6 +1176,30 @@ RECURRING = [
     )
     for x in t.RECURRING
 ]
+
+
+# TM-1357: sales goals, Monday..Sunday, without IVA. Centro has the whole week; the second branch
+# has no Tuesday, so a screen can show a missing day. (The mock's /locations lists Centro alone.)
+def _goals(amounts: dict[int, int]) -> list[f.SalesGoalDay]:
+    return [f.SalesGoalDay(weekday=day, amount=amount) for day, amount in amounts.items()]
+
+
+SALES_GOALS = [
+    f.SalesGoalWeek(
+        location_id=LOC,
+        goals=_goals(
+            {1: 1_800_000, 2: 2_000_000, 3: 2_200_000, 4: 2_400_000,
+             5: 3_400_000, 6: 4_200_000, 7: 3_000_000}
+        ),
+    ),
+    f.SalesGoalWeek(
+        location_id=_u(t.location_id("L2")),
+        goals=_goals(
+            {1: 1_500_000, 3: 1_800_000, 4: 2_000_000,
+             5: 2_900_000, 6: 3_500_000, 7: 2_600_000}
+        ),
+    ),
+]  # fmt: skip
 WEEK_START, WEEK_END = t.PAYROLL_WEEK
 PAYROLL = [
     f.PayrollEntry(
