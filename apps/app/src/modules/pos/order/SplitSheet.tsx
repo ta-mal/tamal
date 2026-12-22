@@ -95,7 +95,11 @@ export function SplitSheet({
     const seats = seatSplit(order);
     if (seats?.count !== count) return false;
     const now = currentPlacement(order);
-    return Object.entries(placement).every(([line, seq]) => now[line] === seq);
+    // The rows must show what the saved split bills: every dish with a seat on its seat's check.
+    return (
+      Object.entries(placement).every(([line, seq]) => now[line] === seq) &&
+      Object.entries(seats.placement).every(([line, seq]) => placement[line] === seq)
+    );
   }, [order, mode, count, placement]);
 
   // What the order would look like: the check totals, or the refusal that stops it.
