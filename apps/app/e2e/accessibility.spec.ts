@@ -13,12 +13,35 @@ import { navigation, openTabletAs, signInDemo, SIZE_NAMES, SIZES } from './shell
 
 const RULES = ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa', 'best-practice'];
 
-async function expectNoViolations(page: Page, where: string): Promise<void> {
+async function violationsOf(page: Page): Promise<string[]> {
   const { violations } = await new AxeBuilder({ page }).withTags(RULES).analyze();
-  const summary = violations.map(
+  return violations.map(
     ({ id, help, nodes }) =>
       `${id}: ${help}\n  ${nodes.map((node) => node.target.join(' ')).join('\n  ')}`,
   );
+}
+
+/**
+ * Axe reads the colours the page has at that moment. A control whose state changes as the screen
+ * settles (the floor's "Mis mesas" / "Todas" chips swap when the waiter's own table is read, after
+ * the first draw) is halfway between two colours for a frame, and a CI run measured it there
+ * (#1345). So a violation is looked at again once the transitions have ended: a halfway colour
+ * is gone by then, a real contrast failure stays.
+ */
+async function expectNoViolations(page: Page, where: string): Promise<void> {
+  let summary = await violationsOf(page);
+  if (summary.length > 0) {
+    await page.evaluate(() =>
+      Promise.all(
+        document
+          .getAnimations()
+          .filter((each) => each.effect?.getComputedTiming().iterations !== Infinity)
+          .map((each) => each.finished.catch(() => undefined)),
+      ),
+    );
+    await page.waitForTimeout(500);
+    summary = await violationsOf(page);
+  }
   expect(summary, where).toEqual([]);
 }
 
