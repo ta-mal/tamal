@@ -32,6 +32,11 @@ async function openFinance(page: Page, query = ''): Promise<void> {
   await goFinance(page);
 }
 
+// a request still on its way when a test ends must not fail it
+test.afterEach(async ({ page }) => {
+  await page.unrouteAll({ behavior: 'ignoreErrors' });
+});
+
 /**
  * The mock answers the same figures for any range: here what starts before 2026 sold 6% less, so a
  * comparison has something to say.
