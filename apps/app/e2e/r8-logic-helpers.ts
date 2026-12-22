@@ -1,5 +1,5 @@
 import { expect, type Page } from '@playwright/test';
-import { enter, giveOwnTable, keepSalesOnTablet, pairByLink } from './helpers';
+import { enter, giveOwnTable, keepSalesOnTablet, pairByLink, tapDish } from './helpers';
 
 /**
  * Shared by the round-8 logic specs (#1319 to #1330). Each test makes its own dishes (the
@@ -62,7 +62,5 @@ export async function startTablet(
 /** Adds a dish to the order on screen by searching its name. */
 export async function addDish(page: Page, name: string): Promise<void> {
   await menu(page).getByRole('searchbox', { name: 'Buscar en el menú' }).fill(name);
-  await menu(page)
-    .getByRole('button', { name: new RegExp(name) })
-    .click();
+  await tapDish(menu(page).getByRole('button', { name: new RegExp(name) }));
 }

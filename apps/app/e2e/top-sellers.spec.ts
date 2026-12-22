@@ -1,5 +1,5 @@
 import { expect, type Page, test } from '@playwright/test';
-import { enter, keepSalesOnTablet, openOrder, pairByLink } from './helpers';
+import { enter, keepSalesOnTablet, openOrder, pairByLink, tapDish } from './helpers';
 
 /**
  * "Lo más pedido" (#1243, design 08 section 5.2): the menu opens on the dishes this tablet sold
@@ -155,13 +155,13 @@ for (const device of [
       await expect(menu(page)).not.toContainText(names.other);
 
       // The one tap, on the first screen of the order.
-      await faces(page).nth(0).click();
+      await tapDish(faces(page).nth(0));
       await openOrder(page);
       await expect(ticket(page).locator('.pos-tline', { hasText: names.plain })).toHaveCount(1);
       await page.keyboard.press('Escape');
 
       // A dish with a required option still asks it.
-      await faces(page).nth(1).click();
+      await tapDish(faces(page).nth(1));
       await expect(page.getByRole('dialog', { name: names.taco })).toBeVisible();
     });
 

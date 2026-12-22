@@ -1,5 +1,5 @@
 import { type Browser, type BrowserContext, expect, type Page } from '@playwright/test';
-import { enter, pairByLink } from './helpers';
+import { enter, pairByLink, tapDish } from './helpers';
 
 /**
  * Pieces for a test with two tablets on one table (#1259): a table only this test's tablets have,
@@ -73,9 +73,7 @@ const menu = (page: Page) => page.getByRole('region', { name: 'Menú', exact: tr
 
 export async function add(page: Page, dish: string): Promise<void> {
   await menu(page).getByRole('searchbox', { name: 'Buscar en el menú' }).fill(dish);
-  await menu(page)
-    .getByRole('button', { name: new RegExp(dish) })
-    .click();
+  await tapDish(menu(page).getByRole('button', { name: new RegExp(dish) }));
 }
 
 export interface ServerOrder {

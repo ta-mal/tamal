@@ -1,5 +1,5 @@
 import { expect, type Page } from '@playwright/test';
-import { enter, giveOwnTable, keepSalesOnTablet, openOrder, pairByLink } from './helpers';
+import { enter, giveOwnTable, keepSalesOnTablet, openOrder, pairByLink, tapDish } from './helpers';
 
 /**
  * Shared by the round-6 specs (#1278 to #1286, #1260): a tablet of its own with a table of its
@@ -69,9 +69,7 @@ export async function openOwnTable(page: Page, label: string): Promise<void> {
 
 export async function tapFace(page: Page, name: string): Promise<void> {
   await menu(page).getByRole('searchbox', { name: 'Buscar en el menú' }).fill(name);
-  await menu(page)
-    .getByRole('button', { name: new RegExp(name) })
-    .click();
+  await tapDish(menu(page).getByRole('button', { name: new RegExp(name) }));
 }
 
 /** `TAMAL_SHOTS=<folder>` keeps a picture of the state, for the before/after check. */

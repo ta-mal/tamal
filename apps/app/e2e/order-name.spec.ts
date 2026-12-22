@@ -1,5 +1,5 @@
 import { type Browser, type BrowserContext, expect, type Page, test } from '@playwright/test';
-import { enter, keepSalesOnTablet, leaveOrder, pairByLink } from './helpers';
+import { enter, keepSalesOnTablet, leaveOrder, orderOpened, pairByLink } from './helpers';
 
 /**
  * The optional name of an order with no table (#1246, D5), against the mock API: skipping it
@@ -132,6 +132,8 @@ test.describe('the name of an order with no table (#1246)', () => {
       // Changed later: one tap on "Cambiar nombre".
       await card.click();
       await page.getByRole('button', { name: 'Seguir pedido' }).click();
+      // #1341: the chip moves when the order is drawn; a tap before that is lost.
+      await orderOpened(page);
       const next = unique('Beto');
       await page.getByRole('button', { name: 'Cambiar nombre' }).click();
       await page.getByRole('textbox', { name: 'Nombre' }).fill(next);

@@ -1,5 +1,5 @@
 import { expect, type Page, test } from '@playwright/test';
-import { enter, giveOwnTable, keepSalesOnTablet, pairByLink } from './helpers';
+import { enter, giveOwnTable, keepSalesOnTablet, pairByLink, tapDish } from './helpers';
 
 /**
  * The two buttons under a dish's face, "+ Extras" and "Nota" (#1173, design 08 section 5.2): the
@@ -209,7 +209,7 @@ test.describe('the tile buttons (#1173)', () => {
   test('the face still adds the dish as it comes', async ({ page }) => {
     const { plain } = await start(page);
     const box = await tile(page, plain);
-    await box.locator('.pos-item').click();
+    await tapDish(box.locator('.pos-item'));
     await expect(ticket(page).locator('.pos-tline')).toHaveCount(1);
   });
 });
@@ -218,8 +218,8 @@ test.describe('the face of a dish (#1174)', () => {
   test('a plain tap says so and Deshacer takes that one off', async ({ page }) => {
     const { plain } = await start(page);
     const box = await tile(page, plain);
-    await box.locator('.pos-item').click();
-    await box.locator('.pos-item').click();
+    await tapDish(box.locator('.pos-item'));
+    await tapDish(box.locator('.pos-item'));
     const toast = page.getByTestId('added-toast');
     await expect(toast).toContainText(`1 × ${plain} en el pedido`);
     // Both taps are saved before Deshacer is pressed (#1204: the notice must not come back).
@@ -233,7 +233,7 @@ test.describe('the face of a dish (#1174)', () => {
   test('Deshacer on a single tap leaves the order without the dish', async ({ page }) => {
     const { plain } = await start(page);
     const box = await tile(page, plain);
-    await box.locator('.pos-item').click();
+    await tapDish(box.locator('.pos-item'));
     await expect(ticket(page).locator('.pos-tline')).toHaveCount(1);
     await page.getByTestId('added-toast').getByRole('button', { name: 'Deshacer' }).click();
     await expect(ticket(page).locator('.pos-tline')).toHaveCount(0);
@@ -242,7 +242,7 @@ test.describe('the face of a dish (#1174)', () => {
   test('Deshacer after a required choice takes the dish off', async ({ page }) => {
     const { required } = await start(page);
     const box = await tile(page, required);
-    await box.locator('.pos-item').click();
+    await tapDish(box.locator('.pos-item'));
     await page.getByRole('dialog', { name: required }).getByLabel(/^Maíz/).click();
     await expect(ticket(page).locator('.pos-tline')).toHaveCount(1);
     await page.getByTestId('added-toast').getByRole('button', { name: 'Deshacer' }).click();
@@ -252,15 +252,15 @@ test.describe('the face of a dish (#1174)', () => {
   test('two quick taps then Deshacer leave one, never none', async ({ page }) => {
     const { plain } = await start(page);
     const face = (await tile(page, plain)).locator('.pos-item');
-    await face.click();
-    await face.click();
+    await tapDish(face);
+    await tapDish(face);
     await page.getByTestId('added-toast').getByRole('button', { name: 'Deshacer' }).click();
     await expect(ticket(page).locator('.pos-tline')).toHaveCount(1);
   });
 
   test('changing the line takes the Deshacer away', async ({ page }) => {
     const { plain } = await start(page);
-    await (await tile(page, plain)).locator('.pos-item').click();
+    await tapDish((await tile(page, plain)).locator('.pos-item'));
     await ticket(page)
       .getByRole('button', { name: `Cambiar ${plain}` })
       .click();
@@ -272,7 +272,7 @@ test.describe('the face of a dish (#1174)', () => {
   test('a dish with only optional groups adds on the face, with no sheet', async ({ page }) => {
     const { withExtras } = await start(page);
     const box = await tile(page, withExtras);
-    await box.locator('.pos-item').click();
+    await tapDish(box.locator('.pos-item'));
     await expect(ticket(page).locator('.pos-tline')).toHaveCount(1);
     await expect(page.getByRole('dialog')).toHaveCount(0);
   });
@@ -280,7 +280,7 @@ test.describe('the face of a dish (#1174)', () => {
   test('a required group shows alone and its choice adds the dish', async ({ page }) => {
     const { both } = await start(page);
     const box = await tile(page, both);
-    await box.locator('.pos-item').click();
+    await tapDish(box.locator('.pos-item'));
     const sheet = page.getByRole('dialog', { name: both });
     await expect(sheet.getByLabel(/^Maíz/)).toBeVisible();
     await expect(sheet.getByLabel(/^Extra queso/)).toHaveCount(0);

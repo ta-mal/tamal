@@ -182,3 +182,26 @@ export async function openOrder(page: Page): Promise<void> {
   if ((page.viewportSize()?.width ?? 1280) > 720) return;
   await page.getByRole('button', { name: /^Ver pedido/ }).click();
 }
+
+/**
+ * Waits until an order that already existed has finished opening (#1341). While the screen says
+ * "Abriendo el pedido…" its header already has the back button and the name chip, and they move
+ * when the order is drawn (the "Mover o unir" button comes in beside them). On a slow runner a
+ * click spans that moment: its press lands on one button and its release on another, and the
+ * click is lost. Call it after opening an order from the floor ("Seguir pedido", a table's tile)
+ * and before tapping anything in its header.
+ */
+export async function orderOpened(page: Page): Promise<void> {
+  await expect(page.getByRole('status').filter({ hasText: 'Abriendo el pedido' })).toHaveCount(0);
+  await expect(page.getByRole('region', { name: 'Menú', exact: true })).toBeVisible();
+}
+
+/**
+ * Taps a dish's face (a `.pos-item` button) with Enter: the same click, with no press to time
+ * (#1339, #1341). A mouse press held 500 ms is the long press that opens "Marcar agotado", and on
+ * a loaded runner a plain `click()` was seen held that long (run 50935878321). Use it wherever a
+ * test taps a dish to add it; only a test of the long press itself presses the pointer.
+ */
+export async function tapDish(face: Locator): Promise<void> {
+  await face.press('Enter');
+}
