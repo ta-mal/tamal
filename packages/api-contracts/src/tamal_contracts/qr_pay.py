@@ -164,7 +164,7 @@ class GuestBillLine(Model):
     modifiers: list[Text] = Field(default=[], description="The options' names, in order.")
     check_id: UUID | None = Field(
         description="The check the line is on; null when the order is split in equal parts, "
-        "and for a dish with no seat in a split by seat (shared by every check, since v0.71.0)."
+        "and for a dish with no seat in a split by seat (shared by every check, since v0.72.0)."
     )
     discount: NonNegativeCents = Field(description="Its own discount and its share of the order's.")
     amount: NonNegativeCents = Field(description="What it costs after discounts, with IVA.")

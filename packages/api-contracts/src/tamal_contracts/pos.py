@@ -85,7 +85,7 @@ class SplitMode(StrEnum):
     none = "none"  # one check
     by_item = "by_item"  # each line belongs to a check
     equal = "equal"  # the order total is divided in N equal checks
-    # Since v0.71.0 (#1289, proposed): a line with a seat belongs to its `check_id`; a line with
+    # Since v0.72.0 (#1289, proposed): a line with a seat belongs to its `check_id`; a line with
     # no seat is shared by all the checks of the split (its total, tax and discount divided
     # evenly, the extra centavo to the first checks).
     by_seat = "by_seat"

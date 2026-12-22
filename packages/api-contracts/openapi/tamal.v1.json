@@ -3179,7 +3179,7 @@
                 "type": "null"
               }
             ],
-            "description": "The check the line is on; null when the order is split in equal parts, and for a dish with no seat in a split by seat (shared by every check, since v0.71.0).",
+            "description": "The check the line is on; null when the order is split in equal parts, and for a dish with no seat in a split by seat (shared by every check, since v0.72.0).",
             "title": "Check Id"
           },
           "discount": {
@@ -15467,7 +15467,7 @@
   "info": {
     "description": "\nOne API for the Tamal app: the POS and the ERP are two modules over the same data.\n\n**Conventions** (full text in `docs/tamal/03-api-contract.md`):\n- Money is an integer number of **centavos**. Quantities, unit prices, percentages and rates\n  are **decimal strings** (`\"1.5\"`). Instants carry a UTC offset.\n- Every error has the same body: `{\"error\": {\"code\", \"message\", \"message_es\", ...}}`.\n- Lists are paged: `{\"items\": [...], \"next_cursor\": \"...\"}`.\n- `x-permission` on an operation is the permission the caller needs, and `x-role-permissions`\n  at the top of this document is what each role may do (`tamal_contracts.permissions`).\n- `userAuth` is a person's session (their account, or a PIN typed on a paired device);\n  `deviceAuth` is a paired POS device.\n",
     "title": "Tamal API",
-    "version": "0.71.0"
+    "version": "0.72.0"
   },
   "openapi": "3.1.0",
   "paths": {

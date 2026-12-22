@@ -1,4 +1,4 @@
-"""#1289 (contract v0.71.0): a split by seat on the mock. A dish with no seat is shared by the
+"""#1289 (contract v0.72.0): a split by seat on the mock. A dish with no seat is shared by the
 checks of the split; a guest paying one check sees that check's dishes and the shared ones."""
 
 import datetime as dt

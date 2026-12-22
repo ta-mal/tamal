@@ -2211,7 +2211,7 @@
   },
   {
    "name": "split_by_seat_shared_dish",
-   "why": "#1289 (v0.71.0): seats 1 and 2 each pay their own dish and half of the dish with no seat ($100.01 with IVA): 5,001 + 5,000 centavos, the extra centavo to check 1. Its IVA 1,379 splits 690 + 689 on top of each seat's own.",
+   "why": "#1289 (v0.72.0): seats 1 and 2 each pay their own dish and half of the dish with no seat ($100.01 with IVA): 5,001 + 5,000 centavos, the extra centavo to check 1. Its IVA 1,379 splits 690 + 689 on top of each seat's own.",
    "expect": {
     "total": 40001,
     "tax": 5517,
