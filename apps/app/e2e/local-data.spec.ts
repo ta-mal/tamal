@@ -31,7 +31,8 @@ const row = (page: Page, item: Item) => menu(page).locator(`[data-item-id="${ite
 /** The menu is on the order screen (#165): open a free table's order, and look a dish up. */
 async function openMenu(page: Page): Promise<void> {
   await page.locator('.pos-table', { hasText: 'Libre' }).first().click();
-  await expect(menu(page)).toBeVisible();
+  // The menu is read from the tablet's database, which can take over 5 s on a loaded runner (#1345).
+  await expect(menu(page)).toBeVisible({ timeout: 30_000 });
 }
 
 async function find(page: Page, item: Item): Promise<void> {
@@ -39,6 +40,7 @@ async function find(page: Page, item: Item): Promise<void> {
 }
 
 test.describe('the menu on the tablet (#142)', () => {
+  test.describe.configure({ timeout: 240_000 }); // waits of 30 s on a loaded runner (#1345)
   test('appears after the first run, and after a restart with no network', async ({
     page,
   }, info) => {
@@ -47,7 +49,7 @@ test.describe('the menu on the tablet (#142)', () => {
     await enter(page, 'Ana', '3333');
     await openMenu(page);
     await find(page, item);
-    await expect(row(page, item)).toContainText(item.name);
+    await expect(row(page, item)).toContainText(item.name, { timeout: 30_000 });
     await leaveOrder(page);
     await expect(page.getByText('Al día', { exact: true })).toBeVisible({ timeout: 15_000 });
 
@@ -56,8 +58,8 @@ test.describe('the menu on the tablet (#142)', () => {
     await enter(page, 'Ana', '3333');
     await openMenu(page);
     await find(page, item);
-    await expect(row(page, item)).toContainText(item.name);
-    await expect(page.getByText('Sin conexión', { exact: true })).toBeVisible();
+    await expect(row(page, item)).toContainText(item.name, { timeout: 30_000 });
+    await expect(page.getByText('Sin conexión', { exact: true })).toBeVisible({ timeout: 30_000 });
   });
 
   test('a price changed on the server shows up after the next pull', async ({ page }, info) => {
@@ -66,7 +68,7 @@ test.describe('the menu on the tablet (#142)', () => {
     await enter(page, 'Ana', '3333');
     await openMenu(page);
     await find(page, item);
-    await expect(row(page, item)).toBeVisible();
+    await expect(row(page, item)).toBeVisible({ timeout: 30_000 });
     // A price no other run uses, so this browser sees its own change.
     const price = item.price + 100 + Math.floor(Math.random() * 9000);
     const changed = await page.request.patch(`/v1/menu/items/${item.id}`, {
