@@ -113,6 +113,32 @@ test.describe('dish costing (#191, #1237)', () => {
     expect(tint).toBe('rgba(0, 0, 0, 0)');
   });
 
+  test('shows under each price the price without IVA, and nothing for a dish with no price', async ({
+    page,
+  }) => {
+    // The mock prices every dish: one of them is answered with no price.
+    await page.route(
+      (url) => url.pathname === '/v1/costing/dishes',
+      async (route) => {
+        const answer = await route.fetch();
+        const body = (await answer.json()) as { items: Record<string, unknown>[] };
+        const items = body.items.map((d) =>
+          d.name === 'Alambre de res' ? { ...d, price: 0, price_net: 0 } : d,
+        );
+        await route.fulfill({ response: answer, json: { ...body, items } });
+      },
+    );
+    await openCosting(page);
+    const pastor = rowOf(page, 'Tacos al pastor').getByRole('cell').first();
+    await expect(pastor).toContainText('$65');
+    await expect(pastor).toContainText('$56.03 sin IVA');
+    await expect(rowOf(page, 'Alambre de res')).not.toContainText('sin IVA');
+    await page.setViewportSize(PHONE);
+    const card = (name: string) => cards(page).filter({ hasText: name });
+    await expect(card('Tacos al pastor')).toContainText('$56.03 sin IVA');
+    await expect(card('Alambre de res')).not.toContainText('sin IVA');
+  });
+
   test('shows percentages with at most one decimal', async ({ page }) => {
     await openCosting(page);
     const text = await table(page).innerText();
@@ -128,7 +154,7 @@ test.describe('dish costing (#191, #1237)', () => {
     const costed = 40 - noRecipe;
     await expect(strip(page)).toContainText(`${String(costed - 12)} de ${String(costed)}`);
     await expect(strip(page)).toContainText('platillos llegan a su meta de margen');
-    await page.getByRole('button', { name: /Abajo de su meta/ }).click();
+    await page.getByRole('button', { name: /Margen bajo/ }).click();
     await expect(rows(page)).toHaveCount(12);
     await expect(page.getByText('12 de 40 platillos')).toBeVisible();
     for (const row of await rows(page).all()) {

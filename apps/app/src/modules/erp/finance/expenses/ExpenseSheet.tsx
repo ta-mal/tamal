@@ -197,12 +197,16 @@ export function ExpenseSheet({
           </span>
           <output
             aria-labelledby={`${ids}-amount`}
+            aria-describedby={`${ids}-amount-hint`}
             data-testid="expense-amount"
             data-centavos={cents}
           >
             {amountText(cents)}
           </output>
         </div>
+        <p className="hint" id={`${ids}-amount-hint`}>
+          {T.sheet.amountHint}
+        </p>
         <Keypad
           onDigits={(d) => {
             setCents((c) => pushDigits(c, d));

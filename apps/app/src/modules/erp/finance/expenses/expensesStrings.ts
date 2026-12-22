@@ -33,6 +33,7 @@ export const EXPENSES_ES = {
   sheet: {
     title: 'Nuevo gasto',
     amount: 'Monto',
+    amountHint: 'Con factura, escribe el monto sin IVA. Sin factura, el total que pagaste.',
     keypad: 'Teclado de monto',
     erase: 'Borrar',
     category: 'Categoría',
