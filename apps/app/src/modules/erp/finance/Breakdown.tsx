@@ -12,18 +12,8 @@ import {
   type Row,
   statementRows,
 } from './statement';
-import { SalesShare } from './SummaryBlocks';
-import {
-  type DateRange,
-  isLoss,
-  percentOf,
-  type Period,
-  pesos,
-  previousName,
-  previousRange,
-  rangeText,
-  salesSplit,
-} from './summary';
+import { ResultFigure, SalesShare } from './SummaryBlocks';
+import { type DateRange, isLoss, type Period, pesos, previousRange, salesSplit } from './summary';
 import { SUMMARY_ES as S } from './summaryStrings';
 
 /** Whole pesos with the minus the screen uses ("−$2,500"). */
@@ -139,34 +129,19 @@ function Result({
   range: DateRange;
 }) {
   const loss = isLoss(now.net_profit);
-  const label = loss ? S.result.loss : S.result.profit;
   const split = salesSplit(now);
-  const pct = percentOf(Math.abs(now.net_profit), now.net_sales);
-  const diff = now.net_profit - before.net_profit;
-  const was = previousName(range);
   return (
     <section
       className={loss ? 'finance-hero finance-result is-loss' : 'finance-hero finance-result'}
-      aria-label={label}
+      aria-label={loss ? S.result.loss : S.result.profit}
     >
-      <div className="finance-hero-main">
-        <p className="finance-hero-label">
-          {label} · <span className="finance-hero-dates">{rangeText(range)}</span>
-        </p>
-        <p className="finance-hero-value mono" data-testid="result">
-          {pesos(Math.abs(now.net_profit))}
-        </p>
-        <p className="finance-result-sub">
-          {pct !== null && <>{T.hero.ofSales(pct)} · </>}
-          {diff === 0 ? (
-            T.hero.same(was)
-          ) : (
-            <>
-              <strong className="mono">{signed(diff)}</strong> {T.hero.versus(was)}
-            </>
-          )}
-        </p>
-      </div>
+      <ResultFigure
+        profit={now.net_profit}
+        sales={now.net_sales}
+        previous={before.net_profit}
+        range={range}
+        testId="result"
+      />
       {split !== null && <SalesShare split={split} />}
     </section>
   );

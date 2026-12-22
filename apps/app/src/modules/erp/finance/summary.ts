@@ -135,7 +135,7 @@ export function comparePoints(value: string | null, previous: string | null): Po
   };
 }
 
-/** The hero says "Perdiste" when the profit is below zero, with the amount lost. */
+/** The hero has a loss's own words when the profit is below zero. */
 export const isLoss = (netProfit: number): boolean => netProfit < 0;
 
 /** An item of "Te faltan N cosas": the API's own sentence, and where it is recorded (if anywhere). */
@@ -150,7 +150,7 @@ export function missingItems(missing: readonly string[]): MissingItem[] {
   return missing.map((text) => ({ text, to: RECORDED_IN_EXPENSES.test(text) ? 'expenses' : null }));
 }
 
-/** The statement lines the "De cada $100" split reads (centavos). */
+/** The statement lines the split of the sales reads (centavos). */
 export interface SplitLines {
   net_sales: number;
   cost_of_goods: number;
@@ -158,81 +158,51 @@ export interface SplitLines {
   expenses: number;
   card_fees: number;
 }
-export interface Split {
-  supplies: number;
-  payroll: number;
-  expenses: number;
-  fees: number;
-  /** Negative when the period lost money. */
-  profit: number;
-}
-
-/**
- * Pesos out of every 100 sold, whole numbers that add up to exactly 100: each cost is rounded and
- * the profit line takes the rounding remainder. Rounding never turns a profit into a loss nor a
- * loss into a profit (the difference comes off the largest cost). Null without sales.
- */
-export function splitOf100(l: SplitLines): Split | null {
-  if (l.net_sales <= 0) return null;
-  const of = (centavos: number) => Math.round((centavos * 100) / l.net_sales);
-  const s = {
-    supplies: of(l.cost_of_goods),
-    payroll: of(l.payroll),
-    expenses: of(l.expenses),
-    fees: of(l.card_fees),
-  };
-  let profit = 100 - s.supplies - s.payroll - s.expenses - s.fees;
-  const spent = l.cost_of_goods + l.payroll + l.expenses + l.card_fees;
-  if (profit < 0 && spent <= l.net_sales) {
-    const biggest = (Object.keys(s) as (keyof typeof s)[]).reduce((a, b) => (s[b] > s[a] ? b : a));
-    s[biggest] += profit;
-    profit = 0;
-  } else if (profit >= 0 && spent > l.net_sales) {
-    // a real loss always reads as a loss: take the 1 peso it needs from the largest cost
-    const biggest = (Object.keys(s) as (keyof typeof s)[]).reduce((a, b) => (s[b] > s[a] ? b : a));
-    s[biggest] += profit + 1;
-    profit = -1;
-  }
-  return { ...s, profit };
-}
 
 export interface DayBar {
   date: string;
   /** Short weekday ("Lun", today "Hoy") on a week, or the day number every fifth day on a month. */
   label: string;
-  /** Net profit of the day, centavos; may be negative. */
-  profit: number;
+  /** Centavos; null for a day with no figure (it has not come yet). Profit may be negative. */
+  sales: number | null;
+  profit: number | null;
   today: boolean;
 }
 const WEEKDAY_SHORT = ['Dom', 'Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb'];
 
-/** One bar per day period of the statement, in date order. */
+/**
+ * One bar per day. A week always has 7 places, Monday (`start`) to Sunday; a month has the days of
+ * the statement so far.
+ */
 export function dayBars(
-  periods: readonly { start: string; lines: { net_profit: number } }[],
+  periods: readonly { start: string; lines: { net_sales: number; net_profit: number } }[],
   today: string,
   period: Period,
+  start: string,
 ): DayBar[] {
-  return [...periods]
-    .sort((a, b) => a.start.localeCompare(b.start))
-    .map((p) => {
-      const n = Number(p.start.slice(8));
-      return {
-        date: p.start,
-        label:
-          period === 'month'
-            ? n === 1 || n % 5 === 0
-              ? String(n)
-              : ''
-            : p.start === today
-              ? 'Hoy'
-              : (WEEKDAY_SHORT[new Date(utc(p.start)).getUTCDay()] ?? ''),
-        profit: p.lines.net_profit,
-        today: p.start === today,
-      };
-    });
+  const dates =
+    period === 'week'
+      ? Array.from({ length: 7 }, (_, i) => iso(utc(start) + i * DAY))
+      : periods.map((p) => p.start).sort();
+  return dates.map((date) => {
+    const lines = date > today ? undefined : periods.find((p) => p.start === date)?.lines;
+    const n = Number(date.slice(8));
+    return {
+      date,
+      label:
+        period === 'month'
+          ? n === 1 || n % 5 === 0
+            ? String(n)
+            : ''
+          : date === today
+            ? 'Hoy'
+            : (WEEKDAY_SHORT[new Date(utc(date)).getUTCDay()] ?? ''),
+      sales: lines?.net_sales ?? null,
+      profit: lines?.net_profit ?? null,
+      today: date === today,
+    };
+  });
 }
-export const sumProfit = (bars: readonly DayBar[]): number =>
-  bars.reduce((sum, b) => sum + b.profit, 0);
 
 /** Whole pesos ("$50,650"), so the figures read at a glance. */
 export function pesos(centavos: number): string {
