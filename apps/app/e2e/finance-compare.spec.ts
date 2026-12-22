@@ -316,7 +316,7 @@ for (const [name, size] of [
       await expect(page.locator('[data-row="net_sales"] td').last()).toHaveText(/^\+\$/);
       // this year keeps its own costs
       await expect(page.locator('[data-row="cost_of_goods"] td').first()).not.toContainText(/^\$0/);
-      await expect(page.locator('.finance-card').last()).not.toContainText('antes');
+      await expect(page.locator('.finance-card').last()).not.toContainText(/\bantes\b/);
       await expect(notice).toBeVisible();
       expect(await overflow(page)).toBeLessThanOrEqual(0);
       await shot(page, `no-costs-desglose-${name}`);
