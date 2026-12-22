@@ -9,6 +9,7 @@ import {
   placeDishes,
   seatSplit,
   splitByItem,
+  splitBySeat,
   splitEqual,
   splitLocked,
 } from '../../../local/splitDocs';
@@ -86,19 +87,31 @@ export function SplitSheet({
   const [busy, setBusy] = useState(false);
   const [failure, setFailure] = useState<string | null>(null);
 
+  // #1289: a saved split by seat, shown by dish and left untouched, stays a split by seat: its
+  // preview is the saved check totals (the shared dishes divided), and "Dividir" saves it again
+  // as it is, never as a split by dish that would put every shared dish on one check.
+  const keepsSeats = useMemo(() => {
+    if (order.split_mode !== 'by_seat' || mode !== 'by_item') return false;
+    const seats = seatSplit(order);
+    if (seats?.count !== count) return false;
+    const now = currentPlacement(order);
+    return Object.entries(placement).every(([line, seq]) => now[line] === seq);
+  }, [order, mode, count, placement]);
+
   // What the order would look like: the check totals, or the refusal that stops it.
   const preview = useMemo(() => {
     const actor = { by: order.opened_by, deviceId: order.device_id, now: Date.now() };
     try {
-      const result =
-        mode === 'equal'
+      const result = keepsSeats
+        ? splitBySeat(order, actor)
+        : mode === 'equal'
           ? splitEqual(order, parts, actor)
           : splitByItem(order, count, new Map(Object.entries(placement)), actor);
       return { totals: [...result.checks].sort((a, b) => a.seq - b.seq), problem: null };
     } catch (error) {
       return { totals: [], problem: error };
     }
-  }, [order, mode, parts, count, placement]);
+  }, [order, mode, parts, count, placement, keepsSeats]);
 
   const problem =
     preview.problem instanceof PosError && preview.problem.code === 'empty_check'
@@ -177,7 +190,13 @@ export function SplitSheet({
                 aria-disabled={busy || problem !== null}
                 onClick={() => {
                   if (busy || problem !== null) return;
-                  void run(() => (mode === 'equal' ? onEqual(parts) : onByItem(count, placement)));
+                  void run(() =>
+                    keepsSeats
+                      ? onBySeat()
+                      : mode === 'equal'
+                        ? onEqual(parts)
+                        : onByItem(count, placement),
+                  );
                 }}
               >
                 <span>{busy ? T.saving : T.confirm}</span>

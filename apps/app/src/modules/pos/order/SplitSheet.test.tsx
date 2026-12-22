@@ -98,6 +98,15 @@ describe('"Por asiento" (#1201)', () => {
     expect(markup).toContain('Cuenta 3');
   });
 
+  it('previews a saved split by seat with its saved check totals, shared dishes divided', () => {
+    const shared = addLine(two, { item: item(216, 'Agua', 3000) }, actor(4));
+    const markup = html(splitBySeat(shared, actor(5)), true);
+    // seat 1 Sopa $90.00 + $15.00, seat 2 Taco $25.00 + $15.00; never $120.00 and $25.00
+    expect(markup).toContain('$105.00');
+    expect(markup).toContain('$40.00');
+    expect(markup).not.toContain('$120.00');
+  });
+
   it('does not show with seats off, with one seat, or with none', () => {
     expect(html(two, false)).not.toContain('Por asiento');
     expect(html(dinner, true)).not.toContain('Por asiento');
