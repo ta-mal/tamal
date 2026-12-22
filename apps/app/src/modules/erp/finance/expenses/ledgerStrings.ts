@@ -1,3 +1,5 @@
+import { EXPENSES_ES } from './expensesStrings';
+
 /** Mexican Spanish texts of Finanzas › Gastos y nómina › Costos fijos and Nómina (#1117). */
 export const LEDGER_ES = {
   views: {
@@ -24,6 +26,7 @@ export const LEDGER_ES = {
     list: 'Costos fijos vigentes y por empezar',
     add: 'Nuevo costo fijo',
     edit: 'Editar costo fijo',
+    amountHint: EXPENSES_ES.sheet.amountHint,
     loading: 'Cargando los costos fijos',
     error: 'No pudimos cargar los costos fijos. Revisa tu conexión e intenta de nuevo.',
     empty: 'Aún no hay costos fijos',
@@ -43,6 +46,7 @@ export const LEDGER_ES = {
     list: 'Nómina por periodo',
     add: 'Nueva nómina',
     edit: 'Editar nómina',
+    amountHint: 'Incluye IMSS, aguinaldo y prestaciones, no solo lo que depositas.',
     loading: 'Cargando la nómina',
     error: 'No pudimos cargar la nómina. Revisa tu conexión e intenta de nuevo.',
     empty: 'Aún no hay nómina',
