@@ -68,7 +68,14 @@ export function statementRows(
     detail,
   });
   const own = (
-    key: 'net_sales' | 'cost_of_goods' | 'gross_profit' | 'payroll' | 'card_fees' | 'net_profit',
+    key:
+      | 'net_sales'
+      | 'cost_of_goods'
+      | 'waste_value'
+      | 'gross_profit'
+      | 'payroll'
+      | 'card_fees'
+      | 'net_profit',
     label: string,
     kind: 'income' | 'cost',
   ) => row(line(key, label, now[key], before[key], kind));
@@ -97,6 +104,7 @@ export function statementRows(
   return [
     own('net_sales', 'Ventas netas', 'income'),
     own('cost_of_goods', 'Costo de insumos', 'cost'),
+    own('waste_value', 'Merma', 'cost'),
     own('gross_profit', 'Utilidad bruta', 'income'),
     own('payroll', 'Nómina', 'cost'),
     ...expenses(),
@@ -112,13 +120,13 @@ export function statementRows(
 export function breakEven(l: StatementLines, kinds: Kinds | null): number | null {
   if (kinds === null || l.net_sales <= 0) return null;
   const fixed = fixedOf(l, kinds);
-  const left = l.net_sales - l.cost_of_goods - (l.expenses - fixed) - l.card_fees;
+  const left = l.net_sales - l.cost_of_goods - l.waste_value - (l.expenses - fixed) - l.card_fees;
   if (left <= 0) return null;
   return Math.round(((l.payroll + fixed) * l.net_sales) / left);
 }
 
 export interface PrimeCost {
-  /** Supplies and payroll as % of sales, one decimal. */
+  /** Supplies, waste and payroll as % of sales, one decimal. */
   pct: number;
   previous: number | null;
   /** Points moved against the previous period. */
@@ -127,7 +135,9 @@ export interface PrimeCost {
   high: boolean;
 }
 const primePct = (l: StatementLines): number | null =>
-  l.net_sales > 0 ? Math.round(((l.cost_of_goods + l.payroll) * 1000) / l.net_sales) / 10 : null;
+  l.net_sales > 0
+    ? Math.round(((l.cost_of_goods + l.waste_value + l.payroll) * 1000) / l.net_sales) / 10
+    : null;
 export function primeCost(now: StatementLines, before: StatementLines | null): PrimeCost | null {
   const pct = primePct(now);
   if (pct === null) return null;

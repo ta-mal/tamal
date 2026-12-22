@@ -49,7 +49,7 @@ export const SUMMARY_ES = {
   },
   share: {
     title: 'Cómo se reparten tus ventas',
-    supplies: 'Insumos',
+    supplies: 'Insumos y merma',
     payroll: 'Nómina',
     expenses: 'Gastos',
     fees: 'Comisiones',

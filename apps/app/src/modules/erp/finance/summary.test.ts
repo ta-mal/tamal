@@ -148,13 +148,21 @@ describe('missingItems', () => {
   });
 });
 
-const lines = (net_sales: number, cost: number, pay: number, exp: number, fees: number) => ({
+const lines = (
+  net_sales: number,
+  cost: number,
+  pay: number,
+  exp: number,
+  fees: number,
+  waste = 0,
+) => ({
   net_sales,
   cost_of_goods: cost,
+  waste_value: waste,
   payroll: pay,
   expenses: exp,
   card_fees: fees,
-  net_profit: net_sales - cost - pay - exp - fees,
+  net_profit: net_sales - cost - waste - pay - exp - fees,
 });
 
 describe('dayBars', () => {
@@ -212,6 +220,11 @@ describe('salesSplit', () => {
       ['fees', '2.8'],
       ['profit', '33.8'],
     ]);
+  });
+  it('counts waste with the supplies, so the parts still add up', () => {
+    const s = salesSplit(lines(1_000_000, 350_000, 180_000, 100_000, 20_000, 10_000));
+    expect(s?.parts[0]).toEqual({ key: 'supplies', centavos: 360_000, pct: '36.0' });
+    expect(s?.parts.reduce((a, p) => a + p.centavos, 0)).toBe(1_000_000);
   });
   it('a loss is its own part with what was lost, and no profit', () => {
     const s = salesSplit(lines(1000, 600, 300, 200, 0));

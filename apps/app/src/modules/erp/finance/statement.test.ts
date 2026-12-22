@@ -7,7 +7,8 @@ const lines = (o: Record<string, unknown> = {}): StatementLines =>
   ({
     net_sales: 1_000_000,
     cost_of_goods: 350_000,
-    gross_profit: 650_000,
+    waste_value: 10_000,
+    gross_profit: 640_000,
     expenses_by_category: [
       { category_id: 'rent', name: 'Renta', amount: 100_000 },
       { category_id: 'clean', name: 'Limpieza', amount: 30_000 },
@@ -16,13 +17,14 @@ const lines = (o: Record<string, unknown> = {}): StatementLines =>
     expenses: 150_000,
     payroll: 180_000,
     card_fees: 20_000,
-    net_profit: 300_000,
+    net_profit: 290_000,
     ...o,
   }) as unknown as StatementLines;
 const before = lines({
   net_sales: 900_000,
   cost_of_goods: 300_000,
-  gross_profit: 600_000,
+  waste_value: 5_000,
+  gross_profit: 595_000,
   expenses_by_category: [
     { category_id: 'rent', name: 'Renta', amount: 90_000 },
     { category_id: 'clean', name: 'Limpieza', amount: 45_000 },
@@ -30,7 +32,7 @@ const before = lines({
   expenses: 135_000,
   payroll: 200_000,
   card_fees: 25_000,
-  net_profit: 240_000,
+  net_profit: 235_000,
 });
 const kinds: Kinds = new Map([
   ['rent', 'fixed'],
@@ -45,6 +47,7 @@ describe('statementRows', () => {
     expect(rows.map((r) => r.label)).toEqual([
       'Ventas netas',
       'Costo de insumos',
+      'Merma',
       'Utilidad bruta',
       'Nómina',
       'Gastos fijos',
@@ -56,8 +59,8 @@ describe('statementRows', () => {
 
   it('effect is the change in profit: income up adds, income down takes away', () => {
     expect(row('net_sales')?.effect).toBe(100_000);
-    expect(row('gross_profit')?.effect).toBe(50_000);
-    expect(row('net_profit')?.effect).toBe(60_000);
+    expect(row('gross_profit')?.effect).toBe(45_000);
+    expect(row('net_profit')?.effect).toBe(55_000);
     expect(statementRows(before, lines(), kinds)[0]?.effect).toBe(-100_000);
   });
 
@@ -67,11 +70,21 @@ describe('statementRows', () => {
     expect(row('payroll')?.effect).toBe(20_000);
     expect(row('variable')?.effect).toBe(-5_000);
     expect(row('card_fees')?.effect).toBe(5_000);
+    expect(row('waste_value')?.effect).toBe(-5_000);
   });
 
   it('the effects of the lines add up to the profit change', () => {
     const own = rows.filter((r) => !r.total).reduce((a, r) => a + r.effect, 0);
     expect(own).toBe(row('net_profit')?.effect);
+  });
+
+  it('the lines above each total make it, waste included', () => {
+    const v = (key: string) => row(key)?.value ?? NaN;
+    const gross = v('net_sales') - v('cost_of_goods') - v('waste_value');
+    expect(gross).toBe(v('gross_profit'));
+    expect(gross - v('payroll') - v('fixed') - v('variable') - v('card_fees')).toBe(
+      v('net_profit'),
+    );
   });
 
   it('fixed + variable are the expenses exactly; a category not found counts as variable', () => {
@@ -103,29 +116,29 @@ describe('statementRows', () => {
 
 describe('breakEven', () => {
   it('is payroll and fixed costs over what each peso sold leaves after variable costs', () => {
-    // (180,000 + 100,000) / (1 - (350,000 + 50,000 + 20,000) / 1,000,000)
-    expect(breakEven(lines(), kinds)).toBe(482_759);
+    // (180,000 + 100,000) / (1 - (350,000 + 10,000 + 50,000 + 20,000) / 1,000,000)
+    expect(breakEven(lines(), kinds)).toBe(491_228);
   });
   it('cannot be computed without sales, with a ratio of 0 or less, or without the categories', () => {
     expect(breakEven(lines({ net_sales: 0 }), kinds)).toBeNull();
-    expect(breakEven(lines({ cost_of_goods: 930_000 }), kinds)).toBeNull();
+    expect(breakEven(lines({ cost_of_goods: 920_000 }), kinds)).toBeNull();
     expect(breakEven(lines({ cost_of_goods: 2_000_000 }), kinds)).toBeNull();
     expect(breakEven(lines(), null)).toBeNull();
   });
 });
 
 describe('primeCost', () => {
-  it('is supplies and payroll over sales, against the previous period', () => {
+  it('is supplies, waste and payroll over sales, against the previous period', () => {
     expect(primeCost(lines(), before)).toEqual({
-      pct: 53,
-      previous: 55.6,
-      moved: -2.6,
+      pct: 54,
+      previous: 56.1,
+      moved: -2.1,
       high: false,
     });
   });
   it('is high only above 65 %', () => {
-    expect(primeCost(lines({ cost_of_goods: 470_000 }), before)?.high).toBe(false);
-    expect(primeCost(lines({ cost_of_goods: 471_000 }), before)?.high).toBe(true);
+    expect(primeCost(lines({ cost_of_goods: 460_000 }), before)?.high).toBe(false);
+    expect(primeCost(lines({ cost_of_goods: 461_000 }), before)?.high).toBe(true);
   });
   it('is null without sales, and has nothing to compare without previous sales', () => {
     expect(primeCost(lines({ net_sales: 0 }), before)).toBeNull();
@@ -144,6 +157,6 @@ describe('headers', () => {
 
 describe('primeCost without the previous statement', () => {
   it('still says the period, with nothing to compare', () => {
-    expect(primeCost(lines(), null)).toMatchObject({ pct: 53, previous: null, moved: null });
+    expect(primeCost(lines(), null)).toMatchObject({ pct: 54, previous: null, moved: null });
   });
 });

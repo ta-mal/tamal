@@ -151,6 +151,7 @@ function Result({
 const PART: Partial<Record<string, string>> = {
   net_sales: 'sales',
   cost_of_goods: 'supplies',
+  waste_value: 'supplies',
   gross_profit: 'gross',
   payroll: 'payroll',
   fixed: 'expenses',
