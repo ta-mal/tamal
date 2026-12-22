@@ -155,14 +155,16 @@ const lines = (
   exp: number,
   fees: number,
   waste = 0,
+  shortage = 0,
 ) => ({
   net_sales,
   cost_of_goods: cost,
   waste_value: waste,
+  inventory_shortage: shortage,
   payroll: pay,
   expenses: exp,
   card_fees: fees,
-  net_profit: net_sales - cost - waste - pay - exp - fees,
+  net_profit: net_sales - cost - waste - shortage - pay - exp - fees,
 });
 
 describe('dayBars', () => {
@@ -224,6 +226,11 @@ describe('salesSplit', () => {
   it('counts waste with the supplies, so the parts still add up', () => {
     const s = salesSplit(lines(1_000_000, 350_000, 180_000, 100_000, 20_000, 10_000));
     expect(s?.parts[0]).toEqual({ key: 'supplies', centavos: 360_000, pct: '36.0' });
+    expect(s?.parts.reduce((a, p) => a + p.centavos, 0)).toBe(1_000_000);
+  });
+  it('counts the inventory shortage with the supplies too', () => {
+    const s = salesSplit(lines(1_000_000, 350_000, 180_000, 100_000, 20_000, 10_000, 8_000));
+    expect(s?.parts[0]).toEqual({ key: 'supplies', centavos: 368_000, pct: '36.8' });
     expect(s?.parts.reduce((a, p) => a + p.centavos, 0)).toBe(1_000_000);
   });
   it('a loss is its own part with what was lost, and no profit', () => {
