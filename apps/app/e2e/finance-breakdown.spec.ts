@@ -107,7 +107,7 @@ for (const [name, size] of [
 test.describe('desglose rules', () => {
   test.use({ viewport: { width: 1280, height: 800 } });
 
-  test('Utilidad de operación equals Ganaste in Resumen and the API', async ({ page }) => {
+  test('the profit is the same in Desglose, in Resumen and in the API', async ({ page }) => {
     const statement = page.waitForResponse(
       (r) =>
         r.url().includes('income-statement') &&
@@ -116,12 +116,12 @@ test.describe('desglose rules', () => {
     );
     await signInDemo(page, 'dueño');
     await goFinance(page);
-    const ganaste = await page.getByTestId('profit').innerText();
+    const inSummary = await page.getByTestId('profit').innerText();
     await page.getByRole('tab', { name: 'Desglose' }).click();
     const api = ((await (await statement).json()) as { total: { lines: { net_profit: number } } })
       .total.lines.net_profit;
     expect(api).toBe(8038338);
-    expect(ganaste).toBe('$80,383');
+    expect(inSummary).toBe('$80,383');
     await expect(cell(page, 'net_profit', NOW)).toContainText('$80,383');
     await expect(cell(page, 'net_profit', NOW)).not.toHaveClass(/is-loss/);
   });
@@ -213,6 +213,7 @@ test.describe('desglose rules', () => {
     await page.getByRole('tab', { name: 'Resumen' }).click();
     // the month legend says the worst day in the loss colour
     await page.getByLabel('Periodo').selectOption({ label: 'Mes' });
+    await page.getByRole('button', { name: 'Utilidad', exact: true }).click();
     const resumenRed = await page
       .locator('.is-loss-value')
       .first()

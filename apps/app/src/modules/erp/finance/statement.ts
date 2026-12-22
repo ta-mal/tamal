@@ -128,10 +128,10 @@ export interface PrimeCost {
 }
 const primePct = (l: StatementLines): number | null =>
   l.net_sales > 0 ? Math.round(((l.cost_of_goods + l.payroll) * 1000) / l.net_sales) / 10 : null;
-export function primeCost(now: StatementLines, before: StatementLines): PrimeCost | null {
+export function primeCost(now: StatementLines, before: StatementLines | null): PrimeCost | null {
   const pct = primePct(now);
   if (pct === null) return null;
-  const previous = primePct(before);
+  const previous = before === null ? null : primePct(before);
   return {
     pct,
     previous,
