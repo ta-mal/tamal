@@ -302,6 +302,23 @@
   .finance-lead:not(.is-loss) .finance-bar-fill {
     background: rgba(255, 255, 255, 0.28);
   }
+  .finance-lead:not(.is-loss) .finance-bar.is-met .finance-bar-fill {
+    background: #d9f5e6;
+  }
+  .finance-lead:not(.is-loss) .finance-bar-mark,
+  .finance-lead:not(.is-loss) .finance-bar.is-met .finance-bar-mark,
+  .finance-lead:not(.is-loss) .finance-goals-line {
+    color: #d7f5e6;
+  }
+  .finance-lead:not(.is-loss) .finance-bar-goal,
+  .finance-lead:not(.is-loss) .finance-goals-swatch {
+    border-color: #f2d45c;
+  }
+  .finance-lead:not(.is-loss) .finance-goals-open {
+    border-color: rgb(255 255 255 / 0.5);
+    background: none;
+    color: #fff;
+  }
   .finance-lead:not(.is-loss) .finance-bar.is-today .finance-bar-fill {
     background: #fff;
   }
@@ -462,6 +479,8 @@
 }
 .finance-bars {
   --plot: 150px;
+  /* the room under the bars: the day, and with goals how it went */
+  --foot: 24px;
   display: flex;
   gap: 6px;
   align-items: stretch;
@@ -472,7 +491,7 @@
   position: relative;
   flex: 1 1 0;
   min-width: 0;
-  height: calc(var(--plot) + 24px);
+  height: calc(var(--plot) + var(--foot));
   outline-offset: 2px;
 }
 /* the zero line sits at var(--up) of the plot; positive bars grow up from it, negative ones down */
@@ -480,7 +499,7 @@
   position: absolute;
   left: 0;
   right: 0;
-  bottom: calc(var(--down) * var(--plot) + 24px);
+  bottom: calc(var(--down) * var(--plot) + var(--foot));
   height: calc(var(--h) * var(--plot));
   min-height: 3px;
   background: var(--chart-past);
@@ -502,7 +521,8 @@
 .finance-bar-value {
   position: absolute;
   left: 50%;
-  bottom: calc((var(--down) + var(--h)) * var(--plot) + 28px);
+  /* over the bar, or over its goal line when that one is higher */
+  bottom: calc((var(--down) + max(var(--h), var(--g, 0))) * var(--plot) + var(--foot) + 4px);
   transform: translateX(-50%);
   font-size: 0.8125rem;
   font-weight: 600;
@@ -533,6 +553,96 @@
   font-size: 0.8125rem;
   font-weight: 600;
   color: var(--muted-foreground);
+}
+/* the sales goals (#1357): a dotted line at each day's goal, and under the day how it went */
+.finance-bars.has-goals {
+  --foot: 58px;
+}
+.finance-bars.has-goals .finance-bar-day {
+  bottom: calc(var(--foot) - 22px);
+}
+.finance-bar-goal {
+  position: absolute;
+  left: -2px;
+  right: -2px;
+  bottom: calc((var(--down) + var(--g)) * var(--plot) + var(--foot));
+  border-top: 3px dotted var(--foreground);
+}
+.finance-bar-mark {
+  position: absolute;
+  bottom: 0;
+  left: 50%;
+  transform: translateX(-50%);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  line-height: 1.25;
+  white-space: nowrap;
+  font-size: 0.8125rem;
+  font-weight: 600;
+  letter-spacing: -0.02em;
+  color: var(--muted-foreground);
+}
+.finance-bar.is-met .finance-bar-mark {
+  color: var(--primary);
+}
+.finance-goals-open {
+  min-height: 48px;
+  padding: 0 16px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--card);
+  font: inherit;
+  font-weight: 700;
+  color: var(--foreground);
+  cursor: pointer;
+}
+.finance-goals-line {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 4px 10px;
+  margin: 8px 0 0;
+  font-size: 0.875rem;
+  font-weight: 600;
+  color: var(--muted-foreground);
+}
+.finance-goals-key {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.finance-goals-swatch {
+  width: 22px;
+  border-top: 3px dotted currentColor;
+}
+/* On a phone a value over a bar covers the one beside it: a week says them below, as a month does. */
+.finance-chart-legend.is-week,
+.finance-narrow {
+  display: none;
+}
+@media (max-width: 599px) {
+  /* seven columns of under 40 px: "✓ Meta" on two lines, a shortfall in short */
+  .finance-bar.is-met .finance-bar-mark {
+    width: min-content;
+    white-space: normal;
+    text-align: center;
+  }
+  .finance-wide {
+    display: none;
+  }
+  .finance-narrow {
+    display: inline;
+  }
+  .finance-bars:not(.is-month) {
+    gap: 4px;
+  }
+  .finance-bars:not(.is-month) .finance-bar-value {
+    display: none;
+  }
+  .finance-chart-legend.is-week {
+    display: flex;
+  }
 }
 @keyframes finance-rise {
   from {
@@ -1005,4 +1115,61 @@
   .finance-table .is-detail th {
     padding-left: 24px;
   }
+}
+
+/* Metas de venta (#1357): day, its goal, what that weekday sold this week. */
+.goals-form {
+  display: grid;
+  gap: 10px;
+}
+.goals-form p {
+  margin: 0;
+}
+.goals-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr) minmax(0, 1fr);
+  align-items: center;
+  gap: 10px;
+}
+.goals-row > :last-child {
+  text-align: right;
+}
+.goals-row label {
+  font-weight: 700;
+}
+.goals-row input {
+  box-sizing: border-box;
+  width: 100%;
+  min-width: 0;
+  min-height: 48px;
+  padding: 0 12px;
+  border: 1px solid var(--input);
+  border-radius: var(--radius-sm);
+  background: var(--card);
+  color: var(--foreground);
+  font-size: 1rem;
+  font-weight: 600;
+  text-align: right;
+}
+.goals-row input[aria-invalid='true'] {
+  border-color: var(--loss);
+  border-width: 2px;
+}
+.goals-head {
+  font-size: 0.8125rem;
+  font-weight: 700;
+  color: var(--muted-foreground);
+}
+.goals-head > :nth-child(2) {
+  text-align: right;
+}
+.goals-sold {
+  color: var(--muted-foreground);
+  font-weight: 600;
+}
+.goals-total {
+  grid-template-columns: 1fr auto;
+  padding-top: 12px;
+  border-top: 1px solid var(--border);
+  font-weight: 700;
 }

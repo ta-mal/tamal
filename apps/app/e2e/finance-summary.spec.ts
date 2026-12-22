@@ -322,8 +322,8 @@ test.describe('Para revisar, the daily chart, the split of sales (#1113, #1355)'
           await expect(page.locator('.finance-bar.is-neg')).toHaveCount(1);
           const chart = await page.getByTestId('chart-bars').boundingBox();
           if (chart === null) throw new Error('missing chart');
-          if (period === 'Mes') {
-            // no value over the thin bars: one legend line under the chart says them
+          if (period === 'Mes' || size === 'phone') {
+            // no value over a month's thin bars or a phone's narrow ones: the legend says them
             await expect(page.locator('.finance-bar-value').first()).toBeHidden();
             const legend = page.getByTestId('chart-legend');
             await expect(legend).toContainText('Peor:');

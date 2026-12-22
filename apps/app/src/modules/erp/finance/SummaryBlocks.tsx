@@ -11,6 +11,7 @@ import {
   rangeText,
   type SalesSplit,
 } from './summary';
+import { compactPesos, goalProgress, shortfall } from './goals';
 import { SUMMARY_ES as T } from './summaryStrings';
 
 const WEEKDAY = ['domingo', 'lunes', 'martes', 'miércoles', 'jueves', 'viernes', 'sábado'];
@@ -89,7 +90,19 @@ export function Missing({
  * and show on hover; today's, the best and the worst always show.
  * shortcut: the bars rise when mounted, not when scrolled into view; upgrade with an observer.
  */
-export function DayChart({ bars, period }: { bars: readonly DayBar[]; period: Period }) {
+export function DayChart({
+  bars,
+  period,
+  goals,
+  onEditGoals,
+}: {
+  bars: readonly DayBar[];
+  period: Period;
+  /** Each bar's sales goal, null without one; absent when the goals did not load. */
+  goals?: readonly (number | null)[] | undefined;
+  /** Opens the goals form; absent when the person cannot write them. */
+  onEditGoals?: (() => void) | undefined;
+}) {
   const id = useId();
   const [view, setView] = useState<'sales' | 'profit'>('sales');
   const days = bars.flatMap((b) => {
@@ -98,7 +111,14 @@ export function DayChart({ bars, period }: { bars: readonly DayBar[]; period: Pe
   });
   const [first] = days;
   if (first === undefined) return null;
-  const up = Math.max(0, ...days.map((b) => b.value));
+  // goals are about sales: the profit view has none
+  const goalAt = view === 'sales' ? bars.map((_, i) => goals?.[i] ?? null) : [];
+  const hasGoals = goalAt.some((g) => g !== null);
+  // shortcut: a month's thin bars get the summary line only, no line or mark per day
+  const lines = hasGoals && period === 'week';
+  const progress = goalProgress(bars.map((b, i) => ({ sales: b.sales, goal: goalAt[i] ?? null })));
+  // the goal fits the scale even when it is above every bar
+  const up = Math.max(0, ...days.map((b) => b.value), ...(lines ? goalAt.map((g) => g ?? 0) : []));
   const down = Math.max(0, ...days.map((b) => -b.value));
   const span = up + down || 1;
   // the best and the worst day show their value too, not only today
@@ -131,19 +151,46 @@ export function DayChart({ bars, period }: { bars: readonly DayBar[]; period: Pe
             </button>
           ))}
         </div>
+        {onEditGoals !== undefined && (
+          <button type="button" className="finance-goals-open" onClick={onEditGoals}>
+            {T.goals.open}
+          </button>
+        )}
       </div>
+      {hasGoals && (
+        <p className="finance-goals-line" data-testid="chart-goals">
+          {lines && (
+            <span className="finance-goals-key">
+              <span className="finance-goals-swatch" aria-hidden="true" />
+              {T.goals.dayLine}
+            </span>
+          )}
+          {progress !== null && (
+            <span>{T.goals.progress(progress.reached, progress.days, progress.pct)}</span>
+          )}
+        </p>
+      )}
       <ul className="finance-sr" data-testid="chart-days">
-        {days.map((b) => (
-          <li key={b.date}>
-            {T.chart.bar(
-              spoken(b.date),
-              b.value < 0 ? T.chart.lost(pesos(-b.value)) : pesos(b.value),
-            )}
-          </li>
-        ))}
+        {days.map((b) => {
+          const goal = goalAt[bars.findIndex((x) => x.date === b.date)] ?? null;
+          const said = T.chart.bar(
+            spoken(b.date),
+            b.value < 0 ? T.chart.lost(pesos(-b.value)) : pesos(b.value),
+          );
+          const lacked = goal === null ? 0 : shortfall(b.value, goal);
+          return (
+            <li key={b.date}>
+              {goal === null
+                ? said
+                : `${said}, ${lacked === 0 ? T.chart.goalMet : T.chart.goalShort(pesos(lacked))}`}
+            </li>
+          );
+        })}
       </ul>
       <div
-        className={month ? 'finance-bars is-month' : 'finance-bars'}
+        className={['finance-bars', month && 'is-month', lines && 'has-goals']
+          .filter(Boolean)
+          .join(' ')}
         aria-hidden="true"
         data-testid="chart-bars"
         style={{ '--up': up / span, '--down': down / span } as CSSProperties}
@@ -152,13 +199,23 @@ export function DayChart({ bars, period }: { bars: readonly DayBar[]; period: Pe
           const value = b[view];
           const cls = ['finance-bar', b.today && 'is-today', (value ?? 0) < 0 && 'is-neg'];
           if (b.today || shown.has(b.date)) cls.push('is-shown');
+          const goal = lines ? (goalAt[i] ?? null) : null;
+          const lacked = goal === null || value === null ? null : shortfall(value, goal);
+          if (lacked === 0) cls.push('is-met');
           return (
             <div
               key={b.date}
               className={cls.filter(Boolean).join(' ')}
               data-date={b.date}
               data-value={value ?? undefined}
-              style={{ '--i': i, '--h': Math.abs(value ?? 0) / span } as CSSProperties}
+              data-goal={goal ?? undefined}
+              style={
+                {
+                  '--i': i,
+                  '--h': Math.abs(value ?? 0) / span,
+                  '--g': (goal ?? 0) / span,
+                } as CSSProperties
+              }
             >
               {value !== null && (
                 <>
@@ -169,13 +226,25 @@ export function DayChart({ bars, period }: { bars: readonly DayBar[]; period: Pe
                   <span className="finance-bar-fill" />
                 </>
               )}
+              {goal !== null && <span className="finance-bar-goal" />}
               <span className="finance-bar-day">{b.label}</span>
+              {lacked === 0 && <span className="finance-bar-mark">{T.chart.met}</span>}
+              {lacked !== null && lacked > 0 && (
+                <span className="finance-bar-mark">
+                  {T.chart.short} <span className="mono finance-wide">{pesos(lacked)}</span>
+                  <span className="mono finance-narrow">{compactPesos(lacked)}</span>
+                </span>
+              )}
             </div>
           );
         })}
       </div>
-      {month && (
-        <p className="finance-chart-legend" data-testid="chart-legend">
+      {/* a week shows this only on a phone, where a value over a bar covers its neighbour */}
+      {period !== 'day' && (
+        <p
+          className={month ? 'finance-chart-legend' : 'finance-chart-legend is-week'}
+          data-testid="chart-legend"
+        >
           <span>
             Mejor: {short(best.date)} · <span className="mono">{signed(best.value)}</span>
           </span>
