@@ -1106,6 +1106,26 @@
 }
 
 /* Metas de venta (#1357): day, its goal, what that weekday sold this week. */
+/* #1372: only this window moves as it opens; the shared sheet stays still so no tap is lost (#1332). */
+@media (prefers-reduced-motion: no-preference) {
+  .pos-sheet:has(.goals-form) {
+    animation: goals-in 260ms var(--ease-out);
+  }
+  .pos-sheet:has(.goals-form)::backdrop {
+    animation: goals-dim 260ms ease-out;
+  }
+}
+@keyframes goals-in {
+  from {
+    transform: translateY(32px);
+    opacity: 0;
+  }
+}
+@keyframes goals-dim {
+  from {
+    opacity: 0;
+  }
+}
 .goals-form {
   display: grid;
   gap: 10px;

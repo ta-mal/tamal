@@ -165,6 +165,34 @@ test.describe('two days short, side by side, on a phone', () => {
   });
 });
 
+test('the goals window rises as it opens, and stays still with reduced motion (#1372)', async ({
+  page,
+}) => {
+  await openSummary(page);
+  const motion = async () => {
+    await page.getByRole('button', { name: 'Metas', exact: true }).click();
+    const form = page.getByRole('dialog', { name: 'Metas de venta' });
+    await expect(form).toBeVisible();
+    const names = await form.evaluate((el) => [
+      getComputedStyle(el).animationName,
+      getComputedStyle(el, '::backdrop').animationName,
+    ]);
+    await form.getByRole('button', { name: 'Cancelar' }).click();
+    await expect(form).toHaveCount(0);
+    return names;
+  };
+  await page.emulateMedia({ reducedMotion: 'no-preference' });
+  expect(await motion()).toEqual(['goals-in', 'goals-dim']);
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  expect(await motion()).toEqual(['none', 'none']);
+  // the same shared sheet with something else in it does not move (#1332)
+  await page.emulateMedia({ reducedMotion: 'no-preference' });
+  await page.getByRole('button', { name: /Nuevo gasto/ }).click();
+  const expense = page.locator('dialog.pos-sheet');
+  await expect(expense).toBeVisible();
+  expect(await expense.evaluate((el) => getComputedStyle(el).animationName)).toBe('none');
+});
+
 test('the goals failing leaves the rest of Resumen', async ({ page }) => {
   await page.route(LIST, (route) => route.fulfill({ status: 500 }));
   await openSummary(page);
