@@ -17,7 +17,7 @@ import {
   type Ticket,
   ticketToText,
 } from '@tamal/escpos';
-import { totalsMatch } from '@tamal/money';
+import { computeOrder, totalsMatch } from '@tamal/money';
 import { describe, expect, it } from 'vitest';
 import {
   billTicket,
@@ -386,6 +386,48 @@ describe('billTicket and receiptTicket', () => {
     expect(out).toMatch(/TOTAL +\$333\.33/);
     expect(out).toMatch(/Total de la mesa +\$1,000\.00/);
     expect(out).not.toContain('Transferencia');
+  });
+
+  it('prints a check of a split by seat with its own dishes and its part of the shared ones (#1289)', () => {
+    const [one, two, shared] = (SAMPLE_OPEN_ORDER.lines ?? []).filter((x) => x.void == null);
+    if (!one || !two || !shared) throw new Error('no lines');
+    const checkTwo = '00000000-0000-0000-0000-000000001002';
+    const seatOf = (x: OrderLine, seat: number | null, checkId: string): OrderLine => ({
+      ...x,
+      seat,
+      check_id: checkId,
+    });
+    const order = computeOrder({
+      ...SAMPLE_OPEN_ORDER,
+      split_mode: 'by_seat',
+      checks: [
+        ...SAMPLE_OPEN_ORDER.checks,
+        { ...SAMPLE_OPEN_ORDER.checks[0], id: checkTwo, seq: 2 } as Order['checks'][number],
+      ],
+      lines: [
+        seatOf(one, 1, SAMPLE_OPEN_ORDER.checks[0]?.id ?? ''),
+        seatOf(two, 2, checkTwo),
+        seatOf(shared, null, SAMPLE_OPEN_ORDER.checks[0]?.id ?? ''),
+      ],
+    });
+    const second = order.checks[1];
+    if (!second) throw new Error('no second check');
+    const out = text(
+      billTicket({
+        order,
+        checkId: second.id,
+        printedAt: '2026-12-01T14:06:00-06:00',
+        context: SAMPLE_CONTEXT,
+      }),
+    );
+    expect(out).toContain(two.name);
+    expect(out).not.toContain(one.name);
+    expect(out).toContain(paper.bill.sharedPart(2));
+    expect(out).toMatch(
+      new RegExp(
+        `TOTAL +\\$${(second.totals.total / 100).toLocaleString('en-US', { minimumFractionDigits: 2 })}`,
+      ),
+    );
   });
 
   it('says so when a check was invoiced', () => {

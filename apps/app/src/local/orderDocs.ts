@@ -397,6 +397,21 @@ function firstCheck(order: Order): string {
   return first.id;
 }
 
+/**
+ * #1289: in a split by seat a new dish with a seat goes on the check that holds that seat's
+ * dishes (a seat the split has no check for yet goes where any new dish goes); otherwise, as
+ * `firstCheck`.
+ */
+function newDishCheck(order: Order, seat: number | null | undefined): string {
+  if (order.split_mode === 'by_seat' && seat != null) {
+    const same = (order.lines ?? []).find(
+      (line) => line.seat === seat && line.void == null && line.superseded_by == null,
+    );
+    if (same !== undefined) return same.check_id;
+  }
+  return firstCheck(order);
+}
+
 /** A weight is held to the gram, between 1 g and a tonne (contract 5.1, the 1 g floor). */
 const WEIGHT_TEXT = /^(\d{1,4})(?:\.(\d{1,3}))?$/;
 
@@ -518,7 +533,7 @@ function lineOf(input: LineInput, order: Order, actor: Actor, alreadyOrdered: bo
     modifiers,
     note: textOrNull(input.note),
     seat: input.seat == null ? null : wholeQty(input.seat),
-    check_id: firstCheck(order),
+    check_id: newDishCheck(order, input.seat),
     station_id: item.station_id ?? null,
     created_at: instantOf(actor.now),
     created_by: actor.by,

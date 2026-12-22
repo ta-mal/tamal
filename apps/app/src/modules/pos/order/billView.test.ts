@@ -1,9 +1,9 @@
 import type { DecimalString, Order } from '@tamal/api-client';
 import { computeOrder } from '@tamal/money';
 import { describe, expect, it } from 'vitest';
-import { GRINGA, id, LOCATION_ID, PASTOR } from '../../../local/fixtures.testing';
+import { AGUA, GRINGA, id, LOCATION_ID, PASTOR } from '../../../local/fixtures.testing';
 import { type Actor, addLine, openOrder } from '../../../local/orderDocs';
-import { splitEqual } from '../../../local/splitDocs';
+import { splitBySeat, splitEqual } from '../../../local/splitDocs';
 import { billView } from './billView';
 
 const LOCATION = {
@@ -82,6 +82,32 @@ describe('the bill on screen (#1131)', () => {
     const view = billView(sentFirst, undefined, []);
     expect(view.rows.map((row) => row.unsent)).toEqual([false, ...rest.map(() => true)]);
     expect(view.total).toBe(order.totals.total);
+  });
+
+  it('a check of a split by seat shows its own dishes and its part of the shared ones (#1289)', () => {
+    const empty = openOrder(
+      { location: LOCATION, folio: 'A-0002', table: { id: id(404), label: '4' } },
+      ana(),
+    );
+    const seated = addLine(
+      addLine(addLine(empty, { item: PASTOR, seat: 1 }, ana(1)), { item: GRINGA, seat: 2 }, ana(2)),
+      { item: AGUA },
+      ana(3),
+    );
+    const split = splitBySeat(seated, ana(4));
+    const [first, second] = split.checks;
+    if (first === undefined || second === undefined) throw new Error('no checks');
+    const one = billView(split, first.id, TIPS);
+    expect(one.rows.map((row) => row.name)).toEqual(['Taco al pastor']);
+    expect(one.shared).toEqual({ checks: 2, amount: 1500 });
+    expect(one.total).toBe(2500 + 1500);
+    const two = billView(split, second.id, TIPS);
+    expect(two.rows.map((row) => row.name)).toEqual(['Gringa']);
+    expect(two.total).toBe(6500 + 1500);
+    // the whole table shows every dish and no part
+    const whole = billView(split, undefined, TIPS);
+    expect(whole.rows).toHaveLength(3);
+    expect(whole.shared).toBeNull();
   });
 
   it('a check of an equal split shows every dish and its own part of the total', () => {

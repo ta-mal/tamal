@@ -1,5 +1,5 @@
 /**
- * Generated from packages/api-contracts/openapi/tamal.v1.json (contract 0.68.0).
+ * Generated from packages/api-contracts/openapi/tamal.v1.json (contract 0.71.0).
  * Do not edit: run `pnpm generate:api`.
  */
 export type AdjustmentKind = 'opening_balance' | 'manual_adjustment';
@@ -1965,7 +1965,7 @@ export interface Payment {
   tip_approval?: TipApproval | null;
 }
 
-export type SplitMode = 'none' | 'by_item' | 'equal';
+export type SplitMode = 'none' | 'by_item' | 'equal' | 'by_seat';
 export type OrderStatus = 'open' | 'closed' | 'cancelled';
 export interface Order {
   /** The waiter the order belongs to now. */

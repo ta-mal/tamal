@@ -67,7 +67,7 @@ import {
 } from '../pin/pinCrypto';
 import { undoCharge } from './undoCharge';
 import { addPayment, isBigTipOn, type PaymentInput, reversePayment } from './paymentDocs';
-import { splitByItem, splitEqual, unsplit } from './splitDocs';
+import { splitByItem, splitBySeat, splitEqual, unsplit } from './splitDocs';
 import {
   changeWaiter,
   discountedToCopy,
@@ -213,6 +213,11 @@ export interface OrderCommands {
     count: number,
     placement: Readonly<Record<string, number>>,
   ): Promise<Order>;
+  /**
+   * #1289: one check per seat in use, the dishes with no seat shared evenly by the checks.
+   * Refused (`split_locked`) once any payment exists.
+   */
+  splitBySeat(orderId: string): Promise<Order>;
   /** #172: back to one check. Refused (`split_locked`) once any payment exists. */
   unsplit(orderId: string): Promise<Order>;
   /**
@@ -1460,6 +1465,8 @@ export function createOrderCommands(
           splitByItem(order, count, new Map(Object.entries(placement)), actor),
         ),
       ),
+    splitBySeat: (orderId) =>
+      selling(() => onOrder(orderId, (order, actor) => splitBySeat(order, actor))),
     unsplit: (orderId) => selling(() => onOrder(orderId, (order, actor) => unsplit(order, actor))),
     billShown: (orderId, checkId) =>
       selling(async () => {

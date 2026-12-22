@@ -397,6 +397,11 @@ def _table_label(table_id: UUID, order: p.Order | None) -> str:
     return known.get(table_id) or (order.table_label if order and order.table_label else "Mesa")
 
 
+def _is_shared(order: p.Order, line: p.OrderLine) -> bool:
+    """#1289: in a split by seat a dish with no seat belongs to every check of the split."""
+    return order.split_mode is p.SplitMode.by_seat and line.seat is None
+
+
 def guest_bill(table_id: UUID, now: dt.datetime, link: _Link | None = None) -> GuestBill:
     order = _order_for(table_id, link)  # a closed or gone order: the page says "Gracias"
     head = {
@@ -422,12 +427,13 @@ def guest_bill(table_id: UUID, now: dt.datetime, link: _Link | None = None) -> G
                 name=line.name,
                 qty=line.qty,
                 modifiers=[m.name for m in line.modifiers],
-                check_id=None if equal else line.check_id,
+                check_id=None if equal or _is_shared(order, line) else line.check_id,
                 discount=line.amounts.discount,
                 amount=line.amounts.net,
             )
             for line in order.lines
-            if counts(line) and (only is None or equal or line.check_id == only)
+            if counts(line)
+            and (only is None or equal or _is_shared(order, line) or line.check_id == only)
         ],
         subtotal=t.subtotal,
         discount=t.discount,

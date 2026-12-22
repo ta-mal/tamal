@@ -105,6 +105,8 @@ describe('the actions of a table', () => {
       split_mode: 'by_item',
     } as Order;
     expect(reasons(split, floorOf([split])).merge).toBe(S.pos.transferSheet.mergeSplit);
+    const bySeat = { ...split, split_mode: 'by_seat' } as Order; // #1289
+    expect(reasons(bySeat, floorOf([bySeat])).merge).toBe(S.pos.transferSheet.mergeSplit);
 
     const discounted = {
       ...openOrderOf(4, { table: T1, lines: [DISH] }),

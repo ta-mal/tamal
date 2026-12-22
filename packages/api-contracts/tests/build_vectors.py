@@ -45,8 +45,10 @@ def line(
     mods: tuple[int, ...] = (),
     discount: p.Discount | None = None,
     void: bool = False,
+    seat: int | None = None,
 ) -> p.OrderLine:
     return p.OrderLine(
+        seat=seat,
         id=_id(2, n),
         menu_item_id=_id(3, n),
         name=f"Item {n}",
@@ -247,6 +249,71 @@ CASES: list[tuple[str, str, p.Order, dict[str, Any]]] = [
             split="equal",
         ),
         {"total": 2, "check_totals": [1, 1, 0]},
+    ),
+    (
+        "split_by_seat_shared_dish",
+        "#1289 (v0.71.0): seats 1 and 2 each pay their own dish and half of the dish with no seat "
+        "($100.01 with IVA): 5,001 + 5,000 centavos, the extra centavo to check 1. Its IVA "
+        "1,379 splits 690 + 689 on top of each seat's own.",
+        order(
+            [
+                line(1, 10000, seat=1, check_n=1),
+                line(2, 20000, seat=2, check_n=2),
+                line(3, 10001, check_n=1),
+            ],
+            checks=[check(1), check(2)],
+            split="by_seat",
+        ),
+        {
+            "total": 40001,
+            "tax": 5517,
+            "check_totals": [15001, 25000],
+            "check_taxes": [2069, 3448],
+        },
+    ),
+    (
+        "split_by_seat_three_remainder",
+        "#1289: three seats, one $1,000.00 dish shared by all (no IVA on the seats' own): the "
+        "shared total 100,000 and its IVA 13,793 split like an equal split in 3.",
+        order(
+            [
+                line(1, 5000, rate="0", seat=1, check_n=1),
+                line(2, 5000, rate="0", seat=2, check_n=2),
+                line(3, 5000, rate="0", seat=3, check_n=3),
+                line(4, 100000, check_n=1),
+            ],
+            checks=[check(1), check(2), check(3)],
+            split="by_seat",
+        ),
+        {
+            "total": 115000,
+            "tax": 13793,
+            "check_totals": [38334, 38333, 38333],
+            "check_taxes": [4598, 4598, 4597],
+        },
+    ),
+    (
+        "split_by_seat_discounted_and_voided",
+        "#1289: a 10 % discount on the whole order reaches the shared dish before it is shared; "
+        "a voided dish adds nothing. The 10 % of 1,800.01 is 180.00, shared out by the rules: "
+        "seat 1 pays 900.00, seat 2 450.00, the shared dish is 270.01 and splits 135.01 + "
+        "135.00: checks 1,035.01 and 585.00.",
+        order(
+            [
+                line(1, 100000, rate="0", seat=1, check_n=1),
+                line(2, 50000, rate="0", seat=2, check_n=2),
+                line(3, 30001, rate="0", check_n=2),
+                line(4, 99900, rate="0", check_n=1, void=True),
+            ],
+            checks=[check(1), check(2)],
+            split="by_seat",
+            discount=disc("percent", percent="10"),
+        ),
+        {
+            "total": 162001,
+            "discount": 18000,
+            "check_totals": [103501, 58500],
+        },
     ),
     (
         "mixed_payment_with_tip",

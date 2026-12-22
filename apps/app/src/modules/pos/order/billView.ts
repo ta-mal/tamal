@@ -40,6 +40,8 @@ export interface BillView {
   total: Centavos;
   /** An equal part's bill also says what the whole table comes to; null otherwise. */
   tableTotal: Centavos | null;
+  /** #1289: a check of a split by seat also holds its part of the dishes with no seat. */
+  shared: { checks: number; amount: Centavos } | null;
   /** "Parte 2 de 3" for a check of an equal split; null otherwise. */
   part: { part: number; parts: number } | null;
   /**
@@ -119,9 +121,22 @@ export function billView(
   const check = checkId === undefined ? undefined : order.checks.find((c) => c.id === checkId);
   const equal = order.split_mode === 'equal';
   const all = (order.lines ?? []).filter(live);
+  // #1289: in a split by seat a dish with no seat is no check's own: the bill of a check shows
+  // its part of them on one line, what is left of its total after its own dishes.
+  const bySeat = order.split_mode === 'by_seat';
   const lines =
-    check === undefined || equal ? all : all.filter((line) => line.check_id === check.id);
+    check === undefined || equal
+      ? all
+      : all.filter((line) => line.check_id === check.id && !(bySeat && line.seat == null));
   const totals = check === undefined ? order.totals : check.totals;
+  const sharedCount = order.checks.filter((c) => c.in_split !== false).length;
+  const shared =
+    check !== undefined && bySeat && check.in_split !== false && all.some((l) => l.seat == null)
+      ? {
+          checks: sharedCount,
+          amount: (totals.total - lines.reduce((sum, l) => sum + l.amounts.net, 0)) as Centavos,
+        }
+      : null;
   const share = check === undefined ? undefined : creditShares(order.checks).get(check.id);
   const credit =
     share === undefined || share.taken <= 0
@@ -144,6 +159,7 @@ export function billView(
     tax: totals.tax,
     total: totals.total,
     tableTotal: check !== undefined && equal ? order.totals.total : null,
+    shared,
     part: check?.equal_part ? { part: check.equal_part.part, parts: check.equal_part.parts } : null,
     credit,
     tips: tipSuggestions(totals.total, tipPercents),

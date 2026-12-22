@@ -63,6 +63,9 @@ export const paper = {
     } satisfies Record<DiscountKind, string>,
     total: 'TOTAL',
     tableTotal: 'Total de la mesa',
+    // DECISION (proposed, recommended default, #1289): on a check split by seat, the row that
+    // holds this check's part of the dishes with no seat. Text: "Compartido entre 3".
+    sharedPart: (checks: number) => `Compartido entre ${checks}`,
     subtotal: 'Subtotal sin IVA',
     tax: 'IVA incluido',
     taxAt: (rate: string) => `IVA ${rate} incluido`,

@@ -108,7 +108,7 @@ test('"Por asiento" splits the bill in one tap: one check per seat', async ({ pa
   });
 });
 
-test('"Por asiento" with a dish for the whole table starts it on check 1 and says so', async ({
+test('"Por asiento" shares a dish for the whole table evenly between the seat checks (#1289)', async ({
   page,
 }) => {
   test.setTimeout(150_000); // the other browser may hold the location first
@@ -131,52 +131,19 @@ test('"Por asiento" with a dish for the whole table starts it on check 1 and say
 
       await page.getByRole('button', { name: 'Dividir cuenta' }).click();
       const sheet = page.getByRole('dialog', { name: 'Dividir cuenta' });
+      // The sheet says the dish with no seat is shared; the one tap saves the split.
+      await expect(sheet.getByRole('button', { name: /^Por asiento/ })).toContainText(
+        'lo sin asiento se reparte',
+      );
       await sheet.getByRole('button', { name: /^Por asiento/ }).click();
-      // Not saved yet: the sheet names the dish with no seat and waits for "Dividir".
-      await expect(sheet).toContainText('Sin asiento:');
-      await expect(sheet).toContainText('Empiezan en la cuenta 1');
-      await sheet.getByRole('button', { name: 'Dividir', exact: true }).click();
       await expect(sheet).toBeHidden();
 
       const checks = page.getByRole('region', { name: 'Cuentas' }).getByRole('listitem');
       await expect(checks).toHaveCount(2);
-      await expect(checks.nth(0)).toContainText('$100.00'); // seat 1 and the shared dish
-      await expect(checks.nth(1)).toContainText('$100.00'); // seat 2
-
-      // The person moves the shared dish to check 2, and seat 2's dishes to check 1, by hand and
-      // saves that split...
-      const reopen = () =>
-        page
-          .getByRole('button', { name: /^(Dividir|Cambiar división)/ })
-          .first()
-          .click();
-      await reopen();
-      const again = page.getByRole('dialog', { name: 'Dividir cuenta' });
-      await again.getByRole('radio', { name: 'Por platillo' }).click();
-      await again
-        .getByRole('radiogroup', { name: /^Cuenta de / })
-        .first() // the dish with no seat was the first one added
-        .getByRole('radio', { name: 'Cuenta 2' })
-        .click();
-      await again
-        .getByRole('radiogroup', { name: /^Cuenta de / })
-        .nth(2)
-        .getByRole('radio', { name: 'Cuenta 1' })
-        .click();
-      await again.getByRole('button', { name: 'Dividir', exact: true }).click();
-      await expect(again).toBeHidden();
-      await expect(checks.nth(0)).toContainText('$150.00');
-      await expect(checks.nth(1)).toContainText('$50.00');
-
-      // ...and "Por asiento" puts it back on check 1, as the sheet says it does.
-      await reopen();
-      const last = page.getByRole('dialog', { name: 'Dividir cuenta' });
-      await last.getByRole('button', { name: /^Por asiento/ }).click();
-      await expect(last).toContainText('Empiezan en la cuenta 1');
-      await last.getByRole('button', { name: 'Dividir', exact: true }).click();
-      await expect(last).toBeHidden();
-      await expect(checks.nth(0)).toContainText('$100.00');
-      await expect(checks.nth(1)).toContainText('$100.00');
+      await expect(checks.nth(0)).toContainText('$75.00'); // seat 1 $50.00 + half of $50.00
+      await expect(checks.nth(1)).toContainText('$125.00'); // seat 2 $100.00 + half
+      await expect(checks.nth(0)).toContainText('Asiento 1');
+      await expect(checks.nth(1)).toContainText('Asiento 2');
     } finally {
       await setSeats(page, url, false);
     }

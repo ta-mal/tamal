@@ -966,6 +966,9 @@ export function OrderScreen({ target, headingLevel, onLeave, onSent }: OrderScre
           onByItem={async (count, placement) => {
             await commands.splitByItem(order.id, count, placement);
           }}
+          onBySeat={async () => {
+            await commands.splitBySeat(order.id);
+          }}
           onSingle={async () => {
             await commands.unsplit(order.id);
           }}

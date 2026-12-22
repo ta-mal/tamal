@@ -82,7 +82,8 @@ export function placeDishes(
   picked: Readonly<Record<string, number>>,
   checks?: number,
 ): Record<string, number> {
-  const stored = order.split_mode === 'by_item' ? currentPlacement(order) : {};
+  const stored =
+    order.split_mode === 'by_item' || order.split_mode === 'by_seat' ? currentPlacement(order) : {};
   const lines = order.lines ?? [];
   const byId = new Map(lines.map((line) => [line.id, line]));
   // The dishes this one replaced, nearest first (A -> B -> C), however many tablets changed it
@@ -118,13 +119,11 @@ export function placeDishes(
 
 /**
  * #1201 "Por asiento" (design 08 section 5.5): one check per seat in use, in seat order, each dish
- * on the check of its seat. Seats 1 and 3 make checks 1 and 2. The split is `by_item`, so each
- * check sums its own dishes (rule 9): nothing is divided and there is no centavo to hand out.
- * `shared` are the dishes with no seat: the contract has no way to share one dish between checks,
- * so the sheet leaves them to the person (they start on check 1, as `placeDishes` says). Null with
- * fewer than two seats in use, or more than `MAX_CHECKS`.
+ * on the check of its seat. Seats 1 and 3 make checks 1 and 2. `shared` are the dishes with no
+ * seat: `splitBySeat` saves the split as `by_seat` (#1289), where the money rules divide them
+ * evenly between the checks (the extra centavo to the first). Null with fewer than two seats in
+ * use, or more than `MAX_CHECKS`.
  */
-// TODO: #1289 share the dishes with no seat evenly across the seat checks (needs a by_seat mode).
 export function seatSplit(
   order: Order,
 ): { count: number; placement: Record<string, number>; shared: OrderLine[] } | null {
@@ -192,7 +191,7 @@ function later(previous: string | null | undefined, now: number): string {
 
 function resplit(
   order: Order,
-  mode: 'none' | 'by_item' | 'equal',
+  mode: 'none' | 'by_item' | 'equal' | 'by_seat',
   checks: Check[],
   placement: (line: OrderLine) => string,
   actor: Actor,
@@ -271,6 +270,28 @@ export function splitByItem(
     'by_item',
     checks,
     (line) => idOf(counts(line) ? (placement.get(line.id) ?? 1) : 1),
+    actor,
+  );
+}
+
+/**
+ * #1289 "Por asiento": one check per seat in use, each seated dish on its seat's check, and the
+ * dishes with no seat shared by all the checks (the money rules divide their total, IVA and
+ * discount evenly, the extra centavo to the first checks). They stay on check 1 as their home.
+ */
+export function splitBySeat(order: Order, actor: Actor): Order {
+  const found = seatSplit(order);
+  if (found === null) {
+    throw new PosError('invalid_parts', 'a split by seat needs two or more seats in use');
+  }
+  requireChangeable(order, found.count);
+  const checks = checksOf(order, found.count, actor, false);
+  const idOf = (seq: number): string => checks[seq - 1]?.id ?? '';
+  return resplit(
+    order,
+    'by_seat',
+    checks,
+    (line) => idOf(counts(line) ? (found.placement[line.id] ?? 1) : 1),
     actor,
   );
 }

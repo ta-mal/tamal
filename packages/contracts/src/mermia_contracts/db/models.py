@@ -4,7 +4,7 @@ Regenerate with `python -m mermia_contracts.tools.gen_db_models` after
 `supabase db reset`. Source of truth: supabase/migrations.
 
 generator_version: 1
-migrations_sha256: 25afd9de79daa94f3910ea1757b0c887449b3d0ef941eded53877137fd4d1f53
+migrations_sha256: 7f06864e7e1b9278f550c019e25fcf6e27aca801987ba58fd9df04b1af2381ad
 """
 
 import datetime as dt
@@ -258,6 +258,7 @@ class SplitMode(StrEnum):
     none = "none"
     by_item = "by_item"
     equal = "equal"
+    by_seat = "by_seat"
 
 
 class StationKind(StrEnum):

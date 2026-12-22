@@ -128,6 +128,12 @@ export function BillSheet({
                 <dd className="pos-bill-money">{formatCentavos(view.tableTotal)}</dd>
               </div>
             )}
+            {view.shared !== null && (
+              <div data-testid="bill-shared">
+                <dt>{T.billShared(view.shared.checks)}</dt>
+                <dd className="pos-bill-money">{formatCentavos(view.shared.amount)}</dd>
+              </div>
+            )}
             {view.discount > 0 && (
               <div>
                 <dt>{T.billDiscount}</dt>

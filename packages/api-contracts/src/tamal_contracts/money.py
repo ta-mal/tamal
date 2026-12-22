@@ -191,10 +191,39 @@ def compute_order(order: Order) -> Order:
             paid, tip = _paid_and_tip(order, check.id)
             by_check[check.id] = _totals(part_total, part_tax, part_discount, paid, tip)
     else:
+        # #1289: in a split by seat, a line with no seat is shared by the checks of the split
+        # and its amounts are divided evenly (the first checks take the extra centavo).
+        by_seat = order.split_mode is SplitMode.by_seat
+        members = [c for c in ordered if c.in_split] if by_seat else []
+        shared = [x.amounts for x in lines if counts(x) and x.seat is None] if members else []
+        share = {c.id: (0, 0, 0) for c in ordered}
+        if shared:
+            s_total, s_tax, s_discount = _line_sums(shared)
+            n = len(members)
+            for c, a, b, d in zip(
+                members,
+                split_evenly(s_total, n),
+                split_evenly(s_tax, n),
+                split_evenly(s_discount, n),
+                strict=True,
+            ):
+                share[c.id] = (a, b, d)
         for check in ordered:
-            mine = [line.amounts for line in lines if counts(line) and line.check_id == check.id]
+            own = [
+                x.amounts
+                for x in lines
+                if counts(x) and x.check_id == check.id and not (shared and x.seat is None)
+            ]
+            o_total, o_tax, o_discount = _line_sums(own)
+            a, b, d = share[check.id]
             paid, tip = _paid_and_tip(order, check.id)
-            by_check[check.id] = _totals(*_line_sums(mine), paid, tip)
+            by_check[check.id] = _totals(
+                min(o_total + a, MAX_CENTS),
+                min(o_tax + b, MAX_CENTS),
+                min(o_discount + d, MAX_CENTS),
+                paid,
+                tip,
+            )
 
     checks: list[Check] = [
         c.model_copy(update={"totals": by_check[c.id], "status": check_status(by_check[c.id])})

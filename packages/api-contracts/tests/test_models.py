@@ -223,6 +223,18 @@ def test_an_equal_split_numbers_its_checks_1_to_n() -> None:
         order([line(1, 1000)], checks=four, split="equal")
 
 
+def test_a_split_by_seat_needs_two_checks_in_the_split_and_no_equal_part() -> None:
+    """#1289 (v0.71.0)."""
+    order([line(1, 1000)], checks=[check(1), check(2)], split="by_seat")
+    with pytest.raises(ValidationError, match="by_seat"):
+        order([line(1, 1000)], checks=[check(1)], split="by_seat")
+    outside = check(2).model_copy(update={"in_split": False})
+    with pytest.raises(ValidationError, match="by_seat"):
+        order([line(1, 1000)], checks=[check(1), outside], split="by_seat")
+    with pytest.raises(ValidationError, match="equal_part"):
+        order([line(1, 1000)], checks=[check(1, (1, 2)), check(2, (2, 2))], split="by_seat")
+
+
 def test_checks_have_unique_numbers_and_one_is_in_the_split() -> None:
     with pytest.raises(ValidationError, match="duplicate check seq"):
         order([line(1, 1000)], checks=[check(1), check(2).model_copy(update={"seq": 1})])

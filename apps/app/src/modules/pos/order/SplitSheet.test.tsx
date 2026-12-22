@@ -2,7 +2,7 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
 import { id, item, LOCATION_ID } from '../../../local/fixtures.testing';
 import { addLine, openOrder } from '../../../local/orderDocs';
-import { splitEqual } from '../../../local/splitDocs';
+import { splitBySeat, splitEqual } from '../../../local/splitDocs';
 import { SplitSheet } from './SplitSheet';
 
 const actor = (offset = 0) => ({
@@ -27,6 +27,7 @@ const html = (order: typeof empty, seatsEnabled = false) =>
       seatsEnabled={seatsEnabled}
       onEqual={() => Promise.resolve()}
       onByItem={() => Promise.resolve()}
+      onBySeat={() => Promise.resolve()}
       onSingle={() => Promise.resolve()}
       onClose={() => undefined}
     />,
@@ -79,6 +80,15 @@ describe('"Por asiento" (#1201)', () => {
     expect(markup).toContain('Por asiento');
     expect(markup).toContain('2 asientos');
     expect(markup.indexOf('Por asiento')).toBeLessThan(markup.indexOf('En partes iguales'));
+  });
+
+  it('says the dishes with no seat are shared (#1289), and marks the saved split pressed', () => {
+    const shared = addLine(two, { item: item(214, 'Agua', 3000) }, actor(4));
+    expect(html(shared, true)).toContain('2 asientos · lo sin asiento se reparte');
+    expect(html(two, true)).not.toContain('lo sin asiento se reparte');
+    const saved = splitBySeat(shared, actor(5));
+    expect(html(saved, true)).toMatch(/pos-split-seat[^>]*aria-pressed="true"/);
+    expect(html(shared, true)).not.toMatch(/pos-split-seat[^>]*aria-pressed="true"/);
   });
 
   it('does not show with seats off, with one seat, or with none', () => {
