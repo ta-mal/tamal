@@ -52,14 +52,15 @@ for (const size of PHONES) {
       await addDish(page, other ?? '', false);
       await send(page);
       await page.getByRole('button', { name: /^Ver pedido/ }).click();
-      const line = ticket(page)
-        .locator('.pos-tline', { hasText: name ?? '' })
-        .first();
-      await line.click();
-      await ticket(page)
-        .getByRole('button', { name: new RegExp(`^Anular`) })
-        .first()
-        .click();
+      const voidButton = ticket(page).getByRole('button', { name: `Anular ${name ?? ''}` });
+      // Where a line is picked first, its buttons show.
+      if (!(await voidButton.isVisible())) {
+        await ticket(page)
+          .locator('.pos-tline-main', { hasText: name ?? '' })
+          .first()
+          .click();
+      }
+      await voidButton.click();
       const sheet = page.getByRole('dialog', { name: /^Anular / });
       await expect(sheet).toBeVisible();
       await sheet.getByRole('radio', { name: 'Se acabó' }).click();

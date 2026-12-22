@@ -240,7 +240,7 @@ test('a portrait tablet keeps the ticket as a panel under the menu (#1191)', asy
   expect(ticketBox?.y ?? 0).toBeGreaterThanOrEqual((menuBox?.y ?? 0) + (menuBox?.height ?? 0) - 1);
 });
 
-test('the phone keeps every line plain: no selecting, and its split button is the strip one (#1191)', async ({
+test('the phone selects a line like a tablet (one set of buttons, #1306), and shows one split button (#1191)', async ({
   page,
 }) => {
   await seat(page, { width: 390, height: 844 }, 3);
@@ -252,6 +252,6 @@ test('the phone keeps every line plain: no selecting, and its split button is th
     ).length,
   }));
   expect(info.lines).toBe(3);
-  expect(info.roles).toBe(0);
+  expect(info.roles).toBe(3);
   expect(info.visibleSplit).toBeLessThanOrEqual(1);
 });

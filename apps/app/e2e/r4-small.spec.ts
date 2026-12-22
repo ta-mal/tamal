@@ -212,6 +212,10 @@ for (const size of PHONES) {
     await expect(guests).toBeVisible();
     await addDish(page, dishes.plain[0] ?? '');
     await expect(page.locator('.pos-ticket-bar')).toBeVisible();
+    // The "added" notice takes its band above the bar a moment after the dish lands (#1306): the
+    // bar's place is read once it has, or the row's gain below is measured against a moving bar.
+    await expect(page.getByTestId('added-toast').locator('.pos-toast')).toBeVisible();
+    await settled(page);
     const before = (await box(page.locator('.pos-ticket'))).top;
     await guests.getByRole('button', { name: '3 personas' }).click();
     await settled(page);
