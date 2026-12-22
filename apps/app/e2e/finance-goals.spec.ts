@@ -217,8 +217,8 @@ test('the goals window rises as it opens, and stays still with reduced motion (#
   const name = () => expense.evaluate((el) => getComputedStyle(el).animationName);
   expect(await name()).toBe('goals-in');
   // the same sheet outside Finanzas (the POS) stays still, so no tap is lost (#1332)
-  await page.locator('.finance-windows').evaluate((el) => {
-    el.classList.remove('finance-windows');
+  await page.locator('.ledger-home').evaluate((el) => {
+    el.classList.remove('ledger-home');
   });
   expect(await name()).toBe('none');
 });

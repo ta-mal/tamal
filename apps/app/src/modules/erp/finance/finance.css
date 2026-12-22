@@ -696,6 +696,13 @@
   color: var(--loss);
   font-weight: 700;
 }
+/* the same line on the green card of Desglose */
+.finance-result .finance-split.is-loss .is-loss-line {
+  color: var(--loss-on-green);
+}
+.finance-result .part-loss {
+  background: var(--loss-on-green);
+}
 .finance-bar:last-child .finance-bar-value {
   left: auto;
   right: 0;
@@ -1117,10 +1124,10 @@
 /* Every window of Finanzas opens with this soft rise. Only these: the POS shares the sheet, and
    there it stays still so no tap is lost (#1332). */
 @media (prefers-reduced-motion: no-preference) {
-  .finance-windows .pos-sheet {
+  :is(.finance, .ledger-home) .pos-sheet {
     animation: goals-in 260ms var(--ease-out);
   }
-  .finance-windows .pos-sheet::backdrop {
+  :is(.finance, .ledger-home) .pos-sheet::backdrop {
     animation: goals-dim 260ms ease-out;
   }
 }

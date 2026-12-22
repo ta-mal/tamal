@@ -8,6 +8,7 @@ import { ConnectionNote } from '../shell/ConnectionNote';
 import { ModuleView } from '../shell/ModuleView';
 import { Navigation } from '../shell/Navigation';
 import { useBranch } from '../shell/branch';
+import { Icon } from '../ui/Icon';
 import { useDestination } from '../shell/useDestination';
 import { S } from '../strings';
 import { Shell, Spinner } from '../ui/Shell';
@@ -291,13 +292,14 @@ export function ManagerApp({ onBack }: { onBack: () => void }) {
       {account !== null && asksPlace && place !== null && (
         <button
           type="button"
-          className="btn btn-on-dark"
+          className="btn btn-on-dark shell-change"
           onClick={() => {
             keeper.forgetPlace();
             setPlace(null);
           }}
         >
-          {S.manager.changePlace}
+          <Icon name="swap" />
+          <span>{S.manager.changePlace}</span>
         </button>
       )}
       <button
@@ -485,7 +487,9 @@ export function ManagerApp({ onBack }: { onBack: () => void }) {
       ? undefined
       : branchName === null
         ? 'Todas las sucursales'
-        : `Sucursal ${branchName}`;
+        : /^sucursal\b/i.test(branchName)
+          ? branchName
+          : `Sucursal ${branchName}`;
 
   return (
     <Shell
