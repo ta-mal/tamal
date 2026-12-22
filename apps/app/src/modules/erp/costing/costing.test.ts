@@ -2,12 +2,12 @@ import { describe, expect, it } from 'vitest';
 import type { CostComponent, DishCost } from '@tamal/api-client';
 import {
   type CostFilter,
-  barPositions,
   costToTarget,
   dateEs,
   fewerZeros,
   filterDishes,
-  mostUrgent,
+  marginAgainstGoal,
+  reachCount,
   pct1,
   pesos,
   pesosRound,
@@ -129,19 +129,6 @@ describe('segmentCounts', () => {
   });
 });
 
-describe('mostUrgent', () => {
-  it('is the dish furthest over its own target, and null when none is over', () => {
-    const rows = [
-      dish('a', { over_target: true, food_cost_pct: '36.0' }),
-      dish('b', { over_target: true, food_cost_pct: '43.1' }),
-      dish('c', { over_target: true, food_cost_pct: '49.1', target_food_cost_pct: '40' }),
-      dish('d', { food_cost_pct: '80.0' }),
-    ];
-    expect(mostUrgent(rows)?.name).toBe('b');
-    expect(mostUrgent([dish('d')])).toBeNull();
-  });
-});
-
 describe('costToTarget', () => {
   it('is the target share of the price without IVA, in centavos', () => {
     expect(costToTarget(dish('a', { price_net: 7328, target_food_cost_pct: '30' }))).toBe(2198);
@@ -159,10 +146,42 @@ describe('pct1', () => {
   });
 });
 
-describe('barPositions', () => {
-  it('places the fill and the target mark on a 0-60 % scale, never past the end', () => {
-    expect(barPositions('43.1', '30')).toEqual({ fill: 71.8, mark: 50 });
-    expect(barPositions('120', '30')).toEqual({ fill: 100, mark: 50 });
+describe('marginAgainstGoal', () => {
+  const of = (food_cost_pct: string | null, target: string, over_target: boolean) =>
+    marginAgainstGoal(dish('a', { food_cost_pct, target_food_cost_pct: target, over_target }));
+
+  it('turns the cost percents into margin and goal, with one decimal and no float noise', () => {
+    expect(of('10.4', '20', false)).toEqual({ margin: '89.6%', goal: '80%' });
+    expect(of('54.1', '20', true)).toEqual({ margin: '45.9%', goal: '80%' });
+    expect(of('32.8', '30', true)).toEqual({ margin: '67.2%', goal: '70%' });
+    expect(of('28.400000', '37.500000', false)).toEqual({ margin: '71.6%', goal: '62.5%' });
+  });
+  it('keeps a dish exactly on its goal at the goal', () => {
+    expect(of('30.0', '30', false)).toEqual({ margin: '70.0%', goal: '70%' });
+  });
+  it('never shows a dish over its target as having reached the goal', () => {
+    // 69.96 rounds to 70.0, the goal; the API says it is below.
+    expect(of('30.04', '30', true)).toEqual({ margin: '69.9%', goal: '70%' });
+    // the API compared more decimals than it sent
+    expect(of('30.0', '30', true)).toEqual({ margin: '69.9%', goal: '70%' });
+    expect(of('29.98', '29.97', true)).toEqual({ margin: '69.9%', goal: '70%' });
+  });
+  it('never shows a dish within its target as below the goal', () => {
+    expect(of('30.1', '30', false)).toEqual({ margin: '70.0%', goal: '70%' });
+  });
+  it('gives no figure for a dish with no cost', () => {
+    expect(of(null, '30', false)).toEqual({ margin: null, goal: '70%' });
+  });
+});
+
+describe('reachCount', () => {
+  it('counts the dishes that reach their goal among the ones with a cost', () => {
+    const rows = [
+      dish('a'),
+      dish('b', { over_target: true }),
+      dish('c', { cost: null, food_cost_pct: null, confidence: 'missing' }),
+    ];
+    expect(reachCount(rows)).toEqual({ reach: 1, total: 2 });
   });
 });
 
