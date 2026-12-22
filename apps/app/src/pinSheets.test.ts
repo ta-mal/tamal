@@ -1,3 +1,6 @@
+import { readdirSync, readFileSync } from 'node:fs';
+import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import { S } from './strings';
 
@@ -17,6 +20,9 @@ const asks: [string, (name: string) => string][] = [
   ['sold out', S.pos.menu.mark.typePin],
 ];
 
+// The screens under modules/pos that call those words (raise it with a new PIN sheet).
+const FILES_THAT_ASK = 11;
+
 describe('PIN boxes name no one the waiter did not pick', () => {
   for (const [what, ask] of asks) {
     it(what, () => {
@@ -28,6 +34,31 @@ describe('PIN boxes name no one the waiter did not pick', () => {
   it('the countdown names no one either', () => {
     expect(S.lock.waitFor('')).toBe('Se puede intentar de nuevo en');
     expect(S.lock.waitFor('Marisol')).toBe(S.lock.wait('Marisol'));
+  });
+
+  // #1298: the words above are only right when each sheet hands them `pin.pickedName`; a sheet that
+  // passed a name of its own would name a manager the waiter never picked.
+  it('every sheet that asks for a PIN passes pickedName to its words', () => {
+    const files: string[] = [];
+    const walk = (dir: string) => {
+      for (const entry of readdirSync(dir, { withFileTypes: true })) {
+        const path = join(dir, entry.name);
+        if (entry.isDirectory()) walk(path);
+        else if (entry.name.endsWith('.tsx')) files.push(path);
+      }
+    };
+    walk(join(dirname(fileURLToPath(import.meta.url)), 'modules', 'pos'));
+    const words =
+      /\b(?:typePin|approvalTypePin|refundPin|lock\.wait|lock\.waitFor|waitFor)\(([^()]*)\)/g;
+    const calls: { file: string; args: string }[] = [];
+    for (const file of files) {
+      for (const match of readFileSync(file, 'utf8').matchAll(words)) {
+        calls.push({ file: file.slice(file.indexOf('modules')), args: match[1] ?? '' });
+      }
+    }
+    // The sheets listed above all ask; none may be missed by a rename of these words.
+    expect(new Set(calls.map((call) => call.file)).size).toBe(FILES_THAT_ASK);
+    expect(calls.filter((call) => call.args.trim() !== 'pin.pickedName')).toEqual([]);
   });
 
   it('the join sheet hint for a reopened bill names no manager either', () => {

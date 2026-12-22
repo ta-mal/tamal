@@ -163,6 +163,8 @@ test.describe('the strips that scroll on the order screen (#986)', () => {
   test('checks: with every check paid the strip scrolls and the keyboard reaches it', async ({
     page,
   }) => {
+    // Six payments and a reopen: over the default 30 s when the runner is slow (#1345).
+    test.setTimeout(120_000);
     await seat(page);
     // Six parts: the paid ones are narrow (no Imprimir), and four would still fit side by side.
     await split(page, 6);
@@ -175,7 +177,13 @@ test.describe('the strips that scroll on the order screen (#986)', () => {
       if (part < 5) await page.getByRole('button', { name: 'Listo' }).click();
     }
     // A paid table closes; a manager reopens it (#727) and every check is still paid.
-    await page.getByRole('button', { name: 'Cerrar' }).click();
+    // The receipt outcome comes after the sheet is drawn and redraws it; a click on "Cerrar"
+    // before that was seen lost on a loaded runner, the sheet still open (#1345).
+    const paid = page.getByRole('dialog', { name: 'Cobrado' });
+    await expect(paid).toContainText('Cuenta cerrada', { timeout: 30_000 });
+    await expect(paid).not.toContainText('Imprimiendo', { timeout: 30_000 });
+    await paid.getByRole('button', { name: 'Cerrar' }).click();
+    await expect(paid).toBeHidden();
     await page.getByTestId('closed-checks').locator('.pos-card').first().click();
     await page.getByRole('button', { name: 'Reabrir cuenta' }).click();
     const reopen = page.getByRole('dialog', { name: /^Reabrir la cuenta / });
@@ -203,6 +211,8 @@ test.describe('the strips that scroll on the order screen (#986)', () => {
   test('payments: with every payment reversed the strip scrolls and the keyboard reaches it', async ({
     page,
   }) => {
+    // Three payments and three reversals: over the default 30 s when the runner is slow (#1345).
+    test.setTimeout(120_000);
     await seat(page);
     for (let n = 0; n < 3; n += 1) await payPart(page, 10);
     for (let n = 0; n < 3; n += 1) {

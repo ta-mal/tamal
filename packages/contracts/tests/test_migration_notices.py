@@ -161,6 +161,7 @@ def test_migrations_are_timestamped_and_ordered() -> None:
         "location_pos_options.sql",
         "pos_line_round_id.sql",
         "pos_push_payment_receipts.sql",
+        "partial_void_waste.sql",
         "income_statement_waste.sql",
         "sales_goals.sql",
     ]

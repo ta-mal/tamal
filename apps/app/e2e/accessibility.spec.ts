@@ -13,13 +13,33 @@ import { navigation, openTabletAs, signInDemo, SIZE_NAMES, SIZES } from './shell
 
 const RULES = ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa', 'best-practice'];
 
-async function expectNoViolations(page: Page, where: string): Promise<void> {
+async function violationsOf(page: Page): Promise<string[]> {
   const { violations } = await new AxeBuilder({ page }).withTags(RULES).analyze();
-  const summary = violations.map(
+  return violations.map(
     ({ id, help, nodes }) =>
       `${id}: ${help}\n  ${nodes.map((node) => node.target.join(' ')).join('\n  ')}`,
   );
-  expect(summary, where).toEqual([]);
+}
+
+/**
+ * Axe reads the colours the page has at that moment. A control whose state changes as the screen
+ * settles (the floor's "Mis mesas" / "Todas" chips swap when the waiter's own table is read, after
+ * the first draw) is halfway between two colours until its transition ends, and a CI run measured
+ * it there (#1345). So the check waits until every finite transition has ended (at most 5 s).
+ */
+async function expectNoViolations(page: Page, where: string): Promise<void> {
+  await page.evaluate(() =>
+    Promise.race([
+      Promise.all(
+        document
+          .getAnimations()
+          .filter((each) => each.effect?.getComputedTiming().iterations !== Infinity)
+          .map((each) => each.finished.catch(() => undefined)),
+      ),
+      new Promise((resolve) => setTimeout(resolve, 5000)),
+    ]),
+  );
+  expect(await violationsOf(page), where).toEqual([]);
 }
 
 /** One of each kind of screen. `go` leaves the page ready to be checked. */
@@ -30,6 +50,13 @@ const SCREENS: { name: string; go: (page: Page) => Promise<void> }[] = [
       await openTabletAs(page, 'Ana', '3333');
       await expect(page.getByText('Con internet', { exact: true })).toBeVisible();
       await expect(navigation(page).getByRole('button', { name: 'Mesas' })).toBeVisible();
+      // The floor opens on "Todas" and moves to "Mis mesas" once Ana's own table is read: wait
+      // for that, so the chips are not measured while they swap (#1345).
+      await expect(page.getByRole('button', { name: 'Mis mesas', exact: true })).toHaveAttribute(
+        'aria-pressed',
+        'true',
+        { timeout: 30_000 },
+      );
     },
   },
   {
