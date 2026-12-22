@@ -101,7 +101,16 @@ test.describe('weight, open price and seat (#720)', () => {
     // The folio tells this order from the ones other tests leave on the floor.
     const folio = (await page.locator('.pos-folio').first().innerText()).trim();
     await leaveOrder(page);
-    await page.getByRole('button', { name: new RegExp(`Venta rápida.*${folio}`) }).click();
+    // Other tests' takeouts may fold this card away (#1300, #1345): open them all.
+    // A role query leaves out a folded (hidden) card, so find it by its folio.
+    const floorCard = page
+      .getByRole('region', { name: 'Sin mesa' })
+      .locator('[data-order-id]', { has: page.locator('.pos-folio', { hasText: folio }) });
+    await floorCard.waitFor({ state: 'attached' });
+    if (!(await floorCard.isVisible())) {
+      await page.getByRole('button', { name: /^Ver todos/ }).click();
+    }
+    await floorCard.click();
     const card = page.getByRole('dialog');
     await expect(card).toContainText(kilo);
     await expect(card.locator('.pos-line-qty')).toHaveText('2 kg');

@@ -58,12 +58,18 @@ test('"Todas" draws a day only when every branch has a goal for it', async ({ pa
   await expect(day(page, '2026-11-30')).toHaveAttribute('data-goal', '3300000');
   await expect(day(page, '2026-11-30')).toContainText('✓ Meta');
   await expect(day(page, '2026-12-01')).not.toHaveAttribute('data-goal');
-  await expect(page.getByTestId('chart-goals')).toContainText(
-    'llegaste 1 de 1 día · 254% de la meta',
-  );
-  await page.getByRole('button', { name: 'Utilidad', exact: true }).click();
+  // a week says it on its bars
   await expect(page.getByTestId('chart-goals')).toHaveCount(0);
+  await page.getByRole('button', { name: 'Utilidad', exact: true }).click();
   await expect(page.locator('.finance-bar-goal')).toHaveCount(0);
+});
+
+test('a month, with no line per day, says the goals in one sentence', async ({ page }) => {
+  // the mock gives its whole $184,500 to the month's only day so far
+  await goals(page, Array<number>(7).fill(9_000_000));
+  await openSummary(page);
+  await page.getByLabel('Periodo').selectOption({ label: 'Mes' });
+  await expect(page.getByTestId('chart-goals')).toHaveText('Llegaste 1 de 1 día · 205% de la meta');
 });
 
 for (const [name, size] of [
@@ -79,9 +85,7 @@ for (const [name, size] of [
       await openSummary(page);
       await expect(day(page, '2026-11-30')).toContainText('Faltó $6,136');
       await expect(day(page, '2026-12-01')).toContainText('✓ Meta');
-      await expect(page.getByTestId('chart-goals')).toContainText(
-        'llegaste 1 de 2 días · 102% de la meta',
-      );
+      await expect(page.getByTestId('chart-goals')).toHaveCount(0);
       const chart = await page.getByTestId('chart-bars').boundingBox();
       const line = await day(page, '2026-12-06').locator('.finance-bar-goal').boundingBox();
       if (chart === null || line === null) throw new Error('missing boxes');
@@ -163,6 +167,34 @@ test.describe('two days short, side by side, on a phone', () => {
     expect(a.x + a.width).toBeLessThanOrEqual(b.x);
     await expect(marks.first().locator('.finance-narrow')).toHaveText('$116k');
   });
+});
+
+test('the goals window rises as it opens, and stays still with reduced motion (#1372)', async ({
+  page,
+}) => {
+  await openSummary(page);
+  const motion = async () => {
+    await page.getByRole('button', { name: 'Metas', exact: true }).click();
+    const form = page.getByRole('dialog', { name: 'Metas de venta' });
+    await expect(form).toBeVisible();
+    const names = await form.evaluate((el) => [
+      getComputedStyle(el).animationName,
+      getComputedStyle(el, '::backdrop').animationName,
+    ]);
+    await form.getByRole('button', { name: 'Cancelar' }).click();
+    await expect(form).toHaveCount(0);
+    return names;
+  };
+  await page.emulateMedia({ reducedMotion: 'no-preference' });
+  expect(await motion()).toEqual(['goals-in', 'goals-dim']);
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  expect(await motion()).toEqual(['none', 'none']);
+  // the same shared sheet with something else in it does not move (#1332)
+  await page.emulateMedia({ reducedMotion: 'no-preference' });
+  await page.getByRole('button', { name: /Nuevo gasto/ }).click();
+  const expense = page.locator('dialog.pos-sheet');
+  await expect(expense).toBeVisible();
+  expect(await expense.evaluate((el) => getComputedStyle(el).animationName)).toBe('none');
 });
 
 test('the goals failing leaves the rest of Resumen', async ({ page }) => {

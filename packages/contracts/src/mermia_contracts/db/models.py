@@ -4,7 +4,7 @@ Regenerate with `python -m mermia_contracts.tools.gen_db_models` after
 `supabase db reset`. Source of truth: supabase/migrations.
 
 generator_version: 1
-migrations_sha256: e5fc8d00fa5dc0c1a051daff866b7a53e0118aaebd4a6db28b345d4bc3b45208
+migrations_sha256: b5b8b2d20129172b7d11bc4073cdb1858c7816c2a5db13d94fd727e977320d9c
 """
 
 import datetime as dt

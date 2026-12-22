@@ -1,6 +1,7 @@
 import { expect, type Page, test } from '@playwright/test';
 import {
   enter,
+  floorDrawn,
   giveOwnTable,
   keepSalesOnTablet,
   leaveOrder,
@@ -46,6 +47,7 @@ async function busyFloor(page: Page, size: { width: number; height: number }, wh
   await keepSalesOnTablet(page);
   await pairByLink(page);
   await enter(page, who, who === 'Ana' ? '3333' : '2222');
+  await floorDrawn(page); // the tables come from the first download (#1345)
   await expect(page.locator('.pos-table').first()).toBeVisible();
   for (const [at, label] of labels.entries()) {
     await tile(page, label).click();
