@@ -1,5 +1,12 @@
 import { type CSSProperties, useId } from 'react';
-import { type DayBar, type MissingItem, type Period, type Split, isLoss } from './summary';
+import {
+  type DayBar,
+  isLoss,
+  type MissingItem,
+  type Period,
+  type SalesSplit,
+  type Split,
+} from './summary';
 import { SUMMARY_ES as T } from './summaryStrings';
 
 type Money = (centavos: number) => string;
@@ -228,6 +235,48 @@ export function Per100({ split }: { split: Split }) {
             <span className="mono">{T.split.of(-split.profit)}</span>
           </li>
         )}
+      </ul>
+    </section>
+  );
+}
+
+/** "Cómo se reparten tus ventas": a stacked bar and its legend in % of sales. */
+export function SalesShare({ split }: { split: SalesSplit }) {
+  const id = useId();
+  // On a loss the costs are more than the sales: the bar shows them in proportion to each other.
+  const shown = split.parts.filter((p) => p.key !== 'loss' && p.centavos > 0);
+  const width = shown.reduce((a, p) => a + p.centavos, 0) || 1;
+  return (
+    <section
+      className={split.loss ? 'finance-split is-loss' : 'finance-split'}
+      aria-labelledby={id}
+    >
+      <p id={id} className="finance-block-title">
+        {T.share.title}
+      </p>
+      <div className="finance-split-bar" aria-hidden="true">
+        {shown.map((p) => (
+          <span
+            key={p.key}
+            className={`part-${p.key}`}
+            style={{ width: `${(p.centavos / width) * 100}%` }}
+          />
+        ))}
+      </div>
+      <ul className="finance-split-legend" data-testid="share">
+        {split.parts.map((p) => (
+          <li
+            key={p.key}
+            data-part={p.key}
+            className={
+              p.key === 'profit' ? 'is-profit-line' : p.key === 'loss' ? 'is-loss-line' : undefined
+            }
+          >
+            <span className={`finance-swatch part-${p.key}`} aria-hidden="true" />
+            <span>{T.share[p.key]}</span>
+            <span className="mono">{p.pct}%</span>
+          </li>
+        ))}
       </ul>
     </section>
   );

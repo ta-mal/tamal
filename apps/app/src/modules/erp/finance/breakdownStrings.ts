@@ -1,32 +1,45 @@
 import type { Period } from './summary';
 
-/** Mexican Spanish texts of Finanzas › Desglose (#1114). */
+/** Mexican Spanish texts of Finanzas › Desglose (#1354). */
 export const B = {
   title: 'Estado de resultados',
-  line: 'Renglón',
-  diff: 'Diferencia',
-  ofSales: 'De cada $100',
-  all: 'Todos los números',
-  why: {
-    of100: (n: number) => `${n} de cada $100`,
-    vs: (amount: string, more: boolean, was: string) =>
-      `${amount} ${more ? 'más' : 'menos'} que ${was}`,
-    sameAs: (was: string) => `Igual que ${was}`,
-    legend: 'Lo que subió o bajó. Barra a la derecha: te sumó; a la izquierda: te restó.',
-    total: 'Tu ganancia cambió',
+  line: 'Concepto',
+  ofSales: '% de ventas',
+  effect: 'Efecto en utilidad',
+  ofSalesShort: (pct: string) => `${pct}% ventas`,
+  legend: { lead: 'Efecto en tu utilidad:', added: '+ te sumó', took: '− te restó' },
+  before: 'antes',
+  hints: {
+    net_sales: 'sin IVA',
+    gross_profit: 'ventas − insumos',
+    net_profit: 'antes de impuestos',
+  } as Partial<Record<string, string>>,
+  hero: {
+    ofSales: (pct: string) => `${pct}% de tus ventas`,
+    versus: (name: string) => `contra ${name}`,
+    same: (name: string) => `Igual que ${name}`,
+  },
+  breakEven: {
+    title: 'Punto de equilibrio',
+    what: 'Lo que tenías que vender para no perder.',
+    passed: (amount: string) => `Lo pasaste por ${amount}`,
+    short: (amount: string) => `Te faltaron ${amount}`,
+    covers: 'Cubre tus costos',
+    sold: (amount: string) => `Vendiste ${amount}`,
+    noSales: 'No se puede calcular: no hay ventas en este periodo.',
+    noRatio: 'No se puede calcular: cada peso que vendes no alcanza para tus costos variables.',
+    noKinds: 'No se puede calcular: no pudimos separar tus gastos fijos y variables.',
   },
   prime: {
     title: 'Costo primo',
-    what: 'Insumos + nómina juntos: lo que más pesa en un restaurante.',
-    ofSales: 'de tus ventas',
-    band: { good: 'Sano', watch: 'Cuidado', high: 'Alto' },
-    moved: (pts: number, before: number) =>
-      `${pts > 0 ? '▲' : pts < 0 ? '▼' : '■'} ${Math.abs(pts).toFixed(1)} pts · antes ${before.toFixed(1)}%`,
-    healthy: 'Sano: 60% o menos',
+    what: 'Insumos y nómina. No incluye gastos fijos ni variables.',
+    better: (pts: string, was: string) => `Mejoró ${pts} pts · antes ${was}%`,
+    worse: (pts: string, was: string) => `Subió ${pts} pts · antes ${was}%`,
+    same: (was: string) => `Igual que antes: ${was}%`,
+    high: 'Arriba de lo normal',
+    range: 'Rango normal: 55–65% de tus ventas',
   },
-  moves: { title: 'Lo que más cambió en gastos', new: 'nuevo' },
-  same: 'Igual',
-  review: 'Revisa',
+  retry: 'Intentar de nuevo',
   loading: 'Cargando el desglose…',
   error: 'No pudimos cargar el desglose.',
   empty: {
@@ -35,4 +48,3 @@ export const B = {
     month: 'Aún no hay ventas este mes',
   } satisfies Record<Period, string>,
 } as const;
-export const breakdownRetry = 'Intentar de nuevo';

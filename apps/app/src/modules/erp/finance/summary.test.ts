@@ -8,6 +8,7 @@ import {
   periodRange,
   previousName,
   previousRange,
+  salesSplit,
   splitOf100,
   sumProfit,
 } from './summary';
@@ -230,5 +231,28 @@ describe('dayBars', () => {
         .map((b) => b.label)
         .join('|'),
     ).toBe(['1', '', '', '', '5', '', '', '', '', '10', '', ''].join('|'));
+  });
+});
+
+describe('salesSplit', () => {
+  it('says each part as % of sales with one decimal', () => {
+    const s = salesSplit(lines(1_000_000, 355_000, 179_000, 100_000, 28_000));
+    expect(s?.loss).toBe(false);
+    expect(s?.parts.map((p) => [p.key, p.pct])).toEqual([
+      ['supplies', '35.5'],
+      ['payroll', '17.9'],
+      ['expenses', '10.0'],
+      ['fees', '2.8'],
+      ['profit', '33.8'],
+    ]);
+  });
+  it('a loss is its own part with what was lost, and no profit', () => {
+    const s = salesSplit(lines(1000, 600, 300, 200, 0));
+    expect(s?.loss).toBe(true);
+    expect(s?.parts.at(-1)).toEqual({ key: 'loss', centavos: 100, pct: '10.0' });
+    expect(s?.parts.map((p) => p.key)).not.toContain('profit');
+  });
+  it('is null without sales', () => {
+    expect(salesSplit(lines(0, 0, 0, 0, 0))).toBeNull();
   });
 });
