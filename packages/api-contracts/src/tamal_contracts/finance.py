@@ -282,7 +282,9 @@ class StatementQuality(Model):
 class StatementLines(Model):
     net_sales: NonNegativeCents = Field(description="Without IVA, after discounts.")
     cost_of_goods: NonNegativeCents
-    gross_profit: Cents = Field(description="net_sales - cost_of_goods - waste_value. Exactly.")
+    gross_profit: Cents = Field(
+        description="net_sales - cost_of_goods - waste_value - inventory_shortage. Exactly."
+    )
     expenses_by_category: list[CategoryAmount]
     expenses: NonNegativeCents
     payroll: NonNegativeCents
@@ -292,6 +294,10 @@ class StatementLines(Model):
     waste_value: NonNegativeCents = Field(
         description="Food thrown away, a dish voided after it was cooked included. A cost of "
         "sales, its own line: it is not in cost_of_goods, and gross_profit subtracts both."
+    )
+    inventory_shortage: Cents = Field(
+        description="What the stock counts found missing, at cost; negative when they found more. "
+        "A cost of sales on its own line: gross_profit subtracts it. Waste is not in it."
     )
     # Memo lines: informative, not part of the sum.
     tips: NonNegativeCents

@@ -339,7 +339,10 @@ def test_the_previous_window_differs_and_matches_the_dashboards_previous() -> No
     assert (
         before["expenses"] >= 0
         and before["gross_profit"]
-        == before["net_sales"] - before["cost_of_goods"] - before["waste_value"]
+        == before["net_sales"]
+        - before["cost_of_goods"]
+        - before["waste_value"]
+        - before["inventory_shortage"]
         and before["gross_profit"] - before["expenses"] - before["payroll"] - before["card_fees"]
         == before["net_profit"]
     )
@@ -366,7 +369,10 @@ def test_the_demo_adds_up() -> None:
     # TM-1356: waste is a cost of sales; the dashboard's gross margin is the statement's
     assert statement["waste_value"] > 0
     assert statement["gross_profit"] == (
-        statement["net_sales"] - statement["cost_of_goods"] - statement["waste_value"]
+        statement["net_sales"]
+        - statement["cost_of_goods"]
+        - statement["waste_value"]
+        - statement["inventory_shortage"]
     )
     # the mock's dashboard is the current window's, the demo WEEK its previous one
     home = client.get("/v1/reports/dashboard", params=WEEK).json()
@@ -1169,7 +1175,7 @@ def test_an_un_paired_device_is_told_so() -> None:
 
 def test_the_server_answers_with_no_token_at_all() -> None:
     health = Health.model_validate(client.get("/v1/health").json())
-    assert health.status == "ok" and health.api_version == SPEC["info"]["version"] == "0.70.0"
+    assert health.status == "ok" and health.api_version == SPEC["info"]["version"] == "0.71.0"
     assert health.min_app_version == "0.1.0"
 
 

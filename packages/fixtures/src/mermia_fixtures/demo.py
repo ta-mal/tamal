@@ -1285,6 +1285,7 @@ def _statement_lines(
         tips=tips,
         discounts=discounts,
         waste_value=waste,
+        inventory_shortage=0,  # no count closed in the demo week
     )
 
 

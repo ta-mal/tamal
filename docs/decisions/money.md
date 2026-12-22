@@ -4,7 +4,7 @@ Owner: both founders. Rules: `docs/tamal/03-api-contract.md` section 4, `tamal_c
 
 ## Now
 
-Status (2026-12-22): waste is subtracted from the profit (TM-1356, contract v0.69.0, waits on ERMO's approval); integer centavos; prices include IVA; one totals engine; POS sales facts take its amounts, within provisional plausibility bounds that wait on ERMO (TM-291, on main with #332).
+Status (2026-12-22): inventory shortages (TM-1375, contract v0.71.0) and waste (TM-1356, contract v0.69.0) are subtracted from the profit, both wait on ERMO's approval; integer centavos; prices include IVA; one totals engine; POS sales facts take its amounts, within provisional plausibility bounds that wait on ERMO (TM-291, on main with #332).
 
 - 2026-12-17: #175 (in progress, branch `TM-175-cash-leftovers`, no contract change): the corte of a closed shift says when the shift is held (entry below, proposed).
 - 2026-12-15: #1000 (in progress, branch `TM-1000-caja-cap-notice`, no contract change): Caja's too-big notice also names the float and the movements, an open close sheet shows it, and the #994 "Recorded by" line is corrected by an entry (entries below, proposed).
@@ -31,6 +31,16 @@ Status (2026-12-22): waste is subtracted from the profit (TM-1356, contract v0.6
 - Pay-at-table commission is in `product-scope.md`, "Pay-at-table QR".
 
 ## Decisions
+
+### 2026-12-22 · Inventory shortages found by a count are subtracted from the profit: TM-1375
+
+- Status: proposed (Arturo approved it; ERMO has not confirmed)
+- Decided by: Arturo (issue #1375, "Approved by Arturo on 2026-12-22").
+- Why: cost of goods is what the recipes say, not what was really used, so theft and over-portioning never reached the profit.
+- What it means:
+  - New statement line `inventory_shortage` = minus the value of the period's `count_adjustment` movements (negative for a surplus). `gross_profit` subtracts it; `net_profit`, margins, the split, the prime cost and the break-even follow (contract v0.71.0, migration `20261222110000_income_statement_shortage.sql`).
+  - `manual_adjustment` does not count: it is a correction or a restock, not a loss. Waste is not counted twice: it already left the expected stock.
+- Links: #1375, `supabase/tests/99_income_statement.test.sql`.
 
 ### 2026-12-22 · Waste is subtracted from the profit: TM-1356
 
