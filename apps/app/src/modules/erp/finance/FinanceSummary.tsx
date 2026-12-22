@@ -2,7 +2,6 @@ import { type KeyboardEvent, useCallback, useId, useMemo, useRef } from 'react';
 import { type Dashboard, type IncomeStatement, isApiError } from '@tamal/api-client';
 import { connectionStatus } from '../../../connectivity/connectivity';
 import { useConnectivity } from '../../../connectivity/store';
-import { formatCentavos } from '../../../strings';
 import type { AdminContextValue } from '../../admin/AdminContext';
 import { useServerData } from '../../admin/kit';
 import { useUrlParam } from '../../../useUrlParam';
@@ -19,7 +18,9 @@ import {
   isLoss,
   missingItems,
   periodRange,
+  pesos,
   previousName,
+  rangeText,
   splitOf100,
 } from './summary';
 import { Breakdown } from './Breakdown';
@@ -36,11 +37,6 @@ const parsePeriod = (raw: string): Word | null =>
   Object.values(WORDS).find((w) => w === raw) ?? null;
 const parseTab = (raw: string): 'resumen' | 'desglose' | null => (raw === 'desglose' ? raw : null);
 const parseText = (raw: string): string => raw;
-
-/** Whole pesos, as the B sketch ("$50,650"): the Resumen reads at a glance; the Desglose keeps centavos. */
-export function pesos(centavos: number): string {
-  return formatCentavos(Math.round(centavos / 100) * 100).replace(/\.00$/, '');
-}
 
 const ARROW = { up: '▲', down: '▼', same: '■' } as const;
 
@@ -71,33 +67,6 @@ function pctText(pct: string | null | undefined): string {
   if (pct === null || pct === undefined) return '';
   const n = Number(pct);
   return ` · ${n > 0 ? '+' : n < 0 ? '−' : ''}${Math.abs(n).toFixed(1)}%`;
-}
-
-const DAY_SHORT = ['dom', 'lun', 'mar', 'mié', 'jue', 'vie', 'sáb'];
-const MONTH_SHORT = [
-  'ene',
-  'feb',
-  'mar',
-  'abr',
-  'may',
-  'jun',
-  'jul',
-  'ago',
-  'sep',
-  'oct',
-  'nov',
-  'dic',
-];
-const dayText = (iso: string, withMonth: boolean): string => {
-  const [y = 0, m = 1, d = 1] = iso.split('-').map(Number);
-  const wd = DAY_SHORT[new Date(Date.UTC(y, m - 1, d)).getUTCDay()] ?? '';
-  return `${wd} ${String(d)}${withMonth ? ` ${MONTH_SHORT[m - 1] ?? ''}` : ''}`;
-};
-/** "lun 14 – dom 20 dic"; one day alone "dom 20 dic"; across months each day says its month. */
-export function rangeText(range: DateRange): string {
-  if (range.start === range.end) return dayText(range.end, true);
-  const sameMonth = range.start.slice(0, 7) === range.end.slice(0, 7);
-  return `${dayText(range.start, !sameMonth)} – ${dayText(range.end, true)}`;
 }
 
 interface Loaded {

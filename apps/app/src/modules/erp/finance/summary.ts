@@ -1,4 +1,5 @@
-/** The pure rules of Finanzas › Resumen (#1111): the period, and how a change is said. */
+/** The pure rules of Finanzas (#1111): the period, and how figures and changes are said. */
+import { formatCentavos } from '../../../strings';
 
 export type Period = 'day' | 'week' | 'month';
 export interface DateRange {
@@ -232,3 +233,70 @@ export function dayBars(
 }
 export const sumProfit = (bars: readonly DayBar[]): number =>
   bars.reduce((sum, b) => sum + b.profit, 0);
+
+/** Whole pesos ("$50,650"), so the figures read at a glance. */
+export function pesos(centavos: number): string {
+  return formatCentavos(Math.round(centavos / 100) * 100).replace(/\.00$/, '');
+}
+
+const DAY_SHORT = ['dom', 'lun', 'mar', 'mié', 'jue', 'vie', 'sáb'];
+const MONTH_SHORT = [
+  'ene',
+  'feb',
+  'mar',
+  'abr',
+  'may',
+  'jun',
+  'jul',
+  'ago',
+  'sep',
+  'oct',
+  'nov',
+  'dic',
+];
+const dayText = (iso: string, withMonth: boolean): string => {
+  const [y = 0, m = 1, d = 1] = iso.split('-').map(Number);
+  const wd = DAY_SHORT[new Date(Date.UTC(y, m - 1, d)).getUTCDay()] ?? '';
+  return `${wd} ${String(d)}${withMonth ? ` ${MONTH_SHORT[m - 1] ?? ''}` : ''}`;
+};
+/** "lun 14 – dom 20 dic"; one day alone "dom 20 dic"; across months each day says its month. */
+export function rangeText(range: DateRange): string {
+  if (range.start === range.end) return dayText(range.end, true);
+  const sameMonth = range.start.slice(0, 7) === range.end.slice(0, 7);
+  return `${dayText(range.start, !sameMonth)} – ${dayText(range.end, true)}`;
+}
+
+/** A part of the sales as a percent with one decimal ("35.5", "−12.3"); null without sales. */
+export function percentOf(centavos: number, sales: number): string | null {
+  if (sales <= 0) return null;
+  return (Math.round((centavos * 1000) / sales) / 10).toFixed(1).replace('-', '−');
+}
+
+export type SalesPartKey = 'supplies' | 'payroll' | 'expenses' | 'fees' | 'profit' | 'loss';
+export interface SalesSplit {
+  loss: boolean;
+  /** Where the sales went; a loss ends in what was lost instead of a profit. */
+  parts: { key: SalesPartKey; centavos: number; pct: string }[];
+}
+
+/** "Cómo se reparten tus ventas" (#1354). Each part rounds on its own. Null without sales. */
+export function salesSplit(l: SplitLines): SalesSplit | null {
+  if (l.net_sales <= 0) return null;
+  const left = l.net_sales - l.cost_of_goods - l.payroll - l.expenses - l.card_fees;
+  const loss = left < 0;
+  const parts: [SalesPartKey, number][] = [
+    ['supplies', l.cost_of_goods],
+    ['payroll', l.payroll],
+    ['expenses', l.expenses],
+    ['fees', l.card_fees],
+    [loss ? 'loss' : 'profit', Math.abs(left)],
+  ];
+  return {
+    loss,
+    parts: parts.map(([key, centavos]) => ({
+      key,
+      centavos,
+      pct: percentOf(centavos, l.net_sales) ?? '',
+    })),
+  };
+}
