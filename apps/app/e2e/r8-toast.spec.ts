@@ -14,6 +14,14 @@ import { ticket } from './ticket-helpers';
 const plainFace = (page: Page) =>
   page.locator('.pos-order .pos-tile:not(:has(.pos-item-hint)) .pos-item').first();
 
+/**
+ * One tap on that face. A pointer press held for 500 ms is a long press ("Marcar agotado" and a
+ * manager's PIN, no dish added), and on a loaded CI runner a mouse click's press-to-release gap
+ * went past it (main CI, Firefox, TM-1337: the dialog was open and no notice came). The keyboard's
+ * Enter is the same button's click with no press to time.
+ */
+const tapFace = (page: Page) => plainFace(page).press('Enter');
+
 /** What the notice overlaps: dishes in the menu's window and lines in the sheet's or list's window. */
 async function covered(page: Page): Promise<string[]> {
   return page.evaluate(() => {
@@ -58,7 +66,7 @@ for (const size of SIZES.filter(isPhone)) {
     test.setTimeout(120_000);
     await fullTable(page, size, [2, 2]);
     await clearSearch(page);
-    await plainFace(page).click();
+    await tapFace(page);
     await expect(page.getByTestId('added-toast').locator('.pos-toast')).toBeVisible();
     await openOrder(page);
     expect(await covered(page), 'sheet opened under the notice').toEqual([]);
@@ -79,7 +87,7 @@ for (const size of SIZES) {
     await fullTable(page, size, [2, 2]);
     await clearSearch(page);
     // A face tap: the first dish of the category is added, "Deshacer" is offered.
-    await plainFace(page).click();
+    await tapFace(page);
     await expect(page.getByTestId('added-toast').locator('.pos-toast')).toBeVisible();
     await shot(page, 'r8-toast-face');
     expect(await covered(page), 'after a dish tap').toEqual([]);
