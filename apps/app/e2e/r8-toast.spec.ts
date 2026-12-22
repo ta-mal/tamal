@@ -10,17 +10,26 @@ import { ticket } from './ticket-helpers';
  * lies over nothing: the pane or the sheet's list gives up the band the notice takes.
  */
 
-/** The face of the first dish with no options: one tap adds it (a dish with required options opens its sheet). */
-const plainFace = (page: Page) =>
-  page.locator('.pos-order .pos-tile:not(:has(.pos-item-hint)) .pos-item').first();
-
 /**
- * One tap on that face. A pointer press held for 500 ms is a long press ("Marcar agotado" and a
- * manager's PIN, no dish added), and on a loaded CI runner a mouse click's press-to-release gap
- * went past it (main CI, Firefox, TM-1337: the dialog was open and no notice came). The keyboard's
- * Enter is the same button's click with no press to time.
+ * One tap on the face of a dish of this test's own (it has no options, so one tap adds it). The
+ * mock's menu is shared with the specs running beside this one: the first plain dish on screen
+ * can be one of theirs, marked "agotado" or deleted by then, and a tap on it says "Ese platillo
+ * está agotado" and adds nothing (main CI, TM-1337). If the category on screen is not the one
+ * that holds the test's dishes, the first real category is opened.
+ *
+ * The tap is the keyboard's Enter: a mouse press held for 500 ms is a long press ("Marcar
+ * agotado" and a manager's PIN), and on a loaded CI runner a click's press-to-release gap went
+ * past it. Enter is the same button's click with no press to time.
  */
-const tapFace = (page: Page) => plainFace(page).press('Enter');
+async function tapFace(page: Page, dish: string): Promise<void> {
+  const face = page
+    .locator('.pos-order .pos-tile', { has: page.locator('.pos-item', { hasText: dish }) })
+    .locator('.pos-item');
+  if ((await face.count()) === 0) {
+    await page.locator('.pos-cats .pos-chip:not([data-tab="top"])').first().click();
+  }
+  await face.press('Enter');
+}
 
 /** What the notice overlaps: dishes in the menu's window and lines in the sheet's or list's window. */
 async function covered(page: Page): Promise<string[]> {
@@ -64,9 +73,9 @@ for (const size of SIZES.filter(isPhone)) {
     page,
   }) => {
     test.setTimeout(120_000);
-    await fullTable(page, size, [2, 2]);
+    const { names } = await fullTable(page, size, [2, 2]);
     await clearSearch(page);
-    await tapFace(page);
+    await tapFace(page, names[0] ?? '');
     await expect(page.getByTestId('added-toast').locator('.pos-toast')).toBeVisible();
     await openOrder(page);
     expect(await covered(page), 'sheet opened under the notice').toEqual([]);
@@ -84,10 +93,10 @@ for (const size of SIZES) {
     page,
   }) => {
     test.setTimeout(120_000);
-    await fullTable(page, size, [2, 2]);
+    const { names } = await fullTable(page, size, [2, 2]);
     await clearSearch(page);
-    // A face tap: the first dish of the category is added, "Deshacer" is offered.
-    await tapFace(page);
+    // A face tap: a dish of the test's own is added, "Deshacer" is offered.
+    await tapFace(page, names[0] ?? '');
     await expect(page.getByTestId('added-toast').locator('.pos-toast')).toBeVisible();
     await shot(page, 'r8-toast-face');
     expect(await covered(page), 'after a dish tap').toEqual([]);
