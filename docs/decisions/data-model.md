@@ -4,7 +4,7 @@ Owners: both. POS tables Guillermo, ERP tables Arturo (`docs/tamal/02-data-model
 
 ## Now
 
-Status (2026-12-22): `sales_goal` (TM-1357, contract v0.70.0) waits on ERMO's approval; migrations append-only; role-based reads (#286); POS tables (#278) and ERP tables (#279) are on main; pairing and PIN hardening with #315; POS orders into the sales facts with TM-291 (#291), counting from each location's cut-over date (decided 2026-12-07). Contract v0.6 defines the routes that set the date and clear a hold; no real route serves them yet (#312).
+Status (2026-12-22): `card_terminal` (TM-1400, contract v0.73.0, migration `20261222160000_card_terminals.sql`; class L, `finance.read`, written with `settings.manage`, never deleted) waits on ERMO's approval; `sales_goal` (TM-1357, contract v0.70.0) waits on ERMO's approval; migrations append-only; role-based reads (#286); POS tables (#278) and ERP tables (#279) are on main; pairing and PIN hardening with #315; POS orders into the sales facts with TM-291 (#291), counting from each location's cut-over date (decided 2026-12-07). Contract v0.6 defines the routes that set the date and clear a hold; no real route serves them yet (#312).
 
 - 2026-12-07: on main: POS tables in one migration (#278, `20261202100000_pos_tables.sql`); the ERP tables and alerts in the contract's vocabulary (#279, `20261203090000_erp_tables.sql`); read RPCs answer `forbidden` without a role (#286); sync read and push apply layers (#284, #290, #297); API platform migration (#301).
 - 2026-12-07: the seed (`supabase/seed.sql`) is generated from the demo restaurant (#299); with #307 it also saves the demo tenant's settings and gives the demo devices tokens of the issued shape.

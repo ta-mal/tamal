@@ -290,6 +290,16 @@ def catalog(w: Walk, who: dict[str, str]) -> UUID:
         "PATCH", "/v1/finance/payroll/{id}", 200, who, id=pay["id"],
         body={"amount": 5100000, "area": "kitchen", "version": pay["version"]},
     )  # fmt: skip
+    terminal = w.call(
+        "POST", "/v1/finance/card-terminals", 201, who,
+        body={"location_id": loc["id"], "name": "Terminal uno", "fee_pct": "3.4",
+              "starts_on": "2026-12-01"},
+    )  # fmt: skip
+    w.call("GET", "/v1/finance/card-terminals", 200, who)
+    w.call(
+        "PATCH", "/v1/finance/card-terminals/{id}", 200, who, id=terminal["id"],
+        body={"ends_on": "2026-12-31", "version": terminal["version"]},
+    )  # fmt: skip
     for granularity in ("total", "week"):  # TM-196: the real profit up to the walk's business today
         w.call(
             "GET", "/v1/finance/income-statement", 200, who,

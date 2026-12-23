@@ -4,7 +4,7 @@ Owner: both founders. Rules: `docs/tamal/03-api-contract.md` section 4, `tamal_c
 
 ## Now
 
-Status (2026-12-22): inventory shortages (TM-1375, contract v0.71.0) and waste (TM-1356, contract v0.69.0) are subtracted from the profit, both wait on ERMO's approval; a cost the statement counts as $0 is always said (TM-1376), and so are unlinked purchases and held orders (TM-1377); delivery app commissions have a ready expense category (TM-1378); integer centavos; prices include IVA; one totals engine; POS sales facts take its amounts, within provisional plausibility bounds that wait on ERMO (TM-291, on main with #332).
+Status (2026-12-22): card fees are by card terminal, each with its percentage (TM-1400, contract v0.73.0, waits on ERMO's approval); inventory shortages (TM-1375, contract v0.71.0) and waste (TM-1356, contract v0.69.0) are subtracted from the profit, both wait on ERMO's approval; a cost the statement counts as $0 is always said (TM-1376), and so are unlinked purchases and held orders (TM-1377); delivery app commissions have a ready expense category (TM-1378); integer centavos; prices include IVA; one totals engine; POS sales facts take its amounts, within provisional plausibility bounds that wait on ERMO (TM-291, on main with #332).
 
 - 2026-12-17: #175 (in progress, branch `TM-175-cash-leftovers`, no contract change): the corte of a closed shift says when the shift is held (entry below, proposed).
 - 2026-12-15: #1000 (in progress, branch `TM-1000-caja-cap-notice`, no contract change): Caja's too-big notice also names the float and the movements, an open close sheet shows it, and the #994 "Recorded by" line is corrected by an entry (entries below, proposed).
@@ -31,6 +31,22 @@ Status (2026-12-22): inventory shortages (TM-1375, contract v0.71.0) and waste (
 - Pay-at-table commission is in `product-scope.md`, "Pay-at-table QR".
 
 ## Decisions
+
+### 2026-12-22 · One percentage per card terminal: TM-1400
+
+- Status: active
+- Decided by: Arturo (issue #1400, "Arturo decided on 22 December 2026: one percentage per terminal, credit and debit not apart").
+- Why: a restaurant asked to see what each card terminal keeps.
+- What it means: a terminal has one `fee_pct`; credit and debit are not told apart.
+- Links: #1400.
+
+### 2026-12-22 · Which terminal a card payment is of, and its fee: TM-1400
+
+- Status: proposed
+- Recorded by: the TM-1400 PR (author p0sin; no review yet).
+- Why: the POS does not record the terminal yet (#1399).
+- What it means: a card payment is of the only terminal in use at its branch on the order's business day (`starts_on` to `ends_on`, both included); with none, or two or more, it is of none and pays the general `card_fee_pct` ("Sin terminal"). When the payment names its terminal (#1399) that goes first. One rounding per location, day and terminal, which today is one per location and day, so a restaurant with no terminals keeps its figures to the centavo. A change of a terminal's percentage or days also changes past days, as a change of `card_fee_pct` does. Terminals are never deleted, and writing them needs `settings.manage`. `margin_after_card_fee` of a dish stays on the general percentage.
+- Links: #1400, `supabase/migrations/20261222160000_card_terminals.sql`, `apps/api/tests/pos/test_card_terminals_db.py`.
 
 ### 2026-12-22 · A ready category for delivery app commissions: TM-1378
 
