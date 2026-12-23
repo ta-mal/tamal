@@ -1,3 +1,4 @@
+import { useShowBranch } from '../../shell/branch';
 import { useId, useRef, useState } from 'react';
 import {
   type ApiClient,
@@ -223,6 +224,7 @@ function Row({
 export function StockScreen({ access }: { access: StockAccess }) {
   const { api, locations, onExpired } = access;
   const [place, setPlace] = useState(locations[0]?.id ?? '');
+  useShowBranch(locations.find((l) => l.id === place)?.name);
   const [filter, setFilter] = useState<StockFilter>('all');
   const [openId, setOpenId] = useState<string | null>(null);
   const {

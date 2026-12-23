@@ -1,3 +1,4 @@
+import { useShowBranch } from '../../../../shell/branch';
 import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from 'react';
 import { createPortal } from 'react-dom';
 import type { Expense, ExpenseCategory, PaymentMethod, Supplier } from '@tamal/api-client';
@@ -57,6 +58,8 @@ function daysBefore(iso: string, days: number): string {
  */
 export function ExpensesScreen({ admin }: { admin: AdminContextValue }) {
   const { api, onExpired } = admin;
+  // the list is of every branch
+  useShowBranch(null);
   const today = useBusinessDate();
   const monthStart = useMemo(() => periodRange('month', today).start, [today]);
   const canWrite = canRecordExpense(admin.role);

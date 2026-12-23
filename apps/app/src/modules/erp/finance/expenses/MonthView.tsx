@@ -1,3 +1,4 @@
+import { useShowBranch } from '../../../../shell/branch';
 import { useCallback, useId, useMemo, useState } from 'react';
 import type {
   ExpenseCategory,
@@ -55,6 +56,7 @@ export function MonthView({ admin }: { admin: AdminContextValue }) {
   const ids = useId();
   const [back, setBack] = useState(0);
   const [place, setPlace] = useState(ALL);
+  useShowBranch(locations.find((l) => l.id === place)?.name ?? null);
   const [adding, setAdding] = useState<Adding | null>(null);
   const month = shiftMonth(monthStart(today), -back);
   const weeks = useMemo(() => monthWeeks(month, today), [month, today]);

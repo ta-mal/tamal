@@ -80,12 +80,12 @@ for (const [name, size] of [
 
     test('names the star dish and the ones that leave little (#1112)', async ({ page }) => {
       await openSummary(page);
-      const star = page.getByRole('region', { name: 'Tu estrella' });
+      const star = page.getByRole('region', { name: 'Mayor ganancia' });
       await expect(star.getByText('Tacos al pastor (orden de 3)')).toBeVisible();
       await expect(star.getByText(/^dejó \$[\d,]+$/)).toBeVisible();
-      const little = page.getByRole('region', { name: 'Deja poco' });
+      const little = page.getByRole('region', { name: 'Menor ganancia' });
       await expect(little.getByText('Agua mineral')).toBeVisible();
-      await expect(little.getByText('margen de 54%')).toBeVisible();
+      await expect(little.getByText(/^dejó \$[\d,]+$/)).toBeVisible();
       const a = await star.boundingBox();
       const b = await little.boundingBox();
       if (a === null || b === null) throw new Error('missing boxes');
@@ -176,7 +176,7 @@ test('shows a skeleton while loading and a chip when offline', async ({ page, co
   await expect(page.getByText('Sin internet: se muestra lo último que se cargó')).toBeVisible();
 });
 
-test('a loss has its own words, with the amount lost, in the loss card', async ({ page }) => {
+test('a loss has its own words, with the amount lost, on the green card', async ({ page }) => {
   await page.route('**/v1/reports/dashboard*', async (route) => {
     const res = await route.fetch();
     const body = (await res.json()) as { net_profit: { value: number } };
@@ -190,6 +190,15 @@ test('a loss has its own words, with the amount lost, in the loss card', async (
   );
   await expect(page.getByTestId('profit')).toHaveText('$2,500');
   await expect(page.locator('.finance-hero')).toHaveClass(/is-loss/);
+  // the card stays green; only the figure changes colour, readable on its lightest corner (#1398)
+  const [figure, words] = await page.locator('.finance-hero').evaluate((el) =>
+    ['.finance-hero-value', '.finance-hero-label'].map((q) => {
+      const part = el.querySelector(q);
+      return part === null ? '' : getComputedStyle(part).color;
+    }),
+  );
+  expect(figure).toBe('rgb(255, 179, 167)');
+  expect(words).not.toBe(figure);
   const results = await new AxeBuilder({ page }).analyze();
   expect(results.violations).toEqual([]);
 });

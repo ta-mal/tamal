@@ -7,7 +7,7 @@ export const LEDGER_ES = {
     expenses: 'Gastos',
     fixed: 'Costos fijos',
     payroll: 'Nómina',
-    month: 'El mes',
+    month: 'Resumen mensual',
   },
   retry: 'Reintentar',
   conflict: 'Alguien más cambió este registro. Recarga para ver lo último.',
