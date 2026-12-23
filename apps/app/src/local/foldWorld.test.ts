@@ -1,0 +1,124 @@
+import { describe, expect, it } from 'vitest';
+import { type Device, World } from './foldWorld.testing';
+
+/**
+ * #1440: two or three tablets fold the bills of one table, each with what it pulled, in any
+ * order of pushes and pulls; once every tablet is back, each dish is charged exactly once on the
+ * bill that stays, and every tablet holds what the server holds.
+ */
+
+function expectOnce(world: World): void {
+  expect(world.charged()).toEqual(world.dishes.map(() => 1));
+  for (const view of world.views.values()) {
+    for (const [orderId, doc] of world.server) expect(view.get(orderId)).toEqual(doc);
+  }
+}
+
+/** X opens A (the oldest), Y B, Z C; Y holds B and C, X holds all three, Y has not seen A. */
+function threeBills(): World {
+  const world = new World(['X', 'Y', 'Z']);
+  world.open('X', 'A');
+  world.open('Y', 'B');
+  world.open('Z', 'C');
+  world.push('Z');
+  world.push('Y');
+  world.pull('Y');
+  world.push('X');
+  world.pull('X');
+  return world;
+}
+
+describe('two folds of one bill (#1440)', () => {
+  it('case 1: the copy on B was changed before B joins A', async () => {
+    const world = threeBills();
+    await world.fold('Y'); // C into B (Y does not know A)
+    world.change('Y', 'B', 2); // C's dish, now on B, one more
+    world.push('Y');
+    await world.fold('X', 0); // X's tap: C into A (X has not pulled Y's fold)
+    world.push('X');
+    await world.settle();
+    expectOnce(world);
+  });
+
+  it("case 2: the tap's copy reached A through another fold (C into A' into A)", async () => {
+    const world = new World(['W', 'X', 'Y', 'Z']);
+    world.open('W', 'A');
+    world.open('X', "A'");
+    world.open('Y', 'B');
+    world.open('Z', 'C');
+    world.push('Z');
+    world.push('Y');
+    world.pull('Y'); // B, C
+    world.push('X');
+    world.pull('X'); // A', B, C
+    await world.fold('Y'); // C into B
+    await world.fold('X', 0); // C into A' (X's plan: C and B, newest first)
+    world.push('Y');
+    world.push('X');
+    await world.settle();
+    expectOnce(world);
+  });
+
+  it('case 3: the tablet that joins A and B has not pulled the copy on A', async () => {
+    const world = threeBills();
+    await world.fold('Y'); // C into B
+    world.push('Y');
+    await world.fold('X', 0); // C into A, not pushed yet
+    world.pull('Y');
+    await world.fold('Y'); // B into A, without X's copy
+    world.push('Y');
+    world.push('X');
+    await world.settle();
+    expectOnce(world);
+  });
+
+  it('case 4: a dish changed on a bill while another tablet folds that bill', async () => {
+    const world = new World(['Y', 'Z']);
+    world.open('Y', 'A');
+    world.open('Z', 'C');
+    world.push('Y');
+    world.push('Z');
+    world.pull('Y');
+    world.change('Z', 'C', 1); // Z changes its dish on C
+    await world.fold('Y'); // Y folds C into A without the change
+    world.push('Y');
+    world.push('Z');
+    await world.settle();
+    expectOnce(world);
+  });
+
+  it('any order of folds, changes, rescues, pushes and pulls charges each dish once', async () => {
+    const devices: Device[] = ['X', 'Y', 'Z'];
+    const ops = ['push', 'pull', 'rescue', 'fold', 'change'] as const;
+    // A fixed seed (mulberry32): the same 400 runs every time; a failure names its run.
+    let seed = 1440;
+    const next = (n: number): number => {
+      seed = (seed + 0x6d2b79f5) | 0;
+      let t = Math.imul(seed ^ (seed >>> 15), 1 | seed);
+      t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+      return (((t ^ (t >>> 14)) >>> 0) % 1_000_000) % n;
+    };
+    for (let run = 0; run < 400; run += 1) {
+      const world = new World(devices);
+      world.open('X', 'A');
+      world.open('Y', 'B');
+      world.open('Z', 'C');
+      const steps: string[] = [];
+      for (let count = 3 + next(12); count > 0; count -= 1) {
+        const op = ops[next(ops.length)];
+        const device = devices[next(devices.length)] ?? 'X';
+        const bill = ['A', 'B', 'C'][next(3)] ?? 'A';
+        const pick = next(3);
+        steps.push(`${op}:${device}:${bill}:${pick}`);
+        if (op === 'push') world.push(device);
+        else if (op === 'pull') world.pull(device);
+        else if (op === 'rescue') await world.rescue(device);
+        else if (op === 'fold') await world.fold(device, pick);
+        else world.change(device, bill, pick);
+      }
+      await world.settle();
+      expect({ run, steps, charged: world.charged() }).toEqual({ run, steps, charged: [1, 1, 1] });
+      expectOnce(world);
+    }
+  });
+});

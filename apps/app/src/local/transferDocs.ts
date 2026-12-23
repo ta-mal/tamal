@@ -1,5 +1,6 @@
 import type { Order, OrderLine } from '@tamal/api-client';
 import { counts } from '@tamal/money';
+import type { CopyOf, CopySpec } from './foldIds';
 import {
   type Actor,
   cancelCycle,
@@ -160,8 +161,11 @@ export interface MergeInput {
    * one write the same facts (added by id, once), not two of each. Unset: new ids.
    */
   eventIds?: { merged_out: string; cancelled: string; merged_in: string };
-  /** #1431: the source's dishes the target already holds (`alreadyOn`): voided, not copied. */
-  alreadyThere?: ReadonlySet<string>;
+  /**
+   * #1440: the copies by source line id (`copyPlan`), ids made from each dish and the target. A
+   * copy whose id the target already holds is not added again: the dish is there, as it is.
+   */
+  plan?: Readonly<Record<string, CopySpec>>;
   /**
    * Who allows the discounts that go with the copies, when the actor may not discount (a
    * manager's PIN). A discount's proof is bound to its line's id, so each copy needs its own.
@@ -169,6 +173,15 @@ export interface MergeInput {
   discountsBy?: string | null;
   /** That manager's proof for each copy (the copy's id and the instant of the merge). */
   discountProofs?: Readonly<Record<string, string>>;
+}
+
+/**
+ * #1440: what a fold's `merged_in` event says of the copies it added, the dish and version of
+ * each by copy id (`data.copy_of`); nothing when it added no planned copy.
+ */
+export function copyOfData(added: readonly CopySpec[]): { copy_of?: Record<string, CopyOf> } {
+  if (added.length === 0) return {};
+  return { copy_of: Object.fromEntries(added.map((s) => [s.id, { dish: s.dish, line: s.line }])) };
 }
 
 /** The dishes of `source` that go over with a discount or courtesy (#850). */
@@ -254,7 +267,11 @@ export function mergeOrders(
     );
   }
   const discountsBy = input.discountsBy ?? null;
-  const copyIds = input.copyIds ?? {};
+  const plan = input.plan ?? {};
+  const copyIds = {
+    ...input.copyIds,
+    ...Object.fromEntries(Object.entries(plan).map(([lineId, spec]) => [lineId, spec.id])),
+  };
   const discountProofs = input.discountProofs ?? {};
   if (
     discountsBy !== null &&
@@ -265,9 +282,18 @@ export function mergeOrders(
   // A copy's id is the key of its discount proof and of its place in the order: two copies with
   // one id, or a copy with the id of a line already there, would overwrite a fact (#929).
   const taken = new Set([...(source.lines ?? []), ...(target.lines ?? [])].map((line) => line.id));
+  // #1440: a planned copy the target already holds (another tablet's fold of the same dish) is
+  // not added again; two lines of the source planned onto one copy add it once.
+  const there = new Set<string>();
+  for (const line of standing(source)) {
+    const spec = plan[line.id];
+    if (spec === undefined) continue;
+    if (taken.has(spec.id)) there.add(line.id);
+    taken.add(spec.id);
+  }
   for (const line of standing(source)) {
     const given = copyIds[line.id];
-    if (given === undefined) continue;
+    if (given === undefined || plan[line.id] !== undefined) continue;
     if (given === '' || taken.has(given)) {
       throw new PosError('merge_copy_ids', 'a copy of a dish must have an id of its own');
     }
@@ -285,39 +311,38 @@ export function mergeOrders(
     .sort((a, b) => a.seq - b.seq)[0];
   if (home === undefined) throw new PosError('not_found', 'the order has no check to join into');
 
-  const there = input.alreadyThere ?? new Set<string>();
-  const copies: OrderLine[] = standing(source)
-    .filter((line) => !there.has(line.id))
-    .map((line) => {
-      const id = copyIds[line.id] ?? uuidv7(actor.now);
-      return {
-        ...line,
-        id,
-        check_id: home.id,
-        created_at: at,
-        created_by: actor.by,
-        device_id: actor.deviceId,
-        // The proof of an open price under the floor is for the line it was made for.
-        price_approval: null,
-        replaces_line_id: null,
-        superseded_by: null,
-        void: null,
-        // A discount goes with its dish as a new fact of the join: the same kind and value and reason,
-        // given by the actor, allowed by the manager whose proof was made for this copy (a proof is
-        // bound to the line's id, so the old one would not check). An order-wide one is refused.
-        discount:
-          line.discount == null
-            ? null
-            : {
-                ...line.discount,
-                at,
-                by: actor.by,
-                authorized_by: discountsBy,
-                authorization_proof: discountsBy === null ? null : (discountProofs[id] ?? ''),
-              },
-        changed_at: { check: null, discount: line.discount == null ? null : at },
-      };
-    });
+  const copied = standing(source).filter((line) => !there.has(line.id));
+  const copies: OrderLine[] = copied.map((line) => {
+    const id = copyIds[line.id] ?? uuidv7(actor.now);
+    return {
+      ...line,
+      id,
+      check_id: home.id,
+      created_at: at,
+      created_by: actor.by,
+      device_id: actor.deviceId,
+      // The proof of an open price under the floor is for the line it was made for.
+      price_approval: null,
+      // #1440: a copy of a changed version joins the family of the dish's first copy.
+      replaces_line_id: plan[line.id]?.replaces ?? null,
+      superseded_by: null,
+      void: null,
+      // A discount goes with its dish as a new fact of the join: the same kind and value and reason,
+      // given by the actor, allowed by the manager whose proof was made for this copy (a proof is
+      // bound to the line's id, so the old one would not check). An order-wide one is refused.
+      discount:
+        line.discount == null
+          ? null
+          : {
+              ...line.discount,
+              at,
+              by: actor.by,
+              authorized_by: discountsBy,
+              authorization_proof: discountsBy === null ? null : (discountProofs[id] ?? ''),
+            },
+      changed_at: { check: null, discount: line.discount == null ? null : at },
+    };
+  });
 
   const mergedSource = saved(
     source,
@@ -409,6 +434,7 @@ export function mergeOrders(
           from_order_id: source.id,
           line_count: copies.length,
           ...(input.automatic === true ? { automatic: true } : {}),
+          ...copyOfData(copied.flatMap((line) => plan[line.id] ?? [])),
         }),
         ...(input.eventIds === undefined ? {} : { id: input.eventIds.merged_in }),
       },

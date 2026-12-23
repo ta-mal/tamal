@@ -429,7 +429,9 @@ class OrderEventKind(StrEnum):
     split_changed = "split_changed"
     # Since v0.59.0 (#1271, proposed): both events' `data.automatic: true` marks a join the
     # tablet's own rule made; with the conditions of section 5.1 rule 2d it needs no manager's PIN.
-    merged_in = "merged_in"  # another order was merged into this one
+    # another order was merged into this one. Since v0.81.0 (#1440, proposed): `data.copy_of`
+    # carries, by copy id, `{dish, line}`, what each copy is (client rule 17); stored as sent.
+    merged_in = "merged_in"
     merged_out = "merged_out"  # this order was merged into another and is now empty
     precheck_printed = "precheck_printed"
     closed = "closed"

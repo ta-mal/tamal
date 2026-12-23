@@ -1,14 +1,8 @@
 import type { Order } from '@tamal/api-client';
 import type { LocalDb, SqlStatement } from '../db/types';
-import { alreadyOn, stableId } from './foldIds';
+import { copyPlan, stableId } from './foldIds';
 import type { Actor } from './orderDocs';
-import {
-  discountedToCopy,
-  mergeBlock,
-  mergeNeedsManager,
-  mergeOrders,
-  standing,
-} from './transferDocs';
+import { discountedToCopy, mergeBlock, mergeNeedsManager, mergeOrders } from './transferDocs';
 
 /**
  * #1259 (proposed, recommended default): two tablets that open one free table make two bills.
@@ -161,6 +155,40 @@ export interface JoinDeps {
 }
 
 /**
+ * Folds `source` into `survivor` as the band's join does (`auto` or `tap`), with nobody's PIN.
+ * #1431: what a join writes has ids made from the two bills, so two tablets that fold the same
+ * bill into the same one (a tap on two tablets at once, the maker coming back) write the same
+ * dishes and events: the server adds them by id, once, and no dish is copied twice.
+ */
+export async function foldBill(
+  source: Order,
+  survivor: Order,
+  step: Actor,
+  how: 'auto' | 'tap',
+): Promise<{ source: Order; target: Order }> {
+  const plan = await copyPlan(source, survivor);
+  // #1440: the `merged_in` event carries what its copies are (`data.copy_of`); two tablets that
+  // saw the source differently write two events, so neither loses what its copies carry.
+  const added = Object.values(plan)
+    .map((spec) => spec.id)
+    .filter((copyId) => !(survivor.lines ?? []).some((line) => line.id === copyId))
+    .sort();
+  const eventIds = {
+    merged_out: await stableId('merged_out', source.id, survivor.id),
+    cancelled: await stableId('cancelled', source.id, survivor.id),
+    merged_in: await stableId('merged_in', source.id, survivor.id, ...added),
+  };
+  return mergeOrders(source, survivor, step, {
+    plan,
+    eventIds,
+    // A join of sent dishes with no PIN is the automatic rule's, even when a tap runs it:
+    // the server accepts it only when it is marked so (#1271).
+    automatic: how === 'auto' || mergeNeedsManager(source, false),
+    sameParty: true,
+  });
+}
+
+/**
  * Joins the open bills of one table as `planJoin` says, folding the bills this device made, and
  * for a person's tap also another tablet's bill its maker has left alone for
  * `OTHER_TABLET_WAIT_MS` (#1431), so a dish is not copied twice by two tablets in the same
@@ -198,27 +226,7 @@ export async function joinTableBills(
   for (const [index, source] of mine.entries()) {
     // Each join is a millisecond-spaced step of its own: a clock only moves forward.
     const step: Actor = { ...deps.who, now: now + index * 10 };
-    // #1431: what a join writes has ids made from the two bills, so two tablets that fold the same
-    // bill into the same one (a tap on two tablets at once, the maker coming back) write the same
-    // dishes and events: the server adds them by id, once, and no dish is copied twice.
-    const copyIds: Record<string, string> = {};
-    for (const line of standing(source)) {
-      copyIds[line.id] = await stableId('line', line.id, survivor.id);
-    }
-    const eventIds = {
-      merged_out: await stableId('merged_out', source.id, survivor.id),
-      cancelled: await stableId('cancelled', source.id, survivor.id),
-      merged_in: await stableId('merged_in', source.id, survivor.id),
-    };
-    const joined = mergeOrders(source, survivor, step, {
-      copyIds,
-      eventIds,
-      alreadyThere: await alreadyOn(deps.read, source, survivor),
-      // A join of sent dishes with no PIN is the automatic rule's, even when a tap runs it:
-      // the server accepts it only when it is marked so (#1271).
-      automatic: how === 'auto' || mergeNeedsManager(source, false),
-      sameParty: true,
-    });
+    const joined = await foldBill(source, survivor, step, how);
     statements.push(...deps.save(joined.source, now));
     pairs.push([joined.source.id, joined.target.id]);
     survivor = joined.target;

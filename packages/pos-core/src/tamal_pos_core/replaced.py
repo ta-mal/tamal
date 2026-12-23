@@ -22,13 +22,17 @@ from tamal_contracts.pos import OrderLine
 
 def _root_of(line: OrderLine, by_id: dict[UUID, OrderLine]) -> UUID:
     """The original line of a family: follow `replaces_line_id` back as far as it goes. A
-    line that names one the order does not have, or a loop a broken client made, is its own
-    original."""
+    loop a broken client made is its own original. #1440 (proposed, recommended default): a
+    line that names one the order does not have is of the family keyed by that id, so the
+    copies a fold made of two versions of one dish (each naming the dish's first copy on this
+    order, which no fold may have brought) are one family and count once."""
     seen = {line.id}
     current = line
     while current.replaces_line_id is not None:
         before = by_id.get(current.replaces_line_id)
-        if before is None or before.id in seen:
+        if before is None:
+            return current.replaces_line_id
+        if before.id in seen:
             break
         seen.add(before.id)
         current = before

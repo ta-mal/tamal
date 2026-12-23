@@ -144,8 +144,15 @@ function withSupersession(lines: readonly OrderLine[]): OrderLine[] {
     return at;
   };
   for (const line of lines) root.set(line.id, line.id);
+  // #1440: lines that name one the order does not hold (copies a fold made of the versions of
+  // one dish name its first copy) are one family too, keyed by that id.
   for (const line of lines) {
-    if (line.replaces_line_id != null && root.has(line.replaces_line_id)) {
+    if (line.replaces_line_id != null && !root.has(line.replaces_line_id)) {
+      root.set(line.replaces_line_id, line.replaces_line_id);
+    }
+  }
+  for (const line of lines) {
+    if (line.replaces_line_id != null) {
       root.set(find(line.id), find(line.replaces_line_id));
     }
   }

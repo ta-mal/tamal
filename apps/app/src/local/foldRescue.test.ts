@@ -11,7 +11,7 @@ import type { PrintDriver } from '../print/queue';
 import { readOrder } from './queries';
 import { mergeOrders } from './transferDocs';
 import { strandedDishes } from './foldRescue';
-import { stableId } from './foldIds';
+import { copyPlan, stableId } from './foldIds';
 import { changedAndSent, partlyOff, takenOff } from './partialVoid.testing';
 
 /**
@@ -112,15 +112,16 @@ async function threeTablets(stable = false) {
   // reaches the server only now, when B's bill is cancelled there: what its fold left on B is
   // new lines on a cancelled order.
   const reopened = { ...cancelled, status: 'open', cancelled_at: null } as Order;
-  const copyIds: Record<string, string> = {};
-  for (const line of stable ? (third.lines ?? []) : []) {
-    copyIds[line.id] = await stableId('line', line.id, second.id);
-  }
+  const thirdNow = await must(db, third.id);
   const folded = mergeOrders(
-    await must(db, third.id),
+    thirdNow,
     reopened,
     { by: ANA.id, deviceId: DEVICE_C, now: clock + 500 },
-    { automatic: true, sameParty: true, copyIds },
+    {
+      automatic: true,
+      sameParty: true,
+      ...(stable ? { plan: await copyPlan(thirdNow, reopened) } : {}),
+    },
   );
   const stranded = saved(
     cancelled,
@@ -225,20 +226,12 @@ describe('dishes left on a cancelled bill that was folded away (#1268)', () => {
   // into A's. C's dish must reach A's bill once, whichever tablet's write it holds first.
   const tapFold = async (t: Awaited<ReturnType<typeof threeTablets>>) => {
     const first = await must(t.db, t.first.id);
-    const copyIds: Record<string, string> = {};
-    for (const line of t.third.lines ?? []) {
-      copyIds[line.id] = await stableId('line', line.id, first.id);
-    }
     const now = Date.parse('2026-12-13T18:30:00Z');
     return mergeOrders(
       t.third,
       first,
       { by: ANA.id, deviceId: DEVICE_A, now },
-      {
-        automatic: true,
-        sameParty: true,
-        copyIds,
-      },
+      { automatic: true, sameParty: true, plan: await copyPlan(t.third, first) },
     ).target;
   };
   const fives = (order: Order | null) => standing(order).filter((line) => line.qty === '5');
@@ -268,25 +261,28 @@ describe('dishes left on a cancelled bill that was folded away (#1268)', () => {
   it('does not copy the dish again when the bill the tap put it on was folded on (#1431)', async () => {
     const t = await threeTablets(true);
     const a = await tapFold(t);
-    // A's bill then went into a newer bill D with a manager's PIN join (new ids).
+    // A's bill then went into a newer bill D with a manager's PIN join (ids from each dish, #1440).
     const d = await t.bill(t.a, 1, id(405));
-    const joined = mergeOrders(a, d, {
-      by: ANA.id,
-      deviceId: DEVICE_A,
-      now: Date.parse('2026-12-13T19:00:00Z'),
-    });
+    const joined = mergeOrders(
+      a,
+      d,
+      { by: ANA.id, deviceId: DEVICE_A, now: Date.parse('2026-12-13T19:00:00Z') },
+      { plan: await copyPlan(a, d) },
+    );
     await t.write(joined.source);
     await t.write(joined.target);
     await t.c.rescueStrandedDishes();
     expect(fives(await readOrder(t.db, d.id))).toHaveLength(1);
   });
 
-  it('moves the dish under an id of its own when the tap copy was taken off (#1431)', async () => {
+  // #1440: the move's copy would have the id of the copy taken off: the dish stays off, as it
+  // does on a tablet that had not seen it taken off (the server holds that id already).
+  it('leaves the dish off when the tap copy was taken off (#1440)', async () => {
     const t = await threeTablets(true);
     await t.write(takenOff(await tapFold(t), '5'));
     await t.c.rescueStrandedDishes();
     const stays = await must(t.db, t.first.id);
-    expect(fives(stays)).toHaveLength(1);
+    expect(fives(stays)).toHaveLength(0);
     const ids = (stays.lines ?? []).map((line) => line.id);
     expect(new Set(ids).size).toBe(ids.length);
   });

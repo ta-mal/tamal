@@ -5,7 +5,7 @@ import { openTestDb } from '../db/drivers/node.testing';
 import { migrate } from '../db/schema';
 import type { PrintDriver } from '../print/queue';
 import { applySnapshot } from './apply';
-import { stableId } from './foldIds';
+import { copyPlan } from './foldIds';
 import { ANA, id, LOCATION_ID, PASTOR, snapshotOf, T0 } from './fixtures.testing';
 import { createOrderCommands } from './orderStore';
 import { partlyOff, takenOff } from './partialVoid.testing';
@@ -51,19 +51,11 @@ async function must(db: Parameters<typeof readOrder>[0], orderId: string): Promi
 
 /** The fold of `source` into `target` with ids made from the two bills, as a tap writes it. */
 async function fold(source: Order, target: Order, deviceId: string, now: number) {
-  const copyIds: Record<string, string> = {};
-  for (const line of source.lines ?? []) {
-    copyIds[line.id] = await stableId('line', line.id, target.id);
-  }
   return mergeOrders(
     source,
     target,
     { by: ANA.id, deviceId, now },
-    {
-      automatic: true,
-      sameParty: true,
-      copyIds,
-    },
+    { automatic: true, sameParty: true, plan: await copyPlan(source, target) },
   );
 }
 
@@ -145,11 +137,13 @@ describe('a dish folded into both bills of a table goes over once when they join
     expect(stays.totals.total).toBe(t.total);
   });
 
-  it('copies the dish when the copy on the bill that stays was taken off', async () => {
+  // #1440: whether the joining tablet had seen the copy taken off or not, the dish stays off:
+  // the copy it would write has the id of the one taken off, which the server holds already.
+  it('leaves the dish off when the copy on the bill that stays was taken off (#1440)', async () => {
     const t = await foldedTwice();
     await t.write(takenOff(await must(t.db, t.first.id), '5'));
     expect(await t.b.joinTableBills(TABLE, 'auto')).toBe(t.first.id);
-    expect(qtys(await must(t.db, t.first.id))).toEqual(['2', '3', '5']);
+    expect(qtys(await must(t.db, t.first.id))).toEqual(['2', '3']);
   });
 
   it('copies nothing when the copy on the bill that stays was partly taken off', async () => {
