@@ -1,0 +1,132 @@
+"""#1445 (proposed, recommended default): what a fold writes since #1440 holds no bill where
+nothing is in doubt, and of two unsent changes of one dish the latest counts on the bill that
+stays.
+
+1. A dish rung at $110 and changed to 2, then the menu price goes to $120: the fold's copy of the
+   superseded version is backed by the line it copies, so no `price_changed`.
+2. A version sent and taken off by a manager on one tablet's bill while another tablet's fold
+   held its copy sent on the bill that stays: the fold carries the manager's void (`#1444`), no
+   `permission_missing`, and the corte counts that void once.
+3. Two tablets each changed C's unsent dish and each folded it: the change born last counts,
+   whatever instant each fold copied it at (`data.copy_of[].at`)."""
+
+from dataclasses import replace
+
+from fold_world_docs import (
+    KNOWS,
+    A,
+    C,
+    bill,
+    carried,
+    copy,
+    entry,
+    gone,
+    live,
+    merged_in,
+    moved,
+    out_events,
+    push,
+    sent,
+)
+from pos_documents import ITEMS, MANAGER, at, line, void
+from test_flags_price import PRICES
+
+from tamal_contracts import pos as p
+from tamal_contracts.pos import SyncFlag
+from tamal_pos_core.shifts import kitchen_voids
+
+FOLD = 300
+A1 = line(1, price=12000, t=1, item=0)
+PRICED = replace(KNOWS, menu_item_ids=ITEMS, menu_prices=replace(PRICES, price_on=lambda *_: 12000))
+
+
+def test_the_copy_of_a_superseded_version_is_no_price_change() -> None:
+    v1 = line(3, price=11000, t=61, item=0)
+    v2 = line(4, price=11000, qty="2", t=70, item=0).model_copy(update={"replaces_line_id": v1.id})
+    held = {A: bill(1, [A1], [], id=A), C: bill(3, [v1, v2], [], id=C)}
+    v1_a = copy(v1, A, FOLD)
+    v2_a = copy(v2, A, FOLD, replaces_line_id=v1_a.id)
+    folded_c = bill(
+        3, [moved(v1, FOLD), moved(v2, FOLD)], out_events(3, FOLD, A), id=C, **gone(3, FOLD, A)
+    )
+    entries = [entry(v1_a.id, v1.id, v1.id, at(61)), entry(v2_a.id, v1.id, v2.id, at(70))]
+    folded_a = bill(1, [A1, v1_a, v2_a], [merged_in(1, FOLD, C, entries)], id=A)
+    flags, after = push([folded_a, folded_c], held, PRICED)
+    assert SyncFlag.price_changed not in flags[A]
+    assert [x.id for x in live(after[A])] == [A1.id, v2_a.id]
+
+
+def test_a_sent_version_a_manager_took_off_is_carried_and_counted_once() -> None:
+    v1 = sent(3, 61, item=2)
+    v2 = sent(4, 70, "2", item=2).model_copy(update={"replaces_line_id": v1.id})
+    # Another tablet folded C into A while it knew only V1: A holds V1's copy, sent.
+    early = 200
+    v1_a = copy(v1, A, early)
+    held = {
+        A: bill(1, [A1, v1_a], [merged_in(1, early, C, [entry(v1_a.id, v1.id, v1.id)])], id=A),
+        C: bill(3, [v1.model_copy(update={"void": void(80, authorized_by=MANAGER)}), v2], [], id=C),
+    }
+    v2_a = copy(v2, A, FOLD, replaces_line_id=v1_a.id)
+    folded_c = bill(
+        3,
+        [held[C].lines[0], moved(v2, FOLD)],
+        out_events(3, FOLD, A),
+        id=C,
+        **gone(3, FOLD, A),
+    )
+    lines = [A1, carried(v1_a, FOLD), v2_a]
+    events = [*held[A].events, merged_in(5, FOLD, C, [entry(v2_a.id, v1.id, v2.id)])]
+    flags, after = push([bill(1, lines, events, id=A), folded_c], held)
+    assert flags[A] == []
+    assert flags[C] == []
+    assert [x.id for x in live(after[A])] == [A1.id, v2_a.id]
+    assert kitchen_voids([after[A]])[0] == 0
+
+
+def _two_changes(first: int, second: int) -> list[p.Order]:
+    """A after Z's fold (C's dish changed to 3 at :02, folded at :06) and Y's (changed to 2 at
+    :01, folded at :07), pushed one after the other in the order given."""
+    d = line(3, t=60, item=2)
+    y2 = line(4, qty="2", t=90, item=2).model_copy(update={"replaces_line_id": d.id})
+    z3 = line(5, qty="3", t=120, item=2).model_copy(update={"replaces_line_id": d.id})
+    d_a = copy(d, A, 360)
+    z3_a = copy(z3, A, 360, replaces_line_id=d_a.id)
+    y2_a = copy(y2, A, 420, replaces_line_id=d_a.id)
+    z_fold = merged_in(
+        5, 360, C, [entry(d_a.id, d.id, d.id, at(60)), entry(z3_a.id, d.id, z3.id, at(120))]
+    )
+    y_fold = merged_in(
+        6, 420, C, [entry(d_a.id, d.id, d.id, at(60)), entry(y2_a.id, d.id, y2.id, at(90))]
+    )
+    by_z = bill(1, [A1, d_a, z3_a], [z_fold], id=A)
+    by_y = bill(1, [A1, d_a.model_copy(update={"created_at": at(420)}), y2_a], [y_fold], id=A)
+    return [by_z, by_y][first : first + 1] + [by_z, by_y][second : second + 1]
+
+
+def test_of_two_unsent_changes_folded_apart_the_one_born_last_counts() -> None:
+    for order_of_pushes in ((0, 1), (1, 0)):
+        first, second = _two_changes(*order_of_pushes)
+        _, held = push([first], {})
+        flags, after = push([second], held)
+        counting = [x for x in live(after[A]) if x.menu_item_id == ITEMS[2]]
+        assert [str(x.qty) for x in counting] == ["3"], order_of_pushes
+        assert SyncFlag.sync_conflict not in flags[A]
+
+
+def test_the_unsent_copy_of_a_version_taken_off_holds_nothing_after_a_price_change() -> None:
+    """X sent V1 ($110); Y changed it to 2 and sent; a manager took V1 off; the menu is now $120;
+    a waiter folds C into A: the copy of V1 goes taken off and unsent, backed by V1 (no
+    `price_changed`, no `permission_missing`), and the corte counts V1's void once, on C."""
+    v1 = sent(3, 61, item=0).model_copy(update={"price": 11000})
+    v2 = sent(4, 70, "2", item=0).model_copy(update={"price": 11000, "replaces_line_id": v1.id})
+    v1_off = v1.model_copy(update={"void": void(80, authorized_by=MANAGER)})
+    held = {A: bill(1, [A1], [], id=A), C: bill(3, [v1_off, v2], [], id=C)}
+    v1_a = carried(copy(v1, A, FOLD, sent_at=None), FOLD)
+    v2_a = copy(v2, A, FOLD, replaces_line_id=v1_a.id)
+    folded_c = bill(3, [v1_off, moved(v2, FOLD)], out_events(3, FOLD, A), id=C, **gone(3, FOLD, A))
+    entries = [entry(v1_a.id, v1.id, v1.id, at(61)), entry(v2_a.id, v1.id, v2.id, at(70))]
+    folded_a = bill(1, [A1, v1_a, v2_a], [merged_in(1, FOLD, C, entries)], id=A)
+    flags, after = push([folded_a, folded_c], held, PRICED)
+    assert flags[A] == []
+    assert flags[C] == []
+    assert kitchen_voids([after[A], after[C]])[0] == 2  # V1's void and the move of V2, on C

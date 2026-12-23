@@ -24,6 +24,7 @@ from tamal_contracts.pos import (
     ShiftStatus,
     SyncFlag,
 )
+from tamal_pos_core.copy_of import carried_kitchen_void
 from tamal_pos_core.voided_qty import voided_gross
 
 
@@ -272,12 +273,17 @@ def kitchen_voids(orders: Iterable[Order]) -> tuple[int, int]:
     """The voids a report counts, and the gross they took off: lines that were voided after
     a station received them. A line taken back before it was sent, and a line another line
     replaced, are corrections of a ticket nobody cooked, not voids."""
-    # A void of some of a line's units is worth those units, not the line (#1309).
+    # A void of some of a line's units is worth those units, not the line (#1309). A take-off a
+    # join carried to another copy of the dish counts once, on its own bill (#1444).
     count = 0
     amount = 0
     for order in orders:
         for line in order.lines:
-            if line.void is not None and line.sent_at is not None:
+            if (
+                line.void is not None
+                and line.sent_at is not None
+                and not carried_kitchen_void(order, line)
+            ):
                 count += 1
                 amount += voided_gross(order.lines, line)
     return count, amount

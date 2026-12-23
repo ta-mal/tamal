@@ -1,6 +1,9 @@
 import type { Order, OrderLine } from '@tamal/api-client';
+import { type CopyOf, copiesOf } from './copyOf';
 import { liveLineIds } from './orderDocs';
 import { standing } from './transferDocs';
+
+export { type CopyOf, copiesOf } from './copyOf';
 
 /**
  * #1431, #1440 (proposed, recommended default): what a fold of one bill into another writes has
@@ -15,8 +18,14 @@ import { standing } from './transferDocs';
  * the newest counts, and it counts once (contract 5.1 rule 10: a line beats the one it names, and
  * a family whose first line the bill does not hold is still one family). Each copy's dish and
  * version travel in its fold's `merged_in` event (`data.copy_of`, a list of `{copy, dish,
- * line}`), so a later fold knows them without the bills the dish came from (a tablet drops a
+ * line, at}`), so a later fold knows them without the bills the dish came from (a tablet drops a
  * cancelled bill once its dishes moved).
+ *
+ * #1444 (proposed, recommended default): a fold carries a person's take-off too. A line taken
+ * off on the source goes over as its copy, taken off and unsent (no kitchen void, no PIN); when
+ * the target already holds that copy (another tablet's fold of the same dish), the void is
+ * written on it. Either way the dish is off on the bill that stays, whatever the joining tablet
+ * had pulled, and the server takes the void as the one the person made (`carried_voids.py`).
  */
 
 /** A fixed id for what a join of `source` into `target` writes: the same on every tablet. */
@@ -29,43 +38,32 @@ export async function stableId(...parts: string[]): Promise<string> {
   return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20)}`;
 }
 
-/** A dish's origin (its first line) and the version (a line) a copy carries. */
-export interface CopyOf {
-  dish: string;
-  line: string;
-}
-
 /** The copy a fold writes of one line: its id, the family it joins, and what it carries. */
 export interface CopySpec extends CopyOf {
   id: string;
+  /** When the version was born (#1445): its own `created_at`, or its own birth as a copy. */
+  at: string;
   /** The copy of the version this one changed (or of the dish's first line); null for none. */
   replaces: string | null;
-  /** An earlier version taken off on the source: its copy goes taken off too. */
+  /**
+   * A version taken off on the source (#1444: the dish itself too, or what a partial void took):
+   * its copy goes taken off too, unsent (`carriedVoid`), and a copy the target holds is taken
+   * off there.
+   */
   voided: boolean;
   /** The line of the source this copy goes over with (itself, or the version it led to). */
   head: string;
 }
 
-const isId = (value: unknown): value is string => typeof value === 'string' && value !== '';
-const isRecord = (value: unknown): value is Record<string, unknown> =>
-  typeof value === 'object' && value !== null && !Array.isArray(value);
-
-/** Every copy's dish and version the bill's `merged_in` events carry, by copy id. */
-export function copiesOf(bill: Order): Map<string, CopyOf> {
-  const found = new Map<string, CopyOf>();
-  for (const event of bill.events ?? []) {
-    const list: unknown = event.kind === 'merged_in' ? event.data?.copy_of : undefined;
-    if (!Array.isArray(list)) continue;
-    for (const value of list as unknown[]) {
-      if (!isRecord(value)) continue;
-      const { copy, dish, line } = value;
-      if (isId(copy) && isId(dish) && isId(line) && !found.has(copy)) {
-        found.set(copy, { dish, line });
-      }
-    }
-  }
-  return found;
-}
+/**
+ * #1444: the lines a fold of `source` carries over: the ones that stand, and the ones a person
+ * took off (whole, or the part a partial void took), so the copy of the same version that
+ * another fold put on the target goes off there too, whatever that tablet had pulled.
+ */
+export const carriedLines = (source: Order): OrderLine[] => [
+  ...standing(source),
+  ...(source.lines ?? []).filter((line) => line.void != null),
+];
 
 /**
  * The line `lineId` changed on `bill`: the one it names in `replaces_line_id`, or for the rest of
@@ -108,7 +106,7 @@ export function originOf(bill: Order, line: OrderLine, copies = copiesOf(bill)):
 export async function copyPlan(
   source: Order,
   target: Order,
-  lines: readonly OrderLine[] = standing(source),
+  lines: readonly OrderLine[] = carriedLines(source),
 ): Promise<Record<string, CopySpec>> {
   const copies = copiesOf(source);
   const byId = new Map((source.lines ?? []).map((line) => [line.id, line]));
@@ -123,15 +121,17 @@ export async function copyPlan(
     const { dish } = originOf(source, line, copies);
     let previous: string | null = null;
     for (const each of chain) {
-      const version = copies.get(each.id)?.line ?? each.id;
+      const carried = copies.get(each.id);
+      const version = carried?.line ?? each.id;
       const id = await stableId('line', version, target.id);
       const first = version === dish ? null : await stableId('line', dish, target.id);
       plan[each.id] ??= {
         dish,
         line: version,
         id,
+        at: carried?.at ?? each.created_at,
         replaces: previous ?? first,
-        voided: each !== line && each.void != null,
+        voided: each.void != null,
         head: line.id,
       };
       previous = id;

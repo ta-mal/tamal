@@ -1,8 +1,18 @@
 import type { LineVoid, Order } from '@tamal/api-client';
 import { counts } from '@tamal/money';
-import { item, LOCATION_ID } from './fixtures.testing';
+import { item, LOCATION_ID, VOID_MANAGER } from './fixtures.testing';
+import { added, chargedNow, type Expected, History, newlyVoided } from './foldOracle.testing';
 import { rescueOne } from './foldRescue';
-import { type Actor, addLine, openOrder, replaceLine, saved } from './orderDocs';
+import {
+  type Actor,
+  addLine,
+  openOrder,
+  removeLine,
+  replaceLine,
+  saved,
+  sendLines,
+  voidLine,
+} from './orderDocs';
 import { foldBill, planJoin } from './tableJoin';
 
 /**
@@ -68,6 +78,8 @@ export class World {
   readonly pending = new Map<Device, Set<string>>();
   readonly bills = new Map<string, string>();
   readonly dishes: string[] = [];
+  /** #1444: what the people did, for the oracle (`foldOracle.testing.ts`). */
+  readonly history = new History();
   private clock = T0;
 
   constructor(devices: readonly Device[]) {
@@ -116,7 +128,76 @@ export class World {
     const dish = item(300 + this.dishes.length, `Plato ${name}`, 2500);
     this.dishes.push(dish.id);
     this.bills.set(name, opened.id);
-    this.write(device, addLine(opened, { item: dish }, actor));
+    const rung = addLine(opened, { item: dish }, actor);
+    for (const line of added(opened, rung)) this.history.rung(line, null);
+    this.write(device, rung);
+  }
+
+  /** The open bill `name` as `device` holds it, and the line of menu item `dish` that counts. */
+  private dishOn(device: Device, name: string, dish: number) {
+    const order = this.view(device).get(this.bills.get(name) ?? '');
+    const menuId = this.dishes[dish % this.dishes.length] ?? '';
+    const line = order?.lines?.find((each) => counts(each) && each.menu_item_id === menuId);
+    return order?.status === 'open' && line !== undefined ? { order, line } : null;
+  }
+
+  /** `device` sends the unsent dishes of bill `name` to the kitchen ("Enviar"). */
+  send(device: Device, name: string): void {
+    const order = this.view(device).get(this.bills.get(name) ?? '');
+    if (order?.status !== 'open') return;
+    const unsent = (order.lines ?? []).filter((line) => counts(line) && line.sent_at == null);
+    if (unsent.length === 0) return;
+    const sent = sendLines(
+      order,
+      unsent.map((line) => line.id),
+      null,
+      this.actor(device),
+    );
+    this.history.wasSent(sent, unsent);
+    this.write(device, sent);
+  }
+
+  /** A manager's void of all of a sent dish, or `units` of it (#1302), as the tablet writes it. */
+  private voidSent(device: Device, name: string, dish: number, units?: number): void {
+    const found = this.dishOn(device, name, dish);
+    if (found?.line.sent_at == null) return;
+    if (units !== undefined && Number(found.line.qty) <= units) return;
+    const { order, line } = found;
+    const done = voidLine(
+      order,
+      line.id,
+      {
+        reasonCode: 'wrong_item',
+        wasPrepared: false,
+        authorizedBy: VOID_MANAGER.id,
+        authorizationProof: 'proof',
+        ...(units === undefined ? {} : { qty: units }),
+      },
+      this.actor(device),
+    );
+    this.history.tookOff(done, newlyVoided(order, done));
+    for (const rest of added(order, done)) {
+      this.history.rung(rest, History.versionOf(order, line));
+    }
+    this.write(device, done);
+  }
+
+  /** `device` takes dish `dish` off bill `name`: unsent with no PIN, sent with a manager's. */
+  takeOff(device: Device, name: string, dish: number): void {
+    const found = this.dishOn(device, name, dish);
+    if (found === null) return;
+    if (found.line.sent_at != null) {
+      this.voidSent(device, name, dish);
+      return;
+    }
+    const done = removeLine(found.order, found.line.id, this.actor(device));
+    this.history.tookOff(done, newlyVoided(found.order, done));
+    this.write(device, done);
+  }
+
+  /** A manager takes 1 of a sent dish of several off bill `name` (#1302). */
+  partOff(device: Device, name: string, dish: number): void {
+    this.voidSent(device, name, dish, 1);
   }
 
   push(device: Device): void {
@@ -143,30 +224,30 @@ export class World {
     let survivor = plan.survivor;
     for (const source of sources) {
       const joined = await foldBill(source, survivor, this.actor(device), 'tap');
+      this.history.wasMoved(joined.source, newlyVoided(source, joined.source));
       this.write(device, joined.source);
       survivor = joined.target;
     }
     this.write(device, survivor);
   }
 
-  /** `device` changes the dish of menu item `dish` on bill `name` (one more), when it can. */
-  change(device: Device, name: string, dish: number): void {
-    const order = this.view(device).get(this.bills.get(name) ?? '');
-    const menuId = this.dishes[dish % this.dishes.length] ?? '';
-    const line = order?.lines?.find(
-      (each) => counts(each) && each.menu_item_id === menuId && each.sent_at == null,
+  /** `device` changes the unsent dish of menu item `dish` on bill `name` (one more, or `to`). */
+  change(device: Device, name: string, dish: number, to?: number): void {
+    const found = this.dishOn(device, name, dish);
+    if (found === null || found.line.sent_at != null) return;
+    const { order, line } = found;
+    const qty = to ?? Math.min(Number(line.qty) + 1, 9);
+    const menuId = line.menu_item_id;
+    const changed = replaceLine(
+      order,
+      line.id,
+      { item: item(Number(menuId.slice(-12)), line.name, 2500), qty },
+      this.actor(device),
     );
-    if (order?.status !== 'open' || line === undefined) return;
-    const qty = Math.min(Number(line.qty) + 1, 9);
-    this.write(
-      device,
-      replaceLine(
-        order,
-        line.id,
-        { item: item(Number(menuId.slice(-12)), line.name, 2500), qty },
-        this.actor(device),
-      ),
-    );
+    for (const each of added(order, changed)) {
+      this.history.rung(each, History.versionOf(order, line));
+    }
+    this.write(device, changed);
   }
 
   /** `device` moves its dishes stranded on a folded-away bill on (#1268). */
@@ -176,6 +257,7 @@ export class World {
       if (fresh?.status !== 'cancelled') continue;
       const moved = await rescueOne(this.read(device), fresh, this.actor(device));
       if (moved === null) continue;
+      this.history.wasMoved(moved.source, newlyVoided(fresh, moved.source));
       this.write(device, moved.source);
       this.write(device, moved.target);
     }
@@ -204,6 +286,13 @@ export class World {
           .flatMap((order) => order.lines ?? [])
           .filter((l) => counts(l) && l.menu_item_id === menuId).length,
     );
+  }
+
+  /** #1444: what each dish should charge by what the people did (null: left out), and does. */
+  oracle(): { expected: (Expected | null)[]; charged: (Expected | null)[] } {
+    const expected = this.history.expected(this.dishes);
+    const now = chargedNow(this.server, this.dishes);
+    return { expected, charged: now.map((each, n) => (expected[n] === null ? null : each)) };
   }
 
   /** The quantity each dish is charged with on the open bills (lines that count, summed). */
