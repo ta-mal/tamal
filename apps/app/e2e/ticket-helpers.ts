@@ -24,8 +24,9 @@ export const checks = (page: Page) => page.getByRole('region', { name: 'Cuentas'
 export async function voidedRows(page: Page): Promise<Locator> {
   const toggle = ticket(page).getByTestId('voided-toggle');
   await expect(toggle).toBeVisible();
+  if ((await toggle.getAttribute('aria-expanded')) !== 'true') await toggle.click();
   const rows = ticket(page).locator('.is-voided');
-  if (!(await rows.first().isVisible())) await toggle.click();
+  await expect(rows.first()).toBeVisible();
   return rows;
 }
 

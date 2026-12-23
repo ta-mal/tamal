@@ -426,8 +426,9 @@ test.describe('voids with a manager PIN (#168)', () => {
       .toContain('CANCELACIÓN');
     const count = await page.evaluate(() => (window as unknown as { jobs: string[] }).jobs.length);
     // One "Reimprimir" button opens the copies when there are several (#1430).
-    const reprints = ticket(page).getByTestId('reprint-menu');
-    if ((await reprints.count()) > 0) await reprints.click();
+    // Only the cancellation's copy here (the test's one station got no kitchen ticket to copy
+    // back): a lone copy is a plain button, so no menu is opened.
+    await expect(ticket(page).getByTestId('reprint-menu')).toHaveCount(0);
     await ticket(page).getByTestId('reprint-void').click();
     await expect
       .poll(() => page.evaluate(() => (window as unknown as { jobs: string[] }).jobs.length))

@@ -420,6 +420,11 @@ export function Ticket({
   // #1144: on a phone the ticket is a bar that opens the order as a sheet (design section 7).
   const [open, setOpen] = useState(false);
   const [showVoided, setShowVoided] = useState(false);
+  // Another table's order starts with its voids closed.
+  const orderId = order?.id;
+  useEffect(() => {
+    setShowVoided(false);
+  }, [orderId]);
   if (open && rows.length === 0) setOpen(false);
   const barRef = useRef<HTMLButtonElement>(null);
   const closeRef = useRef<HTMLButtonElement>(null);
@@ -611,7 +616,7 @@ export function Ticket({
             }}
           >
             {S.pos.ticket.voidedCount(voided.length)}
-            {showVoided ? ' ▴' : ' ▾'}
+            <span aria-hidden="true">{showVoided ? ' ▴' : ' ▾'}</span>
           </button>
         )}
         {/* #1241: "Repetir" for the round that went out last, one tap from the head. */}
