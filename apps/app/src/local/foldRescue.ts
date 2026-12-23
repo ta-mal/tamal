@@ -1,6 +1,6 @@
 import type { Order, OrderLine } from '@tamal/api-client';
 import { counts } from '@tamal/money';
-import { type Actor, eventOf, instantOf, PosError, saved, seatCheck, uuidv7 } from './orderDocs';
+import { type Actor, eventOf, instantOf, PosError, placeNewDish, saved, uuidv7 } from './orderDocs';
 import type { JoinDeps } from './tableJoin';
 
 /**
@@ -55,17 +55,16 @@ export function moveStranded(
   if (target.status !== 'open') {
     throw new PosError('order_not_open', 'only an open order can take the dishes');
   }
-  const home = [...target.checks]
-    .filter((check) => check.in_split !== false)
-    .sort((a, b) => a.seq - b.seq)[0];
-  if (home === undefined) throw new PosError('not_found', 'the order has no check to join into');
+  if (target.checks.every((check) => check.in_split === false)) {
+    throw new PosError('not_found', 'the order has no check to join into');
+  }
   const at = instantOf(actor.now);
   const ids = new Set(lines.map((line) => line.id));
   const copies: OrderLine[] = lines.map((line) => ({
     ...line,
     id: uuidv7(actor.now),
-    // #1289: on a bill split by seat a dish with a seat goes on its seat's check, as a new one does.
-    check_id: seatCheck(target, line.seat) ?? home.id,
+    // #1289, #1369: placed as a new dish is: its seat's check, else the first unpaid check.
+    ...placeNewDish(target, line.seat),
     created_at: at,
     created_by: actor.by,
     device_id: actor.deviceId,

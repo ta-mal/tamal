@@ -251,8 +251,10 @@ function build(input: BillInput, paid: boolean): Ticket {
     // The lines above are the table's; this bill is one equal part of them.
     blocks.push(row(paper.bill.tableTotal, formatCentavos(order.totals.total)));
   }
-  // TODO: #1369 the IVA label reads only the own dishes; include the shared ones of a split by seat.
-  blocks.push(...totalsBlocks(totals, lines));
+  // #1369: on a check split by seat the IVA label reads its own dishes and the shared ones.
+  const taxed =
+    check !== undefined && check.in_split !== false ? [...lines, ...sharedLines] : lines;
+  blocks.push(...totalsBlocks(totals, taxed));
   if (!paid) {
     blocks.push(...creditBlocks(share, false, totals.paid));
     // #1266: a part payment on the order or on this check, as the bill on screen says it. A
