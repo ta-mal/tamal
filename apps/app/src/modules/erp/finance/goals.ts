@@ -38,10 +38,10 @@ export function dayGoal(
 
 /**
  * "Llegaste 5 de 7 días · 103% de la meta": the days that have a figure (passed or today) and a
- * goal. The percent is cut, not rounded, so it says 100 only when the goal was reached.
+ * goal. Today is still open: it counts only once it reached its goal (#1388). The percent is cut, not rounded, so it says 100 only when the goal was reached.
  */
 export function goalProgress(
-  days: readonly { sales: number | null; goal: number | null }[],
+  days: readonly { sales: number | null; goal: number | null; today?: boolean }[],
 ): { reached: number; days: number; pct: number } | null {
   let reached = 0;
   let count = 0;
@@ -49,6 +49,7 @@ export function goalProgress(
   let goals = 0;
   for (const d of days) {
     if (d.sales === null || d.goal === null) continue;
+    if (d.today === true && d.sales < d.goal) continue;
     count += 1;
     sales += d.sales;
     goals += d.goal;

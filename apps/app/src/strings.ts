@@ -342,6 +342,10 @@ export const S = {
       name === '' ? 'Se puede intentar de nuevo en' : `${name} puede intentar de nuevo en`,
     erase: 'Borrar',
     other: 'Cambiar de persona',
+    // DECISION (proposed, recommended default, 2026-12-22, #1394): after an idle lock the same
+    // person's PIN returns to the screen that was open; the button for anyone else starts on Mesas.
+    resume: (name: string) => `${name}, escribe tu PIN para seguir`,
+    somebodyElse: 'Soy otra persona',
     idle: 'La tablet se bloqueó porque nadie la usó. Escribe tu PIN para seguir.',
     alreadyPaired: (location: string) =>
       `Esta tablet ya está vinculada a ${location}. Para cambiarla de lugar, un gerente debe desvincularla primero.`,
@@ -360,7 +364,10 @@ export const S = {
   sync: {
     upToDate: 'Al día',
     syncing: 'Sincronizando…',
-    offline: 'Sin conexión',
+    // D29 (design 9, 10): said as the design words it; tapping the chip explains.
+    offline: 'Sin internet · se guarda aquí',
+    offlineExplain:
+      'Las ventas se guardan en este equipo y se suben solas cuando vuelva el internet. Los otros equipos no ven los pedidos nuevos hasta entonces.',
     update: 'Actualiza la app para sincronizar',
     attention: 'No se pudo sincronizar',
     /** Changes kept on this device that the server has not confirmed (#143). */
@@ -482,6 +489,12 @@ export const S = {
         rest: tables === 1 ? 'mesa ocupada' : 'mesas ocupadas',
       }),
       due: 'por cobrar',
+      // DECISION (proposed, recommended default, 2026-12-22, #1396): design 9 and 10 word for
+      // many; for one: "1 pedido espera internet. Se guarda en este equipo."
+      waiting: (n: number) =>
+        n === 1
+          ? '1 pedido espera internet. Se guarda en este equipo.'
+          : `${n} pedidos esperan internet. Se guardan en este equipo.`,
       bills: (n: number) => (n === 1 ? '1 cuenta pedida' : `${n} cuentas pedidas`),
       free: (free: number, tables: number) => `${free} de ${tables} libres`,
       noTables: 'Esta área todavía no tiene mesas.',
@@ -1343,6 +1356,14 @@ export const S = {
       missingBody: 'Puede que otra tablet lo haya cerrado. Vuelve a las mesas.',
       closedTitle: 'Este pedido ya no está abierto',
       closedBody: 'Vuelve a las mesas para abrir otro.',
+      // DECISION (proposed, recommended default, 2026-12-22, #1397): design 9 and 10 words for
+      // the panel that replaces an order another device closed. The saved sentence shows only
+      // when this device added dishes after that close; otherwise "Ya no se puede agregar nada
+      // a esta cuenta." Buttons: "Abrir otra cuenta en Mesa N" / "Volver a las mesas".
+      closedElsewhereTitle: 'Otro equipo cerró esta cuenta',
+      closedElsewhereSaved: 'Lo que agregaste aquí se guardó y el gerente lo revisa.',
+      closedElsewhereNothing: 'Ya no se puede agregar nada a esta cuenta.',
+      openAnother: (table: string) => `Abrir otra cuenta en Mesa ${table}`,
       // DECISION (proposed, 2026-12-19, #1128): another tablet cancelled the order, or joined it
       // to another table, while the cashier had the pay sheet open; nothing was charged here.
       lostWhilePayingTitle: 'Esta cuenta se cerró en otra tablet',
