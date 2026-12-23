@@ -24,7 +24,7 @@ from tamal_contracts.pos import (
     ShiftStatus,
     SyncFlag,
 )
-from tamal_pos_core.copy_of import carried_kitchen_void
+from tamal_pos_core.copy_of import CarriedInCorte
 from tamal_pos_core.voided_qty import voided_gross
 
 
@@ -278,13 +278,13 @@ def kitchen_voids(orders: Iterable[Order]) -> tuple[int, int]:
     count = 0
     amount = 0
     listed = list(orders)
-    seen = {order.id: order for order in listed}
+    carried = CarriedInCorte({order.id: order for order in listed})
     for order in listed:
         for line in order.lines:
             if (
                 line.void is not None
                 and line.sent_at is not None
-                and not carried_kitchen_void(order, line, seen)
+                and not carried.carried(order, line)
             ):
                 count += 1
                 amount += voided_gross(order.lines, line)

@@ -9,7 +9,7 @@ A copy's id is made from its version and the bill it is on (`stable_id`, the tab
 `foldIds.ts` `stableId`), so whatever bills a dish went through, its copy of a version on a bill
 has one id on every tablet. The tablet writes both the ids and the entries, so an entry counts
 only for the line whose id it backs: the copy of its version on that bill (#1444 review). Neither
-proves that a fold made the copy: only a fold the server already held does (`fold_copy`)."""
+proves that a fold made the copy: only a fold the server already held does (`Folds.made`)."""
 
 import datetime as dt
 import hashlib
@@ -105,26 +105,36 @@ def births(events: Iterable[OrderEvent], order: UUID) -> Mapping[UUID, dt.dateti
     }
 
 
-def version_of(order: Order, line: OrderLine) -> UUID:
-    """The version `line` of `order` carries: what `order`'s `copy_of` says, when the line's id
-    is that version's copy on `order`; else the line itself."""
-    claim = copies_in(order.events).get(line.id)
-    if claim is not None and line.id == stable_id("line", claim.line, order.id):
-        return claim.line
-    return line.id
+def versions_of(order: Order) -> dict[UUID, UUID]:
+    """The version each line of `order` carries that `order`'s `copy_of` names, by line id: when
+    the line's id is that version's copy on `order`. A line missing here carries itself."""
+    claims = copies_in(order.events)
+    return {
+        x.id: claim.line
+        for x in order.lines
+        if (claim := claims.get(x.id)) is not None
+        and x.id == stable_id("line", claim.line, order.id)
+    }
 
 
-def backs(source: Order, line: OrderLine, copy: OrderLine, target: UUID) -> bool:
-    """`line` of `source` is the dish `copy` of bill `target` carries: the same item, quantity,
-    price, tax rate and options, and `copy`'s id is that of `line`'s version on `target`."""
-    return copy_key(copy) == copy_key(line) and copy.id == stable_id(
-        "line", version_of(source, line), target
-    )
+def copies_on(
+    source: Order, target: UUID, lines: Iterable[OrderLine]
+) -> dict[UUID, list[tuple[OrderLine, UUID]]]:
+    """`lines` of `source`, each with the version it carries (`versions_of`), by the id that
+    version's copy has on bill `target`: a copy on `target` is looked up by its own id (#1444
+    review round 3: `source`'s `copy_of` is read once, never per pair of lines)."""
+    versions = versions_of(source)
+    found: dict[UUID, list[tuple[OrderLine, UUID]]] = {}
+    for x in lines:
+        version = versions.get(x.id, x.id)
+        found.setdefault(stable_id("line", version, target), []).append((x, version))
+    return found
 
 
 def fold_sources_named(orders: Iterable[Order]) -> set[UUID]:
     """The bills the `merged_in` events of `orders` name: what a push reads besides the orders
-    it names, so a carried void can be tied to a fold the server held (`fold_copy`)."""
+    it names, so a carried void can be tied to a fold the server held (`Folds.made`). Of the
+    bills a push read, only these are in sight; the API reads `fold_sources_needed`'s."""
     return {
         found
         for order in orders
@@ -134,42 +144,64 @@ def fold_sources_named(orders: Iterable[Order]) -> set[UUID]:
     }
 
 
-def fold_copy(
-    target: Order, copy: OrderLine, version: UUID, bills: Mapping[UUID, Order], joined: UUID
-) -> bool:
-    """#1444 review: `copy` is the copy of `version` a fold made on `target`, as the server holds
-    `target` (before the push that joins `joined` into it, or in the corte): `target` has a line of
-    its id, `version`'s on `target`, with the same dish and `sent_at`, which a `copy_of` entry of
-    one of its `merged_in` events names as `version`'s copy; that event is from a bill C, neither
-    `target` nor `joined`, that `bills` holds merged into one of the two, holding a line of
-    `version` of the same dish, sent when the copy was or not sent (the copy was sent later)."""
-    was = next((x for x in target.lines if x.id == copy.id), None)
-    if (
-        was is None
-        or copy.id != stable_id("line", version, target.id)
-        or copy_key(was) != copy_key(copy)
-        or was.sent_at != copy.sent_at
-    ):
-        return False
-    for event in target.events:
-        claim = copies_in([event]).get(copy.id)
-        source_id = as_id(event.data.get("from_order_id"))
-        source = bills.get(source_id) if source_id is not None else None
+class Folds:
+    """#1444 review: the fold copies bill `target` holds (as the server holds it before the push
+    that joins a bill into it, or in the corte), each bill's `copy_of` read once (`made`)."""
+
+    def __init__(self, target: Order, bills: Mapping[UUID, Order]) -> None:
+        self._target = target
+        self._bills = bills
+        self._lines: dict[UUID, OrderLine] = {}
+        for x in target.lines:
+            self._lines.setdefault(x.id, x)
+        # each (copy, version) a `merged_in` event's `copy_of` names, with the bills it came from
+        self._named: dict[tuple[UUID, UUID], set[UUID]] = {}
+        for event in target.events:
+            source_id = as_id(event.data.get("from_order_id"))
+            if source_id is None:
+                continue
+            for copy, claim in copies_in([event]).items():
+                self._named.setdefault((copy, claim.line), set()).add(source_id)
+        self._by_version: dict[UUID, dict[UUID, list[OrderLine]]] = {}
+
+    def _lines_of(self, source: Order) -> dict[UUID, list[OrderLine]]:
+        """`source`'s lines by the version each carries."""
+        found = self._by_version.get(source.id)
+        if found is None:
+            versions = versions_of(source)
+            found = {}
+            for y in source.lines:
+                found.setdefault(versions.get(y.id, y.id), []).append(y)
+            self._by_version[source.id] = found
+        return found
+
+    def made(self, copy: OrderLine, version: UUID, joined: UUID) -> bool:
+        """`copy` is the copy of `version` a fold made on the target: the target has a line of its
+        id, `version`'s on it, with the same dish and `sent_at`, which a `copy_of` entry of one of
+        its `merged_in` events names as `version`'s copy; that event is from a bill C, neither the
+        target nor `joined`, that the bills hold merged into one of the two, holding a line of
+        `version` of the same dish, sent when the copy was or not sent (the copy was sent later)."""
+        target = self._target
+        was = self._lines.get(copy.id)
         if (
-            claim is not None
-            and claim.line == version
-            and source is not None
-            and source.id not in {target.id, joined}
-            and source.merged_into_order_id in {target.id, joined}
-            and any(
-                version_of(source, y) == version
-                and copy_key(y) == copy_key(copy)
-                and y.sent_at in {None, copy.sent_at}
-                for y in source.lines
-            )
+            was is None
+            or copy.id != stable_id("line", version, target.id)
+            or copy_key(was) != copy_key(copy)
+            or was.sent_at != copy.sent_at
         ):
-            return True
-    return False
+            return False
+        key = copy_key(copy)
+        ends = {target.id, joined}
+        for source_id in self._named.get((copy.id, version), ()):
+            source = self._bills.get(source_id)
+            if source is None or source.id in ends or source.merged_into_order_id not in ends:
+                continue
+            if any(
+                copy_key(y) == key and y.sent_at in {None, copy.sent_at}
+                for y in self._lines_of(source).get(version, ())
+            ):
+                return True
+        return False
 
 
 def before_join(void: LineVoid, at: dt.datetime, tolerance: dt.timedelta) -> bool:
@@ -181,55 +213,90 @@ def before_join(void: LineVoid, at: dt.datetime, tolerance: dt.timedelta) -> boo
     return void.at < at + tolerance and void.at != at and void.reason_code != MERGED
 
 
-def joined_at(source: Order, target: Order, at: dt.datetime) -> bool:
-    """`source`, a bill of `target`'s table, is merged into `target` with a `merged_out` event
-    into it at `at`."""
-    return (
-        source.merged_into_order_id == target.id
-        and source.table_id is not None
-        and source.table_id == target.table_id
-        and any(
-            e.kind is OrderEventKind.merged_out
-            and e.at == at
-            and e.data.get("into_order_id") == str(target.id)
-            for e in source.events
-        )
+def joins_into(source: Order, target: Order) -> frozenset[dt.datetime]:
+    """The instants `source`, a bill of `target`'s table merged into `target`, has a `merged_out`
+    event into it at (none for any other bill): read once per pair of bills."""
+    if (
+        source.merged_into_order_id != target.id
+        or source.table_id is None
+        or source.table_id != target.table_id
+    ):
+        return frozenset()
+    into = str(target.id)
+    return frozenset(
+        e.at
+        for e in source.events
+        if e.kind is OrderEventKind.merged_out and e.data.get("into_order_id") == into
     )
 
 
-def carried_kitchen_void(
-    order: Order,
-    line: OrderLine,
-    orders: Mapping[UUID, Order],
-    tolerance: dt.timedelta = DEFAULT_CLOCK_SKEW_TOLERANCE,
-) -> bool:
-    """#1444: a void a join wrote on this order's copy of a dish a person took off after a station
+class CarriedInCorte:
+    """#1444: a void a join wrote on an order's copy of a dish a person took off after a station
     received it, on the bill it joined (`carried_voids`). That take-off is counted on its own
     bill, so the corte does not count it again (`shifts.kitchen_voids`). Only when the corte sees
-    that bill (`orders`), merged into this one at the join, holding the dish sent and taken off
-    before it (`before_join`), and sees the fold that made the copy (`fold_copy`: the bill it came
-    from is in `orders` too); never on an order held `permission_missing`. The corte cannot tell
-    what the server held before a push, so the merge's check is stricter. Anything else is
-    counted: a void counted twice is better than one hidden."""
-    void = line.void
-    if void is None or void.authorized_by is not None or SyncFlag.permission_missing in order.flags:
+    that bill (`orders`), merged into this one at the join, holding the dish sent at the copy's
+    instant (one kitchen ticket: a dish sent twice was cooked twice) and taken off before it
+    (`before_join`), and sees the fold that made the copy (`Folds.made`: the bill it came from is
+    in `orders` too); never on an order held `permission_missing`. The corte cannot tell what the
+    server held before a push, so the merge's check is stricter. Anything else is counted: a void
+    counted twice is better than one hidden. Each bill's events and `copy_of` are read once."""
+
+    def __init__(
+        self, orders: Mapping[UUID, Order], tolerance: dt.timedelta = DEFAULT_CLOCK_SKEW_TOLERANCE
+    ) -> None:
+        self._orders = orders
+        self._tolerance = tolerance
+        self._joins: dict[UUID, dict[tuple[dt.datetime, UUID], list[Order]]] = {}
+        self._copies: dict[UUID, dict[UUID, list[tuple[OrderLine, UUID]]]] = {}
+        self._folds: dict[UUID, Folds] = {}
+
+    def _joins_of(self, order: Order) -> dict[tuple[dt.datetime, UUID], list[Order]]:
+        """The bills joined into `order`, by the instant and the person of each join."""
+        found = self._joins.get(order.id)
+        if found is None:
+            found = {}
+            instants: dict[UUID, frozenset[dt.datetime]] = {}
+            for event in order.events:
+                if event.kind is not OrderEventKind.merged_in:
+                    continue
+                source_id = as_id(event.data.get("from_order_id"))
+                source = self._orders.get(source_id) if source_id is not None else None
+                if source is None:
+                    continue
+                if source.id not in instants:
+                    instants[source.id] = joins_into(source, order)
+                joined = found.setdefault((event.at, event.by), [])
+                if event.at in instants[source.id] and all(s.id != source.id for s in joined):
+                    joined.append(source)
+            self._joins[order.id] = found
+        return found
+
+    def _copies_of(self, source: Order, target: UUID) -> dict[UUID, list[tuple[OrderLine, UUID]]]:
+        """`source`'s sent lines taken off, by their copy's id on `target` (a bill is merged into
+        one bill only, so `target` is the same on every call)."""
+        found = self._copies.get(source.id)
+        if found is None:
+            off = [x for x in source.lines if x.void is not None and x.sent_at is not None]
+            found = self._copies[source.id] = copies_on(source, target, off)
+        return found
+
+    def carried(self, order: Order, line: OrderLine) -> bool:
+        void = line.void
+        if void is None or void.authorized_by is not None:
+            return False
+        if SyncFlag.permission_missing in order.flags:
+            return False
+        for source in self._joins_of(order).get((void.at, void.by), ()):
+            for x, version in self._copies_of(source, order.id).get(line.id, ()):
+                assert x.void is not None
+                if (
+                    x.sent_at == line.sent_at
+                    and before_join(x.void, void.at, self._tolerance)
+                    and copy_key(x) == copy_key(line)
+                ):
+                    folds = self._folds.get(order.id)
+                    if folds is None:
+                        folds = self._folds[order.id] = Folds(order, self._orders)
+                    if folds.made(line, version, source.id):
+                        return True
         return False
-    for event in order.events:
-        if event.kind is not OrderEventKind.merged_in or event.at != void.at or event.by != void.by:
-            continue
-        source_id = as_id(event.data.get("from_order_id"))
-        source = orders.get(source_id) if source_id is not None else None
-        if (
-            source is not None
-            and joined_at(source, order, event.at)
-            and any(
-                x.void is not None
-                and x.sent_at is not None
-                and before_join(x.void, event.at, tolerance)
-                and backs(source, x, line, order.id)
-                and fold_copy(order, line, version_of(source, x), orders, source.id)
-                for x in source.lines
-            )
-        ):
-            return True
-    return False

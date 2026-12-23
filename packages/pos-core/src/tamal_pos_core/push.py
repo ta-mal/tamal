@@ -58,9 +58,10 @@ class StoredDocuments:
     stand behind what it brings (those that started within `pin_session_max` before the
     earliest instant in the push)."""
     fold_sources: Mapping[UUID, Order] = field(default_factory=dict)
-    """#1444 review: the stored orders of the location that the `merged_in` events of `orders`
-    name (`copy_of.fold_sources_named`) and the push does not: what ties a void a join carried
-    to a fold the server held. One also in `orders` may be left out here."""
+    """#1444 review: stored orders of the location that the `merged_in` events of `orders` name
+    and the push does not: what ties a void a join carried to a fold the server held. The API
+    reads only those `carried_voids.fold_sources_needed` names (at most `MAX_FOLD_SOURCES`).
+    One also in `orders` may be left out here."""
 
 
 @dataclass(frozen=True, slots=True)

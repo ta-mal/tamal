@@ -1,4 +1,5 @@
 import type { LineVoid, Order, OrderLine } from '@tamal/api-client';
+import { CLOCK_SKEW_MS } from './copyOf';
 import type { CopyOf, CopySpec } from './foldIds';
 
 /**
@@ -63,11 +64,23 @@ function joinedAt(source: Order, target: Order, at: number): boolean {
 }
 
 /**
+ * A take-off made before a join at `at` (server `copy_of.before_join`): stamped before it, or up
+ * to the clock tolerance after it (a faster tablet's clock), unless it is the join's own void of
+ * a line it moves (at its instant, or with the reason a fold writes).
+ */
+function beforeJoin(take: LineVoid, at: number): boolean {
+  const off = Date.parse(take.at);
+  if (off < at) return true;
+  return off < at + CLOCK_SKEW_MS && off !== at && take.reason_code !== 'merged';
+}
+
+/**
  * A void the corte counts: of a line a station received (contract 5.5), but not one a join
- * carried (#1444) of a take-off counted on its own bill (server `copy_of.carried_kitchen_void`):
+ * carried (#1444) of a take-off counted on its own bill (server `copy_of.CarriedInCorte`):
  * by the joiner at a `merged_in` event's instant, with nobody's authorization, on a bill not held
  * `permission_missing`, when `orders` holds the bill joined then, of this table, with the same
- * dish sent and taken off before. Anything else counts: twice is better than hidden. The server
+ * dish sent at the same instant and taken off before (`beforeJoin`). Anything else counts: twice
+ * is better than hidden. The server
  * also ties the copy's id to the dish's version and to the fold behind it; the tablet's ids take
  * a hash it cannot make here at once, and its own documents name only copies it made.
  */
@@ -81,6 +94,7 @@ export function isKitchenVoid(
   const at = Date.parse(line.void.at);
   if (authorized_by != null || (order.flags ?? []).includes('permission_missing')) return true;
   const key = copyKey(line);
+  const sent = Date.parse(line.sent_at);
   const carried = (order.events ?? []).some((e) => {
     if (e.kind !== 'merged_in' || Date.parse(e.at) !== at || e.by !== by) return false;
     const from: unknown = e.data?.from_order_id;
@@ -90,7 +104,11 @@ export function isKitchenVoid(
       joinedAt(source, order, at) &&
       (source.lines ?? []).some(
         (x) =>
-          x.void != null && x.sent_at != null && Date.parse(x.void.at) < at && copyKey(x) === key,
+          x.void != null &&
+          x.sent_at != null &&
+          Date.parse(x.sent_at) === sent &&
+          beforeJoin(x.void, at) &&
+          copyKey(x) === key,
       )
     );
   });

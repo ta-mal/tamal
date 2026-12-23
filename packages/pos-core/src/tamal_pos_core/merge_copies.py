@@ -23,8 +23,9 @@ when the server first received it. Only an order that:
 - is of the business date every new line of this order is checked on
   (`prices.days_checked`: an order of another day, or a backdated one, backs nothing);
 
-and only its lines that are not superseded (since #1444, #1445: a superseded line, and one the
-server held taken off, back only a copy that charges nothing, see `copied_lines`), that the
+and only its lines that are not superseded (since #1444, #1445: a superseded line backs only a
+copy that charges nothing, and one the server held taken off only a copy taken off, see
+`copied_lines`), that the
 server held live and that this push voids
 at or after the `merged_out` event less `PushContext.clock_skew_tolerance` (a live line was not
 moved), with a void that is not prepared (#626, proposed: a dish thrown away was not moved).
@@ -144,24 +145,28 @@ def copied_lines(
     # that charges nothing never takes the slot of one that does. A line whose price a manager
     # approved backs no superseded copy: a later version's take-off can make it charge again, and
     # the approval is not proved again then. A copy taken off never charges again, so any line
-    # backs it. Copies that charge pick first, then superseded ones, then those taken off.
+    # backs it, and a line taken off backs only such a copy (round 3 review: its own copy, taken
+    # off with no approval, must not back a superseded copy one fold later). Copies that charge
+    # pick first, then superseded ones, then those taken off.
     live: Counter[LineKey] = Counter()  # lines that charged, with no approval
     live_approved: Counter[LineKey] = Counter()
-    quiet: Counter[LineKey] = Counter()  # lines that charge nothing, with no approval
+    quiet: Counter[LineKey] = Counter()  # superseded live lines, with no approval
     quiet_approved: Counter[LineKey] = Counter()
+    off: Counter[LineKey] = Counter()  # lines taken off, with no approval
+    off_approved: Counter[LineKey] = Counter()
     counted = [s for s in sources if all(day == s.business_date for day in days)]
     for source in counted:
         for line in source.lines:
             voided = source.voided.get(line.id)
             approved = line.price_approval is not None
             if line.void is not None:
-                (quiet_approved if approved else quiet)[copy_key(line)] += 1
+                (off_approved if approved else off)[copy_key(line)] += 1
             elif voided is not None and voided >= source.merged_at - tolerance:
                 if line.superseded_by is None:
                     (live_approved if approved else live)[copy_key(line)] += 1
                 else:
                     (quiet_approved if approved else quiet)[copy_key(line)] += 1
-    if not any((live, live_approved, quiet, quiet_approved)):
+    if not any((live, live_approved, quiet, quiet_approved, off, off_approved)):
         return frozenset()
     since = min(s.merged_at for s in counted) - tolerance
     seen = {line.id for line in stored.lines} if stored is not None else set()
@@ -170,8 +175,8 @@ def copied_lines(
     copies: set[UUID] = set()
     pools_of = (
         (live_approved, live),  # a copy that charges
-        (quiet, live),  # superseded: never an approved line
-        (quiet_approved, quiet, live_approved, live),  # taken off
+        (quiet, live),  # superseded: never an approved line nor one taken off
+        (off_approved, off, quiet_approved, quiet, live_approved, live),  # taken off
     )
     for kind, pools in enumerate(pools_of):
         for held, line in mine:

@@ -8,6 +8,7 @@ take-off stamped a little after the join by a fast clock still counts as before 
 from typing import Any
 from uuid import UUID
 
+import pytest
 from fold_world_docs import (
     A,
     B,
@@ -143,12 +144,18 @@ def test_a_take_off_stamped_past_the_clock_tolerance_after_the_join_is_held() ->
     assert kitchen_voids([after[A], after[B], after[C]])[0] == 4
 
 
-def test_a_take_off_of_a_copy_unsent_on_its_bill_carries_to_the_copy_sent_on_the_other() -> None:
-    """C's dish unsent when folded into B and into A; A's tablet then sent A's copy. A manager
-    takes B's (unsent) copy off; B joins A: carried, and the corte counts it on A."""
+@pytest.mark.parametrize("b_sent", [None, 320], ids=["unsent-on-B", "sent-apart-on-B"])
+def test_a_take_off_of_a_copy_not_sent_with_the_other_is_held_and_counted(
+    b_sent: float | None,
+) -> None:
+    """C's dish unsent when folded into B and into A; A's tablet then sent A's copy, and B's
+    tablet B's copy apart or not at all. A manager takes B's copy off; B joins A. Two kitchen
+    tickets, or one on A alone, are not the dish taken off on B (round 3 review: the copy and
+    the dish taken off must be sent at one instant): A is held for a manager, and the corte
+    counts A's void."""
     c1 = line(3, t=61, item=2)
     c_a = copy(c1, A, TAP, sent_at=at(TAP + 5))
-    c_b = copy(c1, B, 300)
+    c_b = copy(c1, B, 300, sent_at=None if b_sent is None else at(b_sent))
     held = {
         A: bill(1, [A1, c_a], [merged_in(1, TAP, C, [entry(c_a.id, c1.id, c1.id)])], id=A),
         B: bill(2, [c_b], [merged_in(2, 300, C, [entry(c_b.id, c1.id, c1.id)])], id=B),
@@ -160,5 +167,6 @@ def test_a_take_off_of_a_copy_unsent_on_its_bill_carries_to_the_copy_sent_on_the
     joined_a = bill(1, [A1, carried(c_a, JOIN_B)], [*held[A].events, merged_in(7, JOIN_B, B, [])],
                     id=A)  # fmt: skip
     flags, after = push([joined_a, joined_b], held)
-    assert flags[A] == []
-    assert kitchen_voids([after[A], after[B], after[C]])[0] == 1  # on A: only A's was cooked
+    assert MISSING in flags[A]
+    # A's void, and B's when B's copy was sent too
+    assert kitchen_voids([after[A], after[B], after[C]])[0] == (1 if b_sent is None else 2)
