@@ -26,6 +26,25 @@ export function partlyOff(order: Order, qty: string, rest: string): Order {
   return { ...order, lines };
 }
 
+/**
+ * The live unsent line of `qty` changed, its new version sent: once that version is voided the
+ * old one is left voided as unsent with no `superseded_by` (`offTheOrder`).
+ */
+export function changedAndSent(order: Order, qty: string): Order {
+  const lines = (order.lines ?? []).flatMap((line): OrderLine[] => {
+    if (line.qty !== qty || line.void != null) return [line];
+    const unsent = { ...off('2026-12-13T18:04:00.000Z'), reason_code: 'not_sent' };
+    const next: OrderLine = {
+      ...line,
+      id: id(991),
+      replaces_line_id: line.id,
+      sent_at: '2026-12-13T18:05:00.000Z',
+    };
+    return [{ ...line, void: unsent, superseded_by: null }, next];
+  });
+  return { ...order, lines };
+}
+
 /** The live line of `qty` taken off the bill whole. */
 export function takenOff(order: Order, qty: string): Order {
   const lines = (order.lines ?? []).map((line): OrderLine =>

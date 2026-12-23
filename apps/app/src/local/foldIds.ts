@@ -55,15 +55,23 @@ export async function alreadyOn(read: Read, source: Order, target: Order): Promi
 /**
  * Where the dish of line `lineId` stands on `bill` now: the line itself, the newer version that
  * superseded it (a changed dish), or the line that holds the rest of a partial void (#1302),
- * followed to the end. Undefined when the bill has no such line.
+ * followed to the end. A version voided as unsent when a newer one was voided (`offTheOrder`)
+ * leads to that newer version. Undefined when the bill has no such line.
  */
 export function dishEnd(bill: Order, lineId: string): OrderLine | undefined {
-  const byId = new Map((bill.lines ?? []).map((line) => [line.id, line]));
+  const lines = bill.lines ?? [];
+  const byId = new Map(lines.map((line) => [line.id, line]));
   let line = byId.get(lineId);
   for (let step = 0; line !== undefined && step < 16; step += 1) {
+    const at = line;
+    const rest = at.void != null ? [...liveLineIds(bill, [at.id])][0] : undefined;
     const next =
-      line.void != null ? [...liveLineIds(bill, [line.id])][0] : (line.superseded_by ?? undefined);
-    if (next === undefined || next === line.id) return line;
+      at.void == null
+        ? (at.superseded_by ?? undefined)
+        : rest !== undefined && rest !== at.id
+          ? rest
+          : lines.find((each) => each.replaces_line_id === at.id && each.id !== at.id)?.id;
+    if (next === undefined) return at;
     line = byId.get(next);
   }
   return line;
