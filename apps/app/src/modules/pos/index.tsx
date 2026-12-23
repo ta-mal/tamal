@@ -1,4 +1,6 @@
-import { useCallback, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
+import { claimOrder, noteWhere } from '../../pin/resume';
+import { usePosContext } from './PosContext';
 import { SentToast, sentText, type SentNotice } from './SentToast';
 import { ModulePlaceholder } from '../ModulePlaceholder';
 import type { ModuleScreenProps } from '../types';
@@ -20,9 +22,19 @@ export default function PosModule(props: ModuleScreenProps) {
   // Only a paired tablet holds a local database; the manager's browser has none.
   const paired = useSyncState().active;
   // The order being taken: it replaces the floor until the person goes back to the tables.
-  const [ordering, setOrdering] = useState<OrderTarget | null>(null);
+  // D27: an idle lock keeps the order the waiter had open for their own PIN.
+  const staffId = usePosContext()?.staffId ?? '';
+  const [ordering, setOrdering] = useState<OrderTarget | null>(() => claimOrder(staffId));
+  useEffect(() => {
+    // The sheets a tap opened with (Cobrar, Dividir) are not part of where the person was.
+    noteWhere({ order: ordering === null ? null : { ...ordering, pay: false, split: false } });
+    return () => {
+      noteWhere({ order: null });
+    };
+  }, [ordering]);
   // #1038: after "Enviar" the waiter is back on Mesas for 5 s with a way back to the table.
   const [sentNotice, setSentNotice] = useState<SentNotice | null>(null);
+  const [fresh, setFresh] = useState(0);
   const noticeGone = useCallback(() => {
     setSentNotice(null);
   }, []);
@@ -30,10 +42,16 @@ export default function PosModule(props: ModuleScreenProps) {
     return (
       <>
         <OrderScreen
+          key={fresh}
           target={ordering}
           headingLevel={props.headingLevel}
           onLeave={() => {
             setOrdering(null);
+          }}
+          onOpenAnother={(target) => {
+            // D32: a new check on the table starts a new screen, not the closed order's state.
+            setFresh((n) => n + 1);
+            setOrdering(target);
           }}
           onSent={({ orderId, title, stations, rerouted }) => {
             setSentNotice({
