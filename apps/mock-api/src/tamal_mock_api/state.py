@@ -19,6 +19,7 @@ from typing import Literal
 from uuid import UUID, uuid4
 
 from tamal_contracts.catalog import MenuCategory, MenuItem, ModifierGroup
+from tamal_contracts.finance import CardTerminal
 from tamal_contracts.identity import Location, TenantSettings
 from tamal_contracts.permissions import Permission, Role
 from tamal_contracts.pos import (
@@ -122,6 +123,8 @@ class PosState:
         self.settings: tuple[int, TenantSettings] = (0, demo.SETTINGS)
         # #305: the unsaved-settings token's restaurant, until its first PATCH of the settings
         self.unsaved_settings_saved = False
+        # #1452: the card terminals made through the finance API, after the demo's own (none).
+        self.card_terminals: list[CardTerminal] = list(demo.CARD_TERMINALS)
         self.qr_pay_enabled = True  # #870: `PATCH /v1/locations/{id}/payment-account`
         # The demo documents go through the same merge, so what a device pulls is already in
         # the form the server keeps (lines by time, then id).
@@ -323,10 +326,20 @@ class PosState:
                 # #1399: the terminals the back office made (none in the demo)
                 "card_terminals": [
                     CardTerminalRef(id=t.id, name=t.name, starts_on=t.starts_on, ends_on=t.ends_on)
-                    for t in demo.CARD_TERMINALS
+                    for t in self.card_terminals
                 ],
             }
         )
+
+    def change_card_terminal(self, terminal: CardTerminal) -> None:
+        self.save_card_terminal(terminal)
+
+    def save_card_terminal(self, terminal: CardTerminal) -> CardTerminal:
+        """#1452: keeps a terminal made or changed in finance, and marks the settings changed so
+        a tablet that already paired learns of it in its next pull."""
+        self.card_terminals = [t for t in self.card_terminals if t.id != terminal.id] + [terminal]
+        self.settings = (self._next(), self.settings[1])
+        return terminal
 
     # What a device reads ----------------------------------------------------------------------
 

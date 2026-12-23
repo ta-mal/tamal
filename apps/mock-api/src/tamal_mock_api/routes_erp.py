@@ -25,6 +25,7 @@ from tamal_mock_api.kit import (
     perm,
     user_bearer,
 )
+from tamal_mock_api.state import STATE
 
 router = APIRouter(prefix="/v1", dependencies=[Depends(user_bearer)])
 LocationId = Annotated[UUID, Query(description="The location to answer for.")]
@@ -709,7 +710,7 @@ def list_card_terminals(
     _location(location_id)
     rows = [
         t
-        for t in demo.CARD_TERMINALS
+        for t in STATE.card_terminals
         if include_inactive or t.ends_on is None or t.ends_on >= demo.TODAY
     ]
     return page(rows, limit, cursor)
@@ -788,14 +789,17 @@ crud(
     resource=f.CardTerminal,
     create=f.CardTerminalCreate,
     update=f.CardTerminalUpdate,
-    items=lambda: demo.CARD_TERMINALS,
+    items=lambda: STATE.card_terminals,
     read=P.finance_read,
     write=P.settings_manage,
     listed=False,
     can_delete=False,
     can_read=False,
     what_es="card terminal",
-    build=lambda b: f.CardTerminal(id=uuid4(), version=1, **b.model_dump()),
+    changed=lambda row: STATE.change_card_terminal(row),
+    build=lambda b: STATE.save_card_terminal(
+        f.CardTerminal(id=uuid4(), version=1, **b.model_dump())
+    ),
 )
 crud(
     router,
