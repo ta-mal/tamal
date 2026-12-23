@@ -23,7 +23,10 @@ when the server first received it. Only an order that:
 - is of the business date every new line of this order is checked on
   (`prices.days_checked`: an order of another day, or a backdated one, backs nothing);
 
-and only its lines that are not superseded, that the server held live and that this push voids
+and only its lines that are not superseded (since #1444, #1445: a superseded line backs only a
+copy that charges nothing, and one the server held taken off only a copy taken off, see
+`copied_lines`), that the
+server held live and that this push voids
 at or after the `merged_out` event less `PushContext.clock_skew_tolerance` (a live line was not
 moved), with a void that is not prepared (#626, proposed: a dish thrown away was not moved).
 A copy is created at or after the earliest such merge, less the same tolerance (a line rung
@@ -115,6 +118,13 @@ def sources_of(
     return [x for x in found if x is not None]
 
 
+def _kind(line: OrderLine) -> int:
+    """0: the line charges; 1: superseded, live; 2: taken off."""
+    if line.void is not None:
+        return 2
+    return 0 if line.superseded_by is None else 1
+
+
 def copied_lines(
     stored: Order | None,
     merged: Order,
@@ -126,27 +136,56 @@ def copied_lines(
     """The ids of the lines of `merged` the server had not received (`stored` is what it had)
     that are copies of a line of `sources` (see the module). `days`: the business dates its new
     lines are checked on."""
-    available: Counter[LineKey] = Counter()
+    # #1444, #1445 (proposed, recommended default): a superseded line, and a line the server held
+    # taken off, back a copy too, but only one that charges nothing either (superseded or
+    # voided). Since #1440 a fold writes, with a changed version, copies of its earlier versions,
+    # superseded as on the bill they came from, and since #1444 copies of the dishes taken off,
+    # taken off. Each such line was checked when the server first received it, and a line that
+    # charges can still only be backed by a line that did. Lines that charge pick first, so a copy
+    # that charges nothing never takes the slot of one that does. A line whose price a manager
+    # approved backs no superseded copy: a later version's take-off can make it charge again, and
+    # the approval is not proved again then. A copy taken off never charges again, so any line
+    # backs it, and a line taken off backs only such a copy (round 3 review: its own copy, taken
+    # off with no approval, must not back a superseded copy one fold later). Copies that charge
+    # pick first, then superseded ones, then those taken off.
+    live: Counter[LineKey] = Counter()  # lines that charged, with no approval
+    live_approved: Counter[LineKey] = Counter()
+    quiet: Counter[LineKey] = Counter()  # superseded live lines, with no approval
+    quiet_approved: Counter[LineKey] = Counter()
+    off: Counter[LineKey] = Counter()  # lines taken off, with no approval
+    off_approved: Counter[LineKey] = Counter()
     counted = [s for s in sources if all(day == s.business_date for day in days)]
     for source in counted:
         for line in source.lines:
             voided = source.voided.get(line.id)
-            if line.superseded_by is not None or voided is None:
-                continue
-            if voided >= source.merged_at - tolerance:
-                available[copy_key(line)] += 1
-    if not available:
+            approved = line.price_approval is not None
+            if line.void is not None:
+                (off_approved if approved else off)[copy_key(line)] += 1
+            elif voided is not None and voided >= source.merged_at - tolerance:
+                if line.superseded_by is None:
+                    (live_approved if approved else live)[copy_key(line)] += 1
+                else:
+                    (quiet_approved if approved else quiet)[copy_key(line)] += 1
+    if not any((live, live_approved, quiet, quiet_approved, off, off_approved)):
         return frozenset()
     since = min(s.merged_at for s in counted) - tolerance
     seen = {line.id for line in stored.lines} if stored is not None else set()
-    for line in stored.lines if stored is not None else ():
-        key = copy_key(line)
-        if available[key] > 0 and line.created_at >= since:
-            available[key] -= 1
+    mine = [(True, x) for x in (stored.lines if stored is not None else ())]
+    mine += [(False, x) for x in merged.lines if x.id not in seen]
     copies: set[UUID] = set()
-    for line in merged.lines:
-        key = copy_key(line)
-        if line.id not in seen and line.created_at >= since and available[key] > 0:
-            available[key] -= 1
-            copies.add(line.id)
+    pools_of = (
+        (live_approved, live),  # a copy that charges
+        (quiet, live),  # superseded: never an approved line nor one taken off
+        (off_approved, off, quiet_approved, quiet, live_approved, live),  # taken off
+    )
+    for kind, pools in enumerate(pools_of):
+        for held, line in mine:
+            if _kind(line) != kind or line.created_at < since:
+                continue
+            key = copy_key(line)
+            pool = next((p for p in pools if p[key] > 0), None)
+            if pool is not None:
+                pool[key] -= 1
+                if not held:
+                    copies.add(line.id)
     return frozenset(copies)

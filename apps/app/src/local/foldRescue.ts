@@ -2,7 +2,7 @@ import type { Order, OrderLine } from '@tamal/api-client';
 import { counts } from '@tamal/money';
 import { type Actor, eventOf, instantOf, PosError, placeNewDish, saved, uuidv7 } from './orderDocs';
 import { copyPlan, type CopySpec } from './foldIds';
-import { copiedVoid, copyOfData } from './transferDocs';
+import { copyOfData, copyState } from './foldCopies';
 import type { JoinDeps } from './tableJoin';
 
 /**
@@ -87,7 +87,8 @@ export function moveStranded(
     // #1440: a copy of a changed version names the copy of the version before it.
     replaces_line_id: plan[line.id]?.replaces ?? null,
     superseded_by: null,
-    void: plan[line.id]?.voided === true ? copiedVoid(line, actor.by, at) : null,
+    // #1444: a version taken off goes taken off and unsent: no kitchen void, no PIN.
+    ...copyState(line, plan[line.id], actor.by, at),
     discount: null,
     changed_at: { check: null, discount: null },
   }));
@@ -149,6 +150,7 @@ async function chainToOpen(read: JoinDeps['read'], source: Order): Promise<Order
  * The move of `actor`'s dishes stranded on the cancelled `source` to the open bill its chain of
  * folds ends on (see the top); null when nothing moves.
  */
+// TODO: #1447 carry on a take-off made on a bill another tablet folded away meanwhile.
 export async function rescueOne(
   read: JoinDeps['read'],
   source: Order,

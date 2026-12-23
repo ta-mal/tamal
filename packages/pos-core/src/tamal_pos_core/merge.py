@@ -58,7 +58,9 @@ from tamal_contracts.pos import (
 from tamal_contracts.sync import PushEntity, PushOutcome, PushRejection, PushResult
 from tamal_pos_core.auto_join import NO_AUTO_JOIN, auto_join_of
 from tamal_pos_core.cancel_cycle import approver_lost_void, cancelled_with_no_event
+from tamal_pos_core.carried_voids import carried_voids
 from tamal_pos_core.context import UNCHECKED, PushContext
+from tamal_pos_core.copy_of import births
 from tamal_pos_core.flags import (
     STICKY,
     changes_money_facts,
@@ -400,13 +402,14 @@ def _join(old: Order, new: Order) -> Order:
     change disagree (a broken client) does `old`, what the server saw first, decide.
     Joining a document with itself gives its canonical form: one entry per id, in order,
     amounts computed."""
-    lines = _union(old.lines, new.lines, _merge_line)
-    lines.sort(key=lambda line: (line.created_at, line.id))
-    lines = with_superseded(lines)  # of the lines that replaced one another, one counts
-    payments = _union(old.payments, new.payments, _merge_payment)
-    payments.sort(key=lambda p: (p.created_at, p.id))
     events: list[OrderEvent] = _union(old.events, new.events, _keep_first)
     events.sort(key=lambda e: (e.at, e.id))
+    lines = _union(old.lines, new.lines, _merge_line)
+    lines.sort(key=lambda line: (line.created_at, line.id))
+    # Of the lines that replaced one another, one counts; a copy as born (#1445).
+    lines = with_superseded(lines, births(events, old.id))
+    payments = _union(old.payments, new.payments, _merge_payment)
+    payments.sort(key=lambda p: (p.created_at, p.id))
     merged_into = _merged_into(old, new)
 
     values, clocks = _merge_facts(old, new, _ORDER_FACTS)
@@ -683,6 +686,11 @@ def merge_order(
         if ctx.proof_keys is not UNCHECKED and not approver_lost_void(stored, merged, ctx.staff):
             flags.add(SyncFlag.identity_unverified)
     auto = auto_join_of(merged, sight) if sight is not None else NO_AUTO_JOIN
+    # #1444: a person's void a join carried to the copy of the same dish needs no new PIN.
+    carried = carried_voids(
+        merged, sight, stored, ctx.staff, partial(_proven, ctx=ctx), ctx.clock_skew_tolerance
+    )
+    auto = replace(auto, lines=auto.lines | carried)
     # #1334: a no-PIN undo the server received too long after the payment is stored, never
     # refused, and held `permission_missing` like any act without its permission.
     flags |= state_flags_of_order(merged, ctx, auto, unvouched_undos(stored, merged, ctx))

@@ -65,6 +65,7 @@ from tamal_contracts.sync import (
     document_size,
 )
 from tamal_pos_core import PushContext, PushMerge, StoredDocuments, business_date, merge_push
+from tamal_pos_core.carried_voids import fold_sources_needed
 from tamal_pos_core.context import DEFAULT_PIN_SESSION_MAX
 from tamal_pos_core.undo_charge import UNDO_CHARGE_REASON
 
@@ -284,6 +285,17 @@ def _merge_and_write(
         cash_movements=[movement.id for movement in cash],
         pin_sessions=[session.id for session in sessions],
     )
+    # #1444 review: a carried void is exempt only over a fold the server held, so the push reads
+    # the bills behind the folds of the copies it may carry onto, at most `MAX_FOLD_SOURCES`, of
+    # this location only (`app.pos_push_documents`; another location's is not read, refuses nil).
+    folded = fold_sources_needed(orders, stored.orders)
+    fold_sources = (
+        push_store.load_documents(
+            conn, device.device_id, orders=folded, shifts=(), cash_movements=(), pin_sessions=()
+        ).orders
+        if folded
+        else {}
+    )
     # #1334: only an order that holds or brings a no-PIN undo needs the server's receipts of its
     # payments and reversals.
     if any(
@@ -383,6 +395,7 @@ def _merge_and_write(
                 payments_received=stored.payments_received,
                 reversals_received=stored.reversals_received,
                 pin_sessions={**{s.id: s for s in known.pin_sessions}, **stored.pin_sessions},
+                fold_sources=fold_sources,
             ),
             ctx,
         )

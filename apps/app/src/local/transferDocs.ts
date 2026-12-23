@@ -1,6 +1,7 @@
-import type { LineVoid, Order, OrderLine } from '@tamal/api-client';
+import type { Order, OrderLine } from '@tamal/api-client';
 import { counts } from '@tamal/money';
-import type { CopyOf, CopySpec } from './foldIds';
+import { copyOfData, copyState, withCarriedVoids } from './foldCopies';
+import type { CopySpec } from './foldIds';
 import {
   type Actor,
   cancelCycle,
@@ -175,33 +176,6 @@ export interface MergeInput {
   discountProofs?: Readonly<Record<string, string>>;
 }
 
-/**
- * #1440: what a fold's `merged_in` event says of the copies it added (`data.copy_of`): a list of
- * `{copy, dish, line}`, ids only as values (the server masks text in keys, ids as values never);
- * nothing when it added no planned copy.
- */
-export function copyOfData(added: readonly CopySpec[]): {
-  copy_of?: ({ copy: string } & CopyOf)[];
-} {
-  if (added.length === 0) return {};
-  return { copy_of: added.map((s) => ({ copy: s.id, dish: s.dish, line: s.line })) };
-}
-
-/**
- * #1440: the void a copy of an earlier version taken off on its bill goes with, at the fold's
- * instant (never before the copy) and by the person folding: nobody sent it, so no PIN.
- */
-export function copiedVoid(line: OrderLine, by: string, at: string): LineVoid {
-  return {
-    at,
-    by,
-    authorized_by: null,
-    reason_code: line.void?.reason_code ?? 'merged',
-    note: null,
-    was_prepared: false,
-  };
-}
-
 /** The dishes of `source` that go over with a discount or courtesy (#850). */
 export function discountedToCopy(source: Order): OrderLine[] {
   return standing(source).filter((line) => line.discount != null);
@@ -306,7 +280,7 @@ export function mergeOrders(
   const planned: OrderLine[] = [];
   for (const [lineId, spec] of Object.entries(plan)) {
     const line = sourceLines.get(lineId);
-    // TODO: #1444 a sent copy voided (whole or in part) on the source stays charged here.
+    // #1444: a copy of a dish taken off on the source that the target holds is taken off there.
     if (line === undefined || taken.has(spec.id)) continue;
     taken.add(spec.id);
     planned.push(line);
@@ -349,12 +323,13 @@ export function mergeOrders(
       // #1440: a copy of a changed version names the copy of the version before it.
       replaces_line_id: spec?.replaces ?? null,
       superseded_by: null,
-      void: spec?.voided === true ? copiedVoid(line, actor.by, at) : null,
+      // #1444: a copy of a dish taken off goes taken off and unsent: no kitchen void, no PIN.
+      ...copyState(line, spec, actor.by, at),
       // A discount goes with its dish as a new fact of the join: the same kind and value and reason,
       // given by the actor, allowed by the manager whose proof was made for this copy (a proof is
       // bound to the line's id, so the old one would not check). An order-wide one is refused.
       discount:
-        line.discount == null || !head
+        line.discount == null || !head || spec?.voided === true
           ? null
           : {
               ...line.discount,
@@ -363,7 +338,10 @@ export function mergeOrders(
               authorized_by: discountsBy,
               authorization_proof: discountsBy === null ? null : (discountProofs[id] ?? ''),
             },
-      changed_at: { check: null, discount: line.discount == null || !head ? null : at },
+      changed_at: {
+        check: null,
+        discount: line.discount == null || !head || spec?.voided === true ? null : at,
+      },
     };
   });
 
@@ -436,7 +414,7 @@ export function mergeOrders(
     target,
     at,
     {
-      lines: [...(target.lines ?? []), ...copies],
+      lines: [...withCarriedVoids(target.lines ?? [], plan, sourceLines, actor.by, at), ...copies],
       ...(guestsChange || note !== null || name !== null
         ? {
             changed_at: {

@@ -174,4 +174,59 @@ describe('two folds of one bill (#1440)', () => {
       expectOnce(world);
     }
   });
+
+  it('#1444, #1445: with sends and take-offs too, each dish charges what the people did', async () => {
+    const devices: Device[] = ['X', 'Y', 'Z'];
+    const ops = ['push', 'pull', 'rescue', 'fold', 'change', 'send', 'takeOff', 'partOff'] as const;
+    // A fixed seed (mulberry32): the same runs every time; a failure names its run and steps.
+    let seed = 1444;
+    const next = (n: number): number => {
+      seed = (seed + 0x6d2b79f5) | 0;
+      let t = Math.imul(seed ^ (seed >>> 15), 1 | seed);
+      t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+      return (((t ^ (t >>> 14)) >>> 0) % 1_000_000) % n;
+    };
+    let judged = 0;
+    for (let run = 0; run < 600; run += 1) {
+      const world = new World(devices);
+      // Clocks up to a minute off, a few ms apart per tablet so no two versions are born at once.
+      devices.forEach((device, n) => {
+        world.skew(device, (next(5) - 2) * 30_000 + n * 7);
+      });
+      world.open('X', 'A');
+      world.open('Y', 'B');
+      world.open('Z', 'C');
+      // Half the runs start with C's dish changed and sent, so take-offs meet folded sent dishes.
+      if (next(2) === 0) {
+        world.change('Z', 'C', 2, 3);
+        world.send('Z', 'C');
+      }
+      const steps: string[] = [];
+      for (let count = 3 + next(16); count > 0; count -= 1) {
+        const op = ops[next(ops.length)] ?? 'push';
+        const device = devices[next(devices.length)] ?? 'X';
+        const bill = ['A', 'B', 'C'][next(3)] ?? 'A';
+        const pick = next(3);
+        steps.push(`${op}:${device}:${bill}:${pick}`);
+        if (op === 'push') world.push(device);
+        else if (op === 'pull') world.pull(device);
+        else if (op === 'rescue') await world.rescue(device);
+        else if (op === 'fold') await world.fold(device, pick);
+        else if (op === 'send') world.send(device, bill);
+        else if (op === 'takeOff') world.takeOff(device, bill, pick);
+        else if (op === 'partOff') world.partOff(device, bill, pick);
+        else world.change(device, bill, pick);
+      }
+      await world.settle();
+      const { expected, charged } = world.oracle();
+      judged += expected.filter((each) => each !== null).length;
+      // Never charged twice where nothing conflicts, and what the people did.
+      expect({ run, steps, charged }).toEqual({ run, steps, charged: expected });
+      for (const view of world.views.values()) {
+        for (const [orderId, doc] of world.server) expect(view.get(orderId)).toEqual(doc);
+      }
+    }
+    // Most dishes are judged: the ones left out are conflicts on one bill too.
+    expect(judged).toBeGreaterThan(600 * 3 * 0.8);
+  });
 });

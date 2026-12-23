@@ -11,6 +11,7 @@ import type {
   Totals,
 } from '@tamal/api-client';
 import { computeOrder, lineGross, MONEY_LIMITS } from '@tamal/money';
+import { type Births, birthsOf } from './copyOf'; // #1445
 import { netDues } from './leftoverChecks';
 import { activeQrCheckouts, isOverpaid } from './qrPay';
 
@@ -133,10 +134,9 @@ export function noTotals(): Totals {
 /**
  * Lines joined by `replaces_line_id` are one family (contract 5.1 rule 10). In a family a
  * voided line never counts, a sent line counts, and when none was sent the one created last
- * counts; every other line is superseded by the one that counts (the last one). Worked out
- * again after every change, never trusted from before.
+ * counts (a copy as born, #1445); every other line is superseded by it. Worked out anew.
  */
-function withSupersession(lines: readonly OrderLine[]): OrderLine[] {
+function withSupersession(lines: readonly OrderLine[], births: Births): OrderLine[] {
   const root = new Map<string, string>();
   const find = (lineId: string): string => {
     let at = lineId;
@@ -144,8 +144,7 @@ function withSupersession(lines: readonly OrderLine[]): OrderLine[] {
     return at;
   };
   for (const line of lines) root.set(line.id, line.id);
-  // #1440: lines that name one the order does not hold (copies a fold made of the versions of
-  // one dish name its first copy) are one family too, keyed by that id.
+  // #1440: lines naming one the order does not hold (a fold's copies) are one family, by that id.
   for (const line of lines) {
     if (line.replaces_line_id != null && !root.has(line.replaces_line_id)) {
       root.set(line.replaces_line_id, line.replaces_line_id);
@@ -161,9 +160,9 @@ function withSupersession(lines: readonly OrderLine[]): OrderLine[] {
     const key = find(line.id);
     families.set(key, [...(families.get(key) ?? []), line]);
   }
-  // By the instant, not the text: instants may carry different offsets.
-  const newest = (a: OrderLine, b: OrderLine): number =>
-    Date.parse(a.created_at) - Date.parse(b.created_at) || (a.id < b.id ? -1 : 1);
+  // By the instant, not the text (offsets differ); a copy by its version's birth (#1445).
+  const born = (l: OrderLine) => births.get(l.id) ?? Date.parse(l.created_at);
+  const newest = (a: OrderLine, b: OrderLine) => born(a) - born(b) || (a.id < b.id ? -1 : 1);
   const supersededBy = new Map<string, string | null>();
   for (const family of families.values()) {
     const alive = family.filter((line) => line.void == null);
@@ -194,12 +193,13 @@ export function saved(
   patch: Partial<Order>,
   events: OrderEvent[] = [],
 ): Order {
-  const lines = withSupersession(patch.lines ?? order.lines ?? []);
+  const all = [...(order.events ?? []), ...events];
+  const lines = withSupersession(patch.lines ?? order.lines ?? [], birthsOf(all));
   return computeOrder({
     ...order,
     ...patch,
     lines,
-    events: [...(order.events ?? []), ...events],
+    events: all,
     updated_at: Date.parse(now) > Date.parse(order.updated_at) ? now : order.updated_at,
   });
 }
