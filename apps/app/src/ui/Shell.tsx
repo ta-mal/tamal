@@ -3,6 +3,8 @@ import type { ReactNode } from 'react';
 interface ShellProps {
   /** Who or where, on the right of the forest bar. */
   context?: { strong: string; rest?: string } | undefined;
+  /** The branch on screen, beside the brand. */
+  branch?: string | undefined;
   /** Extra controls in the bar (a lock button, sign out). */
   actions?: ReactNode;
   center?: boolean;
@@ -19,6 +21,7 @@ interface ShellProps {
 /** The forest shell with the glazed panel inside it (DESIGN.md, three layers). */
 export function Shell({
   context,
+  branch,
   actions,
   center = false,
   nav,
@@ -39,6 +42,7 @@ export function Shell({
           </span>
           Tamal
         </span>
+        {branch !== undefined && <span className="shell-branch">{branch}</span>}
         {context !== undefined && (
           <span className="shell-context">
             <strong>{context.strong}</strong>

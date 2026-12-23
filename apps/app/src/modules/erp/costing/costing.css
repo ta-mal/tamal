@@ -382,3 +382,16 @@
 .costing-detail > * {
   min-width: 0;
 }
+
+.costing-pages {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+}
+.costing-pages > span {
+  white-space: nowrap;
+  margin-right: auto;
+  color: var(--muted-foreground);
+  font-variant-numeric: tabular-nums;
+}

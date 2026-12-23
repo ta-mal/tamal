@@ -166,6 +166,13 @@ BODIES: dict[tuple[str, str], dict[str, Any]] = {
         "amount": 100,
     },
     # A location that does not exist: a holder gets 404 and writes nothing.
+    ("POST", "/v1/finance/card-terminals"): {
+        "location_id": str(uuid4()),
+        "name": "Terminal",
+        "fee_pct": "3",
+        "starts_on": "2026-12-01",
+    },
+    # A location that does not exist: a holder gets 404 and writes nothing.
     ("PUT", "/v1/finance/sales-goals/{location_id}"): {"goals": []},
     # A blank name (the contract only asks for one character): a holder gets 422 and writes nothing.
     ("POST", "/v1/finance/expense-categories"): {"name": " "},
@@ -247,10 +254,10 @@ def test_a_declared_route_answers_by_its_permission(
 FINANCE = [(m, p) for m, p, _ in DECLARED if p.startswith("/v1/finance")]
 
 
-def test_there_are_23_finance_operations() -> None:
+def test_there_are_26_finance_operations() -> None:
     """Categories, expenses, recurring expenses and payroll (5 each), the income statement and the
-    sales goals (list and replace)."""
-    assert len(FINANCE) == 23 and ("GET", "/v1/finance/income-statement") in FINANCE
+    sales goals (list and replace) and the card terminals (list, create and update)."""
+    assert len(FINANCE) == 26 and ("GET", "/v1/finance/income-statement") in FINANCE
 
 
 @pytest.mark.parametrize(("method", "path"), FINANCE, ids=str)

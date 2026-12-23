@@ -1,9 +1,12 @@
 import type { Dashboard } from '@tamal/api-client';
-import { whyText, wholePesos, worstOnly } from './dishes';
+import { worstOnly } from './dishes';
+import { pesos } from './summary';
 import { DISHES_ES as T } from './summaryStrings';
 
+const signedPesos = (c: number) => (c < 0 ? `−${pesos(-c)}` : pesos(c));
+
 /**
- * "Tu estrella" and "Deja poco" (#1112, option B): two small cards, the dish that leaves the most
+ * "Mayor ganancia" and "Menor ganancia" (#1112, option B): two small cards, the dish that leaves the most
  * margin and the one that leaves the least, as the dashboard API ranks them. Either is hidden
  * when there is none. No loss red: these are not pesos lost.
  */
@@ -21,8 +24,8 @@ export function BestWorstDishes({ d }: { d: Dashboard }) {
           <p className="finance-dish-name">{star.name}</p>
           <p className="finance-dish-why">
             {star.margin === null || star.margin === undefined
-              ? T.sold(wholePesos(star.net_sales))
-              : T.left(wholePesos(star.margin))}
+              ? T.sold(pesos(star.net_sales))
+              : T.left(pesos(star.margin))}
           </p>
         </section>
       )}
@@ -32,7 +35,11 @@ export function BestWorstDishes({ d }: { d: Dashboard }) {
             {T.little}
           </h2>
           <p className="finance-dish-name">{little.name}</p>
-          <p className="finance-dish-why">{whyText(little)}</p>
+          <p className="finance-dish-why">
+            {little.margin === null || little.margin === undefined
+              ? T.noRecipe
+              : T.left(signedPesos(little.margin))}
+          </p>
         </section>
       )}
     </div>

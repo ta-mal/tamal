@@ -1,3 +1,4 @@
+import { useShowBranch } from '../../../shell/branch';
 import {
   type KeyboardEvent,
   useCallback,
@@ -103,11 +104,16 @@ export function DishCosting({ admin }: { admin: AdminContextValue }) {
   );
 }
 
+/** Dishes on one page of the list. */
+const PAGE = 10;
+
 function Dishes({ admin }: { admin: AdminContextValue }) {
   const { api, onExpired, locations } = admin;
   const T = S.dishCosts;
   const [locationId, setLocationId] = useState(locations[0]?.id ?? '');
+  useShowBranch(locations.find((l) => l.id === locationId)?.name ?? null);
   const [text, setText] = useState('');
+  const [page, setPage] = useState(0);
   const [categoryId, setCategoryId] = useState('');
   const [segment, setSegment] = useState<Segment>('all');
   const [open, setOpen] = useState<DishCost | null>(null);
@@ -142,6 +148,15 @@ function Dishes({ admin }: { admin: AdminContextValue }) {
     () => new Map((data?.categories ?? []).map((c) => [c.id, c.name])),
     [data],
   );
+
+  // a new search, filter or branch starts at the first page
+  const filters = `${locationId}|${categoryId}|${segment}|${text}`;
+  useEffect(() => {
+    setPage(0);
+  }, [filters]);
+  const pages = Math.max(1, Math.ceil(shown.length / PAGE));
+  const at = Math.min(page, pages - 1);
+  const onPage = shown.slice(at * PAGE, (at + 1) * PAGE);
 
   if (locationId === '') return <p className="hint">{T.noPlace}</p>;
 
@@ -272,7 +287,7 @@ function Dishes({ admin }: { admin: AdminContextValue }) {
           ) : (
             <div className={detail !== null ? 'costing-split costing-split-open' : 'costing-split'}>
               <DishRows
-                rows={shown}
+                rows={onPage}
                 mode={phone ? 'cards' : 'table'}
                 categoryNames={categoryNames}
                 selectedId={open?.menu_item_id ?? null}
@@ -280,6 +295,33 @@ function Dishes({ admin }: { admin: AdminContextValue }) {
               />
               {detail !== null && <aside className="costing-side card">{detail}</aside>}
             </div>
+          )}
+          {pages > 1 && (
+            <nav className="costing-pages" aria-label="Páginas de platillos">
+              <span aria-live="polite">
+                {at * PAGE + 1}–{Math.min((at + 1) * PAGE, shown.length)} de {shown.length}
+              </span>
+              <button
+                type="button"
+                className="btn btn-outline"
+                disabled={at === 0}
+                onClick={() => {
+                  setPage(at - 1);
+                }}
+              >
+                Anterior
+              </button>
+              <button
+                type="button"
+                className="btn btn-outline"
+                disabled={at === pages - 1}
+                onClick={() => {
+                  setPage(at + 1);
+                }}
+              >
+                Siguiente
+              </button>
+            </nav>
           )}
           {shown.length > 0 && <p className="hint">{T.explain}</p>}
         </>

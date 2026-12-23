@@ -1,3 +1,4 @@
+import { useShowBranch } from '../../shell/branch';
 import { type RefObject, useEffect, useId, useRef, useState } from 'react';
 import {
   isApiError,
@@ -399,6 +400,7 @@ interface Pending {
 export function StaffAdmin({ admin }: { admin: AdminContextValue }) {
   const { api, locations, onExpired, role: mine, staffId } = admin;
   const [place, setPlace] = useState(locations[0]?.id ?? '');
+  useShowBranch(locations.find((l) => l.id === place)?.name);
   const [note, setNote] = useState<Note | null>(null);
   const [open, setOpen] = useState<Open>(null);
   const [view, setView] = useState<'active' | 'inactive'>('active');

@@ -1,3 +1,4 @@
+import { useShowBranch } from '../../../../shell/branch';
 import { useCallback, useId, useState } from 'react';
 import { isApiError, newIdempotencyKey, type PayrollEntry } from '@tamal/api-client';
 import { formatCentavos } from '../../../../strings';
@@ -29,6 +30,8 @@ const AHEAD_DAYS = 31;
 /** Finanzas › Gastos y nómina › Nómina (#1117): one amount per period and branch, grouped by period. */
 export function Payroll({ admin }: { admin: AdminContextValue }) {
   const { api, onExpired, locations } = admin;
+  // the list is of every branch
+  useShowBranch(null);
   const today = useBusinessDate();
   const canWrite = canRecordExpense(admin.role);
   const [editing, setEditing] = useState<PayrollEntry | 'new' | null>(null);

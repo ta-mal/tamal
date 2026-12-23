@@ -117,9 +117,9 @@ export function Missing({
 }
 
 /**
- * One bar per business day: net sales or net profit, by the switch (it opens on sales). A negative
- * profit goes below a zero line (a neutral tone: the loss red is for pesos lost, only in the value
- * text); a day that has not come is an empty place. The values are in the list for a screen reader
+ * One bar per business day: net sales or net profit, by the switch (it opens on sales). A day lost
+ * grows up too, in the loss tone and with its minus sign; a day that has not come is an empty
+ * place. The values are in the list for a screen reader
  * and show on hover; today's, the best and the worst always show.
  * shortcut: the bars rise when mounted, not when scrolled into view; upgrade with an observer.
  */
@@ -151,9 +151,12 @@ export function DayChart({
     bars.map((b, i) => ({ sales: b.sales, goal: goalAt[i] ?? null, today: b.today })),
   );
   // the goal fits the scale even when it is above every bar
-  const up = Math.max(0, ...days.map((b) => b.value), ...(lines ? goalAt.map((g) => g ?? 0) : []));
-  const down = Math.max(0, ...days.map((b) => -b.value));
-  const span = up + down || 1;
+  // every bar grows up from the same line: a day lost has its size, its colour and its minus sign
+  const span = Math.max(
+    1,
+    ...days.map((b) => Math.abs(b.value)),
+    ...(lines ? goalAt.map((g) => g ?? 0) : []),
+  );
   // the best and the worst day show their value too, not only today
   const best = days.reduce((x, b) => (b.value > x.value ? b : x), first);
   const worst = days.reduce((x, b) => (b.value < x.value ? b : x), first);
@@ -201,7 +204,6 @@ export function DayChart({
           .join(' ')}
         aria-hidden="true"
         data-testid="chart-bars"
-        style={{ '--up': up / span, '--down': down / span } as CSSProperties}
       >
         {bars.map((b, i) => {
           const value = b[view];

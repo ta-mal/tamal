@@ -1,16 +1,17 @@
 import { useId, useRef, useState, type KeyboardEvent } from 'react';
 import type { AdminContextValue } from '../../../admin/AdminContext';
 import '../finance.css';
+import { CardTerminals } from './CardTerminalsList';
 import { ExpensesScreen } from './ExpensesScreen';
 import { FixedCosts } from './FixedCostsList';
 import { LEDGER_ES as T } from './ledgerStrings';
 import { MonthView } from './MonthView';
 import { Payroll } from './PayrollList';
 
-const VIEWS = ['expenses', 'fixed', 'payroll', 'month'] as const;
+const VIEWS = ['expenses', 'fixed', 'payroll', 'month', 'terminals'] as const;
 type View = (typeof VIEWS)[number];
 
-/** Finanzas › Gastos y nómina: Gastos (the default), Costos fijos and Nómina under one switch. */
+/** Finanzas › Gastos y nómina: Gastos (the default), Costos fijos, Nómina, the month and Terminales. */
 export function ExpensesHome({ admin }: { admin: AdminContextValue }) {
   const [view, setView] = useState<View>('expenses');
   const ids = useId();
@@ -55,8 +56,10 @@ export function ExpensesHome({ admin }: { admin: AdminContextValue }) {
           <FixedCosts admin={admin} />
         ) : view === 'payroll' ? (
           <Payroll admin={admin} />
-        ) : (
+        ) : view === 'month' ? (
           <MonthView admin={admin} />
+        ) : (
+          <CardTerminals admin={admin} />
         )}
       </div>
     </div>

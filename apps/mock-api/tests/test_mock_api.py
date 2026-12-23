@@ -118,6 +118,7 @@ GETS: list[tuple[str, dict[str, str]]] = [
     ("/v1/finance/payroll", {}),
     (f"/v1/finance/payroll/{demo.PAYROLL[0].id}", {}),
     ("/v1/finance/income-statement", WEEK),
+    ("/v1/finance/card-terminals", {}),
     ("/v1/reports/dashboard", WEEK),
     ("/v1/reports/sales", {**WEEK, "group_by": "item"}),
     ("/v1/alerts", {}),
@@ -1175,7 +1176,7 @@ def test_an_un_paired_device_is_told_so() -> None:
 
 def test_the_server_answers_with_no_token_at_all() -> None:
     health = Health.model_validate(client.get("/v1/health").json())
-    assert health.status == "ok" and health.api_version == SPEC["info"]["version"] == "0.72.0"
+    assert health.status == "ok" and health.api_version == SPEC["info"]["version"] == "0.75.0"
     assert health.min_app_version == "0.1.0"
 
 
@@ -1580,3 +1581,20 @@ def test_demo_dashboard_best_and_worst_dishes_are_ranked_by_margin() -> None:
     assert (len(top), len(bottom)) == (5, 5)
     assert top == sorted(top, reverse=True) and bottom == sorted(bottom)
     assert min(top) > max(bottom)
+
+
+def test_the_demo_has_no_terminals_and_its_card_fees_are_all_at_the_general_percentage() -> None:
+    lines = client.get(
+        "/v1/finance/income-statement",
+        params={"start": "2026-11-30", "end": "2026-12-06"},
+    ).json()["total"]["lines"]
+    [part] = lines["card_fees_by_terminal"]
+    assert (part["terminal_id"], part["name"], part["fee"]) == (None, None, lines["card_fees"])
+    assert client.get("/v1/finance/card-terminals").json()["items"] == []
+
+
+def test_a_card_terminal_is_created_with_a_percentage_from_0_to_100() -> None:
+    body = {"location_id": str(demo.LOC), "name": "Clip", "starts_on": "2026-12-01"}
+    for pct, status in (("3.6", 201), ("101", 422), ("-1", 422)):
+        r = client.post("/v1/finance/card-terminals", json=body | {"fee_pct": pct})
+        assert r.status_code == status, r.text

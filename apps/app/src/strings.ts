@@ -896,7 +896,7 @@ export const S = {
       byItem: 'Por platillo',
       // DECISION (proposed, recommended default, #1201, design 08 section 5.5): "Por asiento", 1
       // tap, one check per seat in use, shown only when the location turned seats on. A dish with
-      // no seat is shared evenly by all the checks (#1289, contract 0.72.0 `by_seat`, the extra
+      // no seat is shared evenly by all the checks (#1289, contract 0.75.0 `by_seat`, the extra
       // centavo to the first check), so the split is still 1 tap. Text: "Por asiento",
       // "2 asientos", "2 asientos · lo sin asiento se reparte".
       bySeat: 'Por asiento',

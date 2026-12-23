@@ -224,7 +224,7 @@ def test_an_equal_split_numbers_its_checks_1_to_n() -> None:
 
 
 def test_a_split_by_seat_needs_two_checks_in_the_split_and_no_equal_part() -> None:
-    """#1289 (v0.72.0)."""
+    """#1289 (v0.75.0)."""
     order([line(1, 1000)], checks=[check(1), check(2)], split="by_seat")
     with pytest.raises(ValidationError, match="by_seat"):
         order([line(1, 1000)], checks=[check(1)], split="by_seat")

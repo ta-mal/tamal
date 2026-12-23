@@ -332,6 +332,8 @@ MISSING_MONTH = [
 
 def lines_of(period: dict[str, Any]) -> dict[str, Any]:
     ln = dict(period["lines"])
+    # by terminal (TM-1400, test_card_terminals_db.py): only that it adds up to the line
+    assert sum(x["fee"] for x in ln.pop("card_fees_by_terminal")) == ln["card_fees"]
     ln["expenses_by_category"] = [(c["name"], c["amount"]) for c in ln["expenses_by_category"]]
     return ln
 
