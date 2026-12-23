@@ -156,12 +156,13 @@ export function OrderScreen({
   const { floor, failed: floorFailed } = useLocalFloor();
   // #1348: "Mover o unir" tapped before this screen's floor read answered, and the read failed:
   // no sheet will ever open, so the tap is let go instead of leaving the screen "busy".
+  // `transferring` is a dependency: a second tap after the failure is let go again.
   useEffect(() => {
-    if (floorFailed && floor === null) {
+    if (transferring && floorFailed && floor === null) {
       setTransferring(false);
       setFromBand(false);
     }
-  }, [floorFailed, floor]);
+  }, [transferring, floorFailed, floor]);
   const [reversing, setReversing] = useState<Payment | null>(null);
   // #880: the QR payment a manager is refunding, and the ones whose refund was already asked.
   const [refunding, setRefunding] = useState<Payment | null>(null);

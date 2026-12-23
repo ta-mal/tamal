@@ -122,16 +122,18 @@ export async function readCatalog(db: LocalDb): Promise<Catalog> {
  * name of a read before it runs; a promise it returns holds that read until it settles. Tests
  * hold a read by its name here, not by the text of its SQL. Nothing defines it in the app.
  */
-async function readGate(name: string): Promise<void> {
-  if (typeof window === 'undefined') return;
+function readGate(name: string): Promise<void> | undefined {
+  if (typeof window === 'undefined') return undefined;
   const gate = (window as { tamalReadGate?: (name: string) => Promise<void> | undefined })
     .tamalReadGate;
-  await gate?.(name);
+  return gate?.(name);
 }
 
 /** One order as the device holds it (the server's copy, or this device's newer one). */
 export async function readOrder(db: LocalDb, orderId: string): Promise<Order | null> {
-  await readGate('readOrder');
+  // Only a page that defines the gate waits here; the app never does (no extra tick).
+  const held = readGate('readOrder');
+  if (held !== undefined) await held;
   const rows = await db.query(`SELECT doc FROM pos_order WHERE id = ?`, [orderId]);
   const [row] = rows;
   return row === undefined ? null : (JSON.parse(String(row.doc)) as Order);
