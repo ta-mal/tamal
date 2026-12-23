@@ -192,6 +192,64 @@ export interface CaptureUsage {
 }
 
 /**
+ * A card terminal of a branch and what its bank keeps. One percentage, credit or debit.
+ */
+export interface CardTerminal {
+  /** The last day it was used. */
+  ends_on?: string | null;
+  /** What this terminal's bank keeps of each payment, before IVA. */
+  fee_pct: DecimalString;
+  id: string;
+  location_id: string;
+  /**
+   * @minLength 1
+   * @maxLength 120
+   */
+  name: string;
+  starts_on: string;
+  version: number;
+}
+
+export interface CardTerminalCreate {
+  ends_on?: string | null;
+  /** Percent points as a decimal string: '34.1' means 34.1 %. */
+  fee_pct: DecimalString;
+  location_id: string;
+  /**
+   * @minLength 1
+   * @maxLength 120
+   */
+  name: string;
+  starts_on: string;
+}
+
+/**
+ * What the cards charged on one terminal in a period, and what it keeps.
+ */
+export interface CardTerminalFee {
+  /** Card payments, tips included. */
+  charged: Centavos;
+  /** charged x fee_pct + IVA. */
+  fee: Centavos;
+  /** The terminal's; with no terminal, the general card_fee_pct. */
+  fee_pct: DecimalString;
+  name: string | null;
+  /** None = no terminal: none, or two or more, in use that day. */
+  terminal_id: string | null;
+}
+
+/**
+ * A new percentage or new days also change past days, as `card_fee_pct` does.
+ */
+export interface CardTerminalUpdate {
+  ends_on?: string | null;
+  fee_pct?: DecimalString | null;
+  name?: string | null;
+  starts_on?: string | null;
+  version?: number | null;
+}
+
+/**
  * Something a manager should look at. A flag never blocks a sale that already happened.
  */
 export type SyncFlag =
@@ -1261,6 +1319,8 @@ export type HoldCause =
 export interface StatementLines {
   /** Centavos, >= 0. */
   card_fees: Centavos;
+  /** card_fees by card terminal, the parts add up to it exactly. Empty with no card payments. */
+  card_fees_by_terminal: CardTerminalFee[];
   /** Centavos, >= 0. */
   cost_of_goods: Centavos;
   /** Centavos, >= 0. */
@@ -2192,6 +2252,11 @@ export interface PageAnnotatedUnionSalesReviewItemShiftReviewItemFieldInfoAnnota
 
 export interface PageArea {
   items: Area[];
+  next_cursor?: string | null;
+}
+
+export interface PageCardTerminal {
+  items: CardTerminal[];
   next_cursor?: string | null;
 }
 
@@ -3732,6 +3797,24 @@ export type ListDevicesParams = {
   limit?: number;
   /** `next_cursor` of the previous page. */
   cursor?: string | null;
+};
+
+export type ListCardTerminalsParams = {
+  /** Also return ended ones. */
+  include_inactive?: boolean;
+  location_id?: string | null;
+  /**
+   * @minimum 1
+   * @maximum 200
+   */
+  limit?: number;
+  /** `next_cursor` of the previous page. */
+  cursor?: string | null;
+};
+
+export type CreateCardTerminalHeaders = {
+  /** Send the same key when you retry a create; the first answer is replayed. */
+  'idempotency-key'?: string | null;
 };
 
 export type ListExpenseCategoriesParams = {

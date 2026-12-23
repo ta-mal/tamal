@@ -1254,6 +1254,25 @@ QUALITY = f.StatementQuality(
 PREVIOUS_QUALITY = QUALITY.model_copy(update={"missing_es": QUALITY.missing_es[:2]})
 
 
+# No terminals in the demo: its card fees are all at the general percentage, as they were
+CARD_TERMINALS: list[f.CardTerminal] = []
+
+
+def _card_parts(card_fees: int) -> list[f.CardTerminalFee]:
+    if not card_fees:
+        return []
+    pct = SETTINGS.card_fee_pct
+    return [
+        f.CardTerminalFee(
+            terminal_id=None,
+            name=None,
+            fee_pct=pct,
+            charged=round(card_fees * 100 / (pct * D("1.16"))),
+            fee=card_fees,
+        )
+    ]
+
+
 def _statement_lines(
     net_sales: int,
     cogs: int,
@@ -1284,6 +1303,7 @@ def _statement_lines(
         expenses=expenses,
         payroll=payroll,
         card_fees=card_fees,
+        card_fees_by_terminal=_card_parts(card_fees),
         net_profit=profit,
         net_margin_pct=(D(profit) / D(net_sales) * 100).quantize(D("0.1")) if net_sales else None,
         tips=tips,

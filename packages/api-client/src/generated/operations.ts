@@ -15,12 +15,16 @@ import type {
   BodyImportPurchasePhoto,
   BodyUploadFile,
   CaptureUsage,
+  CardTerminal,
+  CardTerminalCreate,
+  CardTerminalUpdate,
   CheckPayLink,
   ClearHeldSaleHeaders,
   Count,
   CountCreate,
   CountLinesSave,
   CreateAreaHeaders,
+  CreateCardTerminalHeaders,
   CreateExpenseCategoryHeaders,
   CreateExpenseHeaders,
   CreateIngredientHeaders,
@@ -69,6 +73,7 @@ import type {
   ItemAvailabilityRequest,
   ListAlertsParams,
   ListAreasParams,
+  ListCardTerminalsParams,
   ListCountsParams,
   ListDevicesParams,
   ListDishCostsParams,
@@ -116,6 +121,7 @@ import type {
   PageAlert,
   PageAnnotatedUnionSalesReviewItemShiftReviewItemFieldInfoAnnotationNoneTypeRequiredTrueDiscriminatorKind,
   PageArea,
+  PageCardTerminal,
   PageCountSummary,
   PageDevice,
   PageDishCost,
@@ -758,6 +764,30 @@ export const operations = {
     route: 'POST /v1/floor/areas',
     tag: 'floor-and-stations',
     tags: ['Floor and stations'],
+    pathParams: [],
+    queryParams: [],
+    serialization: {
+      explode: [],
+      arrayFormat: [],
+      deepObject: [],
+      explodeOnly: true,
+    },
+    body: {
+      contentType: 'application/json',
+      required: true,
+    },
+    mock: null,
+    deprecated: false,
+  },
+  createCardTerminal: {
+    operationId: 'create_card_terminal',
+    operationName: 'createCardTerminal',
+    method: 'POST',
+    path: '/v1/finance/card-terminals',
+    url: '/v1/finance/card-terminals',
+    route: 'POST /v1/finance/card-terminals',
+    tag: 'finance',
+    tags: ['Finance'],
     pathParams: [],
     queryParams: [],
     serialization: {
@@ -2322,6 +2352,27 @@ export const operations = {
     mock: null,
     deprecated: false,
   },
+  listCardTerminals: {
+    operationId: 'list_card_terminals',
+    operationName: 'listCardTerminals',
+    method: 'GET',
+    path: '/v1/finance/card-terminals',
+    url: '/v1/finance/card-terminals',
+    route: 'GET /v1/finance/card-terminals',
+    tag: 'finance',
+    tags: ['Finance'],
+    pathParams: [],
+    queryParams: ['include_inactive', 'location_id', 'limit', 'cursor'],
+    serialization: {
+      explode: [],
+      arrayFormat: [],
+      deepObject: [],
+      explodeOnly: false,
+    },
+    body: null,
+    mock: null,
+    deprecated: false,
+  },
   listCounts: {
     operationId: 'list_counts',
     operationName: 'listCounts',
@@ -3435,6 +3486,35 @@ export const operations = {
     mock: null,
     deprecated: false,
   },
+  updateCardTerminal: {
+    operationId: 'update_card_terminal',
+    operationName: 'updateCardTerminal',
+    method: 'PATCH',
+    path: '/v1/finance/card-terminals/{id}',
+    url: '/v1/finance/card-terminals/{id}',
+    route: 'PATCH /v1/finance/card-terminals/:id',
+    tag: 'finance',
+    tags: ['Finance'],
+    pathParams: [
+      {
+        name: 'id',
+        key: 'id',
+      },
+    ],
+    queryParams: [],
+    serialization: {
+      explode: [],
+      arrayFormat: [],
+      deepObject: [],
+      explodeOnly: true,
+    },
+    body: {
+      contentType: 'application/json',
+      required: true,
+    },
+    mock: null,
+    deprecated: false,
+  },
   updateExpense: {
     operationId: 'update_expense',
     operationName: 'updateExpense',
@@ -4145,6 +4225,14 @@ export type OperationTypes = {
     response: Area;
     error: ErrorResponse;
   };
+  createCardTerminal: {
+    pathParams: never;
+    query: never;
+    body: CardTerminalCreate;
+    headers: CreateCardTerminalHeaders;
+    response: CardTerminal;
+    error: ErrorResponse;
+  };
   createCheckPayLink: {
     pathParams: { orderId: string; checkId: string };
     query: never;
@@ -4649,6 +4737,14 @@ export type OperationTypes = {
     response: PageArea;
     error: ErrorResponse;
   };
+  listCardTerminals: {
+    pathParams: never;
+    query: ListCardTerminalsParams;
+    body: never;
+    headers: never;
+    response: PageCardTerminal;
+    error: ErrorResponse;
+  };
   listCounts: {
     pathParams: never;
     query: ListCountsParams;
@@ -5023,6 +5119,14 @@ export type OperationTypes = {
     body: AreaUpdate;
     headers: never;
     response: Area;
+    error: ErrorResponse;
+  };
+  updateCardTerminal: {
+    pathParams: { id: string };
+    query: never;
+    body: CardTerminalUpdate;
+    headers: never;
+    response: CardTerminal;
     error: ErrorResponse;
   };
   updateExpense: {

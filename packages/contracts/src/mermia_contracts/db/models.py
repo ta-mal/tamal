@@ -4,7 +4,7 @@ Regenerate with `python -m mermia_contracts.tools.gen_db_models` after
 `supabase db reset`. Source of truth: supabase/migrations.
 
 generator_version: 1
-migrations_sha256: 5dfbe36575d776fffbcbbcff93118ace17dcef34b67b67b3a7b1bf90470a3581
+migrations_sha256: 2af4b07742f2421d4340397308aa0524bad1441840b2aaa56eab8b09e02fe989
 """
 
 import datetime as dt
@@ -389,6 +389,21 @@ class CaptureUsageRow(RowModel):
     period: str
     kind: str
     used: int
+    created_at: AwareDatetime
+    updated_at: AwareDatetime
+    version: int
+
+
+class CardTerminalRow(RowModel):
+    """Row of public.card_terminal. rls_class=L;loc_col=location_id;perm=finance.read."""
+
+    id: UUID
+    tenant_id: UUID
+    location_id: UUID
+    name: str
+    fee_pct: PercentPoints
+    starts_on: dt.date
+    ends_on: dt.date | None = None
     created_at: AwareDatetime
     updated_at: AwareDatetime
     version: int
