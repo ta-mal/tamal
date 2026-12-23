@@ -68,8 +68,8 @@ function joinedAt(source: Order, target: Order, at: number): boolean {
  * by the joiner at a `merged_in` event's instant, with nobody's authorization, on a bill not held
  * `permission_missing`, when `orders` holds the bill joined then, of this table, with the same
  * dish sent and taken off before. Anything else counts: twice is better than hidden. The server
- * also ties the copy's id to the dish's version; the tablet's ids take a hash it cannot make here
- * at once, and its own documents name only copies it made.
+ * also ties the copy's id to the dish's version and to the fold behind it; the tablet's ids take
+ * a hash it cannot make here at once, and its own documents name only copies it made.
  */
 export function isKitchenVoid(
   order: Order,

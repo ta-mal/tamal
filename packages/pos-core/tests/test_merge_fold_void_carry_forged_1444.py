@@ -139,10 +139,12 @@ def test_a_void_at_a_join_nothing_backs_is_counted_in_the_corte() -> None:
     assert kitchen_voids([after[A]])[0] == 1
 
 
-def test_a_take_off_of_a_dish_unsent_on_its_bill_counts_on_the_bill_where_it_was_sent() -> None:
+def test_a_take_off_of_a_dish_unsent_on_its_bill_with_no_fold_behind_the_copy_is_held() -> None:
+    """With a fold the server held behind A's copy it is carried
+    (`test_merge_fold_void_carry_held_1444`); without one, held."""
     soda_a = copy(SODA, A, 10)
     unsent_off = OFF.model_copy(update={"sent_at": None})
     held = _held(soda_a, [unsent_off])
     flags, after = push(_joined(held, soda_a, [unsent_off]), held)
-    assert flags[A] == []
+    assert MISSING in flags[A]
     assert kitchen_voids([after[A], after[S]])[0] == 1  # on A: S's dish was never cooked

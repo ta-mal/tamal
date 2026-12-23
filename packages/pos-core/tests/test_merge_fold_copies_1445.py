@@ -5,8 +5,10 @@ stays.
 1. A dish rung at $110 and changed to 2, then the menu price goes to $120: the fold's copy of the
    superseded version is backed by the line it copies, so no `price_changed`.
 2. A version sent and taken off by a manager on one tablet's bill while another tablet's fold
-   held its copy sent on the bill that stays: the fold carries the manager's void (`#1444`), no
-   `permission_missing`, and the corte counts that void once.
+   held its copy sent on the bill that stays: the fold carries the manager's void (`#1444`).
+   When the server never held that earlier fold's bill merged, nothing ties the copy to a fold
+   it held, so the bill that stays is held `permission_missing` and both voids count (#1444
+   review round 2).
 3. Two tablets each changed C's unsent dish and each folded it: the change born last counts,
    whatever instant each fold copied it at (`data.copy_of[].at`)."""
 
@@ -28,8 +30,8 @@ from fold_world_docs import (
     push,
     sent,
 )
-from pos_documents import ITEMS, MANAGER, at, line, void
-from test_flags_price import PRICES
+from pos_documents import ITEMS, MANAGER, at, authorization, line, void
+from test_flags_price import FISH, PRICES
 
 from tamal_contracts import pos as p
 from tamal_contracts.pos import SyncFlag
@@ -38,6 +40,7 @@ from tamal_pos_core.shifts import kitchen_voids
 FOLD = 300
 A1 = line(1, price=12000, t=1, item=0)
 PRICED = replace(KNOWS, menu_item_ids=ITEMS, menu_prices=replace(PRICES, price_on=lambda *_: 12000))
+FLOORED = replace(KNOWS, menu_item_ids=ITEMS, menu_prices=replace(PRICES, min_price={FISH: 15000}))
 
 
 def test_the_copy_of_a_superseded_version_is_no_price_change() -> None:
@@ -56,7 +59,7 @@ def test_the_copy_of_a_superseded_version_is_no_price_change() -> None:
     assert [x.id for x in live(after[A])] == [A1.id, v2_a.id]
 
 
-def test_a_sent_version_a_manager_took_off_is_carried_and_counted_once() -> None:
+def test_a_carried_void_with_no_held_fold_behind_its_copy_is_held_and_counted() -> None:
     v1 = sent(3, 61, item=2)
     v2 = sent(4, 70, "2", item=2).model_copy(update={"replaces_line_id": v1.id})
     # Another tablet folded C into A while it knew only V1: A holds V1's copy, sent.
@@ -77,11 +80,12 @@ def test_a_sent_version_a_manager_took_off_is_carried_and_counted_once() -> None
     lines = [A1, carried(v1_a, FOLD), v2_a]
     events = [*held[A].events, merged_in(5, FOLD, C, [entry(v2_a.id, v1.id, v2.id)])]
     flags, after = push([bill(1, lines, events, id=A), folded_c], held)
-    assert flags[A] == []
+    # The early fold's C never reached the server merged: A's copy is no fold copy it held.
+    assert SyncFlag.permission_missing in flags[A]
     assert flags[C] == []
     assert [x.id for x in live(after[A])] == [A1.id, v2_a.id]
-    # V1's void and the move of V2, on C; A's carried void is not counted again.
-    assert kitchen_voids([after[A], after[C]])[0] == 2
+    # V1's void and the move of V2, on C, and A's carried void: counted, not hidden.
+    assert kitchen_voids([after[A], after[C]])[0] == 3
 
 
 def _two_changes(first: int, second: int) -> list[p.Order]:
@@ -169,5 +173,52 @@ def test_a_birth_counts_only_for_a_copy_and_never_after_its_fold() -> None:
     no_copy = entry(early.id, d_id, early.id, at(300))
     assert _changed_twice(120, no_copy, early) == ["3"]
     early_a = copy(early, A, 400, replaces_line_id=d_id)
-    too_late = entry(early_a.id, d_id, early.id, at(500))
+    too_late = entry(early_a.id, d_id, early.id, at(400 + 301))  # past the clock tolerance
     assert _changed_twice(450, too_late, early_a) == ["3"]
+
+
+def test_a_birth_on_a_fast_clock_folded_by_a_slower_one_still_counts() -> None:
+    """Tablet X (100 s fast) changes C's dish to 3 at its 200; Z changes it to 2 at 170; Y folds
+    X's change at 150, Z folds its own at 180. X's change was made last: it counts. A birth up to
+    the clock tolerance after its fold is a fast clock's, not a forgery."""
+    d = line(3, t=60, item=2)
+    x3 = line(4, qty="3", t=200, item=2).model_copy(update={"replaces_line_id": d.id})
+    z2 = line(5, qty="2", t=170, item=2).model_copy(update={"replaces_line_id": d.id})
+    d_a = copy(d, A, 150)
+    x3_a = copy(x3, A, 150, replaces_line_id=d_a.id)
+    z2_a = copy(z2, A, 180, replaces_line_id=d_a.id)
+    y_fold = merged_in(
+        5, 150, C, [entry(d_a.id, d.id, d.id, at(60)), entry(x3_a.id, d.id, x3.id, at(200))]
+    )
+    z_fold = merged_in(
+        6, 180, C, [entry(d_a.id, d.id, d.id, at(60)), entry(z2_a.id, d.id, z2.id, at(170))]
+    )
+    by_y = bill(1, [A1, d_a, x3_a], [y_fold], id=A)
+    by_z = bill(1, [A1, d_a.model_copy(update={"created_at": at(180)}), z2_a], [z_fold], id=A)
+    for first, second in ((by_y, by_z), (by_z, by_y)):
+        _, held = push([first], {})
+        _, after = push([second], held)
+        assert [str(x.qty) for x in live(after[A]) if x.menu_item_id == ITEMS[2]] == ["3"]
+
+
+def test_a_dish_priced_by_a_manager_and_taken_off_backs_its_copy_taken_off() -> None:
+    """An open-price fish rung under its floor with a manager's approval, sent, then taken off by
+    a manager; C is folded into A: the copy goes taken off and unsent. It charges nothing, so the
+    approval need not be proved again: no `price_changed`."""
+    fish = sent(3, 61, item=1)
+    approval = p.LinePriceApproval(
+        at=at(61),
+        authorized_by=MANAGER,
+        authorization_proof=authorization(MANAGER, "line_price", fish.id, t=61, price=10000),
+    )
+    fish = fish.model_copy(update={"price": 10000, "price_approval": approval})
+    fish_off = fish.model_copy(update={"void": void(80, authorized_by=MANAGER)})
+    held = {A: bill(1, [A1], [], id=A), C: bill(3, [fish_off], [], id=C)}
+    _, held = push([held[A], held[C]], {}, FLOORED)
+    fish_a = carried(copy(fish, A, FOLD, sent_at=None, price_approval=None), FOLD)
+    folded_c = bill(3, [fish_off], out_events(3, FOLD, A), id=C, **gone(3, FOLD, A))
+    folded_a = bill(
+        1, [A1, fish_a], [merged_in(1, FOLD, C, [entry(fish_a.id, fish.id, fish.id, at(61))])], id=A
+    )
+    flags, _ = push([folded_a, folded_c], held, FLOORED)
+    assert SyncFlag.price_changed not in flags[A]

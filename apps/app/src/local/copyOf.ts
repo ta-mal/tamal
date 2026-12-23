@@ -25,9 +25,13 @@ const WITH_OFFSET = /T.*(?:Z|[+-]\d{2}(?::?\d{2})?)$/i;
 const isInstant = (value: unknown): value is string =>
   typeof value === 'string' && WITH_OFFSET.test(value) && !Number.isNaN(Date.parse(value));
 
+/** The server's clock tolerance (`DEFAULT_CLOCK_SKEW_TOLERANCE`, 5 minutes). */
+export const CLOCK_SKEW_MS = 5 * 60_000;
+
 /**
- * Every copy's dish and version the `merged_in` events carry, by copy id. A birth later than its
- * own event is none: a version is born before a fold copies it (as `copy_of.py` reads it).
+ * Every copy's dish and version the `merged_in` events carry, by copy id. A version is born
+ * before a fold copies it, so a birth later than its own event by more than the clock tolerance
+ * is none; up to it, the birth is a faster tablet's clock (as `copy_of.py` reads it).
  */
 export function copiesIn(events: readonly OrderEvent[]): Map<string, CopyOf> {
   const found = new Map<string, CopyOf>();
@@ -38,7 +42,8 @@ export function copiesIn(events: readonly OrderEvent[]): Map<string, CopyOf> {
       if (!isRecord(value)) continue;
       const { copy, dish, line } = value;
       if (!isId(copy) || !isId(dish) || !isId(line)) continue;
-      const born = isInstant(value.at) && Date.parse(value.at) <= Date.parse(event.at);
+      const born =
+        isInstant(value.at) && Date.parse(value.at) <= Date.parse(event.at) + CLOCK_SKEW_MS;
       const at = born ? (value.at as string) : undefined;
       // An entry with the birth beats one without it (an older tablet's event of the same copy).
       const known = found.get(copy);

@@ -11,18 +11,25 @@ holds (any other void keeps the rule, and the bill that stays is held `permissio
 
 - the void names nobody's authorization, is by the person of a `merged_in` event of this order
   from a bill S, and is dated exactly at that event;
-- S, as this push leaves it, is a bill of this order's table merged into this order with a
-  `merged_out` event into it at that instant, and the server held S open and unmerged, or never
-  held it: this push is the one that joins them;
+- S, as this push leaves it, is merged into this order with a `merged_out` event into it at that
+  instant, and the server held S open and unmerged, or never held it: this push is the one that
+  joins them. S is on this order's table as the server held both (S as pushed when never held);
 - the void is new with this push: the server did not hold that line taken off;
-- S holds a line L taken off before that instant, with a void the server already held unchanged
-  (on a bill not held `identity_unverified`) or that this push proves, which would itself be
-  allowed on this sent copy (`flags.may_void`: its `by` or its `authorized_by` holds `pos.void`;
-  a waiter's take-off of a dish that was unsent on S but is sent here stays for a manager);
+- S holds a line L taken off before that instant (or up to the clock tolerance after it, a
+  faster tablet's clock, when it is not the join's own void: `copy_of.before_join`), with a void
+  the server already held unchanged (on a bill not held `identity_unverified`) or that this push
+  proves, which would itself be allowed on this sent copy (`flags.may_void`: its `by` or its
+  `authorized_by` holds `pos.void`; a waiter's take-off of a dish that was unsent on S but is sent
+  here stays for a manager);
 - the copy is L's dish (item, quantity, price, tax rate, options) and L's version on this order:
   its id is `stable_id("line", version, order)`, the version being what S's `copy_of` says L
-  carries when L's own id is that version's on S, else L itself (`copy_of.backs`). A tablet
-  writes ids and `copy_of`, so they prove only what the server can tie to what it holds.
+  carries when L's own id is that version's on S, else L itself (`copy_of.backs`);
+- the copy is a fold copy the server held on this order before this push (`copy_of.fold_copy`):
+  the same dish and `sent_at`, named as that version's copy in the `copy_of` of a `merged_in`
+  event the server held here, from a bill C it holds (`MergeSight.sources`) merged into this
+  order or into S, holding a line of that version. A tablet writes ids and `copy_of`, so neither
+  proves anything until the server holds the fold. What is left: a tablet that makes a real fold
+  of a bill C holding a line made to look like that version can still fake the shape.
 
 A void the server already accepted stays accepted: one the held document carries unchanged on a
 line it held sent, at the instant of a held `merged_in` event, by nobody's authorization, when the
@@ -35,7 +42,8 @@ from collections.abc import Callable, Iterable
 from uuid import UUID
 
 from tamal_contracts.pos import Order, OrderEventKind, OrderLine, OrderStatus, SyncFlag
-from tamal_pos_core.copy_of import as_id, backs, joined_at
+from tamal_pos_core.context import DEFAULT_CLOCK_SKEW_TOLERANCE
+from tamal_pos_core.copy_of import as_id, backs, before_join, fold_copy, joined_at, version_of
 from tamal_pos_core.flags import Staff, may_void
 from tamal_pos_core.identity import Act, void_act
 from tamal_pos_core.merge_voids import MergeSight
@@ -87,17 +95,28 @@ def _taken_off(line: OrderLine, held: Order | None, proven: Proven) -> bool:
 # TODO: #1447 a sent copy reaching the server after the join that carried a void onto it (the
 # other bill out of that push), and a take-off of a dish unsent there, are still held.
 def _carried_now(
-    order: Order, sight: MergeSight, held: Order | None, staff: Staff | None, proven: Proven
+    order: Order,
+    sight: MergeSight,
+    held: Order | None,
+    staff: Staff | None,
+    proven: Proven,
+    tolerance: dt.timedelta,
 ) -> set[UUID]:
-    had = {x.id for x in held.lines if x.void is not None} if held is not None else set()
+    if held is None:  # no fold copy the server held: nothing is carried
+        return set()
+    had = {x.id for x in held.lines if x.void is not None}
     lines = [
         x for x in order.lines if x.void is not None and x.sent_at is not None and x.id not in had
     ]
     found: set[UUID] = set()
     for source, held_source, at, by in _joins(order, sight):
+        # the table as the server held it: a push that moves a bill and joins it proves nothing
+        if (held_source or source).table_id != held.table_id:
+            continue
         for line in source.lines:
-            if line.void is None or line.void.at >= at:
+            if line.void is None or not before_join(line.void, at, tolerance):
                 continue
+            version = version_of(source, line)
             for copy in lines:
                 assert copy.void is not None
                 if (
@@ -105,6 +124,7 @@ def _carried_now(
                     and copy.void.by == by
                     and copy.void.authorized_by is None
                     and backs(source, line, copy, order.id)
+                    and fold_copy(held, copy, version, sight.sources, source.id)
                     and may_void(staff, copy, line.void)
                     and _taken_off(line, held_source, proven)
                 ):
@@ -135,9 +155,11 @@ def carried_voids(
     held: Order | None,
     staff: Staff | None,
     proven: Proven,
+    tolerance: dt.timedelta = DEFAULT_CLOCK_SKEW_TOLERANCE,
 ) -> frozenset[UUID]:
     """The lines of `order` (as merged now) whose void is a person's void a join carried, which
     `pos.void` leaves out (see the module). `held`: what the server held before this push;
-    `proven`: whether this push proves an act (a manager's PIN behind a take-off)."""
-    now = _carried_now(order, sight, held, staff, proven) if sight is not None else set()
+    `proven`: whether this push proves an act (a manager's PIN behind a take-off); `tolerance`:
+    the clock tolerance (a take-off stamped up to it after the join counts as before it)."""
+    now = _carried_now(order, sight, held, staff, proven, tolerance) if sight is not None else set()
     return frozenset(now | _accepted_before(order, held))

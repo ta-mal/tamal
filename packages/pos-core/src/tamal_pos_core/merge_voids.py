@@ -42,6 +42,9 @@ class MergeSight:
     held: Mapping[UUID, Order] = field(default_factory=dict)
     """What the server held for those ids before the push: its lines are no new copies, and
     its voids were no part of this push's merge."""
+    sources: Mapping[UUID, Order] = field(default_factory=dict)
+    """#1444 review: the bills the server held that the `merged_in` events of `held` name, as
+    it held them before the push (`copy_of.fold_copy`)."""
 
 
 def _is_copy(copy: OrderLine, line: OrderLine, tolerance: dt.timedelta) -> bool:

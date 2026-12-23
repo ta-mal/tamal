@@ -26,7 +26,9 @@ describe('a birth in copy_of (#1445)', () => {
     expect(birthsOf([fold('2026-12-23T12:00:00Z', '2026-12-23')]).size).toBe(0);
   });
 
-  it('is none when later than its own fold', () => {
-    expect(birthsOf([fold('2026-12-23T12:00:00Z', '2026-12-23T12:00:01Z')]).size).toBe(0);
+  it('counts up to the clock tolerance after its own fold (a fast clock), none past it', () => {
+    expect(birthsOf([fold('2026-12-23T12:00:00Z', '2026-12-23T12:00:50Z')]).size).toBe(1);
+    expect(birthsOf([fold('2026-12-23T12:00:00Z', '2026-12-23T12:05:00Z')]).size).toBe(1);
+    expect(birthsOf([fold('2026-12-23T12:00:00Z', '2026-12-23T12:05:01Z')]).size).toBe(0);
   });
 });

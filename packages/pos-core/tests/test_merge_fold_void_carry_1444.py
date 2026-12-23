@@ -89,9 +89,10 @@ def test_a_whole_void_on_b_is_carried_to_as_copy() -> None:
     assert flags[A] == []
     assert flags[B] == []
     assert sorted(x.id for x in live(after[A])) == sorted([A1.id, stable("line", B1.id, A)])
-    # The carried void is the manager's on B, counted once there (with the move of B's own dish);
-    # A's copy counts no void.
-    assert kitchen_voids([after[A], after[B]])[0] == 2
+    # The carried void is the manager's on B, counted once there (with the moves of B's own dish
+    # and of C's); A's copy counts no void. The corte sees C, the fold behind A's copy.
+    assert kitchen_voids([after[A], after[B], after[C]])[0] == 3
+    assert kitchen_voids([after[A], after[B]])[0] == 3  # without C: A's counted, not hidden
     # Pushed again later, A alone (B out of sight), it stays accepted.
     flags, _ = push([after[A]], after)
     assert flags[A] == []

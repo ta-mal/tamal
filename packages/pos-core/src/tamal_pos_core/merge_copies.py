@@ -117,6 +117,13 @@ def sources_of(
     return [x for x in found if x is not None]
 
 
+def _kind(line: OrderLine) -> int:
+    """0: the line charges; 1: superseded, live; 2: taken off."""
+    if line.void is not None:
+        return 2
+    return 0 if line.superseded_by is None else 1
+
+
 def copied_lines(
     stored: Order | None,
     merged: Order,
@@ -135,35 +142,42 @@ def copied_lines(
     # taken off. Each such line was checked when the server first received it, and a line that
     # charges can still only be backed by a line that did. Lines that charge pick first, so a copy
     # that charges nothing never takes the slot of one that does. A line whose price a manager
-    # approved backs no quiet copy: the approval is not proved again if the copy later charges.
-    available: Counter[LineKey] = Counter()
-    quiet: Counter[LineKey] = Counter()
+    # approved backs no superseded copy: a later version's take-off can make it charge again, and
+    # the approval is not proved again then. A copy taken off never charges again, so any line
+    # backs it. Copies that charge pick first, then superseded ones, then those taken off.
+    live: Counter[LineKey] = Counter()  # lines that charged, with no approval
+    live_approved: Counter[LineKey] = Counter()
+    quiet: Counter[LineKey] = Counter()  # lines that charge nothing, with no approval
+    quiet_approved: Counter[LineKey] = Counter()
     counted = [s for s in sources if all(day == s.business_date for day in days)]
     for source in counted:
         for line in source.lines:
             voided = source.voided.get(line.id)
+            approved = line.price_approval is not None
             if line.void is not None:
-                if line.price_approval is None:
-                    quiet[copy_key(line)] += 1
+                (quiet_approved if approved else quiet)[copy_key(line)] += 1
             elif voided is not None and voided >= source.merged_at - tolerance:
                 if line.superseded_by is None:
-                    available[copy_key(line)] += 1
-                elif line.price_approval is None:
-                    quiet[copy_key(line)] += 1
-    if not available and not quiet:
+                    (live_approved if approved else live)[copy_key(line)] += 1
+                else:
+                    (quiet_approved if approved else quiet)[copy_key(line)] += 1
+    if not any((live, live_approved, quiet, quiet_approved)):
         return frozenset()
     since = min(s.merged_at for s in counted) - tolerance
     seen = {line.id for line in stored.lines} if stored is not None else set()
     mine = [(True, x) for x in (stored.lines if stored is not None else ())]
     mine += [(False, x) for x in merged.lines if x.id not in seen]
     copies: set[UUID] = set()
-    for charging in (True, False):
+    pools_of = (
+        (live_approved, live),  # a copy that charges
+        (quiet, live),  # superseded: never an approved line
+        (quiet_approved, quiet, live_approved, live),  # taken off
+    )
+    for kind, pools in enumerate(pools_of):
         for held, line in mine:
-            charges = line.void is None and line.superseded_by is None
-            if charges != charging or line.created_at < since:
+            if _kind(line) != kind or line.created_at < since:
                 continue
             key = copy_key(line)
-            pools = (available,) if charges else (quiet, available)
             pool = next((p for p in pools if p[key] > 0), None)
             if pool is not None:
                 pool[key] -= 1
