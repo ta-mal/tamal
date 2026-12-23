@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { type Device, World } from './foldWorld.testing';
+import { kitchenVoids } from './shiftRules';
 
 /**
  * #1444, #1445: tablets that fold the bills of one table while people send, change and take
@@ -52,6 +53,15 @@ describe('a dish taken off one copy of a fold is off on every bill (#1444)', () 
     await world.settle();
     expectSettled(world);
     expect(world.quantities()).toEqual(['1', '1', '0']);
+    // The corte counts the take-off once, on B (with the move of C's dish), not on A again.
+    const bills = [...world.server.values()];
+    expect(kitchenVoids(bills).count).toBe(2);
+    // Without B in sight, or on A held for a manager, A's carried void is counted too.
+    const a = world.server.get(world.bills.get('A') ?? '');
+    if (a === undefined) throw new Error('no bill A');
+    expect(kitchenVoids([a]).count).toBe(1);
+    const held = { ...a, flags: ['permission_missing' as const] };
+    expect(kitchenVoids(bills.map((o) => (o.id === a.id ? held : o))).count).toBe(3);
   });
 
   it.each(SKEWS)('a manager takes 1 of 3 off the copy on B, then B joins A (%o)', async (skews) => {

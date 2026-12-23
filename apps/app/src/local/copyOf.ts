@@ -19,10 +19,16 @@ export interface CopyOf {
 const isId = (value: unknown): value is string => typeof value === 'string' && value !== '';
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === 'object' && value !== null && !Array.isArray(value);
+// An instant with its offset, as the server reads one (`copy_of.py` `_instant`): no offset, or a
+// date alone, is no birth.
+const WITH_OFFSET = /T.*(?:Z|[+-]\d{2}(?::?\d{2})?)$/i;
 const isInstant = (value: unknown): value is string =>
-  typeof value === 'string' && !Number.isNaN(Date.parse(value));
+  typeof value === 'string' && WITH_OFFSET.test(value) && !Number.isNaN(Date.parse(value));
 
-/** Every copy's dish and version the `merged_in` events carry, by copy id. */
+/**
+ * Every copy's dish and version the `merged_in` events carry, by copy id. A birth later than its
+ * own event is none: a version is born before a fold copies it (as `copy_of.py` reads it).
+ */
 export function copiesIn(events: readonly OrderEvent[]): Map<string, CopyOf> {
   const found = new Map<string, CopyOf>();
   for (const event of events) {
@@ -30,12 +36,14 @@ export function copiesIn(events: readonly OrderEvent[]): Map<string, CopyOf> {
     if (!Array.isArray(list)) continue;
     for (const value of list as unknown[]) {
       if (!isRecord(value)) continue;
-      const { copy, dish, line, at } = value;
+      const { copy, dish, line } = value;
       if (!isId(copy) || !isId(dish) || !isId(line)) continue;
+      const born = isInstant(value.at) && Date.parse(value.at) <= Date.parse(event.at);
+      const at = born ? (value.at as string) : undefined;
       // An entry with the birth beats one without it (an older tablet's event of the same copy).
       const known = found.get(copy);
-      if (known !== undefined && (known.at !== undefined || !isInstant(at))) continue;
-      found.set(copy, isInstant(at) ? { dish, line, at } : { dish, line });
+      if (known !== undefined && (known.at !== undefined || at === undefined)) continue;
+      found.set(copy, at !== undefined ? { dish, line, at } : { dish, line });
     }
   }
   return found;

@@ -7,76 +7,108 @@ version and the bill (`copy_of.stable_id`). When a manager takes the copy on B o
 joins A, the join writes that void on A's copy too, at the join's instant, by the person joining,
 with nobody's PIN (`foldCopies.ts` `carriedVoid`). On a sent copy that is a `pos.void` act the
 joiner may not hold; the server leaves it out of the check, and only it, when everything below
-holds (any other void keeps the rule):
+holds (any other void keeps the rule, and the bill that stays is held `permission_missing`):
 
 - the void names nobody's authorization, is by the person of a `merged_in` event of this order
   from a bill S, and is dated exactly at that event;
-- S, as this push leaves it, is merged into this order (`merged_into_order_id`) with a
-  `merged_out` event into it at that instant: S is in this push (a join writes both bills);
-- S holds a line L voided before that instant whose void would itself be allowed on this sent
-  copy (`flags.may_void`: its `by` or its `authorized_by` holds `pos.void`; a waiter's take-off of
-  a dish that was unsent on S but is sent here stays for a manager);
-- the copy is L's version on this order: its id is `stable_id("line", version, order)`, the
-  version being what S's `copy_of` says L carries, else L itself. The id is the proof: no other
-  line can have it, and it does not depend on which `merged_in` events the server got first.
+- S, as this push leaves it, is a bill of this order's table merged into this order with a
+  `merged_out` event into it at that instant, and the server held S open and unmerged, or never
+  held it: this push is the one that joins them;
+- the void is new with this push: the server did not hold that line taken off;
+- S holds a line L taken off before that instant, with a void the server already held unchanged
+  (on a bill not held `identity_unverified`) or that this push proves, which would itself be
+  allowed on this sent copy (`flags.may_void`: its `by` or its `authorized_by` holds `pos.void`;
+  a waiter's take-off of a dish that was unsent on S but is sent here stays for a manager);
+- the copy is L's dish (item, quantity, price, tax rate, options) and L's version on this order:
+  its id is `stable_id("line", version, order)`, the version being what S's `copy_of` says L
+  carries when L's own id is that version's on S, else L itself (`copy_of.backs`). A tablet
+  writes ids and `copy_of`, so they prove only what the server can tie to what it holds.
 
 A void the server already accepted stays accepted: one the held document carries unchanged on a
 line it held sent, at the instant of a held `merged_in` event, by nobody's authorization, when the
 held order was not flagged `permission_missing` (a later push of the bill alone, S out of sight).
+A bill held for a carried void stays held whatever reaches the server later; a person clears it.
 """
 
 import datetime as dt
-from collections.abc import Iterable
+from collections.abc import Callable, Iterable
 from uuid import UUID
 
-from tamal_contracts.pos import Order, OrderEventKind, OrderLine, SyncFlag
-from tamal_pos_core.copy_of import copies_in, stable_id
+from tamal_contracts.pos import Order, OrderEventKind, OrderLine, OrderStatus, SyncFlag
+from tamal_pos_core.copy_of import as_id, backs, joined_at
 from tamal_pos_core.flags import Staff, may_void
+from tamal_pos_core.identity import Act, void_act
 from tamal_pos_core.merge_voids import MergeSight
 
-
-def _version(source: Order, line: OrderLine) -> UUID:
-    carried = copies_in(source.events).get(line.id)
-    return carried.line if carried is not None else line.id
+type Proven = Callable[[Act], bool]
 
 
-def _joins(order: Order, sight: MergeSight) -> Iterable[tuple[Order, dt.datetime, UUID]]:
-    """Each bill S this push merges into `order`, with the instant and the person of the join."""
+def _open(held: Order | None) -> bool:
+    """The server never held the bill, or held it open, unmerged and with no end."""
+    return held is None or (
+        held.status is OrderStatus.open
+        and held.merged_into_order_id is None
+        and held.closed_at is None
+        and held.cancelled_at is None
+    )
+
+
+def _joins(
+    order: Order, sight: MergeSight
+) -> Iterable[tuple[Order, Order | None, dt.datetime, UUID]]:
+    """Each bill S this push joins into `order`, what the server held of it, and the instant and
+    the person of the join."""
     for event in order.events:
         if event.kind is not OrderEventKind.merged_in:
             continue
-        source_id = event.data.get("from_order_id")
-        source = next((o for o in sight.orders.values() if str(o.id) == source_id), None)
-        if source is None or source.merged_into_order_id != order.id:
+        source_id = as_id(event.data.get("from_order_id"))
+        source = sight.orders.get(source_id) if source_id is not None else None
+        if source is None or not joined_at(source, order, event.at):
             continue
-        outs = {
-            e.at
-            for e in source.events
-            if e.kind is OrderEventKind.merged_out and e.data.get("into_order_id") == str(order.id)
-        }
-        if event.at in outs:
-            yield source, event.at, event.by
+        held = sight.held.get(source.id)
+        if _open(held):
+            yield source, held, event.at, event.by
+
+
+def _taken_off(line: OrderLine, held: Order | None, proven: Proven) -> bool:
+    """L's void stands: the server held it unchanged, or this push proves it."""
+    assert line.void is not None
+    was = next((x for x in held.lines if x.id == line.id), None) if held is not None else None
+    if (
+        held is not None
+        and was is not None
+        and was.void == line.void
+        and SyncFlag.identity_unverified not in held.flags
+    ):
+        return True
+    return proven(void_act(line.id, line.void))
 
 
 # TODO: #1447 a sent copy reaching the server after the join that carried a void onto it (the
 # other bill out of that push), and a take-off of a dish unsent there, are still held.
-def _carried_now(order: Order, sight: MergeSight, staff: Staff | None) -> set[UUID]:
-    lines = {x.id: x for x in order.lines if x.void is not None and x.sent_at is not None}
+def _carried_now(
+    order: Order, sight: MergeSight, held: Order | None, staff: Staff | None, proven: Proven
+) -> set[UUID]:
+    had = {x.id for x in held.lines if x.void is not None} if held is not None else set()
+    lines = [
+        x for x in order.lines if x.void is not None and x.sent_at is not None and x.id not in had
+    ]
     found: set[UUID] = set()
-    for source, at, by in _joins(order, sight):
+    for source, held_source, at, by in _joins(order, sight):
         for line in source.lines:
             if line.void is None or line.void.at >= at:
                 continue
-            copy = lines.get(stable_id("line", _version(source, line), order.id))
-            if (
-                copy is not None
-                and copy.void is not None
-                and copy.void.at == at
-                and copy.void.by == by
-                and copy.void.authorized_by is None
-                and may_void(staff, copy, line.void)
-            ):
-                found.add(copy.id)
+            for copy in lines:
+                assert copy.void is not None
+                if (
+                    copy.void.at == at
+                    and copy.void.by == by
+                    and copy.void.authorized_by is None
+                    and backs(source, line, copy, order.id)
+                    and may_void(staff, copy, line.void)
+                    and _taken_off(line, held_source, proven)
+                ):
+                    found.add(copy.id)
     return found
 
 
@@ -98,9 +130,14 @@ def _accepted_before(order: Order, held: Order | None) -> set[UUID]:
 
 
 def carried_voids(
-    order: Order, sight: MergeSight | None, held: Order | None, staff: Staff | None
+    order: Order,
+    sight: MergeSight | None,
+    held: Order | None,
+    staff: Staff | None,
+    proven: Proven,
 ) -> frozenset[UUID]:
     """The lines of `order` (as merged now) whose void is a person's void a join carried, which
-    `pos.void` leaves out (see the module). `held`: what the server held before this push."""
-    now = _carried_now(order, sight, staff) if sight is not None else set()
+    `pos.void` leaves out (see the module). `held`: what the server held before this push;
+    `proven`: whether this push proves an act (a manager's PIN behind a take-off)."""
+    now = _carried_now(order, sight, held, staff, proven) if sight is not None else set()
     return frozenset(now | _accepted_before(order, held))

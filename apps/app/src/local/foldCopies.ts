@@ -39,18 +39,62 @@ export function carriedVoid(line: OrderLine, by: string, at: string): LineVoid {
   };
 }
 
+/** What a copy has the same as its line: item, quantity, price, tax rate and options. */
+function copyKey(line: OrderLine): string {
+  const options = (line.modifiers ?? [])
+    .map((m) => [m.group_id, m.option_id, m.price_delta ?? 0, m.qty ?? 1].join(':'))
+    .sort();
+  return [line.menu_item_id, Number(line.qty), line.price, Number(line.tax_rate), ...options].join(
+    '|',
+  );
+}
+
+/** `source`, a bill of `target`'s table, was merged into it with a `merged_out` event at `at`. */
+function joinedAt(source: Order, target: Order, at: number): boolean {
+  return (
+    source.merged_into_order_id === target.id &&
+    source.table_id != null &&
+    source.table_id === target.table_id &&
+    (source.events ?? []).some(
+      (e) =>
+        e.kind === 'merged_out' && Date.parse(e.at) === at && e.data?.into_order_id === target.id,
+    )
+  );
+}
+
 /**
  * A void the corte counts: of a line a station received (contract 5.5), but not one a join
- * carried (#1444): by the joiner at a `merged_in` event's instant, with nobody's authorization.
- * The take-off it carries counts on its own bill (server `copy_of.carried_kitchen_void`).
+ * carried (#1444) of a take-off counted on its own bill (server `copy_of.carried_kitchen_void`):
+ * by the joiner at a `merged_in` event's instant, with nobody's authorization, on a bill not held
+ * `permission_missing`, when `orders` holds the bill joined then, of this table, with the same
+ * dish sent and taken off before. Anything else counts: twice is better than hidden. The server
+ * also ties the copy's id to the dish's version; the tablet's ids take a hash it cannot make here
+ * at once, and its own documents name only copies it made.
  */
-export function isKitchenVoid(order: Order, line: OrderLine): boolean {
+export function isKitchenVoid(
+  order: Order,
+  line: OrderLine,
+  orders: ReadonlyMap<string, Order>,
+): boolean {
   if (line.void == null || line.sent_at == null) return false;
-  const { at, by, authorized_by } = line.void;
-  if (authorized_by != null) return true;
-  return !(order.events ?? []).some(
-    (e) => e.kind === 'merged_in' && Date.parse(e.at) === Date.parse(at) && e.by === by,
-  );
+  const { authorized_by, by } = line.void;
+  const at = Date.parse(line.void.at);
+  if (authorized_by != null || (order.flags ?? []).includes('permission_missing')) return true;
+  const key = copyKey(line);
+  const carried = (order.events ?? []).some((e) => {
+    if (e.kind !== 'merged_in' || Date.parse(e.at) !== at || e.by !== by) return false;
+    const from: unknown = e.data?.from_order_id;
+    const source = typeof from === 'string' ? orders.get(from) : undefined;
+    return (
+      source !== undefined &&
+      joinedAt(source, order, at) &&
+      (source.lines ?? []).some(
+        (x) =>
+          x.void != null && x.sent_at != null && Date.parse(x.void.at) < at && copyKey(x) === key,
+      )
+    );
+  });
+  return !carried;
 }
 
 /** What a planned copy of `line` is taken off with, sent or not: unsent when it is off (#1444). */

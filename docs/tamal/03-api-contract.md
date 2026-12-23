@@ -1087,12 +1087,17 @@ The details:
    `reason_code`, not prepared; on a copy the order that stays does not hold yet, the copy
    goes over voided with no `sent_at`. On a sent copy that void is a `pos.void` act; the server
    leaves it out of that check, and no other, when the order's `merged_in` event from the bill
-   S is at that instant and by that person, S as the push leaves it is merged into the order
-   with a `merged_out` event at that instant (the join brings both bills), S holds a line
-   voided before that instant whose void would be allowed on the copy (its `by` or
-   `authorized_by` holds `pos.void`), and the copy's id is the one a join gives that line's
-   version on the order (`stableId("line", version, order)`). Held unchanged by an order not
-   flagged `permission_missing`, it stays accepted on later pushes. The corte counts the
+   S is at that instant and by that person; S as the push leaves it is a bill of the order's
+   table merged into the order with a `merged_out` event at that instant, and the server held S
+   open and unmerged or never held it (the join brings both bills); the server did not hold
+   the copy voided (the void is new with the join); S holds a line voided before that instant,
+   with a void the server already held or the push proves, that would be allowed on the copy
+   (its `by` or `authorized_by` holds `pos.void`); and the copy is that line's dish (item,
+   quantity, price, tax rate, options) with the id a join gives that line's version on the
+   order (`stableId("line", version, order)`, the version read from S's `copy_of` only when the
+   line's own id is that version's on S). Otherwise the order is held `permission_missing`.
+   Held unchanged by an order not flagged `permission_missing`, it stays accepted on later
+   pushes; an order held for it stays held whatever arrives later. The corte counts the
    take-off once, on its own bill (5.5). Known limits: a take-off of a dish that was unsent on
    S but is sent on the order that stays, and a sent copy that reaches the server after the
    join carried a void onto it, are held `permission_missing` for a manager (never refused, the
@@ -1217,7 +1222,8 @@ The details:
       the server got first); since v0.82.0 (#1445, proposed) a join's copy is compared by
       when its version was born, the `at` its `merged_in` event's `data.copy_of` names for
       it (none: its `created_at`), so of two unsent changes two devices folded apart, the
-      one made last counts, not the one folded last;
+      one made last counts, not the one folded last; an `at` counts only with its offset, no
+      later than its own event, and for a copy whose id is its version's on the order;
     - every other line is **superseded**: `superseded_by` names the line that counts in its
       place (the last one, when several do), and the line counts for nothing in the money
       rules.
@@ -1481,7 +1487,11 @@ numbers a manager reads say exactly that: `OrderSummary.voided_lines` and a shif
 voided before anyone sent it (a waiter's correction) and a superseded line are in the order's
 trail and in no count, nor (v0.82.0, #1444) a take-off a join carried to another copy of the
 dish (rule 2f: a void by the person joining at one of the order's `merged_in` instants, no
-`authorized_by`), counted once on its own bill. `tamal_pos_core.kitchen_voids` is the sum.
+`authorized_by`), counted once on its own bill: only when the corte has that bill (merged into
+the order at that instant, of its table, holding the dish sent and voided before; on the
+server also the copy's id is that dish's version's) and the order is not flagged
+`permission_missing`. Otherwise the void counts, twice if need be: never hidden.
+`tamal_pos_core.kitchen_voids` is the sum.
 
 ### 5.3 What the client must do
 

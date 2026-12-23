@@ -133,7 +133,9 @@ def copied_lines(
     # voided). Since #1440 a fold writes, with a changed version, copies of its earlier versions,
     # superseded as on the bill they came from, and since #1444 copies of the dishes taken off,
     # taken off. Each such line was checked when the server first received it, and a line that
-    # charges can still only be backed by a line that did.
+    # charges can still only be backed by a line that did. Lines that charge pick first, so a copy
+    # that charges nothing never takes the slot of one that does. A line whose price a manager
+    # approved backs no quiet copy: the approval is not proved again if the copy later charges.
     available: Counter[LineKey] = Counter()
     quiet: Counter[LineKey] = Counter()
     counted = [s for s in sources if all(day == s.business_date for day in days)]
@@ -141,23 +143,29 @@ def copied_lines(
         for line in source.lines:
             voided = source.voided.get(line.id)
             if line.void is not None:
-                quiet[copy_key(line)] += 1
+                if line.price_approval is None:
+                    quiet[copy_key(line)] += 1
             elif voided is not None and voided >= source.merged_at - tolerance:
-                pool = available if line.superseded_by is None else quiet
-                pool[copy_key(line)] += 1
+                if line.superseded_by is None:
+                    available[copy_key(line)] += 1
+                elif line.price_approval is None:
+                    quiet[copy_key(line)] += 1
     if not available and not quiet:
         return frozenset()
     since = min(s.merged_at for s in counted) - tolerance
     seen = {line.id for line in stored.lines} if stored is not None else set()
+    mine = [(True, x) for x in (stored.lines if stored is not None else ())]
+    mine += [(False, x) for x in merged.lines if x.id not in seen]
     copies: set[UUID] = set()
-    for held, mine in ((True, stored.lines if stored is not None else ()), (False, merged.lines)):
-        for line in mine:
-            if (not held and line.id in seen) or line.created_at < since:
+    for charging in (True, False):
+        for held, line in mine:
+            charges = line.void is None and line.superseded_by is None
+            if charges != charging or line.created_at < since:
                 continue
             key = copy_key(line)
-            charges = line.void is None and line.superseded_by is None
-            pool = available if charges or available[key] > 0 else quiet
-            if pool[key] > 0:
+            pools = (available,) if charges else (quiet, available)
+            pool = next((p for p in pools if p[key] > 0), None)
+            if pool is not None:
                 pool[key] -= 1
                 if not held:
                     copies.add(line.id)

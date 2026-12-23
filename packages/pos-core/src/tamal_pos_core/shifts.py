@@ -277,12 +277,14 @@ def kitchen_voids(orders: Iterable[Order]) -> tuple[int, int]:
     # join carried to another copy of the dish counts once, on its own bill (#1444).
     count = 0
     amount = 0
-    for order in orders:
+    listed = list(orders)
+    seen = {order.id: order for order in listed}
+    for order in listed:
         for line in order.lines:
             if (
                 line.void is not None
                 and line.sent_at is not None
-                and not carried_kitchen_void(order, line)
+                and not carried_kitchen_void(order, line, seen)
             ):
                 count += 1
                 amount += voided_gross(order.lines, line)

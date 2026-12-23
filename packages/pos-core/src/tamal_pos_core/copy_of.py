@@ -7,7 +7,8 @@ join carried to the version it carries (`carried_voids`).
 
 A copy's id is made from its version and the bill it is on (`stable_id`, the tablet's
 `foldIds.ts` `stableId`), so whatever bills a dish went through, its copy of a version on a bill
-has one id on every tablet."""
+has one id on every tablet. The tablet writes both the ids and the entries, so an entry counts
+only for the line whose id it backs: the copy of its version on that bill (#1444 review)."""
 
 import datetime as dt
 import hashlib
@@ -15,7 +16,8 @@ from collections.abc import Iterable, Mapping
 from dataclasses import dataclass
 from uuid import UUID
 
-from tamal_contracts.pos import Order, OrderEvent, OrderEventKind, OrderLine
+from tamal_contracts.pos import Order, OrderEvent, OrderEventKind, OrderLine, SyncFlag
+from tamal_pos_core.merge_copies import copy_key
 
 
 @dataclass(frozen=True, slots=True)
@@ -36,7 +38,7 @@ def stable_id(*parts: object) -> UUID:
     return UUID(bytes=bytes(digest))
 
 
-def _id(value: object) -> UUID | None:
+def as_id(value: object) -> UUID | None:
     if not isinstance(value, str):
         return None
     try:
@@ -58,7 +60,8 @@ def _instant(value: object) -> dt.datetime | None:
 
 def copies_in(events: Iterable[OrderEvent]) -> dict[UUID, CopyOf]:
     """Every copy the `merged_in` events name, by copy id; an entry with a birth beats one
-    without (an older tablet's event of the same copy)."""
+    without (an older tablet's event of the same copy). A birth later than its own event is none:
+    a version is born before a fold copies it."""
     found: dict[UUID, CopyOf] = {}
     for event in events:
         entries = event.data.get("copy_of") if event.kind is OrderEventKind.merged_in else None
@@ -68,34 +71,90 @@ def copies_in(events: Iterable[OrderEvent]) -> dict[UUID, CopyOf]:
             if not isinstance(entry, dict):
                 continue
             copy, dish, line = (
-                _id(entry.get("copy")),
-                _id(entry.get("dish")),
-                _id(entry.get("line")),
+                as_id(entry.get("copy")),
+                as_id(entry.get("dish")),
+                as_id(entry.get("line")),
             )
             if copy is None or dish is None or line is None:
                 continue
             known = found.get(copy)
             at = _instant(entry.get("at"))
+            if at is not None and at > event.at:
+                at = None
             if known is not None and (known.at is not None or at is None):
                 continue
             found[copy] = CopyOf(dish=dish, line=line, at=at)
     return found
 
 
-def births(events: Iterable[OrderEvent]) -> Mapping[UUID, dt.datetime]:
-    """When each copy's version was born, by copy id (copies of an older event are missing)."""
-    return {copy: of.at for copy, of in copies_in(events).items() if of.at is not None}
+def births(events: Iterable[OrderEvent], order: UUID) -> Mapping[UUID, dt.datetime]:
+    """When each copy's version was born, by copy id, for the copies of `order` whose id is their
+    version's on it (copies of an older event are missing)."""
+    return {
+        copy: of.at
+        for copy, of in copies_in(events).items()
+        if of.at is not None and copy == stable_id("line", of.line, order)
+    }
 
 
-def carried_kitchen_void(order: Order, line: OrderLine) -> bool:
-    """#1444: a void a join wrote on this order's copy of a dish taken off on the bill it joined
-    (`carried_voids`): by the joiner at a `merged_in` event's instant, with nobody's
-    authorization. The take-off it carries is counted on its own bill, so the corte does not count
-    it again (`shifts.kitchen_voids`). A person's own void at the very millisecond of a join they
-    made, with no manager named, reads the same: a known limit of the count, not of the money."""
-    if line.void is None or line.void.authorized_by is not None:
-        return False
-    return any(
-        e.kind is OrderEventKind.merged_in and e.at == line.void.at and e.by == line.void.by
-        for e in order.events
+def version_of(order: Order, line: OrderLine) -> UUID:
+    """The version `line` of `order` carries: what `order`'s `copy_of` says, when the line's id
+    is that version's copy on `order`; else the line itself."""
+    claim = copies_in(order.events).get(line.id)
+    if claim is not None and line.id == stable_id("line", claim.line, order.id):
+        return claim.line
+    return line.id
+
+
+def backs(source: Order, line: OrderLine, copy: OrderLine, target: UUID) -> bool:
+    """`line` of `source` is the dish `copy` of bill `target` carries: the same item, quantity,
+    price, tax rate and options, and `copy`'s id is that of `line`'s version on `target`."""
+    return copy_key(copy) == copy_key(line) and copy.id == stable_id(
+        "line", version_of(source, line), target
     )
+
+
+def joined_at(source: Order, target: Order, at: dt.datetime) -> bool:
+    """`source`, a bill of `target`'s table, is merged into `target` with a `merged_out` event
+    into it at `at`."""
+    return (
+        source.merged_into_order_id == target.id
+        and source.table_id is not None
+        and source.table_id == target.table_id
+        and any(
+            e.kind is OrderEventKind.merged_out
+            and e.at == at
+            and e.data.get("into_order_id") == str(target.id)
+            for e in source.events
+        )
+    )
+
+
+def carried_kitchen_void(order: Order, line: OrderLine, orders: Mapping[UUID, Order]) -> bool:
+    """#1444: a void a join wrote on this order's copy of a dish a person took off after a station
+    received it, on the bill it joined (`carried_voids`). That take-off is counted on its own
+    bill, so the corte does not count it again (`shifts.kitchen_voids`). Only when the corte sees
+    that bill (`orders`), merged into this one at the join, holding the dish sent and taken off
+    before it; never on an order held `permission_missing`. Anything else is counted: a void
+    counted twice is better than one hidden."""
+    void = line.void
+    if void is None or void.authorized_by is not None or SyncFlag.permission_missing in order.flags:
+        return False
+    for event in order.events:
+        if event.kind is not OrderEventKind.merged_in or event.at != void.at or event.by != void.by:
+            continue
+        source_id = as_id(event.data.get("from_order_id"))
+        source = orders.get(source_id) if source_id is not None else None
+        if (
+            source is not None
+            and joined_at(source, order, event.at)
+            and any(
+                x.void is not None
+                and x.sent_at is not None
+                and x.void.at < event.at
+                and backs(source, x, line, order.id)
+                for x in source.lines
+            )
+        ):
+            return True
+    return False

@@ -80,7 +80,8 @@ def test_a_sent_version_a_manager_took_off_is_carried_and_counted_once() -> None
     assert flags[A] == []
     assert flags[C] == []
     assert [x.id for x in live(after[A])] == [A1.id, v2_a.id]
-    assert kitchen_voids([after[A]])[0] == 0
+    # V1's void and the move of V2, on C; A's carried void is not counted again.
+    assert kitchen_voids([after[A], after[C]])[0] == 2
 
 
 def _two_changes(first: int, second: int) -> list[p.Order]:
@@ -130,3 +131,43 @@ def test_the_unsent_copy_of_a_version_taken_off_holds_nothing_after_a_price_chan
     assert flags[A] == []
     assert flags[C] == []
     assert kitchen_voids([after[A], after[C]])[0] == 2  # V1's void and the move of V2, on C
+
+
+def test_of_two_like_dishes_one_taken_off_the_charging_copy_is_backed_first() -> None:
+    """C holds two $110 tacos, sent as two lines; a manager takes one off; the menu is now $120;
+    C is folded into A. The live taco's copy is backed by its line whatever ids the copies drew."""
+    for n in range(3, 23, 2):
+        t1 = sent(n, 61, item=0).model_copy(update={"price": 11000})
+        t2 = sent(n + 1, 62, item=0).model_copy(update={"price": 11000})
+        t2_off = t2.model_copy(update={"void": void(80, authorized_by=MANAGER)})
+        held = {A: bill(1, [A1], [], id=A), C: bill(3, [t1, t2_off], [], id=C)}
+        t1_a = copy(t1, A, FOLD)
+        t2_a = carried(copy(t2, A, FOLD, sent_at=None), FOLD)
+        folded_c = bill(
+            3, [moved(t1, FOLD), t2_off], out_events(3, FOLD, A), id=C, **gone(3, FOLD, A)
+        )
+        entries = [entry(t1_a.id, t1.id, t1.id, at(61)), entry(t2_a.id, t2.id, t2.id, at(62))]
+        folded_a = bill(1, [A1, t1_a, t2_a], [merged_in(1, FOLD, C, entries)], id=A)
+        flags, _ = push([folded_a, folded_c], held, PRICED)
+        assert SyncFlag.price_changed not in flags[A], n
+
+
+def _changed_twice(late_at: float, forged: dict[str, object], *more: p.OrderLine) -> list[str]:
+    d = line(3, t=60, item=2)
+    late = line(5, qty="3", t=late_at, item=2).model_copy(update={"replaces_line_id": d.id})
+    doc = bill(1, [A1, d, *more, late], [merged_in(6, 400, C, [forged])], id=A)
+    _, after = push([doc], {})
+    return [str(x.qty) for x in live(after[A]) if x.menu_item_id == ITEMS[2]]
+
+
+def test_a_birth_counts_only_for_a_copy_and_never_after_its_fold() -> None:
+    """Two changes of A's unsent dish, the one made last counts. A `copy_of` entry that names a
+    line no fold made (its id is not the version's on A), or that gives a birth later than its
+    own fold, changes nothing."""
+    d_id = line(3, t=60, item=2).id
+    early = line(4, qty="2", t=90, item=2).model_copy(update={"replaces_line_id": d_id})
+    no_copy = entry(early.id, d_id, early.id, at(300))
+    assert _changed_twice(120, no_copy, early) == ["3"]
+    early_a = copy(early, A, 400, replaces_line_id=d_id)
+    too_late = entry(early_a.id, d_id, early.id, at(500))
+    assert _changed_twice(450, too_late, early_a) == ["3"]
