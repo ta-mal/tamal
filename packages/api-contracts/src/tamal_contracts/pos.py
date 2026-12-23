@@ -446,6 +446,10 @@ class OrderEventKind(StrEnum):
     # `QrCheckoutEndedData` (contract section 9).
     qr_checkout_started = "qr_checkout_started"
     qr_checkout_ended = "qr_checkout_ended"
+    # Since v0.74.0 (TM-1407, proposed): a kitchen or bar screen marked dishes of a sent ticket
+    # as ready ("Listo"). `data` is `{station_id, line_ids}`. Added like any event (union by id);
+    # the Cocina screens of the location hide the lines it names. Needs no permission.
+    kitchen_ready = "kitchen_ready"
 
 
 class OrderEvent(Model):

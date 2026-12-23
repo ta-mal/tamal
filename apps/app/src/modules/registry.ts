@@ -150,6 +150,17 @@ export const MODULES: readonly ModuleDefinition[] = [
     sections: [{ id: 'list', anyOf: ['pos.void'], icon: 'printer' }],
     load: pos,
   },
+  {
+    // TM-1407: the kitchen's own screen, for the web pilot: the tickets sent to a station and a
+    // "Listo" tap. Whoever may sell may clear a ticket (a cook signs in with a waiter's role).
+    // Last, so the phone's bar keeps its places.
+    id: 'kitchen',
+    group: 'pos',
+    icon: 'clock',
+    navigation: 'sections',
+    sections: [{ id: 'screen', anyOf: ['pos.sell'], icon: 'clock' }],
+    load: pos,
+  },
 ];
 
 export function moduleById(id: ModuleId): ModuleDefinition {

@@ -10,7 +10,7 @@ test.describe('what each person sees (#139)', () => {
   test('the demo waiter sees only the POS', async ({ page }) => {
     await openTabletAs(page, 'Ana', '3333');
     await expect(page.getByText('Con internet', { exact: true })).toBeVisible();
-    expect(await places(page)).toEqual(['Mesas', 'Mi turno']);
+    expect(await places(page)).toEqual(['Mesas', 'Mi turno', 'Cocina']);
     // Exact: "Mis mesas" is a heading too once Ana holds a table, and it matches "Mesas" (#1269).
     await expect(page.getByRole('heading', { name: 'Mesas', exact: true })).toBeVisible();
   });
@@ -45,7 +45,16 @@ test.describe('what each person sees (#139)', () => {
     // purchasing.read by PIN).
     await expect
       .poll(() => places(page), { timeout: 30_000 })
-      .toEqual(['Mesas', 'Caja', 'Mi turno', 'Impresoras', 'Reportes', 'Inventario', 'Alertas']);
+      .toEqual([
+        'Mesas',
+        'Caja',
+        'Mi turno',
+        'Impresoras',
+        'Cocina',
+        'Reportes',
+        'Inventario',
+        'Alertas',
+      ]);
   });
 
   test('the kitchen opens in the inventory, its only area', async ({ page }) => {
@@ -64,7 +73,7 @@ test.describe('what each person sees (#139)', () => {
     await page.reload();
     await enter(page, 'Beto', '2222');
     await expect(page.getByText('Sin internet: la tablet sigue funcionando.')).toBeVisible();
-    expect(await places(page)).toEqual(['Mesas', 'Caja', 'Mi turno']);
+    expect(await places(page)).toEqual(['Mesas', 'Caja', 'Mi turno', 'Cocina']);
   });
 });
 
@@ -130,7 +139,7 @@ test.describe('edges of who sees what (#139)', () => {
       }),
     );
     await signInDemo(page, 'gerente');
-    expect(await places(page)).toEqual(['Mesas', 'Caja', 'Mi turno']);
+    expect(await places(page)).toEqual(['Mesas', 'Caja', 'Mi turno', 'Cocina']);
     await expect(page.getByRole('heading', { name: 'Mesas', level: 1 })).toBeVisible();
   });
 

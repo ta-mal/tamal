@@ -14,8 +14,8 @@ import type { JoinDeps } from './tableJoin';
  * join's own: a void of the dish (not prepared) and a copy on the open bill with the same
  * `sent_at`, at one instant, marked automatic. The cancelled bill is not cancelled again.
  *
- * TODO: #1393 with dishes already sent, or after a menu price change, the server may still hold
- * the bills for review (its sent-dish exemption and copy backing do not follow a chain).
+ * The server accepts the chain with sent dishes with no PIN (contract rule 2d, #1393); a menu price
+ * changed since the sale still goes to a manager's review as `price_changed`.
  */
 
 /** How far back a cancelled bill is looked at: the pull's prune keeps it a day (`apply.ts`), so a little longer. */

@@ -18,6 +18,7 @@ export const ALL_PLACES = [
   'Caja',
   'Mi turno',
   'Impresoras',
+  'Cocina',
   'Reportes',
   'Inventario',
   'Compras',
