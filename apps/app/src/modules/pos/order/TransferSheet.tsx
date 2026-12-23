@@ -8,7 +8,7 @@ import { PinPad } from '../../../screens/PinPad';
 import { clock, formatCentavos, S } from '../../../strings';
 import { Sheet } from '../floor/FloorSheet';
 import '../orderSheet.css';
-import { orderTitle } from '../orders';
+import { amountLeft, orderTitle } from '../orders';
 import { messageOf } from '../useOrderActions';
 import { tagOf } from './discount';
 import { candidates } from './mergeRules';
@@ -199,9 +199,12 @@ export function noApproverText(needsVoid: boolean, needsDiscount: boolean): stri
 }
 
 function MergePanel({ order, floor, authority, canVoid, canDiscount, onMerge, onClose }: Props) {
-  const [picked, setPicked] = useState<Order | null>(null);
+  const [chosen, setPicked] = useState<Order | null>(null);
   const { busy, error, run } = useSaving(onClose);
   const options = useMemo(() => candidates(order, floor), [order, floor]);
+  // #1432: with one other open account there is nothing to choose: it is chosen already, so a
+  // join is as many taps as a move (the sheet, "Unir cuentas", "Unir con ...").
+  const picked = chosen ?? (options.length === 1 ? (options[0] ?? null) : null);
   const needsVoid = mergeNeedsManager(order, canVoid);
   const needsDiscount = !canDiscount && discountedToCopy(order).length > 0;
   const needsManager = needsVoid || needsDiscount;
@@ -263,7 +266,7 @@ function MergePanel({ order, floor, authority, canVoid, canDiscount, onMerge, on
           >
             {orderTitle(each)}
             <small>
-              {each.folio} · {formatCentavos(each.totals.total)}
+              {each.folio} · {formatCentavos(amountLeft(each) ?? each.totals.total)}
             </small>
           </button>
         ))}

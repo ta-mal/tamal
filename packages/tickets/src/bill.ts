@@ -231,16 +231,28 @@ function build(input: BillInput, paid: boolean): Ticket {
 
   const blocks = header(input, paid ? paper.bill.receipt : paper.bill.bill, when);
   if (check !== undefined && checks.length > 1) {
-    blocks.push(center(paper.bill.checkOf(check.seq, checks.length), { bold: true }));
+    // #1429: a check split by seat is the seat's ("Asiento 2"), as the strip names it.
+    const seats = new Set(lines.map((line) => line.seat));
+    const [seat] = [...seats];
+    blocks.push(
+      center(
+        bySeat && seats.size === 1 && seat != null
+          ? paper.bill.seat(seat)
+          : paper.bill.checkOf(check.seq, checks.length),
+        { bold: true },
+      ),
+    );
   }
   blocks.push(rule());
   for (const line of lines) blocks.push(...lineBlocks(order, line, input.context));
   if (check !== undefined && sharedLines.length > 0 && check.in_split !== false) {
-    // What is left of the check once its own dishes are taken out is its part of the shared ones.
+    // What is left of the check once its own dishes are taken out is its part of the shared
+    // ones (#1429: said with their names, so the guest knows what the amount is for).
     const own = lines.reduce((sum, line) => sum + line.amounts.net, 0);
+    const names = [...new Set(sharedLines.map((line) => line.name))].join(', ');
     blocks.push(
       row(
-        paper.bill.sharedPart(checks.length),
+        paper.bill.sharedPart(names, checks.length),
         formatCentavos((check.totals.total - own) as Centavos),
       ),
     );

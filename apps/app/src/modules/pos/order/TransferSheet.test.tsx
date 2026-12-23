@@ -79,3 +79,37 @@ describe('the join sheet says why a manager PIN is asked (#1096, #1101)', () => 
     expect(markup).not.toContain(T.mergeManager);
   });
 });
+
+describe('the join with one other open account (#1432)', () => {
+  const other = addLine(
+    openOrder({ location: LOCATION, folio: 'A-0002', table: null }, ana(10)),
+    { item: GRINGA },
+    ana(11),
+  );
+  const markupWith = (others: Order[]) =>
+    renderToStaticMarkup(
+      <TransferSheet
+        order={check(false)}
+        floor={{ ...floor, elsewhere: others }}
+        authority={authority}
+        canVoid
+        canDiscount
+        onMove={() => Promise.resolve()}
+        onWaiter={() => Promise.resolve()}
+        onMerge={() => Promise.resolve()}
+        onClose={() => undefined}
+      />,
+    );
+
+  it('has it chosen already, so the next tap is the join', () => {
+    const markup = markupWith([other]);
+    expect(markup).toContain('Unir con ');
+    expect(markup).toContain('data-order-id');
+  });
+
+  it('chooses nothing when there are two to pick from', () => {
+    const second = { ...other, id: id(777), folio: 'A-0003' };
+    const markup = markupWith([other, second]);
+    expect(markup).not.toContain('Unir con ');
+  });
+});

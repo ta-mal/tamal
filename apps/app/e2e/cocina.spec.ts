@@ -104,6 +104,10 @@ test.describe('Cocina (TM-1407)', () => {
 
       await ready.click();
       await expect(ticketOf(page, dish)).toHaveCount(0);
+      // "Listo" is saved after its 5 s of "Deshacer" (#1425); the notice going is the signal.
+      await expect(page.getByRole('button', { name: 'Deshacer' })).toHaveCount(0, {
+        timeout: 15_000,
+      });
       // Still gone after a reload: the fact is saved on the tablet.
       await page.reload();
       await enter(page, 'Beto', '2222');

@@ -99,7 +99,7 @@ describe('the bill on screen (#1131)', () => {
     if (first === undefined || second === undefined) throw new Error('no checks');
     const one = billView(split, first.id, TIPS);
     expect(one.rows.map((row) => row.name)).toEqual(['Taco al pastor']);
-    expect(one.shared).toEqual({ checks: 2, amount: 1500 });
+    expect(one.shared).toEqual({ checks: 2, names: ['Agua de horchata'], amount: 1500 });
     expect(one.total).toBe(2500 + 1500);
     const two = billView(split, second.id, TIPS);
     expect(two.rows.map((row) => row.name)).toEqual(['Gringa']);

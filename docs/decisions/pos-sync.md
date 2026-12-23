@@ -2793,6 +2793,18 @@ Status (2026-12-08): `GET /v1/pos/snapshot`, `GET /v1/pos/sync/pull` and `POST /
 - What it means: a restaurant with Banorte and Clip terminals: the waiter taps "Tarjeta", taps "Clip", charges; Desglose shows the payment under Clip's percentage. With one terminal nothing changes for the waiter.
 - Links: issue #1399, `docs/tamal/03-api-contract.md` ("Which terminal took a card payment"), `apps/app/src/modules/pos/pay/PaySheet.tsx`, `supabase/migrations/20261223100000_pos_payment_terminal.sql`.
 
+### 2026-12-23 · Round 9: Cocina undo, one title per module, one print window, by-seat bill, join (#1425, #1428, #1429, #1432, proposed, recommended default)
+
+- Status: proposed
+- Decided by: proposed, recommended default (Guillermo approves the POS alone; nobody has answered yet).
+- Why: the round-9 testers lost tickets to a mistaken "Listo", saw a title twice on every module, got one print window per station, read a by-seat bill that did not say whose it was, and needed four taps to join.
+- DECISION (1, Cocina): "Listo" hides the ticket at once and says "<Mesa> lista" with "Deshacer" for 5 seconds; the save happens after that (or when the screen is left). The wall uses the whole width.
+- DECISION (2, titles): a module with one screen shows its name once (the lead line is dropped); the "Hola" greeting keeps its chips and hides its text on module screens.
+- DECISION (3, print window): with the browser as the printer, the comandas of one send wait 0.8 s and print as ONE job with a page per station; bills and receipts print at once. The printers screen says how to make it silent ("--kiosk-printing").
+- DECISION (4, by-seat bill): a check of a split by seat is titled "Asiento N"; the dish shared by the table is a named row "<plato> (compartido entre N)" among the lines.
+- DECISION (5, join and pairing): the join lists what is left to collect, chooses the only other account itself (3 taps like a move), and keeps a gap between the paid/due rows and "Enviar". A typed pairing code says "código", never "QR".
+- Links: issues #1425, #1428, #1429, #1432; `apps/app/src/print/browserPrint.ts`, `apps/app/src/modules/pos/kitchen/CocinaScreen.tsx`, `packages/tickets/src/bill.ts`.
+
 ### 2026-12-23 · Drawer count keeps its total in view; an order with a void keeps its lines (#1426, #1430, proposed, recommended default)
 
 - Status: proposed

@@ -58,7 +58,8 @@ export function ModulePlaceholder({
         {(section === undefined || built[section.id] === undefined) && (
           <span className="chip chip-neutral">{S.shell.building}</span>
         )}
-        <p className="module-lead">{single ? text.label : text.description}</p>
+        {/* #1432: a screen with one section is titled once; its lead would say the same words. */}
+        {!single && <p className="module-lead">{text.description}</p>}
       </header>
       <div
         className={noList ? 'panes' : onSection ? 'panes has-list rail-owned' : 'panes has-list'}
