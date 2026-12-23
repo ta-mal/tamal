@@ -14,6 +14,7 @@ import { cappedSum, negateCentavos } from '@tamal/money';
 import { composeTicket, previewProfile, ticketToText } from '@tamal/escpos';
 import { type TicketContext, shiftReportTicket } from '@tamal/tickets';
 import type { LocalDb } from '../db/types';
+import { withKeptSales } from './corteKept';
 import { readState } from './orderStore';
 import { readTicketContext } from './queries';
 import {
@@ -352,7 +353,7 @@ export async function readShiftReport(
     locationName: context.location.name,
     closedWeekdays: location?.closed_weekdays ?? [],
   };
-  const report = localShiftReport(input);
+  const report = await withKeptSales(db, shiftId, localShiftReport(input));
   const cardsNoReference = cardsWithoutReference(input);
   return {
     report,
