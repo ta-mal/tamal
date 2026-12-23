@@ -126,11 +126,20 @@ def _already_accepted(order: Order, held: Order | None) -> AutoJoin:
     )
 
 
-def _joined(order: Order, sight: MergeSight) -> AutoJoin:
+MAX_CHAIN = 8
+"""How many bills a chain of automatic folds is followed through (#1393); longer is a loop."""
+
+
+def _joined(order: Order, sight: MergeSight, depth: int = 0) -> AutoJoin:
     into = order.merged_into_order_id
     target = None if into is None else sight.orders.get(into)
+    if target is None or target.id == order.id:
+        return NO_AUTO_JOIN
     # The dishes must land on a bill still open: a bill a manager cancelled has nobody to pay them.
-    if target is None or target.id == order.id or target.status is not OrderStatus.open:
+    # #1393: a bill that was itself folded away (a chain of folds) still takes a copy that it
+    # moved on by an automatic join of this push (below); it takes no live one.
+    folded_on = target.status is OrderStatus.cancelled and target.merged_into_order_id is not None
+    if target.status is not OrderStatus.open and not folded_on:
         return NO_AUTO_JOIN
     if order.table_id is None or order.table_id != target.table_id:
         return NO_AUTO_JOIN
@@ -138,8 +147,20 @@ def _joined(order: Order, sight: MergeSight) -> AutoJoin:
         return NO_AUTO_JOIN
     held = sight.held.get(target.id)
     had = {x.id for x in held.lines} if held is not None else set()
+    onward = (
+        _joined(target, sight, depth + 1).lines
+        if folded_on and depth < MAX_CHAIN
+        else frozenset[UUID]()
+    )
     pool = sorted(
-        (x for x in target.lines if x.id not in had and x.void is None and x.superseded_by is None),
+        (
+            x
+            for x in target.lines
+            if x.id not in had
+            and x.superseded_by is None
+            # live on an open bill, or moved on from the folded one by an exempt void of its own
+            and ((x.void is None and not folded_on) or (x.void is not None and x.id in onward))
+        ),
         key=lambda x: (x.created_at, x.id),
     )
     used: set[UUID] = set()
