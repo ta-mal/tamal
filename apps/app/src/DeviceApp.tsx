@@ -10,7 +10,7 @@ import { syncApiOf } from './local/sync';
 import { checkPaired, type StaffRefresh, startStaffRefresh, unpairedBy } from './device/sync';
 import { type Paired, type Secrets, Tablet, type UnpairedReason } from './device/tablet';
 import { StaffTokens } from './pin/pinSession';
-import { dropHeld, holdFor } from './pin/resume';
+import { dropHeld, holdFor, onKitchenScreen } from './pin/resume';
 import { useIdleLock } from './pin/useIdleLock';
 import { HomeScreen } from './screens/HomeScreen';
 import { LockScreen } from './screens/LockScreen';
@@ -208,7 +208,8 @@ export function DeviceApp({ onManager }: { onManager: () => void }) {
       setReturning(personId);
     }
   }, [lock, personId]);
-  useIdleLock(person !== null, idle);
+  // TM-1450: Cocina is a wall display; its tickets stay on screen. Every other place locks.
+  useIdleLock(person !== null, idle, onKitchenScreen);
   const somebodyElse = useCallback(() => {
     dropHeld();
     setReturning(null);

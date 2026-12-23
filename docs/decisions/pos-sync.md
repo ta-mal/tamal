@@ -2905,6 +2905,14 @@ Status (2026-12-08): `GET /v1/pos/snapshot`, `GET /v1/pos/sync/pull` and `POST /
 - What it means: Mesa 9's cook's tablet folds its bill into the waiter's while away, the cashier's tap folds it into the oldest bill; the manager takes the cook's taco off the waiter's bill with her PIN; once the bills join, the taco is off the one open bill, the corte lists one void, and nobody is asked for a PIN again.
 - Links: issues #1444, #1445, #1447, `apps/app/src/local/foldIds.ts` (`carriedLines`, `copyPlan`), `foldCopies.ts`, `copyOf.ts`, `transferDocs.ts`, `orderDocs.ts`, `foldWorldVoids.test.ts`, `foldWorld.test.ts`, `foldOracle.testing.ts`, `packages/pos-core/src/tamal_pos_core/carried_voids.py`, `copy_of.py`, `merge_copies.py`, `replaced.py`, `packages/pos-core/tests/test_merge_fold_void_carry_1444.py`, `test_merge_fold_void_carry_forged_1444.py`, `test_merge_fold_void_carry_held_1444.py`, `test_merge_fold_copies_1445.py`, `apps/api/tests/pos/test_push_fold_sources_1444.py`.
 
+### 2026-12-23 · Cocina never idle-locks (#1450, proposed, recommended default)
+
+- Context: blind round 10. A cook on Cocina who does not touch the tablet for the idle minutes sees the lock screen and no tickets; 5 taps to see them again, and a ticket sent meanwhile goes unseen. Toast's and PoloTab's kitchen screens do not lock.
+- Decided by: proposed, recommended default (ERMO did not answer).
+- DECISION (proposed, recommended default): a tablet showing Cocina keeps the tickets on screen and does not idle-lock, however long nobody touches it, and does not lock on return after the app was out of sight. Every other place still locks (3 minutes; D27 resume as before). "Listo" and "Deshacer" are unchanged: the PIN session's own check (every minute, `GET /v1/me`) still locks the tablet with "Escribe tu PIN de nuevo." when the server says the session is over, and the kitchen permission is still checked as before. No new Spanish text.
+- What it means: Chuy signs in on the kitchen tablet at 18:00; at 18:20 a taco ticket arrives and is on screen with no PIN; the same tablet on Mesas still locks after 3 quiet minutes.
+- Links: issue #1450, `apps/app/src/pin/resume.ts` (`onKitchenScreen`), `DeviceApp.tsx`, `apps/app/e2e/cocina-no-idle-lock.spec.ts`.
+
 ### 2026-12-23 · The mock's POS settings list the card terminals made in finance (#1452, proposed, recommended default)
 
 - Context: blind round 10. A card terminal created through `POST /v1/finance/card-terminals` was never stored by the mock, so `PosSettings.card_terminals` stayed empty and the pay sheet's terminal question could not be tried.
