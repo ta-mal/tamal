@@ -2912,3 +2912,10 @@ Status (2026-12-08): `GET /v1/pos/snapshot`, `GET /v1/pos/sync/pull` and `POST /
 - DECISION (proposed, recommended default): a tablet showing Cocina keeps the tickets on screen and does not idle-lock, however long nobody touches it, and does not lock on return after the app was out of sight. Every other place still locks (3 minutes; D27 resume as before). "Listo" and "Deshacer" are unchanged: the PIN session's own check (every minute, `GET /v1/me`) still locks the tablet with "Escribe tu PIN de nuevo." when the server says the session is over, and the kitchen permission is still checked as before. No new Spanish text.
 - What it means: Chuy signs in on the kitchen tablet at 18:00; at 18:20 a taco ticket arrives and is on screen with no PIN; the same tablet on Mesas still locks after 3 quiet minutes.
 - Links: issue #1450, `apps/app/src/pin/resume.ts` (`onKitchenScreen`), `DeviceApp.tsx`, `apps/app/e2e/cocina-no-idle-lock.spec.ts`.
+
+### 2026-12-23 · The mock's POS settings list the card terminals made in finance (#1452, proposed, recommended default)
+
+- Context: blind round 10. A card terminal created through `POST /v1/finance/card-terminals` was never stored by the mock, so `PosSettings.card_terminals` stayed empty and the pay sheet's terminal question could not be tried.
+- Decided by: proposed, recommended default (ERMO did not answer).
+- DECISION (proposed, recommended default): the mock keeps the terminals made or changed through the finance API and gives the same list in the finance list, the snapshot and the next pull of settings (a tablet that already paired learns of it). The real server must do the same. Test setup only: no contract change, no new Spanish text (the question is still "¿En qué terminal cobraste?").
+- Links: issue #1452, `apps/mock-api/src/tamal_mock_api/state.py`, `routes_erp.py`, `tests/test_mock_card_terminals_pos_1452.py`, `apps/app/e2e/card-terminal-from-finance.spec.ts`.
