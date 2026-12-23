@@ -133,6 +133,7 @@
 @media (max-width: 720px) {
   .pos-ticket:not(.is-open) .pos-send-lead,
   .pos-ticket:not(.is-open) .pos-send-tail,
+  .pos-ticket:not(.is-open) .pos-reprint-menu,
   .pos-ticket:not(.is-open) .pos-reprint-button {
     display: none;
   }

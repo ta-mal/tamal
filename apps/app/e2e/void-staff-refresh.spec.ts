@@ -9,6 +9,7 @@ import {
   typePin,
 } from './helpers';
 import { test } from './scoped';
+import { voidedRows } from './ticket-helpers';
 
 /**
  * The tablet takes the staff list again every 5 minutes. A manager's PIN half typed in the void
@@ -82,5 +83,5 @@ test('a staff refresh while a manager types the void PIN keeps the digits typed'
 
   await typePin(page, '1');
   await expect(sheet(page)).toHaveCount(0);
-  await expect(ticket(page).locator('.is-voided')).toContainText(name);
+  await expect(await voidedRows(page)).toContainText(name);
 });

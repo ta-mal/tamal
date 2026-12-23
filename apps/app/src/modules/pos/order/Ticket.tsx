@@ -419,6 +419,12 @@ export function Ticket({
   }
   // #1144: on a phone the ticket is a bar that opens the order as a sheet (design section 7).
   const [open, setOpen] = useState(false);
+  const [showVoided, setShowVoided] = useState(false);
+  // Another table's order starts with its voids closed.
+  const orderId = order?.id;
+  useEffect(() => {
+    setShowVoided(false);
+  }, [orderId]);
   if (open && rows.length === 0) setOpen(false);
   const barRef = useRef<HTMLButtonElement>(null);
   const closeRef = useRef<HTMLButtonElement>(null);
@@ -539,6 +545,50 @@ export function Ticket({
       )}
     </div>
   );
+  // Reprint sits with the notes, not in the action rows: this part scrolls when the screen is
+  // short, so the copy never pushes Cobrar off screen (#960, #977). Several copies share one
+  // "Reimprimir" button that opens them (#1430), so they never take the lines' room.
+  const kitchenCopies =
+    onReprint === undefined
+      ? []
+      : reprints.filter(
+          (t) => !(sendNote?.items ?? []).some((i) => i.reprint && i.stationId === t.stationId),
+        );
+  const voidCopies = onReprintVoid === undefined ? [] : voidReprints;
+  const reprintButtons = [
+    ...kitchenCopies.map((t) => (
+      <button
+        key={`k-${t.stationId}`}
+        type="button"
+        className="btn btn-outline btn-block pos-reprint-button"
+        data-testid="reprint-kitchen"
+        disabled={sending}
+        onClick={() => {
+          onReprint?.(t.stationId, t.stationName);
+        }}
+      >
+        <Icon name="receipt" />
+        {reprints.length > 1 ? S.pos.ticket.reprintStation(t.stationName) : S.pos.ticket.reprint}
+      </button>
+    )),
+    ...voidCopies.map((t) => (
+      <button
+        key={`v-${t.stationId}`}
+        type="button"
+        className="btn btn-outline btn-block pos-reprint-button"
+        data-testid="reprint-void"
+        disabled={sending}
+        onClick={() => {
+          onReprintVoid?.(t.stationId, t.stationName);
+        }}
+      >
+        <Icon name="receipt" />
+        {voidReprints.length > 1
+          ? S.pos.ticket.reprintVoidStation(t.stationName)
+          : S.pos.ticket.reprintVoid}
+      </button>
+    )),
+  ];
   return (
     <section className={`pos-ticket${open ? ' is-open' : ''}`} aria-label={S.pos.ticket.label}>
       {open && (
@@ -554,6 +604,21 @@ export function Ticket({
         {/* The guests chips take the title's row until the first send: no height of their own. */}
         <h2 className={guestChips === undefined ? undefined : 'pos-sr'}>{S.pos.ticket.label}</h2>
         {guestChips ?? (rows.length > 0 && <span>{S.pos.ticket.pieces(pieces(rows))}</span>)}
+        {/* #1430: the voided dishes are one tap in the head, never a block under the lines. */}
+        {voided.length > 0 && (
+          <button
+            type="button"
+            className="pos-voided-toggle"
+            data-testid="voided-toggle"
+            aria-expanded={showVoided}
+            onClick={() => {
+              setShowVoided(!showVoided);
+            }}
+          >
+            {S.pos.ticket.voidedCount(voided.length)}
+            <span aria-hidden="true">{showVoided ? ' ▴' : ' ▾'}</span>
+          </button>
+        )}
         {/* #1241: "Repetir" for the round that went out last, one tap from the head. */}
         {latest !== undefined && onRepeat !== undefined && (
           <button
@@ -680,35 +745,37 @@ export function Ticket({
           </ul>
         )}
 
-        {voided.length > 0 && (
+        {voided.length > 0 && showVoided && (
           <>
-            <h3 className="pos-voided-title">{S.pos.ticket.voided}</h3>
-            <ul className="pos-tlines" aria-label={S.pos.ticket.voided}>
-              {voided.map((line) => (
-                <li key={line.id} className="pos-tline is-voided" data-void-line={line.id}>
-                  <LineBody line={line} weight={isWeightLine(line, weightItems)} />
-                  <span className="pos-sent-mark">{S.pos.ticket.voidedMark}</span>
-                  <small className="pos-void-trail">
-                    {S.pos.ticket.voidedBy(
-                      names[line.void?.by ?? ''] ?? '',
-                      allowedName(line.void?.authorized_by, names),
-                      clockOf(line.void?.at, timeZone),
-                    )}
-                  </small>
-                  <small className="pos-void-trail">
-                    {S.pos.ticket.voidedWhy(
-                      reasons[line.void?.reason_code ?? ''] ?? line.void?.reason_code ?? '',
-                      line.void?.was_prepared === true,
-                    )}
-                  </small>
-                  {line.void?.note != null && line.void.note !== '' && (
-                    <small className="pos-void-trail" data-void-note>
-                      {S.pos.ticket.voidedNote(line.void.note)}
+            <div className="pos-voided">
+              <h3 className="pos-voided-title">{S.pos.ticket.voided}</h3>
+              <ul className="pos-tlines" aria-label={S.pos.ticket.voided}>
+                {voided.map((line) => (
+                  <li key={line.id} className="pos-tline is-voided" data-void-line={line.id}>
+                    <LineBody line={line} weight={isWeightLine(line, weightItems)} />
+                    <span className="pos-sent-mark">{S.pos.ticket.voidedMark}</span>
+                    <small className="pos-void-trail">
+                      {S.pos.ticket.voidedBy(
+                        names[line.void?.by ?? ''] ?? '',
+                        allowedName(line.void?.authorized_by, names),
+                        clockOf(line.void?.at, timeZone),
+                      )}
                     </small>
-                  )}
-                </li>
-              ))}
-            </ul>
+                    <small className="pos-void-trail">
+                      {S.pos.ticket.voidedWhy(
+                        reasons[line.void?.reason_code ?? ''] ?? line.void?.reason_code ?? '',
+                        line.void?.was_prepared === true,
+                      )}
+                    </small>
+                    {line.void?.note != null && line.void.note !== '' && (
+                      <small className="pos-void-trail" data-void-note>
+                        {S.pos.ticket.voidedNote(line.void.note)}
+                      </small>
+                    )}
+                  </li>
+                ))}
+              </ul>
+            </div>
           </>
         )}
         {inList && wholeCheck}
@@ -754,49 +821,20 @@ export function Ticket({
             </div>
           )}
           {offer}
-          {/* Reprint sits with the notes, not in the action rows: this part scrolls when the
-              screen is short, so the copy never pushes Cobrar off screen (#960, #977). */}
-          {onReprint !== undefined &&
-            reprints
-              .filter(
-                (t) =>
-                  !(sendNote?.items ?? []).some((i) => i.reprint && i.stationId === t.stationId),
-              )
-              .map((ticket) => (
-                <button
-                  key={ticket.stationId}
-                  type="button"
-                  className="btn btn-outline btn-block pos-reprint-button"
-                  data-testid="reprint-kitchen"
-                  disabled={sending}
-                  onClick={() => {
-                    onReprint(ticket.stationId, ticket.stationName);
-                  }}
-                >
-                  <Icon name="receipt" />
-                  {reprints.length > 1
-                    ? S.pos.ticket.reprintStation(ticket.stationName)
-                    : S.pos.ticket.reprint}
-                </button>
-              ))}
-          {onReprintVoid !== undefined &&
-            voidReprints.map((ticket) => (
-              <button
-                key={ticket.stationId}
-                type="button"
-                className="btn btn-outline btn-block pos-reprint-button"
-                data-testid="reprint-void"
-                disabled={sending}
-                onClick={() => {
-                  onReprintVoid(ticket.stationId, ticket.stationName);
-                }}
+          {reprintButtons.length > 1 ? (
+            <details className="pos-reprint-menu">
+              <summary
+                className="btn btn-outline btn-block pos-reprint-summary"
+                data-testid="reprint-menu"
               >
                 <Icon name="receipt" />
-                {voidReprints.length > 1
-                  ? S.pos.ticket.reprintVoidStation(ticket.stationName)
-                  : S.pos.ticket.reprintVoid}
-              </button>
-            ))}
+                {S.pos.ticket.reprintMenu}
+              </summary>
+              {reprintButtons}
+            </details>
+          ) : (
+            reprintButtons
+          )}
           {!inList && wholeCheck}
           {order !== null && order.totals.discount > 0 && (
             <dl className="pos-paid-lines pos-discount-lines">

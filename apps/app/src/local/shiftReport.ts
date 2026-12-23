@@ -15,6 +15,7 @@ import { cappedSum, negateCentavos } from '@tamal/money';
 import { composeTicket, previewProfile, ticketToText } from '@tamal/escpos';
 import { type TicketContext, shiftReportTicket } from '@tamal/tickets';
 import type { LocalDb } from '../db/types';
+import { withKeptOrders } from './corteKept';
 import { readState } from './orderStore';
 import { readTicketContext } from './queries';
 import {
@@ -380,7 +381,7 @@ export async function readShiftReport(
   const input: LocalReportInput = {
     shift,
     shifts: await heldShifts(db),
-    orders: await heldOrders(db),
+    orders: await withKeptOrders(db, shift, await heldOrders(db)), // #1427
     movements,
     names: context.staff,
     locationName: context.location.name,

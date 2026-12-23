@@ -1,5 +1,6 @@
 import { expect, type Page, test } from '@playwright/test';
 import { enter, giveOwnTable, keepSalesOnTablet, pairByLink, tapDish, typePin } from './helpers';
+import { voidedRows } from './ticket-helpers';
 
 /**
  * #1302: voiding one dish of a line of two. The sheet says "2 × name" and asks how many, the
@@ -82,7 +83,7 @@ for (const size of [
       await typePin(page, '1111');
       await expect(sheet(page)).toHaveCount(0);
       // One voided, crossed out as "1 ×", and one still on the check: $85.00 owed, not $0.
-      const voided = ticket(page).locator('.is-voided');
+      const voided = await voidedRows(page);
       await expect(voided).toHaveCount(1);
       await expect(voided).toContainText('1');
       await expect(voided).toContainText('$85.00');
@@ -101,7 +102,7 @@ for (const size of [
       await answer(page);
       await typePin(page, '1111');
       await expect(sheet(page)).toHaveCount(0);
-      await expect(ticket(page).locator('.is-voided')).toContainText('$170.00');
+      await expect(await voidedRows(page)).toContainText('$170.00');
       await expect(ticket(page).getByRole('button', { name: `Anular ${name}` })).toHaveCount(0);
     });
   });

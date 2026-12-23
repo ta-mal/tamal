@@ -425,6 +425,8 @@ interface SaveSheetProps {
   disabled?: boolean;
   /** A manager's PIN saves it (#1028): there is no save button. */
   noSave?: boolean;
+  /** A line pinned in the footer above the buttons, so a long form never hides it (#1426). */
+  footerNote?: React.ReactNode;
   children: React.ReactNode;
 }
 
@@ -436,6 +438,7 @@ function SaveSheet(props: SaveSheetProps) {
       onClose={props.onClose}
       footer={
         <>
+          {props.footerNote}
           <button type="button" className="btn btn-outline btn-pos" onClick={props.onClose}>
             {T.cancel}
           </button>
@@ -689,6 +692,11 @@ function CloseSheet(props: {
       error={props.tooBig ? T.tooBig : save.error}
       busy={save.busy}
       saveLabel={recount ? T.recountConfirm : T.closeConfirm}
+      footerNote={
+        <p className="cash-total" data-testid="counted-total">
+          {T.countedTotal}: <b>{formatCentavos(total)}</b>
+        </p>
+      }
       disabled={props.tooBig || toCounted(counts).length === 0 || (recount && reason.trim() === '')}
       onClose={props.onClose}
       onSave={() => {
@@ -754,9 +762,6 @@ function CloseSheet(props: {
           </li>
         ))}
       </ul>
-      <p className="cash-total" data-testid="counted-total">
-        {T.countedTotal}: <b>{formatCentavos(total)}</b>
-      </p>
       {recount && (
         <>
           <label htmlFor={reasonId} className="cash-label">

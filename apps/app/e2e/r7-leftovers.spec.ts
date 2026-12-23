@@ -87,6 +87,12 @@ for (const size of SIZES) {
         total += 45;
         await expect(page.getByTestId('order-total')).toHaveText(`$${total.toFixed(2)}`);
       }
+      // "N en el pedido" takes a band off the foot of the menu for 5 s by design (#1306): measure
+      // the rows once that passing notice is gone, not while it shows (#1438).
+      // It shows once the save lands, maybe after the total: see it first, or the wait is vacuous.
+      const added = page.getByTestId('added-toast').locator('.pos-toast');
+      await expect(added).toBeVisible();
+      await expect(added).toHaveCount(0);
       await clearSearch(page);
       await shot(page, 'takeout-dish');
       // Seats are the chairs of a table: a takeout has none, though the location uses them.

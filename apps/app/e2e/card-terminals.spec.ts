@@ -97,7 +97,11 @@ const noOverflow = async (page: Page) => {
 };
 
 const settled = (page: Page) =>
-  page.evaluate(() => Promise.all(document.getAnimations().map((a) => a.finished)));
+  // `finished` rejects with AbortError when an animation is cancelled (its element leaves the
+  // page): a cancelled animation is over, not a failure (#1438; as `sheet-fit`, `r4-small`).
+  page.evaluate(() =>
+    Promise.all(document.getAnimations().map((a) => a.finished.catch(() => null))),
+  );
 
 for (const [name, size] of [
   ['phone', { width: 390, height: 844 }],

@@ -10,6 +10,7 @@ import {
   typePin,
 } from './helpers';
 import { listOrderIds } from './server-orders';
+import { voidedRows } from './ticket-helpers';
 
 /**
  * Voiding a dish the kitchen already has (#168), against the mock API: a waiter asks, a manager
@@ -224,10 +225,10 @@ test.describe('voiding with two managers on file (#1216)', () => {
     await expect(sheet(page)).toContainText('Pide a un gerente que escriba su PIN para anular.');
     await typePin(page, '9999');
     await expect(sheet(page)).toContainText('PIN incorrecto. Te quedan 4 intentos.');
-    await expect(ticket(page).locator('.is-voided')).toHaveCount(0);
+    await expect(ticket(page).getByTestId('voided-toggle')).toHaveCount(0);
     await typePin(page, '1111');
     await expect(sheet(page)).toHaveCount(0);
-    await expect(ticket(page).locator('.is-voided')).toContainText('Anuló Ana · Autorizó Marisol');
+    await expect(await voidedRows(page)).toContainText('Anuló Ana · Autorizó Marisol');
   });
 
   test('PINs of different lengths keep the picker, and the pad waits for a name', async ({
@@ -242,7 +243,7 @@ test.describe('voiding with two managers on file (#1216)', () => {
     await expect(sheet(page).locator('.pin-key').first()).toBeDisabled();
     await sheet(page).getByRole('radio', { name: 'Marisol' }).click();
     await typePin(page, '1111');
-    await expect(ticket(page).locator('.is-voided')).toContainText('Autorizó Marisol');
+    await expect(await voidedRows(page)).toContainText('Autorizó Marisol');
   });
 });
 
@@ -270,7 +271,7 @@ test("when the tablet refuses a person's own void, the PIN pad opens with the an
   await expect(sheet(page).locator('.pin-key').first()).toBeEnabled();
   await typePin(page, '1111');
   await expect(sheet(page)).toHaveCount(0);
-  await expect(ticket(page).locator('.is-voided')).toContainText('Anuló Ana · Autorizó Marisol');
+  await expect(await voidedRows(page)).toContainText('Anuló Ana · Autorizó Marisol');
 });
 
 test.describe('voiding in the fewest taps (#1216)', () => {
@@ -294,7 +295,7 @@ test.describe('voiding in the fewest taps (#1216)', () => {
     await expect(sheet(page)).toHaveCount(0);
     // Two answers and four digits: the line and Anular before them make it 4 taps + the PIN.
     expect(await taps()).toBe(6);
-    await expect(ticket(page).locator('.is-voided')).toContainText('Anuló Ana · Autorizó Marisol');
+    await expect(await voidedRows(page)).toContainText('Anuló Ana · Autorizó Marisol');
   });
 
   test('a person who may void answers two questions and it is done: no PIN, only their own name', async ({
@@ -311,7 +312,7 @@ test.describe('voiding in the fewest taps (#1216)', () => {
     await sheet(page).getByRole('radio', { name: 'No, no se preparó' }).click();
     await expect(sheet(page)).toHaveCount(0);
     expect(await taps()).toBe(2);
-    const voided = ticket(page).locator('.is-voided');
+    const voided = await voidedRows(page);
     await expect(voided).toContainText('Anuló Marisol');
     await expect(voided).not.toContainText('Autorizó');
     await expect(page.getByTestId('order-total')).toHaveText('$0.00');
@@ -326,7 +327,7 @@ test.describe('voiding in the fewest taps (#1216)', () => {
       .click();
     await sheet(page).getByRole('radio', { name: 'Se acabó' }).click();
     await sheet(page).getByRole('radio', { name: 'Sí, ya se preparó (merma)' }).click();
-    await expect(ticket(page).locator('.is-voided')).toBeVisible();
+    await expect(await voidedRows(page)).toBeVisible();
     await expect
       .poll(
         async () => {
@@ -373,7 +374,7 @@ test.describe('voids with a manager PIN (#168)', () => {
     await sheet(page).getByLabel('Nota (opcional)').fill('Lo pidió sin cebolla');
     await fillChoices(page, 'Se capturó mal', 'No, no se preparó');
     await typePin(page, '1111');
-    await expect(ticket(page).locator('.is-voided')).toContainText('Nota: Lo pidió sin cebolla');
+    await expect(await voidedRows(page)).toContainText('Nota: Lo pidió sin cebolla');
   });
 
   test('a sent dish is voided with a manager PIN, stays crossed out and the total drops', async ({
@@ -389,7 +390,7 @@ test.describe('voids with a manager PIN (#168)', () => {
     await typePin(page, '1111');
 
     await expect(sheet(page)).toHaveCount(0);
-    const voided = ticket(page).locator('.is-voided');
+    const voided = await voidedRows(page);
     await expect(voided).toContainText(name);
     await expect(voided).toContainText('Anuló Ana · Autorizó Marisol');
     await expect(voided).toContainText('Se capturó mal · Ya estaba preparado (merma)');
@@ -414,16 +415,20 @@ test.describe('voids with a manager PIN (#168)', () => {
     await typePin(page, '9999');
     await expect(sheet(page)).toContainText('PIN incorrecto. Te quedan 4 intentos.');
     await expect(page.getByTestId('order-total')).toHaveText('$40.00');
-    await expect(ticket(page).locator('.is-voided')).toHaveCount(0);
+    await expect(ticket(page).getByTestId('voided-toggle')).toHaveCount(0);
     // The right one still goes through.
     await typePin(page, '1111');
-    await expect(ticket(page).locator('.is-voided')).toContainText('No se preparó');
+    await expect(await voidedRows(page)).toContainText('No se preparó');
     // The station got a cancellation ticket, and can print a copy.
     // The ticket prints just after the save, so the page can show the void a moment before.
     await expect
       .poll(() => page.evaluate(() => (window as unknown as { jobs: string[] }).jobs.at(-1) ?? ''))
       .toContain('CANCELACIÓN');
     const count = await page.evaluate(() => (window as unknown as { jobs: string[] }).jobs.length);
+    // One "Reimprimir" button opens the copies when there are several (#1430).
+    // Only the cancellation's copy here (the test's one station got no kitchen ticket to copy
+    // back): a lone copy is a plain button, so no menu is opened.
+    await expect(ticket(page).getByTestId('reprint-menu')).toHaveCount(0);
     await ticket(page).getByTestId('reprint-void').click();
     await expect
       .poll(() => page.evaluate(() => (window as unknown as { jobs: string[] }).jobs.length))
@@ -467,7 +472,7 @@ test.describe('voids with a manager PIN (#168)', () => {
       .click();
     await fillChoices(page, 'Problema de calidad', 'Sí, ya se preparó (merma)');
     await typePin(page, '1111');
-    await expect(ticket(page).locator('.is-voided')).toBeVisible();
+    await expect(await voidedRows(page)).toBeVisible();
 
     // The sync engine pushes at its next cycle (every 5 s).
     await expect
