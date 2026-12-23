@@ -126,6 +126,8 @@ export function createBrowserDriver(deps: BrowserDriverDeps): BrowserDriver {
       }
       // A comanda waits for the other stations of its send; the browser never says whether
       // paper came out, so it is answered as handed over, as a printed one was (see the top).
+      // TODO: a reload inside the 0.8 s window drops the held comandas; they are already
+      // answered `ok`. Print them on `pagehide` if that ever shows up in the field.
       held.push(job);
       arrivals += 1;
       const mine = arrivals;

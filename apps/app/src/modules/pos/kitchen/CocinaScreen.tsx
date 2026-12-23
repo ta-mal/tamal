@@ -77,11 +77,10 @@ export function CocinaScreen() {
     return () => {
       for (const { timer, ticket } of waiting.values()) {
         window.clearTimeout(timer);
-        void commandsRef.current?.markKitchenReady(
-          ticket.orderId,
-          ticket.stationId,
-          ticket.lineIds,
-        );
+        // The screen is gone: a failed save leaves the ticket on the wall at the next load.
+        void Promise.resolve(
+          commandsRef.current?.markKitchenReady(ticket.orderId, ticket.stationId, ticket.lineIds),
+        ).catch(() => undefined);
       }
       waiting.clear();
     };
