@@ -3,6 +3,7 @@ import {
   chartUnit,
   comparedRange,
   comparison,
+  comparisonGap,
   compareBars,
   customRange,
   customError,
@@ -11,7 +12,7 @@ import {
   parseDay,
   withPrevious,
 } from './periods';
-import type { Dashboard } from '@tamal/api-client';
+import type { Dashboard, StatementPeriod } from '@tamal/api-client';
 import { periodRange } from './summary';
 
 const r = (start: string, end: string) => ({ start, end });
@@ -184,5 +185,36 @@ describe('a comparison that is not the previous period', () => {
     expect(d.net_profit).toEqual({ value: 500, previous: -100, change_pct: '600.0000' });
     expect(d.gross_margin_pct).toEqual({ value: '60.0000', previous: '55.0000' });
     expect(withPrevious(dash(3000, 500, null), dash(0, 0, null)).net_sales.change_pct).toBeNull();
+  });
+});
+
+describe('a compared period without costs', () => {
+  const imported =
+    'Sin costo de lo vendido ni comisiones del 1 al 15 de diciembre (ventas importadas de Soft Restaurant)';
+  const total = (net_sales: number, cost_of_goods: number, card_fees: number, ...says: string[]) =>
+    ({
+      lines: { net_sales, cost_of_goods, card_fees },
+      quality: { missing_es: says },
+    }) as unknown as StatementPeriod;
+  it('is recognised by the sentence of its imported days', () => {
+    expect(comparisonGap(total(1000, 0, 0, imported))).toBe('no-costs');
+    // one branch of several says its name in the sentence
+    const named = imported.replace('comisiones ', 'comisiones de Centro ');
+    expect(comparisonGap(total(1000, 0, 0, named))).toBe('no-costs');
+  });
+  it('with days of both kinds is still without costs, and says only part', () => {
+    expect(comparisonGap(total(1000, 300, 0, imported))).toBe('part-costs');
+    expect(comparisonGap(total(1000, 0, 20, imported))).toBe('part-costs');
+  });
+  it('compares everything when all its days have costs', () => {
+    expect(
+      comparisonGap(total(1000, 300, 20, 'Falta la nómina del 1 al 7 de diciembre')),
+    ).toBeNull();
+    // no costs but nothing imported: recipes are missing, which the screen says elsewhere
+    expect(comparisonGap(total(1000, 0, 0))).toBeNull();
+  });
+  it('says when nothing was sold, and when it could not be asked', () => {
+    expect(comparisonGap(total(0, 0, 0))).toBe('no-sales');
+    expect(comparisonGap(null)).toBe('unknown');
   });
 });
