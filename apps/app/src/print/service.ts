@@ -5,6 +5,16 @@ import {
   type PrintingConfig,
   type PrinterConfigStore,
 } from './config';
+import { newIdempotencyKey } from '@tamal/api-client';
+import { testTicket } from '@tamal/tickets';
+import { PAPER_COLUMNS } from './browserLayout';
+import { pageBrowserDriver } from './browserPrint';
+import type { PrintOutcome } from './queue';
+import {
+  type BrowserPrintSettings,
+  type BrowserPrintStore,
+  createBrowserPrintStore,
+} from './browserConfig';
 import { createPrintQueue, type HeldJob, type PrintQueue } from './jobQueue';
 import { currentPrintDriver, setPrintDriver } from './queue';
 import { createRoutingDriver } from './routing';
@@ -20,7 +30,12 @@ const kv = browserKeyValue();
 
 export const printConfig: PrinterConfigStore = createPrinterConfigStore(kv);
 
+export const browserPrint: BrowserPrintStore = createBrowserPrintStore(kv);
+
+const browserDriver = pageBrowserDriver(browserPrint.getState);
+
 const routing = createRoutingDriver({
+  browser: () => (browserPrint.getState().enabled ? browserDriver : undefined),
   config: printConfig.getState,
   transport: currentTransport,
   fallback: () => (typeof window === 'undefined' ? undefined : window.tamalPrinter),
@@ -35,6 +50,34 @@ export const printQueue: PrintQueue = createPrintQueue({
 export function forgetPrinting(): void {
   printQueue.clear();
   printConfig.clear();
+  browserPrint.clear();
+}
+
+/** "Probar impresión" of the browser: the test page through the print dialog, whatever the settings. */
+export function printBrowserTest(name: string): Promise<PrintOutcome> {
+  const driver = pageBrowserDriver(() => ({
+    ...browserPrint.getState(),
+    enabled: true,
+    bill: true,
+  }));
+  const ticket = testTicket({
+    printerName: name,
+    settings: 'Navegador · 80 mm · 42 columnas',
+    columns: PAPER_COLUMNS,
+    printedAt: new Date().toISOString(),
+    timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone,
+  });
+  return driver.print({
+    id: `test:browser:${newIdempotencyKey()}`,
+    stationId: 'test',
+    stationName: name,
+    document: 'report',
+    ticket,
+  });
+}
+
+export function useBrowserPrint(): BrowserPrintSettings {
+  return useSyncExternalStore(browserPrint.subscribe, browserPrint.getState);
 }
 
 export function installPrinting(): void {
