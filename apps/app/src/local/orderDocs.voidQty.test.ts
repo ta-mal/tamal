@@ -90,6 +90,29 @@ describe('voiding one unit of a sent line of two (#1302)', () => {
     expect(voidedQty(after, voided ?? ({} as never))).toBe('1');
   });
 
+  it('#1314: an old partial void of a line now known as kilos still counts the units it took', () => {
+    // The sheet once offered "¿Cuántos?" for 2 kilos; the server's rule (voided_qty.py) reads the
+    // quantity alone, so the tablet's corte must too.
+    const order = twoTacos();
+    const after = voidLine(order, order.lines?.[0]?.id ?? '', { ...base, qty: 1 }, ana(50));
+    const flagged = {
+      ...after,
+      lines: (after.lines ?? []).map((l) => ({ ...l, sold_by_weight: true })),
+    };
+    expect(voidedQty(flagged, flagged.lines[0] ?? ({} as never))).toBe('1');
+  });
+
+  it('#1314: a line of kilos cannot be voided in part', () => {
+    const order = twoTacos();
+    const kilos = {
+      ...order,
+      lines: (order.lines ?? []).map((l) => ({ ...l, sold_by_weight: true })),
+    };
+    expect(() => voidLine(kilos, kilos.lines[0]?.id ?? '', { ...base, qty: 1 }, ana(50))).toThrow(
+      PosError,
+    );
+  });
+
   it('can void the other unit afterwards, and then nothing is owed', () => {
     const order = twoTacos();
     const first = voidLine(order, order.lines?.[0]?.id ?? '', { ...base, qty: 1 }, ana(50));

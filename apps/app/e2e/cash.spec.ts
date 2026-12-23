@@ -59,6 +59,9 @@ test.describe('cash shifts (#175)', () => {
     await expect(count).not.toContainText('Diferencia');
     // Nothing counted yet: the close button waits, so an empty drawer is never saved by a tap.
     await expect(count.getByRole('button', { name: 'Cerrar y ver el corte' })).toBeDisabled();
+    // A mis-tap on "−" of an untouched row is not a count of 0 (review of #1412).
+    await count.getByRole('button', { name: 'Menos $500.00' }).click();
+    await expect(count.getByRole('button', { name: 'Cerrar y ver el corte' })).toBeDisabled();
     await count.getByLabel('Cuántos $500.00').fill('1');
     // D23: Enter moves the pad to the next row on its own; − and + step a count.
     await count.getByLabel('Cuántos $500.00').press('Enter');

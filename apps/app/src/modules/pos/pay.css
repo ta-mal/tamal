@@ -215,7 +215,7 @@
     padding: 0 2px;
     font-size: 14px;
   }
-  .pos-pay-amount {
+  .pos-pay-row.pos-pay-amount {
     grid-template-columns: minmax(0, 1fr);
     row-gap: 6px;
   }

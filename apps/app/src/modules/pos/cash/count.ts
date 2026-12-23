@@ -25,6 +25,8 @@ export function countTotal(counts: Counts): number {
 
 /** The count of a row after a tap on − or +: whole, from 0, at most 4 digits like the field. */
 export function stepCount(text: string, delta: 1 | -1): string {
+  // "−" on a row nobody typed in leaves it empty: an empty row is not a count of 0 (#175).
+  if (delta < 0 && text === '') return '';
   const now = /^\d+$/.test(text) ? Number(text) : 0;
   return String(Math.min(9999, Math.max(0, now + delta)));
 }

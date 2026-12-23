@@ -24,7 +24,9 @@ describe('the count stepper (D23)', () => {
     expect(stepCount('3', 1)).toBe('4');
     expect(stepCount('3', -1)).toBe('2');
     expect(stepCount('0', -1)).toBe('0');
-    expect(stepCount('', -1)).toBe('0');
+    // A mis-tap on "−" of an untouched row must not count it as typed (an empty drawer never closes).
+    expect(stepCount('', -1)).toBe('');
+    expect(toCounted({ 50000: stepCount('', -1) })).toEqual([]);
     expect(stepCount('9999', 1)).toBe('9999');
   });
 
