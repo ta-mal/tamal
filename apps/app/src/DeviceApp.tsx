@@ -202,15 +202,14 @@ export function DeviceApp({ onManager }: { onManager: () => void }) {
   }, []);
   const personId = person?.who.id ?? null;
   const idle = useCallback(() => {
-    // TM-1450: Cocina is a wall display; its tickets stay on screen. Every other place locks.
-    if (onKitchenScreen()) return;
     lock(S.lock.idle);
     if (personId !== null) {
       holdFor(personId);
       setReturning(personId);
     }
   }, [lock, personId]);
-  useIdleLock(person !== null, idle);
+  // TM-1450: Cocina is a wall display; its tickets stay on screen. Every other place locks.
+  useIdleLock(person !== null, idle, onKitchenScreen);
   const somebodyElse = useCallback(() => {
     dropHeld();
     setReturning(null);
