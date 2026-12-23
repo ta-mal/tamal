@@ -650,7 +650,16 @@ function put(order: Order, input: LineInput, actor: Actor, replaced: OrderLine |
     const before = Date.parse(replaces.created_at);
     if (before >= Date.parse(added.created_at)) added.created_at = instantOf(before + 1);
   }
-  return saved(order, added.created_at, { lines: [...(order.lines ?? []), added] });
+  const result = saved(order, added.created_at, { lines: [...(order.lines ?? []), added] });
+  // #1369: in a split by seat a change that would give a paid check something to pay again (a
+  // shared dish raised or added when no unpaid check has a seat) is refused, never reopened.
+  if (order.split_mode === 'by_seat') {
+    const wasPaid = new Set(order.checks.filter((c) => c.status === 'paid').map((c) => c.id));
+    if (result.checks.some((c) => wasPaid.has(c.id) && c.status !== 'paid')) {
+      throw new PosError('check_paid_reopen', 'the change would reopen a check that is paid');
+    }
+  }
+  return result;
 }
 
 /** Adds one line. A merged tap replaces the unsent line it joins. */

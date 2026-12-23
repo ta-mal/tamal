@@ -106,6 +106,43 @@ describe('after a payment in a split by seat, further edits (#1369 item 3)', () 
     expect(totalsMatch(edited)).toBe(true);
   });
 
+  it('refuses raising a shared dish once a check is paid, so the check is never reopened', () => {
+    const paid = firstPaid();
+    const water = addLine(paid, { item: AGUA }, ana(8));
+    const shared = water.lines?.at(-1);
+    // the dish went on the unpaid check with its seat: raising it is fine and stays there
+    const more = replaceLine(water, shared?.id ?? '', { item: AGUA, qty: 2 }, ana(9));
+    expect(bySeq(more.checks)[0]?.status).toBe('paid');
+    // a dish that is still shared (added before the payment) cannot be raised
+    const base = openOrder(
+      { location: LOCATION, folio: 'A-0011', table: { id: id(411), label: '11' } },
+      ana(),
+    );
+    const sharedFirst = splitBySeat(
+      addLine(
+        addLine(
+          addLine(base, { item: PASTOR, seat: 1 }, ana(1)),
+          { item: GRINGA, seat: 2 },
+          ana(2),
+        ),
+        { item: AGUA },
+        ana(3),
+      ),
+      ana(4),
+    );
+    const [one] = bySeq(sharedFirst.checks);
+    const settled = addPayment(
+      sharedFirst,
+      { checkId: one?.id ?? '', method: 'cash', amount: 4000, tip: 0, tendered: 4000 },
+      ana(5),
+      SHIFT,
+    );
+    const agua = settled.lines?.find((l) => l.name === AGUA.name);
+    expect(() => replaceLine(settled, agua?.id ?? '', { item: AGUA, qty: 2 }, ana(10))).toThrow(
+      /reopen/,
+    );
+  });
+
   it('looks at the next unpaid check when the first has no seated dish left', () => {
     const empty = openOrder(
       { location: LOCATION, folio: 'A-0010', table: { id: id(410), label: '10' } },
