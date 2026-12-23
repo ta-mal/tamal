@@ -87,6 +87,9 @@ for (const size of SIZES) {
         total += 45;
         await expect(page.getByTestId('order-total')).toHaveText(`$${total.toFixed(2)}`);
       }
+      // "N en el pedido" takes a band off the foot of the menu for 5 s by design (#1306): measure
+      // the rows once that passing notice is gone, not while it shows (#1438).
+      await expect(page.getByTestId('added-toast').locator('.pos-toast')).toHaveCount(0);
       await clearSearch(page);
       await shot(page, 'takeout-dish');
       // Seats are the chairs of a table: a takeout has none, though the location uses them.
