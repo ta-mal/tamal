@@ -134,6 +134,10 @@ export const paper = {
     paidNotInSales: 'Cobros de ventas de otros cortes',
     salesPaidElsewhere: 'Ventas cobradas en otro turno',
     // Wording proposed (#950), not yet approved.
+    // Wording proposed (#1250), not yet approved.
+    handIns: 'EFECTIVO QUE ENTREGARON MESEROS',
+    handInsNote: 'Ya está en el efectivo esperado.',
+    handInRow: (name: string, count: number) => `${name} (${count})`,
     qrInReview: 'COBROS QR EN REVISIÓN',
     qrInReviewNote: 'No se cuentan como cobrados.',
     qrInReviewTotal: 'Total en revisión',

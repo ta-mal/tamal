@@ -491,6 +491,33 @@ describe('shiftReportTicket courtesies (#169, #847)', () => {
     expect(printed).toMatch(/Y 3 más sin listar/);
   });
 
+  it('lists the cash waiters handed in, naming each one (#1250)', () => {
+    const waiter = '00000000-0000-0000-0000-00000000000b';
+    const report: ShiftReport = {
+      ...SAMPLE_SHIFT_REPORT,
+      staff_names: { ...SAMPLE_SHIFT_REPORT.staff_names, [waiter]: 'Mari' },
+      hand_ins: [{ staff_id: waiter, count: 2, amount: centavos(42000), tips: centavos(2000) }],
+      hand_ins_omitted: 1,
+    };
+    const printed = lines(
+      shiftReportTicket({ report, printedAt: '2026-12-01T23:30:00Z', context: SAMPLE_CONTEXT }),
+    );
+    expect(printed).toMatch(/EFECTIVO QUE ENTREGARON MESEROS/);
+    expect(printed).toMatch(/Mari \(2\) +\$420\.00/);
+    expect(printed).toMatch(/Y 1 más sin listar/);
+  });
+
+  it('prints no hand-in section when nobody handed cash in', () => {
+    const printed = lines(
+      shiftReportTicket({
+        report: SAMPLE_SHIFT_REPORT,
+        printedAt: '2026-12-01T23:30:00Z',
+        context: SAMPLE_CONTEXT,
+      }),
+    );
+    expect(printed).not.toMatch(/ENTREGARON MESEROS/);
+  });
+
   it('prints a report with no list (an older server) as before', () => {
     const older = { ...SAMPLE_SHIFT_REPORT };
     delete older.courtesy_items;
