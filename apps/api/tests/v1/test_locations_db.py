@@ -167,6 +167,32 @@ def test_a_patch_changes_what_was_sent_bumps_the_version_and_audits_it(
     assert "Base Renombrada" in row[2] and "timezone" not in row[2], "only what changed"
 
 
+def test_waiters_collect_is_off_then_set_by_a_patch_and_pulled(
+    client: TestClient, rig: Rig, admin: Conn
+) -> None:
+    """#1250: off to begin with; a patch turns it on and the devices pull the location again."""
+    own = rig.as_("owner")
+    made = client.post("/v1/locations", json=NEW, headers=own).json()
+    assert made["waiters_collect"] is False
+    url = f"/v1/locations/{made['id']}"
+    before = admin.execute(
+        "select count(*) from public.sync_change where entity_type = 'location' and entity_id = %s",
+        (made["id"],),
+    ).fetchone()
+    r = client.patch(url, json={"waiters_collect": True}, headers=own)
+    assert (r.status_code, r.json()["waiters_collect"], r.json()["version"]) == (200, True, 2)
+    assert client.get(url, headers=own).json()["waiters_collect"] is True
+    after = admin.execute(
+        "select count(*) from public.sync_change where entity_type = 'location' and entity_id = %s",
+        (made["id"],),
+    ).fetchone()
+    assert before is not None and after is not None and after[0] == before[0] + 1
+    same = client.patch(url, json={"waiters_collect": True}, headers=own)
+    assert same.json()["version"] == 2, "the same value again changes nothing"
+    off = client.post("/v1/locations", json={**NEW, "waiters_collect": True}, headers=own).json()
+    assert off["waiters_collect"] is True
+
+
 def test_quick_notes_and_seats_are_made_changed_and_read_back(
     client: TestClient, rig: Rig, admin: Conn
 ) -> None:

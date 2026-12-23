@@ -846,6 +846,17 @@ class MethodTotal(Model):
     tips: NonNegativeCents
 
 
+class HandIn(Model):
+    """Since v0.79.0 (#1250, proposed): cash a person took on a device other than the one that
+    opened the shift, who is not the person who opened it: a waiter's cash at the table. It is
+    in the drawer like any cash (`by_method`, `expected_cash`); the line says whose it was."""
+
+    staff_id: UUID
+    count: int
+    amount: NonNegativeCents = Field(description="Cash applied to checks, tips left out.")
+    tips: NonNegativeCents
+
+
 class StrayPayment(Model):
     """A live payment of one of the location's orders that names no shift of the location
     (since v0.9, #292): another location's shift, or an id no shift has. Its money went into no
@@ -1163,4 +1174,20 @@ class ShiftReport(Model):
         default=0,
         description="Since v0.17 (#383): how many moved sales beyond the 50 listed are left "
         "out of `moved_sales`.",
+    )
+    hand_ins: list[HandIn] = Field(
+        default=[],
+        max_length=SHIFT_REPORT_LIST_MAX,
+        description="Since v0.79.0 (#1250, proposed): the cash payments in this shift's "
+        "money (the ones `by_method` counts) taken by a person other than the one who opened "
+        "the shift, on a device other than the one that opened it (a waiter's cash at the "
+        "table), one line per person by `staff_id`, with their name in `staff_names`. "
+        "Already in `by_method` and `expected_cash`. At most 50, the biggest `amount` + `tips`, "
+        "then the lowest "
+        "`staff_id`; `hand_ins_omitted` counts the rest.",
+    )
+    hand_ins_omitted: Omitted = Field(
+        default=0,
+        description="Since v0.79.0 (#1250): how many hand-in lines beyond the 50 listed are "
+        "left out of `hand_ins`.",
     )
