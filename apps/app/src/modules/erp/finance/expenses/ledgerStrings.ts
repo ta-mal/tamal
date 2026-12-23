@@ -61,7 +61,7 @@ export const LEDGER_ES = {
     deleteFailed: 'No pudimos eliminar. Intenta de nuevo.',
   },
   terminals: {
-    title: 'Terminales de tarjeta',
+    title: 'Terminales',
     list: 'Terminales de tarjeta',
     add: 'Nueva terminal',
     edit: 'Editar terminal',
