@@ -160,6 +160,8 @@ export interface MergeInput {
    * one write the same facts (added by id, once), not two of each. Unset: new ids.
    */
   eventIds?: { merged_out: string; cancelled: string; merged_in: string };
+  /** #1431: the source's dishes the target already holds (`alreadyOn`): voided, not copied. */
+  alreadyThere?: ReadonlySet<string>;
   /**
    * Who allows the discounts that go with the copies, when the actor may not discount (a
    * manager's PIN). A discount's proof is bound to its line's id, so each copy needs its own.
@@ -283,36 +285,39 @@ export function mergeOrders(
     .sort((a, b) => a.seq - b.seq)[0];
   if (home === undefined) throw new PosError('not_found', 'the order has no check to join into');
 
-  const copies: OrderLine[] = standing(source).map((line) => {
-    const id = copyIds[line.id] ?? uuidv7(actor.now);
-    return {
-      ...line,
-      id,
-      check_id: home.id,
-      created_at: at,
-      created_by: actor.by,
-      device_id: actor.deviceId,
-      // The proof of an open price under the floor is for the line it was made for.
-      price_approval: null,
-      replaces_line_id: null,
-      superseded_by: null,
-      void: null,
-      // A discount goes with its dish as a new fact of the join: the same kind and value and reason,
-      // given by the actor, allowed by the manager whose proof was made for this copy (a proof is
-      // bound to the line's id, so the old one would not check). An order-wide one is refused.
-      discount:
-        line.discount == null
-          ? null
-          : {
-              ...line.discount,
-              at,
-              by: actor.by,
-              authorized_by: discountsBy,
-              authorization_proof: discountsBy === null ? null : (discountProofs[id] ?? ''),
-            },
-      changed_at: { check: null, discount: line.discount == null ? null : at },
-    };
-  });
+  const there = input.alreadyThere ?? new Set<string>();
+  const copies: OrderLine[] = standing(source)
+    .filter((line) => !there.has(line.id))
+    .map((line) => {
+      const id = copyIds[line.id] ?? uuidv7(actor.now);
+      return {
+        ...line,
+        id,
+        check_id: home.id,
+        created_at: at,
+        created_by: actor.by,
+        device_id: actor.deviceId,
+        // The proof of an open price under the floor is for the line it was made for.
+        price_approval: null,
+        replaces_line_id: null,
+        superseded_by: null,
+        void: null,
+        // A discount goes with its dish as a new fact of the join: the same kind and value and reason,
+        // given by the actor, allowed by the manager whose proof was made for this copy (a proof is
+        // bound to the line's id, so the old one would not check). An order-wide one is refused.
+        discount:
+          line.discount == null
+            ? null
+            : {
+                ...line.discount,
+                at,
+                by: actor.by,
+                authorized_by: discountsBy,
+                authorization_proof: discountsBy === null ? null : (discountProofs[id] ?? ''),
+              },
+        changed_at: { check: null, discount: line.discount == null ? null : at },
+      };
+    });
 
   const mergedSource = saved(
     source,

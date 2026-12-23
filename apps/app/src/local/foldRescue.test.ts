@@ -11,7 +11,7 @@ import type { PrintDriver } from '../print/queue';
 import { readOrder } from './queries';
 import { mergeOrders } from './transferDocs';
 import { strandedDishes } from './foldRescue';
-import { stableId } from './tableJoin';
+import { stableId } from './foldIds';
 
 /**
  * #1268: three tablets in one second. Tablet B folded its bill into A's while tablet C, which had
@@ -275,6 +275,24 @@ describe('dishes left on a cancelled bill that was folded away (#1268)', () => {
       now: Date.parse('2026-12-13T19:00:00Z'),
     });
     await t.write(joined.source);
+    await t.write(joined.target);
+    await t.c.rescueStrandedDishes();
+    expect(fives(await readOrder(t.db, d.id))).toHaveLength(1);
+  });
+
+  it('moves the dish when the tap left its copy live on a bill folded on since (#1431)', async () => {
+    const t = await threeTablets(true);
+    const tapped = await tapFold(t);
+    const copy = fives(tapped)[0];
+    // A's bill went into D on a tablet that had not seen the tap's copy: it stays live on A.
+    const d = await t.bill(t.a, 1, id(405));
+    const joined = mergeOrders(await must(t.db, t.first.id), d, {
+      by: ANA.id,
+      deviceId: DEVICE_A,
+      now: Date.parse('2026-12-13T19:00:00Z'),
+    });
+    const lines = [...(joined.source.lines ?? []), ...(copy === undefined ? [] : [copy])];
+    await t.write({ ...joined.source, lines });
     await t.write(joined.target);
     await t.c.rescueStrandedDishes();
     expect(fives(await readOrder(t.db, d.id))).toHaveLength(1);

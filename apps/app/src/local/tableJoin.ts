@@ -1,5 +1,6 @@
 import type { Order } from '@tamal/api-client';
 import type { LocalDb, SqlStatement } from '../db/types';
+import { alreadyOn, stableId } from './foldIds';
 import type { Actor } from './orderDocs';
 import {
   discountedToCopy,
@@ -142,16 +143,6 @@ function leftToMaker(order: Order, nowMs: number): boolean {
   return true;
 }
 
-/** A fixed id for what a join of `source` into `target` writes: the same on every tablet. */
-export async function stableId(...parts: string[]): Promise<string> {
-  const bytes = new TextEncoder().encode(`tamal-join:${parts.join(':')}`);
-  const hash = new Uint8Array(await crypto.subtle.digest('SHA-256', bytes)).slice(0, 16);
-  hash[6] = ((hash[6] ?? 0) & 0x0f) | 0x50; // version 5 (named)
-  hash[8] = ((hash[8] ?? 0) & 0x3f) | 0x80; // variant
-  const hex = [...hash].map((byte) => byte.toString(16).padStart(2, '0')).join('');
-  return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20)}`;
-}
-
 /** The bill the join sheet starts from when "Unir" cannot join at one tap: the newest unpaid one. */
 export function foldSource(orders: readonly Order[]): Order | undefined {
   const newestFirst = [...orders].sort((a, b) => (earlier(a, b) ? 1 : -1));
@@ -222,6 +213,7 @@ export async function joinTableBills(
     const joined = mergeOrders(source, survivor, step, {
       copyIds,
       eventIds,
+      alreadyThere: await alreadyOn(deps.read, source, survivor),
       // A join of sent dishes with no PIN is the automatic rule's, even when a tap runs it:
       // the server accepts it only when it is marked so (#1271).
       automatic: how === 'auto' || mergeNeedsManager(source, false),

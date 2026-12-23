@@ -1,7 +1,8 @@
 import type { Order, OrderLine } from '@tamal/api-client';
 import { counts } from '@tamal/money';
 import { type Actor, eventOf, instantOf, PosError, placeNewDish, saved, uuidv7 } from './orderDocs';
-import { type JoinDeps, stableId } from './tableJoin';
+import { foldOrigin, stableId } from './foldIds';
+import type { JoinDeps } from './tableJoin';
 
 /**
  * #1268 (proposed, recommended default): three tablets that open one table in the same second,
@@ -131,26 +132,17 @@ async function chainToOpen(deps: JoinDeps, source: Order): Promise<Order[] | nul
 }
 
 /**
- * #1431: when `line` on `source` is the copy a fold with ids made from the bills wrote (a dish of
- * a bill merged into `source`), the id of the dish it copies; else null.
+ * #1431: whether a fold with ids made from the bills already put dish `origin` on the open bill
+ * (the chain's last), or on a bill folded on since that moved it on (a copy still live on a
+ * cancelled bill is stranded itself: the dish is on no open bill).
  */
-async function foldOrigin(deps: JoinDeps, source: Order, line: OrderLine): Promise<string | null> {
-  for (const event of source.events ?? []) {
-    const fromId = event.kind === 'merged_in' ? event.data?.from_order_id : undefined;
-    if (typeof fromId !== 'string') continue;
-    const from = await deps.read(fromId);
-    for (const original of from?.lines ?? []) {
-      if ((await stableId('line', original.id, source.id)) === line.id) return original.id;
-    }
-  }
-  return null;
-}
-
-/** #1431: whether a fold with ids made from the bills already put dish `origin` on a bill of `chain`. */
 async function foldedOnto(chain: readonly Order[], origin: string): Promise<boolean> {
-  for (const bill of chain) {
+  for (const [index, bill] of chain.entries()) {
     const copyId = await stableId('line', origin, bill.id);
-    if ((bill.lines ?? []).some((line) => line.id === copyId)) return true;
+    const open = index === chain.length - 1;
+    if ((bill.lines ?? []).some((line) => line.id === copyId && (open || line.void != null))) {
+      return true;
+    }
   }
   return false;
 }
@@ -194,7 +186,7 @@ export async function rescueStranded(deps: JoinDeps): Promise<string[]> {
     const copyIds: Record<string, string> = {};
     const moving: OrderLine[] = [];
     for (const line of stranded) {
-      const origin = await foldOrigin(deps, source, line);
+      const origin = await foldOrigin(deps.read, source, line);
       if (origin !== null && (await foldedOnto(chain, origin))) continue;
       if (origin !== null) copyIds[line.id] = await stableId('line', origin, target.id);
       moving.push(line);
