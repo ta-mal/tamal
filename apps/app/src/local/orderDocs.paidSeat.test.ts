@@ -2,7 +2,15 @@ import { totalsMatch } from '@tamal/money';
 import { describe, expect, it } from 'vitest';
 import { moveStranded } from './foldRescue';
 import { AGUA, GRINGA, id, LOCATION_ID, PASTOR } from './fixtures.testing';
-import { type Actor, addLine, openOrder, removeLine, replaceLine } from './orderDocs';
+import {
+  type Actor,
+  addLine,
+  discountOrder,
+  openOrder,
+  PosError,
+  removeLine,
+  replaceLine,
+} from './orderDocs';
 import { addPayment } from './paymentDocs';
 import { splitBySeat } from './splitDocs';
 
@@ -149,10 +157,40 @@ describe('after a payment in a split by seat, further edits (#1369 item 3)', () 
     const gringa = paid.lines?.find((l) => l.check_id === two?.id);
     const bare = removeLine(paid, gringa?.id ?? '', ana(6));
     expect(() => addLine(bare, { item: AGUA }, ana(10))).toThrow(/reopen/);
-    // a tap that merges into the shared dish before it was sent is a raise of it
-    const settled = firstPaid();
-    const shared = addLine(settled, { item: AGUA, seat: 2 }, ana(8));
-    expect(() => addLine(shared, { item: AGUA }, ana(9))).not.toThrow();
+  });
+
+  it('a merge tap after a payment never joins a dish that is still shared', () => {
+    const base = openOrder(
+      { location: LOCATION, folio: 'A-0012', table: { id: id(412), label: '12' } },
+      ana(),
+    );
+    const sharedFirst = splitBySeat(
+      addLine(
+        addLine(
+          addLine(base, { item: PASTOR, seat: 1 }, ana(1)),
+          { item: GRINGA, seat: 2 },
+          ana(2),
+        ),
+        { item: AGUA },
+        ana(3),
+      ),
+      ana(4),
+    );
+    const [one, two] = bySeq(sharedFirst.checks);
+    const settled = addPayment(
+      sharedFirst,
+      { checkId: one?.id ?? '', method: 'cash', amount: 4000, tip: 0, tendered: 4000 },
+      ana(5),
+      SHIFT,
+    );
+    const shared = settled.lines?.find((l) => l.name === AGUA.name);
+    const tapped = addLine(settled, { item: AGUA, merge: true }, ana(10));
+    const counting = (tapped.lines ?? []).filter(
+      (l) => l.name === AGUA.name && l.superseded_by == null,
+    );
+    expect(counting.find((l) => l.id === shared?.id)?.qty).toBe('1');
+    expect(tapped.lines?.at(-1)?.check_id).toBe(two?.id);
+    expect(tapped.checks.find((c) => c.id === one?.id)?.totals.total).toBe(4000);
   });
 
   it('adds a dish with a seat to an unpaid check after a payment, the paid check staying paid', () => {
@@ -186,6 +224,79 @@ describe('after a payment in a split by seat, further edits (#1369 item 3)', () 
     expect(water?.check_id).toBe(thirdCheck?.id);
     expect(water?.seat).toBe(3);
     expect(more.checks.find((c) => c.id === one?.id)?.status).toBe('paid');
+  });
+});
+
+function refusal(run: () => unknown): string {
+  try {
+    run();
+  } catch (error) {
+    if (error instanceof PosError) return error.code;
+    throw error;
+  }
+  return 'no refusal';
+}
+
+/** Table 20 split by seat with an order-wide discount; check 1 paid what it cost. */
+function paidWithDiscount(
+  discount: { kind: 'amount'; amount: number } | { kind: 'percent'; percent: string },
+) {
+  const empty = openOrder(
+    { location: LOCATION, folio: 'A-0020', table: { id: id(420), label: '20' } },
+    ana(),
+  );
+  const order = discountOrder(
+    addLine(addLine(empty, { item: PASTOR, seat: 1 }, ana(1)), { item: GRINGA, seat: 2 }, ana(2)),
+    { ...discount, reasonCode: 'cortesia' },
+    ana(3),
+  );
+  const split = splitBySeat(order, ana(4));
+  const [one] = bySeq(split.checks);
+  const due = one?.totals.total ?? 0;
+  return addPayment(
+    split,
+    { checkId: one?.id ?? '', method: 'cash', amount: due, tip: 0, tendered: due },
+    ana(5),
+    SHIFT,
+  );
+}
+
+describe('a paid check of a split by seat never changes what it cost (#1369 item 3)', () => {
+  it('refuses a dish for the seat whose check is paid', () => {
+    expect(refusal(() => addLine(firstPaid(), { item: PASTOR, seat: 1 }, ana(10)))).toBe(
+      'check_paid_reopen',
+    );
+  });
+
+  it('refuses a dish on an unpaid check that would move a paid check’s share of an amount off', () => {
+    const paid = paidWithDiscount({ kind: 'amount', amount: 900 });
+    expect(bySeq(paid.checks)[0]?.status).toBe('paid');
+    expect(refusal(() => addLine(paid, { item: GRINGA, seat: 2 }, ana(10)))).toBe(
+      'check_paid_discount',
+    );
+  });
+
+  it('with a percent off, a dish on an unpaid check is added or refused, never moving the paid check', () => {
+    const outcomes = new Set<string>();
+    for (const percent of ['3.33', '7.77', '12.5', '13.37', '33.33']) {
+      const paid = paidWithDiscount({ kind: 'percent', percent });
+      const [one] = bySeq(paid.checks);
+      for (const item of [AGUA, GRINGA, PASTOR]) {
+        let more = paid;
+        const code = refusal(() => {
+          more = addLine(paid, { item, seat: 2 }, ana(10));
+        });
+        outcomes.add(code);
+        if (code === 'no refusal') {
+          const oneNow = more.checks.find((c) => c.id === one?.id);
+          expect(oneNow?.totals.total, `${percent} % + ${item.name}`).toBe(one?.totals.total);
+          expect(totalsMatch(more)).toBe(true);
+        } else {
+          expect(code).toBe('check_paid_discount');
+        }
+      }
+    }
+    expect(outcomes.has('no refusal')).toBe(true);
   });
 });
 

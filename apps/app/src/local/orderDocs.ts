@@ -651,17 +651,26 @@ function put(order: Order, input: LineInput, actor: Actor, replaced: OrderLine |
     if (before >= Date.parse(added.created_at)) added.created_at = instantOf(before + 1);
   }
   const result = saved(order, added.created_at, { lines: [...(order.lines ?? []), added] });
-  // #1369: in a split by seat a change that would give a paid check something to pay again (a
-  // shared dish raised or added when no unpaid check has a seat) is refused, never reopened.
-  // Only a shared dish (no seat): a seated one goes whole on its check, and an order discount
-  // can still move a paid check's share by a centavo (TODO: #1369 recorded in pos-sync.md).
-  if (order.split_mode === 'by_seat' && added.seat == null) {
-    const wasPaid = new Set(order.checks.filter((c) => c.status === 'paid').map((c) => c.id));
-    if (result.checks.some((c) => wasPaid.has(c.id) && c.status !== 'paid')) {
-      throw new PosError('check_paid_reopen', 'the change would reopen a check that is paid');
-    }
-  }
+  if (order.split_mode === 'by_seat') refusePaidMoved(order, result, added);
   return result;
+}
+
+/**
+ * #1369: in a split by seat a change never moves what a paid check cost; it is refused, never
+ * reopened. A dish on a paid check, or a shared dish (spread over every check), would give it
+ * something to pay again; an order-wide discount is spread over every dish, so any dish added
+ * moves each check's share of it.
+ */
+function refusePaidMoved(order: Order, result: Order, added: OrderLine): void {
+  const paid = order.checks.filter((c) => c.status === 'paid');
+  const moved = paid.some(
+    (c) => result.checks.find((r) => r.id === c.id)?.totals.total !== c.totals.total,
+  );
+  if (!moved) return;
+  if (added.seat == null || paid.some((c) => c.id === added.check_id)) {
+    throw new PosError('check_paid_reopen', 'the change would reopen a check that is paid');
+  }
+  throw new PosError('check_paid_discount', 'the order discount would move a paid check');
 }
 
 /** Adds one line. A merged tap replaces the unsent line it joins. */
