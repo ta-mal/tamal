@@ -46,7 +46,8 @@ export type Problem =
   | 'tendered_bad'
   | 'cash_short'
   | 'reference_bad'
-  | 'terminal_missing';
+  | 'terminal_missing'
+  | 'terminals_loading';
 
 export type Draft =
   | {
@@ -79,7 +80,7 @@ export function readDraft(
   form: Form,
   check: CheckDue,
   /** #1399: the card terminals in use on the order's business day (`terminalsInUse`). */
-  terminals: readonly string[] = [],
+  terminals: readonly string[] | null = [],
 ): Draft {
   const amount = parsePesos(form.amountText);
   if (amount === null || amount < 1) return { ok: false, problem: 'amount_bad' };
@@ -114,6 +115,8 @@ export function readDraft(
     // #1399: one terminal in use is the one, with no tap; two or more must be told; none, nothing.
     let terminalId: string | null = null;
     if (form.method === 'card') {
+      // null: the terminals are not read yet; a card payment waits (a moment, never a refusal).
+      if (terminals === null) return { ok: false, problem: 'terminals_loading' };
       if (terminals.length === 1) terminalId = terminals[0] ?? null;
       else if (terminals.length > 1) {
         if (form.terminalId === undefined || !terminals.includes(form.terminalId)) {

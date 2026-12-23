@@ -1076,6 +1076,7 @@ export const S = {
         reference_bad:
           'Escribe los últimos 4 dígitos o el código de aprobación del voucher. Nunca el número de la tarjeta.',
         terminal_missing: 'Elige en qué terminal cobraste la tarjeta.',
+        terminals_loading: 'Un momento, revisando las terminales.',
         tendered_bad: 'Escribe cuánto te dieron, por ejemplo 500.',
         cash_short: (missing: string) => `Faltan ${missing} para cubrir el cobro.`,
       },

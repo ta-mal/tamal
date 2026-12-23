@@ -285,3 +285,21 @@ def test_a_new_or_changed_terminal_is_a_settings_change_for_its_devices(w: World
     assert changes() == before + 1
     assert patch(w, tid, name="Banorte 2").status_code == 200
     assert changes() == before + 2
+
+
+def test_a_device_gets_its_own_branchs_terminals_with_no_percentage(w: World) -> None:
+    import secrets
+
+    from mermia_api.pos.documents import Reader
+    from mermia_api.server_secret import ServerSecrets
+
+    mine = add(w, "Banorte", "2", 1, 8)
+    other = add(w, "Clip", "3", 9)
+    elsewhere = add(w, "Santander", "1.5", loc=w.loc2)
+    key = ServerSecrets({1: secrets.token_bytes(32)})
+    reader = Reader(w.admin, w.mine.tenant, w.loc, secrets.token_bytes(32), key)  # type: ignore[arg-type]
+    got = reader.settings("0.1.0").card_terminals
+    assert [(str(t.id), t.name) for t in got] == [(mine, "Banorte"), (other, "Clip")]
+    assert str(elsewhere) not in {str(t.id) for t in got}
+    assert got[0].ends_on is not None and got[1].ends_on is None
+    assert "fee_pct" not in got[0].model_dump()

@@ -39,6 +39,10 @@ describe('the card terminal (#1399)', () => {
       input: { terminalId: 't2' },
     });
   });
+  it('terminals not read yet: a card waits, never reads as none; cash does not wait', () => {
+    expect(readDraft(card(), CHECK, null)).toEqual({ ok: false, problem: 'terminals_loading' });
+    expect(readDraft(form(), CHECK, null)).toMatchObject({ ok: true });
+  });
   it('cash never asks', () => {
     expect(readDraft(form(), CHECK, ['t1', 't2'])).toMatchObject({ ok: true });
   });

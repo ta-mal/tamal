@@ -283,7 +283,8 @@ function PayForm({ order, commands, onClose, onDone }: PayFormProps) {
   const check = checks.find((each) => each.id === checkId) ?? checks[0];
   const [presets, setPresets] = useState<string[]>([]);
   // #1399: the location's card terminals; those in use on the order's day are offered for a card.
-  const [terminalList, setTerminalList] = useState<readonly CardTerminal[]>([]);
+  // Null until read: a card payment waits for it, or two terminals would pass as none.
+  const [terminalList, setTerminalList] = useState<readonly CardTerminal[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [asking, setAsking] = useState(false);
@@ -319,7 +320,10 @@ function PayForm({ order, commands, onClose, onDone }: PayFormProps) {
         (found) => {
           if (!stopped) setTerminalList(found);
         },
-        () => undefined,
+        // A list that cannot be read never stops a sale: it is taken as no terminals.
+        () => {
+          if (!stopped) setTerminalList([]);
+        },
       );
     return () => {
       stopped = true;
@@ -340,8 +344,8 @@ function PayForm({ order, commands, onClose, onDone }: PayFormProps) {
     setError(null);
   };
   const checkDue = { due: check.totals.due, total: check.totals.total, tipped: check.totals.tip };
-  const offered = terminalsInUse(terminalList, order.business_date);
-  const inUse = offered.map((t) => t.id);
+  const offered = terminalsInUse(terminalList ?? [], order.business_date);
+  const inUse = terminalList === null ? null : offered.map((t) => t.id);
   const draft = readDraft(form, checkDue, inUse);
   const problem = draft.ok
     ? null
