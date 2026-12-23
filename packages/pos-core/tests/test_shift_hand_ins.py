@@ -75,6 +75,7 @@ def test_cash_another_person_took_on_the_same_tablet_is_no_hand_in() -> None:
     assert _report([_paid(1, 30000, by=WAITER, device=0)]).hand_ins == []
 
 
+# TODO: #1433 a hand-in refunded after the close stays a hand-in (it stays in `by_method`).
 def test_a_card_payment_or_a_reversed_payment_is_no_hand_in() -> None:
     report = _report([_paid(1, 30000, method="card"), _paid(2, 12000, reversed_=True)])
     assert report.hand_ins == []
