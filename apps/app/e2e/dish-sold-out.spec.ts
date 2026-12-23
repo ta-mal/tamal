@@ -172,6 +172,39 @@ test.describe('a dish sold out from the tablet (#1244)', () => {
     }
   });
 
+  test('a mouse released outside the card does not block the keyboard context-menu key on it (#1348)', async ({
+    page,
+    browser,
+    baseURL,
+    browserName,
+  }) => {
+    // Firefox under automation sends no contextmenu event for the key at all (probed on the
+    // test's own page), so there is nothing to observe there; the rule no longer reads `button`.
+    test.skip(browserName === 'firefox', 'headless Firefox sends no keyboard contextmenu');
+    const name = unique('Pozole');
+    const id = await makeDish(page, name);
+    try {
+      const a = await tablet(browser, baseURL, name);
+      const box = await face(a, name).boundingBox();
+      if (box === null) throw new Error('The dish has no box.');
+      // Pressed on the card, dragged out of it and let go outside: the card never sees the release.
+      await a.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+      await a.mouse.down();
+      await a.mouse.move(box.x + box.width / 2, box.y + box.height + 120, { steps: 4 });
+      await a.mouse.up();
+      await expect(sheet(a)).toHaveCount(0);
+      // A person's hand takes longer than the app's grace for a contextmenu that follows a mouse
+      // release (150 ms): wait it out, there is nothing on screen to wait for.
+      await a.waitForTimeout(500);
+      // The keyboard's context-menu key on the focused card is a hold.
+      await face(a, name).focus();
+      await a.keyboard.press('ContextMenu');
+      await expect(sheet(a)).toContainText(`Marcar agotado: ${name}`);
+    } finally {
+      await putBack(page, id);
+    }
+  });
+
   test('a wrong PIN marks nothing and says so; a long press with a finger opens the sheet', async ({
     page,
     browser,
