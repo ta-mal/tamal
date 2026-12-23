@@ -182,8 +182,14 @@ def test_a_chain_is_judged_against_the_bill_that_stays_not_only_its_neighbour() 
     """Bills opened 0, 4.5 and 9 minutes apart: each hop is near its neighbour, the last is not
     near the one that stays."""
     far = C_DOC.model_copy(update={"opened_at": at(540)})
-    flags, _ = _push([A_RESCUED, B_RESCUED, far], {A: A_HELD, B: B_HELD})
+    mid = {"opened_at": at(270)}
+    middle, held_middle = B_RESCUED.model_copy(update=mid), B_HELD.model_copy(update=mid)
+    flags, _ = _push([A_RESCUED, middle, far], {A: A_HELD, B: held_middle})
     assert SyncFlag.permission_missing in flags[C]
+    # the same chain with C near the bill that stays is accepted
+    near = C_DOC.model_copy(update={"opened_at": at(280)})
+    flags, _ = _push([A_RESCUED, middle, near], {A: A_HELD, B: held_middle})
+    assert flags[C] == []
 
 
 def test_a_chain_missing_its_last_copy_is_held() -> None:
