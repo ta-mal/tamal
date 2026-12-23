@@ -12,7 +12,7 @@ import { FloorSheet, type Picked } from './FloorSheet';
 import { OrderCard } from './OrderCard';
 import { TableTile } from './TableTile';
 import { WaitingLine } from '../../../shell/WaitingLine';
-import { JoinNotice,useFloorJoinWatch, useJoinNotice } from './JoinNotice';
+import { JoinNotice, useFloorJoinWatch, useJoinNotice } from './JoinNotice';
 import { TwoBillsBand } from './TwoBillsBand';
 import { heldBy, mineFirst } from './tableActions';
 import { useFloorActions } from './useFloorActions';
