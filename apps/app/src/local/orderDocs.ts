@@ -403,13 +403,18 @@ function firstCheck(order: Order): string {
  * `firstCheck`.
  */
 function newDishCheck(order: Order, seat: number | null | undefined): string {
-  if (order.split_mode === 'by_seat' && seat != null) {
-    const same = (order.lines ?? []).find(
-      (line) => line.seat === seat && line.void == null && line.superseded_by == null,
-    );
-    if (same !== undefined) return same.check_id;
-  }
-  return firstCheck(order);
+  return seatCheck(order, seat) ?? firstCheck(order);
+}
+
+/**
+ * #1289: in a split by seat, the check that holds `seat`'s dishes; undefined when the order is
+ * not split by seat, the dish has no seat, or the split has no check for that seat yet.
+ */
+export function seatCheck(order: Order, seat: number | null | undefined): string | undefined {
+  if (order.split_mode !== 'by_seat' || seat == null) return undefined;
+  return (order.lines ?? []).find(
+    (line) => line.seat === seat && line.void == null && line.superseded_by == null,
+  )?.check_id;
 }
 
 /** A weight is held to the gram, between 1 g and a tonne (contract 5.1, the 1 g floor). */
