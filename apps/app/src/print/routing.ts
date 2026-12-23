@@ -27,15 +27,24 @@ export interface RoutingDeps {
   transport: () => PrinterTransport | null;
   /** The shell's own driver, for a device with no printer set up here. */
   fallback?: () => PrintDriver | undefined;
+  /**
+   * TM-1406: the browser's own print dialog. Used only where nothing else can print: no
+   * transport from a shell, and no shell driver.
+   */
+  browser?: () => PrintDriver | undefined;
 }
 
 const NO_PRINTER: PrintOutcome = { ok: false, reason: 'no_printer' };
 
 export function createRoutingDriver(deps: RoutingDeps): PrintDriver {
   const printed: string[] = [];
+  const inBrowser = (): PrintDriver | undefined =>
+    deps.transport() === null && deps.fallback?.() === undefined ? deps.browser?.() : undefined;
   return {
     /** #1073: would the receipts printer take the bill now? Nothing is printed or sent. */
     async ready(): Promise<PrintOutcome> {
+      const browser = inBrowser();
+      if (browser !== undefined) return (await browser.ready?.()) ?? { ok: true };
       const config = deps.config();
       if (config.printers.length === 0) {
         const fallback = deps.fallback?.();
@@ -52,6 +61,8 @@ export function createRoutingDriver(deps: RoutingDeps): PrintDriver {
       }
     },
     async print(job: PrintJob): Promise<PrintOutcome> {
+      const browser = inBrowser();
+      if (browser !== undefined) return browser.print(job);
       const config = deps.config();
       if (config.printers.length === 0) {
         return (await deps.fallback?.()?.print(job)) ?? NO_PRINTER;

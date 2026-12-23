@@ -55,6 +55,19 @@ export const P = {
   none: 'Sin impresora',
   noStations:
     'Esta tablet aún no tiene estaciones. Conéctala a internet una vez para descargarlas.',
+  browser: {
+    title: 'Imprimir desde el navegador',
+    help: 'Esta computadora imprime las comandas y la cuenta con la ventana de impresión del navegador, en cualquier impresora que tenga.',
+    enabled: 'Imprimir en esta computadora',
+    silent: 'Esta computadora imprime sin preguntar (Chrome en modo kiosco)',
+    silentHelp:
+      'Sin esa opción, cada envío a cocina abre la ventana de impresión: toca Imprimir. Los pasos de la configuración están en docs/tamal/10-browser-printing.md.',
+    stations: 'Comandas que salen aquí',
+    bill: 'Cuenta y recibos',
+    test: 'Probar impresión',
+    testing: 'Imprimiendo…',
+    testName: 'Navegador',
+  },
   jobsTitle: 'Impresiones',
   jobsEmpty: 'No hay impresiones guardadas.',
   jobStates: {
