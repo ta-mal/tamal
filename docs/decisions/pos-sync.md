@@ -2726,7 +2726,8 @@ Status (2026-12-08): `GET /v1/pos/snapshot`, `GET /v1/pos/sync/pull` and `POST /
 
 ### 2026-12-22 · Split by seat leftovers: a shared dish after a payment, the least app version (#1369, proposed, recommended default)
 
-- Decided by: proposed, recommended default (ERMO's standing "if I don't answer, go with the recommended"; Q-D of `handoffs/pos-finish-list-1222.md` is unanswered).
+- Status: proposed
+- Decided by: proposed, recommended default (ERMO's standing "if I don't answer, go with the recommended"; the question was not answered).
 - Why: review leftovers of PR #1368 (split by seat, #1289).
 - DECISION (1, item 3): in a split by seat, a dish with no seat added after a check was paid goes only on the unpaid checks: it takes the seat of the first unpaid check's dishes and counts whole on that check, so the paid check stays paid. Before any payment it is shared as before. A dish rescued by the fold rescue (#1268) is placed the same way, and its fallback check skips paid checks like a new dish (#1369 item 7). Tablet only; the server's money rules and the contract are unchanged. Weighed: refusing the dish (the waiter is stuck at the table); sharing it among the unpaid checks only (a new money rule in both languages and on the paper bill, for a rare case). An equal split behaves as before (its checks all share every dish); not changed.
 - DECISION (2, item 2): `TAMAL_MIN_APP_VERSION` in `render.yaml` goes from 0.1.0 to 0.2.0 and the app is 0.2.0, the first app that reads `split_mode: "by_seat"`. A tablet still on 0.1.x is answered `426 upgrade_required` on snapshot and pull (a push is never refused) and must update before it can sync. The server default stays 0.1.0 (development).
