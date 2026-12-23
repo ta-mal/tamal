@@ -390,7 +390,7 @@ function modifiersOf(input: LineInput): NonNullable<OrderLine['modifiers']> {
 }
 
 /** A new dish goes to the first check of the split that is not paid yet (the first, if all are). */
-function firstCheck(order: Order): string {
+export function firstCheck(order: Order): string {
   const inSplit = order.checks.filter((c) => c.in_split !== false).sort((a, b) => a.seq - b.seq);
   const first = inSplit.find((c) => c.status !== 'paid') ?? inSplit[0];
   if (first === undefined) throw new PosError('invalid', 'the order has no check');
@@ -404,6 +404,27 @@ function firstCheck(order: Order): string {
  */
 function newDishCheck(order: Order, seat: number | null | undefined): string {
   return seatCheck(order, seat) ?? firstCheck(order);
+}
+
+/**
+ * #1369 item 3 (proposed, recommended default): in a split by seat a dish with no seat is shared
+ * by every check of the split, so once a check is paid it would reopen. Such a dish is put only
+ * on the unpaid checks: it takes the seat of the first unpaid check's dishes and counts whole
+ * there. Before any payment (or with no seat to take) it stays shared. Returns the seat to store
+ * and the check it goes on.
+ */
+export function placeNewDish(
+  order: Order,
+  seat: number | null | undefined,
+): { seat: number | null; check_id: string } {
+  const check_id = newDishCheck(order, seat);
+  if (seat != null) return { seat: wholeQty(seat), check_id };
+  const anyPaid = order.checks.some((c) => c.in_split !== false && c.status === 'paid');
+  if (order.split_mode !== 'by_seat' || !anyPaid) return { seat: null, check_id };
+  const seats = (order.lines ?? [])
+    .filter((l) => l.check_id === check_id && counts(l))
+    .flatMap((l) => (l.seat == null ? [] : [l.seat]));
+  return { seat: seats.length > 0 ? Math.min(...seats) : null, check_id };
 }
 
 /**
@@ -537,8 +558,7 @@ function lineOf(input: LineInput, order: Order, actor: Actor, alreadyOrdered: bo
     tax_rate: item.tax_rate,
     modifiers,
     note: textOrNull(input.note),
-    seat: input.seat == null ? null : wholeQty(input.seat),
-    check_id: newDishCheck(order, input.seat),
+    ...placeNewDish(order, input.seat),
     station_id: item.station_id ?? null,
     created_at: instantOf(actor.now),
     created_by: actor.by,
