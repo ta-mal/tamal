@@ -1091,6 +1091,11 @@
   gap: 2px;
   flex: none;
 }
+/* #1432: the paid and due rows keep a gap above the action buttons ("Por cobrar" touched
+   "Enviar" after a join). */
+.pos-ticket-totals:has(> .pos-paid-lines) {
+  margin-bottom: 6px;
+}
 .pos-ticket-actions {
   display: grid;
   gap: 2px;

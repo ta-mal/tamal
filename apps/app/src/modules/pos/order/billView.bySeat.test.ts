@@ -34,7 +34,7 @@ describe('the bill of a check split by seat that was paid in part (#1369)', () =
     const view = billView(paid, first?.id, TIPS);
     // the gringa $65.00 and half the $30.00 water
     expect(view.total).toBe(8000);
-    expect(view.shared).toEqual({ checks: 2, amount: 1500 });
+    expect(view.shared).toEqual({ checks: 2, names: [AGUA.name], amount: 1500 });
     expect(view.balance).toEqual({ paid: 3000, due: 5000 });
     expect((view.balance?.paid ?? 0) + (view.balance?.due ?? 0)).toBe(view.total);
   });

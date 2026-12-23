@@ -70,9 +70,12 @@ const job = (over: Partial<PrintJob> = {}): PrintJob => ({
 });
 const on: BrowserPrintSettings = { ...DEFAULT_BROWSER_PRINT, enabled: true };
 
+/** One entry per `print()` call; the tickets of one call (its pages) are joined with " // ". */
 function setup(settings: BrowserPrintSettings) {
   const { doc, body } = fakeDoc();
   const printed: string[] = [];
+  // The window of the combining: it ends when a test says so, never by itself.
+  const windows: (() => void)[] = [];
   const driver = createBrowserDriver({
     settings: () => settings,
     doc: () => doc,
@@ -83,18 +86,31 @@ function setup(settings: BrowserPrintSettings) {
       ).classList.contains(PRINTING_CLASS);
       printed.push(
         (marked ? '' : 'NO CLASS ') +
-          (root?.children[0]?.children.map((c) => c.textContent).join('|') ?? 'no root'),
+          (root?.children
+            .map((page) => page.children.map((c) => c.textContent).join('|'))
+            .join(' // ') ?? 'no root'),
       );
     },
-    wait: () => Promise.resolve(),
+    wait: () =>
+      new Promise<void>((resolve) => {
+        windows.push(resolve);
+      }),
   });
-  return { driver, printed, body };
+  return { driver, printed, body, windows };
 }
+
+const barTicket: Ticket = {
+  kind: 'kitchen',
+  title: 'Comanda',
+  copyLabel: 'COPIA',
+  blocks: [text('1 x Cerveza')],
+};
 
 describe('browser print driver', () => {
   it('prints the ticket on the page and takes it away again', async () => {
     const { driver, printed, body } = setup(on);
     expect(await driver.print(job())).toEqual({ ok: true });
+    await driver.flush();
     // The print rules are on the body while the page prints, and gone after (TM-1406: the table
     // QR sheet prints with its own rules).
     expect(printed).toEqual(['2 x Taco al pastor']);
@@ -110,7 +126,43 @@ describe('browser print driver', () => {
     const { driver, printed } = setup(on);
     await driver.print(job());
     await driver.print(job());
+    await driver.flush();
+    await driver.print(job());
+    await driver.flush();
     expect(printed).toHaveLength(1);
+  });
+
+  it('prints the stations of one send as one print job, a page each (#1428)', async () => {
+    const { driver, printed } = setup(on);
+    // Each station is asked for after the one before answered, as the send does it.
+    expect(await driver.print(job())).toEqual({ ok: true });
+    expect(await driver.print(job({ id: 'j2', stationId: 'st-bar', ticket: barTicket }))).toEqual({
+      ok: true,
+    });
+    expect(printed).toEqual([]);
+    await driver.flush();
+    expect(printed).toEqual(['2 x Taco al pastor // 1 x Cerveza']);
+  });
+
+  it('prints by itself when the window ends and nobody asked for more', async () => {
+    const { driver, printed, windows } = setup(on);
+    await driver.print(job());
+    await driver.print(job({ id: 'j2', stationId: 'st-bar', ticket: barTicket }));
+    // The first arrival's window ends while the second is held: it does not print yet.
+    windows[0]?.();
+    await Promise.resolve();
+    expect(printed).toEqual([]);
+    windows[1]?.();
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(printed).toEqual(['2 x Taco al pastor // 1 x Cerveza']);
+  });
+
+  it('the bill goes at once, after the comandas that wait', async () => {
+    const { driver, printed } = setup(on);
+    await driver.print(job());
+    const bill = job({ id: 'b1', stationId: 'cashier', document: 'bill', ticket: barTicket });
+    expect(await driver.print(bill)).toEqual({ ok: true });
+    expect(printed).toEqual(['2 x Taco al pastor // 1 x Cerveza']);
   });
 
   it('does not print a station this computer skips, nor anything when off', async () => {

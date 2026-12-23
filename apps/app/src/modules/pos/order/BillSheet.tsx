@@ -8,6 +8,7 @@ import { Sheet } from '../floor/FloorSheet';
 import '../bill.css';
 import '../orderSheet.css';
 import { billView } from './billView';
+import { seatCheckName } from './seatChecks';
 
 /**
  * #1131 (ERMO decided 2026-12-19): "Cuenta" always opens the bill on the screen, so the waiter
@@ -56,6 +57,11 @@ export function BillSheet({
     () => billView(order, checkId, presets, weightItems),
     [order, checkId, presets, weightItems],
   );
+  // #1429: a check of a split by seat is "Asiento 2", as the strip and Cobrar name it.
+  const seatTitle = useMemo(() => {
+    const check = checkId === undefined ? undefined : order.checks.find((c) => c.id === checkId);
+    return check === undefined ? null : seatCheckName(order, check);
+  }, [order, checkId]);
   return (
     <Sheet
       onClose={onClose}
@@ -64,7 +70,7 @@ export function BillSheet({
           ? S.pos.split.partOf(view.part.part, view.part.parts)
           : view.seq === null
             ? T.billSheetTitle
-            : T.billSheetCheck(view.seq)
+            : (seatTitle ?? T.billSheetCheck(view.seq))
       }
       subtitle={`${view.destination} · ${order.folio}`}
       footer={
@@ -120,6 +126,13 @@ export function BillSheet({
               <span className="pos-bill-money">{formatCentavos(row.gross)}</span>
             </li>
           ))}
+          {/* #1429: the shared dishes are a row of the lines, with their names. */}
+          {view.shared !== null && (
+            <li data-testid="bill-shared">
+              <span>{T.billShared(view.shared.names.join(', '), view.shared.checks)}</span>
+              <span className="pos-bill-money">{formatCentavos(view.shared.amount)}</span>
+            </li>
+          )}
         </ul>
         {/* #1304: the sums, the tips and the notice stay in view whatever the lines' number: beside
             the lines on a wide screen, under them (pinned) on a narrow one. */}
@@ -129,12 +142,6 @@ export function BillSheet({
               <div data-testid="bill-table-total">
                 <dt>{T.billTableTotal}</dt>
                 <dd className="pos-bill-money">{formatCentavos(view.tableTotal)}</dd>
-              </div>
-            )}
-            {view.shared !== null && (
-              <div data-testid="bill-shared">
-                <dt>{T.billShared(view.shared.checks)}</dt>
-                <dd className="pos-bill-money">{formatCentavos(view.shared.amount)}</dd>
               </div>
             )}
             {view.discount > 0 && (

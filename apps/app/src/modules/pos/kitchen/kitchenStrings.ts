@@ -16,6 +16,10 @@ export const K = {
   readFailed: 'No se pudieron leer las comandas de esta tablet.',
   ready: 'Listo',
   readyFor: (title: string) => `Listo: ${title}`,
+  // DECISION (proposed, recommended default, 2026-12-23, #1425): "Listo" waits 5 seconds before
+  // it is saved; "Deshacer" in that time brings the ticket back.
+  readyDone: (title: string) => `${title} lista`,
+  undo: 'Deshacer',
   ago: (minutes: number) => (minutes < 1 ? 'ahora' : `hace ${String(minutes)} min`),
   addition: 'Adición',
   doNotMake: 'NO PREPARAR',

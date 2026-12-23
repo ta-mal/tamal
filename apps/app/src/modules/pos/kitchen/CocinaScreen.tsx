@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { kitchenTickets, minutesSince, type KitchenTicketView } from '../../../local/kitchenDocs';
 import { useOrderCommands } from '../../../local/orderStore';
 import { useStations } from '../../../local/useStations';
@@ -11,6 +11,15 @@ const STATION_KEY = 'tamal.kitchen.station';
 /** A ticket waits this long before it turns amber, then red. */
 const SLOW_MIN = 10;
 const LATE_MIN = 20;
+/** "Listo" can be taken back with "Deshacer" for this long before it is saved (#1425). */
+export const UNDO_MS = 5_000;
+
+interface Held {
+  ticket: KitchenTicketView;
+  title: string;
+  /** The "Listo" is written; the ticket stays hidden until the list drops it. */
+  saved: boolean;
+}
 
 function remembered(): string | null {
   try {
@@ -46,7 +55,37 @@ export function CocinaScreen() {
   const now = useNow();
   const [picked, setPicked] = useState<string | null>(remembered);
   const [error, setError] = useState<string | null>(null);
-  const [busy, setBusy] = useState<string | null>(null);
+  // #1425: "Listo" hides the ticket at once but saves only after UNDO_MS, so a tap on the wrong
+  // ticket is taken back with "Deshacer". Leaving the screen saves what is waiting.
+  const [held, setHeld] = useState<readonly Held[]>([]);
+  const timers = useRef(new Map<string, { timer: number; ticket: KitchenTicketView }>());
+  const commandsRef = useRef(commands);
+  commandsRef.current = commands;
+
+  const commit = useCallback(async (ticket: KitchenTicketView) => {
+    try {
+      await commandsRef.current?.markKitchenReady(ticket.orderId, ticket.stationId, ticket.lineIds);
+      // Saved: it stays hidden until the list itself no longer has it (no flicker back).
+      setHeld((all) => all.map((h) => (h.ticket.key === ticket.key ? { ...h, saved: true } : h)));
+    } catch {
+      setError(K.failed);
+      setHeld((all) => all.filter((h) => h.ticket.key !== ticket.key));
+    }
+  }, []);
+  useEffect(() => {
+    const waiting = timers.current;
+    return () => {
+      for (const { timer, ticket } of waiting.values()) {
+        window.clearTimeout(timer);
+        void commandsRef.current?.markKitchenReady(
+          ticket.orderId,
+          ticket.stationId,
+          ticket.lineIds,
+        );
+      }
+      waiting.clear();
+    };
+  }, []);
 
   const station =
     stations.find((s) => s.id === picked) ??
@@ -60,21 +99,38 @@ export function CocinaScreen() {
     [orders, stations, station, now, weightItems],
   );
 
+  useEffect(() => {
+    const live = new Set(tickets.map((t) => t.key));
+    setHeld((all) => {
+      const keep = all.filter((h) => !h.saved || live.has(h.ticket.key));
+      return keep.length === all.length ? all : keep;
+    });
+  }, [tickets]);
+
   if (failed && orders === null) return <p role="alert">{K.readFailed}</p>;
   if (stations.length === 0) return <p className="hint">{K.noStations}</p>;
   if (orders === null || station === undefined) return <p role="status">{K.loading}</p>;
 
-  async function ready(ticket: KitchenTicketView) {
-    setBusy(ticket.key);
+  function ready(ticket: KitchenTicketView) {
     setError(null);
-    try {
-      await commands?.markKitchenReady(ticket.orderId, ticket.stationId, ticket.lineIds);
-    } catch {
-      setError(K.failed);
-    } finally {
-      setBusy(null);
-    }
+    setHeld((all) => [...all, { ticket, title: orderTitle(ticket.order), saved: false }]);
+    const timer = window.setTimeout(() => {
+      timers.current.delete(ticket.key);
+      void commit(ticket);
+    }, UNDO_MS);
+    timers.current.set(ticket.key, { timer, ticket });
   }
+
+  function undo(key: string) {
+    const waiting = timers.current.get(key);
+    if (waiting === undefined) return;
+    window.clearTimeout(waiting.timer);
+    timers.current.delete(key);
+    setHeld((all) => all.filter((h) => h.ticket.key !== key));
+  }
+
+  const heldKeys = new Set(held.map((h) => h.ticket.key));
+  const shown = tickets.filter((t) => !heldKeys.has(t.key));
 
   return (
     <section className="cocina" data-testid="cocina" aria-label={K.title}>
@@ -102,22 +158,38 @@ export function CocinaScreen() {
           </div>
         )}
         <span className="cocina-count" role="status">
-          {K.count(tickets.length)}
+          {K.count(shown.length)}
         </span>
+        {held
+          .filter((h) => !h.saved)
+          .map((h) => (
+            <p key={h.ticket.key} className="cocina-undo" role="status">
+              <span>{K.readyDone(h.title)}</span>
+              <button
+                type="button"
+                className="cocina-undo-button"
+                onClick={() => {
+                  undo(h.ticket.key);
+                }}
+              >
+                {K.undo}
+              </button>
+            </p>
+          ))}
       </div>
       {error !== null && (
         <p className="notice notice-error" role="alert">
           {error}
         </p>
       )}
-      {tickets.length === 0 ? (
+      {shown.length === 0 ? (
         <div className="cocina-empty" data-testid="cocina-empty">
           <strong>{K.empty}</strong>
           <span>{K.emptyHint}</span>
         </div>
       ) : (
         <ol className="cocina-list">
-          {tickets.map((ticket) => {
+          {shown.map((ticket) => {
             const minutes = minutesSince(ticket.sentAt, now);
             const title = orderTitle(ticket.order);
             return (
@@ -156,8 +228,9 @@ export function CocinaScreen() {
                   type="button"
                   className="cocina-ready"
                   aria-label={K.readyFor(title)}
-                  disabled={busy === ticket.key}
-                  onClick={() => void ready(ticket)}
+                  onClick={() => {
+                    ready(ticket);
+                  }}
                 >
                   {K.ready}
                 </button>
