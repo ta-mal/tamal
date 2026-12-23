@@ -266,22 +266,54 @@ describe('a bill its own tablet never joins is joined by any tablet that holds b
     const { billOfA, billOfB } = await tablets();
     const older = await billOfA(1);
     const newer = await billOfB(1);
-    const bills = [older, newer];
-    const at = (ms: number) => Date.parse(newer.opened_at) + ms;
-    expect(joinMode(bills, DEVICE_A, at(1000))).toBe('wait');
-    expect(joinMode(bills, DEVICE_A, at(OTHER_TABLET_WAIT_MS + 1000))).toBe('tap');
-    expect(joinMode(bills, DEVICE_B, at(1000))).toBe('tap'); // the maker's own is never held back
+    // This tablet's own clock, from when it first saw the bill: the instants the maker wrote
+    // (here a clock minutes off, either way) decide nothing.
+    const t0 = Date.parse(newer.opened_at) + 10 * 60_000;
+    const skewed = { ...newer, opened_at: new Date(t0 + 3_600_000).toISOString() };
+    expect(joinMode([older, skewed], DEVICE_A, t0)).toBe('wait');
+    expect(joinMode([older, skewed], DEVICE_A, t0 + 1000)).toBe('wait');
+    expect(joinMode([older, skewed], DEVICE_A, t0 + OTHER_TABLET_WAIT_MS + 1000)).toBe('tap');
+    expect(joinMode([older, skewed], DEVICE_B, t0)).toBe('tap'); // the maker's own is never held back
     // A dish added to the waiting bill gives its maker a fresh time.
     const first = (newer.lines ?? [])[0];
     if (first === undefined) throw new Error('the bill has a dish');
-    const touched = {
-      ...newer,
-      lines: [
-        ...(newer.lines ?? []),
-        { ...first, id: id(999), created_at: new Date(at(30_000)).toISOString() },
-      ],
-    };
-    expect(joinMode([older, touched], DEVICE_A, at(OTHER_TABLET_WAIT_MS + 1000))).toBe('wait');
+    const touched = { ...skewed, lines: [...(newer.lines ?? []), { ...first, id: id(999) }] };
+    const t1 = t0 + OTHER_TABLET_WAIT_MS + 2000;
+    expect(joinMode([older, touched], DEVICE_A, t1)).toBe('wait');
+    expect(joinMode([older, touched], DEVICE_A, t1 + OTHER_TABLET_WAIT_MS + 1000)).toBe('tap');
+  });
+
+  it('two tablets that fold the same bill into the same one write the same dishes and events', async () => {
+    const one = await tablets();
+    const older = await one.billOfA(1);
+    const newer = await one.billOfB(2);
+    // A second tablet holds the same two bills (what the pull brought it).
+    const two = await tablets();
+    for (const doc of [older, newer]) {
+      await two.db.batch([
+        {
+          sql: `INSERT INTO pos_order (id, status, table_id, doc) VALUES (?, 'open', ?, ?)`,
+          params: [doc.id, TABLE, JSON.stringify(doc)],
+        },
+      ]);
+    }
+    expect(await one.b.joinTableBills(TABLE, 'auto')).toBe(older.id);
+    expect(await two.a.joinTableBills(TABLE, 'tap')).toBeNull();
+    two.later(OTHER_TABLET_WAIT_MS + 1000);
+    expect(await two.a.joinTableBills(TABLE, 'tap')).toBe(older.id);
+    const [byMaker, byOther] = [
+      await readOrder(one.db, older.id),
+      await readOrder(two.db, older.id),
+    ];
+    const ids = (order: Order | null) => [
+      ...(order?.lines ?? []).map((line) => line.id).sort(),
+      ...(order?.events ?? []).filter((e) => e.kind === 'merged_in').map((e) => e.id),
+    ];
+    expect(ids(byOther)).toEqual(ids(byMaker));
+    const gone = (db: typeof one.db) => readOrder(db, newer.id);
+    expect((await gone(two.db))?.events?.map((e) => e.id)).toEqual(
+      (await gone(one.db))?.events?.map((e) => e.id),
+    );
   });
 });
 

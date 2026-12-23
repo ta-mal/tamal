@@ -92,11 +92,11 @@ export function useJoinBills(
   const alive = useRef(true);
   // #1431: a band that waits for the other tablet gets its button once that tablet has had its
   // time (`OTHER_TABLET_WAIT_MS`), so the clock is read again every few seconds.
-  const [now, setNow] = useState(() => Date.now());
+  const [, setTick] = useState(0);
   useEffect(() => {
     alive.current = true;
     const timer = setInterval(() => {
-      setNow(Date.now());
+      setTick((tick) => tick + 1);
     }, 5_000);
     return () => {
       alive.current = false;
@@ -135,7 +135,7 @@ export function useJoinBills(
   const bandOf = (orders: readonly Order[]) => {
     const tableId = orders[0]?.table_id ?? null;
     return {
-      canJoin: deviceId !== null && joinMode(orders, deviceId, now) !== 'wait',
+      canJoin: deviceId !== null && joinMode(orders, deviceId, Date.now()) !== 'wait',
       busy: tableId !== null && busyTable === tableId,
       failed: tableId !== null && failedTable === tableId,
     };

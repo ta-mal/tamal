@@ -63,4 +63,72 @@ test.describe('the tablet that made a bill is gone: another tablet joins it (#14
     await expect(tile(a, own.label)).toContainText('$150.00');
     await expect(cell(a, own.label).getByTestId('two-bills')).toHaveCount(0);
   });
+
+  test('two tablets tap Unir at the same time: every dish is on the bill once', async ({
+    page,
+    browser,
+    baseURL,
+  }) => {
+    const own = ownTable();
+    const [taco, gringa] = [unique('Taco'), unique('Gringa')];
+    await makeDish(page, taco, 7500);
+    await makeDish(page, gringa, 7500);
+    const a = await tablet(browser, baseURL, own, opened);
+    const b = await tablet(browser, baseURL, own, opened);
+    await a.context().setOffline(true);
+    await b.context().setOffline(true);
+    await tile(a, own.label).click();
+    await add(a, taco);
+    await leaveOrder(a);
+    await tile(b, own.label).click();
+    await add(b, gringa);
+    await leaveOrder(b);
+    await b.context().setOffline(false);
+    await expect
+      .poll(() => billsOnServer(page, own.id), { timeout: 40_000 })
+      .toMatchObject({ open: 1, dishes: [gringa] });
+    await b.context().close();
+
+    // Neither of the two tablets that hold both bills may send until both have tapped.
+    let mayPush = false;
+    const hold = (tablet: typeof a) =>
+      tablet.context().route('**/v1/pos/sync/push', (route) =>
+        mayPush
+          ? route.continue()
+          : route.fulfill({
+              status: 429,
+              headers: { 'retry-after': '3' },
+              contentType: 'application/json',
+              body: JSON.stringify({ code: 'rate_limited', message: 'wait' }),
+            }),
+      );
+    await a.context().setOffline(false);
+    await expect
+      .poll(() => billsOnServer(page, own.id), { timeout: 40_000 })
+      .toMatchObject({ open: 2, dishes: [gringa, taco].sort() });
+    const c = await tablet(browser, baseURL, own, opened);
+    await hold(a);
+    await hold(c);
+    const joins = [a, c].map((each) => cell(each, own.label).getByTestId('two-bills-join'));
+    for (const join of joins) await expect(join).toBeVisible({ timeout: 60_000 });
+    await Promise.all(joins.map((join) => join.click()));
+    for (const each of [a, c]) await expect(tile(each, own.label)).toContainText('$150.00');
+    mayPush = true;
+
+    await expect
+      .poll(() => billsOnServer(page, own.id), { timeout: 60_000 })
+      .toMatchObject({ open: 1, dishes: [gringa, taco].sort(), total: 15000 });
+    // Both tablets' pushes have landed by now (the other one's is the later, and is the test):
+    // the table still has each dish once.
+    await a.waitForTimeout(10_000);
+    expect(await billsOnServer(page, own.id)).toMatchObject({
+      open: 1,
+      dishes: [gringa, taco].sort(),
+      total: 15000,
+    });
+    for (const each of [a, c]) {
+      await expect(tile(each, own.label)).toContainText('$150.00', { timeout: 40_000 });
+      await expect(cell(each, own.label).getByTestId('two-bills')).toHaveCount(0);
+    }
+  });
 });

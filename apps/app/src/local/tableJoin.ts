@@ -1,7 +1,13 @@
 import type { Order } from '@tamal/api-client';
 import type { LocalDb, SqlStatement } from '../db/types';
 import type { Actor } from './orderDocs';
-import { discountedToCopy, mergeBlock, mergeNeedsManager, mergeOrders } from './transferDocs';
+import {
+  discountedToCopy,
+  mergeBlock,
+  mergeNeedsManager,
+  mergeOrders,
+  standing,
+} from './transferDocs';
 
 /**
  * #1259 (proposed, recommended default): two tablets that open one free table make two bills.
@@ -109,24 +115,40 @@ export function joinMode(
 
 /**
  * #1431 (proposed, recommended default): how long a bill that folds with nobody's PIN is left to
- * the tablet that made it, since the bill's last change. Its own tablet joins it within a couple
- * of seconds; after this long another tablet that holds both bills offers "Unir".
+ * the tablet that made it, counted on this tablet's own clock from when it first saw the bill as
+ * it is now. Its own tablet joins it within a couple of seconds; after this long another tablet
+ * that holds both bills offers "Unir".
  */
 export const OTHER_TABLET_WAIT_MS = 20_000;
 
-/** The last change of a bill by its maker: its opening, a dish or an event, by the device's clock. */
-function touchedMs(order: Order): number {
-  const instants = [
-    order.opened_at,
-    ...(order.lines ?? []).map((line) => line.created_at),
-    ...(order.events ?? []).map((event) => event.at),
-  ];
-  return Math.max(...instants.map((at) => Date.parse(at)).filter((ms) => !Number.isNaN(ms)));
+/**
+ * When this tablet first saw each bill as it is now (by this tablet's own clock): the wait counts
+ * from there, never from instants another tablet wrote by its clock, which may be minutes off. A
+ * bill that changes (a dish, an event, its status) starts its wait again.
+ */
+const seen = new Map<string, { signature: string; since: number }>();
+
+/** Forgets what this tablet has seen of the bills (a test starts clean). */
+export function forgetSeenBills(): void {
+  seen.clear();
 }
 
 /** Whether `order`'s maker still has its time to fold it (`OTHER_TABLET_WAIT_MS`). */
 function leftToMaker(order: Order, nowMs: number): boolean {
-  return nowMs - touchedMs(order) < OTHER_TABLET_WAIT_MS;
+  const signature = `${order.status}:${(order.lines ?? []).length}:${(order.events ?? []).length}`;
+  const known = seen.get(order.id);
+  if (known?.signature === signature) return nowMs - known.since < OTHER_TABLET_WAIT_MS;
+  seen.set(order.id, { signature, since: nowMs });
+  return true;
+}
+
+/** A fixed id for what a join of `source` into `target` writes: the same on every tablet. */
+async function stableId(...parts: string[]): Promise<string> {  const bytes = new TextEncoder().encode(`tamal-join:${parts.join(':')}`);
+  const hash = new Uint8Array(await crypto.subtle.digest('SHA-256', bytes)).slice(0, 16);
+  hash[6] = ((hash[6] ?? 0) & 0x0f) | 0x50; // version 5 (named)
+  hash[8] = ((hash[8] ?? 0) & 0x3f) | 0x80; // variant
+  const hex = [...hash].map((byte) => byte.toString(16).padStart(2, '0')).join('');
+  return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20)}`;
 }
 
 /** The bill the join sheet starts from when "Unir" cannot join at one tap: the newest unpaid one. */
@@ -181,10 +203,24 @@ export async function joinTableBills(
   let survivor = plan.survivor;
   const statements: SqlStatement[] = [];
   const pairs: [string, string][] = [];
-  mine.forEach((source, index) => {
+  for (const [index, source] of mine.entries()) {
     // Each join is a millisecond-spaced step of its own: a clock only moves forward.
     const step: Actor = { ...deps.who, now: now + index * 10 };
+    // #1431: what a join writes has ids made from the two bills, so two tablets that fold the same
+    // bill into the same one (a tap on two tablets at once, the maker coming back) write the same
+    // dishes and events: the server adds them by id, once, and no dish is copied twice.
+    const copyIds: Record<string, string> = {};
+    for (const line of standing(source)) {
+      copyIds[line.id] = await stableId('line', line.id, survivor.id);
+    }
+    const eventIds = {
+      merged_out: await stableId('merged_out', source.id, survivor.id),
+      cancelled: await stableId('cancelled', source.id, survivor.id),
+      merged_in: await stableId('merged_in', source.id, survivor.id),
+    };
     const joined = mergeOrders(source, survivor, step, {
+      copyIds,
+      eventIds,
       // A join of sent dishes with no PIN is the automatic rule's, even when a tap runs it:
       // the server accepts it only when it is marked so (#1271).
       automatic: how === 'auto' || mergeNeedsManager(source, false),
@@ -193,7 +229,7 @@ export async function joinTableBills(
     statements.push(...deps.save(joined.source, now));
     pairs.push([joined.source.id, joined.target.id]);
     survivor = joined.target;
-  });
+  }
   statements.push(...deps.save(survivor, now));
   for (const [from, into] of pairs) {
     // Queue both as one, at the older waiting time of the two (#1014).

@@ -110,7 +110,7 @@ export function changeWaiter(order: Order, waiterId: string, actor: Actor): Orde
 }
 
 /** The lines of an order that stand: not voided and not replaced by a changed version. */
-const standing = (order: Order): OrderLine[] => (order.lines ?? []).filter(counts);
+export const standing = (order: Order): OrderLine[] => (order.lines ?? []).filter(counts);
 
 /** The lines a merge voids that the kitchen already has: each needs `pos.void` (section 5.1 rule 2b). */
 export function sentToMove(source: Order): OrderLine[] {
@@ -155,6 +155,11 @@ export interface MergeInput {
   cancelProof?: string;
   /** The ids of the copies (`mergeCopyIds`), when a proof has to be made for each before the join. */
   copyIds?: Readonly<Record<string, string>>;
+  /**
+   * #1431: the ids of the join's own events, so two tablets that fold the same bill into the same
+   * one write the same facts (added by id, once), not two of each. Unset: new ids.
+   */
+  eventIds?: { merged_out: string; cancelled: string; merged_in: string };
   /**
    * Who allows the discounts that go with the copies, when the actor may not discount (a
    * manager's PIN). A discount's proof is bound to its line's id, so each copy needs its own.
@@ -336,10 +341,13 @@ export function mergeOrders(
       cancelled_at: cancelledAt,
     },
     [
-      eventOf('merged_out', actor, at, {
-        into_order_id: target.id,
-        ...(input.automatic === true ? { automatic: true } : {}),
-      }),
+      {
+        ...eventOf('merged_out', actor, at, {
+          into_order_id: target.id,
+          ...(input.automatic === true ? { automatic: true } : {}),
+        }),
+        ...(input.eventIds === undefined ? {} : { id: input.eventIds.merged_out }),
+      },
       // #1090: the cycle the merge's cancel ends, or the server holds a merge of sent dishes.
       // #1093: a merge a manager's PIN allowed signs this cancel too (its id, kind, order,
       // cycle and instant), so it counts in any cycle.
@@ -350,7 +358,9 @@ export function mergeOrders(
           cycle: cancelCycle(source),
         }),
         ...(authorizedBy === null
-          ? {}
+          ? input.eventIds === undefined
+            ? {}
+            : { id: input.eventIds.cancelled }
           : { id: cancelEventId, authorized_by: authorizedBy, authorization_proof: cancelProof }),
       },
     ],
@@ -389,11 +399,14 @@ export function mergeOrders(
       ...(name === null ? {} : { name }),
     },
     [
-      eventOf('merged_in', actor, at, {
-        from_order_id: source.id,
-        line_count: copies.length,
-        ...(input.automatic === true ? { automatic: true } : {}),
-      }),
+      {
+        ...eventOf('merged_in', actor, at, {
+          from_order_id: source.id,
+          line_count: copies.length,
+          ...(input.automatic === true ? { automatic: true } : {}),
+        }),
+        ...(input.eventIds === undefined ? {} : { id: input.eventIds.merged_in }),
+      },
     ],
   );
   return { source: mergedSource, target: mergedTarget };
