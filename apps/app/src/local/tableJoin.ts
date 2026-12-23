@@ -143,7 +143,7 @@ function leftToMaker(order: Order, nowMs: number): boolean {
 }
 
 /** A fixed id for what a join of `source` into `target` writes: the same on every tablet. */
-async function stableId(...parts: string[]): Promise<string> {
+export async function stableId(...parts: string[]): Promise<string> {
   const bytes = new TextEncoder().encode(`tamal-join:${parts.join(':')}`);
   const hash = new Uint8Array(await crypto.subtle.digest('SHA-256', bytes)).slice(0, 16);
   hash[6] = ((hash[6] ?? 0) & 0x0f) | 0x50; // version 5 (named)

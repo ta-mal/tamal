@@ -1,6 +1,7 @@
 """#1431: two tablets that fold the same bill into the same one write the same dishes and events
-(ids made from the two bills), each at its own instant. Whichever reaches the server second, the
-join stays clean: no dish is copied twice and nothing is held for a manager."""
+(ids made from the two bills), each at its own instant. When the second to reach the server was
+written at the same or a later instant, the join stays clean: no dish is copied twice and nothing
+is held for a manager (an earlier instant is the known limit below)."""
 
 import pytest
 import test_merge_auto_join_sent as sent

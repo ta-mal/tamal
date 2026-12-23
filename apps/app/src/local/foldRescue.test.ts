@@ -11,6 +11,7 @@ import type { PrintDriver } from '../print/queue';
 import { readOrder } from './queries';
 import { mergeOrders } from './transferDocs';
 import { strandedDishes } from './foldRescue';
+import { stableId } from './tableJoin';
 
 /**
  * #1268: three tablets in one second. Tablet B folded its bill into A's while tablet C, which had
@@ -53,8 +54,11 @@ async function must(db: Parameters<typeof readOrder>[0], orderId: string): Promi
   return order;
 }
 
-/** Three tablets over one local database, each with the bill it made on one table. */
-async function threeTablets() {
+/**
+ * Three tablets over one local database, each with the bill it made on one table. `stable`: C's
+ * fold writes its copies with ids made from the two bills, as a fold does since #1431.
+ */
+async function threeTablets(stable = false) {
   const memory = openTestDb();
   const db = Object.create(memory, { persistent: { value: true } }) as typeof memory;
   await migrate(db);
@@ -107,11 +111,15 @@ async function threeTablets() {
   // reaches the server only now, when B's bill is cancelled there: what its fold left on B is
   // new lines on a cancelled order.
   const reopened = { ...cancelled, status: 'open', cancelled_at: null } as Order;
+  const copyIds: Record<string, string> = {};
+  for (const line of stable ? (third.lines ?? []) : []) {
+    copyIds[line.id] = await stableId('line', line.id, second.id);
+  }
   const folded = mergeOrders(
     await must(db, third.id),
     reopened,
     { by: ANA.id, deviceId: DEVICE_C, now: clock + 500 },
-    { automatic: true, sameParty: true },
+    { automatic: true, sameParty: true, copyIds },
   );
   const stranded = saved(
     cancelled,
@@ -209,6 +217,51 @@ describe('dishes left on a cancelled bill that was folded away (#1268)', () => {
         .map((line) => line.qty)
         .sort(),
     ).toEqual(['1', '2', '3', '5']);
+  });
+
+  // #1431: tablet C folded its bill into B's (ids made from the bills) and went away; tablet A's
+  // tap, 20 seconds on, folded C's bill into A's with its own ids from the bills; B's bill went
+  // into A's. C's dish must reach A's bill once, whichever tablet's write it holds first.
+  const tapFold = async (t: Awaited<ReturnType<typeof threeTablets>>) => {
+    const first = await must(t.db, t.first.id);
+    const copyIds: Record<string, string> = {};
+    for (const line of t.third.lines ?? []) {
+      copyIds[line.id] = await stableId('line', line.id, first.id);
+    }
+    const now = Date.parse('2026-12-13T18:30:00Z');
+    return mergeOrders(
+      t.third,
+      first,
+      { by: ANA.id, deviceId: DEVICE_A, now },
+      {
+        automatic: true,
+        sameParty: true,
+        copyIds,
+      },
+    ).target;
+  };
+  const fives = (order: Order | null) => standing(order).filter((line) => line.qty === '5');
+
+  it('does not copy a dish again that another tablet folded into the open bill (#1431)', async () => {
+    const t = await threeTablets(true);
+    await t.write(await tapFold(t));
+    expect(fives(await readOrder(t.db, t.first.id))).toHaveLength(1);
+    await t.c.rescueStrandedDishes();
+    const stays = await readOrder(t.db, t.first.id);
+    expect(fives(stays)).toHaveLength(1);
+    expect(stays?.totals.total).toBe(
+      t.first.totals.total + t.second.totals.total + t.third.totals.total,
+    );
+  });
+
+  it('moves the dish with the id the other tablet fold gives it, so the server adds it once (#1431)', async () => {
+    const t = await threeTablets(true);
+    expect(await t.c.rescueStrandedDishes()).toEqual([t.first.id]);
+    const dish = (t.third.lines ?? [])[0];
+    const moved = fives(await readOrder(t.db, t.first.id));
+    expect(moved.map((line) => line.id)).toEqual([
+      await stableId('line', dish?.id ?? '', t.first.id),
+    ]);
   });
 
   it('leaves the dishes where they are when the bill they should go to is no longer open', async () => {
