@@ -295,14 +295,6 @@
   .pos-seat-strip {
     padding-block: 0;
   }
-  /* The notice over the dishes ("1 x Taco en el pedido", "Deshacer") is two rows in this column:
-     slimmer, so the menu behind it keeps its second row of dishes. */
-  .pos-toasts.is-added .pos-toast {
-    padding: 4px 14px;
-  }
-  .pos-toasts.is-added .pos-toast-action {
-    min-block-size: 40px;
-  }
   /* The menu's column is 350 px wide: the tabs wrapped in three rows (130 px of the menu). They
      are one row that scrolls, as on a phone, with its fade and arrow. */
   .pos-cats-bar > .pos-cats {
