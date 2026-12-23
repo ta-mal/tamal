@@ -297,6 +297,7 @@ describe('a paid check of a split by seat never changes what it cost (#1369 item
       }
     }
     expect(outcomes.has('no refusal')).toBe(true);
+    expect(outcomes.has('check_paid_discount')).toBe(true);
   });
 });
 

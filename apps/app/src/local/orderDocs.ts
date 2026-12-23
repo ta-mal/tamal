@@ -1556,6 +1556,7 @@ function later(previous: string | null | undefined, at: string): string {
 }
 
 /** Takes the discount off a dish. Nobody's permission: it only raises what the table owes. */
+// TODO: #1369 in a split by seat this can reopen a paid check (no `refusePaidMoved` here yet).
 export function removeLineDiscount(order: Order, lineId: string, actor: Actor): Order {
   requireOpen(order);
   const line = findLine(order, lineId);
@@ -1596,6 +1597,7 @@ function removedEvent(
 }
 
 /** Takes the discount off the whole order. */
+// TODO: #1369 in a split by seat this can reopen a paid check (no `refusePaidMoved` here yet).
 export function removeOrderDiscount(order: Order, actor: Actor): Order {
   requireOpen(order);
   if (order.discount == null) return order;
