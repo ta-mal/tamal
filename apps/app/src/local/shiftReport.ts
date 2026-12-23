@@ -254,7 +254,8 @@ function qrInReview(
 }
 
 /**
- * #1250: one line per person for the live cash in the shift's money that she took on a device
+ * #1250: one line per person for the cash in the shift's money (the counted payments, as in
+ * `by_method`) that she took on a device
  * other than the one that opened the shift, who did not open it (a waiter's cash at the table),
  * by person id as text: the server's `_hand_ins`.
  */
@@ -263,7 +264,6 @@ export function handIns(shift: Shift, payments: readonly Payment[]): HandIn[] {
   for (const p of payments) {
     if (
       p.method !== 'cash' ||
-      p.reversal != null ||
       p.device_id === shift.device_id ||
       p.created_by === shift.opened_by
     ) {

@@ -489,12 +489,12 @@ describe('shiftReportTicket courtesies (#169, #847)', () => {
 
   it('lists the cash waiters handed in, naming each one (#1250)', () => {
     const waiter = '00000000-0000-0000-0000-00000000000b';
-    const report = {
+    const report: ShiftReport = {
       ...SAMPLE_SHIFT_REPORT,
       staff_names: { ...SAMPLE_SHIFT_REPORT.staff_names, [waiter]: 'Mari' },
-      hand_ins: [{ staff_id: waiter, count: 2, amount: 42000, tips: 2000 }],
+      hand_ins: [{ staff_id: waiter, count: 2, amount: centavos(42000), tips: centavos(2000) }],
       hand_ins_omitted: 1,
-    } as typeof SAMPLE_SHIFT_REPORT;
+    };
     const printed = lines(
       shiftReportTicket({ report, printedAt: '2026-12-01T23:30:00Z', context: SAMPLE_CONTEXT }),
     );

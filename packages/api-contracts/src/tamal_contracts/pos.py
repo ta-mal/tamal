@@ -1178,11 +1178,12 @@ class ShiftReport(Model):
     hand_ins: list[HandIn] = Field(
         default=[],
         max_length=SHIFT_REPORT_LIST_MAX,
-        description="Since v0.79.0 (#1250, proposed): the live cash payments in this shift's "
-        "money taken by a person other than the one who opened the shift, on a device other "
-        "than the one that opened it (a waiter's cash at the table), one line per person by "
-        "`staff_id`, with their name in `staff_names`. Already in `by_method` and "
-        "`expected_cash`. At most 50, the biggest `amount` + `tips`, then the lowest "
+        description="Since v0.79.0 (#1250, proposed): the cash payments in this shift's "
+        "money (the ones `by_method` counts) taken by a person other than the one who opened "
+        "the shift, on a device other than the one that opened it (a waiter's cash at the "
+        "table), one line per person by `staff_id`, with their name in `staff_names`. "
+        "Already in `by_method` and `expected_cash`. At most 50, the biggest `amount` + `tips`, "
+        "then the lowest "
         "`staff_id`; `hand_ins_omitted` counts the rest.",
     )
     hand_ins_omitted: Omitted = Field(

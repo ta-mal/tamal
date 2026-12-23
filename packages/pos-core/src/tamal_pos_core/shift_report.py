@@ -113,14 +113,14 @@ def counts_as_ticket(order: Order, *, voids_only: Collection[UUID] = ()) -> bool
 
 
 def _hand_ins(shift: Shift, payments: Iterable[Payment]) -> list[HandIn]:
-    """#1250 (proposed): one line per person for the live cash in the shift's money that she took
-    on a device other than the one that opened the shift, who did not open it (a waiter's cash
-    at the table). By person id as text, so any order of payments ends the same."""
+    """#1250 (proposed): one line per person for the cash in the shift's money (the counted
+    payments, so a refund that left the money leaves this too, as it leaves `by_method`) that
+    she took on a device other than the one that opened the shift, who did not open it (a
+    waiter's cash at the table). By person id as text, so any order of payments ends the same."""
     rows: dict[UUID, list[Payment]] = {}
     for pay in payments:
         if (
             pay.method is PaymentMethod.cash
-            and pay.reversal is None
             and pay.device_id != shift.device_id
             and pay.created_by != shift.opened_by
         ):
