@@ -321,6 +321,7 @@ def _merge_and_write(
         {line.menu_item_id for order in (*orders, *stored.orders.values()) for line in order.lines},
         min(instants, default=received_at) - DEFAULT_PIN_SESSION_MAX,
         max(instants, default=received_at),
+        early.device.waiters_collect,
     )
     keys = early.keys
     if not early.still_good(device, known.sealed_pin_keys):  # a PIN changed while it waited

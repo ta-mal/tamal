@@ -95,6 +95,14 @@ class Location(Model):
         default=False,
         description="The POS order shows the seat strip (1, 2, 3...) and the split by seat.",
     )
+    # TODO: #1423 a switch for this on the location settings screen (set only with PATCH today).
+    waiters_collect: bool = Field(
+        default=False,
+        description="Since v0.79.0 (#1250, proposed): waiters of this location may take "
+        "payments at the table ('Los meseros pueden cobrar'). Off: a waiter holds no `pos.pay`. "
+        "On: the app and the push check treat a waiter as holding `pos.pay`, and only that. "
+        "Her cash counts in the cashier tablet's open shift (`ShiftReport.hand_ins`).",
+    )
     version: int
 
     _notes = field_validator("quick_notes")(_quick_notes)
@@ -109,6 +117,7 @@ class LocationCreate(Model):
     receipt: ReceiptHeader = ReceiptHeader()
     quick_notes: list[str] = []
     seats_enabled: bool = False
+    waiters_collect: bool = False
 
     _notes = field_validator("quick_notes")(_quick_notes)
 
@@ -124,6 +133,7 @@ class LocationUpdate(Model):
         default=None, description="Send `[]` to go back to the app's starter list."
     )
     seats_enabled: bool | None = None
+    waiters_collect: bool | None = None
 
     _notes = field_validator("quick_notes")(_quick_notes)
     version: int | None = Field(

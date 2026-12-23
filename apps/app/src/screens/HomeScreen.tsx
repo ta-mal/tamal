@@ -5,6 +5,7 @@ import { createAuthority } from '../pin/authority';
 import { heldDestination, noteWhere } from '../pin/resume';
 import { destinationsFor, posOnly } from '../modules/access';
 import { PosContext, type PosContextValue } from '../modules/pos/PosContext';
+import { useWaitersCollect, withWaiterCollect } from '../modules/pos/waiterCollect';
 import { sessionApi, TabletErpContext, type TabletErpValue } from '../shell/tabletErp';
 import { PinAgain, type StaffTokens } from '../pin/pinSession';
 import { connectionStatus } from '../connectivity/connectivity';
@@ -139,6 +140,13 @@ export function HomeScreen({
     () => (permissionKey === '' ? [] : (permissionKey.split(',') as Permission[])),
     [permissionKey],
   );
+  // #1250: a waiter's POS screens hold `pos.pay` while the location lets waiters collect. Only
+  // the POS reads this list; the business screens above keep what the server said.
+  const waitersCollect = useWaitersCollect();
+  const posPermissions = useMemo(
+    () => withWaiterCollect(permissions, person.role, waitersCollect),
+    [permissions, person.role, waitersCollect],
+  );
   const authority = useMemo(
     () => createAuthority(tablet, staff, verifierKeyB64),
     [tablet, staff, verifierKeyB64],
@@ -148,14 +156,22 @@ export function HomeScreen({
       staffId: person.id,
       deviceId: paired.deviceId,
       folioPrefix: paired.folioPrefix,
-      permissions,
+      permissions: posPermissions,
       authority,
       // These two use the device token alone: a revoked tablet goes back to pairing (#924).
       refundQr: (name, args) => api.call(name, args).catch(unpairIfRevoked),
       readRefundQr: (name, args) => api.call(name, args).catch(unpairIfRevoked),
       payLink: (name, args) => api.call(name, args).catch(unpairIfRevoked),
     }),
-    [person.id, paired.deviceId, paired.folioPrefix, permissions, authority, api, unpairIfRevoked],
+    [
+      person.id,
+      paired.deviceId,
+      paired.folioPrefix,
+      posPermissions,
+      authority,
+      api,
+      unpairIfRevoked,
+    ],
   );
 
   const answered = held !== null;
