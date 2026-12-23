@@ -24,5 +24,6 @@ Limits to know:
 
 - With `--kiosk-printing` every ticket of the computer goes to one printer (the default). Two printers at one computer (kitchen and bar) need the dialog, or one computer per printer.
 - The browser never says whether paper came out, so a send counts as printed once the browser was asked. The Cocina screen shows every sent ticket until someone taps "Listo", so a ticket that did not come out is still seen.
-- Firefox has no kiosk printing flag; use Chrome or Edge for the silent setup.
+- Use Chrome or Edge, with or without the dialog. Firefox has no kiosk printing flag, and Firefox and Safari were not checked with a real printer: they may read the page after `print()` returns.
+- A station added to the location later prints on every computer that has the setting on, until its box is unticked there (#1409).
 - Print one test page first: "Probar impresión" on the same screen. Check the paper width, the ñ and the accents.

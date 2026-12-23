@@ -15,7 +15,11 @@ export const PRINT_ROOT_ID = 'tamal-print-root';
 
 /** Pause between two tickets when the dialog is skipped, so the spooler takes them one by one. */
 const SILENT_GAP_MS = 600;
+const DIALOG_SECONDS_MS = 10_000;
 const REMEMBERED = 200;
+// TODO: #1409 `skipStations` is an opt-out list: a station added later prints on every enabled
+// computer. And a browser whose `print()` returns before it has read the page (Safari, maybe
+// Firefox) would print a blank page: only Chrome and Edge are checked.
 
 export interface BrowserDriverDeps {
   settings: () => BrowserPrintSettings;
@@ -47,6 +51,7 @@ export function createBrowserDriver(deps: BrowserDriverDeps): PrintDriver {
     root.id = PRINT_ROOT_ID;
     root.appendChild(ticketElement(doc, job.ticket));
     doc.body.appendChild(root);
+    const started = Date.now();
     try {
       deps.print();
     } catch {
@@ -56,7 +61,11 @@ export function createBrowserDriver(deps: BrowserDriverDeps): PrintDriver {
     }
     printed.push(job.id);
     if (printed.length > REMEMBERED) printed.shift();
-    if (deps.settings().silent) await deps.wait(SILENT_GAP_MS);
+    // A call that took long was a dialog somebody answered (the box was ticked by mistake, or
+    // the browser ignores the flag): no pause, or the queue's 15 s limit could read it as late.
+    if (deps.settings().silent && Date.now() - started < DIALOG_SECONDS_MS) {
+      await deps.wait(SILENT_GAP_MS);
+    }
     return { ok: true };
   }
 
