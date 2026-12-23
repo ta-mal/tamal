@@ -336,9 +336,17 @@ class PosState:
 
     def save_card_terminal(self, terminal: CardTerminal) -> CardTerminal:
         """#1452: keeps a terminal made or changed in finance, and marks the settings changed so
-        a tablet that already paired learns of it in its next pull."""
+        a tablet that already paired learns of it in its next pull. A terminal that was never in
+        use (made already ended) changes nothing a tablet sells with, so it marks nothing: a
+        browser test can make one without making every tablet of the run pull its settings."""
+
+        def in_use(t: CardTerminal) -> bool:
+            return t.ends_on is None or t.ends_on >= demo.TODAY
+
+        before = next((t for t in self.card_terminals if t.id == terminal.id), None)
         self.card_terminals = [t for t in self.card_terminals if t.id != terminal.id] + [terminal]
-        self.settings = (self._next(), self.settings[1])
+        if in_use(terminal) or (before is not None and in_use(before)):
+            self.settings = (self._next(), self.settings[1])
         return terminal
 
     # What a device reads ----------------------------------------------------------------------
