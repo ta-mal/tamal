@@ -34,6 +34,12 @@ const AUTO_LEAVE_MS = 1200;
 interface PaySheetProps {
   order: Order;
   onClose: () => void;
+  /**
+   * TM-1455: where "Deshacer cobro" goes after it took back the payment that closed the bill: to
+   * Mesas. Whether the order on screen already shows the bill open again or still closed, it is
+   * the same screen; `onClose` alone would stay on a table that just reopened.
+   */
+  onLeaveClosed?: () => void;
 }
 
 /**
@@ -138,7 +144,7 @@ export function ClosedNotice({
   );
 }
 
-export function PaySheet({ order, onClose }: PaySheetProps) {
+export function PaySheet({ order, onClose, onLeaveClosed }: PaySheetProps) {
   const commands = useOrderCommands();
   const [done, setDone] = useState<{ payment: Payment; order: Order; quick: boolean } | null>(null);
   const [round, setRound] = useState(0);
@@ -202,7 +208,7 @@ export function PaySheet({ order, onClose }: PaySheetProps) {
               onUndone={() => {
                 // A bill that closed is open again and the sheet goes; one that never closed
                 // asks for the payment again, so a wrong chip is fixed in place.
-                if (done.order.status === 'closed') onClose();
+                if (done.order.status === 'closed') (onLeaveClosed ?? onClose)();
                 else setUndone(payment.id);
               }}
             />
