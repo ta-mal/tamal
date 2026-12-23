@@ -26,7 +26,8 @@ export default function PosModule(props: ModuleScreenProps) {
   const staffId = usePosContext()?.staffId ?? '';
   const [ordering, setOrdering] = useState<OrderTarget | null>(() => claimOrder(staffId));
   useEffect(() => {
-    noteWhere({ order: ordering });
+    // The sheets a tap opened with (Cobrar, Dividir) are not part of where the person was.
+    noteWhere({ order: ordering === null ? null : { ...ordering, pay: false, split: false } });
     return () => {
       noteWhere({ order: null });
     };

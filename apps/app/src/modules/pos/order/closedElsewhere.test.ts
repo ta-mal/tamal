@@ -1,6 +1,47 @@
 import type { Order } from '@tamal/api-client';
 import { describe, expect, it } from 'vitest';
-import { addedHereAfterClose } from './closedElsewhere';
+import type { Floor } from '../../../local/queries';
+import { addedHereAfterClose, otherBillTarget } from './closedElsewhere';
+
+const floorWith = (id: string, label: string): Floor =>
+  ({ areas: [{ tables: [{ table: { id, label } }] }] }) as unknown as Floor;
+
+describe('the check "Abrir otra cuenta" opens (D32)', () => {
+  it('names the table the order is on now, not the one the screen opened with', () => {
+    const o = { table_id: 't2' } as unknown as Order;
+    const target = { orderId: 'o1', tableId: 't1', tableLabel: 'Vieja' };
+    expect(otherBillTarget(o, floorWith('t2', 'Nueva'), target)).toEqual({
+      orderId: null,
+      tableId: 't2',
+      tableLabel: 'Nueva',
+    });
+  });
+
+  it('uses the screen’s label when the floor is not known and the table is the same', () => {
+    const o = { table_id: 't1' } as unknown as Order;
+    expect(otherBillTarget(o, null, { orderId: 'o1', tableId: 't1', tableLabel: '4' })).toEqual({
+      orderId: null,
+      tableId: 't1',
+      tableLabel: '4',
+    });
+  });
+
+  it('is null for an order with no table, or a table nobody can name', () => {
+    expect(
+      otherBillTarget({ table_id: null } as unknown as Order, null, {
+        orderId: 'o',
+        tableId: null,
+      }),
+    ).toBeNull();
+    expect(
+      otherBillTarget({ table_id: 't2' } as unknown as Order, null, {
+        orderId: 'o',
+        tableId: 't1',
+        tableLabel: 'Vieja',
+      }),
+    ).toBeNull();
+  });
+});
 
 const HERE = 'device-here';
 const OTHER = 'device-other';

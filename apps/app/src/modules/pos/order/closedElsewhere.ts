@@ -15,7 +15,10 @@ export function otherBillTarget(
   const tableId = order.table_id ?? null;
   if (tableId === null) return null;
   const known = floor?.areas.flatMap((a) => a.tables).find((t) => t.table.id === tableId);
-  const label = target.tableLabel ?? known?.table.label ?? null;
+  // The floor's name for the order's own table first: the screen's target can name the table the
+  // order had before another device moved it.
+  const label =
+    known?.table.label ?? (target.tableId === tableId ? target.tableLabel : null) ?? null;
   if (label === null) return null;
   return { orderId: null, tableId, tableLabel: label };
 }

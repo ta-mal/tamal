@@ -61,6 +61,8 @@ export function DeviceApp({ onManager }: { onManager: () => void }) {
   const unreachable = syncUnreachable || connection !== 'online';
   const [person, setPerson] = useState<{ who: PosStaff; tokens: StaffTokens } | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
+  // D27: who the idle lock sent away, so their PIN returns to the screen they had open.
+  const [returning, setReturning] = useState<string | null>(null);
 
   const tokenRef = useRef<string | null>(null);
   tokenRef.current = device?.secrets.token ?? null;
@@ -79,6 +81,9 @@ export function DeviceApp({ onManager }: { onManager: () => void }) {
   const unpair = useCallback((reason: UnpairedReason) => {
     // Nothing of the location stays on a tablet that left it (#142).
     forgetLocal();
+    // Nobody returns to a screen of the location the tablet left (D27).
+    dropHeld();
+    setReturning(null);
     setDevice(null);
     setPerson(null);
     setStaff(null);
@@ -188,8 +193,6 @@ export function DeviceApp({ onManager }: { onManager: () => void }) {
     return stop;
   }, [api, paired, unpair]);
 
-  // D27: who the idle lock sent away, so their PIN returns to the screen they had open.
-  const [returning, setReturning] = useState<string | null>(null);
   const lock = useCallback((message: string | null) => {
     // A lock the person asked for, or a session that ended, starts from Mesas.
     dropHeld();
