@@ -2766,6 +2766,18 @@ Status (2026-12-08): `GET /v1/pos/snapshot`, `GET /v1/pos/sync/pull` and `POST /
 - What it means: Ana taps Enviar for a table with a taco and a drink: the button says "Imprimiendo en Cocina…", then "Imprimiendo en Barra…", then Mesas.
 - Links: issues #1195, #1275, #1361; `apps/app/src/local/orderStore.ts`, `myShift.ts`, `apps/app/src/modules/pos/order/Ticket.tsx`.
 
+### 2026-12-23 · Order header leftovers: a failed floor read, the mouse flag, the table tile's mouse hold (#1348, proposed, recommended default)
+
+- Status: proposed
+- Decided by: proposed, recommended default (Guillermo approves the POS alone; nobody has answered yet).
+- Why: leftovers of the skeptic review of PR #1347 (TM-1346).
+- DECISION (1): "Mover o unir" tapped before the order screen's own floor read answered, when that read then fails, is let go: the screen is no longer held busy by a sheet that cannot open.
+- DECISION (2): a dish card's mouse flag (mouse-no) is cleared when the pointer leaves the card or the press ends, after a 150 ms grace; the context-menu event is judged by that flag, no longer by its `button`: a keyboard's context-menu key says `button` 2 in some browsers, and a right click is a mouse press either way. A mouse released outside the card therefore no longer blocks the keyboard's context-menu key on it.
+- DECISION (3): a table tile's long press (#1242) stays as built: a mouse hold or right click on a tile still opens the table's actions, like the "⋯". Unlike a dish's sold-out sheet it changes nothing by itself, and the floor-actions spec holds the mouse to test it. Recommended default: leave it, so a mouse user has two ways in.
+- DECISION (4): browser tests hold the order read by name, through `window.tamalReadGate('readOrder')` (`local/queries.ts`), not by the text of its SQL. Nothing in the app defines the gate.
+- What it means: nothing changes for a tablet with fingers; a desktop mouse no longer leaves a dish card deaf to the keyboard's context-menu key.
+- Links: issue #1348, `apps/app/src/modules/pos/order/MenuPane.tsx`, `OrderScreen.tsx`, `apps/app/e2e/order-header-fijo.spec.ts`, `dish-sold-out.spec.ts`.
+
 ### 2026-12-23 · Which card terminal took a card payment (#1399, proposed, recommended default)
 
 - Status: proposed
