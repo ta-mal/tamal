@@ -11,6 +11,7 @@ import { ClosedChecks } from './ClosedChecks';
 import { FloorSheet, type Picked } from './FloorSheet';
 import { OrderCard } from './OrderCard';
 import { TableTile } from './TableTile';
+import { WaitingLine } from '../../../shell/WaitingLine';
 import { JoinNotice, useFloorJoinWatch, useJoinNotice } from './JoinNotice';
 import { TwoBillsBand } from './TwoBillsBand';
 import { heldBy, mineFirst } from './tableActions';
@@ -209,6 +210,7 @@ function FloorBody({ floor, onOrder }: { floor: Floor; onOrder: (target: OrderTa
     <div className={`pos-floor${moving ? ' is-picking' : ''}`}>
       {actions.node}
       <JoinNotice text={joinNotice.text} />
+      <WaitingLine />
       <div className="pos-floor-new" role="group" aria-label={S.pos.floor.newOrder}>
         <button
           type="button"
