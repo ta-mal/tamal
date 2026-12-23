@@ -252,6 +252,29 @@ for (const size of SIZES) {
   });
 }
 
+// D22: a phone taller than 860 px is not "short", so only the 440 px rule stacks the amount's
+// name above its field. Deleting that rule must fail here.
+for (const size of [
+  { width: 390, height: 932 },
+  { width: 430, height: 932 },
+]) {
+  test(`pay sheet at ${String(size.width)}x${String(size.height)}: the amount takes a whole row (D22)`, async ({
+    page,
+  }) => {
+    await seat(page, { name: 'Beto', pin: '2222' }, size, true);
+    await page.getByRole('button', { name: /^Cobrar/ }).click();
+    await expect(pay(page)).toBeVisible();
+    await settled(page);
+    const label = await pay(page).locator('.pos-pay-amount > label').boundingBox();
+    const field = await pay(page).locator('.pos-pay-amount .pos-money-row').boundingBox();
+    expect(label).not.toBeNull();
+    expect(field).not.toBeNull();
+    // Stacked: the field starts under the name, not beside it, and spans the row.
+    expect(field?.y ?? 0).toBeGreaterThanOrEqual((label?.y ?? 0) + (label?.height ?? 0) - 1);
+    expect(field?.width ?? 0).toBeGreaterThanOrEqual((label?.width ?? 0) - 1);
+  });
+}
+
 for (const size of SIZES) {
   const tag = `${String(size.width)}x${String(size.height)}`;
   test(`void: the manager's PIN pad is whole and in view at ${tag} (#1193)`, async ({ page }) => {

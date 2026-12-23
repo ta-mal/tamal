@@ -26,6 +26,10 @@ for (const size of SIZES) {
     await enter(page, 'Ana', '3333');
     const chip = page.getByRole('button', { name: 'Sin internet · se guarda aquí' });
     await expect(chip).toBeVisible({ timeout: 30_000 });
+    // The chip shows before the Mesas screen's code and styles arrive; they change the greeting's
+    // layout and move the chip between the press and the release, so the click is lost (main CI
+    // 51237977022). Settled means the screen below the greeting is drawn.
+    await floorDrawn(page);
     await expect(page.getByTestId('sync-explain')).toHaveCount(0);
     await chip.click();
     await expect(page.getByTestId('sync-explain')).toContainText(
