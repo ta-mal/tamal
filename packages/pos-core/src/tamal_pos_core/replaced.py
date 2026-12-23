@@ -8,7 +8,9 @@ come from one original form a family, and of a family only one line counts:
 - a line that a person voided never counts, as always;
 - if a station already received some of them (`sent_at`), those count, because someone is
   cooking them, and the ones nobody sent are superseded;
-- otherwise the line that was created last counts, and the others are superseded.
+- otherwise, of the lines no other live line of the family names (#1440: a line beats the one
+  it replaces whatever their clocks), the one created last counts, and the others are
+  superseded.
 
 `superseded_by` is worked out again on every merge from what the lines are, like an amount:
 nothing is written once and remembered, so the answer does not depend on who arrived first.
@@ -22,13 +24,17 @@ from tamal_contracts.pos import OrderLine
 
 def _root_of(line: OrderLine, by_id: dict[UUID, OrderLine]) -> UUID:
     """The original line of a family: follow `replaces_line_id` back as far as it goes. A
-    line that names one the order does not have, or a loop a broken client made, is its own
-    original."""
+    loop a broken client made is its own original. #1440 (proposed, recommended default): a
+    line that names one the order does not have is of the family keyed by that id, so the
+    copies a fold made of two versions of one dish (each naming the dish's first copy on this
+    order, which no fold may have brought) are one family and count once."""
     seen = {line.id}
     current = line
     while current.replaces_line_id is not None:
         before = by_id.get(current.replaces_line_id)
-        if before is None or before.id in seen:
+        if before is None:
+            return current.replaces_line_id
+        if before.id in seen:
             break
         seen.add(before.id)
         current = before
@@ -51,7 +57,12 @@ def standing(family: Sequence[OrderLine]) -> list[OrderLine]:
     sent = [line for line in candidates if line.sent_at is not None]
     if sent or not candidates:
         return sent
-    return [max(candidates, key=lambda line: (line.created_at, line.id))]
+    # #1440 (proposed, recommended default): a line beats every line it names, whatever their
+    # clocks: a copy two tablets wrote under one id keeps the `created_at` of the push the
+    # server got first, so only the newest versions of each chain are compared.
+    named = {line.replaces_line_id for line in candidates}
+    newest = [line for line in candidates if line.id not in named] or candidates
+    return [max(newest, key=lambda line: (line.created_at, line.id))]
 
 
 def with_superseded(lines: Sequence[OrderLine]) -> list[OrderLine]:

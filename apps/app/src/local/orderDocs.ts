@@ -144,8 +144,15 @@ function withSupersession(lines: readonly OrderLine[]): OrderLine[] {
     return at;
   };
   for (const line of lines) root.set(line.id, line.id);
+  // #1440: lines that name one the order does not hold (copies a fold made of the versions of
+  // one dish name its first copy) are one family too, keyed by that id.
   for (const line of lines) {
-    if (line.replaces_line_id != null && root.has(line.replaces_line_id)) {
+    if (line.replaces_line_id != null && !root.has(line.replaces_line_id)) {
+      root.set(line.replaces_line_id, line.replaces_line_id);
+    }
+  }
+  for (const line of lines) {
+    if (line.replaces_line_id != null) {
       root.set(find(line.id), find(line.replaces_line_id));
     }
   }
@@ -161,8 +168,13 @@ function withSupersession(lines: readonly OrderLine[]): OrderLine[] {
   for (const family of families.values()) {
     const alive = family.filter((line) => line.void == null);
     const sent = alive.filter((line) => line.sent_at != null);
+    // #1440: a line beats every line it names, whatever their clocks (a copy two tablets wrote
+    // under one id keeps the `created_at` of the push the server got first).
+    const named = new Set(alive.map((line) => line.replaces_line_id));
+    const heads = alive.filter((line) => !named.has(line.id));
+    const newestOnes = heads.length > 0 ? heads : alive;
     const counting =
-      sent.length > 0 ? sent : [[...alive].sort(newest).pop()].filter((l) => l != null);
+      sent.length > 0 ? sent : [[...newestOnes].sort(newest).pop()].filter((l) => l != null);
     const last = [...counting].sort(newest).pop();
     for (const line of family) {
       const counts = counting.includes(line);
