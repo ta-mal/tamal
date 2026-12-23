@@ -89,13 +89,25 @@ describe('the orders kept for a closed shift (#1427)', () => {
     await db.batch([
       {
         sql: `INSERT INTO pos_order (id, status, table_id, doc) VALUES (?, 'open', ?, ?)`,
-        params: [order.id, order.table_id ?? null,JSON.stringify(reopened)],
+        params: [order.id, order.table_id ?? null, JSON.stringify(reopened)],
       },
     ]);
     const report = (await readShiftReport(db, closed.id))?.report;
     // Open again: no longer a closed sale of the shift, whatever the kept copy said.
     expect(report?.orders_closed).toBe(0);
     expect(report?.orders_reopened).toBe(1);
+  });
+
+  it('survives a snapshot that still lists its shift, and goes when the snapshot drops the shift', async () => {
+    const { db, closed } = await soldAndClosed(AT);
+    const rows = () => db.query(`SELECT key FROM local_state WHERE key LIKE 'corte_orders:%'`);
+    await applySnapshot(db, snapshotOf({ staff: [ANA, BETO], payment_shifts: [closed] }));
+    expect(await rows()).toHaveLength(1);
+    const found = await readShiftReport(db, closed.id);
+    expect(found?.report.orders_closed).toBe(1);
+    await db.batch([{ sql: `DELETE FROM shift_pending` }]); // the server confirmed the close
+    await applySnapshot(db, snapshotOf({ staff: [ANA, BETO] }));
+    expect(await rows()).toEqual([]);
   });
 
   it('goes with its shift when a pull drops the shift', async () => {

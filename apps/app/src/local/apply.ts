@@ -151,8 +151,13 @@ const PENDING_TABLES: ReadonlySet<string> = new Set([
   'availability_pending', // #1244: a manager's mark of a dish, until the server answers it
 ]);
 
-const emptyAll = (): SqlStatement[] =>
+const emptyAll = (keepCorteOrders = false): SqlStatement[] =>
   DATA_TABLES.flatMap((table): SqlStatement[] => {
+    // #1427: a snapshot keeps the orders saved for a closed shift's corte (the shifts it no longer
+    // lists lose theirs at its end, `dropKeptOrphans`); leaving the location drops them all.
+    if (table === 'local_state' && keepCorteOrders) {
+      return [{ sql: `DELETE FROM local_state WHERE key NOT LIKE '${KEPT_PREFIX}%'` }];
+    }
     // The new snapshot passes over each waiting order and shift (or leaves it out), and no
     // cursor before it is kept (`refetch.ts`, #720, #734).
     if (table === 'order_pending') return [passedOverBySnapshot(WAITING_ORDERS)];
@@ -290,6 +295,13 @@ export function pruneStaleShifts(): SqlStatement[] {
 /** #1427: the `local_state` key of the orders kept for a closed shift's corte (`corteKept.ts`). */
 export const KEPT_PREFIX = 'corte_orders:';
 
+/** The orders kept for a corte go with their shift. */
+const dropKeptOrphans = (): SqlStatement => ({
+  sql: `DELETE FROM local_state
+        WHERE key LIKE '${KEPT_PREFIX}%'
+          AND substr(key, ${KEPT_PREFIX.length + 1}) NOT IN (SELECT id FROM pos_shift)`,
+});
+
 function pruneShifts(serverTime: string): SqlStatement[] {
   const old = `((status = 'closed'
     AND julianday(?) - julianday(json_extract(doc, '$.close.at')) > ?)
@@ -307,12 +319,7 @@ function pruneShifts(serverTime: string): SqlStatement[] {
       params,
     },
     { sql: `DELETE FROM pos_shift WHERE ${old}`, params },
-    // #1427: the orders kept for a corte go with their shift.
-    {
-      sql: `DELETE FROM local_state
-            WHERE key LIKE '${KEPT_PREFIX}%'
-              AND substr(key, ${KEPT_PREFIX.length + 1}) NOT IN (SELECT id FROM pos_shift)`,
-    },
+    dropKeptOrphans(),
   ];
 }
 
@@ -324,7 +331,7 @@ function pruneShifts(serverTime: string): SqlStatement[] {
  */
 export async function applySnapshot(db: LocalDb, snapshot: PosSnapshot): Promise<void> {
   await db.batch([
-    ...emptyAll(),
+    ...emptyAll(true),
     ...snapshot.menu_categories.map(category),
     ...snapshot.menu_items.map(menuItem),
     keepMarks(),
@@ -338,6 +345,7 @@ export async function applySnapshot(db: LocalDb, snapshot: PosSnapshot): Promise
     ...snapshot.open_shifts.map(shift),
     ...(snapshot.payment_shifts ?? []).map(shift),
     ...snapshot.cash_movements.map(cashMovement),
+    dropKeptOrphans(),
     state('location', json(snapshot.location)),
     state('settings', json(snapshot.settings)),
     state('tenant', json(snapshot.tenant)),
