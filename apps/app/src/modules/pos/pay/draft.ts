@@ -7,7 +7,12 @@ import {
   sumCentavos,
   tipSuggestions,
 } from '@tamal/money';
-import { type PaymentInput, referenceFor, type TakenMethod } from '../../../local/paymentDocs';
+import {
+  isBlank,
+  type PaymentInput,
+  referenceFor,
+  type TakenMethod,
+} from '../../../local/paymentDocs';
 import { parsePesos } from './pesos';
 
 /** The payment sheet's fields, as typed. */
@@ -94,7 +99,10 @@ export function readDraft(form: Form, check: CheckDue): Draft {
 
   if (form.method !== 'cash') {
     const reference = referenceFor(form.method, form.reference);
-    if (reference === null) return { ok: false, problem: 'reference_bad' };
+    // D21: a card payment works with no reference; the corte lists it.
+    if (reference === null && !(form.method === 'card' && isBlank(form.reference))) {
+      return { ok: false, problem: 'reference_bad' };
+    }
     return {
       ok: true,
       input: { method: form.method, amount, tip, reference },

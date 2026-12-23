@@ -73,6 +73,7 @@ export function useUndoOffer(): UndoOffer | null {
       };
     },
     () => current,
+    () => current,
   );
   const at = offer?.at;
   useEffect(() => {

@@ -1129,8 +1129,18 @@ export interface VoidInput {
   qty?: number;
 }
 
-/** The whole units a line holds, or null for a weight (kilos are voided whole). */
-export function wholeUnits(line: OrderLine): number | null {
+/**
+ * The whole units a line holds, or null for a weight (kilos are voided whole). The server writes
+ * 2.000 kilos back as "2", so a line that says it is sold by weight (`sold_by_weight`, #760), or
+ * an old one whose dish is in `weightItems`, has no units (#1314).
+ */
+export function wholeUnits(line: OrderLine, weightItems?: ReadonlySet<string>): number | null {
+  if (line.sold_by_weight ?? weightItems?.has(line.menu_item_id) === true) return null;
+  return qtyUnits(line);
+}
+
+/** The line's quantity read as a whole number alone, or null with decimals. */
+function qtyUnits(line: OrderLine): number | null {
   return /^\d+$/.test(line.qty) ? Number(line.qty) : null;
 }
 
@@ -1182,8 +1192,10 @@ export function liveLineIds(order: Order, ids: Iterable<string>): Set<string> {
  */
 export function voidedQty(order: Order, voided: OrderLine): string {
   const rest = remainderOf(order, voided);
-  const whole = wholeUnits(voided);
-  const kept = rest === undefined ? null : wholeUnits(rest);
+  // The quantity alone, as the server's rule reads it (`voided_qty.py`): a partial void made
+  // before a line was known as kilos still counts the units it took (#1314).
+  const whole = qtyUnits(voided);
+  const kept = rest === undefined ? null : qtyUnits(rest);
   // A rest bigger than the line (a malformed document) is no partial void: the line as it is.
   return whole === null || kept === null || kept > whole ? voided.qty : String(whole - kept);
 }

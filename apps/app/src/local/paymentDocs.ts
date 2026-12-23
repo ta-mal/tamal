@@ -156,6 +156,11 @@ export function referenceFor(method: TakenMethod, text: string | null | undefine
   return null;
 }
 
+/** No reference typed: nothing, or only spaces. */
+export function isBlank(text: string | null | undefined): boolean {
+  return (text ?? '').trim() === '';
+}
+
 function whole(value: number, min: number): boolean {
   return Number.isSafeInteger(value) && value >= min;
 }
@@ -227,7 +232,8 @@ export function addPayment(
   let reference: string | null = null;
   if (input.method !== 'cash') {
     reference = referenceFor(input.method, input.reference);
-    if (reference === null) {
+    // D21: a card payment may have none (the corte lists it); a typed one still must be valid.
+    if (reference === null && !(input.method === 'card' && isBlank(input.reference))) {
       const code =
         input.method === 'card' ? 'reference_invalid' : `${input.method}_reference_invalid`;
       throw new PosError(code, `a ${input.method} payment needs its reference`);

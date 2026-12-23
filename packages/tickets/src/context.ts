@@ -1,4 +1,4 @@
-import type { Location, Order } from '@tamal/api-client';
+import type { Centavos, Location, Order } from '@tamal/api-client';
 import { paper } from './strings';
 
 /**
@@ -24,6 +24,11 @@ export interface TicketContext {
    * weight whatever this holds (#749).
    */
   weightItems?: ReadonlySet<string>;
+  /**
+   * D21: card payments of the shift that carry no reference, as the tablet counts them (the
+   * server's corte has no such field). The corte prints one line when `count` is above 0.
+   */
+  cardsNoReference?: { count: number; amount: Centavos };
 }
 
 /** Where the order goes, as a cook or a customer reads it: "Mesa 4", "Para llevar". */
