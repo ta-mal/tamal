@@ -78,7 +78,8 @@ async function seedPrinter(page: Page, host: string): Promise<void> {
  */
 async function goToPrinters(page: Page): Promise<void> {
   // `/v1/me` took over 5 s on a loaded runner (#1345).
-  await expect(navigation(page).getByText('Negocio', { exact: true })).toBeVisible({
+  // The POS rail is icons and names only (D26): "Impresoras" appears with the answer.
+  await expect(navigation(page).getByRole('button', { name: 'Impresoras' })).toBeVisible({
     timeout: 30_000,
   });
   await navigation(page).getByRole('button', { name: 'Impresoras' }).click();
