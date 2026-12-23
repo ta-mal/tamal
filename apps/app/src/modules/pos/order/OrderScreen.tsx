@@ -25,6 +25,7 @@ import { activeQrCheckouts } from '../../../local/qrPay';
 import { hasSeenFloor, peekFloorOrder, useLocalFloor } from '../../../local/store';
 import { useStations } from '../../../local/useStations';
 import { lastTickets, lastVoidTickets } from './lastTickets';
+import { addedHereAfterClose, otherBillTarget } from './closedElsewhere';
 import { lostUnderSheetBody, moneyKeptOn } from './lostUnderSheet';
 import { noteWhere } from '../../../pin/resume';
 import { S } from '../../../strings';
@@ -98,6 +99,8 @@ interface OrderScreenProps {
     /** Tickets that came out at another printer: the toast names it (#1070). */
     rerouted: SentReroute[];
   }) => void;
+  /** D32: "Abrir otra cuenta en Mesa N" after another device closed this check. */
+  onOpenAnother?: (target: OrderTarget) => void;
 }
 
 /**
@@ -124,7 +127,13 @@ function seatsOf(
  *
  * "Enviar" (#166) sends what nobody sent to its stations; payment has no buttons yet.
  */
-export function OrderScreen({ target, headingLevel, onLeave, onSent }: OrderScreenProps) {
+export function OrderScreen({
+  target,
+  headingLevel,
+  onLeave,
+  onSent,
+  onOpenAnother,
+}: OrderScreenProps) {
   const [orderId, setOrderId] = useState(target.orderId);
   const { order, loaded } = useLocalOrder(orderId);
   // D27: an idle lock returns the same person to this order, also one made from a free table.
@@ -626,6 +635,11 @@ export function OrderScreen({ target, headingLevel, onLeave, onSent }: OrderScre
   // #1142: a cancelled order that still holds a live payment (a part payment the cancelling
   // tablet had not pulled) goes the same way, but money WAS taken: the alert says how much.
   const keptMoney = order?.status === 'cancelled' ? moneyKeptOn(order) : 0;
+  // D32: a check this screen had open that another device closed. A new, empty check on the
+  // same table is one tap away; what this device added stays on the closed one.
+  const closedElsewhere =
+    !paying && !closedHere && sawOpen.current && order !== null && order.status === 'closed';
+  const anotherBill = closedElsewhere ? otherBillTarget(order, floor, target) : null;
   const lostUnderSheet =
     paying && !paidHere.current && (order === null || order.status === 'cancelled');
   if (unavailable !== null) {
@@ -665,19 +679,48 @@ export function OrderScreen({ target, headingLevel, onLeave, onSent }: OrderScre
             </button>
           </div>
         )}
-        {!paying && !closedHere && keptMoney === 0 && order?.status === 'closed' && (
-          <>
-            {cancelUnprinted !== null && <span role="alert">{cancelUnprinted}</span>}
-            <ClosedAccount
-              order={order}
-              names={voidInfo.names}
-              weightItems={weightItems}
-              onReopen={() => {
-                setReopening(true);
-              }}
-            />
-          </>
+        {closedElsewhere && (
+          // D32: another device closed the check this one had open.
+          <div className="pos-empty" role="alert" data-testid="closed-elsewhere">
+            <b>{S.pos.orderScreen.closedElsewhereTitle}</b>
+            <span>
+              {addedHereAfterClose(order, pos?.deviceId)
+                ? S.pos.orderScreen.closedElsewhereSaved
+                : S.pos.orderScreen.closedElsewhereNothing}
+            </span>
+            {anotherBill !== null && onOpenAnother !== undefined && (
+              <button
+                type="button"
+                className="btn btn-primary btn-pos"
+                onClick={() => {
+                  onOpenAnother(anotherBill);
+                }}
+              >
+                {S.pos.orderScreen.openAnother(anotherBill.tableLabel ?? '')}
+              </button>
+            )}
+            <button type="button" className="btn btn-outline btn-pos" onClick={onLeave}>
+              {S.pos.orderScreen.back}
+            </button>
+          </div>
         )}
+        {!paying &&
+          !closedHere &&
+          keptMoney === 0 &&
+          !closedElsewhere &&
+          order?.status === 'closed' && (
+            <>
+              {cancelUnprinted !== null && <span role="alert">{cancelUnprinted}</span>}
+              <ClosedAccount
+                order={order}
+                names={voidInfo.names}
+                weightItems={weightItems}
+                onReopen={() => {
+                  setReopening(true);
+                }}
+              />
+            </>
+          )}
         {!paying && !closedHere && keptMoney === 0 && order?.status !== 'closed' && (
           <div className="pos-empty" role="status">
             <b>{unavailable.title}</b>

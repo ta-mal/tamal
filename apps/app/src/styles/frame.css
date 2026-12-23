@@ -375,6 +375,29 @@
   margin-bottom: 12px;
 }
 
+/* D29: the offline chip is a button that explains itself; the explanation takes the full row. */
+.chip.chip-button {
+  appearance: none;
+  border: 0;
+  min-height: 44px;
+  cursor: pointer;
+  font-family: inherit;
+  text-align: left;
+}
+.sync-note {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+.sync-explain {
+  flex-basis: 100%;
+  margin: 0;
+  max-width: 60ch;
+  color: var(--muted-foreground);
+  font-size: 14px;
+}
+
 /* Whether the server answers and whether the tablet's data is in step, side by side. */
 .greeting-notes {
   display: flex;

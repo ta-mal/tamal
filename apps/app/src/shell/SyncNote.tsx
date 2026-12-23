@@ -24,7 +24,9 @@ export function SyncNote() {
   const status = syncStatus(useSyncState());
   const [shown, setShown] = useState(status);
   useEffect(() => {
-    if (status === 'syncing' && shown === 'upToDate') {
+    // A retry with no network is a blink of "syncing" between two "Sin internet" chips (D29):
+    // the chip, and its explanation, stay put unless the attempt lasts.
+    if (status === 'syncing' && (shown === 'upToDate' || shown === 'offline')) {
       const t = window.setTimeout(() => {
         setShown('syncing');
       }, SYNCING_AFTER_MS);
@@ -46,9 +48,36 @@ export function SyncNote() {
     };
   }, []);
   const notice = outboxNotice(useSyncState().outbox, now);
+  const [explaining, setExplaining] = useState(false);
+  // A retry reads "Sincronizando…" for a moment between two "Sin internet" chips: the
+  // explanation stays open through it and goes away once the data is in step or the problem
+  // is another one.
+  const explainOpen = explaining && (shown === 'offline' || shown === 'syncing');
+  useEffect(() => {
+    if (shown !== 'offline' && shown !== 'syncing') setExplaining(false);
+  }, [shown]);
   return (
     <div role="status" className="conn sync-note">
-      {shown !== 'off' && <span className={CHIP[shown]}>{S.sync[shown]}</span>}
+      {shown === 'offline' ? (
+        // D29: tapping the chip says what "se guarda aquí" means.
+        <button
+          type="button"
+          className={`${CHIP.offline} chip-button`}
+          aria-expanded={explainOpen}
+          onClick={() => {
+            setExplaining((open) => !open);
+          }}
+        >
+          {S.sync.offline}
+        </button>
+      ) : (
+        shown !== 'off' && <span className={CHIP[shown]}>{S.sync[shown]}</span>
+      )}
+      {explainOpen && (
+        <p className="sync-explain" data-testid="sync-explain">
+          {S.sync.offlineExplain}
+        </p>
+      )}
       {notice.count > 0 && (
         <span className="chip chip-neutral" data-testid="outbox-count">
           {S.sync.unsent(notice.count)}

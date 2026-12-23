@@ -160,7 +160,7 @@ export function LockScreen({
             </h1>
             {!online && <span className="chip chip-warn">{S.lock.offline}</span>}
           </div>
-          {notice !== null && who === null && (
+          {notice !== null && (who === null || resuming) && (
             <p className="notice" role="status">
               {notice}
             </p>

@@ -33,6 +33,7 @@ export default function PosModule(props: ModuleScreenProps) {
   }, [ordering]);
   // #1038: after "Enviar" the waiter is back on Mesas for 5 s with a way back to the table.
   const [sentNotice, setSentNotice] = useState<SentNotice | null>(null);
+  const [fresh, setFresh] = useState(0);
   const noticeGone = useCallback(() => {
     setSentNotice(null);
   }, []);
@@ -40,10 +41,16 @@ export default function PosModule(props: ModuleScreenProps) {
     return (
       <>
         <OrderScreen
+          key={fresh}
           target={ordering}
           headingLevel={props.headingLevel}
           onLeave={() => {
             setOrdering(null);
+          }}
+          onOpenAnother={(target) => {
+            // D32: a new check on the table starts a new screen, not the closed order's state.
+            setFresh((n) => n + 1);
+            setOrdering(target);
           }}
           onSent={({ orderId, title, stations, rerouted }) => {
             setSentNotice({
