@@ -973,6 +973,12 @@ export function OrderScreen({
           onClose={() => {
             setPaying(false);
           }}
+          onLeaveClosed={() => {
+            // The undo reopened the bill before this sheet heard of it (TM-1455).
+            sawOpen.current = false;
+            setPaying(false);
+            onLeave();
+          }}
         />
       )}
       {payAsk.asking !== null && (

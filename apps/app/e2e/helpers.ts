@@ -100,27 +100,42 @@ export async function giveOwnTable(page: Page): Promise<string> {
  * `TAMAL_E2E_SLOW_DB=<ms>` makes every call to the tablet's database worker take that long more:
  * a slow disk or a loaded runner on demand (#1362). A wait that holds on a database that answers
  * late and fails with it is a guess at how long the write takes, not a wait for the write. Never
- * set in CI.
+ * set in CI. A spec that is about the order of two answers passes `slow` itself: `ms` for only
+ * the worker's `ops` ("query" is a read, "batch" a write), so the order never depends on the runner.
  */
-async function slowDatabase(page: Page): Promise<void> {
-  const delay = Number(process.env.TAMAL_E2E_SLOW_DB ?? '0');
+export interface SlowDatabase {
+  ms: number;
+  ops?: readonly string[];
+}
+
+async function slowDatabase(page: Page, slow?: SlowDatabase): Promise<void> {
+  const delay = slow?.ms ?? Number(process.env.TAMAL_E2E_SLOW_DB ?? '0');
   if (!(delay > 0)) return;
-  await page.addInitScript((ms) => {
-    const send = Object.getOwnPropertyDescriptor(Worker.prototype, 'postMessage')?.value as (
-      this: Worker,
-      ...args: unknown[]
-    ) => void;
-    Worker.prototype.postMessage = function (this: Worker, ...args: unknown[]) {
-      setTimeout(() => {
-        send.apply(this, args);
-      }, ms);
-    };
-  }, delay);
+  await page.addInitScript(
+    ({ ms, ops }) => {
+      const send = Object.getOwnPropertyDescriptor(Worker.prototype, 'postMessage')?.value as (
+        this: Worker,
+        ...args: unknown[]
+      ) => void;
+      Worker.prototype.postMessage = function (this: Worker, ...args: unknown[]) {
+        const op = (args[0] as { op?: string } | undefined)?.op ?? '';
+        const wait = ops === undefined || ops.includes(op) ? ms : 0;
+        setTimeout(() => {
+          send.apply(this, args);
+        }, wait);
+      };
+    },
+    { ms: delay, ops: slow?.ops },
+  );
 }
 
 /** Opens the pairing link the way a tablet's camera app would, and pairs. Gives the device id. */
-export async function pairByLink(page: Page, code: string = DEMO.pairs): Promise<string> {
-  await slowDatabase(page);
+export async function pairByLink(
+  page: Page,
+  code: string = DEMO.pairs,
+  slow?: SlowDatabase,
+): Promise<string> {
+  await slowDatabase(page, slow);
   await page.goto(`/p#${code}`);
   // The app's first load on a loaded runner took over 5 s (#1343).
   await expect(page.getByRole('heading', { name: 'Taquería El Güero, Centro' })).toBeVisible({

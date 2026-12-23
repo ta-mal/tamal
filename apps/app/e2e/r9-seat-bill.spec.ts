@@ -44,9 +44,17 @@ async function makeDish(page: Page, base: string, price: number): Promise<string
   return name;
 }
 
-async function tap(page: Page, dish: string): Promise<void> {
+/**
+ * Taps a dish and waits for the order to show it (`count` of it on its tile): the first dish
+ * makes the order and the screen shifts when it lands, so a seat tapped before that can land on
+ * what moved under the finger (TM-1455).
+ */
+async function tap(page: Page, dish: string, count: number): Promise<void> {
   await menu(page).getByRole('searchbox', { name: 'Buscar en el menú' }).fill(dish);
   await tapDish(menu(page).getByRole('button', { name: new RegExp(dish) }));
+  await expect(menu(page).getByText(`${String(count)} en el pedido`)).toBeAttached();
+  // The notice band that comes with the dish moves the strip too.
+  await expect(page.getByText(`1 × ${dish} en el pedido`).first()).toBeVisible();
 }
 
 for (const size of SIZES) {
@@ -69,11 +77,11 @@ for (const size of SIZES) {
           .locator('.pos-table', { has: page.locator('.pos-table-label', { hasText: label }) })
           .click();
         await expect(page.getByRole('heading', { name: `Mesa ${label}` })).toBeVisible();
-        await tap(page, tacos); // no seat: for the whole table
+        await tap(page, tacos, 1); // no seat: for the whole table
         await strip(page).getByRole('button', { name: 'Asiento 1' }).click();
-        await tap(page, beer);
+        await tap(page, beer, 1);
         await strip(page).getByRole('button', { name: 'Asiento 2' }).click();
-        await tap(page, beer);
+        await tap(page, beer, 2);
         if (size.width <= 720) await page.getByRole('button', { name: /^Ver pedido/ }).click();
         const lines = page
           .getByRole('region', { name: 'Pedido', exact: true })

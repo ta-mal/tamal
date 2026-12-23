@@ -1,5 +1,13 @@
 import { expect, type Page } from '@playwright/test';
-import { enter, giveOwnTable, keepSalesOnTablet, openOrder, openPay, pairByLink } from './helpers';
+import {
+  enter,
+  giveOwnTable,
+  keepSalesOnTablet,
+  openOrder,
+  openPay,
+  pairByLink,
+  type SlowDatabase,
+} from './helpers';
 import { seatsOnThisTablet, SIZES, twoRows } from './r7-helpers';
 import { addDish, checks, send, split, ticket } from './ticket-helpers';
 
@@ -94,7 +102,7 @@ export async function fullTable(
   page: Page,
   size: Shape,
   rounds: readonly number[],
-  options: { seats?: boolean; waiter?: boolean } = {},
+  options: { seats?: boolean; waiter?: boolean; slow?: SlowDatabase } = {},
 ): Promise<{ label: string; names: string[] }> {
   const total = rounds.reduce((a, b) => a + b, 0);
   const names = await makeLong(page, total);
@@ -102,7 +110,7 @@ export async function fullTable(
   await seatsOnThisTablet(page, options.seats ?? true);
   const label = await giveOwnTable(page);
   await keepSalesOnTablet(page);
-  await pairByLink(page);
+  await pairByLink(page, undefined, options.slow);
   // Beto is a cashier (Cobrar); Ana is a waiter.
   if (options.waiter === true) await enter(page, 'Ana', '3333');
   else await enter(page, 'Beto', '2222');
