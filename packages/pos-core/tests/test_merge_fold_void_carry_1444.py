@@ -13,6 +13,7 @@ from typing import Any
 from uuid import UUID
 
 from fold_world_docs import (
+    KNOWS,
     A,
     B,
     C,
@@ -29,10 +30,13 @@ from fold_world_docs import (
     sent,
     stable,
 )
-from pos_documents import MANAGER, line, void
+from pos_documents import MANAGER, at, line, void
 
 from tamal_contracts import pos as p
 from tamal_contracts.pos import SyncFlag
+from tamal_contracts.sync import PushRequest, as_json
+from tamal_pos_core import StoredDocuments, merge_push
+from tamal_pos_core.carried_voids import fold_sources_needed
 from tamal_pos_core.shifts import kitchen_voids
 
 JOIN_C, TAP, VOID, JOIN_B = 300, 330, 360, 400
@@ -141,3 +145,32 @@ def test_a_void_at_another_instant_than_the_join_is_held() -> None:
     joined_a, joined_b = _join(held, c_b.model_copy(update={"void": OFF}), [], [])
     flags, _ = push([_with_carried(joined_a, c_a.id, JOIN_B + 5), joined_b], held)
     assert SyncFlag.permission_missing in flags[A]
+
+
+def test_a_copy_the_joiner_never_pulled_reads_the_fold_behind_it() -> None:
+    """Skeptic round 4: B's tablet never pulled A's copy of C's dish, which the server holds sent,
+    so its join adds that copy taken off and unsent (`copyState`) and names it in the join's
+    `copy_of`. The server merges it onto its sent copy, so the push reads C, the fold behind it
+    (`fold_sources_needed`, as the API does), and the void is carried."""
+    held, c1, c_a, c_b = _world("1")
+    joined_a, joined_b = _join(held, c_b.model_copy(update={"void": OFF}), [], [])
+    mine = carried(c_a, JOIN_B).model_copy(update={"sent_at": None, "round_id": None})
+    lines = [mine if x.id == c_a.id else x for x in joined_a.lines]
+    events = [e for e in joined_a.events if e.data.get("from_order_id") != str(C)]  # no TAP
+    join = events[-1]
+    mine_of = {k: str(v) for k, v in entry(c_a.id, c1.id, c1.id).items()}
+    theirs = join.data["copy_of"]
+    assert isinstance(theirs, list)
+    entries = [*theirs, mine_of]
+    events[-1] = join.model_copy(update={"data": {**join.data, "copy_of": entries}})
+    pushed = [bill(1, lines, events, id=A), joined_b]
+    stored = {o.id: held[o.id] for o in pushed}
+    folded = fold_sources_needed(pushed, stored)
+    assert folded == [C]
+    request = PushRequest(
+        device_id=KNOWS.device_id, location_id=KNOWS.location_id, sent_at=at(900),
+        orders=as_json(pushed),
+    )  # fmt: skip
+    sources = {x: held[x] for x in folded}
+    done = merge_push(request, StoredDocuments(orders=stored, fold_sources=sources), KNOWS)
+    assert {r.id: r.flags for r in done.results}[A] == []

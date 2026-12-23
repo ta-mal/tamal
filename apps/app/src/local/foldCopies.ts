@@ -1,5 +1,5 @@
 import type { LineVoid, Order, OrderLine } from '@tamal/api-client';
-import { CLOCK_SKEW_MS } from './copyOf';
+import { CLOCK_SKEW_MS, copiesIn } from './copyOf';
 import type { CopyOf, CopySpec } from './foldIds';
 
 /**
@@ -79,8 +79,9 @@ function beforeJoin(take: LineVoid, at: number): boolean {
  * carried (#1444) of a take-off counted on its own bill (server `copy_of.CarriedInCorte`):
  * by the joiner at a `merged_in` event's instant, with nobody's authorization, on a bill not held
  * `permission_missing`, when `orders` holds the bill joined then, of this table, with the same
- * dish sent at the same instant and taken off before (`beforeJoin`). Anything else counts: twice
- * is better than hidden. The server
+ * dish as a fold copy (its `copy_of` names the line with another version: a dish rung there backs
+ * nothing) sent at the same instant and taken off before (`beforeJoin`). Anything else counts:
+ * twice is better than hidden. The server
  * also ties the copy's id to the dish's version and to the fold behind it; the tablet's ids take
  * a hash it cannot make here at once, and its own documents name only copies it made.
  */
@@ -99,17 +100,16 @@ export function isKitchenVoid(
     if (e.kind !== 'merged_in' || Date.parse(e.at) !== at || e.by !== by) return false;
     const from: unknown = e.data?.from_order_id;
     const source = typeof from === 'string' ? orders.get(from) : undefined;
-    return (
-      source !== undefined &&
-      joinedAt(source, order, at) &&
-      (source.lines ?? []).some(
-        (x) =>
-          x.void != null &&
-          x.sent_at != null &&
-          Date.parse(x.sent_at) === sent &&
-          beforeJoin(x.void, at) &&
-          copyKey(x) === key,
-      )
+    if (source === undefined || !joinedAt(source, order, at)) return false;
+    const copies = copiesIn(source.events ?? []);
+    return (source.lines ?? []).some(
+      (x) =>
+        (copies.get(x.id)?.line ?? x.id) !== x.id &&
+        x.void != null &&
+        x.sent_at != null &&
+        Date.parse(x.sent_at) === sent &&
+        beforeJoin(x.void, at) &&
+        copyKey(x) === key,
     );
   });
   return !carried;

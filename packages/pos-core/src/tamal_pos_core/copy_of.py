@@ -120,14 +120,17 @@ def versions_of(order: Order) -> dict[UUID, UUID]:
 def copies_on(
     source: Order, target: UUID, lines: Iterable[OrderLine]
 ) -> dict[UUID, list[tuple[OrderLine, UUID]]]:
-    """`lines` of `source`, each with the version it carries (`versions_of`), by the id that
-    version's copy has on bill `target`: a copy on `target` is looked up by its own id (#1444
-    review round 3: `source`'s `copy_of` is read once, never per pair of lines)."""
+    """`lines` of `source` that are fold copies, each with the version it carries (`versions_of`),
+    by the id that version's copy has on bill `target`: a copy on `target` is looked up by its own
+    id (#1444 review round 3: `source`'s `copy_of` is read once, never per pair of lines). A line
+    that carries itself is left out (security round 4): its id is no hash of a version, so a dish
+    rung on `source` backs no copy, whatever ids and `copy_of` a tablet writes on other bills."""
     versions = versions_of(source)
     found: dict[UUID, list[tuple[OrderLine, UUID]]] = {}
     for x in lines:
-        version = versions.get(x.id, x.id)
-        found.setdefault(stable_id("line", version, target), []).append((x, version))
+        version = versions.get(x.id)
+        if version is not None and version != x.id:
+            found.setdefault(stable_id("line", version, target), []).append((x, version))
     return found
 
 
@@ -234,8 +237,8 @@ class CarriedInCorte:
     """#1444: a void a join wrote on an order's copy of a dish a person took off after a station
     received it, on the bill it joined (`carried_voids`). That take-off is counted on its own
     bill, so the corte does not count it again (`shifts.kitchen_voids`). Only when the corte sees
-    that bill (`orders`), merged into this one at the join, holding the dish sent at the copy's
-    instant (one kitchen ticket: a dish sent twice was cooked twice) and taken off before it
+    that bill (`orders`), merged into this one at the join, holding the dish as a fold copy
+    (`copies_on`) sent at the copy's instant (by the tablets' stamps) and taken off before it
     (`before_join`), and sees the fold that made the copy (`Folds.made`: the bill it came from is
     in `orders` too); never on an order held `permission_missing`. The corte cannot tell what the
     server held before a push, so the merge's check is stricter. Anything else is counted: a void

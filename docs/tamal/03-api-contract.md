@@ -1095,9 +1095,10 @@ The details:
    own void of a line it moves), with a void the server already held or the push proves, that
    would be allowed on the copy (its `by` or `authorized_by` holds `pos.void`); the copy is
    that line's dish (item, quantity, price, tax rate, options) with the id a join gives that
-   line's version on the order (`stableId("line", version, order)`, the version read from S's
-   `copy_of` only when the line's own id is that version's on S), sent at the same instant as
-   that line (one kitchen ticket: a dish sent twice was cooked twice); and the server held that
+   line's version on the order (`stableId("line", version, order)`), the line itself a fold
+   copy (S's `copy_of` names its version and its own id is that version's on S: a dish rung on
+   S backs nothing), sent at the same instant as that line (by the devices' stamps: a dish sent
+   apart was cooked apart); and the server held that
    copy on the order before the push, with the same dish and `sent_at`, named as that
    version's copy in the `copy_of` of a `merged_in` event it held there, from a bill it holds
    merged into the order or into S, holding a line of that version (to tie it, the push reads

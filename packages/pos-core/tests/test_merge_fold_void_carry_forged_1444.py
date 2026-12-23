@@ -9,6 +9,7 @@ from dataclasses import replace
 from typing import Any
 from uuid import UUID
 
+import pytest
 from fold_world_docs import (
     KNOWS,
     A,
@@ -31,13 +32,17 @@ from pos_documents import (
     OTHER_TABLE,
     PROOF_KEYS,
     WAITER,
+    at,
+    authorization,
     pin_session,
     uid,
     void,
 )
+from test_flags_price import KNOWS as PRICED  # catalog, prices and staff known
 
 from tamal_contracts import pos as p
 from tamal_contracts.pos import SyncFlag
+from tamal_pos_core.context import PushContext
 from tamal_pos_core.shifts import kitchen_voids
 
 S, T = uid(9, 7), 400
@@ -148,3 +153,45 @@ def test_a_take_off_of_a_dish_unsent_on_its_bill_with_no_fold_behind_the_copy_is
     flags, after = push(_joined(held, soda_a, [unsent_off]), held)
     assert MISSING in flags[A]
     assert kitchen_voids([after[A], after[S]])[0] == 1  # on A: S's dish was never cooked
+
+
+CHECKED = replace(PRICED, proof_keys=PROOF_KEYS, pin_sessions=[pin_session(1, WAITER, t=0)])
+
+
+@pytest.mark.parametrize(
+    ("ctx", "born", "received"),
+    [(PRICED, 350, None), (PRICED, 150, None), (PRICED, 350, 1000), (CHECKED, 350, 1000)],
+    ids=["rung-after", "backdated", "server-clock", "pin-checked"],
+)
+def test_a_dish_rung_after_a_take_off_with_its_copy_id_and_a_made_up_fold_is_held(
+    ctx: PushContext, born: float, received: float | None
+) -> None:
+    """Security round 4: after a manager takes an ordinary taco L off S, a modified tablet rings X
+    on A with the id of L's copy there and L's `sent_at`, and pushes a made-up bill C merged into
+    S whose `copy_of` names X as L's copy; then S joins A. L is no fold copy (S's `copy_of` names
+    no version for it), so the join's void on X is held and counted: two tacos cooked."""
+    if received is not None:
+        ctx = replace(ctx, received_at=at(received), sent_at=at(received))
+    a1 = sent(1, 1, item=0, price=12000)
+    taco = sent(40, 100, item=0, price=12000)
+    _, held = push([bill(1, [a1], [], id=A), bill(2, [taco], [], id=S)], {}, ctx)
+    take = void(300, authorized_by=MANAGER)
+    if ctx.proof_keys:  # PINs checked: the manager's take-off carries its proof
+        proof = authorization(MANAGER, "void", taco.id, t=300)
+        take = take.model_copy(update={"authorization_proof": proof})
+    off = taco.model_copy(update={"void": take})
+    flags, held = push([bill(2, [off], [], id=S)], held, ctx)
+    assert flags[S] == []
+    x = taco.model_copy(update={"id": stable("line", taco.id, A), "created_at": at(born)})
+    y = x.model_copy(update={"id": stable("line", taco.id, C), "sent_at": None})
+    made_up = merged_in(3, born, uid(9, 98), [entry(y.id, taco.id, taco.id)])
+    c = bill(3, [y], [made_up, *out_events(4, born, S)], id=C, **gone(3, born, S))
+    a = bill(1, [a1, x], [merged_in(6, born, C, [entry(x.id, taco.id, taco.id)])], id=A)
+    flags, held = push([c, a], held, ctx)
+    assert flags[A] == [] and flags[C] == []
+    s_after = bill(2, [off], [*out_events(5, T, A)], id=S, **gone(2, T, A))
+    a_lines = [carried(v, T) if v.id == x.id else v for v in held[A].lines]
+    a_after = bill(1, a_lines, [*held[A].events, merged_in(7, T, S, [])], id=A)
+    flags, after = push([a_after, s_after], held, ctx)
+    assert MISSING in flags[A]
+    assert kitchen_voids([after[A], after[S], after[C]])[0] == 2

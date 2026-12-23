@@ -77,6 +77,18 @@ describe('a dish taken off one copy of a fold is off on every bill (#1444)', () 
           },
     );
     expect(kitchenVoids(apart).count).toBe(3);
+    // B's line no fold copy (B's `copy_of` names none): a dish rung there, so A's counts too.
+    const plain = bills.map((o) =>
+      o.id !== world.bills.get('B')
+        ? o
+        : {
+            ...o,
+            events: (o.events ?? []).map((e) =>
+              e.kind === 'merged_in' ? { ...e, data: { ...e.data, copy_of: [] } } : e,
+            ),
+          },
+    );
+    expect(kitchenVoids(plain).count).toBe(3);
   });
 
   it('a manager on a fast clock takes it off B after the join by its own clock', async () => {

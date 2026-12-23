@@ -20,19 +20,24 @@ holds (any other void keeps the rule, and the bill that stays is held `permissio
   the server already held unchanged (on a bill not held `identity_unverified`) or that this push
   proves, which would itself be allowed on this sent copy (`flags.may_void`: its `by` or its
   `authorized_by` holds `pos.void`);
-- the copy is L's dish (item, quantity, price, tax rate, options) and L's version on this order:
-  its id is `stable_id("line", version, order)`, the version being what S's `copy_of` says L
-  carries when L's own id is that version's on S, else L itself (`copy_of.copies_on`);
-- the copy was sent at L's instant (round 3 review: one kitchen ticket; a dish sent twice, or
-  unsent on S, was cooked apart, and its take-off here stays for a manager);
+- L is itself a fold copy: S's `copy_of` names the version L carries and L's own id is that
+  version's on S (security round 4: a dish rung on S backs nothing); the copy is L's dish (item,
+  quantity, price, tax rate, options) and L's version on this order: its id is
+  `stable_id("line", version, order)` (`copy_of.copies_on`);
+- the copy was sent at L's instant (round 3 review: a dish sent apart, or unsent on S, was
+  cooked apart, and its take-off here stays for a manager; `sent_at` is the tablets' stamp, so
+  this narrows honest double sends only);
 - the copy is a fold copy the server held on this order before this push (`copy_of.Folds`):
   the same dish and `sent_at`, named as that version's copy in the `copy_of` of a `merged_in`
   event the server held here, from a bill C it holds (`MergeSight.sources`, read by
   `fold_sources_needed`, at most `MAX_FOLD_SOURCES` bills) merged into this order or into S,
   holding a line of that version. A tablet writes ids and `copy_of`, so neither proves anything
-  until the server holds the fold. What is left: a tablet that pushes, before the take-off, a
-  bill C it made up, folded into both bills, with both copies stamped sent at one instant, can
-  still fake the shape.
+  until the server holds the fold. What is left (security round 4): a modified tablet that rang
+  the dish later taken off as a made-up fold copy (an id made from a made-up dish, named in S's
+  `copy_of`) can, after the take-off, push a made-up bill C, both `merged_in` events and a new
+  copy on another bill of the table; the join then takes that copy off with no PIN and the corte
+  counts one void. Closing it needs the server's own receive order (the fold behind the copy held
+  before L's take-off was received): lines and events have no receive time yet (#1447).
 
 Each bill's `copy_of` is read once and copies are looked up by id (round 3 review), so the work
 grows with the bills' lines and events, never with their product.
@@ -72,16 +77,19 @@ voids are held `permission_missing`, never refused."""
 
 def _candidates(order: Order, held: Order) -> set[UUID]:
     """The sent lines `order` brings newly taken off by nobody's authorization, at the instant
-    and by the person of one of its `merged_in` events: the voids a join may have carried."""
+    and by the person of one of its `merged_in` events: the voids a join may have carried. A line
+    pushed unsent that the server holds sent counts as sent (skeptic round 4): the merge keeps
+    the held instant, and a joining tablet that never pulled the copy writes it unsent."""
     joins = {
         (e.at, e.by) for e in (*order.events, *held.events) if e.kind is OrderEventKind.merged_in
     }
     had = {x.id for x in held.lines if x.void is not None}
+    sent = {x.id for x in held.lines if x.sent_at is not None}
     return {
         x.id
         for x in order.lines
         if x.void is not None
-        and x.sent_at is not None
+        and (x.sent_at is not None or x.id in sent)
         and x.void.authorized_by is None
         and x.id not in had
         and (x.void.at, x.void.by) in joins
@@ -93,7 +101,9 @@ def fold_sources_needed(pushed: Iterable[Order], stored: Mapping[UUID, Order]) -
     for each stored order the push brings a void a join may have carried onto (`_candidates`),
     the bills of its held `merged_in` events whose `copy_of` names that line (`Folds.made` reads
     nothing else). None past `MAX_FOLD_SOURCES`: a push cannot make the server read a location's
-    bills, and a void it cannot tie to a fold is held."""
+    bills, and a void it cannot tie to a fold is held. It reads the pushed order, not the merged
+    one `_carried_now` checks, so its list may under-read (that void is held), never read past
+    the held folds that name a candidate, at most `MAX_FOLD_SOURCES` bills."""
     needed: set[UUID] = set()
     for order in pushed:
         held = stored.get(order.id)
@@ -203,7 +213,7 @@ def _carried_now(
                 if (
                     before_join(line.void, copy.void.at, tolerance)
                     and copy_key(copy) == copy_key(line)
-                    and copy.sent_at == line.sent_at  # one kitchen ticket, one dish cooked
+                    and copy.sent_at == line.sent_at  # sent with L, by the tablets' stamps
                     and folds.made(copy, version, source.id)
                     and may_void(staff, copy, line.void)
                     and _taken_off(line, held_source, kept[source.id], proven)
