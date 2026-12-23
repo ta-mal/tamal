@@ -400,6 +400,13 @@ class Payment(Model):
         pattern=NOT_BLANK,
         description="Card last digits, transfer ref.",
     )
+    terminal_id: UUID | None = Field(
+        default=None,
+        description="Since v0.78.0 (#1399, proposed): the card terminal the cashier said was "
+        "used (`PosSettings.card_terminals`). Only for a card payment, and only asked when the "
+        "branch has two or more terminals in use that day. Never refuses a sale: an unknown or "
+        "ended terminal is stored and the payment is counted as if it had none.",
+    )
     created_at: AwareDatetime
     created_by: UUID
     device_id: UUID

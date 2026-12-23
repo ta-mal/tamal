@@ -27,6 +27,9 @@ class _Saved:
     def fetchone(self) -> tuple[dict[str, Any]]:
         return (self.settings,)
 
+    def fetchall(self) -> list[tuple[Any, ...]]:
+        return []  # no card terminals (#1399)
+
 
 def reader(settings: dict[str, Any]) -> Reader:
     secret = ServerSecrets({1: secrets.token_bytes(32)})

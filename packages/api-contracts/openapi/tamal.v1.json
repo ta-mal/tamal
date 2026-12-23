@@ -780,6 +780,48 @@
         "title": "CardTerminalFee",
         "type": "object"
       },
+      "CardTerminalRef": {
+        "additionalProperties": false,
+        "description": "Since v0.78.0 (#1399, proposed): a card terminal of the location, for the cashier to say\nwhich one a card payment went through. Never its percentage (that is for the back office).",
+        "properties": {
+          "ends_on": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The last day in use, included; none: still in use.",
+            "title": "Ends On"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "name": {
+            "maxLength": 120,
+            "minLength": 1,
+            "title": "Name",
+            "type": "string"
+          },
+          "starts_on": {
+            "format": "date",
+            "title": "Starts On",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "starts_on"
+        ],
+        "title": "CardTerminalRef",
+        "type": "object"
+      },
       "CardTerminalUpdate": {
         "additionalProperties": false,
         "description": "A new percentage or new days also change past days, as `card_fee_pct` does.",
@@ -8628,6 +8670,19 @@
             "description": "Cash handed over (amount + tip + change).",
             "title": "Tendered"
           },
+          "terminal_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Since v0.78.0 (#1399, proposed): the card terminal the cashier said was used (`PosSettings.card_terminals`). Only for a card payment, and only asked when the branch has two or more terminals in use that day. Never refuses a sale: an unknown or ended terminal is stored and the payment is counted as if it had none.",
+            "title": "Terminal Id"
+          },
           "tip": {
             "default": 0,
             "description": "Centavos, >= 0.",
@@ -9262,6 +9317,15 @@
         "additionalProperties": false,
         "description": "The slice of the settings a device needs to sell offline.",
         "properties": {
+          "card_terminals": {
+            "default": [],
+            "description": "Since v0.78.0 (#1399): this location's card terminals, ended ones too (never deleted), oldest first; the device offers the ones in use on the order's business day. A change is a `settings` change in a pull.",
+            "items": {
+              "$ref": "#/components/schemas/CardTerminalRef"
+            },
+            "title": "Card Terminals",
+            "type": "array"
+          },
           "cash_movement_reasons": {
             "items": {
               "$ref": "#/components/schemas/ReasonOption"
@@ -15857,7 +15921,7 @@
   "info": {
     "description": "\nOne API for the Tamal app: the POS and the ERP are two modules over the same data.\n\n**Conventions** (full text in `docs/tamal/03-api-contract.md`):\n- Money is an integer number of **centavos**. Quantities, unit prices, percentages and rates\n  are **decimal strings** (`\"1.5\"`). Instants carry a UTC offset.\n- Every error has the same body: `{\"error\": {\"code\", \"message\", \"message_es\", ...}}`.\n- Lists are paged: `{\"items\": [...], \"next_cursor\": \"...\"}`.\n- `x-permission` on an operation is the permission the caller needs, and `x-role-permissions`\n  at the top of this document is what each role may do (`tamal_contracts.permissions`).\n- `userAuth` is a person's session (their account, or a PIN typed on a paired device);\n  `deviceAuth` is a paired POS device.\n",
     "title": "Tamal API",
-    "version": "0.77.0"
+    "version": "0.78.0"
   },
   "openapi": "3.1.0",
   "paths": {

@@ -25,6 +25,8 @@ export interface Form {
   /** Cash handed over; blank means exactly what is charged. */
   tenderedText: string;
   reference: string;
+  /** #1399: the card terminal picked ('' none); only read for a card, when two or more are in use. */
+  terminalId?: string;
 }
 
 /** The check being paid, as its own totals say. */
@@ -43,7 +45,9 @@ export type Problem =
   | 'tip_over'
   | 'tendered_bad'
   | 'cash_short'
-  | 'reference_bad';
+  | 'reference_bad'
+  | 'terminal_missing'
+  | 'terminals_loading';
 
 export type Draft =
   | {
@@ -72,7 +76,12 @@ export function totalDue(dues: readonly number[]): number {
 }
 
 /** What was typed, read as a payment of one check, or the first thing to fix. */
-export function readDraft(form: Form, check: CheckDue): Draft {
+export function readDraft(
+  form: Form,
+  check: CheckDue,
+  /** #1399: the card terminals in use on the order's business day (`terminalsInUse`). */
+  terminals: readonly string[] | null = [],
+): Draft {
   const amount = parsePesos(form.amountText);
   if (amount === null || amount < 1) return { ok: false, problem: 'amount_bad' };
   if (amount > check.due) return { ok: false, problem: 'amount_over' };
@@ -103,9 +112,28 @@ export function readDraft(form: Form, check: CheckDue): Draft {
     if (reference === null && !(form.method === 'card' && isBlank(form.reference))) {
       return { ok: false, problem: 'reference_bad' };
     }
+    // #1399: one terminal in use is the one, with no tap; two or more must be told; none, nothing.
+    let terminalId: string | null = null;
+    if (form.method === 'card') {
+      // null: the terminals are not read yet; a card payment waits (a moment, never a refusal).
+      if (terminals === null) return { ok: false, problem: 'terminals_loading' };
+      if (terminals.length === 1) terminalId = terminals[0] ?? null;
+      else if (terminals.length > 1) {
+        if (form.terminalId === undefined || !terminals.includes(form.terminalId)) {
+          return { ok: false, problem: 'terminal_missing' };
+        }
+        terminalId = form.terminalId;
+      }
+    }
     return {
       ok: true,
-      input: { method: form.method, amount, tip, reference },
+      input: {
+        method: form.method,
+        amount,
+        tip,
+        reference,
+        ...(terminalId === null ? {} : { terminalId }),
+      },
       charged,
       change: null,
     };

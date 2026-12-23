@@ -331,6 +331,22 @@ export async function readTipPresets(db: LocalDb): Promise<string[]> {
   return settings.tip_presets_pct ?? [];
 }
 
+/** #1399: a card terminal of the location, as `PosSettings.card_terminals` gives it. */
+export interface CardTerminal {
+  id: string;
+  name: string;
+  starts_on: string;
+  ends_on?: string | null | undefined;
+}
+
+/** #1399: the location's card terminals (`PosSettings.card_terminals`), ended ones too. */
+export async function readCardTerminals(db: LocalDb): Promise<CardTerminal[]> {
+  const [row] = await db.query(`SELECT value FROM local_state WHERE key = 'settings'`);
+  if (row === undefined) return [];
+  const settings = JSON.parse(String(row.value)) as { card_terminals?: CardTerminal[] };
+  return settings.card_terminals ?? [];
+}
+
 /**
  * The shift a payment taken here goes into: an open shift of this location opened on this
  * tablet, else the latest one opened (then the lowest id). Null when none is open: the cash

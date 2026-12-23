@@ -3,7 +3,7 @@ import { cappedSum } from '@tamal/money';
 import { usePosContext } from '../PosContext';
 import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import { localDb } from '../../../local/store';
-import { readTipPresets } from '../../../local/queries';
+import { type CardTerminal, readCardTerminals, readTipPresets } from '../../../local/queries';
 import { type OrderCommands, useOrderCommands } from '../../../local/orderStore';
 import { payableChecks } from '../../../local/leftoverChecks';
 import { isBigTipOn } from '../../../local/paymentDocs';
@@ -19,6 +19,7 @@ import { UndoOnSheet } from '../UndoChargeToast';
 import { offerUndo } from '../undoOffer';
 import { closeSteps, type ReceiptState, type Says } from './closeSteps';
 import { type Draft, type Form, readDraft, tipOf, totalDue } from './draft';
+import { terminalsInUse } from './terminals';
 import { DIVIDE_PARTS, firstShare } from './divide';
 import { parsePesos, pesosText } from './pesos';
 import { quickCash } from './quickCash';
@@ -281,6 +282,9 @@ function PayForm({ order, commands, onClose, onDone }: PayFormProps) {
   const [checkId, setCheckId] = useState(checks[0]?.id ?? '');
   const check = checks.find((each) => each.id === checkId) ?? checks[0];
   const [presets, setPresets] = useState<string[]>([]);
+  // #1399: the location's card terminals; those in use on the order's day are offered for a card.
+  // Null until read: a card payment waits for it, or two terminals would pass as none.
+  const [terminalList, setTerminalList] = useState<readonly CardTerminal[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [asking, setAsking] = useState(false);
@@ -310,6 +314,17 @@ function PayForm({ order, commands, onClose, onDone }: PayFormProps) {
         },
         () => undefined,
       );
+    void localDb()
+      .then(readCardTerminals)
+      .then(
+        (found) => {
+          if (!stopped) setTerminalList(found);
+        },
+        // A list that cannot be read never stops a sale: it is taken as no terminals.
+        () => {
+          if (!stopped) setTerminalList([]);
+        },
+      );
     return () => {
       stopped = true;
     };
@@ -329,7 +344,9 @@ function PayForm({ order, commands, onClose, onDone }: PayFormProps) {
     setError(null);
   };
   const checkDue = { due: check.totals.due, total: check.totals.total, tipped: check.totals.tip };
-  const draft = readDraft(form, checkDue);
+  const offered = terminalsInUse(terminalList ?? [], order.business_date);
+  const inUse = terminalList === null ? null : offered.map((t) => t.id);
+  const draft = readDraft(form, checkDue, inUse);
   const problem = draft.ok
     ? null
     : draft.problem === 'cash_short'
@@ -342,7 +359,7 @@ function PayForm({ order, commands, onClose, onDone }: PayFormProps) {
   const chargedNow =
     amount !== null && amount >= 1 && amount <= check.totals.due ? amount : check.totals.due;
   // The bills follow what is charged (amount plus tip), also while the cash typed is too short.
-  const charge = readDraft({ ...form, tenderedText: '' }, checkDue);
+  const charge = readDraft({ ...form, tenderedText: '' }, checkDue, inUse);
   const need = charge.ok ? charge.charged : (amount ?? 0);
 
   // #858 (proposed): a tip over 30 % of the check is allowed by a person who may discount, or
@@ -414,7 +431,7 @@ function PayForm({ order, commands, onClose, onDone }: PayFormProps) {
     set({ tenderedText: tendered });
     setShown(true);
     if (qrHeld || commands === null || inFlight.current) return;
-    const taken = readDraft({ ...form, tenderedText: tendered }, checkDue);
+    const taken = readDraft({ ...form, tenderedText: tendered }, checkDue, inUse);
     if (!taken.ok) return;
     if (!mayAllowBigTip && isBigTipOn(order, { ...taken.input, checkId: check.id })) {
       quickDraft.current = taken;
@@ -535,6 +552,29 @@ function PayForm({ order, commands, onClose, onDone }: PayFormProps) {
             ))}
           </div>
         </div>
+
+        {form.method === 'card' && offered.length > 1 && (
+          <div className="pos-group pos-pay-lean" role="radiogroup" aria-label={T.terminal}>
+            <div className="pos-label">
+              <span>{T.terminal}</span>
+            </div>
+            <div className="pos-methods" data-testid="card-terminals">
+              {offered.map((each) => (
+                <label key={each.id} className="pos-method">
+                  <input
+                    type="radio"
+                    name={`${formId}-terminal`}
+                    checked={form.terminalId === each.id}
+                    onChange={() => {
+                      set({ terminalId: each.id });
+                    }}
+                  />
+                  <span>{each.name}</span>
+                </label>
+              ))}
+            </div>
+          </div>
+        )}
 
         <div className="pos-group pos-pay-row pos-pay-lean pos-pay-amount">
           <label className="pos-label" htmlFor={`${formId}-amount`}>

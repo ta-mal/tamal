@@ -182,7 +182,18 @@ class Reader:
                 ", ".join(missing),
             )
         fields = {k: saved.get(k, default) for k, default in _SETTINGS_DEFAULTS.items()}
-        return PosSettings.model_validate({**fields, "min_app_version": min_app_version})
+        # #1399: the location's terminals (never their percentage), ended ones too, oldest first.
+        terminals: list[tuple[Any, ...]] = self.conn.execute(
+            """select t.id, t.name, t.starts_on, t.ends_on from public.card_terminal t
+               where t.tenant_id = %s and t.location_id = %s order by t.starts_on, t.id""",
+            (self.tenant_id, self.location_id),
+        ).fetchall()
+        card_terminals = [
+            {"id": r[0], "name": r[1], "starts_on": r[2], "ends_on": r[3]} for r in terminals
+        ]
+        return PosSettings.model_validate(
+            {**fields, "card_terminals": card_terminals, "min_app_version": min_app_version}
+        )
 
     # The catalog --------------------------------------------------------------------------------
 

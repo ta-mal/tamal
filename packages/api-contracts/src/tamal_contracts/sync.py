@@ -103,6 +103,18 @@ def document_size(document: dict[str, Any]) -> int:
     return len(json.dumps(rest)) + max(0, len(json.dumps(flags)) - FLAGS_ROOM_BYTES)
 
 
+class CardTerminalRef(Model):
+    """Since v0.78.0 (#1399, proposed): a card terminal of the location, for the cashier to say
+    which one a card payment went through. Never its percentage (that is for the back office)."""
+
+    id: UUID
+    name: Annotated[str, Field(min_length=1, max_length=120)]
+    starts_on: dt.date
+    ends_on: dt.date | None = Field(
+        default=None, description="The last day in use, included; none: still in use."
+    )
+
+
 class PosSettings(Model):
     """The slice of the settings a device needs to sell offline."""
 
@@ -139,6 +151,12 @@ class PosSettings(Model):
         default=None,
         description="The location's system actor ('Pago con QR'): `created_by` and `by` of the "
         "facts the server makes. Null until the location has one.",
+    )
+    card_terminals: list[CardTerminalRef] = Field(
+        default=[],
+        description="Since v0.78.0 (#1399): this location's card terminals, ended ones too "
+        "(never deleted), oldest first; the device offers the ones in use on the order's "
+        "business day. A change is a `settings` change in a pull.",
     )
     qr_system_device_id: UUID | None = Field(
         default=None,

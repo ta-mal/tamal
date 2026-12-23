@@ -33,6 +33,7 @@ from tamal_contracts.pos import (
     ShiftStatus,
 )
 from tamal_contracts.sync import (
+    CardTerminalRef,
     Changes,
     PosSettings,
     PullChanges,
@@ -311,6 +312,11 @@ class PosState:
                 "qr_pay_enabled": self.qr_pay_enabled,
                 "qr_system_actor_id": QR_ACTOR,
                 "qr_system_device_id": QR_DEVICE,
+                # #1399: the terminals the back office made (none in the demo)
+                "card_terminals": [
+                    CardTerminalRef(id=t.id, name=t.name, starts_on=t.starts_on, ends_on=t.ends_on)
+                    for t in demo.CARD_TERMINALS
+                ],
             }
         )
 

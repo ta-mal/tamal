@@ -232,3 +232,78 @@ def test_a_payment_of_an_order_that_is_not_a_sale_is_not_charged(w: World) -> No
     )
     add(w, "Banorte", "2")
     assert total(w) == []
+
+
+def name_terminal(w: World, charged: int, terminal: str) -> None:
+    """A payment of the month says which terminal it went through (what a tablet pushes, #1399)."""
+    w.admin.execute("alter table public.pos_payment disable trigger guard_fact_update")
+    w.admin.execute(
+        "update public.pos_payment set terminal_id = %s"
+        " where tenant_id = %s and method = 'card' and amount = %s",
+        (terminal, w.mine.tenant, charged),
+    )
+    w.admin.execute("alter table public.pos_payment enable trigger guard_fact_update")
+
+
+def test_a_payment_that_names_its_terminal_goes_to_it_when_the_branch_has_two(w: World) -> None:
+    month_a(w)
+    banorte = add(w, "Banorte", "2")
+    clip = add(w, "Clip", "3")
+    name_terminal(w, 20000, banorte)  # 20000 + tip 3000 on the 9th
+    name_terminal(w, 7000, clip)  # 7000 + tip 500 on the 15th
+    # 23000 x 2.32 % = 533.6; 7500 x 3.48 % = 261; the 2nd names none: 17820 x 4.06 % = 723.49
+    assert total(w) == [
+        (None, "3.5", 17820, 723),
+        ("Banorte", "2", 23000, 534),
+        ("Clip", "3", 7500, 261),
+    ]
+
+
+def test_an_ended_or_unknown_terminal_is_counted_as_if_none_was_named(w: World) -> None:
+    month_a(w)
+    old = add(w, "Banorte", "2", 1, 8)
+    add(w, "Clip", "3", 9)
+    name_terminal(
+        w, 20000, old
+    )  # ended the 8th, the payment is of the 9th: the day's only one is Clip
+    name_terminal(w, 7000, str(uuid4()))  # a terminal nobody knows
+    assert total(w) == [("Clip", "3", 30500, 1061), ("Banorte", "2", 17820, 413)]
+
+
+def test_a_new_or_changed_terminal_is_a_settings_change_for_its_devices(w: World) -> None:
+    def changes() -> int:
+        row = w.admin.execute(
+            "select count(*) from public.sync_change where tenant_id = %s and location_id = %s"
+            " and entity_type = 'settings'",
+            (w.mine.tenant, w.loc),
+        ).fetchone()
+        assert row is not None
+        return int(row[0])
+
+    before = changes()
+    tid = add(w, "Banorte", "2")
+    assert changes() == before + 1
+    assert patch(w, tid, name="Banorte 2").status_code == 200
+    assert changes() == before + 2
+
+
+def test_a_device_gets_its_own_branchs_terminals_with_no_percentage(w: World) -> None:
+    import secrets
+
+    from mermia_api.pos.documents import Reader
+    from mermia_api.server_secret import ServerSecrets
+
+    mine = add(w, "Banorte", "2", 1, 8)
+    other = add(w, "Clip", "3", 9)
+    elsewhere = add(w, "Santander", "1.5", loc=w.loc2)
+    key = ServerSecrets({1: secrets.token_bytes(32)})
+    reader = Reader(w.admin, w.mine.tenant, w.loc, secrets.token_bytes(32), key)
+    w.admin.execute("set role service_role")  # the role the sync read runs as (RECORD_ROLE)
+    try:
+        got = reader.settings("0.1.0").card_terminals
+    finally:
+        w.admin.execute("reset role")
+    assert [(str(t.id), t.name) for t in got] == [(mine, "Banorte"), (other, "Clip")]
+    assert str(elsewhere) not in {str(t.id) for t in got}
+    assert got[0].ends_on is not None and got[1].ends_on is None
+    assert "fee_pct" not in got[0].model_dump()

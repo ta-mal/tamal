@@ -27,6 +27,8 @@ export interface PaymentInput {
   tendered?: number | undefined;
   /** Card only: the last digits or the terminal's reference (`cardReference`). */
   reference?: string | null | undefined;
+  /** Card only (#1399): the terminal it went through, when the branch has any in use. */
+  terminalId?: string | null | undefined;
   /** The person holds `pos.discount`: a big tip (#858) is theirs to allow. */
   mayAllowBigTip?: boolean | undefined;
   /** A manager's PIN for a big tip: who, and the proof for this payment's id, `at` and tip. */
@@ -258,6 +260,10 @@ export function addPayment(
     tendered: tendered as Centavos | null,
     change: change as Centavos | null,
     reference,
+    // #1399: only a card payment names a terminal; a payment with none has no such key.
+    ...(input.method === 'card' && input.terminalId != null
+      ? { terminal_id: input.terminalId }
+      : {}),
     created_at: at,
     created_by: actor.by,
     device_id: actor.deviceId,
