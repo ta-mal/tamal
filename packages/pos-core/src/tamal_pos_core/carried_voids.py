@@ -58,6 +58,8 @@ def _joins(order: Order, sight: MergeSight) -> Iterable[tuple[Order, dt.datetime
             yield source, event.at, event.by
 
 
+# TODO: #1447 a sent copy reaching the server after the join that carried a void onto it (the
+# other bill out of that push), and a take-off of a dish unsent there, are still held.
 def _carried_now(order: Order, sight: MergeSight, staff: Staff | None) -> set[UUID]:
     lines = {x.id: x for x in order.lines if x.void is not None and x.sent_at is not None}
     found: set[UUID] = set()

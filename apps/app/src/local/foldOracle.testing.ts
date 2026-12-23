@@ -94,6 +94,7 @@ export class History {
         .map((each) => this.versions.get(each.version)?.dish),
     );
     return dishes.map((dish) => {
+      // TODO: #1447 judge a take-off that raced a fold once the rescue carries it.
       if (raced.has(dish)) return null;
       const all = [...this.versions.values()].filter((v) => v.dish === dish);
       const alive = all.filter((v) => !off.has(v.id));

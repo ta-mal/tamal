@@ -150,6 +150,7 @@ async function chainToOpen(read: JoinDeps['read'], source: Order): Promise<Order
  * The move of `actor`'s dishes stranded on the cancelled `source` to the open bill its chain of
  * folds ends on (see the top); null when nothing moves.
  */
+// TODO: #1447 carry on a take-off made on a bill another tablet folded away meanwhile.
 export async function rescueOne(
   read: JoinDeps['read'],
   source: Order,
