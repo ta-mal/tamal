@@ -119,9 +119,15 @@
   font-size: 22px;
   font-weight: 700;
 }
+/* #1426: the running total sits in the sheet's footer, on a row of its own above the buttons,
+   so it stays in view while the rows scroll. */
 .cash-total {
-  margin: 8px 0 0;
+  flex: 1 0 100%;
+  margin: 0;
   font-size: 20px;
+}
+.pos-sheet-foot:has(> .cash-total) {
+  flex-wrap: wrap;
 }
 
 .cash-result {
