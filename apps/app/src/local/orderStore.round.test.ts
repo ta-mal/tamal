@@ -363,12 +363,25 @@ describe('the round id of a send', () => {
     const atPrinter = signal();
     const setUp = signal();
     let kitchenCalls = 0;
+    let orderId = '';
+    let firstTap: string[] = [];
     const printer: PrintDriver = {
       print: async (job) => {
         // Only tap 1's kitchen ticket is slow; every ticket prints.
         if (job.stationName === 'Cocina' && kitchenCalls++ === 0) {
           atPrinter.fire();
           await stalled;
+        }
+        // #1361: tap 1's Barra ticket is held until tap 2's Cocina ticket is saved, so the order
+        // the two saves land in is the one the test is about, not whichever promise settles first.
+        if (job.stationName === 'Barra') {
+          for (let tries = 0; tries < 1000; tries++) {
+            const saved = ((await readOrder(db, orderId))?.lines ?? []).some(
+              (l) => !firstTap.includes(l.id) && l.sent_at != null,
+            );
+            if (saved) break;
+            await new Promise((resolve) => setTimeout(resolve, 0));
+          }
         }
         return { ok: true };
       },
@@ -388,10 +401,12 @@ describe('the round id of a send', () => {
     );
     order = await commands.addDish({ orderId: order.id, tableId: null }, { menuItemId: BEBIDA.id });
     const firstTapIds = (order.lines ?? []).map((l) => l.id);
+    firstTap = firstTapIds;
     order = await commands.addDish(
       { orderId: order.id, tableId: null },
       { menuItemId: TACO.id, qty: 3 },
     );
+    orderId = order.id;
     const tap1 = commands.sendOrder(order.id, firstTapIds);
     await atPrinter.promise;
     const tap2 = commands.sendOrder(order.id);

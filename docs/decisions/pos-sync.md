@@ -2754,6 +2754,18 @@ Status (2026-12-08): `GET /v1/pos/snapshot`, `GET /v1/pos/sync/pull` and `POST /
 - What it means: three tablets open table 7 in one minute; two fold into the third's chain; nobody is asked for a PIN and the dishes end on the one open bill. If the menu price changed in that minute, the manager's review list shows the bill.
 - Links: issue #1393, `packages/pos-core/src/tamal_pos_core/auto_join.py`, `packages/pos-core/tests/test_merge_fold_rescue_1393.py`, `docs/tamal/03-api-contract.md` rule 2d.
 
+### 2026-12-23 · Send and print edges: the station on the button, kept errors, tips after a fast clock (D11, #1361, #1195, #1275, proposed, recommended default)
+
+- Status: proposed
+- Decided by: proposed, recommended default (Guillermo approves the POS alone; nobody has answered yet).
+- Why: leftovers of the send and Mi turno work (#1298, #1148, #1274), all small, none changes a contract.
+- DECISION (1, D11): while a kitchen or bar ticket is at the printer the Enviar button reads "Imprimiendo en Cocina…" (the station's name; design 5.3 and 9), and "Enviando…" before the first ticket goes out. The button waits as long as the print wait does, 15 s (`PRINT_TIMEOUT_MS`), not the design's 8 s: the 15 s also sets the gap between rounds and the receipt's wait, and a Wi-Fi printer that wakes slowly is better waited for than asked about. Changing it to 8 s is one constant.
+- DECISION (2, #1275): a tip goes to the waiter the order's own `assigned_to` names when the payment is after the last hand-over event; the events decide only for payments before it. A tablet whose clock runs fast can write two quick hand-overs in the wrong order, `assigned_to` cannot be misordered. The totals still add up to the corte.
+- DECISION (3, #1195): a ticket that timed out and whose order then could not be read or saved is still asked about ("¿Salió?"), and an order that closed between two stations tells what the earlier station did; dismissing the "¿Salió?" question keeps the failed save's error and its entries and adds the question's.
+- DECISION (4, #1361): a send's own save of lines whose ticket was on paper keeps the round the line had at that tap, and the round check of an overlapping tap is made in the same step as the read of the order. Wording of the known limit in "Overlapping Enviar keeps one round" (#1298): the second tap also sends the first tap's lines again, in its own round, when the second tap's own ticket times out and is confirmed later.
+- What it means: Ana taps Enviar for a table with a taco and a drink: the button says "Imprimiendo en Cocina…", then "Imprimiendo en Barra…", then Mesas.
+- Links: issues #1195, #1275, #1361; `apps/app/src/local/orderStore.ts`, `myShift.ts`, `apps/app/src/modules/pos/order/Ticket.tsx`.
+
 ### 2026-12-23 · Order header leftovers: a failed floor read, the mouse flag, the table tile's mouse hold (#1348, proposed, recommended default)
 
 - Status: proposed
