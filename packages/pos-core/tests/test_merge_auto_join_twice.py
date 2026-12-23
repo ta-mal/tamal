@@ -8,10 +8,11 @@ import test_merge_auto_join_sent as sent
 from tamal_contracts.pos import SyncFlag
 
 
-# The tablet writes both folds at one instant made from the two bills (`joinInstant`), so the
-# second push is the same instant. A later instant is clean too; an earlier one (a tablet whose
-# state differs) is held for a manager, as every automatic join of sent dishes is when the void
-# and the `merged_out` event disagree on the instant: not tested, not promised.
+# The second fold at the same or a later instant is clean. A second fold at an EARLIER instant
+# (the other tablet's clock is behind) leaves the sent dish's void and the `merged_out` event on
+# two instants, and the folded bill is held `permission_missing` for a manager: a known limit
+# (#1431, DECISION), not promised either way. Writing the join at an instant made from the two
+# bills was tried and refused: the act is signed by the tapper, whose PIN session starts later.
 @pytest.mark.parametrize("second_t", [300, 310])
 def test_the_same_automatic_join_pushed_twice_is_clean(
     monkeypatch: pytest.MonkeyPatch, second_t: int
