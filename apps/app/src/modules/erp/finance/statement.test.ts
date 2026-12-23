@@ -18,6 +18,7 @@ const lines = (o: Record<string, unknown> = {}): StatementLines =>
     expenses: 150_000,
     payroll: 180_000,
     card_fees: 20_000,
+    card_fees_by_terminal: [],
     net_profit: 290_000,
     ...o,
   }) as unknown as StatementLines;
@@ -192,5 +193,39 @@ describe('headers', () => {
 describe('primeCost without the previous statement', () => {
   it('still says the period, with nothing to compare', () => {
     expect(primeCost(lines(), null)).toMatchObject({ pct: 54, previous: null, moved: null });
+  });
+});
+
+describe('card fees by terminal', () => {
+  const part = (id: string | null, name: string | null, charged: number, fee: number) => ({
+    terminal_id: id,
+    name,
+    fee_pct: id === null ? '3.5' : '3.4',
+    charged,
+    fee,
+  });
+  const opened = (now: Record<string, unknown>, before: Record<string, unknown>) =>
+    statementRows(lines(now), lines(before), null).find((r) => r.key === 'card_fees')?.detail;
+
+  it('opens one row per terminal, the largest first, with what it charged and keeps', () => {
+    const detail = opened(
+      {
+        card_fees_by_terminal: [
+          part(null, null, 100_000, 4_060),
+          part('b', 'Banorte', 7_432_100, 293_100),
+        ],
+      },
+      { card_fees_by_terminal: [part('c', 'Clip', 50_000, 1_972)] },
+    );
+    expect(detail?.map((d) => [d.label, d.value, d.previous, d.effect, d.note])).toEqual([
+      ['Banorte', 293_100, 0, -293_100, ['Cobró $74,321', '3.4% + IVA']],
+      ['Sin terminal', 4_060, 0, -4_060, ['Cobró $1,000', '3.5% + IVA']],
+      ['Clip', 0, 1_972, 1_972, ['Cobró $0', '3.4% + IVA']],
+    ]);
+  });
+
+  it('does not open without a named terminal in either period', () => {
+    expect(opened({ card_fees_by_terminal: [part(null, null, 100, 4)] }, {})).toEqual([]);
+    expect(opened({}, {})).toEqual([]);
   });
 });

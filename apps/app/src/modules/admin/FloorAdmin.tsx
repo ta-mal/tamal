@@ -1,3 +1,4 @@
+import { useShowBranch } from '../../shell/branch';
 import { useEffect, useId, useRef, useState } from 'react';
 import { type Area, newIdempotencyKey, type Table } from '@tamal/api-client';
 import { S } from '../../strings';
@@ -248,6 +249,7 @@ function TableForm({
 export function FloorAdmin({ admin }: { admin: AdminContextValue }) {
   const { api, locations, onExpired } = admin;
   const [place, setPlace] = useState(locations[0]?.id ?? '');
+  useShowBranch(locations.find((l) => l.id === place)?.name);
   const [note, setNote] = useState<Note | null>(null);
   /** What is open: a rename or edit form (`a:<id>`, `t:<id>`), and a question (same keys). */
   const [editing, setEditing] = useState<string | null>(null);

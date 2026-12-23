@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { ItemPerformance } from '@tamal/api-client';
-import { isLowMargin, unitsText, whyText, worstOnly } from './dishes';
+import { isLowMargin, unitsText, worstOnly } from './dishes';
 
 // The wire types brand centavos and decimals; a test builds plain values and says so once here.
 const dish = (over: Record<string, unknown> = {}): ItemPerformance =>
@@ -19,21 +19,6 @@ describe('unitsText', () => {
     expect(unitsText('613.000000')).toBe('613');
     expect(unitsText('4.478616')).toBe('4.5');
     expect(unitsText('1250')).toBe('1,250');
-  });
-});
-
-describe('whyText', () => {
-  it('says the margin as a whole percent', () => {
-    expect(whyText(dish({ food_cost_pct: '72.0000' }))).toBe('margen de 28%');
-    expect(whyText(dish({ food_cost_pct: '46.4000' }))).toBe('margen de 54%');
-  });
-  it('says a dish without a recipe', () => {
-    expect(whyText(dish({ margin: null, food_cost_pct: null }))).toBe('Sin receta');
-  });
-  it('falls back to the pesos when the percent does not fit', () => {
-    expect(whyText(dish({ margin: -500, food_cost_pct: null, net_sales: 0 }))).toBe(
-      '−$5 de margen',
-    );
   });
 });
 

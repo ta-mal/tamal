@@ -90,6 +90,8 @@ select set_eq($$select p.proname::text from pg_proc p where p.pronamespace = 'ap
                     'read_payroll_entries', 'create_payroll_entry', 'update_payroll_entry', 'delete_payroll_entry',
                     -- TM-1357: the sales goals per branch and weekday
                     'read_sales_goals', 'replace_sales_goals',
+                    -- TM-1400: the card terminals (card_terminal_on and the checks are internal: no client)
+                    'read_card_terminals', 'create_card_terminal', 'update_card_terminal',
                     -- TM-196: the income statement (income_statement_days is internal: no client)
                     'read_income_statement',
                     -- TM-1112: sales and cost per dish (dish_performance is internal: no client)
@@ -173,7 +175,7 @@ select is((
   select count(*) from expected e full join actual a on a.name = e.name where e.labels is distinct from a.labels),
   0::bigint, 'enums in app match spec 5.3 and the Tamal data model (38 types, ordered labels)');
 
--- the 90 tables and their access class (spec 7.2.2; Tamal data model section 3) -------------------------------------------------------------
+-- the 91 tables and their access class (spec 7.2.2; Tamal data model section 3) -------------------------------------------------------------
 create temp table expected_class (tbl text primary key, cls text not null);
 insert into expected_class values
   -- TM-265 (security review): main's tables of costs, sales, purchases, alerts, imports, pending
@@ -236,6 +238,7 @@ insert into expected_class values
   ('recurring_expense','rls_class=L;loc_col=location_id;perm=finance.read'),
   ('payroll_entry','rls_class=L;loc_col=location_id;perm=finance.read'),
   ('sales_goal','rls_class=L;loc_col=location_id;perm=finance.read'),
+  ('card_terminal','rls_class=L;loc_col=location_id;perm=finance.read'),
   ('capture_usage','rls_class=X'),
   ('api_idempotency_key','rls_class=X'),
   -- TM-291: POS orders whose sales facts are held, refused or not whole; the backend's
@@ -250,11 +253,11 @@ insert into expected_class values
   -- #501: each change of an item's minimum weight, so the push checks a line at its day's minimum
   ('menu_item_min_weight_change','rls_class=X');
 
-select is((select count(*) from expected_class), 90::bigint, 'the expected list has 90 tables');
+select is((select count(*) from expected_class), 91::bigint, 'the expected list has 91 tables');
 select is((select count(*) from pg_class c full join expected_class e on e.tbl = c.relname
            where (c.relnamespace = 'public'::regnamespace and c.relkind = 'r' and e.tbl is null)
               or (e.tbl is not null and c.oid is null)),
-          0::bigint, 'public holds exactly the 90 domain tables');
+          0::bigint, 'public holds exactly the 91 domain tables');
 select is((select count(*) from pg_class c join expected_class e on e.tbl = c.relname
            where c.relnamespace = 'public'::regnamespace and obj_description(c.oid, 'pg_class') is distinct from e.cls),
           0::bigint, 'every table carries the access class of spec 7.2.2');

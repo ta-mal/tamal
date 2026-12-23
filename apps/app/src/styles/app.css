@@ -409,3 +409,61 @@ p {
     transition-duration: 0.01ms !important;
   }
 }
+
+/* the branch on screen; on a phone it takes the place of the person's name */
+.shell-branch {
+  padding: 5px 12px;
+  border-radius: 999px;
+  background: rgb(255 255 255 / 0.14);
+  color: #fff;
+  font-size: 0.875rem;
+  font-weight: 600;
+  white-space: nowrap;
+}
+.shell-change > .icon {
+  display: none;
+}
+@media (max-width: 599px) {
+  /* beside the branch there is room for the arrows only; the words stay for a screen reader */
+  .shell-change {
+    width: 44px;
+    padding: 0;
+  }
+  .shell-change > .icon {
+    display: block;
+    width: 18px;
+    height: 18px;
+    margin: auto;
+  }
+  .shell-change > span {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+  .shell-bar:has(.shell-branch) {
+    gap: 8px;
+  }
+  .shell-bar > .shell-branch {
+    flex-shrink: 1;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    padding: 4px 10px;
+    font-size: 0.8125rem;
+  }
+  .shell-bar:has(.shell-change) > .shell-branch {
+    padding-inline: 8px;
+    font-size: 0.75rem;
+  }
+  .shell-bar:has(.shell-branch) > .shell-context {
+    display: none;
+  }
+  .shell-bar:has(.shell-branch) > .btn {
+    margin-left: auto;
+  }
+  .shell-bar:has(.shell-branch) > .shell-change ~ .btn {
+    margin-left: 0;
+  }
+}

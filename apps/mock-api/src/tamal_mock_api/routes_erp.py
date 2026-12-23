@@ -694,6 +694,28 @@ def list_recurring_expenses(
 
 
 @router.get(
+    "/finance/card-terminals",
+    name="list_card_terminals",
+    tags=[FINANCE],
+    summary="List card terminals",
+    **perm(P.finance_read),
+)
+def list_card_terminals(
+    include_inactive: Annotated[bool, Query(description="Also return ended ones.")] = False,
+    location_id: Annotated[UUID | None, Query()] = None,
+    limit: Limit = 100,
+    cursor: CursorParam = None,
+) -> Page[f.CardTerminal]:
+    _location(location_id)
+    rows = [
+        t
+        for t in demo.CARD_TERMINALS
+        if include_inactive or t.ends_on is None or t.ends_on >= demo.TODAY
+    ]
+    return page(rows, limit, cursor)
+
+
+@router.get(
     "/finance/payroll",
     name="list_payroll_entries",
     tags=[FINANCE],
@@ -756,6 +778,24 @@ crud(
     listed=False,
     what_es="recurring expense",
     build=lambda b: f.RecurringExpense(id=uuid4(), version=1, **b.model_dump()),
+)
+crud(
+    router,
+    "/finance/card-terminals",
+    "card_terminal",
+    "card_terminals",
+    tag=FINANCE,
+    resource=f.CardTerminal,
+    create=f.CardTerminalCreate,
+    update=f.CardTerminalUpdate,
+    items=lambda: demo.CARD_TERMINALS,
+    read=P.finance_read,
+    write=P.settings_manage,
+    listed=False,
+    can_delete=False,
+    can_read=False,
+    what_es="card terminal",
+    build=lambda b: f.CardTerminal(id=uuid4(), version=1, **b.model_dump()),
 )
 crud(
     router,

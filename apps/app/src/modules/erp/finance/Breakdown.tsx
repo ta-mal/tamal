@@ -279,7 +279,7 @@ function Table({
             <th scope="col" className="num">
               {head.current}
             </th>
-            <th scope="col" className="finance-share-col">
+            <th scope="col" className="num finance-share-col">
               {T.ofSales}
             </th>
             <th scope="col" className="num finance-previous">
@@ -292,7 +292,9 @@ function Table({
         </thead>
         <tbody>
           {rows.map((r) => {
-            const hint = T.hints[r.key] ?? inside(r.detail);
+            const hint =
+              T.hints[r.key] ??
+              (r.key === 'card_fees' ? r.detail.map((d) => d.label).join(', ') : inside(r.detail));
             return (
               <Fragment key={r.key}>
                 <tr
@@ -311,12 +313,12 @@ function Table({
                           flip(r.key);
                         }}
                       >
-                        <span aria-hidden="true">{open.has(r.key) ? '▾' : '▸'}</span> {r.label}
+                        {r.label}&nbsp;<span aria-hidden="true">{open.has(r.key) ? '▾' : '▸'}</span>
                       </button>
                     ) : (
                       r.label
                     )}
-                    {hint !== '' && <span className="finance-hint"> · {hint}</span>}
+                    {hint !== '' && <span className="finance-hint">{hint}</span>}
                     {/* a phone hides the % column and says it here */}
                     {r.pct !== null && (
                       <span className="finance-under">{T.ofSalesShort(r.pct)}</span>
@@ -333,7 +335,16 @@ function Table({
                 {open.has(r.key) &&
                   r.detail.map((d) => (
                     <tr key={d.key} className="is-detail">
-                      <th scope="row">{d.label}</th>
+                      <th scope="row">
+                        {d.label}
+                        {d.note !== undefined && (
+                          <span className="finance-note">
+                            <span>{d.note[0]}</span>
+                            <i> · </i>
+                            <span>{d.note[1]}</span>
+                          </span>
+                        )}
+                      </th>
                       <Cells
                         r={d}
                         previousHead={head.previous}
