@@ -82,7 +82,7 @@ export function actionRows(order: Order, floor: Floor, canSell: boolean): Action
     noSell ??
     ((order.payments ?? []).length > 0
       ? T.mergePaid
-      : order.split_mode === 'by_item'
+      : order.split_mode === 'by_item' || order.split_mode === 'by_seat'
         ? T.mergeSplit
         : order.discount != null
           ? T.mergeDiscounted

@@ -9,6 +9,7 @@ import {
   placeDishes,
   seatSplit,
   splitByItem,
+  splitBySeat,
   splitEqual,
   splitLocked,
 } from '../../../local/splitDocs';
@@ -32,6 +33,8 @@ interface Props {
   /** Saves the split; rejects with the refusal. */
   onEqual: (parts: number) => Promise<void>;
   onByItem: (count: number, placement: Record<string, number>) => Promise<void>;
+  /** #1289: one check per seat, the dishes with no seat shared evenly. */
+  onBySeat: () => Promise<void>;
   onSingle: () => Promise<void>;
   onClose: () => void;
 }
@@ -52,6 +55,7 @@ export function SplitSheet({
   seatsEnabled,
   onEqual,
   onByItem,
+  onBySeat,
   onSingle,
   onClose,
 }: Props) {
@@ -59,22 +63,20 @@ export function SplitSheet({
   // #1201 "Por asiento": one check per seat in use (design 5.5, 1 tap).
   const bySeat = seatsEnabled === true && !locked ? seatSplit(order) : null;
   const bySeatSaved = useMemo(() => {
-    if (bySeat === null || order.split_mode !== 'by_item' || order.checks.length !== bySeat.count) {
+    if (bySeat === null || order.split_mode !== 'by_seat' || order.checks.length !== bySeat.count) {
       return false;
     }
     const now = currentPlacement(order);
     return Object.entries(bySeat.placement).every(([line, seq]) => now[line] === seq);
   }, [order, bySeat]);
-  // Dishes with no seat, named after "Por asiento" put them on check 1 for the person to place.
-  const [unseated, setUnseated] = useState<string[] | null>(null);
   const lines = useMemo(() => (order.lines ?? []).filter(counts), [order.lines]);
-  const [mode, setMode] = useState<Mode>(order.split_mode === 'by_item' ? 'by_item' : 'equal');
+  // A split by seat is a split by dish whose dishes sit where the order holds them (#1289).
+  const byDish = order.split_mode === 'by_item' || order.split_mode === 'by_seat';
+  const [mode, setMode] = useState<Mode>(byDish ? 'by_item' : 'equal');
   const [parts, setParts] = useState(
     order.split_mode === 'equal' ? Math.max(2, order.checks.length) : 2,
   );
-  const [count, setCount] = useState(
-    order.split_mode === 'by_item' ? Math.max(2, order.checks.length) : 2,
-  );
+  const [count, setCount] = useState(byDish ? Math.max(2, order.checks.length) : 2);
   // What the person chose. A dish with no choice (it arrived or changed after the sheet opened)
   // stays where the order holds it, else on check 1 (`placeDishes`).
   const [picked, setPlacement] = useState<Record<string, number>>(() => openingChoices());
@@ -85,19 +87,35 @@ export function SplitSheet({
   const [busy, setBusy] = useState(false);
   const [failure, setFailure] = useState<string | null>(null);
 
+  // #1289: a saved split by seat, shown by dish and left untouched, stays a split by seat: its
+  // preview is the saved check totals (the shared dishes divided), and "Dividir" saves it again
+  // as it is, never as a split by dish that would put every shared dish on one check.
+  const keepsSeats = useMemo(() => {
+    if (order.split_mode !== 'by_seat' || mode !== 'by_item') return false;
+    const seats = seatSplit(order);
+    if (seats?.count !== count) return false;
+    const now = currentPlacement(order);
+    // The rows must show what the saved split bills: every dish with a seat on its seat's check.
+    return (
+      Object.entries(placement).every(([line, seq]) => now[line] === seq) &&
+      Object.entries(seats.placement).every(([line, seq]) => placement[line] === seq)
+    );
+  }, [order, mode, count, placement]);
+
   // What the order would look like: the check totals, or the refusal that stops it.
   const preview = useMemo(() => {
     const actor = { by: order.opened_by, deviceId: order.device_id, now: Date.now() };
     try {
-      const result =
-        mode === 'equal'
+      const result = keepsSeats
+        ? splitBySeat(order, actor)
+        : mode === 'equal'
           ? splitEqual(order, parts, actor)
           : splitByItem(order, count, new Map(Object.entries(placement)), actor);
       return { totals: [...result.checks].sort((a, b) => a.seq - b.seq), problem: null };
     } catch (error) {
       return { totals: [], problem: error };
     }
-  }, [order, mode, parts, count, placement]);
+  }, [order, mode, parts, count, placement, keepsSeats]);
 
   const problem =
     preview.problem instanceof PosError && preview.problem.code === 'empty_check'
@@ -176,7 +194,13 @@ export function SplitSheet({
                 aria-disabled={busy || problem !== null}
                 onClick={() => {
                   if (busy || problem !== null) return;
-                  void run(() => (mode === 'equal' ? onEqual(parts) : onByItem(count, placement)));
+                  void run(() =>
+                    keepsSeats
+                      ? onBySeat()
+                      : mode === 'equal'
+                        ? onEqual(parts)
+                        : onByItem(count, placement),
+                  );
                 }}
               >
                 <span>{busy ? T.saving : T.confirm}</span>
@@ -203,22 +227,17 @@ export function SplitSheet({
                   onClick={() => {
                     if (bySeatSaved) {
                       onClose();
-                    } else if (bySeat.shared.length === 0) {
-                      void run(() => onByItem(bySeat.count, bySeat.placement));
                     } else {
-                      // The dishes with no seat start on check 1: the person places them.
-                      setMode('by_item');
-                      setCount(bySeat.count);
-                      setPlacement({
-                        ...bySeat.placement,
-                        ...Object.fromEntries(bySeat.shared.map((line) => [line.id, 1])),
-                      });
-                      setUnseated(bySeat.shared.map((line) => line.name));
+                      void run(onBySeat);
                     }
                   }}
                 >
                   {T.bySeat}
-                  <small>{T.bySeatCount(bySeat.count)}</small>
+                  <small>
+                    {bySeat.shared.length === 0
+                      ? T.bySeatCount(bySeat.count)
+                      : T.bySeatShared(bySeat.count)}
+                  </small>
                 </button>
               </div>
             )}
@@ -294,7 +313,6 @@ export function SplitSheet({
                   {/* A dish on a check that no longer exists shows on check 1 (`placeDishes`). */}
                   {stepper(count, setCount)}
                 </div>
-                {unseated !== null && <p className="pos-split-note">{T.unseated(unseated)}</p>}
                 <ul className="pos-split-lines">
                   {lines.map((line) => (
                     <li key={line.id}>

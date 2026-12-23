@@ -1,6 +1,6 @@
 import type { Order, OrderLine } from '@tamal/api-client';
 import { counts } from '@tamal/money';
-import { type Actor, eventOf, instantOf, PosError, saved, uuidv7 } from './orderDocs';
+import { type Actor, eventOf, instantOf, PosError, saved, seatCheck, uuidv7 } from './orderDocs';
 import type { JoinDeps } from './tableJoin';
 
 /**
@@ -64,7 +64,8 @@ export function moveStranded(
   const copies: OrderLine[] = lines.map((line) => ({
     ...line,
     id: uuidv7(actor.now),
-    check_id: home.id,
+    // #1289: on a bill split by seat a dish with a seat goes on its seat's check, as a new one does.
+    check_id: seatCheck(target, line.seat) ?? home.id,
     created_at: at,
     created_by: actor.by,
     device_id: actor.deviceId,

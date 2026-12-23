@@ -467,6 +467,26 @@ def test_the_split_follows_its_last_change_whole() -> None:
     assert merged.flags == []
 
 
+def test_a_split_by_seat_shares_what_has_no_seat_whatever_the_order_of_arrival() -> None:
+    """#1289: the dish with no seat is divided between the checks of the split; a dish another
+    tablet adds meanwhile joins the shared ones, and every order of arrival ends the same."""
+    seated = [
+        line(1, 1000).model_copy(update={"seat": 1}),
+        line(2, 2000, check_n=2).model_copy(update={"seat": 2}),
+    ]
+    two = [check(1), check(2)]
+    base = order([*seated, line(3, 1001)], checks=two, split_mode=p.SplitMode.by_item)
+    a = edit(base, 10, split_mode=p.SplitMode.by_seat, checks=two)
+    b = edit(base, 20, lines=[*base.lines, line(4, 3, device=1, t=20)])
+    merged = any_order(base, a, b)
+    assert merged.split_mode is p.SplitMode.by_seat
+    assert [c.equal_part for c in merged.checks] == [None, None]
+    # shared: 1001 + 3 = 1004, 502 each; the totals are what the rules give (rate 16 % in 'line')
+    assert [c.totals.total for c in merged.checks] == [1502, 2502]
+    assert sum(c.totals.total for c in merged.checks) == merged.totals.total == 4004
+    assert merged.flags == []
+
+
 def test_two_splits_at_the_same_instant_still_give_one_answer() -> None:
     base = order([line(1, 9000)])
     two = [check(1), check(2)]

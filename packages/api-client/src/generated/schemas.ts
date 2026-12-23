@@ -1,5 +1,5 @@
 /**
- * Generated from packages/api-contracts/openapi/tamal.v1.json (contract 0.73.0).
+ * Generated from packages/api-contracts/openapi/tamal.v1.json (contract 0.75.0).
  * Do not edit: run `pnpm generate:api`.
  */
 export type AdjustmentKind = 'opening_balance' | 'manual_adjustment';
@@ -1164,7 +1164,7 @@ export interface GuestCheck {
 export interface GuestBillLine {
   /** What it costs after discounts, with IVA. */
   amount: Centavos;
-  /** The check the line is on; null when the order is split in equal parts. */
+  /** The check the line is on; null when the order is split in equal parts, and for a dish with no seat in a split by seat (shared by every check, since v0.75.0). */
   check_id: string | null;
   /** Its own discount and its share of the order's. */
   discount: Centavos;
@@ -2028,7 +2028,7 @@ export interface Payment {
   tip_approval?: TipApproval | null;
 }
 
-export type SplitMode = 'none' | 'by_item' | 'equal';
+export type SplitMode = 'none' | 'by_item' | 'equal' | 'by_seat';
 export type OrderStatus = 'open' | 'closed' | 'cancelled';
 export interface Order {
   /** The waiter the order belongs to now. */

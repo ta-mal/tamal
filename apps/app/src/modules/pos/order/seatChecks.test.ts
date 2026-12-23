@@ -39,6 +39,16 @@ describe('a check of a split by seat is named by its seat (#1321)', () => {
     expect(nameOf(split, 2)).toBe('Asiento 4');
   });
 
+  it('names the checks of a split with shared dishes too (#1289)', () => {
+    const shared = orderOf(
+      'by_seat',
+      ['c1', 'c2'],
+      [line('a', 'c1', 1), line('b', 'c2', 3), line('c', 'c1', null)],
+    );
+    expect(nameOf(shared, 0)).toBe('Asiento 1');
+    expect(nameOf(shared, 1)).toBe('Asiento 3');
+  });
+
   it('falls back to the numbered name when a check mixes seats or holds no seat', () => {
     const mixed = orderOf(
       'by_item',

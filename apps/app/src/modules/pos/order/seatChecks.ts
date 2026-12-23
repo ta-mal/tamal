@@ -10,7 +10,7 @@ import { S } from '../../../strings';
  * never mix two kinds. Null: this check has no seat name.
  */
 export function seatCheckName(order: Order, check: Check): string | null {
-  if (order.split_mode !== 'by_item') return null;
+  if (order.split_mode !== 'by_item' && order.split_mode !== 'by_seat') return null;
   const inSplit = order.checks.filter((each) => each.in_split !== false);
   if (inSplit.length < 2) return null;
   const seatOf = new Map<string, number>();

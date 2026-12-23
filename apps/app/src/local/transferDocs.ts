@@ -209,7 +209,8 @@ export function mergeBlock(source: Order, target: Order): PosError | null {
   if (note !== null && note.length > NOTE_MAX) {
     return new PosError('merge_note_long', 'the notes of both orders together are too long');
   }
-  if (source.split_mode === 'by_item' || target.split_mode === 'by_item') {
+  const byDish = (mode: Order['split_mode']): boolean => mode === 'by_item' || mode === 'by_seat';
+  if (byDish(source.split_mode) || byDish(target.split_mode)) {
     return new PosError('merge_split', 'an order split by dish must go back to one check first');
   }
   return null;

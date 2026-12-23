@@ -63,6 +63,8 @@ interface LineSeed {
   /** Another line replaced it and counts in its place (`superseded_by`). */
   superseded: boolean;
   checkPick: number;
+  /** #1289: 0 is a dish with no seat; any other value is its seat. */
+  seatPick: number;
   secondsLater: number;
 }
 
@@ -176,6 +178,7 @@ function aLine(large: boolean): fc.Arbitrary<LineSeed> {
     voided: oneIn(10),
     superseded: oneIn(12),
     checkPick: fc.nat(1000),
+    seatPick: fc.nat(4),
     secondsLater: fc.integer({ min: 0, max: 2 }),
   });
 }
@@ -256,7 +259,7 @@ function build(seed: OrderSeed): Order {
   const modes: readonly SplitMode[] =
     seed.members === 1
       ? ['none', 'none', 'by_item']
-      : ['equal', 'equal', 'by_item', 'by_item', 'none'];
+      : ['equal', 'equal', 'by_item', 'by_item', 'none', 'by_seat', 'by_seat'];
   const mode = modes[seed.modePick % modes.length] ?? 'none';
   const bySeq = [...numbered].sort((a, b) => a.seq - b.seq);
   const checks: Check[] = numbered.map((each) => ({
@@ -289,6 +292,7 @@ function build(seed: OrderSeed): Order {
       price: line.price as Centavos,
       tax_rate: line.rate as DecimalString,
       check_id: id(1, pick(line.checkPick)),
+      ...(line.seatPick === 0 ? {} : { seat: line.seatPick }),
       created_at: at(seconds),
       created_by: STAFF,
       device_id: id(7, 2),

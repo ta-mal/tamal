@@ -763,6 +763,9 @@ export const S = {
       // DECISION (proposed, 2026-12-20, #1148): the screen says what the paper bill says: the
       // table's total on one part of an equal split, and what another check's payment covers.
       billTableTotal: 'Total de la mesa',
+      // DECISION (proposed, recommended default, #1289): on a check split by seat, the row with
+      // its part of the dishes with no seat. Text: "Compartido entre 3".
+      billShared: (checks: number) => `Compartido entre ${checks}`,
       billPaid: 'Pagado',
       billCredit: 'Abonado en otra cuenta',
       billDue: 'Por pagar',
@@ -893,12 +896,12 @@ export const S = {
       byItem: 'Por platillo',
       // DECISION (proposed, recommended default, #1201, design 08 section 5.5): "Por asiento", 1
       // tap, one check per seat in use, shown only when the location turned seats on. A dish with
-      // no seat cannot be shared between checks (the contract has no such split), so it starts on
-      // check 1 and the sheet says so. Text: "Por asiento", "2 asientos", "Sin asiento: ...".
+      // no seat is shared evenly by all the checks (#1289, contract 0.75.0 `by_seat`, the extra
+      // centavo to the first check), so the split is still 1 tap. Text: "Por asiento",
+      // "2 asientos", "2 asientos · lo sin asiento se reparte".
       bySeat: 'Por asiento',
       bySeatCount: (count: number) => `${count} asientos`,
-      unseated: (names: readonly string[]) =>
-        `Sin asiento: ${names.join(', ')}. Empiezan en la cuenta 1: cámbialos aquí abajo si no es así.`,
+      bySeatShared: (count: number) => `${count} asientos · lo sin asiento se reparte`,
       mode: 'Cómo dividir',
       parts: 'Partes',
       // #1165 (proposed): tapping a number splits at once (design 5.5); "Otro" opens the stepper.
