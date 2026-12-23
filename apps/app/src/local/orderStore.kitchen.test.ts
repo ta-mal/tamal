@@ -1,4 +1,4 @@
-import type { Order, Station } from '@tamal/api-client';
+import type { Order, Permission, Station } from '@tamal/api-client';
 import { describe, expect, it } from 'vitest';
 import { openTestDb } from '../db/drivers/node.testing';
 import { migrate } from '../db/schema';
@@ -38,12 +38,25 @@ async function tablet() {
   let clock = Date.parse('2026-12-16T18:00:00Z');
   const commands = createOrderCommands(
     () => Promise.resolve(db),
-    { staffId: ANA.id, deviceId: id(900), folioPrefix: 'A', permissions: ['pos.sell'] },
+    {
+      staffId: ANA.id,
+      deviceId: id(900),
+      folioPrefix: 'A',
+      permissions: ['pos.sell', 'pos.kitchen'],
+    },
     () => (clock += 1000),
     () => NO_PRINTER,
   );
   const now = () => clock + 1000;
-  return { db, commands, now };
+  /** The same tablet as another person, holding `permissions` (a cook holds only `pos.kitchen`). */
+  const as = (permissions: Permission[]) =>
+    createOrderCommands(
+      () => Promise.resolve(db),
+      { staffId: id(399), deviceId: id(900), folioPrefix: 'A', permissions },
+      () => (clock += 1000),
+      () => NO_PRINTER,
+    );
+  return { db, commands, now, as };
 }
 
 const stations = [COCINA, BARRA];
@@ -75,6 +88,41 @@ describe('the Cocina tickets', () => {
     const ready = (saved?.events ?? []).filter((e) => e.kind === 'kitchen_ready');
     expect(ready).toHaveLength(1);
     expect(ready[0]?.data).toMatchObject({ station_id: COCINA.id, line_ids: ticket?.lineIds });
+  });
+
+  it('a cook (pos.kitchen alone) clears a ticket but sells nothing (TM-1441)', async () => {
+    const { db, commands, now, as } = await tablet();
+    const order = await commands.addDish(
+      { orderId: null, tableId: TABLE_ID },
+      { menuItemId: TACO.id },
+    );
+    await commands.sendOrder(order.id);
+    const [ticket] = kitchenTickets(await readKitchenOrders(db, now()), stations, COCINA.id, now());
+    const cook = as(['pos.kitchen']);
+    await expect(
+      cook.addDish({ orderId: order.id, tableId: null }, { menuItemId: TACO.id }),
+    ).rejects.toMatchObject({ code: 'sell_permission_missing' });
+    await expect(cook.sendOrder(order.id)).rejects.toMatchObject({
+      code: 'sell_permission_missing',
+    });
+    await cook.markKitchenReady(order.id, COCINA.id, ticket?.lineIds ?? []);
+    const saved = await readOrder(db, order.id);
+    expect((saved?.events ?? []).filter((e) => e.kind === 'kitchen_ready')).toHaveLength(1);
+  });
+
+  it('a person without pos.kitchen cannot clear a ticket, selling or not', async () => {
+    const { db, commands, now, as } = await tablet();
+    const order = await commands.addDish(
+      { orderId: null, tableId: TABLE_ID },
+      { menuItemId: TACO.id },
+    );
+    await commands.sendOrder(order.id);
+    const [ticket] = kitchenTickets(await readKitchenOrders(db, now()), stations, COCINA.id, now());
+    await expect(
+      as(['pos.sell']).markKitchenReady(order.id, COCINA.id, ticket?.lineIds ?? []),
+    ).rejects.toMatchObject({ code: 'kitchen_permission_missing' });
+    const saved = await readOrder(db, order.id);
+    expect((saved?.events ?? []).filter((e) => e.kind === 'kitchen_ready')).toHaveLength(0);
   });
 
   it('a second send is its own ticket, an addition, newest last', async () => {

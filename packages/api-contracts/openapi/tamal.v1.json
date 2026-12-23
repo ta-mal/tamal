@@ -9233,6 +9233,7 @@
           "pos.reopen",
           "pos.shift",
           "pos.cash_movement",
+          "pos.kitchen",
           "catalog.read",
           "catalog.write",
           "staff.manage",
@@ -41286,6 +41287,7 @@
       "inventory.write",
       "pos.cash_movement",
       "pos.discount",
+      "pos.kitchen",
       "pos.pay",
       "pos.reopen",
       "pos.sell",
@@ -41302,6 +41304,7 @@
       "catalog.read",
       "inventory.waste",
       "pos.cash_movement",
+      "pos.kitchen",
       "pos.pay",
       "pos.sell",
       "pos.shift"
@@ -41310,7 +41313,8 @@
       "catalog.read",
       "inventory.count",
       "inventory.read",
-      "inventory.waste"
+      "inventory.waste",
+      "pos.kitchen"
     ],
     "manager": [
       "alerts.read",
@@ -41324,6 +41328,7 @@
       "inventory.write",
       "pos.cash_movement",
       "pos.discount",
+      "pos.kitchen",
       "pos.pay",
       "pos.reopen",
       "pos.sell",
@@ -41349,6 +41354,7 @@
       "inventory.write",
       "pos.cash_movement",
       "pos.discount",
+      "pos.kitchen",
       "pos.pay",
       "pos.reopen",
       "pos.sell",
@@ -41371,6 +41377,7 @@
     ],
     "waiter": [
       "catalog.read",
+      "pos.kitchen",
       "pos.sell"
     ]
   }

@@ -441,6 +441,7 @@ export type Permission =
   | 'pos.reopen'
   | 'pos.shift'
   | 'pos.cash_movement'
+  | 'pos.kitchen'
   | 'catalog.read'
   | 'catalog.write'
   | 'staff.manage'

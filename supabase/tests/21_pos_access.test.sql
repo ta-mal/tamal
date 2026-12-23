@@ -6,18 +6,20 @@ begin;
 select * from no_plan();
 
 -- app.role_permissions: the table of tamal_contracts.permissions -------------------------------
-select is(cardinality(app.role_permissions('owner')), 24, 'owner holds the 24 permissions');
+select is(cardinality(app.role_permissions('owner')), 25, 'owner holds the 25 permissions');
+select is((select array_agg(r::text order by r::text) from unnest(enum_range(null::app.member_role)) r where 'pos.kitchen' = any (app.role_permissions(r::text))),
+          array['admin', 'cashier', 'kitchen', 'manager', 'owner', 'waiter'], 'pos.kitchen (TM-1441): the Cocina screen is for everyone but support');
 select is((select array_agg(r::text order by r::text) from unnest(enum_range(null::app.member_role)) r where 'sales.review' = any (app.role_permissions(r::text))),
           array['admin', 'manager', 'owner'], 'sales.review (#344): owner, admin and manager hold it, support does not');
 select is(app.role_permissions('admin'), app.role_permissions('owner'), 'admin holds what the owner holds');
 select is((select array_agg(p order by p) from unnest(app.role_permissions('owner')) p where p <> all (app.role_permissions('manager'))),
           array['finance.read', 'finance.write', 'settings.manage'], 'a manager lacks profit and settings, nothing else');
 select is((select array_agg(p order by p) from unnest(app.role_permissions('cashier')) p),
-          array['catalog.read', 'inventory.waste', 'pos.cash_movement', 'pos.pay', 'pos.sell', 'pos.shift'], 'cashier');
+          array['catalog.read', 'inventory.waste', 'pos.cash_movement', 'pos.kitchen', 'pos.pay', 'pos.sell', 'pos.shift'], 'cashier');
 select is((select array_agg(p order by p) from unnest(app.role_permissions('waiter')) p),
-          array['catalog.read', 'pos.sell'], 'waiter');
+          array['catalog.read', 'pos.kitchen', 'pos.sell'], 'waiter');
 select is((select array_agg(p order by p) from unnest(app.role_permissions('kitchen')) p),
-          array['catalog.read', 'inventory.count', 'inventory.read', 'inventory.waste'], 'kitchen');
+          array['catalog.read', 'inventory.count', 'inventory.read', 'inventory.waste', 'pos.kitchen'], 'kitchen');
 select is((select array_agg(p order by p) from unnest(app.role_permissions('support')) p),
           array['alerts.read', 'catalog.read', 'costing.read', 'inventory.read', 'purchasing.read', 'reports.read'], 'support reads, never sells or approves');
 select is(app.role_permissions('chef'), '{}'::text[], 'an unknown role holds nothing');
@@ -43,6 +45,9 @@ end $$;
 select is(pg_temp.eval('{"app_role":"owner"}', $q$app.has_permission('reports.read')$q$), 'true', 'an owner holds reports.read');
 select is(pg_temp.eval('{"app_role":"support"}', $q$app.has_permission('reports.read')$q$), 'true', 'support holds reports.read');
 select is(pg_temp.eval('{"app_role":"support"}', $q$app.has_permission('devices.manage')$q$), 'false', 'support does not manage devices');
+select is(pg_temp.eval('{"app_role":"kitchen","session":"pin"}', $q$app.has_permission('pos.kitchen')$q$), 'true', 'a cook in by PIN holds pos.kitchen (TM-1441)');
+select is(pg_temp.eval('{"app_role":"kitchen","session":"pin"}', $q$app.has_permission('pos.sell')$q$), 'false', 'and not pos.sell: a cook takes no order');
+select is(pg_temp.eval('{"app_role":"support"}', $q$app.has_permission('pos.kitchen')$q$), 'false', 'support has no Cocina');
 -- TM-265: a PIN session holds its role's permissions less the eight that need an account
 select is(app.pin_session_excluded_permissions(), array['staff.manage', 'devices.manage', 'settings.manage', 'finance.read', 'finance.write', 'sales.review', 'costing.read', 'purchasing.read'],
           'what a PIN never opens: people, devices, settings, the money of the business, approving held sales, what dishes cost and what purchases cost');

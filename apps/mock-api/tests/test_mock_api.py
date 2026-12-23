@@ -267,7 +267,7 @@ def test_me_follows_the_role() -> None:
     owner = client.get("/v1/me").json()
     waiter = client.get("/v1/me", headers={"Authorization": "Bearer mock-waiter"}).json()
     assert "finance.read" in owner["permissions"]
-    assert waiter["permissions"] == ["catalog.read", "pos.sell"]
+    assert waiter["permissions"] == ["catalog.read", "pos.kitchen", "pos.sell"]
     assert waiter["staff_id"] == str(demo.ANA)
 
 
