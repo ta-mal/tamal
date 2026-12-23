@@ -209,15 +209,14 @@
   font-size: 13px;
   color: var(--muted-foreground);
 }
-/* On a phone the amount gets the whole row, so a figure like 100.00 shows (D22). */
+/* "Otro monto" is the longest word: it gets the larger share so it never spills. */
+.pos-divide .pos-chip:last-child {
+  flex-grow: 1.6;
+}
 @media (max-width: 440px) {
   .pos-divide .pos-chip {
     padding: 0 2px;
     font-size: 14px;
-  }
-  .pos-pay-row.pos-pay-amount {
-    grid-template-columns: minmax(0, 1fr);
-    row-gap: 6px;
   }
 }
 .pos-quick-cash {
@@ -309,6 +308,16 @@
   min-height: 24px;
   font-size: 16px;
 }
+/* A small phone (360 x 640) with a split table also shows the checks row and Dividir el pago
+   (D22): the bills give back a few pixels, still above the 48 px of a touch target. */
+@media (max-height: 680px) {
+  .pos-item-form.pos-pay {
+    gap: 5px;
+  }
+  .pos-pay-cash .pos-quick-cash .pos-chip {
+    min-height: 48px;
+  }
+}
 .pos-pay-cash .pos-change b {
   font-size: 22px;
 }
@@ -377,12 +386,19 @@
   .pos-pay {
     gap: 8px;
   }
-  .pos-pay-lean > .pos-label {
+  .pos-pay-lean > .pos-label,
+  .pos-divide-label {
     position: absolute;
     width: 1px;
     height: 1px;
     overflow: hidden;
     clip-path: inset(50%);
     white-space: nowrap;
+  }
+  /* D22: with its name left for readers, the amount takes the whole row, so 100.00 shows and
+     the chips below say what it is for. */
+  .pos-pay-row.pos-pay-amount {
+    grid-template-columns: minmax(0, 1fr);
+    row-gap: 6px;
   }
 }

@@ -536,7 +536,7 @@ function PayForm({ order, commands, onClose, onDone }: PayFormProps) {
           </div>
         </div>
 
-        <div className="pos-group pos-pay-row pos-pay-amount">
+        <div className="pos-group pos-pay-row pos-pay-lean pos-pay-amount">
           <label className="pos-label" htmlFor={`${formId}-amount`}>
             <span>{T.amount}</span>
             <em>{T.amountHint}</em>
