@@ -119,7 +119,7 @@ export function stationsNote(
  * stay as they are (each says its own reason) and `next`'s entries follow, with their own why.
  */
 export function withPrevious(before: SendNote | null, next: SendNote): SendNote {
-  if (before === null || before.tone !== 'bad') return next;
+  if (before?.tone !== 'bad') return next;
   const lead = before.lead ?? (before.items === undefined ? before.text : undefined);
   const known = new Set((before.items ?? []).map((i) => `${i.stationId}:${i.title}`));
   const added = (next.items ?? [])
@@ -666,7 +666,9 @@ export function useOrderActions(
     if (left.length === 0) return;
     // #1195: what the failed save already said (its error and the stations left without a
     // ticket) stays; the tickets nobody could tell about are added to it.
-    const put = (next: SendNote) => setSendNote((before) => withPrevious(before, next));
+    const put = (next: SendNote) => {
+      setSendNote((before) => withPrevious(before, next));
+    };
     if (sentNote.items?.length === 0) put(unsent);
     else if (unsent.items?.length === 0) put(sentNote);
     else {
