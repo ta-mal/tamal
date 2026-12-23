@@ -3,7 +3,7 @@ import { type ApiClient, isApiError, type Permission, type PosStaff } from '@tam
 import type { Paired, Tablet } from '../device/tablet';
 import { createAuthority } from '../pin/authority';
 import { heldDestination, noteWhere } from '../pin/resume';
-import { destinationsFor, posOnly } from '../modules/access';
+import { destinationsFor, landingFor, posOnly } from '../modules/access';
 import { PosContext, type PosContextValue } from '../modules/pos/PosContext';
 import { useWaitersCollect, withWaiterCollect } from '../modules/pos/waiterCollect';
 import { sessionApi, TabletErpContext, type TabletErpValue } from '../shell/tabletErp';
@@ -125,7 +125,8 @@ export function HomeScreen({
   );
   // D27: after an idle lock the same person's PIN returns to the place they had open.
   const [backTo] = useState(() => heldDestination(person.id) ?? undefined);
-  const { current, go, moved } = useDestination(destinations, backTo);
+  // TM-1441: a cook with no earlier place lands on Cocina, not on the first stock screen.
+  const { current, go, moved } = useDestination(destinations, backTo ?? landingFor(destinations));
   const currentKey = current?.key ?? null;
   useEffect(() => {
     noteWhere({ destination: currentKey });
