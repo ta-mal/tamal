@@ -95,28 +95,17 @@ async function covered(page: Page): Promise<string[]> {
   });
 }
 
-/** Where every tile is (top, left): it must not change when the notice comes. */
-async function tilePlaces(page: Page): Promise<string[]> {
-  return page.evaluate(() =>
-    [...document.querySelectorAll('.pos-order .pos-tile')].map((tile) => {
-      const r = tile.getBoundingClientRect();
-      return `${tile.textContent.trim().slice(0, 16)}@${String(Math.round(r.top))},${String(Math.round(r.left))}`;
-    }),
-  );
-}
-
-/** The menu pane's box and how many dish rows lie whole in it: the notice must not take a band. */
+/**
+ * The menu pane's box and its scroll place: the notice must not take a band off it, nor scroll
+ * it, so no dish moves under a finger. (The dishes themselves are not compared: tests running
+ * beside this one add dishes to the shared menu, which moves tiles on its own.)
+ */
 async function paneState(page: Page): Promise<string> {
   return page.evaluate(() => {
-    const box = document.querySelector('.pos-order .pos-menu')?.getBoundingClientRect();
-    if (box === undefined) return 'no menu';
-    const tops = new Set<number>();
-    for (const tile of document.querySelectorAll('.pos-order .pos-tile')) {
-      const r = tile.getBoundingClientRect();
-      if (r.width > 0 && r.top >= box.top && r.bottom <= box.bottom + 1)
-        tops.add(Math.round(r.top));
-    }
-    return `pane ${String(Math.round(box.top))}-${String(Math.round(box.bottom))}, ${String(tops.size)} whole rows`;
+    const pane = document.querySelector('.pos-order .pos-menu');
+    if (pane === null) return 'no menu';
+    const box = pane.getBoundingClientRect();
+    return `pane ${String(Math.round(box.top))}-${String(Math.round(box.bottom))}, scrolled ${String(Math.round(pane.scrollTop))}`;
   });
 }
 
@@ -178,7 +167,6 @@ for (const size of SIZES) {
       // The top row, nothing scrolled.
       await own(page, names[0] ?? '').scrollIntoViewIfNeeded();
       await page.waitForTimeout(300);
-      const before = await tilePlaces(page);
       const pane = await paneState(page);
       await tapDish(own(page, names[0] ?? ''));
       await expect(toast).toBeVisible();
@@ -188,10 +176,9 @@ for (const size of SIZES) {
       const box = await noticeBox(page);
       expect(box.height, 'the notice is one row').toBeLessThanOrEqual(52);
       expect(box.inside, 'the notice is on the screen').toBe(true);
-      expect(await tilePlaces(page), 'no dish moved when the notice came').toEqual(before);
       await toast.getByRole('button', { name: 'Deshacer' }).click();
       await expect(toast).toHaveCount(0);
-      expect(await tilePlaces(page), 'no dish moved when the notice left').toEqual(before);
+      expect(await paneState(page), 'the pane is as it was when the notice left').toBe(pane);
 
       // Scrolled so that the test's last own dish is at the foot of the menu: the lowest whole
       // dish, the one a bottom notice used to cover.
@@ -199,16 +186,12 @@ for (const size of SIZES) {
         el.scrollIntoView({ block: 'end' });
       });
       await page.waitForTimeout(300);
-      const scrolled = await tilePlaces(page);
       const scrolledPane = await paneState(page);
       await tapLowestWhole(page, stamp);
       await expect(toast).toBeVisible();
       await shot(page, 'undo-lowest-row');
       expect(await paneState(page), 'scrolled: the notice took no band').toBe(scrolledPane);
       expect(await covered(page), 'after a tap on the lowest whole row').toEqual([]);
-      expect(await tilePlaces(page), 'no dish moved when the notice came (scrolled)').toEqual(
-        scrolled,
-      );
     });
 
     if (isPhone(size)) {
