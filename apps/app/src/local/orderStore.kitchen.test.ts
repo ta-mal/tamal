@@ -118,6 +118,20 @@ describe('the Cocina tickets', () => {
     expect(ticket?.lines.map((l) => l.voided)).toEqual([true]);
   });
 
+  it('a cancelled order keeps its ticket with every dish under NO PREPARAR', async () => {
+    const { db, commands, now } = await tablet();
+    const order = await commands.addDish(
+      { orderId: null, tableId: TABLE_ID },
+      { menuItemId: TACO.id },
+    );
+    await commands.sendOrder(order.id);
+    const sent = await readOrder(db, order.id);
+    if (sent === null) throw new Error('the order is on the tablet');
+    const cancelled = { ...sent, status: 'cancelled' } as Order;
+    const [ticket] = kitchenTickets([cancelled], stations, COCINA.id, now());
+    expect(ticket?.lines.map((l) => l.voided)).toEqual([true]);
+  });
+
   it('drops a ticket sent more than half a day ago and counts minutes without going negative', async () => {
     const { db, commands, now } = await tablet();
     const order = await commands.addDish(

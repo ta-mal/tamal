@@ -108,6 +108,11 @@ export function kitchenTickets(
       const shown = [...liveLineIds(order, ids)]
         .map((id) => byId.get(id))
         .filter((line): line is OrderLine => line !== undefined);
+      // Nothing of the ticket is on the order any more: nothing to show.
+      if (shown.length === 0) return;
+      // A cancelled order keeps its dishes as they were (they are not voided one by one): the
+      // cook still sees the ticket, with every dish under "NO PREPARAR", until "Listo".
+      const cancelled = order.status === 'cancelled';
       found.push({
         key: `${order.id}:${event.id}`,
         orderId: order.id,
@@ -115,7 +120,10 @@ export function kitchenTickets(
         stationId,
         sentAt: event.at,
         lineIds: ids,
-        lines: shown.map((line) => view(line, weightItems)),
+        lines: shown.map((line) => ({
+          ...view(line, weightItems),
+          voided: cancelled || line.void != null,
+        })),
         addition: index > 0,
       });
     });
