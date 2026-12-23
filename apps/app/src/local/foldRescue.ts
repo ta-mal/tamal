@@ -1,6 +1,7 @@
 import type { Order, OrderLine } from '@tamal/api-client';
 import { counts } from '@tamal/money';
 import { type Actor, eventOf, instantOf, PosError, placeNewDish, saved, uuidv7 } from './orderDocs';
+import { dishLines, foldOrigin, stableId, stillHolds } from './foldIds';
 import type { JoinDeps } from './tableJoin';
 
 /**
@@ -51,6 +52,7 @@ export function moveStranded(
   target: Order,
   lines: readonly OrderLine[],
   actor: Actor,
+  copyIds: Readonly<Record<string, string>> = {},
 ): { source: Order; target: Order } {
   if (target.status !== 'open') {
     throw new PosError('order_not_open', 'only an open order can take the dishes');
@@ -62,7 +64,7 @@ export function moveStranded(
   const ids = new Set(lines.map((line) => line.id));
   const copies: OrderLine[] = lines.map((line) => ({
     ...line,
-    id: uuidv7(actor.now),
+    id: copyIds[line.id] ?? uuidv7(actor.now),
     // #1289, #1369: placed as a new dish is: its seat's check, else the first unpaid check.
     ...placeNewDish(target, line.seat),
     created_at: at,
@@ -108,19 +110,40 @@ export function moveStranded(
 }
 
 /** The bill still open that a folded-away bill went into, following the chain; null when none. */
-async function openEnd(deps: JoinDeps, source: Order): Promise<Order | null> {
+/**
+ * The bills a folded-away bill went through, ending with the one still open (the chain's last);
+ * null when the chain ends on no open bill.
+ */
+async function chainToOpen(deps: JoinDeps, source: Order): Promise<Order[] | null> {
   const seen = new Set([source.id]);
+  const chain: Order[] = [];
   let next = source.merged_into_order_id ?? null;
   for (let step = 0; next !== null && step < MAX_CHAIN; step += 1) {
     if (seen.has(next)) return null;
     seen.add(next);
     const order = await deps.read(next);
     if (order === null) return null;
-    if (order.status === 'open') return order;
+    chain.push(order);
+    if (order.status === 'open') return chain;
     if (order.status !== 'cancelled') return null;
     next = order.merged_into_order_id ?? null;
   }
   return null;
+}
+
+/**
+ * #1431: whether a fold with ids made from the bills already put dish `origin` on the open bill
+ * (the chain's last) and it still charges it, or on a bill folded on since that moved it on (a
+ * copy still live on a cancelled bill is stranded itself, and one taken off a bill holds nothing).
+ */
+async function foldedOnto(chain: readonly Order[], origin: string): Promise<boolean> {
+  for (const [index, bill] of chain.entries()) {
+    const copyId = await stableId('line', origin, bill.id);
+    if (index === chain.length - 1) return stillHolds(bill, copyId);
+    // Moved on: the copy, or what a partial void left of it, went with a fold of this bill.
+    if (dishLines(bill, copyId).some((line) => line.void?.reason_code === 'merged')) return true;
+  }
+  return false;
 }
 
 /**
@@ -151,13 +174,36 @@ export async function rescueStranded(deps: JoinDeps): Promise<string[]> {
     if (source === null) continue;
     const stranded = strandedDishes(source, deps.who.deviceId);
     if (stranded.length === 0) continue;
-    const target = await openEnd(deps, source);
-    if (target === null) continue;
+    const chain = await chainToOpen(deps, source);
+    const target = chain?.at(-1);
+    if (chain === null || target === undefined) continue;
+    // #1431: a stranded dish that is a fold's copy (id made from the two bills) goes on with the
+    // id that fold gives its dish on the open bill. When another tablet's tap already folded the
+    // dish's first bill onto a bill of the chain (the open one, or one folded on since), the dish
+    // is there: it is not copied again, and a copy that reaches the server second is added by id
+    // once. When the open bill has that id on a copy someone took off, the move's copy gets an id
+    // made from the stranded copy and the open bill: a line id is never used twice.
+    const held = new Set((target.lines ?? []).map((line) => line.id));
+    const copyIds: Record<string, string> = {};
+    const moving: OrderLine[] = [];
+    for (const line of stranded) {
+      const origin = await foldOrigin(deps.read, source, line);
+      if (origin !== null && (await foldedOnto(chain, origin))) continue;
+      if (origin !== null) {
+        const copyId = await stableId('line', origin, target.id);
+        copyIds[line.id] = held.has(copyId) ? await stableId('line', line.id, target.id) : copyId;
+      }
+      moving.push(line);
+    }
+    if (moving.length === 0) continue;
     // Each move is a millisecond-spaced step of its own: a clock only moves forward.
-    const moved = moveStranded(source, target, stranded, {
-      ...deps.who,
-      now: now + step * 10,
-    });
+    const moved = moveStranded(
+      source,
+      target,
+      moving,
+      { ...deps.who, now: now + step * 10 },
+      copyIds,
+    );
     step += 1;
     // One write per source: a second source of the same target reads the target with the first's dishes.
     await deps.db.batch([

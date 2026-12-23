@@ -94,6 +94,7 @@ import {
 } from './queries';
 import { redactOrderTexts } from './redactText';
 import { markWrites } from './availability';
+import { alreadyOn } from './foldIds';
 import { rescueStranded } from './foldRescue';
 import { joinTableBills } from './tableJoin';
 import { localDb, localSync, useSyncState } from './store';
@@ -1808,7 +1809,9 @@ export function createOrderCommands(
               input = { ...input, copyIds, discountsBy: authorizer.staffId, discountProofs };
             }
           }
-          const joined = mergeOrders(source, target, actor, input);
+          // #1431: a dish two tablets folded once into each of the two bills goes over once.
+          const alreadyThere = await alreadyOn((id) => readOrder(db, id), source, target);
+          const joined = mergeOrders(source, target, actor, { ...input, alreadyThere });
           // Both orders are queued at the same time (the older one), and the outbox keeps orders joined by
           // `merged_into_order_id` together in one push (`outbox.nextBatch`, TM-850).
           await db.batch([

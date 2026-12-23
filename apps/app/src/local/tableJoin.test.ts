@@ -8,7 +8,7 @@ import { ANA, id, LOCATION_ID, PASTOR, snapshotOf, T0 } from './fixtures.testing
 import { createOrderCommands } from './orderStore';
 import type { PrintDriver } from '../print/queue';
 import { readOrder } from './queries';
-import { foldsFreely, joinMode, planJoin } from './tableJoin';
+import { foldsFreely, joinMode, OTHER_TABLET_WAIT_MS, planJoin } from './tableJoin';
 
 const PERMISSIONS: Permission[] = ['pos.sell', 'pos.pay'];
 const TABLE = id(401);
@@ -99,7 +99,11 @@ async function tablets() {
       { orderId: null, tableId: TABLE, ...(guests === undefined ? {} : { guests }) },
       { menuItemId: PASTOR.id, qty },
     );
-  return { db, a, b, billOfA, billOfB, open };
+  /** Lets `ms` go by on both tablets' clocks. */
+  const later = (ms: number) => {
+    clock += ms;
+  };
+  return { db, a, b, billOfA, billOfB, open, later };
 }
 
 const lines = (order: Order | null) => (order?.lines ?? []).filter((line) => line.void == null);
@@ -236,6 +240,83 @@ describe('two bills on one table join by themselves (#1259)', () => {
   });
 });
 
+describe('a bill its own tablet never joins is joined by any tablet that holds both (#1431)', () => {
+  it('"Unir" on another tablet folds the maker’s bill once the maker has had its time, and only then', async () => {
+    const { db, a, billOfA, billOfB, open, later } = await tablets();
+    const older = await billOfA(1);
+    const newer = await billOfB(2);
+    expect(await a.joinTableBills(TABLE, 'tap')).toBeNull(); // the maker still has its time
+    later(OTHER_TABLET_WAIT_MS + 1000);
+    // The tablet's own tidy-up never takes another tablet's bill: only a person's tap does.
+    expect(await a.joinTableBills(TABLE, 'auto')).toBeNull();
+    expect(await a.joinTableBills(TABLE, 'tap')).toBe(older.id);
+    expect(await open()).toBe(1);
+    const stays = await readOrder(db, older.id);
+    expect(
+      lines(stays)
+        .map((line) => line.qty)
+        .sort(),
+    ).toEqual(['1', '2']);
+    expect(stays?.totals.total).toBe(older.totals.total + newer.totals.total);
+    expect(await a.joinTableBills(TABLE, 'tap')).toBeNull(); // nothing left to fold: no second copy
+    expect(lines(await readOrder(db, older.id))).toHaveLength(2);
+  });
+
+  it('the band waits for the maker, then offers the button on any tablet', async () => {
+    const { billOfA, billOfB } = await tablets();
+    const older = await billOfA(1);
+    const newer = await billOfB(1);
+    // This tablet's own clock, from when it first saw the bill: the instants the maker wrote
+    // (here a clock minutes off, either way) decide nothing.
+    const t0 = Date.parse(newer.opened_at) + 10 * 60_000;
+    const skewed = { ...newer, opened_at: new Date(t0 + 3_600_000).toISOString() };
+    expect(joinMode([older, skewed], DEVICE_A, t0)).toBe('wait');
+    expect(joinMode([older, skewed], DEVICE_A, t0 + 1000)).toBe('wait');
+    expect(joinMode([older, skewed], DEVICE_A, t0 + OTHER_TABLET_WAIT_MS + 1000)).toBe('tap');
+    expect(joinMode([older, skewed], DEVICE_B, t0)).toBe('tap'); // the maker's own is never held back
+    // A dish added to the waiting bill gives its maker a fresh time.
+    const first = (newer.lines ?? [])[0];
+    if (first === undefined) throw new Error('the bill has a dish');
+    const touched = { ...skewed, lines: [...(newer.lines ?? []), { ...first, id: id(999) }] };
+    const t1 = t0 + OTHER_TABLET_WAIT_MS + 2000;
+    expect(joinMode([older, touched], DEVICE_A, t1)).toBe('wait');
+    expect(joinMode([older, touched], DEVICE_A, t1 + OTHER_TABLET_WAIT_MS + 1000)).toBe('tap');
+  });
+
+  it('two tablets that fold the same bill into the same one write the same dishes and events', async () => {
+    const one = await tablets();
+    const older = await one.billOfA(1);
+    const newer = await one.billOfB(2);
+    // A second tablet holds the same two bills (what the pull brought it).
+    const two = await tablets();
+    for (const doc of [older, newer]) {
+      await two.db.batch([
+        {
+          sql: `INSERT INTO pos_order (id, status, table_id, doc) VALUES (?, 'open', ?, ?)`,
+          params: [doc.id, TABLE, JSON.stringify(doc)],
+        },
+      ]);
+    }
+    expect(await one.b.joinTableBills(TABLE, 'auto')).toBe(older.id);
+    expect(await two.a.joinTableBills(TABLE, 'tap')).toBeNull();
+    two.later(OTHER_TABLET_WAIT_MS + 1000);
+    expect(await two.a.joinTableBills(TABLE, 'tap')).toBe(older.id);
+    const [byMaker, byOther] = [
+      await readOrder(one.db, older.id),
+      await readOrder(two.db, older.id),
+    ];
+    const ids = (order: Order | null) => [
+      ...(order?.lines ?? []).map((line) => line.id).sort(),
+      ...(order?.events ?? []).filter((e) => e.kind === 'merged_in').map((e) => e.id),
+    ];
+    expect(ids(byOther)).toEqual(ids(byMaker));
+    const gone = (db: typeof one.db) => readOrder(db, newer.id);
+    expect((await gone(two.db))?.events?.map((e) => e.id)).toEqual(
+      (await gone(one.db))?.events?.map((e) => e.id),
+    );
+  });
+});
+
 describe('which bills join (#1259)', () => {
   const base = async () => {
     const { billOfA, billOfB } = await tablets();
@@ -329,7 +410,7 @@ describe('which bills join (#1259)', () => {
   it('Unir folds the maker’s own bill; the other tablet waits for it; a PIN case opens the sheet', async () => {
     const { older, newer } = await base();
     expect(joinMode([older, newer], DEVICE_B)).toBe('tap');
-    expect(joinMode([older, newer], DEVICE_A)).toBe('wait');
+    expect(joinMode([older, newer], DEVICE_A, Date.parse(newer.opened_at) + 1000)).toBe('wait');
     const late = sentOf(minutesLater(newer, 6));
     expect(joinMode([older, late], DEVICE_A)).toBe('sheet');
     expect(joinMode([older, late], DEVICE_B)).toBe('sheet');

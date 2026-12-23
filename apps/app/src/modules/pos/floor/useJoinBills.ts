@@ -74,8 +74,9 @@ export function useAutoJoin(
 
 /**
  * The "Unir" of the band: one tap folds this tablet's own bills that fold freely. Where the only
- * bills that fold freely are the other tablet's, the band has no button (that tablet joins them
- * by itself; a dish would be copied twice if both did). Otherwise (a PIN is needed for dishes
+ * bills that fold freely are the other tablet's, the band has no button while that tablet has its
+ * time to join them by itself (a dish would be copied twice if both did); once it has had it
+ * (`OTHER_TABLET_WAIT_MS`, #1431) any tablet that holds both bills offers the button. Otherwise (a PIN is needed for dishes
  * already sent, a payment, a discount) it opens today's join sheet, starting from the newest
  * unpaid bill (`onSheet`). `onJoined` gets the bill that stays.
  */
@@ -89,17 +90,24 @@ export function useJoinBills(
   const [busyTable, setBusy] = useState<string | null>(null);
   const [failedTable, setFailed] = useState<string | null>(null);
   const alive = useRef(true);
+  // #1431: a band that waits for the other tablet gets its button once that tablet has had its
+  // time (`OTHER_TABLET_WAIT_MS`), so the clock is read again every few seconds.
+  const [, setTick] = useState(0);
   useEffect(() => {
     alive.current = true;
+    const timer = setInterval(() => {
+      setTick((tick) => tick + 1);
+    }, 5_000);
     return () => {
       alive.current = false;
+      clearInterval(timer);
     };
   }, []);
   const join = useCallback(
     (orders: readonly Order[]) => {
       const tableId = orders[0]?.table_id;
       if (commands === null || deviceId === null || tableId == null) return;
-      const mode = joinMode(orders, deviceId);
+      const mode = joinMode(orders, deviceId, Date.now());
       if (mode === 'wait') return;
       if (mode === 'sheet') {
         const source = foldSource(orders);
@@ -127,7 +135,7 @@ export function useJoinBills(
   const bandOf = (orders: readonly Order[]) => {
     const tableId = orders[0]?.table_id ?? null;
     return {
-      canJoin: deviceId !== null && joinMode(orders, deviceId) !== 'wait',
+      canJoin: deviceId !== null && joinMode(orders, deviceId, Date.now()) !== 'wait',
       busy: tableId !== null && busyTable === tableId,
       failed: tableId !== null && failedTable === tableId,
     };

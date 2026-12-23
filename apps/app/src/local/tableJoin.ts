@@ -1,7 +1,14 @@
 import type { Order } from '@tamal/api-client';
 import type { LocalDb, SqlStatement } from '../db/types';
+import { alreadyOn, stableId } from './foldIds';
 import type { Actor } from './orderDocs';
-import { discountedToCopy, mergeBlock, mergeNeedsManager, mergeOrders } from './transferDocs';
+import {
+  discountedToCopy,
+  mergeBlock,
+  mergeNeedsManager,
+  mergeOrders,
+  standing,
+} from './transferDocs';
 
 /**
  * #1259 (proposed, recommended default): two tablets that open one free table make two bills.
@@ -94,10 +101,46 @@ export function planJoin(orders: readonly Order[]): JoinPlan | null {
  * because the only bills that fold freely were made by another tablet, which joins them by
  * itself; `sheet` opens the join sheet (a PIN is needed, a payment, a discount or a split).
  */
-export function joinMode(orders: readonly Order[], deviceId: string): 'tap' | 'wait' | 'sheet' {
+export function joinMode(
+  orders: readonly Order[],
+  deviceId: string,
+  nowMs: number = Date.now(),
+): 'tap' | 'wait' | 'sheet' {
   const plan = planJoin(orders);
   if (plan === null) return 'sheet';
-  return plan.folded.some((order) => order.device_id === deviceId) ? 'tap' : 'wait';
+  if (plan.folded.some((order) => order.device_id === deviceId)) return 'tap';
+  // #1431: the maker has had its time and the bills are still apart (it may be off, closed or
+  // out of range): any tablet that holds both bills may fold them, with a person's tap.
+  return plan.folded.every((order) => !leftToMaker(order, nowMs)) ? 'tap' : 'wait';
+}
+
+/**
+ * #1431 (proposed, recommended default): how long a bill that folds with nobody's PIN is left to
+ * the tablet that made it, counted on this tablet's own clock from when it first saw the bill as
+ * it is now. Its own tablet joins it within a couple of seconds; after this long another tablet
+ * that holds both bills offers "Unir".
+ */
+export const OTHER_TABLET_WAIT_MS = 20_000;
+
+/**
+ * When this tablet first saw each bill as it is now (by this tablet's own clock): the wait counts
+ * from there, never from instants another tablet wrote by its clock, which may be minutes off. A
+ * bill that changes (a dish, an event, its status) starts its wait again.
+ */
+const seen = new Map<string, { signature: string; since: number }>();
+
+/** Forgets what this tablet has seen of the bills (a test starts clean). */
+export function forgetSeenBills(): void {
+  seen.clear();
+}
+
+/** Whether `order`'s maker still has its time to fold it (`OTHER_TABLET_WAIT_MS`). */
+function leftToMaker(order: Order, nowMs: number): boolean {
+  const signature = `${order.status}:${(order.lines ?? []).length}:${(order.events ?? []).length}`;
+  const known = seen.get(order.id);
+  if (known?.signature === signature) return nowMs - known.since < OTHER_TABLET_WAIT_MS;
+  seen.set(order.id, { signature, since: nowMs });
+  return true;
 }
 
 /** The bill the join sheet starts from when "Unir" cannot join at one tap: the newest unpaid one. */
@@ -118,8 +161,10 @@ export interface JoinDeps {
 }
 
 /**
- * Joins the open bills of one table as `planJoin` says, folding only the bills this device made
- * (so a dish is never copied twice, whoever taps). `auto` is the tablet's own tidy-up and is
+ * Joins the open bills of one table as `planJoin` says, folding the bills this device made, and
+ * for a person's tap also another tablet's bill its maker has left alone for
+ * `OTHER_TABLET_WAIT_MS` (#1431), so a dish is not copied twice by two tablets in the same
+ * seconds. `auto` is the tablet's own tidy-up and is
  * logged as automatic; `tap` is the "Unir" button. Returns the id of the bill that stays, or
  * null when nothing was folded.
  */
@@ -140,16 +185,35 @@ export async function joinTableBills(
   }
   const plan = planJoin(orders);
   if (plan === null) return null;
-  const mine = plan.folded.filter((order) => order.device_id === deps.who.deviceId);
-  if (mine.length === 0) return null;
   const now = deps.clock();
+  // A person's tap also folds another tablet's bill the maker has left alone for a while (#1431);
+  // the tablet's own tidy-up (`auto`) never does.
+  const mine = plan.folded.filter(
+    (order) => order.device_id === deps.who.deviceId || (how === 'tap' && !leftToMaker(order, now)),
+  );
+  if (mine.length === 0) return null;
   let survivor = plan.survivor;
   const statements: SqlStatement[] = [];
   const pairs: [string, string][] = [];
-  mine.forEach((source, index) => {
+  for (const [index, source] of mine.entries()) {
     // Each join is a millisecond-spaced step of its own: a clock only moves forward.
     const step: Actor = { ...deps.who, now: now + index * 10 };
+    // #1431: what a join writes has ids made from the two bills, so two tablets that fold the same
+    // bill into the same one (a tap on two tablets at once, the maker coming back) write the same
+    // dishes and events: the server adds them by id, once, and no dish is copied twice.
+    const copyIds: Record<string, string> = {};
+    for (const line of standing(source)) {
+      copyIds[line.id] = await stableId('line', line.id, survivor.id);
+    }
+    const eventIds = {
+      merged_out: await stableId('merged_out', source.id, survivor.id),
+      cancelled: await stableId('cancelled', source.id, survivor.id),
+      merged_in: await stableId('merged_in', source.id, survivor.id),
+    };
     const joined = mergeOrders(source, survivor, step, {
+      copyIds,
+      eventIds,
+      alreadyThere: await alreadyOn(deps.read, source, survivor),
       // A join of sent dishes with no PIN is the automatic rule's, even when a tap runs it:
       // the server accepts it only when it is marked so (#1271).
       automatic: how === 'auto' || mergeNeedsManager(source, false),
@@ -158,7 +222,7 @@ export async function joinTableBills(
     statements.push(...deps.save(joined.source, now));
     pairs.push([joined.source.id, joined.target.id]);
     survivor = joined.target;
-  });
+  }
   statements.push(...deps.save(survivor, now));
   for (const [from, into] of pairs) {
     // Queue both as one, at the older waiting time of the two (#1014).
