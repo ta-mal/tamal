@@ -100,8 +100,11 @@ export const SUMMARY_ES = {
     lost: (value: string) => `perdiste ${value}`,
     met: '✓ Meta',
     short: 'Faltó',
+    going: 'Van',
+    of: 'de',
     goalMet: 'meta cumplida',
     goalShort: (value: string) => `faltaron ${value} para la meta`,
+    goalGoing: (goal: string) => `la meta de hoy es ${goal}`,
   },
   goals: {
     open: 'Metas',

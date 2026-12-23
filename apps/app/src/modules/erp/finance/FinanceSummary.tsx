@@ -474,6 +474,7 @@ function Figures({
         )}
         {paired !== null && (
           <CompareChart
+            today={today}
             bars={paired}
             unit={unit}
             heads={
