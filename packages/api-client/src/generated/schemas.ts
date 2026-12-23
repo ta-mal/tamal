@@ -1,5 +1,5 @@
 /**
- * Generated from packages/api-contracts/openapi/tamal.v1.json (contract 0.78.0).
+ * Generated from packages/api-contracts/openapi/tamal.v1.json (contract 0.79.0).
  * Do not edit: run `pnpm generate:api`.
  */
 export type AdjustmentKind = 'opening_balance' | 'manual_adjustment';
@@ -1313,6 +1313,20 @@ export interface GuestCheckoutStarted {
 }
 
 /**
+ * Since v0.79.0 (#1250, proposed): cash a person took on a device other than the one that
+ * opened the shift, who is not the person who opened it: a waiter's cash at the table. It is
+ * in the drawer like any cash (`by_method`, `expected_cash`); the line says whose it was.
+ */
+export interface HandIn {
+  /** Cash applied to checks, tips left out. */
+  amount: Centavos;
+  count: number;
+  staff_id: string;
+  /** Centavos, >= 0. */
+  tips: Centavos;
+}
+
+/**
  * The answer of the one operation that needs no token: the server is there.
  */
 export interface Health {
@@ -1621,6 +1635,8 @@ export interface Location {
   seats_enabled?: boolean;
   timezone: string;
   version: number;
+  /** Since v0.79.0 (#1250, proposed): waiters of this location may take payments at the table ('Los meseros pueden cobrar'). Off: a waiter holds no `pos.pay`. On: the app and the push check treat a waiter as holding `pos.pay`, and only that. Her cash counts in the cashier tablet's open shift (`ShiftReport.hand_ins`). */
+  waiters_collect?: boolean;
 }
 
 export interface LocationCreate {
@@ -1640,6 +1656,7 @@ export interface LocationCreate {
   receipt?: ReceiptHeader;
   seats_enabled?: boolean;
   timezone: string;
+  waiters_collect?: boolean;
 }
 
 /**
@@ -1692,6 +1709,7 @@ export interface LocationUpdate {
   timezone?: string | null;
   /** Send it to get a 409 instead of overwriting. */
   version?: number | null;
+  waiters_collect?: boolean | null;
 }
 
 export type SessionKind = 'account' | 'pin';
@@ -3444,6 +3462,16 @@ export interface ShiftReport {
   discounts: Centavos;
   /** opening float + cash payments (amount + tip) + cash in - cash out - withdrawals + corrections. */
   expected_cash: Centavos;
+  /**
+   * Since v0.79.0 (#1250, proposed): the live cash payments in this shift's money taken by a person other than the one who opened the shift, on a device other than the one that opened it (a waiter's cash at the table), one line per person by `staff_id`, with their name in `staff_names`. Already in `by_method` and `expected_cash`. At most 50, the biggest `amount` + `tips`, then the lowest `staff_id`; `hand_ins_omitted` counts the rest.
+   * @maxItems 50
+   */
+  hand_ins?: HandIn[];
+  /**
+   * Since v0.79.0 (#1250): how many hand-in lines beyond the 50 listed are left out of `hand_ins`.
+   * @minimum 0
+   */
+  hand_ins_omitted?: number;
   /**
    * The location of the shift, as printed.
    * @minLength 1

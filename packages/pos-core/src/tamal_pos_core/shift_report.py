@@ -62,6 +62,7 @@ from tamal_contracts.pos import (
     CashMovement,
     CourtesyItem,
     DiscountKind,
+    HandIn,
     MethodTotal,
     MovedSale,
     Order,
@@ -109,6 +110,30 @@ def counts_as_ticket(order: Order, *, voids_only: Collection[UUID] = ()) -> bool
     lines = any(line.void is None and line.superseded_by is None for line in order.lines)
     paid = any(payment.reversal is None for payment in order.payments)
     return lines or paid
+
+
+def _hand_ins(shift: Shift, payments: Iterable[Payment]) -> list[HandIn]:
+    """#1250 (proposed): one line per person for the live cash in the shift's money that she took
+    on a device other than the one that opened the shift, who did not open it (a waiter's cash
+    at the table). By person id as text, so any order of payments ends the same."""
+    rows: dict[UUID, list[Payment]] = {}
+    for pay in payments:
+        if (
+            pay.method is PaymentMethod.cash
+            and pay.reversal is None
+            and pay.device_id != shift.device_id
+            and pay.created_by != shift.opened_by
+        ):
+            rows.setdefault(pay.created_by, []).append(pay)
+    return [
+        HandIn(
+            staff_id=who,
+            count=len(mine),
+            amount=capped(pay.amount for pay in mine),
+            tips=capped(pay.tip for pay in mine),
+        )
+        for who, mine in sorted(rows.items(), key=lambda item: str(item[0]))
+    ]
 
 
 def _paid(
@@ -307,6 +332,9 @@ def shift_report(
     moved_kept = _kept(moved, [-m.amount for m in moved])
     people |= {m.other_cashier_id for m in moved_kept if m.other_cashier_id is not None}
     people |= {r.created_by for r in _kept(in_review, [-(r.amount + r.tip) for r in in_review])}
+    hands = _hand_ins(shift, payments)
+    hands_kept = _kept(hands, [-(h.amount + h.tips) for h in hands])
+    people |= {h.staff_id for h in hands_kept}
     courtesies = _courtesies(closed)
     for c in _kept(courtesies, [-c.amount for c in courtesies]):
         people.add(c.by)
@@ -362,6 +390,8 @@ def shift_report(
         paid_into_closed_omitted=_omitted(into_closed),
         moved_sales=moved_kept,
         moved_sales_omitted=_omitted(moved),
+        hand_ins=hands_kept,
+        hand_ins_omitted=_omitted(hands),
     )
     # #972: a sum at the cap says "at least this much"; a log tells a person to look
     warn_capped(
@@ -511,7 +541,7 @@ def _courtesies(closed: Iterable[Order]) -> list[CourtesyItem]:
     return sorted(rows, key=lambda c: (instant_ms(c.at), str(c.line_id)))
 
 
-def _kept[R: (StrayPayment, AfterClose, MovedSale, CourtesyItem, QrInReview)](
+def _kept[R: (StrayPayment, AfterClose, MovedSale, CourtesyItem, QrInReview, HandIn)](
     rows: list[R], ranks: Sequence[Any]
 ) -> list[R]:
     """At most `SHIFT_REPORT_LIST_MAX` of `rows` (#384): the smallest `ranks` (row i's is
@@ -528,7 +558,8 @@ def _omitted(
     | list[AfterClose]
     | list[MovedSale]
     | list[CourtesyItem]
-    | list[QrInReview],
+    | list[QrInReview]
+    | list[HandIn],
 ) -> int:
     """How many rows past `SHIFT_REPORT_LIST_MAX` a list leaves out (#384)."""
     return max(0, len(rows) - SHIFT_REPORT_LIST_MAX)
