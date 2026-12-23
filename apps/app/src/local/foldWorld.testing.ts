@@ -77,12 +77,20 @@ export class World {
     }
   }
 
+  private readonly offsets = new Map<Device, number>();
+
+  /** `device`'s clock runs `ms` ahead of the others (behind when negative). */
+  skew(device: Device, ms: number): void {
+    this.offsets.set(device, ms);
+  }
+
   actor(device: Device): Actor {
     this.clock += 1000;
+    const now = this.clock + (this.offsets.get(device) ?? 0);
     return {
       by: `00000000-0000-4000-8000-00000000030${device.charCodeAt(0) - 87}`,
       deviceId: `00000000-0000-4000-8000-00000000090${device.charCodeAt(0) - 87}`,
-      now: this.clock,
+      now,
     };
   }
 
@@ -195,6 +203,15 @@ export class World {
         open
           .flatMap((order) => order.lines ?? [])
           .filter((l) => counts(l) && l.menu_item_id === menuId).length,
+    );
+  }
+
+  /** The quantity each dish is charged with on the open bills (lines that count, summed). */
+  quantities(): string[] {
+    const open = [...this.server.values()].filter((order) => order.status === 'open');
+    const lines = open.flatMap((order) => order.lines ?? []).filter(counts);
+    return this.dishes.map((menuId) =>
+      String(lines.filter((l) => l.menu_item_id === menuId).reduce((n, l) => n + Number(l.qty), 0)),
     );
   }
 }

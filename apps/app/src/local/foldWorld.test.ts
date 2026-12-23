@@ -87,6 +87,31 @@ describe('two folds of one bill (#1440)', () => {
     expectOnce(world);
   });
 
+  it.each([
+    ['X', 'Y'],
+    ['Y', 'X'],
+  ] as const)(
+    'a change on a copy two tablets folded counts whichever push the server gets first (%s first)',
+    async (first, second) => {
+      const world = new World(['X', 'Y', 'Z']);
+      world.open('X', 'A');
+      world.open('Z', 'C');
+      world.push('X');
+      world.push('Z');
+      world.pull('X');
+      world.pull('Y');
+      world.skew('Y', 60_000); // Y's clock runs a minute ahead
+      await world.fold('Y'); // C into A
+      await world.fold('X'); // C into A, the same copy
+      world.change('X', 'A', 1); // one more of C's dish, on X's copy
+      world.push(first);
+      world.push(second);
+      await world.settle();
+      expectOnce(world);
+      expect(world.quantities()).toEqual(['1', '2']);
+    },
+  );
+
   it('any order of folds, changes, rescues, pushes and pulls charges each dish once', async () => {
     const devices: Device[] = ['X', 'Y', 'Z'];
     const ops = ['push', 'pull', 'rescue', 'fold', 'change'] as const;
@@ -100,6 +125,8 @@ describe('two folds of one bill (#1440)', () => {
     };
     for (let run = 0; run < 400; run += 1) {
       const world = new World(devices);
+      // Each tablet's clock up to a minute off the others (the oldest bill may change with it).
+      for (const device of devices) world.skew(device, (next(5) - 2) * 30_000);
       world.open('X', 'A');
       world.open('Y', 'B');
       world.open('Z', 'C');

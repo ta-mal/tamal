@@ -176,12 +176,15 @@ export interface MergeInput {
 }
 
 /**
- * #1440: what a fold's `merged_in` event says of the copies it added, the dish and version of
- * each by copy id (`data.copy_of`); nothing when it added no planned copy.
+ * #1440: what a fold's `merged_in` event says of the copies it added (`data.copy_of`): a list of
+ * `{copy, dish, line}`, ids only as values (the server masks text in keys, ids as values never);
+ * nothing when it added no planned copy.
  */
-export function copyOfData(added: readonly CopySpec[]): { copy_of?: Record<string, CopyOf> } {
+export function copyOfData(added: readonly CopySpec[]): {
+  copy_of?: ({ copy: string } & CopyOf)[];
+} {
   if (added.length === 0) return {};
-  return { copy_of: Object.fromEntries(added.map((s) => [s.id, { dish: s.dish, line: s.line }])) };
+  return { copy_of: added.map((s) => ({ copy: s.id, dish: s.dish, line: s.line })) };
 }
 
 /** The dishes of `source` that go over with a discount or courtesy (#850). */
@@ -288,6 +291,7 @@ export function mergeOrders(
   for (const line of standing(source)) {
     const spec = plan[line.id];
     if (spec === undefined) continue;
+    // TODO: #1444 a sent copy voided (whole or in part) on the source stays charged here.
     if (taken.has(spec.id)) there.add(line.id);
     taken.add(spec.id);
   }

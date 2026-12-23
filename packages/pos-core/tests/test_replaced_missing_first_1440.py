@@ -6,9 +6,11 @@ server gets their pushes."""
 
 from itertools import permutations
 
-from pos_documents import line, uid
+from pos_documents import event, line, order, uid
+from pydantic import JsonValue
 
 from tamal_contracts.pos import OrderLine
+from tamal_pos_core.references import redact_order_texts
 from tamal_pos_core.replaced import families, with_superseded
 
 SLOT = uid(2, 99)  # the dish's first copy on the bill, which it does not hold
@@ -39,3 +41,25 @@ def test_the_first_copy_arriving_later_joins_them() -> None:
     slot = line(99, qty="1", t=1)
     counting = [x.id for x in with_superseded([one, two, slot]) if x.superseded_by is None]
     assert counting == [two.id]
+
+
+def test_the_copies_a_join_names_reach_every_tablet_unmasked() -> None:
+    # An id whose digits read as a card number: masked in a key, kept as a value.
+    card_like = "bc151d99-1c2b-54ef-8992-871546585826"
+    copy_of: list[JsonValue] = [{"copy": card_like, "dish": str(uid(2, 1)), "line": card_like}]
+    merged_in = event(1, "merged_in").model_copy(update={"data": {"copy_of": copy_of}})
+    out, hit = redact_order_texts(order([line(1)]).model_copy(update={"events": [merged_in]}))
+    assert not hit
+    assert out.events[0].data == {"copy_of": copy_of}
+
+
+def test_a_line_beats_the_one_it_replaces_whatever_their_clocks() -> None:
+    # Two tablets folded one dish onto the bill with one id; the server keeps whichever copy
+    # reached it first, and its `created_at` is that tablet's. A change made on the bill (one
+    # more) names the copy: it counts whichever copy the server kept.
+    change = line(2, qty="2", t=20).model_copy(update={"replaces_line_id": SLOT})
+    for copy_at in (10, 30):
+        copy = line(99, t=copy_at)
+        for lines in permutations([copy, change]):
+            counting = [x.id for x in with_superseded(list(lines)) if x.superseded_by is None]
+            assert counting == [change.id]

@@ -13,7 +13,7 @@ import { standing } from './transferDocs';
  * the way. A copy of a changed version names that id in `replaces_line_id`, so every version of
  * the dish on T is one family and counts once (contract 5.1 rule 10: a family whose first line
  * the bill does not hold is still one family). Each copy's dish and version travel in its fold's
- * `merged_in` event (`data.copy_of`, by copy id), so a later fold knows them without the bills
+ * `merged_in` event (`data.copy_of`, a list of `{copy, dish, line}`), so a later fold knows them without the bills
  * the dish came from (a tablet drops a cancelled bill once its dishes moved).
  */
 
@@ -48,12 +48,14 @@ const isRecord = (value: unknown): value is Record<string, unknown> =>
 export function copiesOf(bill: Order): Map<string, CopyOf> {
   const found = new Map<string, CopyOf>();
   for (const event of bill.events ?? []) {
-    const map: unknown = event.kind === 'merged_in' ? event.data?.copy_of : undefined;
-    if (!isRecord(map)) continue;
-    for (const [copyId, value] of Object.entries(map)) {
+    const list: unknown = event.kind === 'merged_in' ? event.data?.copy_of : undefined;
+    if (!Array.isArray(list)) continue;
+    for (const value of list as unknown[]) {
       if (!isRecord(value)) continue;
-      const { dish, line } = value;
-      if (isId(dish) && isId(line) && !found.has(copyId)) found.set(copyId, { dish, line });
+      const { copy, dish, line } = value;
+      if (isId(copy) && isId(dish) && isId(line) && !found.has(copy)) {
+        found.set(copy, { dish, line });
+      }
     }
   }
   return found;
