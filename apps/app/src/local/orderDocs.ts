@@ -653,7 +653,9 @@ function put(order: Order, input: LineInput, actor: Actor, replaced: OrderLine |
   const result = saved(order, added.created_at, { lines: [...(order.lines ?? []), added] });
   // #1369: in a split by seat a change that would give a paid check something to pay again (a
   // shared dish raised or added when no unpaid check has a seat) is refused, never reopened.
-  if (order.split_mode === 'by_seat') {
+  // Only a shared dish (no seat): a seated one goes whole on its check, and an order discount
+  // can still move a paid check's share by a centavo (TODO: #1369 recorded in pos-sync.md).
+  if (order.split_mode === 'by_seat' && added.seat == null) {
     const wasPaid = new Set(order.checks.filter((c) => c.status === 'paid').map((c) => c.id));
     if (result.checks.some((c) => wasPaid.has(c.id) && c.status !== 'paid')) {
       throw new PosError('check_paid_reopen', 'the change would reopen a check that is paid');

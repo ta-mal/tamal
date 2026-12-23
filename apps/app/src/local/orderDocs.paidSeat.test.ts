@@ -143,6 +143,24 @@ describe('after a payment in a split by seat, further edits (#1369 item 3)', () 
     );
   });
 
+  it('refuses a new shared dish when no unpaid check has a seated dish, and a merge tap too', () => {
+    const paid = firstPaid();
+    const [, two] = bySeq(paid.checks);
+    const gringa = paid.lines?.find((l) => l.check_id === two?.id);
+    const bare = removeLine(paid, gringa?.id ?? '', ana(6));
+    expect(() => addLine(bare, { item: AGUA }, ana(10))).toThrow(/reopen/);
+    // a tap that merges into the shared dish before it was sent is a raise of it
+    const settled = firstPaid();
+    const shared = addLine(settled, { item: AGUA, seat: 2 }, ana(8));
+    expect(() => addLine(shared, { item: AGUA }, ana(9))).not.toThrow();
+  });
+
+  it('adds a dish with a seat to an unpaid check after a payment, the paid check staying paid', () => {
+    const paid = firstPaid();
+    const more = addLine(paid, { item: GRINGA, seat: 2 }, ana(10));
+    expect(bySeq(more.checks)[0]?.status).toBe('paid');
+  });
+
   it('looks at the next unpaid check when the first has no seated dish left', () => {
     const empty = openOrder(
       { location: LOCATION, folio: 'A-0010', table: { id: id(410), label: '10' } },
