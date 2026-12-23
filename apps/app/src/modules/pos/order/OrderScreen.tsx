@@ -153,7 +153,15 @@ export function OrderScreen({
   // #1259: the join sheet was opened from the "Unir" band: it starts on "Unir cuentas".
   const [fromBand, setFromBand] = useState(false);
   const [cancelling, setCancelling] = useState(false);
-  const { floor } = useLocalFloor();
+  const { floor, failed: floorFailed } = useLocalFloor();
+  // #1348: "Mover o unir" tapped before this screen's floor read answered, and the read failed:
+  // no sheet will ever open, so the tap is let go instead of leaving the screen "busy".
+  useEffect(() => {
+    if (floorFailed && floor === null) {
+      setTransferring(false);
+      setFromBand(false);
+    }
+  }, [floorFailed, floor]);
   const [reversing, setReversing] = useState<Payment | null>(null);
   // #880: the QR payment a manager is refunding, and the ones whose refund was already asked.
   const [refunding, setRefunding] = useState<Payment | null>(null);
@@ -585,7 +593,7 @@ export function OrderScreen({
         hasPermission(pos.permissions, 'pos.sell') &&
         // The floor is read again when this screen opens: the button is there before that
         // answers, as the sheet opens only once it has (TM-1346).
-        // TODO: #1348 close `transferring` when the floor read fails (no sheet ever opens).
+        // A failed read lets the tap go again (see `floorFailed` above).
         (floor !== null || hasSeenFloor())
           ? () => {
               setTransferring(true);

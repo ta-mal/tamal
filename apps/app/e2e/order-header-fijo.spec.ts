@@ -50,30 +50,21 @@ async function holdOrderReads(page: Page): Promise<void> {
       holdReads: boolean;
       held: (() => void)[];
       releaseReads: () => void;
+      tamalReadGate: (name: string) => Promise<void> | undefined;
     };
     w.holdReads = false;
     w.held = [];
-    // TODO: #1348 hold the read by a test hook in the database driver, not by its SQL text.
-    // eslint-disable-next-line @typescript-eslint/unbound-method -- called back with its worker
-    const original = Worker.prototype.postMessage as (...args: unknown[]) => void;
-    Worker.prototype.postMessage = function (this: Worker, message: unknown, ...rest: unknown[]) {
-      const request = message as { op?: string; sql?: string };
-      if (
-        w.holdReads &&
-        request.op === 'query' &&
-        typeof request.sql === 'string' &&
-        request.sql.includes('FROM pos_order WHERE id = ?')
-      ) {
-        w.held.push(() => {
-          original.call(this, message, ...rest);
-        });
-        return;
-      }
-      original.call(this, message, ...rest);
-    } as typeof Worker.prototype.postMessage;
+    // The app asks this gate before a read by its name (`readGate` in local/queries.ts), so the
+    // hold does not depend on the text of the SQL (#1348).
+    w.tamalReadGate = (name) =>
+      w.holdReads && name === 'readOrder'
+        ? new Promise<void>((resolve) => {
+            w.held.push(resolve);
+          })
+        : undefined;
     w.releaseReads = () => {
       w.holdReads = false;
-      for (const send of w.held.splice(0)) send();
+      for (const resume of w.held.splice(0)) resume();
     };
   });
 }

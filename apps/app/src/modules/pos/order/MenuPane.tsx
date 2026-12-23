@@ -27,6 +27,8 @@ import { type GroupRule, needsChoice, rulesOf } from './modifiers';
 
 /** How long a finger rests on a dish before it counts as a long press. */
 const HOLD_MS = 500;
+/** How long after a mouse press ends a contextmenu event still counts as that mouse's (Windows sends it on release). */
+const MOUSE_GRACE_MS = 150;
 /** A finger that moves this far (px) is scrolling, not holding. */
 const HOLD_SLOP = 10;
 
@@ -79,13 +81,23 @@ function useHold(onHold: (() => void) | undefined) {
   const start = useRef<{ x: number; y: number } | null>(null);
   const held = useRef(false);
   const pressing = useRef(false);
-  // TODO: #1348 clear this on pointerleave too (a mouse released outside the card keeps it set).
-  /** The last press was a mouse's (until the next press). */
+  /** The last press was a mouse's (until the next press, or the pointer leaves the card). */
   const mouse = useRef(false);
+  const grace = useRef<number | null>(null);
   const stop = () => {
     if (timer.current !== null) window.clearTimeout(timer.current);
     timer.current = null;
     start.current = null;
+  };
+  /** The press ended (or left the card): the mouse flag stays for a moment for a contextmenu that follows. */
+  const letGo = () => {
+    pressing.current = false;
+    stop();
+    if (grace.current !== null) window.clearTimeout(grace.current);
+    grace.current = window.setTimeout(() => {
+      mouse.current = false;
+      grace.current = null;
+    }, MOUSE_GRACE_MS);
   };
   if (onHold === undefined) return null;
   const fire = () => {
@@ -98,6 +110,8 @@ function useHold(onHold: (() => void) | undefined) {
     onPointerDown: (event: PointerEvent) => {
       // TM-1346: a mouse press is never a long press (a mouse reaches "Marcar agotado" by the
       // card's "⋯"); a finger or a pen is.
+      if (grace.current !== null) window.clearTimeout(grace.current);
+      grace.current = null;
       mouse.current = event.pointerType === 'mouse';
       if (mouse.current) {
         held.current = false;
@@ -114,23 +128,18 @@ function useHold(onHold: (() => void) | undefined) {
       if (from === null) return;
       if (Math.hypot(event.clientX - from.x, event.clientY - from.y) > HOLD_SLOP) stop();
     },
-    onPointerUp: () => {
-      mouse.current = false;
-      pressing.current = false;
-      stop();
-    },
-    onPointerCancel: () => {
-      mouse.current = false;
-      pressing.current = false;
-      stop();
-    },
-    onPointerLeave: stop,
-    onContextMenu: (event: { preventDefault: () => void; button?: number }) => {
+    onPointerUp: letGo,
+    onPointerCancel: letGo,
+    // #1348: a mouse released outside the card never reaches its pointerup: without this the
+    // flag would stay set and the keyboard's context-menu key on this card would be ignored.
+    onPointerLeave: letGo,
+    onContextMenu: (event: { preventDefault: () => void }) => {
       event.preventDefault();
-      // A mouse's right click (button 2) is a mouse press too. Android's long press and the
-      // keyboard's context-menu key come with button 0.
-      // Ctrl+click on a Mac comes with button 0 right after a mouse press.
-      if (event.button === 2 || mouse.current) return;
+      // A mouse's right click is a mouse press too: its contextmenu comes with the press (Mac,
+      // Linux) or right after its release (Windows), inside the grace of `letGo`. Not the
+      // event's `button`: a keyboard's context-menu key says 2 in some browsers (#1348).
+      // Android's long press has no mouse press. Ctrl+click on a Mac follows a mouse press.
+      if (mouse.current) return;
       // A right click with no press of ours going on is a new hold; one that follows our own
       // timer (Android's long press) is the same hold.
       if (!pressing.current) held.current = false;
