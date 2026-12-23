@@ -1,6 +1,6 @@
 import { expect, type Page, test } from '@playwright/test';
 import { openOrder, tapDish } from './helpers';
-import { fullTable, makeLong } from './r8-helpers';
+import { fullTable } from './r8-helpers';
 import { clearSearch, isPhone, shot } from './r7-helpers';
 import { ticket } from './ticket-helpers';
 
@@ -19,8 +19,39 @@ const SIZES = [
   { name: 'tablet-1280x800', width: 1280, height: 800 },
 ];
 
-/** A dish with no options on screen, the first one at or below `from` px of the pane. */
 const FACE = '.pos-order .pos-tile .pos-item';
+
+/**
+ * The large menu: `count` short-named plain dishes in the first category. They sort after the
+ * demo's and the other specs' dishes ("Zz"), so a spec running beside this one sees the same
+ * first row it always did. The menu reporter archives them when the test ends.
+ */
+async function makeFiller(page: Page, count: number): Promise<string> {
+  const owner = { Authorization: 'Bearer mock-owner' };
+  const categories = await page.request.get('/v1/menu/categories', { headers: owner });
+  const [category] = ((await categories.json()) as { items: { id: string }[] }).items;
+  if (category === undefined) throw new Error('The demo has no categories.');
+  const stamp = Math.random().toString(36).slice(2, 6);
+  for (let i = 0; i < count; i += 1) {
+    const made = await page.request.post('/v1/menu/items', {
+      headers: owner,
+      data: { name: `Zz relleno ${stamp} ${String(i + 1)}`, category_id: category.id, price: 6000 },
+    });
+    expect(made.ok()).toBe(true);
+  }
+  return stamp;
+}
+
+/**
+ * The face of one of this test's own dishes (the mock is shared: a dish of another test can be
+ * archived or "agotado" by the time of the tap, and the tap then adds nothing).
+ */
+function own(page: Page, name: string) {
+  return page
+    .locator('.pos-order .pos-tile', { has: page.locator('.pos-item', { hasText: name }) })
+    .locator('.pos-item')
+    .first();
+}
 
 /** What the notice overlaps: tiles in the menu's window and lines in the sheet's or list's window. */
 async function covered(page: Page): Promise<string[]> {
@@ -82,7 +113,8 @@ async function paneState(page: Page): Promise<string> {
     const tops = new Set<number>();
     for (const tile of document.querySelectorAll('.pos-order .pos-tile')) {
       const r = tile.getBoundingClientRect();
-      if (r.width > 0 && r.top >= box.top && r.bottom <= box.bottom + 1) tops.add(Math.round(r.top));
+      if (r.width > 0 && r.top >= box.top && r.bottom <= box.bottom + 1)
+        tops.add(Math.round(r.top));
     }
     return `pane ${String(Math.round(box.top))}-${String(Math.round(box.bottom))}, ${String(tops.size)} whole rows`;
   });
@@ -104,24 +136,28 @@ async function noticeBox(page: Page): Promise<{ height: number; inside: boolean 
 }
 
 /** A tap on a dish whose face is whole and lowest in the menu's window (the one under a bottom notice). */
-async function tapLowestWhole(page: Page): Promise<void> {
-  const index = await page.evaluate((selector) => {
-    const menu = document.querySelector('.pos-order .pos-menu')?.getBoundingClientRect();
-    if (menu === undefined) return -1;
-    const faces = [...document.querySelectorAll(selector)];
-    let best = -1;
-    let bestBottom = -1;
-    faces.forEach((face, i) => {
-      const r = face.getBoundingClientRect();
-      const tile = face.closest('.pos-tile')?.querySelector('button.pos-item') === face;
-      if (!tile || r.width === 0 || r.top < menu.top || r.bottom > menu.bottom + 1) return;
-      if (r.bottom > bestBottom) {
-        bestBottom = r.bottom;
-        best = i;
-      }
-    });
-    return best;
-  }, FACE);
+async function tapLowestWhole(page: Page, stamp: string): Promise<void> {
+  const index = await page.evaluate(
+    ([selector = '', mine = '']) => {
+      const menu = document.querySelector('.pos-order .pos-menu')?.getBoundingClientRect();
+      if (menu === undefined) return -1;
+      const faces = [...document.querySelectorAll(selector)];
+      let best = -1;
+      let bestBottom = -1;
+      faces.forEach((face, i) => {
+        const r = face.getBoundingClientRect();
+        const tile = face.closest('.pos-tile')?.querySelector('button.pos-item') === face;
+        if (!tile || r.width === 0 || r.top < menu.top || r.bottom > menu.bottom + 1) return;
+        if (!face.textContent.includes(mine)) return;
+        if (r.bottom > bestBottom) {
+          bestBottom = r.bottom;
+          best = i;
+        }
+      });
+      return best;
+    },
+    [FACE, `Zz relleno ${stamp}`],
+  );
   expect(index, 'a whole dish in the menu window').toBeGreaterThanOrEqual(0);
   await tapDish(page.locator(FACE).nth(index));
 }
@@ -133,16 +169,18 @@ for (const size of SIZES) {
     }) => {
       test.setTimeout(180_000);
       // A large menu: more dishes than any window shows (the janitor archives them after).
-      await makeLong(page, 36, 6000);
-      await fullTable(page, size, [2, 2]);
+      const stamp = await makeFiller(page, 36);
+      const { names } = await fullTable(page, size, [2, 2]);
       await clearSearch(page);
       await expect.poll(() => page.locator('.pos-order .pos-tile').count()).toBeGreaterThan(20);
       const toast = page.getByTestId('added-toast').locator('.pos-toast');
 
       // The top row, nothing scrolled.
+      await own(page, names[0] ?? '').scrollIntoViewIfNeeded();
+      await page.waitForTimeout(300);
       const before = await tilePlaces(page);
       const pane = await paneState(page);
-      await tapDish(page.locator(FACE).first());
+      await tapDish(own(page, names[0] ?? ''));
       await expect(toast).toBeVisible();
       await shot(page, 'undo-top-row');
       expect(await covered(page), 'after a tap on the top row').toEqual([]);
@@ -155,15 +193,15 @@ for (const size of SIZES) {
       await expect(toast).toHaveCount(0);
       expect(await tilePlaces(page), 'no dish moved when the notice left').toEqual(before);
 
-      // Scrolled to the very end of the menu, the lowest whole dish.
-      await page.evaluate(() => {
-        const menu = document.querySelector('.pos-order .pos-menu');
-        if (menu !== null) menu.scrollTop = menu.scrollHeight;
+      // Scrolled so that the test's last own dish is at the foot of the menu: the lowest whole
+      // dish, the one a bottom notice used to cover.
+      await own(page, `Zz relleno ${stamp} 36`).evaluate((el) => {
+        el.scrollIntoView({ block: 'end' });
       });
       await page.waitForTimeout(300);
       const scrolled = await tilePlaces(page);
       const scrolledPane = await paneState(page);
-      await tapLowestWhole(page);
+      await tapLowestWhole(page, stamp);
       await expect(toast).toBeVisible();
       await shot(page, 'undo-lowest-row');
       expect(await paneState(page), 'scrolled: the notice took no band').toBe(scrolledPane);
@@ -178,10 +216,10 @@ for (const size of SIZES) {
         page,
       }) => {
         test.setTimeout(180_000);
-        await makeLong(page, 36, 6000);
+        await makeFiller(page, 36);
         const { names } = await fullTable(page, size, [2, 2]);
         await clearSearch(page);
-        await tapDish(page.locator(FACE).first());
+        await tapDish(own(page, names[0] ?? ''));
         const toast = page.getByTestId('added-toast').locator('.pos-toast');
         await expect(toast).toBeVisible();
         await openOrder(page);
