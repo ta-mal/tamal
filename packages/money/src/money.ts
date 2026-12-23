@@ -349,6 +349,13 @@ export function computeOrder(order: Order): Order {
     'check id',
   );
   if (checkIds.size === 0) throw new MoneyError('an order has at least one check');
+  // #1369: the Python `Order` model refuses it too; the shared dishes would drop out of every check.
+  if (
+    order.split_mode === 'by_seat' &&
+    order.checks.filter((check) => check.in_split !== false).length < 2
+  ) {
+    throw new MoneyError('a by_seat split needs at least two checks in the split');
+  }
   unique(
     order.checks.map((check) => integer(check.seq, `check ${check.id}: seq`, 1n, MAX_COUNT)),
     'check seq',

@@ -912,6 +912,7 @@ export function OrderScreen({
           onRemove={actions.remove}
           onPay={pos !== null && hasPermission(pos.permissions, 'pos.pay') ? payAsk.ask : undefined}
           sending={actions.sending}
+          printingAt={actions.printingAt}
           // The bill sheet says it itself while it is open.
           sendNote={billing === null ? actions.sendNote : null}
           offer={

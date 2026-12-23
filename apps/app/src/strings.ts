@@ -730,6 +730,9 @@ export const S = {
       // DECISION (proposed, 2026-12-13): the send button and what the waiter reads after it.
       send: (n: number) => `Enviar (${n})`,
       sending: 'Enviando…',
+      // DECISION (proposed, recommended default, 2026-12-23, D11; design 5.3, 9): while a ticket
+      // is at the printer the Enviar button names the station, "Imprimiendo en Cocina…".
+      printingAt: (station: string) => `Imprimiendo en ${station}…`,
       allSent: 'Todo enviado',
       sentAt: (time: string) => `Enviado ${time}`,
       // DECISION (proposed, recommended default, 2026-12-20, #1241; design 08 section 5.2): the
@@ -1642,6 +1645,10 @@ export const S = {
         'Escribe en pocas palabras qué es (hasta 30 letras y números, por ejemplo Vale 123).',
       paid_over_total:
         'Ese cambio dejaría la cuenta con más pagado de lo que cuesta. Cobra de menos o pide a un gerente que lo corrija.',
+      check_paid_reopen:
+        'Ese cambio volvería a abrir una cuenta que ya está pagada. Agrega el platillo en una cuenta sin pagar.',
+      check_paid_discount:
+        'Por el descuento de todo el pedido, ese platillo cambiaría lo que ya pagó una cuenta cobrada. Cóbralo en un pedido aparte.',
       invalid: 'No se pudo guardar el cambio. Intenta de nuevo.',
       unknown: 'No se pudo guardar el cambio. Intenta de nuevo.',
     },

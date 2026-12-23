@@ -390,7 +390,7 @@ function modifiersOf(input: LineInput): NonNullable<OrderLine['modifiers']> {
 }
 
 /** A new dish goes to the first check of the split that is not paid yet (the first, if all are). */
-function firstCheck(order: Order): string {
+export function firstCheck(order: Order): string {
   const inSplit = order.checks.filter((c) => c.in_split !== false).sort((a, b) => a.seq - b.seq);
   const first = inSplit.find((c) => c.status !== 'paid') ?? inSplit[0];
   if (first === undefined) throw new PosError('invalid', 'the order has no check');
@@ -404,6 +404,33 @@ function firstCheck(order: Order): string {
  */
 function newDishCheck(order: Order, seat: number | null | undefined): string {
   return seatCheck(order, seat) ?? firstCheck(order);
+}
+
+/**
+ * #1369 item 3 (proposed, recommended default): in a split by seat a dish with no seat is shared
+ * by every check of the split, so once a check is paid it would reopen. Such a dish is put only
+ * on the unpaid checks: it takes the seat of the first unpaid check's dishes and counts whole
+ * there. Before any payment (or with no seat to take) it stays shared. Returns the seat to store
+ * and the check it goes on.
+ */
+export function placeNewDish(
+  order: Order,
+  seat: number | null | undefined,
+): { seat: number | null; check_id: string } {
+  const check_id = newDishCheck(order, seat);
+  if (seat != null) return { seat: wholeQty(seat), check_id };
+  const anyPaid = order.checks.some((c) => c.in_split !== false && c.status === 'paid');
+  if (order.split_mode !== 'by_seat' || !anyPaid) return { seat: null, check_id };
+  const unpaid = order.checks
+    .filter((c) => c.in_split !== false && c.status !== 'paid')
+    .sort((a, b) => a.seq - b.seq);
+  for (const check of unpaid) {
+    const seats = (order.lines ?? [])
+      .filter((l) => l.check_id === check.id && counts(l))
+      .flatMap((l) => (l.seat == null ? [] : [l.seat]));
+    if (seats.length > 0) return { seat: Math.min(...seats), check_id: check.id };
+  }
+  return { seat: null, check_id };
 }
 
 /**
@@ -537,8 +564,7 @@ function lineOf(input: LineInput, order: Order, actor: Actor, alreadyOrdered: bo
     tax_rate: item.tax_rate,
     modifiers,
     note: textOrNull(input.note),
-    seat: input.seat == null ? null : wholeQty(input.seat),
-    check_id: newDishCheck(order, input.seat),
+    ...placeNewDish(order, input.seat),
     station_id: item.station_id ?? null,
     created_at: instantOf(actor.now),
     created_by: actor.by,
@@ -612,6 +638,8 @@ function put(order: Order, input: LineInput, actor: Actor, replaced: OrderLine |
     added.replaces_line_id = replaces.id;
     // In a split the new version stays on the check of the dish it replaces (#172).
     added.check_id = replaces.check_id;
+    // #1369: a shared dish that is only edited stays shared (it was placed when it was added).
+    if (replaces.seat == null && input.seat == null) added.seat = null;
     // #1289: in a split by seat a dish moved to another seat is billed to that seat's check.
     if (order.split_mode === 'by_seat' && added.seat !== replaces.seat) {
       added.check_id = newDishCheck(order, added.seat);
@@ -622,7 +650,27 @@ function put(order: Order, input: LineInput, actor: Actor, replaced: OrderLine |
     const before = Date.parse(replaces.created_at);
     if (before >= Date.parse(added.created_at)) added.created_at = instantOf(before + 1);
   }
-  return saved(order, added.created_at, { lines: [...(order.lines ?? []), added] });
+  const result = saved(order, added.created_at, { lines: [...(order.lines ?? []), added] });
+  if (order.split_mode === 'by_seat') refusePaidMoved(order, result, added);
+  return result;
+}
+
+/**
+ * #1369: in a split by seat a change never moves what a paid check cost; it is refused, never
+ * reopened. A dish on a paid check, or a shared dish (spread over every check), would give it
+ * something to pay again; an order-wide discount is spread over every dish, so any dish added
+ * moves each check's share of it.
+ */
+function refusePaidMoved(order: Order, result: Order, added: OrderLine): void {
+  const paid = order.checks.filter((c) => c.status === 'paid');
+  const moved = paid.some(
+    (c) => result.checks.find((r) => r.id === c.id)?.totals.total !== c.totals.total,
+  );
+  if (!moved) return;
+  if (added.seat == null || paid.some((c) => c.id === added.check_id)) {
+    throw new PosError('check_paid_reopen', 'the change would reopen a check that is paid');
+  }
+  throw new PosError('check_paid_discount', 'the order discount would move a paid check');
 }
 
 /** Adds one line. A merged tap replaces the unsent line it joins. */
@@ -1508,6 +1556,7 @@ function later(previous: string | null | undefined, at: string): string {
 }
 
 /** Takes the discount off a dish. Nobody's permission: it only raises what the table owes. */
+// TODO: #1369 in a split by seat this can reopen a paid check (no `refusePaidMoved` here yet).
 export function removeLineDiscount(order: Order, lineId: string, actor: Actor): Order {
   requireOpen(order);
   const line = findLine(order, lineId);
@@ -1548,6 +1597,7 @@ function removedEvent(
 }
 
 /** Takes the discount off the whole order. */
+// TODO: #1369 in a split by seat this can reopen a paid check (no `refusePaidMoved` here yet).
 export function removeOrderDiscount(order: Order, actor: Actor): Order {
   requireOpen(order);
   if (order.discount == null) return order;

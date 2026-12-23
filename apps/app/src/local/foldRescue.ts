@@ -1,6 +1,6 @@
 import type { Order, OrderLine } from '@tamal/api-client';
 import { counts } from '@tamal/money';
-import { type Actor, eventOf, instantOf, PosError, saved, seatCheck, uuidv7 } from './orderDocs';
+import { type Actor, eventOf, instantOf, PosError, placeNewDish, saved, uuidv7 } from './orderDocs';
 import type { JoinDeps } from './tableJoin';
 
 /**
@@ -14,8 +14,8 @@ import type { JoinDeps } from './tableJoin';
  * join's own: a void of the dish (not prepared) and a copy on the open bill with the same
  * `sent_at`, at one instant, marked automatic. The cancelled bill is not cancelled again.
  *
- * TODO: #1393 with dishes already sent, or after a menu price change, the server may still hold
- * the bills for review (its sent-dish exemption and copy backing do not follow a chain).
+ * The server accepts the chain with sent dishes with no PIN (contract rule 2d, #1393); a menu price
+ * changed since the sale still goes to a manager's review as `price_changed`.
  */
 
 /** How far back a cancelled bill is looked at: the pull's prune keeps it a day (`apply.ts`), so a little longer. */
@@ -55,17 +55,16 @@ export function moveStranded(
   if (target.status !== 'open') {
     throw new PosError('order_not_open', 'only an open order can take the dishes');
   }
-  const home = [...target.checks]
-    .filter((check) => check.in_split !== false)
-    .sort((a, b) => a.seq - b.seq)[0];
-  if (home === undefined) throw new PosError('not_found', 'the order has no check to join into');
+  if (target.checks.every((check) => check.in_split === false)) {
+    throw new PosError('not_found', 'the order has no check to join into');
+  }
   const at = instantOf(actor.now);
   const ids = new Set(lines.map((line) => line.id));
   const copies: OrderLine[] = lines.map((line) => ({
     ...line,
     id: uuidv7(actor.now),
-    // #1289: on a bill split by seat a dish with a seat goes on its seat's check, as a new one does.
-    check_id: seatCheck(target, line.seat) ?? home.id,
+    // #1289, #1369: placed as a new dish is: its seat's check, else the first unpaid check.
+    ...placeNewDish(target, line.seat),
     created_at: at,
     created_by: actor.by,
     device_id: actor.deviceId,

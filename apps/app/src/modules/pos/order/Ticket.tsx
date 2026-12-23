@@ -329,6 +329,8 @@ interface TicketProps extends TicketHandlers, DiscountHandlers {
   /** Opens the payment sheet; left out for a person without `pos.pay`, so there is no button. */
   onPay?: (() => void) | undefined;
   sending: boolean;
+  /** D11: the station whose ticket is at the printer; the Enviar button names it. */
+  printingAt?: string | null | undefined;
   /** What the last "enviar" did: where it went, or which printer did not answer. */
   sendNote: SendNote | null;
   /** #1038: under the note, the buttons that send a failed ticket to another printer. */
@@ -381,6 +383,7 @@ export function Ticket({
   onDismissError,
   onPay,
   sending,
+  printingAt,
   sendNote,
   offer,
   onSend,
@@ -888,7 +891,9 @@ export function Ticket({
               >
                 <Icon name="send" />
                 {sending
-                  ? S.pos.ticket.sending
+                  ? printingAt != null
+                    ? S.pos.ticket.printingAt(printingAt)
+                    : S.pos.ticket.sending
                   : holdable && staying > 0
                     ? S.pos.ticket.sendSome(unsent - staying, staying)
                     : S.pos.ticket.send(unsent)}

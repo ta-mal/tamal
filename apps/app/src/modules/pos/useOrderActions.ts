@@ -115,21 +115,39 @@ export function stationsNote(
 }
 
 /**
+ * #1195: `next` under a red note already on screen: its error stays as the lead, its entries
+ * stay as they are (each says its own reason) and `next`'s entries follow, with their own why.
+ */
+export function withPrevious(before: SendNote | null, next: SendNote): SendNote {
+  if (before?.tone !== 'bad') return next;
+  const lead = before.lead ?? (before.items === undefined ? before.text : undefined);
+  const known = new Set((before.items ?? []).map((i) => `${i.stationId}:${i.title}`));
+  const added = (next.items ?? [])
+    .filter((i) => !known.has(`${i.stationId}:${i.title}`))
+    .map((i) => ({ ...i, why: i.why ?? capital(printFailureText('timeout')) }));
+  if (added.length === 0 && before.items !== undefined) return before;
+  const tails = [...new Set([before.tail, next.tail].filter((t): t is string => t !== undefined))];
+  return {
+    tone: 'bad',
+    text: `${before.text} ${next.text}`,
+    items: [...(before.items ?? []), ...added],
+    ...(lead === undefined ? {} : { lead }),
+    ...(tails.length === 0 ? {} : { tail: tails.join(' ') }),
+  };
+}
+
+/**
  * #1148: the note of an Enviar whose save failed after other stations were done. The error is
  * the lead line above the stations it left sent without a ticket (or, as for any send, the ones
  * whose printer failed), so the kitchen still hears about them; with none, the error alone.
  */
 export function failedSendNote(failure: unknown): SendNote {
   const message = messageOf(failure);
-  const { failed, unprinted } = partialSend(failure);
-  const stations = failed.filter((f) => f.reason !== 'timeout');
-  const note =
-    unprinted.length > 0
-      ? stationsNote(true, unprinted)
-      : stations.length > 0
-        ? stationsNote(false, stations)
-        : null;
-  if (note === null) return { tone: 'bad', text: message };
+  // #1195: `sendOrder` only puts `timeout` tickets in `failed` (they are asked about, never shown
+  // as a red entry), so only the stations sent without a ticket are told here.
+  const { unprinted } = partialSend(failure);
+  if (unprinted.length === 0) return { tone: 'bad', text: message };
+  const note = stationsNote(true, unprinted);
   return { ...note, text: `${message} ${note.text}`, lead: message };
 }
 
@@ -189,6 +207,8 @@ export interface OrderActions {
    * back until it ends, so a count of guests tapped meanwhile is only held.
    */
   saving: boolean;
+  /** D11: the station whose ticket is at the printer now, while an Enviar is sending. */
+  printingAt: string | null;
   /** #1038: the tickets that may have come out, the first one is being asked about. */
   unsure: readonly UnsureTicket[];
   /** "Sí, salió": the first unsure ticket's lines are marked sent. */
@@ -425,6 +445,7 @@ export function useOrderActions(
   );
 
   const [sending, setSending] = useState(false);
+  const [printingAt, setPrintingAt] = useState<string | null>(null);
   const [sendNote, setSendNote] = useState<OrderActions['sendNote']>(null);
 
   // #1038: tickets that may or may not have come out (a `timeout`), asked about one at a time.
@@ -505,7 +526,7 @@ export function useOrderActions(
             stays.length === 0
               ? undefined
               : unsentNow.filter((row) => !held?.has(row.key)).map((row) => row.line.id);
-          const result = await commands.sendOrder(orderId, only);
+          const result = await commands.sendOrder(orderId, only, setPrintingAt);
           sentRef.current = result.sent.map((s) => s.stationName);
           reroutedRef.current = [];
           const maybe = result.failed.filter((f) => f.reason === 'timeout');
@@ -545,6 +566,7 @@ export function useOrderActions(
           setFailures(partial.unprinted.filter((f) => f.reason !== 'no_printer'));
           setSendNote(failedSendNote(failure));
         } finally {
+          setPrintingAt(null);
           setSending(false);
         }
       });
@@ -650,10 +672,15 @@ export function useOrderActions(
     const unsent = note(false);
     const sentNote = note(true);
     if (left.length === 0) return;
-    if (sentNote.items?.length === 0) setSendNote(unsent);
-    else if (unsent.items?.length === 0) setSendNote(sentNote);
+    // #1195: what the failed save already said (its error and the stations left without a
+    // ticket) stays; the tickets nobody could tell about are added to it.
+    const put = (next: SendNote) => {
+      setSendNote((before) => withPrevious(before, next));
+    };
+    if (sentNote.items?.length === 0) put(unsent);
+    else if (unsent.items?.length === 0) put(sentNote);
     else {
-      setSendNote({
+      put({
         tone: 'bad',
         text: `${unsent.text} ${sentNote.text}`,
         items: [...(unsent.items ?? []), ...(sentNote.items ?? [])].map((i) => ({
@@ -931,6 +958,7 @@ export function useOrderActions(
     send,
     sending,
     saving: savingCount > 0,
+    printingAt,
     unsure,
     confirmUnsure,
     reprintUnsure,
