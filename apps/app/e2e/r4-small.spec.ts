@@ -141,7 +141,9 @@ for (const size of [...PHONES, ...BIG]) {
       search: menu(page).getByRole('searchbox', { name: 'Buscar en el menú' }),
       categories: menu(page).getByRole('group', { name: 'Categorías' }),
       header: page.locator('.pos-order-head'),
-      ticket: page.locator('.pos-ticket'),
+      // #1287 round 9: the notice lies in the order's own chrome (over the phone's bar or at the
+      // top of the ticket's lines), so the ticket's buttons are what it must not cover.
+      ticketButtons: page.locator('.pos-ticket-actions'),
       sidebar: page.locator('.rail, .tabbar').locator('visible=true').first(),
     };
     const lies = async (when: string) => {
@@ -154,10 +156,15 @@ for (const size of [...PHONES, ...BIG]) {
       }
     };
     await lies('shown');
-    // A screen that changes size while it is up (a keyboard, a turn) moves it with the menu.
-    const was = (await box(toast)).bottom;
+    // A screen that changes size while it is up (a keyboard, a turn) moves it with the order.
     await page.setViewportSize({ width: size.width, height: size.height + 60 });
-    await expect.poll(async () => (await box(toast)).bottom).toBeGreaterThan(was + 30);
+    await expect
+      .poll(async () => {
+        const over = await box(toast);
+        const bar = await box(page.locator('.pos-ticket-actions'));
+        return over.bottom <= size.height + 60 && !meets(over, bar);
+      })
+      .toBe(true);
     await lies('resized');
     // The notice stays inside the screen, and its button is whole.
     const undo = toast.getByRole('button', { name: 'Deshacer' });

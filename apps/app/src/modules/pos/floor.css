@@ -253,22 +253,36 @@
     inset: auto auto var(--toast-bottom, calc(80px + env(safe-area-inset-bottom)))
       var(--toast-left, 12px);
   }
-  /* One row: the words and "Deshacer" side by side, so the notice covers as little as it can. */
-  .pos-toasts.is-added .pos-toast {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 8px;
-    padding: 4px 6px 4px 14px;
-  }
-  .pos-toasts.is-added .pos-toast-action {
-    flex: none;
-    margin-inline-start: 0;
-  }
+}
+/* #1287 round 9: one row on every size, the words cut with an ellipsis (the full text is the
+   live region's and the tooltip's) and "Deshacer" always whole. A row 44 px high (or the bar's
+   own height, `--toast-height`, over a phone's bar) is the band the order's list gives up. */
+.pos-toasts.is-added .pos-toast {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  box-sizing: border-box;
+  block-size: var(--toast-height, auto);
+  padding: 2px 6px 2px 14px;
+}
+.pos-toasts.is-added .pos-toast-text {
+  min-inline-size: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.pos-toasts.is-added .pos-toast-action {
+  flex: none;
+  margin-inline-start: 0;
+  min-block-size: 40px;
 }
 /* #1306: at the top of the dishes or of an open order's lines, when the bottom would cover them. */
 .pos-toasts.is-added[data-at='top'] {
   inset: var(--toast-top) auto auto var(--toast-left);
+  inline-size: var(--toast-width);
+  /* The row may be narrower than its words: they are cut with an ellipsis. */
+  grid-template-columns: minmax(0, 1fr);
 }
 .pos-toast-action {
   pointer-events: auto;

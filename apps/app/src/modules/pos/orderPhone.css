@@ -96,9 +96,8 @@
   }
   .pos-order-body .pos-menu {
     overflow-y: auto;
-    /* #1287: always room at the foot to scroll the last row clear of the "added" toast; kept
-       when the toast goes, so the dishes never jump under a finger. */
-    padding-block-end: 72px;
+    /* #1287 round 9: the "added" notice lies over the bar or the order's lines, never the menu. */
+    padding-block-end: 8px;
     align-content: start;
     /* Every row keeps its own height (#1210): an auto row of a grid shorter than its content
        let the category tabs (an overflow box) shrink to a 2 px sliver; the menu scrolls. */
