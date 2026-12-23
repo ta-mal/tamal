@@ -2,7 +2,7 @@ import type { Order, OrderLine } from '@tamal/api-client';
 import { counts } from '@tamal/money';
 import { type Actor, eventOf, instantOf, PosError, placeNewDish, saved, uuidv7 } from './orderDocs';
 import { copyPlan, type CopySpec } from './foldIds';
-import { copyOfData } from './transferDocs';
+import { copiedVoid, copyOfData } from './transferDocs';
 import type { JoinDeps } from './tableJoin';
 
 /**
@@ -63,7 +63,19 @@ export function moveStranded(
   }
   const at = instantOf(actor.now);
   const ids = new Set(lines.map((line) => line.id));
-  const copies: OrderLine[] = lines.map((line) => ({
+  // #1440: each dish goes with its earlier versions (`copyPlan`), but no copy the target holds.
+  const held = new Set((target.lines ?? []).map((line) => line.id));
+  const byId = new Map((source.lines ?? []).map((line) => [line.id, line]));
+  const copied = [
+    ...Object.entries(plan).flatMap(([lineId, spec]) => {
+      const line = byId.get(lineId);
+      if (line === undefined || !ids.has(spec.head) || held.has(spec.id)) return [];
+      held.add(spec.id);
+      return [line];
+    }),
+    ...lines.filter((line) => plan[line.id] === undefined),
+  ];
+  const copies: OrderLine[] = copied.map((line) => ({
     ...line,
     id: plan[line.id]?.id ?? uuidv7(actor.now),
     // #1289, #1369: placed as a new dish is: its seat's check, else the first unpaid check.
@@ -72,10 +84,10 @@ export function moveStranded(
     created_by: actor.by,
     device_id: actor.deviceId,
     price_approval: null,
-    // #1440: a copy of a changed version joins the family of the dish's first copy.
+    // #1440: a copy of a changed version names the copy of the version before it.
     replaces_line_id: plan[line.id]?.replaces ?? null,
     superseded_by: null,
-    void: null,
+    void: plan[line.id]?.voided === true ? copiedVoid(line, actor.by, at) : null,
     discount: null,
     changed_at: { check: null, discount: null },
   }));
@@ -106,7 +118,7 @@ export function moveStranded(
       from_order_id: source.id,
       line_count: copies.length,
       automatic: true,
-      ...copyOfData(lines.flatMap((line) => plan[line.id] ?? [])),
+      ...copyOfData(copied.flatMap((line) => plan[line.id] ?? [])),
     }),
   ]);
   return { source: movedSource, target: movedTarget };
@@ -155,7 +167,7 @@ export async function rescueOne(
   const plan = await copyPlan(source, target, stranded);
   const moving = stranded.filter((line) => !held.has(plan[line.id]?.id ?? ''));
   if (moving.length === 0) return null;
-  return moveStranded(source, target, moving, actor, plan);
+  return moveStranded(source, target, moving, actor, await copyPlan(source, target, moving));
 }
 
 /**

@@ -1,4 +1,4 @@
-import type { Order, OrderLine } from '@tamal/api-client';
+import type { LineVoid, Order, OrderLine } from '@tamal/api-client';
 import { counts } from '@tamal/money';
 import type { CopyOf, CopySpec } from './foldIds';
 import {
@@ -187,6 +187,21 @@ export function copyOfData(added: readonly CopySpec[]): {
   return { copy_of: added.map((s) => ({ copy: s.id, dish: s.dish, line: s.line })) };
 }
 
+/**
+ * #1440: the void a copy of an earlier version taken off on its bill goes with, at the fold's
+ * instant (never before the copy) and by the person folding: nobody sent it, so no PIN.
+ */
+export function copiedVoid(line: OrderLine, by: string, at: string): LineVoid {
+  return {
+    at,
+    by,
+    authorized_by: null,
+    reason_code: line.void?.reason_code ?? 'merged',
+    note: null,
+    was_prepared: false,
+  };
+}
+
 /** The dishes of `source` that go over with a discount or courtesy (#850). */
 export function discountedToCopy(source: Order): OrderLine[] {
   return standing(source).filter((line) => line.discount != null);
@@ -287,13 +302,14 @@ export function mergeOrders(
   const taken = new Set([...(source.lines ?? []), ...(target.lines ?? [])].map((line) => line.id));
   // #1440: a planned copy the target already holds (another tablet's fold of the same dish) is
   // not added again; two lines of the source planned onto one copy add it once.
-  const there = new Set<string>();
-  for (const line of standing(source)) {
-    const spec = plan[line.id];
-    if (spec === undefined) continue;
+  const sourceLines = new Map((source.lines ?? []).map((line) => [line.id, line]));
+  const planned: OrderLine[] = [];
+  for (const [lineId, spec] of Object.entries(plan)) {
+    const line = sourceLines.get(lineId);
     // TODO: #1444 a sent copy voided (whole or in part) on the source stays charged here.
-    if (taken.has(spec.id)) there.add(line.id);
+    if (line === undefined || taken.has(spec.id)) continue;
     taken.add(spec.id);
+    planned.push(line);
   }
   for (const line of standing(source)) {
     const given = copyIds[line.id];
@@ -315,9 +331,12 @@ export function mergeOrders(
     .sort((a, b) => a.seq - b.seq)[0];
   if (home === undefined) throw new PosError('not_found', 'the order has no check to join into');
 
-  const copied = standing(source).filter((line) => !there.has(line.id));
+  // #1440: the planned copies (each dish with its earlier versions, oldest first), then the old way.
+  const copied = [...planned, ...standing(source).filter((line) => plan[line.id] === undefined)];
   const copies: OrderLine[] = copied.map((line) => {
     const id = copyIds[line.id] ?? uuidv7(actor.now);
+    const spec = plan[line.id];
+    const head = spec === undefined || spec.head === line.id;
     return {
       ...line,
       id,
@@ -327,15 +346,15 @@ export function mergeOrders(
       device_id: actor.deviceId,
       // The proof of an open price under the floor is for the line it was made for.
       price_approval: null,
-      // #1440: a copy of a changed version joins the family of the dish's first copy.
-      replaces_line_id: plan[line.id]?.replaces ?? null,
+      // #1440: a copy of a changed version names the copy of the version before it.
+      replaces_line_id: spec?.replaces ?? null,
       superseded_by: null,
-      void: null,
+      void: spec?.voided === true ? copiedVoid(line, actor.by, at) : null,
       // A discount goes with its dish as a new fact of the join: the same kind and value and reason,
       // given by the actor, allowed by the manager whose proof was made for this copy (a proof is
       // bound to the line's id, so the old one would not check). An order-wide one is refused.
       discount:
-        line.discount == null
+        line.discount == null || !head
           ? null
           : {
               ...line.discount,
@@ -344,7 +363,7 @@ export function mergeOrders(
               authorized_by: discountsBy,
               authorization_proof: discountsBy === null ? null : (discountProofs[id] ?? ''),
             },
-      changed_at: { check: null, discount: line.discount == null ? null : at },
+      changed_at: { check: null, discount: line.discount == null || !head ? null : at },
     };
   });
 

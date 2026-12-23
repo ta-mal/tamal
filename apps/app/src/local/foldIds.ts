@@ -10,11 +10,13 @@ import { standing } from './transferDocs';
  * Every dish has an origin: the line it was first rung as. A copy a fold makes of a dish on bill
  * T has the id made from the version it copies and T; the copy of the dish as first rung has the
  * id made from the dish and T (`stableId('line', dish, T)`), whichever bills it went through on
- * the way. A copy of a changed version names that id in `replaces_line_id`, so every version of
- * the dish on T is one family and counts once (contract 5.1 rule 10: a family whose first line
- * the bill does not hold is still one family). Each copy's dish and version travel in its fold's
- * `merged_in` event (`data.copy_of`, a list of `{copy, dish, line}`), so a later fold knows them without the bills
- * the dish came from (a tablet drops a cancelled bill once its dishes moved).
+ * the way. A changed version goes with the copies of its earlier versions, each naming the one
+ * before it in `replaces_line_id` (`copyPlan`), so every version of the dish on T is one family,
+ * the newest counts, and it counts once (contract 5.1 rule 10: a line beats the one it names, and
+ * a family whose first line the bill does not hold is still one family). Each copy's dish and
+ * version travel in its fold's `merged_in` event (`data.copy_of`, a list of `{copy, dish,
+ * line}`), so a later fold knows them without the bills the dish came from (a tablet drops a
+ * cancelled bill once its dishes moved).
  */
 
 /** A fixed id for what a join of `source` into `target` writes: the same on every tablet. */
@@ -36,8 +38,12 @@ export interface CopyOf {
 /** The copy a fold writes of one line: its id, the family it joins, and what it carries. */
 export interface CopySpec extends CopyOf {
   id: string;
-  /** The id of the dish's first copy on the bill, for a copy of a changed version; else null. */
+  /** The copy of the version this one changed (or of the dish's first line); null for none. */
   replaces: string | null;
+  /** An earlier version taken off on the source: its copy goes taken off too. */
+  voided: boolean;
+  /** The line of the source this copy goes over with (itself, or the version it led to). */
+  head: string;
 }
 
 const isId = (value: unknown): value is string => typeof value === 'string' && value !== '';
@@ -91,21 +97,45 @@ export function originOf(bill: Order, line: OrderLine, copies = copiesOf(bill)):
   return { dish: at, line: line.id };
 }
 
-/** The copies a fold of `lines` of `source` (its standing ones by default) writes on `target`. */
+/**
+ * The copies a fold of `lines` of `source` (its standing ones by default) writes on `target`, by
+ * source line id. Each line goes with every earlier version of its dish on `source` (the lines it
+ * replaced, oldest first), each copy naming the copy of the version before it, so the versions
+ * chain on `target` as on `source` and the newest counts whatever the fold's clock (a copy of
+ * a version taken off on `source` goes taken off, `voided`). A chain's first copy names the
+ * dish's first copy when it is not the dish as first rung (the rest of a partial void).
+ */
 export async function copyPlan(
   source: Order,
   target: Order,
   lines: readonly OrderLine[] = standing(source),
 ): Promise<Record<string, CopySpec>> {
   const copies = copiesOf(source);
+  const byId = new Map((source.lines ?? []).map((line) => [line.id, line]));
   const plan: Record<string, CopySpec> = {};
   for (const line of lines) {
-    const origin = originOf(source, line, copies);
-    plan[line.id] = {
-      ...origin,
-      id: await stableId('line', origin.line, target.id),
-      replaces: origin.line === origin.dish ? null : await stableId('line', origin.dish, target.id),
-    };
+    const chain = [line];
+    for (let at = byId.get(line.replaces_line_id ?? ''); at !== undefined;) {
+      if (chain.includes(at)) break;
+      chain.unshift(at);
+      at = byId.get(at.replaces_line_id ?? '');
+    }
+    const { dish } = originOf(source, line, copies);
+    let previous: string | null = null;
+    for (const each of chain) {
+      const version = copies.get(each.id)?.line ?? each.id;
+      const id = await stableId('line', version, target.id);
+      const first = version === dish ? null : await stableId('line', dish, target.id);
+      plan[each.id] ??= {
+        dish,
+        line: version,
+        id,
+        replaces: previous ?? first,
+        voided: each !== line && each.void != null,
+        head: line.id,
+      };
+      previous = id;
+    }
   }
   return plan;
 }

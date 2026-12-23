@@ -112,6 +112,32 @@ describe('two folds of one bill (#1440)', () => {
     },
   );
 
+  it.each([
+    ['Y', 'Z'],
+    ['Z', 'Y'],
+  ] as const)(
+    'the newest version of a dish counts though a tablet folded an older one later (%s first)',
+    async (first, second) => {
+      const world = new World(['X', 'Y', 'Z']);
+      world.open('X', 'A');
+      world.open('Z', 'C');
+      world.push('X');
+      world.push('Z');
+      world.pull('Z');
+      world.change('Z', 'C', 1); // C's dish: 2
+      world.push('Z');
+      world.pull('Y');
+      world.change('Z', 'C', 1); // C's dish: 3, Y has not seen it
+      await world.fold('Z'); // C into A with 3
+      await world.fold('Y'); // C into A with 2, later
+      world.push(first);
+      world.push(second);
+      await world.settle();
+      expectOnce(world);
+      expect(world.quantities()).toEqual(['1', '3']);
+    },
+  );
+
   it('any order of folds, changes, rescues, pushes and pulls charges each dish once', async () => {
     const devices: Device[] = ['X', 'Y', 'Z'];
     const ops = ['push', 'pull', 'rescue', 'fold', 'change'] as const;
