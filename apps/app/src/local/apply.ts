@@ -287,6 +287,9 @@ export function pruneStaleShifts(): SqlStatement[] {
   ];
 }
 
+/** #1427: the `local_state` key of the orders kept for a closed shift's corte (`corteKept.ts`). */
+export const KEPT_PREFIX = 'corte_orders:';
+
 function pruneShifts(serverTime: string): SqlStatement[] {
   const old = `((status = 'closed'
     AND julianday(?) - julianday(json_extract(doc, '$.close.at')) > ?)
@@ -304,6 +307,12 @@ function pruneShifts(serverTime: string): SqlStatement[] {
       params,
     },
     { sql: `DELETE FROM pos_shift WHERE ${old}`, params },
+    // #1427: the orders kept for a corte go with their shift.
+    {
+      sql: `DELETE FROM local_state
+            WHERE key LIKE '${KEPT_PREFIX}%'
+              AND substr(key, ${KEPT_PREFIX.length + 1}) NOT IN (SELECT id FROM pos_shift)`,
+    },
   ];
 }
 

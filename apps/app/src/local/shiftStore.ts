@@ -30,7 +30,7 @@ import {
   ordersTaken,
   shiftsById,
 } from './shiftRules';
-import { keepSales } from './corteKept';
+import { keepOrders } from './corteKept';
 import { redactCashMovement, redactShiftTexts } from './redactText';
 import { localDb, useSyncState } from './store';
 import { localWrites, notifyWrite } from './writes';
@@ -458,9 +458,9 @@ export function createShiftCommands(
       onOpenShift('pos.shift', async (db, shift, actor) => {
         const { expected, latest } = await sumOf(db, shift, await movementsOf(db, shift.id));
         const closed = closeShift(shift, { ...input, expected, notBefore: latest }, actor);
-        // #1427: the sales the cashier counted against, kept with the close: a pull drops the
+        // #1427: the orders the cashier counted against, kept with the close: a pull drops the
         // shift's closed orders, and the corte read after it must still list them.
-        await db.batch([...saveShift(closed, actor.now), await keepSales(db, closed)]);
+        await db.batch([...saveShift(closed, actor.now), await keepOrders(db, closed)]);
         notifyWrite();
         return closed;
       }),

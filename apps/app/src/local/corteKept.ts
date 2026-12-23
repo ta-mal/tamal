@@ -1,89 +1,55 @@
-import type { Location, Shift, ShiftReport } from '@tamal/api-client';
+import type { Location, Order, Shift } from '@tamal/api-client';
 import type { LocalDb, SqlStatement } from '../db/types';
+import { KEPT_PREFIX } from './apply';
 import { readState } from './orderStore';
-import { localShiftReport } from './shiftReport';
+import { ordersTaken, saleShiftId, shiftsById } from './shiftRules';
 import { heldOrders, heldShifts } from './shiftStore';
 
 /**
- * #1427: what a corte says about the sales of a shift, kept when the shift is closed.
+ * #1427: the orders a corte of a closed shift is worked out from, kept when the shift is closed.
  *
- * A pull drops the orders of a closed shift from the tablet (`apply.ts` `pruneOrders`), so a corte
- * worked out from the orders the tablet holds after that lists no sale and no payment method
- * (the drawer's expected cash stays right: the close keeps it). The cashier counted the shift
- * against those sales (contract 03 section 5.5, "a closed shift's report is what its cashier
- * counted"), so the tablet saves them with the close and reads them back whatever the pull
- * dropped. Later changes are in `after_close`, which is worked out from the orders as before.
+ * A pull drops the orders of a closed shift from the tablet (`apply.ts` `pruneOrders`), so a
+ * corte worked out from the orders the tablet holds after that lists no sale and no payment
+ * method (the drawer's expected cash stays right: the close keeps it). The cashier counted the
+ * shift against those orders (contract 03 section 5.5, "a closed shift's report is what its
+ * cashier counted"), so the tablet saves the shift's orders, the sold and the paid into it, with
+ * the close, and the corte reads them back next to the orders the tablet still holds. A copy the
+ * tablet still holds always wins (a reopen, a refund, a later payment), so the corte is the
+ * server's sum whenever the tablet has the orders, and what was counted when it has dropped them.
+ * The row goes with its shift (`apply.ts` `pruneShifts`).
  */
 
-/** The fields of a `ShiftReport` that are a sum of the shift's orders and payments. */
-export const SALES_FIELDS = [
-  'orders_closed',
-  'orders_cancelled',
-  'orders_reopened',
-  'net_sales',
-  'tax',
-  'tips',
-  'discounts',
-  'courtesies',
-  'courtesy_items',
-  'courtesy_items_omitted',
-  'voids_count',
-  'voids_amount',
-  'by_method',
-  'paid_not_in_sales',
-  'sales_paid_elsewhere',
-  'qr_in_review',
-  'qr_in_review_omitted',
-  'qr_in_review_amount',
-  'qr_in_review_tips',
-] as const satisfies readonly (keyof ShiftReport)[];
-
-type Sales = Pick<ShiftReport, (typeof SALES_FIELDS)[number]>;
-
-interface Kept {
-  sales: Sales;
-  staff_names: Record<string, string>;
-}
-
-const keyOf = (shiftId: string): string => `corte_sales:${shiftId}`;
+/** The key of the orders kept for a shift in `local_state`; `apply.ts` drops them with it. */
+const keyOf = (shiftId: string): string => `${KEPT_PREFIX}${shiftId}`;
 
 /**
- * The statement that saves a closed shift's sales, worked out from the orders the tablet holds
- * at the close (in the same batch as the close).
+ * The statement that saves the shift's orders, worked out from the orders the tablet holds at
+ * the close (in the same batch as the close).
  */
-export async function keepSales(db: LocalDb, closed: Shift): Promise<SqlStatement> {
+export async function keepOrders(db: LocalDb, closed: Shift): Promise<SqlStatement> {
   const location = await readState<Location>(db, 'location');
-  const report = localShiftReport({
-    shift: closed,
-    shifts: await heldShifts(db),
-    orders: await heldOrders(db),
-    movements: [],
-    names: {},
-    locationName: '',
-    closedWeekdays: location?.closed_weekdays ?? [],
-  });
-  const shiftId = closed.id;
-  const sales = Object.fromEntries(SALES_FIELDS.map((field) => [field, report[field]]));
-  const kept: Kept = { sales: sales as unknown as Sales, staff_names: report.staff_names };
+  const weekdays = location?.closed_weekdays ?? [];
+  const known = shiftsById([...(await heldShifts(db)), closed]);
+  const ours = (await heldOrders(db)).filter((o) => o.location_id === closed.location_id);
+  const taken = ordersTaken(closed, ours, known, weekdays);
+  const sold = ours.filter((o) => saleShiftId(o, [...known.values()]) === closed.id);
+  const kept = [...new Map([...taken, ...sold].map((order) => [order.id, order])).values()];
   return {
     sql: `INSERT OR REPLACE INTO local_state (key, value) VALUES (?, ?)`,
-    params: [keyOf(shiftId), JSON.stringify(kept)],
+    params: [keyOf(closed.id), JSON.stringify(kept)],
   };
 }
 
-/** The report with the sales the cashier counted against, when this tablet kept them. */
-export async function withKeptSales(
+/** The orders the tablet holds and, for a closed shift, those it kept at the close (held ones win). */
+export async function withKeptOrders(
   db: LocalDb,
-  shiftId: string,
-  report: ShiftReport,
-): Promise<ShiftReport> {
-  if (report.shift.close == null) return report;
-  const [row] = await db.query(`SELECT value FROM local_state WHERE key = ?`, [keyOf(shiftId)]);
-  if (row === undefined) return report;
-  const kept = JSON.parse(String(row.value)) as Kept;
-  return {
-    ...report,
-    ...kept.sales,
-    staff_names: { ...kept.staff_names, ...report.staff_names },
-  };
+  shift: Shift,
+  held: readonly Order[],
+): Promise<readonly Order[]> {
+  if (shift.close == null) return held;
+  const [row] = await db.query(`SELECT value FROM local_state WHERE key = ?`, [keyOf(shift.id)]);
+  if (row === undefined) return held;
+  const have = new Set(held.map((order) => order.id));
+  const kept = (JSON.parse(String(row.value)) as Order[]).filter((order) => !have.has(order.id));
+  return [...held, ...kept];
 }
