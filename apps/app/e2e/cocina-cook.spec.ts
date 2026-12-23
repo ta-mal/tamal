@@ -57,7 +57,7 @@ test.describe('A cook signs in to Cocina (TM-1441)', () => {
     }) => {
       test.setTimeout(120_000);
       // The waiter sends at a tablet's size; the cook's screen is checked at `size`.
-      await page.setViewportSize(SIZES[0].viewport);
+      await page.setViewportSize({ width: 1280, height: 800 });
       const label = await giveOwnTable(page);
       const dish = unique('Pozole');
       await makeDish(page, dish);

@@ -126,7 +126,10 @@ export function HomeScreen({
   // D27: after an idle lock the same person's PIN returns to the place they had open.
   const [backTo] = useState(() => heldDestination(person.id) ?? undefined);
   // TM-1441: a cook with no earlier place lands on Cocina, not on the first stock screen.
-  const { current, go, moved } = useDestination(destinations, backTo ?? landingFor(destinations));
+  // The place the person held before the lock wins once it is on offer (the list is shorter until
+  // `GET /v1/me` answers); until then a cook is on Cocina.
+  const preferred = destinations.some((d) => d.key === backTo) ? backTo : landingFor(destinations);
+  const { current, go, moved } = useDestination(destinations, preferred);
   const currentKey = current?.key ?? null;
   useEffect(() => {
     noteWhere({ destination: currentKey });
