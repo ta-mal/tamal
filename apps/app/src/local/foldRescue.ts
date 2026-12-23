@@ -1,7 +1,7 @@
 import type { Order, OrderLine } from '@tamal/api-client';
 import { counts } from '@tamal/money';
 import { type Actor, eventOf, instantOf, PosError, placeNewDish, saved, uuidv7 } from './orderDocs';
-import { dishEnd, foldOrigin, stableId, stillHolds } from './foldIds';
+import { dishLines, foldOrigin, stableId, stillHolds } from './foldIds';
 import type { JoinDeps } from './tableJoin';
 
 /**
@@ -141,7 +141,7 @@ async function foldedOnto(chain: readonly Order[], origin: string): Promise<bool
     const copyId = await stableId('line', origin, bill.id);
     if (index === chain.length - 1) return stillHolds(bill, copyId);
     // Moved on: the copy, or what a partial void left of it, went with a fold of this bill.
-    if (dishEnd(bill, copyId)?.void?.reason_code === 'merged') return true;
+    if (dishLines(bill, copyId).some((line) => line.void?.reason_code === 'merged')) return true;
   }
   return false;
 }

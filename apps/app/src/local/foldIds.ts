@@ -53,35 +53,33 @@ export async function alreadyOn(read: Read, source: Order, target: Order): Promi
 }
 
 /**
- * Where the dish of line `lineId` stands on `bill` now: the line itself, the newer version that
- * superseded it (a changed dish), or the line that holds the rest of a partial void (#1302),
- * followed to the end. A version voided as unsent when a newer one was voided (`offTheOrder`)
- * leads to that newer version. Undefined when the bill has no such line.
+ * Every line on `bill` the dish of line `lineId` became: the line itself, each newer version
+ * (`superseded_by`, and every line that names it in `replaces_line_id`: a version voided as unsent
+ * when a newer one was voided keeps no `superseded_by`, `offTheOrder`), and the line that holds
+ * the rest of a partial void (#1302), followed to the end. Empty when the bill has no such line.
  */
-export function dishEnd(bill: Order, lineId: string): OrderLine | undefined {
+export function dishLines(bill: Order, lineId: string): OrderLine[] {
   const lines = bill.lines ?? [];
   const byId = new Map(lines.map((line) => [line.id, line]));
-  let line = byId.get(lineId);
-  for (let step = 0; line !== undefined && step < 16; step += 1) {
-    const at = line;
-    const rest = at.void != null ? [...liveLineIds(bill, [at.id])][0] : undefined;
-    const next =
-      at.void == null
-        ? (at.superseded_by ?? undefined)
-        : rest !== undefined && rest !== at.id
-          ? rest
-          : lines.find((each) => each.replaces_line_id === at.id && each.id !== at.id)?.id;
-    if (next === undefined) return at;
-    line = byId.get(next);
+  const seen = new Set<string>();
+  const found: OrderLine[] = [];
+  const queue = [lineId];
+  for (let next = queue.shift(); next !== undefined; next = queue.shift()) {
+    const line = byId.get(next);
+    if (line === undefined || seen.has(line.id)) continue;
+    seen.add(line.id);
+    found.push(line);
+    if (line.superseded_by != null) queue.push(line.superseded_by);
+    if (line.void != null) queue.push(...liveLineIds(bill, [line.id]));
+    for (const each of lines) if (each.replaces_line_id === line.id) queue.push(each.id);
   }
-  return line;
+  return found;
 }
 
 /**
- * Whether `bill` still charges the dish of line `lineId` (`dishEnd` counts). A copy someone took
- * off the bill holds nothing; one a partial void left the rest of holds that rest.
+ * Whether `bill` still charges the dish of line `lineId` (a line of `dishLines` counts). A copy
+ * someone took off the bill holds nothing; one a partial void left the rest of holds that rest.
  */
 export function stillHolds(bill: Order, lineId: string): boolean {
-  const end = dishEnd(bill, lineId);
-  return end !== undefined && counts(end);
+  return dishLines(bill, lineId).some(counts);
 }

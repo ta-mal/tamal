@@ -30,17 +30,21 @@ export function partlyOff(order: Order, qty: string, rest: string): Order {
  * The live unsent line of `qty` changed, its new version sent: once that version is voided the
  * old one is left voided as unsent with no `superseded_by` (`offTheOrder`).
  */
-export function changedAndSent(order: Order, qty: string): Order {
+export function changedAndSent(order: Order, qty: string, versions = 1): Order {
+  const unsent = { ...off('2026-12-13T18:04:00.000Z'), reason_code: 'not_sent' };
   const lines = (order.lines ?? []).flatMap((line): OrderLine[] => {
     if (line.qty !== qty || line.void != null) return [line];
-    const unsent = { ...off('2026-12-13T18:04:00.000Z'), reason_code: 'not_sent' };
-    const next: OrderLine = {
-      ...line,
-      id: id(991),
-      replaces_line_id: line.id,
-      sent_at: '2026-12-13T18:05:00.000Z',
-    };
-    return [{ ...line, void: unsent, superseded_by: null }, next];
+    const family: OrderLine[] = [line];
+    for (let n = 1; n <= versions; n += 1) {
+      const before = family[family.length - 1] ?? line;
+      family.push({ ...line, id: id(1000 + n), replaces_line_id: before.id });
+    }
+    const newest = family.length - 1;
+    return family.map((each, n) =>
+      n === newest
+        ? { ...each, sent_at: '2026-12-13T18:05:00.000Z' }
+        : { ...each, void: unsent, superseded_by: null },
+    );
   });
   return { ...order, lines };
 }

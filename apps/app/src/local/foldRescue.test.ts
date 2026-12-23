@@ -300,14 +300,17 @@ describe('dishes left on a cancelled bill that was folded away (#1268)', () => {
     expect(standing(stays).filter((line) => line.qty === '4')).toHaveLength(1);
   });
 
-  it('moves nothing when the tap copy was changed, sent and partly taken off (#1431)', async () => {
-    const t = await threeTablets(true);
-    await t.write(partlyOff(changedAndSent(await tapFold(t), '5'), '5', '4'));
-    await t.c.rescueStrandedDishes();
-    const stays = await must(t.db, t.first.id);
-    expect(standing(stays).map((line) => line.qty)).not.toContain('5');
-    expect(standing(stays).filter((line) => line.qty === '4')).toHaveLength(1);
-  });
+  it.each([1, 20])(
+    'moves nothing when the tap copy was changed (%i times), sent and partly taken off (#1431)',
+    async (versions) => {
+      const t = await threeTablets(true);
+      await t.write(partlyOff(changedAndSent(await tapFold(t), '5', versions), '5', '4'));
+      await t.c.rescueStrandedDishes();
+      const stays = await must(t.db, t.first.id);
+      expect(standing(stays).map((line) => line.qty)).not.toContain('5');
+      expect(standing(stays).filter((line) => line.qty === '4')).toHaveLength(1);
+    },
+  );
 
   it('moves the dish when the tap left its copy live on a bill folded on since (#1431)', async () => {
     const t = await threeTablets(true);
