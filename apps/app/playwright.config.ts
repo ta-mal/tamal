@@ -21,6 +21,7 @@ export default defineConfig({
   // its time limit instead of the wait's own message. And a screen that shows what the tablet's
   // own database wrote or read answers later than 5 s when that database is slow (a 400 ms delay
   // on every call, `TAMAL_E2E_SLOW_DB`, fails the same specs the loaded runs did).
+  // TODO: #1421 wait on a "local writes landed" signal instead of this 15 s bound.
   timeout: 90_000,
   expect: { timeout: 15_000 },
   fullyParallel: true,
