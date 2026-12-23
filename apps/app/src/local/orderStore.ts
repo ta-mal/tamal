@@ -72,7 +72,6 @@ import {
   changeWaiter,
   discountedToCopy,
   mergeBlock,
-  mergeCopyIds,
   mergeNeedsManager,
   mergeOrders,
   moveTable,
@@ -94,7 +93,7 @@ import {
 } from './queries';
 import { redactOrderTexts } from './redactText';
 import { markWrites } from './availability';
-import { alreadyOn } from './foldIds';
+import { copyPlan } from './foldIds';
 import { rescueStranded } from './foldRescue';
 import { joinTableBills } from './tableJoin';
 import { localDb, localSync, useSyncState } from './store';
@@ -1721,6 +1720,7 @@ export function createOrderCommands(
           const actor: Actor = { by: who.staffId, deviceId: who.deviceId, now };
           const block = mergeBlock(source, target);
           if (block !== null) throw block;
+          const plan = await copyPlan(source, target);
           let input: Parameters<typeof mergeOrders>[3] = {};
           const sent = sentToMove(source);
           const discounted = discountedToCopy(source);
@@ -1783,7 +1783,9 @@ export function createOrderCommands(
             }
             if (needsDiscount) {
               // A discount's proof is bound to its line's id: each copy needs its own.
-              const copyIds = mergeCopyIds(source, actor.now);
+              const copyIds = Object.fromEntries(
+                Object.entries(plan).map(([lineId, spec]) => [lineId, spec.id]),
+              );
               const discountProofs: Record<string, string> = {};
               for (const line of discounted) {
                 const copyId = copyIds[line.id] ?? '';
@@ -1809,9 +1811,9 @@ export function createOrderCommands(
               input = { ...input, copyIds, discountsBy: authorizer.staffId, discountProofs };
             }
           }
-          // #1431: a dish two tablets folded once into each of the two bills goes over once.
-          const alreadyThere = await alreadyOn((id) => readOrder(db, id), source, target);
-          const joined = mergeOrders(source, target, actor, { ...input, alreadyThere });
+          // #1440: each copy's id is made from its dish and the target, as every fold's is, so a
+          // dish two tablets folded once into each of the two bills goes over once.
+          const joined = mergeOrders(source, target, actor, { ...input, plan });
           // Both orders are queued at the same time (the older one), and the outbox keeps orders joined by
           // `merged_into_order_id` together in one push (`outbox.nextBatch`, TM-850).
           await db.batch([
