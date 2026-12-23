@@ -245,11 +245,11 @@ for (const [name, size] of [
   });
 }
 
-test('the four tabs are one line each at 390', async ({ page }) => {
+test('the five tabs are one line each at 390', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await openMonth(page);
   const tabs = page.getByRole('tab');
-  await expect(tabs).toHaveCount(4);
+  await expect(tabs).toHaveCount(5);
   const heights = await tabs.evaluateAll((els) => els.map((e) => e.getBoundingClientRect().height));
   expect(new Set(heights).size).toBe(1);
   expect(heights[0]).toBeGreaterThanOrEqual(48);

@@ -126,6 +126,7 @@ def crud(
     write: Permission,
     what_es: str,
     can_delete: bool = True,
+    can_read: bool = True,
     changed: Callable[[Any], None] | None = None,
     shown: Callable[[Any, HTTPAuthorizationCredentials | None], Model] | None = None,
     settle: Callable[[Any, Any], Any] | None = None,
@@ -137,7 +138,8 @@ def crud(
     would have saved, an update returns the demo row with the change applied. `changed` is
     for the few resources the mock does remember: it is given the updated row. `shown` is what
     the caller may see of a row, given their token (an ingredient's cost needs `costing.read`).
-    `listed=False` leaves out the list route: the caller registers its own, with filters.
+    `listed=False` leaves out the list route: the caller registers its own, with filters;
+    `can_read=False` the read by id, for a resource the contract only lists.
     """
     label = noun.replace("_", " ")
 
@@ -174,11 +176,13 @@ def crud(
     def create_(body: create, auth: UserAuth, idempotency_key: IdempotencyKey = None) -> resource:  # type: ignore[valid-type]
         return show(build(body), auth)
 
-    @router.get(
-        path + "/{id}", name=f"get_{noun}", tags=[tag], summary=f"Read a {label}", **perm(read)
-    )
-    def get_(id: UUID, auth: UserAuth) -> resource:  # type: ignore[valid-type]
-        return show(find(items(), id, what_es), auth)
+    if can_read:
+
+        @router.get(
+            path + "/{id}", name=f"get_{noun}", tags=[tag], summary=f"Read a {label}", **perm(read)
+        )
+        def get_(id: UUID, auth: UserAuth) -> resource:  # type: ignore[valid-type]
+            return show(find(items(), id, what_es), auth)
 
     @router.patch(
         path + "/{id}",

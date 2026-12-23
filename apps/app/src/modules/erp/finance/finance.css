@@ -1552,3 +1552,18 @@
     margin-left: 6px;
   }
 }
+
+/* what a card terminal charged and keeps, under its name */
+.finance-note {
+  display: block;
+  font-size: 0.8125rem;
+}
+@media (max-width: 599px) {
+  .finance-note > span {
+    display: block;
+    white-space: nowrap;
+  }
+  .finance-note > i {
+    display: none;
+  }
+}

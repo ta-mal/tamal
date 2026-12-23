@@ -292,7 +292,9 @@ function Table({
         </thead>
         <tbody>
           {rows.map((r) => {
-            const hint = T.hints[r.key] ?? inside(r.detail);
+            const hint =
+              T.hints[r.key] ??
+              (r.key === 'card_fees' ? r.detail.map((d) => d.label).join(', ') : inside(r.detail));
             return (
               <Fragment key={r.key}>
                 <tr
@@ -333,7 +335,16 @@ function Table({
                 {open.has(r.key) &&
                   r.detail.map((d) => (
                     <tr key={d.key} className="is-detail">
-                      <th scope="row">{d.label}</th>
+                      <th scope="row">
+                        {d.label}
+                        {d.note !== undefined && (
+                          <span className="finance-note">
+                            <span>{d.note[0]}</span>
+                            <i> · </i>
+                            <span>{d.note[1]}</span>
+                          </span>
+                        )}
+                      </th>
                       <Cells
                         r={d}
                         previousHead={head.previous}

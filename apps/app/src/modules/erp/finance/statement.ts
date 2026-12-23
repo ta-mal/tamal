@@ -1,6 +1,6 @@
 /** The pure rules of Finanzas › Desglose (#1354): the income statement and the figures on it. */
 import type { ExpenseCategory, StatementLines } from '@tamal/api-client';
-import { type DateRange, percentOf, previousName, type ShortPeriod } from './summary';
+import { type DateRange, percentOf, pesos, previousName, type ShortPeriod } from './summary';
 
 /** Category id to its kind, archived categories included. */
 export type Kinds = ReadonlyMap<string, ExpenseCategory['kind']>;
@@ -12,6 +12,8 @@ export interface DetailRow {
   previous: number;
   /** Centavos this line added to (+) or took from (−) the profit. */
   effect: number;
+  /** What a card terminal charged and keeps: "Cobró $96,000", "3.8% + IVA". */
+  note?: [string, string];
 }
 export interface Row extends DetailRow {
   /** Percent of net sales with one decimal; null without sales. */
@@ -46,6 +48,29 @@ function categoryRows(now: StatementLines, before: StatementLines): DetailRow[] 
     const name = all.find((c) => c.category_id === id)?.name ?? '';
     return line(id, name, value, previous, 'cost');
   });
+}
+
+/** One row per card terminal of either period, the largest first; none without a named one. */
+function terminalRows(now: StatementLines, before: StatementLines): DetailRow[] {
+  const [is, was] = [now.card_fees_by_terminal, before.card_fees_by_terminal];
+  const all = new Map([...was, ...is].map((t) => [t.terminal_id, t]));
+  if ([...all.keys()].every((id) => id === null)) return [];
+  return [...all.values()]
+    .map((t): DetailRow => {
+      const mine = is.find((x) => x.terminal_id === t.terminal_id);
+      const then = was.find((x) => x.terminal_id === t.terminal_id);
+      return {
+        ...line(
+          t.terminal_id ?? 'no-terminal',
+          t.name ?? 'Sin terminal',
+          mine?.fee ?? 0,
+          then?.fee ?? 0,
+          'cost',
+        ),
+        note: [`Cobró ${pesos(mine?.charged ?? 0)}`, `${t.fee_pct}% + IVA`],
+      };
+    })
+    .sort((a, b) => b.value - a.value);
 }
 
 /** The expenses that are fixed; the rest, a category not found included, is variable. */
@@ -119,7 +144,7 @@ export function statementRows(
     own('gross_profit', 'Utilidad bruta', 'income'),
     own('payroll', 'Nómina', 'cost'),
     ...expenses(),
-    own('card_fees', 'Comisiones de tarjeta', 'cost'),
+    { ...own('card_fees', 'Comisiones de tarjeta', 'cost'), detail: terminalRows(now, before) },
     own('net_profit', 'Utilidad de operación', 'income'),
   ];
 }

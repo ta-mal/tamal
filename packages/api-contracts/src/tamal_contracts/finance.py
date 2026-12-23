@@ -7,6 +7,7 @@ Draft: Arturo owns this half of the contract.
 """
 
 import datetime as dt
+from decimal import Decimal
 from enum import StrEnum
 from uuid import UUID
 
@@ -248,6 +249,61 @@ class PayrollEntryUpdate(Model):
     version: int | None = None
 
 
+# Card terminals ---------------------------------------------------------------------------------
+
+
+def _fee(pct: Decimal | None) -> Decimal | None:
+    if pct is not None and not 0 <= pct <= 100:
+        raise ValueError("a percentage from 0 to 100")
+    return pct
+
+
+class CardTerminal(Model):
+    """A card terminal of a branch and what its bank keeps. One percentage, credit or debit."""
+
+    id: UUID
+    location_id: UUID
+    name: Name
+    fee_pct: Pct = Field(description="What this terminal's bank keeps of each payment, before IVA.")
+    starts_on: dt.date
+    ends_on: dt.date | None = Field(default=None, description="The last day it was used.")
+    version: int
+
+
+class CardTerminalCreate(Model):
+    location_id: UUID
+    name: Name
+    fee_pct: Pct
+    starts_on: dt.date
+    ends_on: dt.date | None = None
+
+    _range = field_validator("fee_pct")(_fee)
+
+
+class CardTerminalUpdate(Model):
+    """A new percentage or new days also change past days, as `card_fee_pct` does."""
+
+    name: Name | None = None
+    fee_pct: Pct | None = None
+    starts_on: dt.date | None = None
+    ends_on: dt.date | None = None
+    version: int | None = None
+
+    _range = field_validator("fee_pct")(_fee)
+
+
+class CardTerminalFee(Model):
+    """What the cards charged on one terminal in a period, and what it keeps."""
+
+    terminal_id: UUID | None = Field(
+        description="None = no terminal: none, or two or more, in use that day."
+    )
+    name: str | None
+    fee_pct: Pct = Field(description="The terminal's; with no terminal, the general card_fee_pct.")
+    charged: NonNegativeCents = Field(description="Card payments, tips included.")
+    fee: NonNegativeCents = Field(description="charged x fee_pct + IVA.")
+
+
 # Income statement ------------------------------------------------------------------------------
 
 
@@ -289,6 +345,10 @@ class StatementLines(Model):
     expenses: NonNegativeCents
     payroll: NonNegativeCents
     card_fees: NonNegativeCents
+    card_fees_by_terminal: list[CardTerminalFee] = Field(
+        description="card_fees by card terminal, the parts add up to it exactly. Empty with no "
+        "card payments."
+    )
     net_profit: Cents = Field(description="gross_profit - expenses - payroll - card_fees. Exactly.")
     net_margin_pct: Pct | None = None
     waste_value: NonNegativeCents = Field(
