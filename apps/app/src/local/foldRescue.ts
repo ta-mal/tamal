@@ -109,15 +109,21 @@ export function moveStranded(
 }
 
 /** The bill still open that a folded-away bill went into, following the chain; null when none. */
-async function openEnd(deps: JoinDeps, source: Order): Promise<Order | null> {
+/**
+ * The bills a folded-away bill went through, ending with the one still open (the chain's last);
+ * null when the chain ends on no open bill.
+ */
+async function chainToOpen(deps: JoinDeps, source: Order): Promise<Order[] | null> {
   const seen = new Set([source.id]);
+  const chain: Order[] = [];
   let next = source.merged_into_order_id ?? null;
   for (let step = 0; next !== null && step < MAX_CHAIN; step += 1) {
     if (seen.has(next)) return null;
     seen.add(next);
     const order = await deps.read(next);
     if (order === null) return null;
-    if (order.status === 'open') return order;
+    chain.push(order);
+    if (order.status === 'open') return chain;
     if (order.status !== 'cancelled') return null;
     next = order.merged_into_order_id ?? null;
   }
@@ -126,25 +132,27 @@ async function openEnd(deps: JoinDeps, source: Order): Promise<Order | null> {
 
 /**
  * #1431: when `line` on `source` is the copy a fold with ids made from the bills wrote (a dish of
- * a bill merged into `source`), the id the same fold gives that dish on `targetId`; else null.
+ * a bill merged into `source`), the id of the dish it copies; else null.
  */
-async function foldedCopyId(
-  deps: JoinDeps,
-  source: Order,
-  line: OrderLine,
-  targetId: string,
-): Promise<string | null> {
+async function foldOrigin(deps: JoinDeps, source: Order, line: OrderLine): Promise<string | null> {
   for (const event of source.events ?? []) {
     const fromId = event.kind === 'merged_in' ? event.data?.from_order_id : undefined;
     if (typeof fromId !== 'string') continue;
     const from = await deps.read(fromId);
     for (const original of from?.lines ?? []) {
-      if ((await stableId('line', original.id, source.id)) === line.id) {
-        return stableId('line', original.id, targetId);
-      }
+      if ((await stableId('line', original.id, source.id)) === line.id) return original.id;
     }
   }
   return null;
+}
+
+/** #1431: whether a fold with ids made from the bills already put dish `origin` on a bill of `chain`. */
+async function foldedOnto(chain: readonly Order[], origin: string): Promise<boolean> {
+  for (const bill of chain) {
+    const copyId = await stableId('line', origin, bill.id);
+    if ((bill.lines ?? []).some((line) => line.id === copyId)) return true;
+  }
+  return false;
 }
 
 /**
@@ -175,19 +183,20 @@ export async function rescueStranded(deps: JoinDeps): Promise<string[]> {
     if (source === null) continue;
     const stranded = strandedDishes(source, deps.who.deviceId);
     if (stranded.length === 0) continue;
-    const target = await openEnd(deps, source);
-    if (target === null) continue;
+    const chain = await chainToOpen(deps, source);
+    const target = chain?.at(-1);
+    if (chain === null || target === undefined) continue;
     // #1431: a stranded dish that is a fold's copy (id made from the two bills) goes on with the
     // id that fold gives its dish on the open bill. When another tablet's tap already folded the
-    // dish's first bill there, the dish is there: it is not copied again, and a copy that reaches
-    // the server second is added by id once.
-    const held = new Set((target.lines ?? []).map((line) => line.id));
+    // dish's first bill onto a bill of the chain (the open one, or one folded on since), the dish
+    // is there: it is not copied again, and a copy that reaches the server second is added by id
+    // once.
     const copyIds: Record<string, string> = {};
     const moving: OrderLine[] = [];
     for (const line of stranded) {
-      const copyId = await foldedCopyId(deps, source, line, target.id);
-      if (copyId !== null && held.has(copyId)) continue;
-      if (copyId !== null) copyIds[line.id] = copyId;
+      const origin = await foldOrigin(deps, source, line);
+      if (origin !== null && (await foldedOnto(chain, origin))) continue;
+      if (origin !== null) copyIds[line.id] = await stableId('line', origin, target.id);
       moving.push(line);
     }
     if (moving.length === 0) continue;

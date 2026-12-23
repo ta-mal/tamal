@@ -8,6 +8,7 @@ cancelled B, which is held `permission_missing` for a manager to clear (a known 
 nothing is refused and C's dish counts once on A.
 """
 
+from pos_documents import priced
 from test_merge_fold_rescue_1393 import (
     A1,
     A_HELD,
@@ -37,11 +38,13 @@ TAP = 330
 C1_ON_A = _copy(C1, 15, TAP)
 
 # What the server holds after A's tablet pushed its tap.
-A_TAPPED = A_HELD.model_copy(
-    update={
-        "lines": [*A_HELD.lines, C1_ON_A],
-        "events": [*A_HELD.events, _ev("merged_in", 9, TAP, from_order_id=str(C))],
-    }
+A_TAPPED = priced(
+    A_HELD.model_copy(
+        update={
+            "lines": [*A_HELD.lines, C1_ON_A],
+            "events": [*A_HELD.events, _ev("merged_in", 9, TAP, from_order_id=str(C))],
+        }
+    )
 )
 C_TAPPED = _bill(
     3,
@@ -70,7 +73,7 @@ def test_the_copy_left_on_b_is_held_for_a_manager_and_the_dish_counts_once() -> 
     # A keeps its own dish, B's and the one copy of C's dish: nothing lost, nothing twice.
     live = [x.id for x in held[A].lines if x.void is None]
     assert sorted(live) == sorted([A1.id, B1_ON_A.id, C1_ON_A.id])
-    assert held[A].totals.total == A_TAPPED.totals.total
+    assert held[A].totals.total == 3 * priced(_bill(1, [A1], [], id=A)).totals.total
     # C's copy on B stays live on a cancelled bill: it charges nothing.
     assert held[B].status is OrderStatus.cancelled
     assert [x.id for x in held[B].lines if x.void is None] == [C1_ON_B.id]

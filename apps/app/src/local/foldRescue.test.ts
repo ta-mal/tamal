@@ -264,6 +264,22 @@ describe('dishes left on a cancelled bill that was folded away (#1268)', () => {
     ]);
   });
 
+  it('does not copy the dish again when the bill the tap put it on was folded on (#1431)', async () => {
+    const t = await threeTablets(true);
+    const a = await tapFold(t);
+    // A's bill then went into a newer bill D with a manager's PIN join (new ids).
+    const d = await t.bill(t.a, 1, id(405));
+    const joined = mergeOrders(a, d, {
+      by: ANA.id,
+      deviceId: DEVICE_A,
+      now: Date.parse('2026-12-13T19:00:00Z'),
+    });
+    await t.write(joined.source);
+    await t.write(joined.target);
+    await t.c.rescueStrandedDishes();
+    expect(fives(await readOrder(t.db, d.id))).toHaveLength(1);
+  });
+
   it('leaves the dishes where they are when the bill they should go to is no longer open', async () => {
     const t = await threeTablets();
     const a = await must(t.db, t.first.id);
