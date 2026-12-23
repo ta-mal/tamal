@@ -147,7 +147,9 @@ export function DayChart({
   // shortcut: a month's thin bars get the summary line only, no line or mark per day; a week has
   // both on its bars, so it needs no summary
   const lines = hasGoals && period === 'week';
-  const progress = goalProgress(bars.map((b, i) => ({ sales: b.sales, goal: goalAt[i] ?? null })));
+  const progress = goalProgress(
+    bars.map((b, i) => ({ sales: b.sales, goal: goalAt[i] ?? null, today: b.today })),
+  );
   // the goal fits the scale even when it is above every bar
   const up = Math.max(0, ...days.map((b) => b.value), ...(lines ? goalAt.map((g) => g ?? 0) : []));
   const down = Math.max(0, ...days.map((b) => -b.value));
@@ -182,7 +184,13 @@ export function DayChart({
             <li key={b.date}>
               {goal === null
                 ? said
-                : `${said}, ${lacked === 0 ? T.chart.goalMet : T.chart.goalShort(pesos(lacked))}`}
+                : `${said}, ${
+                    lacked === 0
+                      ? T.chart.goalMet
+                      : b.today
+                        ? T.chart.goalGoing(pesos(goal))
+                        : T.chart.goalShort(pesos(lacked))
+                  }`}
             </li>
           );
         })}
@@ -229,7 +237,23 @@ export function DayChart({
               {goal !== null && <span className="finance-bar-goal" />}
               <span className="finance-bar-day">{b.label}</span>
               {lacked === 0 && <span className="finance-bar-mark">{T.chart.met}</span>}
-              {lacked !== null && lacked > 0 && (
+              {/* today is still open: how it goes, not what it lacks (#1388) */}
+              {lacked !== null && lacked > 0 && b.today && goal !== null && (
+                <span className="finance-bar-mark">
+                  <span className="finance-wide">
+                    {T.chart.going} <span className="mono">{pesos(value ?? 0)}</span>
+                  </span>
+                  <span className="finance-wide">
+                    {T.chart.of} <span className="mono">{pesos(goal)}</span>
+                  </span>
+                  {/* a phone's column has no room for both amounts; today's is under the chart */}
+                  <span className="finance-narrow">{T.chart.going}</span>
+                  <span className="mono finance-narrow">
+                    {Math.floor(((value ?? 0) * 100) / goal)}%
+                  </span>
+                </span>
+              )}
+              {lacked !== null && lacked > 0 && !b.today && (
                 <span className="finance-bar-mark">
                   {T.chart.short} <span className="mono finance-wide">{pesos(lacked)}</span>
                   <span className="mono finance-narrow">{compactPesos(lacked)}</span>
