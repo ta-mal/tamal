@@ -36,7 +36,7 @@ import datetime as dt
 from dataclasses import dataclass
 from uuid import UUID
 
-from tamal_contracts.pos import Order, OrderEventKind, OrderStatus, SyncFlag
+from tamal_contracts.pos import Order, OrderEventKind, OrderLine, OrderStatus, SyncFlag
 from tamal_pos_core.cancel_cycle import came_to_nothing
 from tamal_pos_core.merge_copies import copy_key
 from tamal_pos_core.merge_voids import MergeSight
@@ -130,6 +130,33 @@ MAX_CHAIN = 8
 """How many bills a chain of automatic folds is followed through (#1393); longer is a loop."""
 
 
+def _is_held(held: Order) -> bool:
+    """The server held this bill for a manager: its join's acts were not accepted."""
+    return SyncFlag.permission_missing in held.flags
+
+
+def _near_the_end(order: Order, target: Order, sight: MergeSight) -> bool:
+    """A chain of folds ends at an open bill that `order` was also opened within `WINDOW` of
+    (each hop alone near its neighbour would let the time between bills add up)."""
+    seen = {order.id}
+    bill = target
+    for _ in range(MAX_CHAIN):
+        if bill.id in seen:
+            return False
+        seen.add(bill.id)
+        if bill.status is OrderStatus.open:
+            return abs(order.opened_at - bill.opened_at) <= WINDOW
+        onward = (
+            None
+            if bill.merged_into_order_id is None
+            else sight.orders.get(bill.merged_into_order_id)
+        )
+        if onward is None:
+            return False
+        bill = onward
+    return False
+
+
 def _joined(order: Order, sight: MergeSight, depth: int = 0) -> AutoJoin:
     into = order.merged_into_order_id
     target = None if into is None else sight.orders.get(into)
@@ -152,17 +179,27 @@ def _joined(order: Order, sight: MergeSight, depth: int = 0) -> AutoJoin:
         if folded_on and depth < MAX_CHAIN
         else frozenset[UUID]()
     )
-    pool = sorted(
-        (
-            x
-            for x in target.lines
-            if x.id not in had
-            and x.superseded_by is None
-            # live on an open bill, or moved on from the folded one by an exempt void of its own
-            and ((x.void is None and not folded_on) or (x.void is not None and x.id in onward))
-        ),
-        key=lambda x: (x.created_at, x.id),
-    )
+    if folded_on and not _near_the_end(order, target, sight):
+        return NO_AUTO_JOIN
+
+    def _pool(*, again: bool) -> list[OrderLine]:
+        """The copies on the target a source may use: lines new to the server, and (`again`) the
+        ones it held too, for a source it holds flagged `permission_missing`: its voids were
+        never accepted, so the copies it held for them are not used up (#1393: the pushes of a
+        chain reach the server one by one, and a hop held before the rest arrived must clear)."""
+        return sorted(
+            (
+                x
+                for x in target.lines
+                if (again or x.id not in had)
+                and x.superseded_by is None
+                # live on an open bill, or moved on from the folded one by an exempt void of its own
+                and ((x.void is None and not folded_on) or (x.void is not None and x.id in onward))
+            ),
+            key=lambda x: (x.created_at, x.id),
+        )
+
+    fresh, again = _pool(again=False), _pool(again=True)
     used: set[UUID] = set()
     moved: set[UUID] = set()
     # Every bill of the push merged into the target shares its copies, in a fixed order.
@@ -180,6 +217,8 @@ def _joined(order: Order, sight: MergeSight, depth: int = 0) -> AutoJoin:
         )
         instants = _instants(source, OrderEventKind.merged_out, "into_order_id", target.id)
         instants &= _instants(target, OrderEventKind.merged_in, "from_order_id", source.id)
+        held_source = sight.held.get(source_id)
+        pool = again if held_source is not None and _is_held(held_source) else fresh
         for line in sorted(source.lines, key=lambda x: (x.created_at, x.id)):
             if line.void is None or line.void.at not in instants:
                 continue

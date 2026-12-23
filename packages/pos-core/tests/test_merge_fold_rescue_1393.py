@@ -12,7 +12,7 @@ with a missing copy.
 from dataclasses import replace
 from typing import Any
 
-from pos_documents import CTX, STAFF, at, event, line, order, uid, void
+from pos_documents import CTX, STAFF, at, event, line, order, priced, uid, void
 from test_flags_price import KNOWS as KNOWS_PRICED
 
 from tamal_contracts import pos as p
@@ -142,6 +142,48 @@ def test_the_rescue_is_accepted_when_pushed_again() -> None:
     flags, _ = _push([A_RESCUED, B_RESCUED, C_DOC], held)
     assert flags == {A: [], B: [], C: []}
     assert _push([C_DOC], held)[0] == {C: []}
+
+
+def test_c_into_b_reaches_the_server_after_b_into_a_and_the_rescue_clears_it() -> None:
+    """The pushes arrive one by one: C's first push (its fold into B, which the server already
+    holds folded into A) is held; the rescue push then clears it."""
+    b_mid = priced(
+        B_RESCUED.model_copy(
+            update={
+                "lines": [_moved(B1, JOIN_B), C1_ON_B],
+                "events": [x for x in B_RESCUED.events if x.at != at(RESCUE)],
+            }
+        )
+    )
+    flags, held = _push([C_DOC, b_mid], {A: A_HELD, B: B_HELD})
+    assert SyncFlag.permission_missing in flags[C]
+    flags, _ = _push([A_RESCUED, B_RESCUED, C_DOC], held)
+    assert flags == {A: [], B: [], C: []}
+
+
+def test_c_into_b_while_b_is_open_then_b_into_a_then_the_rescue_clears_every_bill() -> None:
+    b_open = _bill(
+        2,
+        [B1, C1_ON_B],
+        [_ev("merged_in", 6, JOIN_C, from_order_id=str(C))],
+        id=B,
+    )
+    a_before = _bill(1, [A1], [], id=A)
+    flags, held = _push(
+        [C_DOC.model_copy(update={"merged_into_order_id": B}), b_open], {A: a_before}
+    )
+    assert flags[C] == []
+    flags, held = _push([A_HELD, B_HELD], held)
+    flags, _ = _push([A_RESCUED, B_RESCUED, C_DOC], held)
+    assert flags == {A: [], B: [], C: []}
+
+
+def test_a_chain_is_judged_against_the_bill_that_stays_not_only_its_neighbour() -> None:
+    """Bills opened 0, 4.5 and 9 minutes apart: each hop is near its neighbour, the last is not
+    near the one that stays."""
+    far = C_DOC.model_copy(update={"opened_at": at(540)})
+    flags, _ = _push([A_RESCUED, B_RESCUED, far], {A: A_HELD, B: B_HELD})
+    assert SyncFlag.permission_missing in flags[C]
 
 
 def test_a_chain_missing_its_last_copy_is_held() -> None:

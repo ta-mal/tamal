@@ -1020,7 +1020,11 @@ The details:
    rescue, #1268). The join rule above also accepts the first hop (C into B) although B is
    already cancelled and merged into another bill of the push, when the copy of the dish on B was
    itself moved on by an exempt void of B's own (the second hop, judged by this rule, at most 8
-   bills deep): one dish, two voids, one copy that stands live on the bill that stays. A live copy
+   bills deep): one dish, two voids, one copy that stands live on the bill that stays. Every bill of the
+   chain was opened within 5 minutes of the bill that stays, not only of its neighbour. The
+   pushes of a chain may reach the server one by one: a bill held `permission_missing` for
+   its join is judged again by each later push, and its copies the server already held count
+   again (a held bill's voids were never accepted, so its copies are not used up). A live copy
    on a cancelled bill covers nothing. A menu price changed since the sale is not covered: the
    copies are new lines the server checks against the menu, so a manager reviews them as
    `price_changed` (the rule of section 5.2), never a lost sale.
