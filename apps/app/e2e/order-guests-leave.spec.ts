@@ -41,7 +41,7 @@ test('guests tapped with the first dish still saving are on the order after "Vol
       button.click();
     };
     const face = [...document.querySelectorAll('.pos-item')].find((b) =>
-      (b.textContent ?? '').includes(dishName),
+      b.textContent.includes(dishName),
     );
     // One frame between taps: the screen has drawn each tap, but the save of the dish (a write in
     // the database's worker) has not ended.
@@ -53,7 +53,7 @@ test('guests tapped with the first dish still saving are on the order after "Vol
     click(
       'back button',
       [...document.querySelectorAll('button')].find(
-        (b) => (b.getAttribute('aria-label') ?? b.textContent ?? '').trim() === 'Volver a las mesas',
+        (b) => (b.getAttribute('aria-label') ?? b.textContent).trim() === 'Volver a las mesas',
       ),
     );
   }, name);

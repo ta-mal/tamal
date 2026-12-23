@@ -16,6 +16,13 @@ export default defineConfig({
   testDir: 'e2e',
   outputDir: 'e2e/.results/output',
   globalSetup: './e2e/global-setup.ts',
+  // #1362: about 50 specs pair a tablet, whose waits (the pairing page, the lock screen, the
+  // floor) add up to more than the 30 s default when a runner is slow: the test would end in
+  // its time limit instead of the wait's own message. And a screen that shows what the tablet's
+  // own database wrote or read answers later than 5 s when that database is slow (a 400 ms delay
+  // on every call, `TAMAL_E2E_SLOW_DB`, fails the same specs the loaded runs did).
+  timeout: 90_000,
+  expect: { timeout: 15_000 },
   fullyParallel: true,
   workers: 4,
   retries: 0,

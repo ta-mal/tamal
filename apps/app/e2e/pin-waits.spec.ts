@@ -14,7 +14,7 @@ test.describe('the wrong-PIN wait (#627)', () => {
     await expect(other.getByText('Hola, Ana. Escribe tu PIN.')).toBeVisible();
 
     // Tab A burns Ana's five tries.
-    await enter(page, 'Ana', '0000');
+    await enter(page, 'Ana', '0000', { lands: false });
     for (let i = 0; i < 4; i += 1) await typePin(page, '0000');
     await expect(page.getByRole('heading', { name: 'Demasiados intentos' })).toBeVisible();
 
@@ -26,7 +26,7 @@ test.describe('the wrong-PIN wait (#627)', () => {
 
   test('moving the date forward does not end the wait', async ({ page }) => {
     await pairByLink(page);
-    await enter(page, 'Ana', '0000');
+    await enter(page, 'Ana', '0000', { lands: false });
     for (let i = 0; i < 4; i += 1) await typePin(page, '0000');
     await expect(page.getByRole('heading', { name: 'Demasiados intentos' })).toBeVisible();
     // Only the date moves, as when someone sets the tablet's clock: the page's steady counter
