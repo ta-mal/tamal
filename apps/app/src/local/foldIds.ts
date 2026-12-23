@@ -1,5 +1,6 @@
 import type { Order, OrderLine } from '@tamal/api-client';
 import { counts } from '@tamal/money';
+import { liveLineIds } from './orderDocs';
 
 /**
  * #1431: ids of what a fold of one bill into another writes, made from the two bills, so every
@@ -52,16 +53,27 @@ export async function alreadyOn(read: Read, source: Order, target: Order): Promi
 }
 
 /**
- * Whether `bill` still charges the dish of line `lineId`: the line counts, or a newer version of
- * it does (a changed dish supersedes its line). A copy someone took off the bill holds nothing.
+ * Where the dish of line `lineId` stands on `bill` now: the line itself, the newer version that
+ * superseded it (a changed dish), or the line that holds the rest of a partial void (#1302),
+ * followed to the end. Undefined when the bill has no such line.
  */
-export function stillHolds(bill: Order, lineId: string): boolean {
+export function dishEnd(bill: Order, lineId: string): OrderLine | undefined {
   const byId = new Map((bill.lines ?? []).map((line) => [line.id, line]));
   let line = byId.get(lineId);
   for (let step = 0; line !== undefined && step < 16; step += 1) {
-    if (counts(line)) return true;
-    if (line.void != null || line.superseded_by == null) return false;
-    line = byId.get(line.superseded_by);
+    const next =
+      line.void != null ? [...liveLineIds(bill, [line.id])][0] : (line.superseded_by ?? undefined);
+    if (next === undefined || next === line.id) return line;
+    line = byId.get(next);
   }
-  return false;
+  return line;
+}
+
+/**
+ * Whether `bill` still charges the dish of line `lineId` (`dishEnd` counts). A copy someone took
+ * off the bill holds nothing; one a partial void left the rest of holds that rest.
+ */
+export function stillHolds(bill: Order, lineId: string): boolean {
+  const end = dishEnd(bill, lineId);
+  return end !== undefined && counts(end);
 }

@@ -1,7 +1,7 @@
 import type { Order, OrderLine } from '@tamal/api-client';
 import { counts } from '@tamal/money';
 import { type Actor, eventOf, instantOf, PosError, placeNewDish, saved, uuidv7 } from './orderDocs';
-import { foldOrigin, stableId, stillHolds } from './foldIds';
+import { dishEnd, foldOrigin, stableId, stillHolds } from './foldIds';
 import type { JoinDeps } from './tableJoin';
 
 /**
@@ -140,10 +140,8 @@ async function foldedOnto(chain: readonly Order[], origin: string): Promise<bool
   for (const [index, bill] of chain.entries()) {
     const copyId = await stableId('line', origin, bill.id);
     if (index === chain.length - 1) return stillHolds(bill, copyId);
-    const movedOn = (bill.lines ?? []).some(
-      (line) => line.id === copyId && line.void?.reason_code === 'merged',
-    );
-    if (movedOn) return true;
+    // Moved on: the copy, or what a partial void left of it, went with a fold of this bill.
+    if (dishEnd(bill, copyId)?.void?.reason_code === 'merged') return true;
   }
   return false;
 }
@@ -183,13 +181,18 @@ export async function rescueStranded(deps: JoinDeps): Promise<string[]> {
     // id that fold gives its dish on the open bill. When another tablet's tap already folded the
     // dish's first bill onto a bill of the chain (the open one, or one folded on since), the dish
     // is there: it is not copied again, and a copy that reaches the server second is added by id
-    // once.
+    // once. When the open bill has that id on a copy someone took off, the move's copy gets an id
+    // made from the stranded copy and the open bill: a line id is never used twice.
+    const held = new Set((target.lines ?? []).map((line) => line.id));
     const copyIds: Record<string, string> = {};
     const moving: OrderLine[] = [];
     for (const line of stranded) {
       const origin = await foldOrigin(deps.read, source, line);
       if (origin !== null && (await foldedOnto(chain, origin))) continue;
-      if (origin !== null) copyIds[line.id] = await stableId('line', origin, target.id);
+      if (origin !== null) {
+        const copyId = await stableId('line', origin, target.id);
+        copyIds[line.id] = held.has(copyId) ? await stableId('line', line.id, target.id) : copyId;
+      }
       moving.push(line);
     }
     if (moving.length === 0) continue;

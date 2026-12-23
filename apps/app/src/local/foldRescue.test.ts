@@ -12,6 +12,7 @@ import { readOrder } from './queries';
 import { mergeOrders } from './transferDocs';
 import { strandedDishes } from './foldRescue';
 import { stableId } from './foldIds';
+import { partlyOff, takenOff } from './partialVoid.testing';
 
 /**
  * #1268: three tablets in one second. Tablet B folded its bill into A's while tablet C, which had
@@ -278,6 +279,25 @@ describe('dishes left on a cancelled bill that was folded away (#1268)', () => {
     await t.write(joined.target);
     await t.c.rescueStrandedDishes();
     expect(fives(await readOrder(t.db, d.id))).toHaveLength(1);
+  });
+
+  it('moves the dish under an id of its own when the tap copy was taken off (#1431)', async () => {
+    const t = await threeTablets(true);
+    await t.write(takenOff(await tapFold(t), '5'));
+    await t.c.rescueStrandedDishes();
+    const stays = await must(t.db, t.first.id);
+    expect(fives(stays)).toHaveLength(1);
+    const ids = (stays.lines ?? []).map((line) => line.id);
+    expect(new Set(ids).size).toBe(ids.length);
+  });
+
+  it('moves nothing when the tap copy was partly taken off (#1431)', async () => {
+    const t = await threeTablets(true);
+    await t.write(partlyOff(await tapFold(t), '5', '4'));
+    await t.c.rescueStrandedDishes();
+    const stays = await must(t.db, t.first.id);
+    expect(standing(stays).map((line) => line.qty)).not.toContain('5');
+    expect(standing(stays).filter((line) => line.qty === '4')).toHaveLength(1);
   });
 
   it('moves the dish when the tap left its copy live on a bill folded on since (#1431)', async () => {

@@ -8,6 +8,7 @@ import { applySnapshot } from './apply';
 import { stableId } from './foldIds';
 import { ANA, id, LOCATION_ID, PASTOR, snapshotOf, T0 } from './fixtures.testing';
 import { createOrderCommands } from './orderStore';
+import { partlyOff, takenOff } from './partialVoid.testing';
 import { readOrder } from './queries';
 import { mergeOrders } from './transferDocs';
 
@@ -146,18 +147,15 @@ describe('a dish folded into both bills of a table goes over once when they join
 
   it('copies the dish when the copy on the bill that stays was taken off', async () => {
     const t = await foldedTwice();
-    const a = await must(t.db, t.first.id);
-    const off = {
-      at: '2026-12-13T18:10:00.000Z',
-      by: ANA.id,
-      authorized_by: null,
-      reason_code: 'wrong_item',
-      note: null,
-      was_prepared: false,
-    };
-    const lines = (a.lines ?? []).map((line) => (line.qty === '5' ? { ...line, void: off } : line));
-    await t.write({ ...a, lines });
+    await t.write(takenOff(await must(t.db, t.first.id), '5'));
     expect(await t.b.joinTableBills(TABLE, 'auto')).toBe(t.first.id);
     expect(qtys(await must(t.db, t.first.id))).toEqual(['2', '3', '5']);
+  });
+
+  it('copies nothing when the copy on the bill that stays was partly taken off', async () => {
+    const t = await foldedTwice();
+    await t.write(partlyOff(await must(t.db, t.first.id), '5', '3'));
+    expect(await t.b.joinTableBills(TABLE, 'auto')).toBe(t.first.id);
+    expect(qtys(await must(t.db, t.first.id))).toEqual(['2', '3', '3']);
   });
 });
