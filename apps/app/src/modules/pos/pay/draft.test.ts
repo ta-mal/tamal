@@ -87,11 +87,15 @@ describe('what the cashier typed, read as a payment', () => {
     expect(draft).toMatchObject({ ok: true, input: { amount: 1000, tip: 7500 } });
   });
 
-  it('a card payment needs its reference, and not a card number', () => {
-    expect(readDraft(form({ method: 'card', reference: '  ' }), CHECK)).toMatchObject({
-      ok: false,
-      problem: 'reference_bad',
-    });
+  it('a card payment works with no reference (D21), but never with a card number', () => {
+    for (const blank of ['', '  ']) {
+      expect(readDraft(form({ method: 'card', reference: blank }), CHECK)).toEqual({
+        ok: true,
+        input: { method: 'card', amount: 43000, tip: 0, reference: null },
+        charged: 43000,
+        change: null,
+      });
+    }
     expect(
       readDraft(form({ method: 'card', reference: '4242 4242 4242 4242' }), CHECK),
     ).toMatchObject({ ok: false, problem: 'reference_bad' });
