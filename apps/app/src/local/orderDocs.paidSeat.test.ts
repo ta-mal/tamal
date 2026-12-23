@@ -2,7 +2,7 @@ import { totalsMatch } from '@tamal/money';
 import { describe, expect, it } from 'vitest';
 import { moveStranded } from './foldRescue';
 import { AGUA, GRINGA, id, LOCATION_ID, PASTOR } from './fixtures.testing';
-import { type Actor, addLine, openOrder } from './orderDocs';
+import { type Actor, addLine, openOrder, removeLine, replaceLine } from './orderDocs';
 import { addPayment } from './paymentDocs';
 import { splitBySeat } from './splitDocs';
 
@@ -77,6 +77,60 @@ describe('a dish with no seat after a payment, split by seat (#1369 item 3)', ()
     const more = addLine(split, { item: AGUA }, ana(10));
     expect(more.lines?.at(-1)?.seat).toBeNull();
     expect(bySeq(more.checks).map((c) => c.totals.total)).toEqual([2500 + 1500, 6500 + 1500]);
+  });
+});
+
+describe('after a payment in a split by seat, further edits (#1369 item 3)', () => {
+  it('editing a shared dish added before the payment keeps it shared and works', () => {
+    const empty = openOrder(
+      { location: LOCATION, folio: 'A-0009', table: { id: id(409), label: '9' } },
+      ana(),
+    );
+    const base = addLine(
+      addLine(addLine(empty, { item: PASTOR, seat: 1 }, ana(1)), { item: GRINGA, seat: 2 }, ana(2)),
+      { item: AGUA },
+      ana(3),
+    );
+    const split = splitBySeat(base, ana(4));
+    const [one] = bySeq(split.checks);
+    const paid = addPayment(
+      split,
+      { checkId: one?.id ?? '', method: 'cash', amount: 4000, tip: 0, tendered: 4000 },
+      ana(5),
+      SHIFT,
+    );
+    const water = paid.lines?.find((l) => l.name === AGUA.name);
+    const edited = replaceLine(paid, water?.id ?? '', { item: AGUA, note: 'sin hielo' }, ana(10));
+    expect(edited.lines?.at(-1)?.seat).toBeNull();
+    expect(edited.checks.find((c) => c.id === one?.id)?.status).toBe('paid');
+    expect(totalsMatch(edited)).toBe(true);
+  });
+
+  it('looks at the next unpaid check when the first has no seated dish left', () => {
+    const empty = openOrder(
+      { location: LOCATION, folio: 'A-0010', table: { id: id(410), label: '10' } },
+      ana(),
+    );
+    const three = addLine(
+      addLine(addLine(empty, { item: PASTOR, seat: 1 }, ana(1)), { item: PASTOR, seat: 2 }, ana(2)),
+      { item: GRINGA, seat: 3 },
+      ana(3),
+    );
+    const split = splitBySeat(three, ana(4));
+    const [one, two, thirdCheck] = bySeq(split.checks);
+    const paid = addPayment(
+      split,
+      { checkId: one?.id ?? '', method: 'cash', amount: 2500, tip: 0, tendered: 2500 },
+      ana(5),
+      SHIFT,
+    );
+    const taco2 = paid.lines?.find((l) => l.check_id === two?.id);
+    const emptied = removeLine(paid, taco2?.id ?? '', ana(6));
+    const more = addLine(emptied, { item: AGUA }, ana(10));
+    const water = more.lines?.at(-1);
+    expect(water?.check_id).toBe(thirdCheck?.id);
+    expect(water?.seat).toBe(3);
+    expect(more.checks.find((c) => c.id === one?.id)?.status).toBe('paid');
   });
 });
 

@@ -421,10 +421,16 @@ export function placeNewDish(
   if (seat != null) return { seat: wholeQty(seat), check_id };
   const anyPaid = order.checks.some((c) => c.in_split !== false && c.status === 'paid');
   if (order.split_mode !== 'by_seat' || !anyPaid) return { seat: null, check_id };
-  const seats = (order.lines ?? [])
-    .filter((l) => l.check_id === check_id && counts(l))
-    .flatMap((l) => (l.seat == null ? [] : [l.seat]));
-  return { seat: seats.length > 0 ? Math.min(...seats) : null, check_id };
+  const unpaid = order.checks
+    .filter((c) => c.in_split !== false && c.status !== 'paid')
+    .sort((a, b) => a.seq - b.seq);
+  for (const check of unpaid) {
+    const seats = (order.lines ?? [])
+      .filter((l) => l.check_id === check.id && counts(l))
+      .flatMap((l) => (l.seat == null ? [] : [l.seat]));
+    if (seats.length > 0) return { seat: Math.min(...seats), check_id: check.id };
+  }
+  return { seat: null, check_id };
 }
 
 /**
@@ -632,6 +638,8 @@ function put(order: Order, input: LineInput, actor: Actor, replaced: OrderLine |
     added.replaces_line_id = replaces.id;
     // In a split the new version stays on the check of the dish it replaces (#172).
     added.check_id = replaces.check_id;
+    // #1369: a shared dish that is only edited stays shared (it was placed when it was added).
+    if (replaces.seat == null && input.seat == null) added.seat = null;
     // #1289: in a split by seat a dish moved to another seat is billed to that seat's check.
     if (order.split_mode === 'by_seat' && added.seat !== replaces.seat) {
       added.check_id = newDishCheck(order, added.seat);
