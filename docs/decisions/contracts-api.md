@@ -313,3 +313,11 @@ Status (2026-12-11): contract v0.27.0 (the stock ledger, recipes and a count's v
 - Why: see the `pos-sync.md` entry "A round id on every line" (#1261).
 - What it means: additive. `OrderLine.round_id` (an id, null on a line from before or sent by an older device). The device makes one id per "Enviar" and stamps it with `sent_at` on every line that tap sends. It is part of the `sent_at` fact: set once, the earliest `sent_at` stands and its round id with it. Migration `20261221090000_pos_line_round_id.sql` adds `pos_order_line.round_id` (guarded with `sent_at`), carries it in the document read and the push write. Versions taken: 0.62.0 (#1239) and 0.63.0 (#1292) belong to other PRs.
 - Links: issue #1261, `docs/tamal/03-api-contract.md` section 5.
+
+### 2026-12-23 · Contract v0.79.0: waiters may collect at the table (#1250, proposed, recommended default)
+
+- Status: proposed
+- Decided by: ERMO decided the setting (2026-12-15) and the cash going into the cashier's shift (2026-12-22); the field names are proposed, recommended default. Contract PRs do not wait for Arturo. `Location` writes are Arturo's endpoint: heads-up in the PR.
+- Why: see the `pos-sync.md` entry "Waiters collect at the table" (#1250).
+- What it means: additive. `Location.waiters_collect` (false by default; also on `LocationCreate` and `LocationUpdate`); `ShiftReport.hand_ins` and `hand_ins_omitted` (`HandIn`). Migration `20261223120000_location_waiters_collect.sql`. Version taken: 0.79.0 (main was 0.78.0).
+- Links: issue #1250, `docs/tamal/03-api-contract.md`.

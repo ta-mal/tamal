@@ -20,7 +20,7 @@ from uuid import UUID, uuid4
 
 from tamal_contracts.catalog import MenuCategory, MenuItem, ModifierGroup
 from tamal_contracts.identity import Location, TenantSettings
-from tamal_contracts.permissions import Permission
+from tamal_contracts.permissions import Permission, Role
 from tamal_contracts.pos import (
     CashMovement,
     Order,
@@ -179,8 +179,16 @@ class PosState:
             payments_received=self.payments_received,  # #1334: bound a no-PIN undo
             reversals_received=self.reversals_received,
         )
+        # #1250: a waiter holds `pos.pay` while the location lets its waiters collect
+        collect = self.location[1].waiters_collect
+        staff = {
+            person.id: frozenset(person.permissions)
+            | ({Permission.pos_pay} if collect and person.role is Role.waiter else set())
+            for person in demo.POS_STAFF
+        } | {QR_ACTOR: frozenset({Permission.pos_pay})}
         context = replace(
             _CONTEXT,
+            staff=staff,
             received_at=received_at,
             device_id=device_id,
             proof_keys=proof_keys,

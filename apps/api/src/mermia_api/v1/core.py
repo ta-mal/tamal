@@ -47,7 +47,7 @@ router = APIRouter()
 
 _LOCATION = """select id, name, timezone, address, business_day_cutoff,
                       coalesce(closed_weekdays, '{}'), coalesce(receipt, '{}'), version,
-                      quick_notes, seats_enabled
+                      quick_notes, seats_enabled, waiters_collect
                from public.location"""
 
 
@@ -63,6 +63,7 @@ def _location(row: tuple[Any, ...]) -> i.Location:
         version=row[7],
         quick_notes=list(row[8]),
         seats_enabled=row[9],
+        waiters_collect=row[10],
     )
 
 
