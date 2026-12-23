@@ -298,7 +298,11 @@ def test_a_device_gets_its_own_branchs_terminals_with_no_percentage(w: World) ->
     elsewhere = add(w, "Santander", "1.5", loc=w.loc2)
     key = ServerSecrets({1: secrets.token_bytes(32)})
     reader = Reader(w.admin, w.mine.tenant, w.loc, secrets.token_bytes(32), key)  # type: ignore[arg-type]
-    got = reader.settings("0.1.0").card_terminals
+    w.admin.execute("set role service_role")  # the role the sync read runs as (RECORD_ROLE)
+    try:
+        got = reader.settings("0.1.0").card_terminals
+    finally:
+        w.admin.execute("reset role")
     assert [(str(t.id), t.name) for t in got] == [(mine, "Banorte"), (other, "Clip")]
     assert str(elsewhere) not in {str(t.id) for t in got}
     assert got[0].ends_on is not None and got[1].ends_on is None
