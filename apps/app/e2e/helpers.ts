@@ -233,6 +233,22 @@ export async function leaveOrder(page: Page): Promise<void> {
 }
 
 /**
+ * Closes a sheet with its "Cerrar" button and ends with the sheet gone. A sheet that redraws as
+ * its content lands (the receipt's outcome, the bill's lines) can take the click: the press lands
+ * on one element and the release on its replacement, and the sheet stays open with "Cerrar"
+ * focused (seen in main CI and in a 3-shard Firefox run: the next click on "Volver" was blocked by
+ * the open sheet for the whole test limit). The click is made again until the sheet is gone.
+ */
+export async function closeSheet(dialog: Locator): Promise<void> {
+  await expect(async () => {
+    if (await dialog.isVisible()) {
+      await dialog.getByRole('button', { name: 'Cerrar' }).click({ timeout: 2_000 });
+    }
+    await expect(dialog).toBeHidden({ timeout: 2_000 });
+  }).toPass({ timeout: 30_000 });
+}
+
+/**
  * Taps a Cobrar button and ends with the pay sheet up. With dishes nobody sent Cobrar asks first
  * (#1194): this answers "Cobrar sin enviar", so the dishes stay as they were.
  */

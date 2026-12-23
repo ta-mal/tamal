@@ -1,5 +1,6 @@
 import { type Browser, type BrowserContext, expect, type Page, test } from '@playwright/test';
 import {
+  closeSheet,
   enter,
   keepSalesOnTablet,
   leaveOrder,
@@ -123,11 +124,7 @@ test.describe('the name of an order with no table (#1246)', () => {
       await expect(page.getByRole('dialog', { name: 'Cuenta', exact: true })).toContainText(
         `${who} · Para llevar`,
       );
-      await page
-        .getByRole('dialog', { name: 'Cuenta', exact: true })
-        .getByRole('button')
-        .first()
-        .click();
+      await closeSheet(page.getByRole('dialog', { name: 'Cuenta', exact: true }));
       await leaveOrder(page);
       // Its card under Sin mesa.
       const card = sinMesa(page).locator('[data-order-id]', { hasText: who });

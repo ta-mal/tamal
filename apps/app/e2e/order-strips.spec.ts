@@ -1,5 +1,6 @@
 import { expect, type Locator, type Page, test } from '@playwright/test';
 import {
+  closeSheet,
   enter,
   giveOwnTable,
   keepSalesOnTablet,
@@ -182,8 +183,7 @@ test.describe('the strips that scroll on the order screen (#986)', () => {
     const paid = page.getByRole('dialog', { name: 'Cobrado' });
     await expect(paid).toContainText('Cuenta cerrada', { timeout: 30_000 });
     await expect(paid).not.toContainText('Imprimiendo', { timeout: 30_000 });
-    await paid.getByRole('button', { name: 'Cerrar' }).click();
-    await expect(paid).toBeHidden();
+    await closeSheet(paid);
     await page.getByTestId('closed-checks').locator('.pos-card').first().click();
     await page.getByRole('button', { name: 'Reabrir cuenta' }).click();
     const reopen = page.getByRole('dialog', { name: /^Reabrir la cuenta / });
