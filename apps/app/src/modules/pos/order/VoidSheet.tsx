@@ -19,6 +19,8 @@ interface Props {
   /** #1280: the dish's check already holds a payment this void would leave overpaid. */
   paid: boolean;
   reasons: VoidInfo['reasons'];
+  /** The dishes sold by weight: an old line that does not say asks them (#1314). */
+  weightItems?: ReadonlySet<string> | undefined;
   /** Saves the void; rejects with what the person is told. The PIN is already spent by then. */
   onConfirm: (input: VoidDishInput) => Promise<void>;
   onClose: () => void;
@@ -38,6 +40,7 @@ export function VoidSheet({
   canVoid: mayVoid,
   paid,
   reasons,
+  weightItems,
   onConfirm,
   onClose,
 }: Props) {
@@ -49,7 +52,7 @@ export function VoidSheet({
   const [prepared, setPrepared] = useState<boolean | null>(null);
   // #1302: a line of several asks how many; the first one is chosen, so a mis-tap voids the least.
   // A discounted or manager-priced line is voided whole: the manager's proof is for that line.
-  const whole = wholeUnits(line);
+  const whole = wholeUnits(line, weightItems);
   const units =
     whole !== null && whole > 1 && line.discount == null && line.price_approval == null
       ? whole

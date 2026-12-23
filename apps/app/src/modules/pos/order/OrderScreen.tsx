@@ -1132,6 +1132,7 @@ export function OrderScreen({
           canVoid={hasPermission(pos.permissions, 'pos.void')}
           paid={order !== null && voidWouldOverpay(order, voiding.id)}
           reasons={voidInfo.reasons}
+          weightItems={weightItems}
           onClose={() => {
             setVoiding(null);
           }}

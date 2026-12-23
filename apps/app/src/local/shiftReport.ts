@@ -183,6 +183,30 @@ export function localShiftReport(input: LocalReportInput): ShiftReport {
   };
 }
 
+/**
+ * D21: the card payments in the shift's money that carry no reference, counted and summed (the
+ * same payments `by_method` sums, so a kept-cash slip shows on the corte). Client-side only:
+ * the server's corte has no such field.
+ */
+export function cardsWithoutReference(input: LocalReportInput): {
+  count: number;
+  amount: Centavos;
+} {
+  const { shift } = input;
+  const weekdays = input.closedWeekdays ?? [];
+  const known = shiftsById([
+    ...input.shifts.filter((s) => s.location_id === shift.location_id),
+    shift,
+  ]);
+  const ours = input.orders.filter((o) => o.location_id === shift.location_id);
+  const taken = ordersTaken(shift, ours, known, weekdays);
+  const reviewIds = qrInReviewIds(ours);
+  const none = countedPayments(shift, taken, known, weekdays).filter(
+    (p) => p.method === 'card' && !reviewIds.has(p.id) && (p.reference ?? '').trim() === '',
+  );
+  return { count: none.length, amount: cappedSum(none.map((p) => p.amount)) };
+}
+
 /** The ids of the `qr` payments of the orders marked `device_qr_fact` (#950; the server's `_in_review_ids`). */
 export function qrInReviewIds(orders: readonly Order[]): Set<string> {
   const ids = new Set<string>();
@@ -319,7 +343,7 @@ export async function readShiftReport(
     (await readState<Parameters<typeof corteReasonWords>[0]>(db, 'settings')) ?? {},
   );
   const location = await readState<Location>(db, 'location');
-  const report = localShiftReport({
+  const input: LocalReportInput = {
     shift,
     shifts: await heldShifts(db),
     orders: await heldOrders(db),
@@ -327,6 +351,15 @@ export async function readShiftReport(
     names: context.staff,
     locationName: context.location.name,
     closedWeekdays: location?.closed_weekdays ?? [],
-  });
-  return { report, context: { ...context, reasons: { ...context.reasons, ...reasons } } };
+  };
+  const report = localShiftReport(input);
+  const cardsNoReference = cardsWithoutReference(input);
+  return {
+    report,
+    context: {
+      ...context,
+      reasons: { ...context.reasons, ...reasons },
+      ...(cardsNoReference.count > 0 ? { cardsNoReference } : {}),
+    },
+  };
 }

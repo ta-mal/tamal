@@ -123,10 +123,12 @@ describe('a card payment', () => {
       SHIFT,
     );
 
-  it('needs a reference: a card payment with none could hide cash that was kept', () => {
+  it('keeps no reference when there is none (D21); the corte lists such a payment', () => {
     const order = orderOf90();
     for (const none of ['   ', '', null, undefined]) {
-      expect(refusal(() => card(order, none))).toBe('reference_invalid');
+      const paid = card(order, none).payments?.[0];
+      expect(paid).toMatchObject({ method: 'card', amount: 9000 });
+      expect(paid?.reference ?? null).toBeNull();
     }
   });
 

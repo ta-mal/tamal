@@ -974,7 +974,8 @@ export const S = {
       } as Readonly<Record<'cash' | 'card' | 'transfer' | 'other', string>>,
       referenceLabel: {
         cash: '',
-        card: 'Últimos 4 dígitos o código de aprobación',
+        // Optional since D21 (decided 2026-12-15); the corte lists a card payment with none.
+        card: 'Últimos 4 dígitos o código de aprobación (opcional)',
         transfer: 'Clave de rastreo de la transferencia',
         other: 'Qué es (por ejemplo, Vale 123)',
       } as Readonly<Record<'cash' | 'card' | 'transfer' | 'other', string>>,
@@ -989,6 +990,10 @@ export const S = {
       amount: 'Monto a cobrar',
       amountHint: 'Cobra solo una parte para dividir el pago.',
       all: 'Todo',
+      // Wording proposed (D22), not yet approved.
+      divide: 'Dividir el pago',
+      divideBy: (parts: number) => `Entre ${parts}`,
+      otherAmount: 'Otro monto',
       tip: 'Propina',
       noTip: 'Sin propina',
       otherTip: 'Otra',
@@ -1464,6 +1469,9 @@ export const S = {
       closeHint: 'Cuenta billetes y monedas. El sistema te dirá la diferencia cuando termines.',
       denomination: 'Denominación',
       howMany: 'Cuántos',
+      // Wording proposed (D23), not yet approved: the stepper buttons of each denomination.
+      less: 'Menos',
+      more: 'Más',
       countedTotal: 'Contado',
       closeConfirm: 'Cerrar y ver el corte',
       closedTitle: 'Turno cerrado',

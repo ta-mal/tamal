@@ -2,7 +2,12 @@ import type { CashMovement, Order, Payment, Shift } from '@tamal/api-client';
 import { centavos } from '@tamal/api-client';
 import { describe, expect, it } from 'vitest';
 import { id, LOCATION_ID, T0 } from './fixtures.testing';
-import { corteReasonWords, localShiftReport, shiftReportLines } from './shiftReport';
+import {
+  cardsWithoutReference,
+  corteReasonWords,
+  localShiftReport,
+  shiftReportLines,
+} from './shiftReport';
 
 const SHIFT = id(700);
 const BETO = id(300);
@@ -226,5 +231,44 @@ describe('the corte worked out on the tablet', () => {
     ).join('\n');
     expect(text).toContain('Beto');
     expect(text).toContain('405.00');
+  });
+});
+
+describe('card payments with no reference (D21)', () => {
+  const withRef = (n: number, amount: number): Payment => ({
+    ...pay(n, 'card', amount),
+    reference: '4242',
+  });
+  const input = (payments: Payment[]) => ({
+    shift,
+    shifts: [shift],
+    orders: [order(1, 100000, 0, payments)],
+    movements: [],
+    names: { [BETO]: 'Beto' },
+    locationName: 'Centro',
+  });
+
+  it('counts only card payments without a reference, the parts adding up in centavos', () => {
+    const none = pay(1, 'card', 10001);
+    const blank = { ...pay(2, 'card', 20002), reference: null } as Payment;
+    const found = cardsWithoutReference(
+      input([none, blank, withRef(3, 30003), pay(4, 'cash', 40004)]),
+    );
+    expect(found).toEqual({ count: 2, amount: 30003 });
+  });
+
+  it('is empty when every card payment has its reference', () => {
+    expect(cardsWithoutReference(input([withRef(1, 5000)]))).toEqual({ count: 0, amount: 0 });
+  });
+
+  it('leaves out a reversed payment, as the money does', () => {
+    const reversed = {
+      ...pay(1, 'card', 7000),
+      reversal: { at: T0, by: BETO, reason: 'x' },
+    } as unknown as Payment;
+    expect(cardsWithoutReference(input([reversed, pay(2, 'card', 1000)]))).toEqual({
+      count: 1,
+      amount: 1000,
+    });
   });
 });
