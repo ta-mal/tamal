@@ -1,3 +1,4 @@
+import { useShowBranch } from '../../../shell/branch';
 import { type KeyboardEvent, useCallback, useId, useMemo, useRef, useState } from 'react';
 import {
   type Dashboard,
@@ -114,6 +115,7 @@ export function FinanceSummary({
   const [rawPlace, setPlace] = useUrlParam('sucursal', parseText, ALL);
   // a branch the person cannot see (or one that no longer exists) is Todas, silently
   const place = locations.some((l) => l.id === rawPlace) ? rawPlace : ALL;
+  useShowBranch(locations.find((l) => l.id === place)?.name ?? null);
   const today = useBusinessDate();
   const asked =
     (Object.keys(WORDS) as Period[]).find((p) => WORDS[p] === word) ?? ('week' as const);
@@ -273,7 +275,10 @@ export function FinanceSummary({
                 setPicking(true);
               }}
             >
-              {value} <span aria-hidden="true">▾</span>
+              {value}
+              <svg className="finance-caret" viewBox="0 0 16 16" aria-hidden="true">
+                <path d="m4 6 4 4 4-4" />
+              </svg>
             </button>
           </div>
         ))}
@@ -454,7 +459,7 @@ function Figures({
   const split = statement === null ? null : salesSplit(statement.total.lines);
   return (
     <div className="finance-stack finance-board">
-      <div className={loss ? 'finance-lead is-loss' : 'finance-lead'}>
+      <div className="finance-lead">
         <section
           className={loss ? 'finance-hero is-loss' : 'finance-hero'}
           aria-label={loss ? T.result.loss : T.result.profit}

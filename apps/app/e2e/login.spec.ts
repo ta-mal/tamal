@@ -106,6 +106,13 @@ test.describe('the manager signs in with their account', () => {
     await expect(page.getByRole('heading', { name: '¿En qué sucursal trabajas?' })).toBeVisible();
     await page.getByRole('button', { name: 'Sucursal Providencia' }).click();
     await expect(page.getByLabel('Nombre de la tablet')).toBeVisible();
+    // the bar says it once, and on a phone it all fits (#1398)
+    await expect(page.locator('.shell-branch')).toHaveText('Sucursal Providencia');
+    await page.setViewportSize({ width: 390, height: 844 });
+    await expect(page.locator('.shell-branch')).toBeInViewport({ ratio: 1 });
+    expect(
+      await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth),
+    ).toBeLessThanOrEqual(0);
 
     // The pick is kept across a restart.
     await page.reload();

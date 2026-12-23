@@ -55,6 +55,9 @@
   --hero:
     radial-gradient(90% 120% at 100% 0%, rgba(132, 204, 22, 0.35), transparent 60%),
     linear-gradient(140deg, var(--primary-hover) 0%, var(--primary) 100%);
+  /* a loss drawn on that green, and a day lost on a white card */
+  --loss-on-green: #ffb3a7;
+  --chart-loss: #e07a68;
   --btn-primary: linear-gradient(135deg, var(--primary) 0%, var(--primary-hover) 100%);
 
   /* Glass: ERP cards only. POS tiles and cards stay solid (--card). */

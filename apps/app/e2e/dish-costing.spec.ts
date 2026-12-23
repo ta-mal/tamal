@@ -43,6 +43,8 @@ const rowOf = (page: Page, name: string) =>
   rows(page).filter({ has: page.locator('.costing-name', { hasText: name }) });
 const cards = (page: Page) =>
   page.getByRole('list', { name: 'Costo de cada platillo' }).getByRole('listitem');
+const search = (page: Page, text: string) =>
+  page.getByRole('searchbox', { name: 'Buscar platillo' }).fill(text);
 const strip = (page: Page) => page.locator('.costing-strip');
 
 test.describe('dish costing (#191, #1237)', () => {
@@ -96,16 +98,19 @@ test.describe('dish costing (#191, #1237)', () => {
     await expect(alambre).toContainText('meta 68%');
     await expect(alambre.locator('.costing-pill')).toContainText('50.9%');
     await expect(alambre.locator('.costing-pill')).toContainText('abajo de su meta');
+    // the ones with no cost come last: words, no figure and no colour
+    const next = page.getByRole('button', { name: 'Siguiente' });
+    while (await next.isEnabled()) await next.click();
+    const last = rows(page).last();
+    await expect(last).toContainText('sin dato');
+    await expect(last.locator('.costing-pill')).toHaveCount(0);
+    await search(page, 'jamaica');
     const jamaica = rowOf(page, 'Agua de jamaica').locator('.costing-pill');
     await expect(jamaica).toHaveAttribute('data-over', 'false');
     await expect(jamaica).toContainText('▲');
     await expect(jamaica).toContainText('llega a su meta');
     // the price to charge is told only in the detail
     await expect(table(page)).not.toContainText('Cóbralo');
-    // the ones with no cost come last: words, no figure and no colour
-    const last = rows(page).last();
-    await expect(last).toContainText('sin dato');
-    await expect(last.locator('.costing-pill')).toHaveCount(0);
     await expect(page.getByText(/^Ganancia bruta = precio sin IVA/)).toBeVisible();
     const tint = await first.evaluate(
       (el) => getComputedStyle(el.querySelectorAll('td')[0] ?? el).backgroundColor,
@@ -129,13 +134,17 @@ test.describe('dish costing (#191, #1237)', () => {
       },
     );
     await openCosting(page);
+    await search(page, 'pastor');
     const pastor = rowOf(page, 'Tacos al pastor').getByRole('cell').first();
     await expect(pastor).toContainText('$65');
     await expect(pastor).toContainText('$56.03 sin IVA');
+    await search(page, 'alambre');
     await expect(rowOf(page, 'Alambre de res')).not.toContainText('sin IVA');
+    await search(page, 'pastor');
     await page.setViewportSize(PHONE);
     const card = (name: string) => cards(page).filter({ hasText: name });
     await expect(card('Tacos al pastor')).toContainText('$56.03 sin IVA');
+    await search(page, 'alambre');
     await expect(card('Alambre de res')).not.toContainText('sin IVA');
   });
 
@@ -149,13 +158,14 @@ test.describe('dish costing (#191, #1237)', () => {
     page,
   }) => {
     await openCosting(page);
-    await expect(rows(page)).toHaveCount(40);
-    const noRecipe = await rows(page).filter({ hasText: 'sin dato' }).count();
+    await expect(rows(page)).toHaveCount(10);
+    const segment = await page.getByRole('button', { name: /^Sin receta/ }).innerText();
+    const noRecipe = Number(/\d+/.exec(segment)?.[0]);
     const costed = 40 - noRecipe;
     await expect(strip(page)).toContainText(`${String(costed - 12)} de ${String(costed)}`);
     await expect(strip(page)).toContainText('platillos llegan a su meta de margen');
     await page.getByRole('button', { name: /Margen bajo/ }).click();
-    await expect(rows(page)).toHaveCount(12);
+    await expect(rows(page)).toHaveCount(10);
     await expect(page.getByText('12 de 40 platillos')).toBeVisible();
     for (const row of await rows(page).all()) {
       await expect(row.locator('.costing-pill')).toHaveAttribute('data-over', 'true');
@@ -172,9 +182,30 @@ test.describe('dish costing (#191, #1237)', () => {
       'true',
     );
     await seg.getByRole('button', { name: /Sin receta/ }).click();
-    await expect(rowOf(page, 'Tacos de cabeza')).toBeVisible();
+    await expect(rows(page).first()).toContainText('sin dato');
     for (const row of await rows(page).all()) await expect(row).toContainText('sin dato');
+    await search(page, 'cabeza');
+    await expect(rowOf(page, 'Tacos de cabeza')).toBeVisible();
+    await search(page, 'alambre');
     await expect(rowOf(page, 'Alambre de res')).toHaveCount(0);
+  });
+
+  test('ten dishes per page, and a filter starts again at the first (#1398)', async ({ page }) => {
+    await openCosting(page);
+    const pages = page.getByRole('navigation', { name: 'Páginas de platillos' });
+    await expect(pages).toContainText('1–10 de 40');
+    await expect(pages.getByRole('button', { name: 'Anterior' })).toBeDisabled();
+    const first = await rows(page).first().innerText();
+    await pages.getByRole('button', { name: 'Siguiente' }).click();
+    await expect(pages).toContainText('11–20 de 40');
+    expect(await rows(page).first().innerText()).not.toBe(first);
+    await page.getByRole('button', { name: /Margen bajo/ }).click();
+    await expect(pages).toContainText('1–10 de 12');
+    await pages.getByRole('button', { name: 'Siguiente' }).click();
+    await expect(rows(page)).toHaveCount(2);
+    await expect(pages.getByRole('button', { name: 'Siguiente' })).toBeDisabled();
+    await search(page, 'alambre');
+    await expect(pages).toHaveCount(0);
   });
 
   test('searches without caring for accents', async ({ page }) => {
@@ -260,7 +291,9 @@ test.describe('dish costing (#191, #1237)', () => {
       },
     );
     await openCosting(page);
+    // the bar at the top says the branch on screen (#1398)
     await page.getByLabel('Sucursal').selectOption({ label: 'Sucursal Norte' });
+    await expect(page.locator('.shell-branch')).toContainText('Sucursal Norte');
     await expect(page.getByText('Calculando los costos…')).toBeVisible();
     await expect(table(page)).toHaveCount(0);
     release();

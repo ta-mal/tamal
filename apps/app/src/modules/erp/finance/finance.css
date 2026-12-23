@@ -275,82 +275,84 @@
   .finance-lead .finance-chart {
     padding: 0 20px 18px;
   }
-  .finance-lead:not(.is-loss) .finance-switch {
+  /* the switch sits in the top right corner of the whole block */
+  .finance-lead {
+    position: relative;
+  }
+  .finance-lead .finance-chart {
+    position: static;
+  }
+  .finance-lead .finance-switch {
+    position: absolute;
+    top: 18px;
+    right: 20px;
+  }
+  .finance-lead .finance-bar.is-neg .finance-bar-fill,
+  .finance-lead .finance-cmp-fill.is-neg::after {
+    background: var(--loss-on-green);
+  }
+  .finance-lead .finance-switch {
     background: rgb(0 0 0 / 0.22);
   }
-  .finance-lead:not(.is-loss) .finance-switch button {
+  .finance-lead .finance-switch button {
     color: #fff;
   }
-  .finance-lead:not(.is-loss) .finance-switch button[aria-pressed='true'] {
+  .finance-lead .finance-switch button[aria-pressed='true'] {
     background: #fff;
     color: var(--foreground);
   }
-  .finance-lead:not(.is-loss) .finance-block-title,
-  .finance-lead:not(.is-loss) .finance-bar-day,
-  .finance-lead:not(.is-loss) .finance-chart-legend {
+  .finance-lead .finance-block-title,
+  .finance-lead .finance-bar-day,
+  .finance-lead .finance-chart-legend {
     color: rgba(255, 255, 255, 0.85);
   }
-  .finance-lead:not(.is-loss) .finance-chart-legend > span {
+  .finance-lead .finance-chart-legend > span {
     background: rgb(255 255 255 / 0.16);
   }
-  .finance-lead:not(.is-loss) .finance-chart-legend .mono:not(.is-loss-value) {
+  .finance-lead .finance-chart-legend .mono:not(.is-loss-value) {
     color: #fff;
   }
-  .finance-lead:not(.is-loss) .finance-chart-legend > .is-today {
+  .finance-lead .finance-chart-legend > .is-today {
     background: #fff;
     color: var(--foreground);
   }
-  .finance-lead:not(.is-loss) .finance-chart-legend > .is-today .mono:not(.is-loss-value) {
+  .finance-lead .finance-chart-legend > .is-today .mono:not(.is-loss-value) {
     color: var(--foreground);
   }
-  .finance-lead:not(.is-loss) .finance-bar-fill {
+  .finance-lead .finance-bar-fill {
     background: rgba(255, 255, 255, 0.28);
   }
-  .finance-lead:not(.is-loss) .finance-bar.is-met .finance-bar-fill {
+  .finance-lead .finance-bar.is-met .finance-bar-fill {
     background: #d9f5e6;
   }
-  .finance-lead:not(.is-loss) .finance-bar-mark,
-  .finance-lead:not(.is-loss) .finance-bar.is-met .finance-bar-mark,
-  .finance-lead:not(.is-loss) .finance-goals-line {
+  .finance-lead .finance-bar-mark,
+  .finance-lead .finance-bar.is-met .finance-bar-mark,
+  .finance-lead .finance-goals-line {
     color: #d7f5e6;
   }
-  .finance-lead:not(.is-loss) .finance-bar-goal {
+  .finance-lead .finance-bar-goal {
     border-color: #f2d45c;
   }
-  .finance-lead:not(.is-loss) .finance-bar.is-today .finance-bar-fill {
+  .finance-lead .finance-bar.is-today .finance-bar-fill {
     background: #fff;
   }
-  .finance-lead:not(.is-loss) .finance-bar-value {
+  .finance-lead .finance-bar-value {
     background: none;
     color: #fff;
   }
   /* a day lost keeps the loss colour, on a soft chip: never red text on the green */
-  .finance-lead:not(.is-loss) .finance-bar.is-neg .finance-bar-value,
-  .finance-lead:not(.is-loss) .is-loss-value {
+  .finance-lead .finance-bar.is-neg .finance-bar-value,
+  .finance-lead .is-loss-value {
     background: var(--loss-soft);
     color: var(--loss);
     border-radius: 6px;
     padding: 0 4px;
   }
-  .finance-lead.is-loss {
-    background: var(--loss-soft);
-    border: 1px solid var(--loss);
-    box-shadow: var(--shadow-card);
-  }
-  .finance-lead.is-loss .finance-hero {
-    border: 0;
-  }
 }
 
-/* A loss: a solid soft card with the loss colour (never red text on the green; AA 5.2:1). */
-.finance-hero.is-loss {
-  background: var(--loss-soft);
-  color: var(--loss);
-  box-shadow: var(--shadow-card);
-  border: 1px solid var(--loss);
-}
-.finance-hero.is-loss .finance-hero-label {
-  color: var(--foreground);
+/* A loss keeps the green card: its words say it, and only the figure changes colour. */
+.finance-hero.is-loss .finance-hero-value {
+  color: var(--loss-on-green);
 }
 /* #1113: Para revisar, the daily chart, the split of the sales. */
 .finance-stack {
@@ -453,21 +455,29 @@
 .finance-switch {
   display: flex;
   gap: 2px;
-  padding: 3px;
-  border-radius: 12px;
+  padding: 2px;
+  border-radius: 10px;
   background: var(--secondary);
   margin-left: auto;
 }
 .finance-switch button {
-  min-height: 44px;
-  padding: 0 16px;
+  position: relative;
+  min-height: 30px;
+  padding: 0 12px;
   border: 0;
-  border-radius: 10px;
+  border-radius: 8px;
   background: none;
   font: inherit;
+  font-size: 0.8125rem;
   font-weight: 500;
   color: var(--muted-foreground);
   cursor: pointer;
+}
+/* small to look at, still 44 px for a finger */
+.finance-switch button::after {
+  content: '';
+  position: absolute;
+  inset: -7px 0;
 }
 .finance-switch button[aria-pressed='true'] {
   background: var(--card);
@@ -492,12 +502,12 @@
   height: calc(var(--plot) + var(--foot));
   outline-offset: 2px;
 }
-/* the zero line sits at var(--up) of the plot; positive bars grow up from it, negative ones down */
+/* every bar grows up from the same line; a day lost has the loss tone and its minus sign */
 .finance-bar-fill {
   position: absolute;
   left: 0;
   right: 0;
-  bottom: calc(var(--down) * var(--plot) + var(--foot));
+  bottom: var(--foot);
   height: calc(var(--h) * var(--plot));
   min-height: 3px;
   background: var(--chart-past);
@@ -510,17 +520,13 @@
   background: linear-gradient(180deg, var(--lime) 0%, var(--emerald) 100%);
 }
 .finance-bar.is-neg .finance-bar-fill {
-  bottom: auto;
-  top: calc(var(--up) * var(--plot));
-  background: var(--chart-neutral);
-  border-radius: 3px 3px 8px 8px;
-  transform-origin: top;
+  background: var(--chart-loss);
 }
 .finance-bar-value {
   position: absolute;
   left: 50%;
   /* over the bar, or over its goal line when that one is higher */
-  bottom: calc((var(--down) + max(var(--h), var(--g, 0))) * var(--plot) + var(--foot) + 4px);
+  bottom: calc(max(var(--h), var(--g, 0)) * var(--plot) + var(--foot) + 4px);
   transform: translateX(-50%);
   font-size: 0.8125rem;
   font-weight: 600;
@@ -533,9 +539,6 @@
   z-index: 1;
 }
 .finance-bar.is-neg .finance-bar-value {
-  /* above the zero line, opposite to the bar, so it never meets the day letter below */
-  bottom: auto;
-  top: calc(var(--up) * var(--plot) - 22px);
   color: var(--loss);
 }
 .finance-bar.is-shown .finance-bar-value,
@@ -563,7 +566,7 @@
   position: absolute;
   left: -2px;
   right: -2px;
-  bottom: calc((var(--down) + var(--g)) * var(--plot) + var(--foot));
+  bottom: calc(var(--g) * var(--plot) + var(--foot));
   border-top: 3px dotted var(--foreground);
 }
 .finance-bar-mark {
@@ -617,6 +620,15 @@
   }
   .finance-chart-legend.is-week {
     display: flex;
+  }
+}
+/* "Para revisar" beside the chart leaves the columns of a small laptop as narrow as that too */
+@media (min-width: 1024px) and (max-width: 1439px) {
+  .finance-board:has(> .finance-missing, > .finance-detail-error) .finance-wide {
+    display: none;
+  }
+  .finance-board:has(> .finance-missing, > .finance-detail-error) .finance-narrow {
+    display: inline;
   }
 }
 @keyframes finance-rise {
@@ -683,6 +695,13 @@
 .finance-split.is-loss .is-loss-line {
   color: var(--loss);
   font-weight: 700;
+}
+/* the same line on the green card of Desglose */
+.finance-result .finance-split.is-loss .is-loss-line {
+  color: var(--loss-on-green);
+}
+.finance-result .part-loss {
+  background: var(--loss-on-green);
 }
 .finance-bar:last-child .finance-bar-value {
   left: auto;
@@ -759,7 +778,7 @@
   color: var(--loss);
 }
 
-/* Tu estrella / Deja poco (#1112, B): two small cards side by side. */
+/* Mayor ganancia / Menor ganancia (#1112, B): two small cards side by side. */
 .finance-dishes {
   display: grid;
   gap: 12px;
@@ -811,19 +830,12 @@
 .finance-result-sub strong {
   color: #fff;
 }
-.finance-hero.is-loss .finance-result-sub,
-.finance-hero.is-loss .finance-result-sub strong {
-  color: var(--foreground);
-}
 /* the share bar rides inside the green card, in its light text */
 .finance-result .finance-split {
   padding: 0;
   flex: 1 1 320px;
   max-width: 520px;
   color: #fff;
-}
-.finance-result.is-loss .finance-split {
-  color: var(--foreground);
 }
 .finance-all {
   padding: 12px 0 0;
@@ -873,6 +885,12 @@
   color: var(--muted-foreground);
   font-weight: 600;
   font-size: 0.85rem;
+  white-space: nowrap;
+}
+.finance-table tbody th,
+.finance-table tbody td {
+  height: 56px;
+  padding-block: 6px;
 }
 .finance-table .num {
   text-align: right;
@@ -884,6 +902,8 @@
   font-weight: 600;
 }
 .finance-hint {
+  display: block;
+  line-height: 1.3;
   color: var(--muted-foreground);
   font-weight: 400;
   font-size: 0.85rem;
@@ -929,12 +949,20 @@
   background: none;
   border: 0;
   padding: 0;
-  min-height: 44px;
+  position: relative;
   font: inherit;
   font-weight: 600;
   color: inherit;
   cursor: pointer;
   text-align: left;
+}
+.finance-expander::after {
+  content: '';
+  position: absolute;
+  inset: -12px 0;
+}
+.finance-expander > span {
+  margin-left: 4px;
 }
 .finance-share {
   display: flex;
@@ -1093,12 +1121,13 @@
 }
 
 /* Metas de venta (#1357): day, its goal, what that weekday sold this week. */
-/* #1372: only this window moves as it opens; the shared sheet stays still so no tap is lost (#1332). */
+/* Every window of Finanzas opens with this soft rise. Only these: the POS shares the sheet, and
+   there it stays still so no tap is lost (#1332). */
 @media (prefers-reduced-motion: no-preference) {
-  .pos-sheet:has(.goals-form) {
+  :is(.finance, .ledger-home) .pos-sheet {
     animation: goals-in 260ms var(--ease-out);
   }
-  .pos-sheet:has(.goals-form)::backdrop {
+  :is(.finance, .ledger-home) .pos-sheet::backdrop {
     animation: goals-dim 260ms ease-out;
   }
 }
@@ -1399,15 +1428,17 @@
   position: absolute;
   left: 0;
   right: 0;
-  bottom: calc(var(--down) * var(--plot));
+  bottom: 0;
   height: calc(var(--h) * var(--plot));
   min-height: 3px;
   border-radius: 6px 6px 2px 2px;
 }
 .finance-cmp-fill.is-neg::after {
-  bottom: auto;
-  top: calc(var(--up) * var(--plot));
-  border-radius: 2px 2px 6px 6px;
+  background: var(--chart-loss);
+}
+.finance-cmp-fill.is-past.is-neg::after {
+  background: var(--chart-loss);
+  opacity: 0.55;
 }
 .finance-cmp-fill.is-past {
   flex-basis: 30%;
@@ -1422,7 +1453,7 @@
   position: absolute;
   left: 0;
   right: 0;
-  bottom: calc((var(--down) + var(--g)) * var(--plot));
+  bottom: calc(var(--g) * var(--plot));
   border-top: 3px dotted var(--foreground);
 }
 .finance-cmp-label {
@@ -1471,23 +1502,23 @@
     grid-column: 1 / -1;
     grid-row: auto;
   }
-  .finance-lead:not(.is-loss) .finance-cmp,
-  .finance-lead:not(.is-loss) .finance-cmp-key {
+  .finance-lead .finance-cmp,
+  .finance-lead .finance-cmp-key {
     color: #fff;
   }
-  .finance-lead:not(.is-loss) .finance-cmp-change {
+  .finance-lead .finance-cmp-change {
     color: #d7f5e6;
   }
-  .finance-lead:not(.is-loss) .is-past::after,
-  .finance-lead:not(.is-loss) .finance-cmp-key .is-past {
+  .finance-lead .is-past::after,
+  .finance-lead .finance-cmp-key .is-past {
     background: rgba(255, 255, 255, 0.32);
   }
-  .finance-lead:not(.is-loss) .is-now::after,
-  .finance-lead:not(.is-loss) .finance-cmp-key .is-now {
+  .finance-lead .is-now::after,
+  .finance-lead .finance-cmp-key .is-now {
     background: #d9f5e6;
   }
-  .finance-lead:not(.is-loss) .finance-cmp-goal,
-  .finance-lead:not(.is-loss) .finance-cmp-key .is-goal {
+  .finance-lead .finance-cmp-goal,
+  .finance-lead .finance-cmp-key .is-goal {
     border-color: #f2d45c;
   }
 }
@@ -1500,4 +1531,24 @@
   background: var(--warning-soft);
   font-size: 0.875rem;
   line-height: 1.45;
+}
+
+/* "Ver" and "Comparar con": the branch picker's arrow, with air before it */
+.finance-caret {
+  width: 16px;
+  height: 16px;
+  margin-left: 10px;
+  flex: none;
+  vertical-align: -3px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.75;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  opacity: 0.75;
+}
+@media (max-width: 599px) {
+  .finance-caret {
+    margin-left: 6px;
+  }
 }

@@ -7,6 +7,8 @@ import { AdminContext } from '../modules/admin/AdminContext';
 import { ConnectionNote } from '../shell/ConnectionNote';
 import { ModuleView } from '../shell/ModuleView';
 import { Navigation } from '../shell/Navigation';
+import { useBranch } from '../shell/branch';
+import { Icon } from '../ui/Icon';
 import { useDestination } from '../shell/useDestination';
 import { S } from '../strings';
 import { Shell, Spinner } from '../ui/Shell';
@@ -72,6 +74,7 @@ export function ManagerApp({ onBack }: { onBack: () => void }) {
         },
       }),
   );
+  const onScreen = useBranch();
   const [attempt, setAttempt] = useState(0);
   const [state, setState] = useState<State>({ k: 'loading' });
   /** The tablet a live QR is for; null when no QR is on screen. */
@@ -289,13 +292,14 @@ export function ManagerApp({ onBack }: { onBack: () => void }) {
       {account !== null && asksPlace && place !== null && (
         <button
           type="button"
-          className="btn btn-on-dark"
+          className="btn btn-on-dark shell-change"
           onClick={() => {
             keeper.forgetPlace();
             setPlace(null);
           }}
         >
-          {S.manager.changePlace}
+          <Icon name="swap" />
+          <span>{S.manager.changePlace}</span>
         </button>
       )}
       <button
@@ -475,9 +479,22 @@ export function ManagerApp({ onBack }: { onBack: () => void }) {
     return null;
   })();
 
+  // the screen's own filter first; a screen without one is on the branch the person picked
+  const working = all.find((l) => l.id === place)?.name;
+  const branchName = onScreen === undefined ? working : onScreen;
+  const branchLabel =
+    all.length < 2 || branchName === undefined
+      ? undefined
+      : branchName === null
+        ? 'Todas las sucursales'
+        : /^sucursal\b/i.test(branchName)
+          ? branchName
+          : `Sucursal ${branchName}`;
+
   return (
     <Shell
       context={{ strong: state.me.user.name, rest: state.me.tenant.name }}
+      branch={branchLabel}
       actions={bar}
       nav={
         <Navigation
