@@ -59,9 +59,11 @@ export const P = {
     title: 'Imprimir desde el navegador',
     help: 'Esta computadora imprime las comandas y la cuenta con la ventana de impresión del navegador, en cualquier impresora que tenga.',
     enabled: 'Imprimir en esta computadora',
-    silent: 'Esta computadora imprime sin preguntar (Chrome en modo kiosco)',
+    // DECISION (proposed, recommended default, 2026-12-23, #1428): the steps are on the screen,
+    // not a path in the repo; one send opens one window, a page per station.
+    silent: 'Imprimir directo, sin ventana (Chrome con impresión directa)',
     silentHelp:
-      'Sin esa opción, cada envío a cocina abre la ventana de impresión: toca Imprimir. Los pasos de la configuración están en docs/tamal/10-browser-printing.md.',
+      'Sin esta opción, al enviar a cocina sale una ventana de impresión, una sola con una hoja por estación: elige la impresora y toca Imprimir. Para que salga directo: cierra Chrome, ábrelo con la opción --kiosk-printing (en Windows, agrégala al final del acceso directo), pon la impresora de tickets como predeterminada y marca esta casilla.',
     stations: 'Comandas que salen aquí',
     bill: 'Cuenta y recibos',
     test: 'Probar impresión',

@@ -422,7 +422,11 @@ describe('billTicket and receiptTicket', () => {
     );
     expect(out).toContain(two.name);
     expect(out).not.toContain(one.name);
-    expect(out).toContain(paper.bill.sharedPart(2));
+    // #1429: the shared dish is named, and the check is titled with its seat.
+    expect(out).toContain(shared.name);
+    expect(out).toContain('compartido entre 2');
+    expect(out).toContain(paper.bill.seat(2));
+    expect(out).not.toContain(paper.bill.checkOf(2, 2));
     expect(out).toMatch(
       new RegExp(
         `TOTAL +\\$${(second.totals.total / 100).toLocaleString('en-US', { minimumFractionDigits: 2 })}`,

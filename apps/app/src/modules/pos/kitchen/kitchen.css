@@ -33,6 +33,42 @@
   background: var(--primary);
   color: var(--primary-foreground);
 }
+/* #1425: the card is the wall: the full width of the screen, little padding, no title block
+   (the screen's name is read by a screen reader and shown by the rail). */
+.pane-main:has(.cocina) {
+  max-width: none;
+  padding: 12px;
+}
+.module[data-module='kitchen'] .module-head {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+.cocina-undo {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 0;
+  padding: 4px 4px 4px 14px;
+  border-radius: 999px;
+  background: var(--foreground);
+  color: var(--background);
+  font-weight: 700;
+}
+.cocina-undo-button {
+  min-block-size: 48px;
+  padding: 0 18px;
+  border: 0;
+  border-radius: 999px;
+  background: var(--primary);
+  color: var(--primary-foreground);
+  font: inherit;
+  font-weight: 800;
+  cursor: pointer;
+}
 .cocina-count {
   color: var(--muted-foreground);
   font-weight: 600;

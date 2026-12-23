@@ -41,7 +41,7 @@ export interface BillView {
   /** An equal part's bill also says what the whole table comes to; null otherwise. */
   tableTotal: Centavos | null;
   /** #1289: a check of a split by seat also holds its part of the dishes with no seat. */
-  shared: { checks: number; amount: Centavos } | null;
+  shared: { checks: number; names: string[]; amount: Centavos } | null;
   /** "Parte 2 de 3" for a check of an equal split; null otherwise. */
   part: { part: number; parts: number } | null;
   /**
@@ -138,6 +138,8 @@ export function billView(
     check !== undefined && bySeat && check.in_split !== false && all.some((l) => l.seat == null)
       ? {
           checks: sharedCount,
+          // #1429: what the amount is for: the shared dishes' names.
+          names: [...new Set(all.filter((l) => l.seat == null).map((l) => l.name))],
           amount: (totals.total - lines.reduce((sum, l) => sum + l.amounts.net, 0)) as Centavos,
         }
       : null;

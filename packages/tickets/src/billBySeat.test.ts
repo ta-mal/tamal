@@ -85,7 +85,7 @@ describe('a check of a split by seat paid in part (#1369 item 6)', () => {
       if (!found) throw new Error(`no ${label} row`);
       return Number((found[1] ?? '').replace(',', '')) * 100 + Number(found[2]);
     };
-    expect(out).toContain(paper.bill.sharedPart(2));
+    expect(out).toContain('compartido entre 2');
     expect(money('Pagado')).toBe(1000);
     expect(money('TOTAL')).toBe(check.totals.total);
     expect(money('Pagado') + money('Por pagar')).toBe(money('TOTAL'));

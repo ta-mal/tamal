@@ -37,6 +37,12 @@
     line-height: 1.25;
   }
 
+  /* #1428: the comandas of one send are one print job: each station's ticket is a page. */
+  .print-ticket + .print-ticket {
+    break-before: page;
+    page-break-before: always;
+  }
+
   .print-ticket .pl {
     white-space: pre;
     overflow: hidden;

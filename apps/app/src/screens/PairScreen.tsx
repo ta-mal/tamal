@@ -236,7 +236,11 @@ export function PairScreen({ code, tablet, onPaired, onScanAgain, onCancel }: Pr
             <h1 className="title place">
               {S.confirm.place(step.info.tenant.name, step.info.location.name)}
             </h1>
-            <p>{S.confirm.expires(minutesLeft(step.info.expires_at))}</p>
+            <p>
+              {(typed ? S.confirm.expiresTyped : S.confirm.expires)(
+                minutesLeft(step.info.expires_at),
+              )}
+            </p>
             <div className="row">
               <button type="button" className="btn btn-primary btn-pos" onClick={() => void go()}>
                 {S.confirm.pair}
@@ -253,7 +257,9 @@ export function PairScreen({ code, tablet, onPaired, onScanAgain, onCancel }: Pr
               {busy > 0
                 ? S.pairing.busy(busy)
                 : step.k === 'looking'
-                  ? S.confirm.looking
+                  ? typed
+                    ? S.confirm.lookingTyped
+                    : S.confirm.looking
                   : step.k === 'pairing'
                     ? S.pairing.pairing
                     : S.pairing.downloading}

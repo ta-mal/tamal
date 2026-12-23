@@ -290,6 +290,13 @@ export const S = {
       minutes <= 1
         ? 'Este QR vence en menos de un minuto.'
         : `Este QR vence en ${minutes} minutos.`,
+    // DECISION (proposed, recommended default, 2026-12-23, #1432): a typed code says "código",
+    // not "QR", while it is checked and on the confirmation.
+    lookingTyped: 'Revisando el código…',
+    expiresTyped: (minutes: number) =>
+      minutes <= 1
+        ? 'Este código vence en menos de un minuto.'
+        : `Este código vence en ${minutes} minutos.`,
     pair: 'Vincular',
     cancel: 'Cancelar',
   },
@@ -779,8 +786,9 @@ export const S = {
       // table's total on one part of an equal split, and what another check's payment covers.
       billTableTotal: 'Total de la mesa',
       // DECISION (proposed, recommended default, #1289): on a check split by seat, the row with
-      // its part of the dishes with no seat. Text: "Compartido entre 3".
-      billShared: (checks: number) => `Compartido entre ${checks}`,
+      // its part of the dishes with no seat, named like a dish (#1429): "Tacos de bistec
+      // (compartido entre 3)".
+      billShared: (names: string, checks: number) => `${names} (compartido entre ${checks})`,
       billPaid: 'Pagado',
       billCredit: 'Abonado en otra cuenta',
       billDue: 'Por pagar',
