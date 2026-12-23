@@ -142,8 +142,28 @@ function leftToMaker(order: Order, nowMs: number): boolean {
   return true;
 }
 
+/**
+ * The instant a join of `source` into `target` is written at: just after the last fact of the
+ * two bills that defines their dishes (their openings, each dish's creation, send and void), the
+ * same on every tablet that holds both bills in the same state. Events are left out: a tablet's
+ * own print events may not have reached the others.
+ */
+export function joinInstant(source: Order, target: Order): number {
+  const instants = [source, target].flatMap((order) => [
+    order.opened_at,
+    ...(order.lines ?? []).flatMap((line) => [line.created_at, line.sent_at, line.void?.at]),
+  ]);
+  const latest = Math.max(
+    ...instants
+      .map((at) => (at == null ? Number.NaN : Date.parse(at)))
+      .filter((ms) => !Number.isNaN(ms)),
+  );
+  return latest + 1;
+}
+
 /** A fixed id for what a join of `source` into `target` writes: the same on every tablet. */
-async function stableId(...parts: string[]): Promise<string> {  const bytes = new TextEncoder().encode(`tamal-join:${parts.join(':')}`);
+async function stableId(...parts: string[]): Promise<string> {
+  const bytes = new TextEncoder().encode(`tamal-join:${parts.join(':')}`);
   const hash = new Uint8Array(await crypto.subtle.digest('SHA-256', bytes)).slice(0, 16);
   hash[6] = ((hash[6] ?? 0) & 0x0f) | 0x50; // version 5 (named)
   hash[8] = ((hash[8] ?? 0) & 0x3f) | 0x80; // variant
@@ -205,7 +225,10 @@ export async function joinTableBills(
   const pairs: [string, string][] = [];
   for (const [index, source] of mine.entries()) {
     // Each join is a millisecond-spaced step of its own: a clock only moves forward.
-    const step: Actor = { ...deps.who, now: now + index * 10 };
+    // #1431: at an instant made from the two bills too (not the tablet's clock): the server keeps
+    // the earliest void and the first event of the same id, and a sent dish's automatic join is
+    // accepted only when they carry one instant, whichever tablet's fold arrives second.
+    const step: Actor = { ...deps.who, now: joinInstant(source, survivor) + index * 10 };
     // #1431: what a join writes has ids made from the two bills, so two tablets that fold the same
     // bill into the same one (a tap on two tablets at once, the maker coming back) write the same
     // dishes and events: the server adds them by id, once, and no dish is copied twice.

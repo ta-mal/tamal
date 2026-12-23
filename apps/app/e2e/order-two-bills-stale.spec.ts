@@ -1,7 +1,16 @@
 import { randomUUID } from 'node:crypto';
 import { type BrowserContext, expect, test } from '@playwright/test';
 import { leaveOrder } from './helpers';
-import { add, billsOnServer, cell, makeDish, tablet, tile, unique } from './two-tablets';
+import {
+  add,
+  billsOnServer,
+  cell,
+  makeDish,
+  serverOrders,
+  tablet,
+  tile,
+  unique,
+} from './two-tablets';
 
 /**
  * #1431: two tablets open one free table and the tablet that made the newer bill goes away (it
@@ -126,6 +135,9 @@ test.describe('the tablet that made a bill is gone: another tablet joins it (#14
       dishes: [gringa, taco].sort(),
       total: 15000,
     });
+    // Nothing is held for a manager either (the mock's dishes are unknown to its menu check).
+    const flags = (await serverOrders(page, own.id)).flatMap((order) => order.flags);
+    expect(flags).not.toContain('permission_missing');
     for (const each of [a, c]) {
       await expect(tile(each, own.label)).toContainText('$150.00', { timeout: 40_000 });
       await expect(cell(each, own.label).getByTestId('two-bills')).toHaveCount(0);
