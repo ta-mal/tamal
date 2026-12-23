@@ -184,6 +184,11 @@ export interface OrderActions {
    */
   send: (held?: ReadonlySet<string>) => void;
   sending: boolean;
+  /**
+   * #1362: a change (the first dish opens the order) is still being saved. The order is not read
+   * back until it ends, so a count of guests tapped meanwhile is only held.
+   */
+  saving: boolean;
   /** #1038: the tickets that may have come out, the first one is being asked about. */
   unsure: readonly UnsureTicket[];
   /** "Sí, salió": the first unsure ticket's lines are marked sent. */
@@ -239,6 +244,7 @@ export function useOrderActions(
   const [said, setSaid] = useState('');
   const tail = useRef<Promise<unknown>>(Promise.resolve());
   const waiting = useRef(0);
+  const [savingCount, setSavingCount] = useState(0);
   const known = useRef<{ id: string | null; order: Order | null }>({
     id: target.orderId,
     order,
@@ -259,6 +265,7 @@ export function useOrderActions(
       keys?: PinKeys,
     ) => {
       waiting.current += 1;
+      setSavingCount((n) => n + 1);
       tail.current = tail.current.then(async () => {
         try {
           const done = commands === null ? null : change(commands, known.current.order);
@@ -272,6 +279,7 @@ export function useOrderActions(
         } finally {
           keys?.proofKey.fill(0);
           waiting.current -= 1;
+          setSavingCount((n) => n - 1);
           // A change that failed on a bill that was joined meanwhile (#1259) leaves the screen's
           // order as it was: the effect above skipped it while this change waited. Go to the order
           // the screen shows now, so the next tap and "Enviar" do not fail on the cancelled one.
@@ -922,6 +930,7 @@ export function useOrderActions(
     remove,
     send,
     sending,
+    saving: savingCount > 0,
     unsure,
     confirmUnsure,
     reprintUnsure,
