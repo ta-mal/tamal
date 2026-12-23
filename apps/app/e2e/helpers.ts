@@ -147,8 +147,9 @@ export async function typePin(page: Page, pin: string): Promise<void> {
  * settled: "Hola, <name>" is drawn and the floor, if it is the person's screen, is not still
  * saying "Cargando las mesas…". Both come from the tablet's own database, which answers late on a
  * loaded runner or with a slow disk (#1362: a 150 ms delay on every database call made the next
- * 5 s `expect` on a table miss). A PIN the tablet turns down never gets
- * there: pass `{ lands: false }` for it.
+ * 5 s `expect` on a table miss). A PIN the tablet turns down never gets there, and a test that
+ * holds the first download (`/v1/pos/snapshot`) never sees the floor drawn: pass `{ lands: false }`
+ * for them.
  */
 export async function enter(
   page: Page,

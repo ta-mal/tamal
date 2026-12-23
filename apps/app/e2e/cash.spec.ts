@@ -205,7 +205,8 @@ test.describe('cash shifts (#175)', () => {
       await route.continue();
     });
     await pairByLink(page);
-    await enter(page, 'Beto', '2222');
+    // The download is held here: the floor is not drawn until `release()`.
+    await enter(page, 'Beto', '2222', { lands: false });
     await expect(page.getByRole('heading', { name: 'Hola, Beto' })).toBeVisible();
     await navigation(page).getByRole('button', { name: 'Caja' }).click();
     // Before the download is stored, Beto is not in the tablet's own staff list: opening would
