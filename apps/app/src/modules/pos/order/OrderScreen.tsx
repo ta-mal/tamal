@@ -262,7 +262,18 @@ export function OrderScreen({
   const [leaveAfter, setLeaveAfter] = useState(false);
   const leave = useRef(onLeave);
   leave.current = onLeave;
+  // #1362: "Volver" while the first dish is still being saved waits for the order to be read
+  // back: the guests tapped meanwhile are held until then, and leaving first would drop them.
+  // The save of the dish ends before the order is read back: both gaps count as opening.
+  const opening = order === null && (actions.saving || (orderId !== null && !loaded));
+  const [backWhenRead, setBackWhenRead] = useState(false);
   useEffect(() => {
+    if (backWhenRead && !opening) {
+      setBackWhenRead(false);
+      if (order?.status === 'open' && canSell && unsentCount > 0) setLeaving(true);
+      else leave.current();
+      return;
+    }
     if (leaving && unsentCount === 0) {
       setLeaving(false);
       leave.current();
@@ -271,7 +282,7 @@ export function OrderScreen({
       if (unsentCount === 0) leave.current();
       else setLeaving(true);
     }
-  }, [leaving, leaveAfter, unsentCount, actions.sending]);
+  }, [leaving, leaveAfter, unsentCount, actions.sending, backWhenRead, opening]);
   // A dish held back from the send goes by its line's id: a join copies it with a new id and the
   // hold would drop without a sign, so this tablet's own join waits while one is held (#1259).
   const holding = useMemo(() => unsentRows(rows).some((row) => held.has(row.key)), [rows, held]);
@@ -582,7 +593,8 @@ export function OrderScreen({
       onBack={() => {
         // Dishes nobody sent: ask once, so a forgotten comanda is one tap (design 5.3).
         // #1330: a send still in flight settles first; the question comes only if dishes remain.
-        if (order?.status === 'open' && canSell && unsentCount > 0) {
+        if (opening) setBackWhenRead(true);
+        else if (order?.status === 'open' && canSell && unsentCount > 0) {
           if (actions.sending) setLeaveAfter(true);
           else setLeaving(true);
         } else onLeave();

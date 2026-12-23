@@ -1,5 +1,13 @@
 import { expect, type Page, test } from '@playwright/test';
-import { enter, keepSalesOnTablet, leaveOrder, orderOpened, pairByLink, tapDish } from './helpers';
+import {
+  enter,
+  keepSalesOnTablet,
+  leaveOrder,
+  orderOpened,
+  pairByLink,
+  tapDish,
+  unfold,
+} from './helpers';
 
 /**
  * The order header's buttons while an existing order opens (TM-1346, proposed, recommended
@@ -112,6 +120,7 @@ for (const size of SIZES) {
       const card = page
         .getByRole('region', { name: 'Sin mesa' })
         .locator('[data-order-id]', { hasText: who });
+      await unfold(page, card);
       await card.click();
       await page.evaluate(() => {
         (window as unknown as { holdReads: boolean }).holdReads = true;

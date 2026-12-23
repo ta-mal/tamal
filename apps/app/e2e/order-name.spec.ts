@@ -1,5 +1,14 @@
 import { type Browser, type BrowserContext, expect, type Page, test } from '@playwright/test';
-import { enter, keepSalesOnTablet, leaveOrder, orderOpened, pairByLink, tapDish } from './helpers';
+import {
+  closeSheet,
+  enter,
+  keepSalesOnTablet,
+  leaveOrder,
+  orderOpened,
+  pairByLink,
+  tapDish,
+  unfold,
+} from './helpers';
 
 /**
  * The optional name of an order with no table (#1246, D5), against the mock API: skipping it
@@ -85,9 +94,7 @@ test.describe('the name of an order with no table (#1246)', () => {
       await expect(page.getByRole('dialog')).toHaveCount(0);
       await expect(page.getByRole('heading', { name: 'Para llevar' })).toBeVisible();
       await leaveOrder(page);
-      await expect(
-        sinMesa(page).locator('[data-order-id]', { hasText: 'Para llevar' }).first(),
-      ).toBeVisible();
+      await unfold(page, sinMesa(page).locator('[data-order-id]', { hasText: 'Para llevar' }));
     } finally {
       await removeDish(page, id);
     }
@@ -117,16 +124,13 @@ test.describe('the name of an order with no table (#1246)', () => {
       await expect(page.getByRole('dialog', { name: 'Cuenta', exact: true })).toContainText(
         `${who} · Para llevar`,
       );
-      await page
-        .getByRole('dialog', { name: 'Cuenta', exact: true })
-        .getByRole('button')
-        .first()
-        .click();
+      await closeSheet(page.getByRole('dialog', { name: 'Cuenta', exact: true }));
       await leaveOrder(page);
       // Its card under Sin mesa.
       const card = sinMesa(page).locator('[data-order-id]', { hasText: who });
       await expect(card).toHaveCount(1);
       await expect(card).toContainText('Para llevar');
+      await unfold(page, card);
       // Changed later: one tap on "Cambiar nombre".
       await card.click();
       await page.getByRole('button', { name: 'Seguir pedido' }).click();

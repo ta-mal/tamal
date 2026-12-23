@@ -96,8 +96,31 @@ export async function giveOwnTable(page: Page): Promise<string> {
   return label;
 }
 
+/**
+ * `TAMAL_E2E_SLOW_DB=<ms>` makes every call to the tablet's database worker take that long more:
+ * a slow disk or a loaded runner on demand (#1362). A wait that holds on a database that answers
+ * late and fails with it is a guess at how long the write takes, not a wait for the write. Never
+ * set in CI.
+ */
+async function slowDatabase(page: Page): Promise<void> {
+  const delay = Number(process.env.TAMAL_E2E_SLOW_DB ?? '0');
+  if (!(delay > 0)) return;
+  await page.addInitScript((ms) => {
+    const send = Object.getOwnPropertyDescriptor(Worker.prototype, 'postMessage')?.value as (
+      this: Worker,
+      ...args: unknown[]
+    ) => void;
+    Worker.prototype.postMessage = function (this: Worker, ...args: unknown[]) {
+      setTimeout(() => {
+        send.apply(this, args);
+      }, ms);
+    };
+  }, delay);
+}
+
 /** Opens the pairing link the way a tablet's camera app would, and pairs. Gives the device id. */
 export async function pairByLink(page: Page, code: string = DEMO.pairs): Promise<string> {
+  await slowDatabase(page);
   await page.goto(`/p#${code}`);
   // The app's first load on a loaded runner took over 5 s (#1343).
   await expect(page.getByRole('heading', { name: 'Taquería El Güero, Centro' })).toBeVisible({
@@ -119,11 +142,60 @@ export async function typePin(page: Page, pin: string): Promise<void> {
   }
 }
 
-/** Picks a person on the lock screen and types their PIN. */
-export async function enter(page: Page, name: string, pin: string): Promise<void> {
+/**
+ * Picks a person on the lock screen and types their PIN, and ends on the screen the PIN opens,
+ * settled: "Hola, <name>" is drawn and the floor, if it is the person's screen, is not still
+ * saying "Cargando las mesas…". Both come from the tablet's own database, which answers late on a
+ * loaded runner or with a slow disk (#1362: a 150 ms delay on every database call made the next
+ * 5 s `expect` on a table miss). A PIN the tablet turns down never gets there, and a test that
+ * holds the first download (`/v1/pos/snapshot`) never sees the floor drawn: pass `{ lands: false }`
+ * for them.
+ */
+export async function enter(
+  page: Page,
+  name: string,
+  pin: string,
+  { lands = true }: { lands?: boolean } = {},
+): Promise<void> {
   await page.getByRole('button', { name: new RegExp(`^${name} `) }).click();
   await expect(page.getByText(`Hola, ${name}. Escribe tu PIN.`)).toBeVisible();
   await typePin(page, pin);
+  if (!lands) return;
+  await expect(page.getByRole('heading', { name: `Hola, ${name}` })).toBeVisible({
+    timeout: 30_000,
+  });
+  // A tablet's first download shows "Cargando las mesas…", or "Esta tablet aún no tiene las
+  // mesas" while it syncs, and both end when the floor is drawn. A person whose screen is not
+  // the floor (the kitchen) has no "Mesas" region and is done.
+  const onFloor = await page
+    .getByRole('region', { name: 'Mesas', exact: true })
+    .waitFor({ timeout: 5_000 })
+    .then(
+      () => true,
+      () => false,
+    );
+  // A tablet with no network (a test cut it) may never get its tables: it says so instead.
+  if (onFloor) {
+    await expect(
+      page
+        .getByRole('group', { name: 'Áreas' })
+        .or(page.getByText(/^Sin internet/))
+        .first(),
+    ).toBeVisible({ timeout: 30_000 });
+  }
+}
+
+/**
+ * A card of a strip that folds: "Sin mesa" shows two cards and "Ver todos (N)" opens the rest
+ * (#1300), so a takeout other tests left on the shared mock can push this test's card out of
+ * sight. Unfolds the strip if the card is not drawn, and leaves the card visible.
+ */
+export async function unfold(page: Page, card: Locator): Promise<void> {
+  await card.first().waitFor({ state: 'attached' });
+  if (!(await card.first().isVisible())) {
+    await page.getByRole('button', { name: /^Ver todos/ }).click();
+  }
+  await expect(card.first()).toBeVisible();
 }
 
 /**
@@ -159,6 +231,22 @@ export async function leaveOrder(page: Page): Promise<void> {
     }
     await expect(back).toHaveCount(0, { timeout: 500 });
   }).toPass({ timeout: 10_000 });
+}
+
+/**
+ * Closes a sheet with its "Cerrar" button and ends with the sheet gone. A sheet that redraws as
+ * its content lands (the receipt's outcome, the bill's lines) can take the click: the press lands
+ * on one element and the release on its replacement, and the sheet stays open with "Cerrar"
+ * focused (seen in main CI and in a 3-shard Firefox run: the next click on "Volver" was blocked by
+ * the open sheet for the whole test limit). The click is made again until the sheet is gone.
+ */
+export async function closeSheet(dialog: Locator): Promise<void> {
+  await expect(async () => {
+    if (await dialog.isVisible()) {
+      await dialog.getByRole('button', { name: 'Cerrar' }).click({ timeout: 2_000 });
+    }
+    await expect(dialog).toBeHidden({ timeout: 2_000 });
+  }).toPass({ timeout: 30_000 });
 }
 
 /**

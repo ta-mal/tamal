@@ -334,6 +334,7 @@ test.describe("the manager's tablets (contract 5.8)", () => {
     // The revoke itself is not slow; on a loaded runner its answer can take over 1.5 s, so the
     // clock starts when it lands. The reload it starts takes 3 s: focus must not wait for it.
     await revoked;
+    // TODO: #1421 this 1.5 s bound failed once in a loaded 3-shard Firefox run.
     await expect(page.getByRole('heading', { name: 'Tablets vinculadas' })).toBeFocused({
       timeout: 1500,
     });

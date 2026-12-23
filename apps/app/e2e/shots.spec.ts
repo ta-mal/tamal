@@ -36,14 +36,14 @@ for (const size of SIZES) {
 
     const deviceId = await pairByLink(page);
     await shot(page, size.name, '04-lock');
-    await enter(page, 'Ana', '0000');
+    await enter(page, 'Ana', '0000', { lands: false });
     await expect(page.getByText(/PIN incorrecto/)).toBeVisible();
     await shot(page, size.name, '05-wrong-pin');
     for (let i = 0; i < 4; i += 1) await typePin(page, '0000');
     await expect(page.getByText(/Demasiados intentos/)).toBeVisible();
     await shot(page, size.name, '06-wait');
 
-    await enter(page, 'Marisol', '11');
+    await enter(page, 'Marisol', '11', { lands: false });
     await shot(page, size.name, '07-typing');
     await typePin(page, '11');
     await expect(page.getByText('Con internet', { exact: true })).toBeVisible();

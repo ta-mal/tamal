@@ -286,7 +286,7 @@ test.describe('the PIN (contract 5.7)', () => {
 
   test('five wrong PINs make that person wait a minute; others still get in', async ({ page }) => {
     await pairByLink(page);
-    await enter(page, 'Ana', '0000');
+    await enter(page, 'Ana', '0000', { lands: false });
     await expect(page.getByText('PIN incorrecto. Te quedan 4 intentos.')).toBeVisible();
     for (let i = 0; i < 4; i += 1) await typePin(page, '0000');
     await expect(page.getByRole('heading', { name: 'Demasiados intentos' })).toBeVisible();
