@@ -5,7 +5,7 @@ import {
   parseBrowserPrint,
   type BrowserPrintSettings,
 } from './browserConfig';
-import { createBrowserDriver, PRINT_ROOT_ID, printsHere } from './browserPrint';
+import { createBrowserDriver, PRINT_ROOT_ID, PRINTING_CLASS, printsHere } from './browserPrint';
 import type { PrintJob } from './queue';
 import { createRoutingDriver } from './routing';
 import { EMPTY_CONFIG } from './config';
@@ -39,6 +39,14 @@ function fakeDoc() {
     return node;
   };
   const body = make();
+  const classes = new Set<string>();
+  Object.assign(body, {
+    classList: {
+      add: (name: string) => classes.add(name),
+      remove: (name: string) => classes.delete(name),
+      contains: (name: string) => classes.has(name),
+    },
+  });
   const doc = {
     body,
     createElement: make,
@@ -70,7 +78,13 @@ function setup(settings: BrowserPrintSettings) {
     doc: () => doc,
     print: () => {
       const root = body.children.find((c) => c.id === PRINT_ROOT_ID);
-      printed.push(root?.children[0]?.children.map((c) => c.textContent).join('|') ?? 'no root');
+      const marked = (
+        body as unknown as { classList: { contains: (n: string) => boolean } }
+      ).classList.contains(PRINTING_CLASS);
+      printed.push(
+        (marked ? '' : 'NO CLASS ') +
+          (root?.children[0]?.children.map((c) => c.textContent).join('|') ?? 'no root'),
+      );
     },
     wait: () => Promise.resolve(),
   });
@@ -81,8 +95,15 @@ describe('browser print driver', () => {
   it('prints the ticket on the page and takes it away again', async () => {
     const { driver, printed, body } = setup(on);
     expect(await driver.print(job())).toEqual({ ok: true });
+    // The print rules are on the body while the page prints, and gone after (TM-1406: the table
+    // QR sheet prints with its own rules).
     expect(printed).toEqual(['2 x Taco al pastor']);
     expect(body.children).toHaveLength(0);
+    expect(
+      (body as unknown as { classList: { contains: (n: string) => boolean } }).classList.contains(
+        PRINTING_CLASS,
+      ),
+    ).toBe(false);
   });
 
   it('prints a job id once', async () => {

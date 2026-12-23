@@ -1,28 +1,32 @@
-/* Tickets printed from the browser (TM-1406): 80 mm receipt paper, 42 characters per line. */
+/* Tickets printed from the browser (TM-1406): 80 mm receipt paper, 42 characters per line.
+   Every rule here applies only while a ticket is being printed (`body.printing-ticket`, set by
+   `browserPrint.ts` around `window.print()`), so the other printed pages (the table QR sheet)
+   keep their own layout. */
 #tamal-print-root {
   display: none;
 }
 
-@media print {
-  @page {
-    size: 80mm auto;
-    margin: 0;
-  }
+/* A named page: only the element that asks for it (the print root) gets the receipt's size. */
+@page ticket {
+  size: 80mm auto;
+  margin: 0;
+}
 
-  html,
-  body {
+@media print {
+  body.printing-ticket {
     background: #fff !important;
     margin: 0 !important;
     padding: 0 !important;
     width: 80mm !important;
   }
 
-  body > :not(#tamal-print-root) {
+  body.printing-ticket > :not(#tamal-print-root) {
     display: none !important;
   }
 
-  #tamal-print-root {
+  body.printing-ticket > #tamal-print-root {
     display: block;
+    page: ticket;
     width: 72mm;
     margin: 0 4mm;
     padding: 2mm 0 14mm;

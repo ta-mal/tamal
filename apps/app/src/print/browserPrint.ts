@@ -12,6 +12,8 @@ import type { PrintDriver, PrintJob, PrintOutcome } from './queue';
  */
 
 export const PRINT_ROOT_ID = 'tamal-print-root';
+/** On the body while a ticket is printed: the page's print rules (`browserPrint.css`) key on it. */
+export const PRINTING_CLASS = 'printing-ticket';
 
 /** Pause between two tickets when the dialog is skipped, so the spooler takes them one by one. */
 const SILENT_GAP_MS = 600;
@@ -51,12 +53,15 @@ export function createBrowserDriver(deps: BrowserDriverDeps): PrintDriver {
     root.id = PRINT_ROOT_ID;
     root.appendChild(ticketElement(doc, job.ticket));
     doc.body.appendChild(root);
+    // The print rules apply only now: other printed pages (the table QR sheet) are not touched.
+    doc.body.classList.add(PRINTING_CLASS);
     const started = Date.now();
     try {
       deps.print();
     } catch {
       return { ok: false, reason: 'offline' };
     } finally {
+      doc.body.classList.remove(PRINTING_CLASS);
       root.remove();
     }
     printed.push(job.id);

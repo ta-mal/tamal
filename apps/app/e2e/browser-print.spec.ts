@@ -92,6 +92,7 @@ async function savePdf(page: Page, job: Printed, file: string): Promise<void> {
   const sheet = await page.context().newPage();
   await sheet.goto('/');
   await sheet.evaluate((html) => {
+    document.body.classList.add('printing-ticket');
     document.body.insertAdjacentHTML('beforeend', html);
   }, job.html);
   await sheet.emulateMedia({ media: 'print' });
