@@ -1129,8 +1129,13 @@ export interface VoidInput {
   qty?: number;
 }
 
-/** The whole units a line holds, or null for a weight (kilos are voided whole). */
-export function wholeUnits(line: OrderLine): number | null {
+/**
+ * The whole units a line holds, or null for a weight (kilos are voided whole). The server writes
+ * 2.000 kilos back as "2", so a line that says it is sold by weight (`sold_by_weight`, #760), or
+ * an old one whose dish is in `weightItems`, has no units (#1314).
+ */
+export function wholeUnits(line: OrderLine, weightItems?: ReadonlySet<string>): number | null {
+  if (line.sold_by_weight ?? weightItems?.has(line.menu_item_id) === true) return null;
   return /^\d+$/.test(line.qty) ? Number(line.qty) : null;
 }
 

@@ -190,6 +190,36 @@
 }
 
 /* #1136: the cash buttons pay on their own tap, so they are big and one row (design 6.1). */
+/* D22: "Dividir el pago" and its chips sit under the amount; the label shares the row. */
+.pos-divide {
+  grid-column: 1 / -1;
+  flex-wrap: wrap;
+  gap: 6px;
+  align-items: center;
+}
+.pos-divide .pos-chip {
+  flex: 1 1 0;
+  min-width: 0;
+  justify-content: center;
+  padding: 0 6px;
+  white-space: nowrap;
+}
+.pos-divide-label {
+  flex: 1 1 100%;
+  font-size: 13px;
+  color: var(--muted-foreground);
+}
+/* On a phone the amount gets the whole row, so a figure like 100.00 shows (D22). */
+@media (max-width: 440px) {
+  .pos-divide .pos-chip {
+    padding: 0 2px;
+    font-size: 14px;
+  }
+  .pos-pay-amount {
+    grid-template-columns: minmax(0, 1fr);
+    row-gap: 6px;
+  }
+}
 .pos-quick-cash {
   flex-wrap: nowrap;
 }

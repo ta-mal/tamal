@@ -22,3 +22,24 @@ export function toCounted(counts: Counts): DenominationCount[] {
 export function countTotal(counts: Counts): number {
   return countedCash(toCounted(counts));
 }
+
+/** The count of a row after a tap on − or +: whole, from 0, at most 4 digits like the field. */
+export function stepCount(text: string, delta: 1 | -1): string {
+  const now = /^\d+$/.test(text) ? Number(text) : 0;
+  return String(Math.min(9999, Math.max(0, now + delta)));
+}
+
+/** The denomination below this one (the pad moves there on its own), or null after the last. */
+export function nextDenomination(denomination: number): number | null {
+  const at = DENOMINATIONS.indexOf(denomination);
+  return at < 0 ? null : (DENOMINATIONS[at + 1] ?? null);
+}
+
+/** What the close result says: a shortfall (red), a surplus (plain) or an exact count. */
+export function differenceOf(difference: number): {
+  kind: 'short' | 'over' | 'exact';
+  amount: number;
+} {
+  if (difference < 0) return { kind: 'short', amount: -difference };
+  return difference > 0 ? { kind: 'over', amount: difference } : { kind: 'exact', amount: 0 };
+}

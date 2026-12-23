@@ -19,6 +19,7 @@ import { UndoOnSheet } from '../UndoChargeToast';
 import { offerUndo } from '../undoOffer';
 import { closeSteps, type ReceiptState, type Says } from './closeSteps';
 import { type Draft, type Form, readDraft, tipOf, totalDue } from './draft';
+import { DIVIDE_PARTS, firstShare } from './divide';
 import { parsePesos, pesosText } from './pesos';
 import { quickCash } from './quickCash';
 import { seatCheckName } from '../order/seatChecks';
@@ -285,6 +286,7 @@ function PayForm({ order, commands, onClose, onDone }: PayFormProps) {
   const [asking, setAsking] = useState(false);
   const pos = usePosContext();
   const inFlight = useRef(false);
+  const amountField = useRef<HTMLInputElement>(null);
   const [shown, setShown] = useState(false);
   // The payment a quick-cash tap asked a manager to approve (#1136).
   const quickDraft = useRef<Draft | null>(null);
@@ -534,7 +536,7 @@ function PayForm({ order, commands, onClose, onDone }: PayFormProps) {
           </div>
         </div>
 
-        <div className="pos-group pos-pay-row">
+        <div className="pos-group pos-pay-row pos-pay-amount">
           <label className="pos-label" htmlFor={`${formId}-amount`}>
             <span>{T.amount}</span>
             <em>{T.amountHint}</em>
@@ -544,6 +546,7 @@ function PayForm({ order, commands, onClose, onDone }: PayFormProps) {
               <span aria-hidden="true">$</span>
               <input
                 id={`${formId}-amount`}
+                ref={amountField}
                 className="pos-input"
                 type="text"
                 inputMode="decimal"
@@ -562,6 +565,31 @@ function PayForm({ order, commands, onClose, onDone }: PayFormProps) {
               }}
             >
               {T.all}
+            </button>
+          </div>
+          <div className="pos-quick pos-divide" role="group" aria-label={T.divide}>
+            <span className="pos-divide-label">{T.divide}</span>
+            {DIVIDE_PARTS.map((parts) => (
+              <button
+                key={parts}
+                type="button"
+                className="pos-chip"
+                onClick={() => {
+                  set({ amountText: pesosText(firstShare(check.totals.due, parts)) });
+                }}
+              >
+                {T.divideBy(parts)}
+              </button>
+            ))}
+            <button
+              type="button"
+              className="pos-chip"
+              onClick={() => {
+                amountField.current?.focus();
+                amountField.current?.select();
+              }}
+            >
+              {T.otherAmount}
             </button>
           </div>
         </div>

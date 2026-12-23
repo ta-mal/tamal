@@ -40,7 +40,7 @@ export function ClosedAccount({
   }, [undoPayment]);
   const pos = usePosContext();
   const commands = useOrderCommands();
-  const view = useMemo(() => billView(order, undefined, []), [order]);
+  const view = useMemo(() => billView(order, undefined, [], weightItems), [order, weightItems]);
   const [busy, setBusy] = useState(false);
   const [note, setNote] = useState<{ bad: boolean; text: string } | null>(null);
   const mayReprint = pos !== null && hasPermission(pos.permissions, 'pos.pay');

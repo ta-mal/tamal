@@ -122,6 +122,8 @@ export const paper = {
     byMethod: 'POR FORMA DE PAGO',
     methodCount: (method: string, count: number) => `${method} (${count})`,
     methodTips: 'Propinas',
+    // Wording proposed (D21), not yet approved.
+    cardNoReference: (count: number) => `Tarjeta sin referencia (${count})`,
     paidNotInSales: 'Cobros de ventas de otros cortes',
     salesPaidElsewhere: 'Ventas cobradas en otro turno',
     // Wording proposed (#950), not yet approved.

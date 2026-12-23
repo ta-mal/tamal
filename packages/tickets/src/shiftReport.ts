@@ -268,6 +268,14 @@ export function shiftReportTicket(input: ShiftReportInput): Ticket {
       blocks.push(row(`   ${paper.shift.methodTips}`, formatCentavos(method.tips)));
   }
 
+  if (context.cardsNoReference !== undefined && context.cardsNoReference.count > 0)
+    blocks.push(
+      row(
+        paper.shift.cardNoReference(context.cardsNoReference.count),
+        formatCentavos(context.cardsNoReference.amount),
+      ),
+    );
+
   // What ties net sales to the money above (contract 03 section 5.5 rule 4): printed as the
   // report carries them, only when there is something to tie.
   if (report.paid_not_in_sales !== undefined && report.paid_not_in_sales > 0)

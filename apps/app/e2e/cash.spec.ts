@@ -60,7 +60,14 @@ test.describe('cash shifts (#175)', () => {
     // Nothing counted yet: the close button waits, so an empty drawer is never saved by a tap.
     await expect(count.getByRole('button', { name: 'Cerrar y ver el corte' })).toBeDisabled();
     await count.getByLabel('Cuántos $500.00').fill('1');
-    await count.getByLabel('Cuántos $200.00').fill('2');
+    // D23: Enter moves the pad to the next row on its own; − and + step a count.
+    await count.getByLabel('Cuántos $500.00').press('Enter');
+    await expect(count.getByLabel('Cuántos $200.00')).toBeFocused();
+    await count.getByLabel('Cuántos $200.00').fill('1');
+    await count.getByRole('button', { name: 'Más $200.00' }).click();
+    await expect(count.getByLabel('Cuántos $200.00')).toHaveValue('2');
+    await count.getByRole('button', { name: 'Menos $200.00' }).click();
+    await count.getByRole('button', { name: 'Más $200.00' }).click();
     await count.getByLabel('Cuántos $100.00').fill('1');
     await count.getByLabel('Cuántos $50.00').fill('1');
     await expect(page.getByTestId('counted-total')).toContainText('$1,050.00');
@@ -70,8 +77,8 @@ test.describe('cash shifts (#175)', () => {
     // 1,000 float - 4,500 + 4,050 = 550 expected; 1,050 counted; 500 over.
     await expect(page.getByTestId('result-expected')).toHaveText('$550.00');
     await expect(page.getByTestId('result-counted')).toHaveText('$1,050.00');
-    await expect(page.getByTestId('result-difference')).toHaveText('$500.00');
-    await expect(page.getByText('Sobra', { exact: true })).toBeVisible();
+    await expect(page.getByTestId('result-difference')).toHaveText('Sobra $500.00');
+    await expect(page.getByText('Diferencia', { exact: true })).toBeVisible();
     const ticket = page.getByTestId('cash-ticket');
     await expect(ticket).toContainText('Corrección');
     await expect(ticket).toContainText(/Corrección Error/);
@@ -96,8 +103,7 @@ test.describe('cash shifts (#175)', () => {
     const count = page.getByRole('dialog', { name: 'Contar el cajón' });
     await count.getByLabel('Cuántos $500.00').fill('1'); // $500.00 counted of $1,000.00
     await count.getByRole('button', { name: 'Cerrar y ver el corte' }).click();
-    await expect(page.getByTestId('result-difference')).toHaveText('$500.00');
-    await expect(page.getByText('Falta', { exact: true })).toBeVisible();
+    await expect(page.getByTestId('result-difference')).toHaveText('Falta $500.00');
 
     const open = page.getByRole('button', { name: 'Volver a contar el cajón' });
     const again = page.getByRole('dialog', { name: 'Contar el cajón otra vez' });
@@ -296,8 +302,7 @@ test.describe('cash shifts (#175)', () => {
       await count.getByLabel('Cuántos $100.00').fill('1');
       await count.getByRole('button', { name: 'Cerrar y ver el corte' }).click();
       await expect(second.getByTestId('result-expected')).toHaveText('$300.00');
-      await expect(second.getByTestId('result-difference')).toHaveText('$0.00');
-      await expect(second.getByText('Cuadra', { exact: true })).toBeVisible();
+      await expect(second.getByTestId('result-difference')).toHaveText('Cuadra');
     } finally {
       await other.close();
     }
