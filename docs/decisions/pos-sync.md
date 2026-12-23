@@ -2765,3 +2765,15 @@ Status (2026-12-08): `GET /v1/pos/snapshot`, `GET /v1/pos/sync/pull` and `POST /
 - DECISION (4, #1361): a send's own save of lines whose ticket was on paper keeps the round the line had at that tap, and the round check of an overlapping tap is made in the same step as the read of the order. Wording of the known limit in "Overlapping Enviar keeps one round" (#1298): the second tap also sends the first tap's lines again, in its own round, when the second tap's own ticket times out and is confirmed later.
 - What it means: Ana taps Enviar for a table with a taco and a drink: the button says "Imprimiendo en Cocina…", then "Imprimiendo en Barra…", then Mesas.
 - Links: issues #1195, #1275, #1361; `apps/app/src/local/orderStore.ts`, `myShift.ts`, `apps/app/src/modules/pos/order/Ticket.tsx`.
+
+### 2026-12-23 · Which card terminal took a card payment (#1399, proposed, recommended default)
+
+- Status: proposed
+- Decided by: proposed, recommended default (Guillermo approves the POS alone; nobody has answered yet).
+- Why: Arturo's card-fee rule (TM-1400, #1405) counts a card payment under the only terminal in use that day; with two terminals in use it can only say "none". The cashier knows which one was used.
+- DECISION (1, when to ask): on a card payment the tablet looks at the terminals in use on the order's business day. None: no question. One: it is used with no extra tap. Two or more: a "¿En qué terminal cobraste?" choice with one button per terminal (its name) appears on the pay sheet, and charging without one says "Elige en qué terminal cobraste la tarjeta.". Cash and other methods never ask.
+- DECISION (2, never refuse): the payment keeps `terminal_id` offline and the server stores it as sent, with no flag. A terminal that is unknown, of another branch or not in use that day is counted as if none was named (the day rule of #1405: the only terminal in use, else the general percentage), never refused and never a new review item.
+- DECISION (3, wire): `Payment.terminal_id` (set once, like the rest of the payment) and `PosSettings.card_terminals` (all of the branch's terminals, ended ones included, so a payment already taken offline on an ended terminal still resolves). A new or changed terminal is a `settings` change in a pull.
+- HEADS-UP: contract 0.78.0 (0.77.0 is #1417; no open PR claims 0.78.0); migration `20261223100000_pos_payment_terminal.sql` (no foreign key on purpose).
+- What it means: a restaurant with Banorte and Clip terminals: the waiter taps "Tarjeta", taps "Clip", charges; Desglose shows the payment under Clip's percentage. With one terminal nothing changes for the waiter.
+- Links: issue #1399, `docs/tamal/03-api-contract.md` ("Which terminal took a card payment"), `apps/app/src/modules/pos/pay/PaySheet.tsx`, `supabase/migrations/20261223100000_pos_payment_terminal.sql`.

@@ -74,6 +74,8 @@ select is((select count(*) from pg_trigger t join pg_class c on c.oid = t.tgreli
                               -- TM-257: the database takes the sync numbers and records what devices copy
                               'touch_sync', 'touch_sync_order_ins', 'touch_sync_order_upd', 'touch_sync_order_del',
                               'guard_sync_counter', 'sync_location_changed', 'sync_settings_changed',
+                              -- #1399: a card terminal's change reaches the devices as a settings change
+                              'sync_card_terminal',
                               -- TM-339: an order's ended_seq and merged_seq, from its change_seq
                               'touch_sync_steps',
                               -- TM-122: an alert's severity follows `urgent`; the ledger keeps stock on hand
@@ -117,6 +119,7 @@ select is((select string_agg(x.tbl || ':' || x.names, E'\n' order by x.tbl colla
                  group by c.relname) x),
           concat_ws(E'\n',
             'alert:severity_follows_urgent',
+            'card_terminal:sync_card_terminal',
             'device_pairing_code:device_gets_its_pairing_code',
             'dining_area:sync_catalog',
             'dining_table:sync_catalog',

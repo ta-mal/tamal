@@ -1,5 +1,5 @@
 /**
- * Generated from packages/api-contracts/openapi/tamal.v1.json (contract 0.77.0).
+ * Generated from packages/api-contracts/openapi/tamal.v1.json (contract 0.78.0).
  * Do not edit: run `pnpm generate:api`.
  */
 export type AdjustmentKind = 'opening_balance' | 'manual_adjustment';
@@ -236,6 +236,22 @@ export interface CardTerminalFee {
   name: string | null;
   /** None = no terminal: none, or two or more, in use that day. */
   terminal_id: string | null;
+}
+
+/**
+ * Since v0.78.0 (#1399, proposed): a card terminal of the location, for the cashier to say
+ * which one a card payment went through. Never its percentage (that is for the back office).
+ */
+export interface CardTerminalRef {
+  /** The last day in use, included; none: still in use. */
+  ends_on?: string | null;
+  id: string;
+  /**
+   * @minLength 1
+   * @maxLength 120
+   */
+  name: string;
+  starts_on: string;
 }
 
 /**
@@ -2023,6 +2039,8 @@ export interface Payment {
   shift_id: string;
   /** Cash handed over (amount + tip + change). */
   tendered?: Centavos | null;
+  /** Since v0.78.0 (#1399, proposed): the card terminal the cashier said was used (`PosSettings.card_terminals`). Only for a card payment, and only asked when the branch has two or more terminals in use that day. Never refuses a sale: an unknown or ended terminal is stored and the payment is counted as if it had none. */
+  terminal_id?: string | null;
   /** Centavos, >= 0. */
   tip?: Centavos;
   /** Since v0.46.0 (#858): a manager's PIN for a big tip. */
@@ -2901,6 +2919,8 @@ export interface ReasonOption {
  * The slice of the settings a device needs to sell offline.
  */
 export interface PosSettings {
+  /** Since v0.78.0 (#1399): this location's card terminals, ended ones too (never deleted), oldest first; the device offers the ones in use on the order's business day. A change is a `settings` change in a pull. */
+  card_terminals?: CardTerminalRef[];
   cash_movement_reasons: ReasonOption[];
   currency?: 'MXN';
   /** Fraction as a decimal string: '0.16' means 16 %. From 0 to 9.9999, up to 4 decimals. */

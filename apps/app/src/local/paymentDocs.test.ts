@@ -102,6 +102,18 @@ describe('a cash payment', () => {
 });
 
 describe('a card payment', () => {
+  it('keeps the terminal it went through, and only a card does (#1399)', () => {
+    const order = orderOf90();
+    const TERMINAL = '0190aaaa-0000-7000-8000-000000000001';
+    const base = { checkId: checkOf(order), amount: 9000, tip: 0, terminalId: TERMINAL };
+    const card = addPayment(order, { ...base, method: 'card' }, ana(10), SHIFT);
+    expect(card.payments?.[0]).toMatchObject({ terminal_id: TERMINAL });
+    const cash = addPayment(order, { ...base, method: 'cash', tendered: 9000 }, ana(10), SHIFT);
+    expect(cash.payments?.[0]).not.toHaveProperty('terminal_id');
+    const none = addPayment(order, { ...base, method: 'card', terminalId: null }, ana(10), SHIFT);
+    expect(none.payments?.[0]).not.toHaveProperty('terminal_id');
+  });
+
   it('keeps the reference and has no change', () => {
     const order = orderOf90();
     const paid = addPayment(

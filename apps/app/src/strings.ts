@@ -987,6 +987,8 @@ export const S = {
         transfer: 'Transferencia',
         other: 'Otro',
       } as Readonly<Record<'cash' | 'card' | 'transfer' | 'other', string>>,
+      // DECISION (proposed, 2026-12-23, #1399): asked only when two or more terminals are in use.
+      terminal: '¿En qué terminal cobraste?',
       referenceLabel: {
         cash: '',
         // Optional since D21 (decided 2026-12-15); the corte lists a card payment with none.
@@ -1073,6 +1075,7 @@ export const S = {
         tip_over: 'La propina no puede ser más que el total de la cuenta.',
         reference_bad:
           'Escribe los últimos 4 dígitos o el código de aprobación del voucher. Nunca el número de la tarjeta.',
+        terminal_missing: 'Elige en qué terminal cobraste la tarjeta.',
         tendered_bad: 'Escribe cuánto te dieron, por ejemplo 500.',
         cash_short: (missing: string) => `Faltan ${missing} para cubrir el cobro.`,
       },
