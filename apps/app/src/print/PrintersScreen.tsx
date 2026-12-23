@@ -3,6 +3,7 @@ import { useStations } from '../local/useStations';
 import { useSyncState } from '../local/store';
 import type { PrinterConfig } from './config';
 import type { PrintOutcome } from './queue';
+import { BrowserPrintSection } from './BrowserPrintSection';
 import { PrinterForm } from './PrinterForm';
 import { PrintJobs } from './PrintJobs';
 import { P } from './printStrings';
@@ -229,6 +230,8 @@ export function PrintersScreen() {
           ))}
         </section>
       )}
+
+      {!canSend && <BrowserPrintSection />}
 
       <PrintJobs />
     </div>
