@@ -1268,8 +1268,10 @@ export interface StatementLines {
   /** Centavos, >= 0. */
   expenses: Centavos;
   expenses_by_category: CategoryAmount[];
-  /** net_sales - cost_of_goods - waste_value. Exactly. */
+  /** net_sales - cost_of_goods - waste_value - inventory_shortage. Exactly. */
   gross_profit: Centavos;
+  /** What the stock counts found missing, at cost; negative when they found more. A cost of sales on its own line: gross_profit subtracts it. Waste is not in it. */
+  inventory_shortage: Centavos;
   net_margin_pct?: DecimalString | null;
   /** gross_profit - expenses - payroll - card_fees. Exactly. */
   net_profit: Centavos;

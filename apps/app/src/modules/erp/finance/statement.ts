@@ -1,6 +1,6 @@
 /** The pure rules of Finanzas › Desglose (#1354): the income statement and the figures on it. */
 import type { ExpenseCategory, StatementLines } from '@tamal/api-client';
-import { type DateRange, type Period, percentOf, previousName } from './summary';
+import { type DateRange, percentOf, previousName, type ShortPeriod } from './summary';
 
 /** Category id to its kind, archived categories included. */
 export type Kinds = ReadonlyMap<string, ExpenseCategory['kind']>;
@@ -72,6 +72,7 @@ export function statementRows(
       | 'net_sales'
       | 'cost_of_goods'
       | 'waste_value'
+      | 'inventory_shortage'
       | 'gross_profit'
       | 'payroll'
       | 'card_fees'
@@ -101,10 +102,20 @@ export function statementRows(
       ),
     ];
   };
+  // the counts' line: hidden while it is 0 in both periods; a surplus has its own name
+  const shortage = (): Row[] => {
+    const value = now.inventory_shortage;
+    const previous = before.inventory_shortage;
+    if (value === 0 && previous === 0) return [];
+    const surplus = value < 0 || (value === 0 && previous < 0);
+    const label = surplus ? 'Sobrante de inventario' : 'Faltantes de inventario';
+    return [own('inventory_shortage', label, 'cost')];
+  };
   return [
     own('net_sales', 'Ventas netas', 'income'),
     own('cost_of_goods', 'Costo de insumos', 'cost'),
     own('waste_value', 'Merma', 'cost'),
+    ...shortage(),
     own('gross_profit', 'Utilidad bruta', 'income'),
     own('payroll', 'Nómina', 'cost'),
     ...expenses(),
@@ -120,13 +131,14 @@ export function statementRows(
 export function breakEven(l: StatementLines, kinds: Kinds | null): number | null {
   if (kinds === null || l.net_sales <= 0) return null;
   const fixed = fixedOf(l, kinds);
-  const left = l.net_sales - l.cost_of_goods - l.waste_value - (l.expenses - fixed) - l.card_fees;
+  const supplies = l.cost_of_goods + l.waste_value + l.inventory_shortage;
+  const left = l.net_sales - supplies - (l.expenses - fixed) - l.card_fees;
   if (left <= 0) return null;
   return Math.round(((l.payroll + fixed) * l.net_sales) / left);
 }
 
 export interface PrimeCost {
-  /** Supplies, waste and payroll as % of sales, one decimal. */
+  /** Supplies, waste, inventory shortage and payroll as % of sales, one decimal. */
   pct: number;
   previous: number | null;
   /** Points moved against the previous period. */
@@ -136,7 +148,9 @@ export interface PrimeCost {
 }
 const primePct = (l: StatementLines): number | null =>
   l.net_sales > 0
-    ? Math.round(((l.cost_of_goods + l.waste_value + l.payroll) * 1000) / l.net_sales) / 10
+    ? Math.round(
+        ((l.cost_of_goods + l.waste_value + l.inventory_shortage + l.payroll) * 1000) / l.net_sales,
+      ) / 10
     : null;
 export function primeCost(now: StatementLines, before: StatementLines | null): PrimeCost | null {
   const pct = primePct(now);
@@ -151,7 +165,10 @@ export function primeCost(now: StatementLines, before: StatementLines | null): P
 }
 
 /** "Esta semana" / "Semana pasada": the column heads, from the same names Resumen says. */
-export function headers(period: Period, range: DateRange): { current: string; previous: string } {
+export function headers(
+  period: ShortPeriod,
+  range: DateRange,
+): { current: string; previous: string } {
   const was = previousName(range).replace(/^(el|la) /, '');
   return {
     current: { day: 'Hoy', week: 'Esta semana', month: 'Este mes' }[period],

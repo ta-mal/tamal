@@ -6,14 +6,14 @@ import { B as T } from './breakdownStrings';
 import {
   breakEven,
   type DetailRow,
-  headers,
   type Kinds,
   primeCost,
   type Row,
   statementRows,
 } from './statement';
 import { ResultFigure, SalesShare } from './SummaryBlocks';
-import { type DateRange, isLoss, type Period, pesos, previousRange, salesSplit } from './summary';
+import type { Comparison } from './periods';
+import { type DateRange, isLoss, type Period, pesos, salesSplit } from './summary';
 import { SUMMARY_ES as S } from './summaryStrings';
 
 /** Whole pesos with the minus the screen uses ("−$2,500"). */
@@ -31,23 +31,29 @@ interface Loaded {
 }
 
 /**
- * Finanzas › Desglose (#1354): the income statement in % of sales, this period against the previous
- * one (the same window rule as Resumen), with the break-even point and the prime cost.
+ * Finanzas › Desglose (#1354): the income statement in % of sales, this period against the compared
+ * one (the same as Resumen), with the break-even point and the prime cost.
  */
 export function Breakdown({
   admin,
   period,
   range,
   place,
+  cmp,
+  dates,
 }: {
   admin: AdminContextValue;
   period: Period;
   range: DateRange;
+  cmp: Comparison;
+  /** The period's dates, as the hero says them. */
+  dates: string;
   /** '' = every branch. */
   place: string;
 }) {
   const { api, onExpired } = admin;
-  const key = `${range.start}:${range.end}:${place}`;
+  const key = `${range.start}:${range.end}:${cmp.range.start}:${cmp.range.end}:${place}`;
+  const { start: from, end: to } = cmp.range;
   const fetchIt = useCallback(async (): Promise<Loaded> => {
     const where = (r: DateRange) => ({
       start: r.start,
@@ -57,7 +63,7 @@ export function Breakdown({
     });
     const [now, before, kinds] = await Promise.all([
       api.call('getIncomeStatement', { query: where(range) }),
-      api.call('getIncomeStatement', { query: where(previousRange(range)) }),
+      api.call('getIncomeStatement', { query: where({ start: from, end: to }) }),
       // archived categories too: their past expenses keep their kind
       api
         .listAll('listExpenseCategories', { query: { include_inactive: true } })
@@ -68,7 +74,7 @@ export function Breakdown({
         }),
     ]);
     return { key, now, before, kinds };
-  }, [api, key, range, place]);
+  }, [api, key, range, from, to, place]);
   const { data, failed, reload } = useServerData(fetchIt, key, onExpired, T.error);
   const current = data !== null && data.key === key ? data : null;
 
@@ -100,7 +106,7 @@ export function Breakdown({
   const before = current.before.total.lines;
   return (
     <div className="finance-stack">
-      <Result now={lines} before={before} range={range} />
+      <Result now={lines} before={before} dates={dates} was={cmp.name} />
       <div className="finance-all card card-glass">
         <div className="finance-all-head">
           <h2 className="finance-block-title">{T.title}</h2>
@@ -109,7 +115,11 @@ export function Breakdown({
             <span className="tone-bad">{T.legend.took}</span>
           </p>
         </div>
-        <Table rows={statementRows(lines, before, current.kinds)} head={headers(period, range)} />
+        <Table
+          rows={statementRows(lines, before, current.kinds)}
+          head={cmp.head}
+          before={cmp.tag ?? T.before}
+        />
       </div>
       <div className="finance-cards">
         <BreakEvenCard lines={lines} kinds={current.kinds} />
@@ -122,11 +132,13 @@ export function Breakdown({
 function Result({
   now,
   before,
-  range,
+  dates,
+  was,
 }: {
   now: StatementLines;
   before: StatementLines;
-  range: DateRange;
+  dates: string;
+  was: string;
 }) {
   const loss = isLoss(now.net_profit);
   const split = salesSplit(now);
@@ -139,7 +151,8 @@ function Result({
         profit={now.net_profit}
         sales={now.net_sales}
         previous={before.net_profit}
-        range={range}
+        dates={dates}
+        was={was}
         testId="result"
       />
       {split !== null && <SalesShare split={split} />}
@@ -152,6 +165,7 @@ const PART: Partial<Record<string, string>> = {
   net_sales: 'sales',
   cost_of_goods: 'supplies',
   waste_value: 'supplies',
+  inventory_shortage: 'supplies',
   gross_profit: 'gross',
   payroll: 'payroll',
   fixed: 'expenses',
@@ -177,7 +191,17 @@ function Share({ row }: { row: Row }) {
   );
 }
 
-function Cells({ r, row, previousHead }: { r: DetailRow; row?: Row; previousHead: string }) {
+function Cells({
+  r,
+  row,
+  previousHead,
+  before,
+}: {
+  r: DetailRow;
+  row?: Row;
+  previousHead: string;
+  before: string;
+}) {
   return (
     <>
       <td className={`num mono${row?.loss === true ? ' is-loss' : ''}`}>
@@ -185,7 +209,7 @@ function Cells({ r, row, previousHead }: { r: DetailRow; row?: Row; previousHead
         {/* a phone hides the previous column and says it here */}
         <span className="finance-under">
           <span className="sr-only">{previousHead}: </span>
-          <span aria-hidden="true">{T.before} </span>
+          <span aria-hidden="true">{before} </span>
           {money(r.previous)}
         </span>
       </td>
@@ -208,7 +232,15 @@ const inside = (detail: DetailRow[]) =>
  * Phone (390): the previous column folds under this period's figure and the % of sales under the
  * concept, so three columns fit; if a very long figure does not, the table scrolls inside its own box.
  */
-function Table({ rows, head }: { rows: Row[]; head: { current: string; previous: string } }) {
+function Table({
+  rows,
+  head,
+  before,
+}: {
+  rows: Row[];
+  head: { current: string; previous: string };
+  before: string;
+}) {
   const [open, setOpen] = useState<ReadonlySet<string>>(new Set());
   const flip = (k: string) => {
     setOpen((s) => {
@@ -272,13 +304,13 @@ function Table({ rows, head }: { rows: Row[]; head: { current: string; previous:
                       <span className="finance-under">{T.ofSalesShort(r.pct)}</span>
                     )}
                   </th>
-                  <Cells r={r} row={r} previousHead={head.previous} />
+                  <Cells r={r} row={r} previousHead={head.previous} before={before} />
                 </tr>
                 {open.has(r.key) &&
                   r.detail.map((d) => (
                     <tr key={d.key} className="is-detail">
                       <th scope="row">{d.label}</th>
-                      <Cells r={d} previousHead={head.previous} />
+                      <Cells r={d} previousHead={head.previous} before={before} />
                     </tr>
                   ))}
               </Fragment>

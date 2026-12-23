@@ -1,4 +1,5 @@
 import { expect, type Page, test } from '@playwright/test';
+import { pickPeriod, viewPill } from './finance-helpers';
 import { navigation, signInDemo } from './shell-helpers';
 
 /**
@@ -25,12 +26,8 @@ async function goTo(page: Page, name: string): Promise<void> {
     .click();
 }
 
-const VALUES: Record<string, string> = { Día: 'day', Semana: 'week', Mes: 'month' };
-const pickPeriod = (page: Page, name: string) =>
-  page.getByLabel('Periodo').selectOption({ label: name });
-
 async function expectView(page: Page, p: string, branch: string): Promise<void> {
-  await expect(page.getByLabel('Periodo')).toHaveValue(VALUES[p] ?? p);
+  await expect(viewPill(page)).toHaveAccessibleName(`Ver ${p}`);
   await expect(page.getByLabel('Sucursal')).toHaveValue(branch);
 }
 

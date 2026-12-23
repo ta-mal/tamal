@@ -1,6 +1,7 @@
 import { AxeBuilder } from '@axe-core/playwright';
 import { expect, type Page, test } from '@playwright/test';
 import { navigation, signInDemo } from './shell-helpers';
+import { pickPeriod, viewPill } from './finance-helpers';
 
 /**
  * Finanzas › Desglose (#1114) against the mock API: the demo week's statement against the previous
@@ -148,7 +149,7 @@ test.describe('desglose rules', () => {
 
   test('a period or branch picked in one tab holds in the other', async ({ page }) => {
     await openBreakdown(page);
-    await page.getByLabel('Periodo').selectOption({ label: 'Día' });
+    await pickPeriod(page, 'Día');
     await expect(page.locator('.finance-table thead th').nth(1)).toHaveText('Hoy');
     await expect(page.locator('.finance-table thead th').nth(3)).toHaveText('Martes pasado');
     const branch = page.getByLabel('Sucursal');
@@ -156,12 +157,12 @@ test.describe('desglose rules', () => {
     if (options > 1) await branch.selectOption({ index: 1 });
     const chosen = await branch.inputValue();
     await page.getByRole('tab', { name: 'Resumen' }).click();
-    const periods = page.getByLabel('Periodo');
-    await expect(periods).toHaveValue('day');
+    const periods = viewPill(page);
+    await expect(periods).toHaveAccessibleName('Ver Día');
     await expect(branch).toHaveValue(chosen);
-    await periods.selectOption({ label: 'Mes' });
+    await pickPeriod(page, 'Mes');
     await page.getByRole('tab', { name: 'Desglose' }).click();
-    await expect(periods).toHaveValue('month');
+    await expect(periods).toHaveAccessibleName('Ver Mes');
     await expect(page.locator('.finance-table thead th').nth(1)).toHaveText('Este mes');
     await expect(branch).toHaveValue(chosen);
   });
@@ -217,7 +218,7 @@ test.describe('desglose rules', () => {
     const tableRed = await cell(page, 'net_profit', NOW).evaluate((e) => getComputedStyle(e).color);
     await page.getByRole('tab', { name: 'Resumen' }).click();
     // the month legend says the worst day in the loss colour
-    await page.getByLabel('Periodo').selectOption({ label: 'Mes' });
+    await pickPeriod(page, 'Mes');
     await page.getByRole('button', { name: 'Utilidad', exact: true }).click();
     const resumenRed = await page
       .locator('.is-loss-value')

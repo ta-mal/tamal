@@ -13,7 +13,7 @@ values (:TA, :LOC, 'Centro', 'America/Mexico_City', '04:00');
 select is((select count(*) from public.expense_category where tenant_id = :TA), 0::bigint, 'a tenant made by hand has no categories');
 select app.seed_expense_categories(:TA);
 select app.seed_expense_categories(:TA);
-select is((select count(*) from public.expense_category where tenant_id = :TA), 9::bigint, 'seeding gives the nine, and again gives no more');
+select is((select count(*) from public.expense_category where tenant_id = :TA), 10::bigint, 'seeding gives the ten, and again gives no more');
 select is((select string_agg(name, ',' order by name) from public.expense_category where tenant_id = :TA and kind = 'fixed'),
           'Agua,Gas,Luz,Renta', 'four are fixed');
 

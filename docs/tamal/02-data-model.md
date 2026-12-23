@@ -688,7 +688,7 @@ Functions to write with these tables (SQL, in centavos):
   `sales_goal` (`location_id`, `weekday` 1 to 7, `amount` centavos above 0; one per location and
   weekday; `finance.read`, TM-1357).
 - `income_statement(location, start, end, granularity)`. Gross profit is net sales less cost of
-  goods and less waste (TM-1356).
+  goods, less waste (TM-1356) and less what the counts found missing (TM-1375).
 - `count_variance(count)`: a definer, since the expected quantities it reads
   (`stock_count_expected`) were `inventory.write`, which `support` lacks (contract v0.27, #564);
   since TM-659 they are `costing.read`, so it may be built as an invoker.

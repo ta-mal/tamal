@@ -13218,10 +13218,17 @@
             "type": "array"
           },
           "gross_profit": {
-            "description": "net_sales - cost_of_goods - waste_value. Exactly.",
+            "description": "net_sales - cost_of_goods - waste_value - inventory_shortage. Exactly.",
             "maximum": 9007199254740991.0,
             "minimum": -9007199254740991.0,
             "title": "Gross Profit",
+            "type": "integer"
+          },
+          "inventory_shortage": {
+            "description": "What the stock counts found missing, at cost; negative when they found more. A cost of sales on its own line: gross_profit subtracts it. Waste is not in it.",
+            "maximum": 9007199254740991.0,
+            "minimum": -9007199254740991.0,
+            "title": "Inventory Shortage",
             "type": "integer"
           },
           "net_margin_pct": {
@@ -13286,6 +13293,7 @@
           "card_fees",
           "net_profit",
           "waste_value",
+          "inventory_shortage",
           "tips",
           "discounts"
         ],

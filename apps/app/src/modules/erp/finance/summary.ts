@@ -1,7 +1,9 @@
 /** The pure rules of Finanzas (#1111): the period, and how figures and changes are said. */
 import { formatCentavos } from '../../../strings';
 
-export type Period = 'day' | 'week' | 'month';
+export type Period = 'day' | 'week' | 'month' | 'year' | 'custom';
+/** The periods that end today and are named by it. */
+export type ShortPeriod = 'day' | 'week' | 'month';
 export interface DateRange {
   start: string;
   end: string;
@@ -34,15 +36,17 @@ const utc = (s: string): number => {
 const iso = (ms: number): string => new Date(ms).toISOString().slice(0, 10);
 
 /**
- * Day: the business date. Week: its Monday to it. Month: the 1st to it. `businessDate` is a plain
+ * Day: the business date. Week: its Monday to it. Month: the 1st to it. Year: 1 January to it
+ * (chosen dates are in `periods.ts`). `businessDate` is a plain
  * date, "2026-12-19" (see `FinanceSummary`, which works it out in the restaurant's zone).
  */
-export function periodRange(period: Period, businessDate: string): DateRange {
+export function periodRange(period: Exclude<Period, 'custom'>, businessDate: string): DateRange {
   const end = utc(businessDate);
   const date = new Date(end);
   let start = end;
   if (period === 'week') start = end - ((date.getUTCDay() + 6) % 7) * DAY;
   if (period === 'month') start = end - (date.getUTCDate() - 1) * DAY;
+  if (period === 'year') start = Date.UTC(date.getUTCFullYear(), 0, 1);
   return { start: iso(start), end: iso(end) };
 }
 
@@ -143,9 +147,9 @@ export interface MissingItem {
   text: string;
   to: 'expenses' | null;
 }
-// Only "Falta la nómina ..." (the backend's sentence) is recorded in Finanzas › Gastos y nómina; the
-// other sentences of the statement (imported sales, recount, margin) have nowhere to be recorded.
-const RECORDED_IN_EXPENSES = /^Falta la nómina\b/;
+// Only the missing payroll and the purchases to capture as an expense (the backend's sentences) are
+// recorded in Finanzas › Gastos y nómina; the statement's other sentences have nowhere to be recorded.
+const RECORDED_IN_EXPENSES = /^Falta la nómina\b|de compras sin insumo no se restan/;
 export function missingItems(missing: readonly string[]): MissingItem[] {
   return missing.map((text) => ({ text, to: RECORDED_IN_EXPENSES.test(text) ? 'expenses' : null }));
 }
@@ -155,6 +159,7 @@ export interface SplitLines {
   net_sales: number;
   cost_of_goods: number;
   waste_value: number;
+  inventory_shortage: number;
   payroll: number;
   expenses: number;
   card_fees: number;
@@ -178,7 +183,7 @@ const WEEKDAY_SHORT = ['Dom', 'Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb'];
 export function dayBars(
   periods: readonly { start: string; lines: { net_sales: number; net_profit: number } }[],
   today: string,
-  period: Period,
+  period: ShortPeriod,
   start: string,
 ): DayBar[] {
   const dates =
@@ -253,7 +258,7 @@ export interface SalesSplit {
 /** "Cómo se reparten tus ventas" (#1354). Each part rounds on its own. Null without sales. */
 export function salesSplit(l: SplitLines): SalesSplit | null {
   if (l.net_sales <= 0) return null;
-  const supplies = l.cost_of_goods + l.waste_value;
+  const supplies = l.cost_of_goods + l.waste_value + l.inventory_shortage;
   const left = l.net_sales - supplies - l.payroll - l.expenses - l.card_fees;
   const loss = left < 0;
   const parts: [SalesPartKey, number][] = [
