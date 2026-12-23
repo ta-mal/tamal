@@ -11,6 +11,7 @@ export function candidates(order: Order, floor: Floor): Order[] {
     (each) =>
       each.id !== order.id &&
       each.location_id === order.location_id &&
-      each.split_mode !== 'by_item',
+      each.split_mode !== 'by_item' &&
+      each.split_mode !== 'by_seat',
   );
 }

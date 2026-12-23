@@ -215,7 +215,7 @@ function MergePanel({ order, floor, authority, canVoid, canDiscount, onMerge, on
   const blocked =
     (order.payments ?? []).length > 0
       ? T.mergePaid
-      : order.split_mode === 'by_item'
+      : order.split_mode === 'by_item' || order.split_mode === 'by_seat'
         ? T.mergeSplit
         : order.discount != null
           ? T.mergeDiscounted

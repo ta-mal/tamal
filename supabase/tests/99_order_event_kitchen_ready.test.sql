@@ -1,4 +1,4 @@
--- TM-1407: `kitchen_ready` is a value of app.order_event_kind (migrations/20261222170000_order_event_kitchen_ready.sql), placed right after `discount_removed`. Rolled back.
+-- TM-1407: `kitchen_ready` is a value of app.order_event_kind (migrations/20261222190000_order_event_kitchen_ready.sql), placed right after `discount_removed`. Rolled back.
 begin;
 select * from no_plan();
 

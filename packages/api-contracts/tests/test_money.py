@@ -235,6 +235,66 @@ def test_properties_hold_for_random_orders() -> None:
             assert max(parts) - min(parts) <= 1 and parts == sorted(parts, reverse=True)
 
 
+def test_by_seat_checks_always_add_up_and_share_the_unseated_dishes_evenly() -> None:
+    """#1289: each check is its seat's own dishes plus an equal share of the dishes with no seat
+    (their total, tax and discount, the extra centavo to the first checks)."""
+    rng = random.Random(1289)
+    for _ in range(1000):
+        n_checks = rng.randint(2, 6)
+        checks = [check(n) for n in range(1, n_checks + 1)]
+        lines = []
+        for i in range(1, rng.randint(1, 9) + 1):
+            seat = rng.choice([None, *range(1, n_checks + 1)])
+            lines.append(
+                line(
+                    i,
+                    rng.randint(0, 50000),
+                    rng.choice(["1", "2", "3", "0.5", "1.275"]),
+                    check_n=seat or 1,
+                    rate=rng.choice(["0.16", "0.08", "0"]),
+                    discount=rng.choice([None, disc("percent", percent=str(rng.randint(1, 100)))]),
+                    void=rng.random() < 0.1,
+                    seat=seat,
+                )
+            )
+        whole = rng.choice([None, disc("amount", amount=rng.randint(1, 20000))])
+        result = compute_order(order(lines, checks=checks, split="by_seat", discount=whole))
+        assert sum(c.totals.total for c in result.checks) == result.totals.total
+        assert sum(c.totals.tax for c in result.checks) == result.totals.tax
+        assert sum(c.totals.discount for c in result.checks) == result.totals.discount
+        assert all(c.totals.subtotal == c.totals.total - c.totals.tax for c in result.checks)
+        assert compute_order(result) == result
+        ordered = sorted(result.checks, key=lambda c: c.seq)
+        amounts = {x.id: x.amounts for x in result.lines}
+        own = [
+            sum(
+                amounts[x.id].net
+                for x in lines
+                if x.void is None and x.seat is not None and x.check_id == c.id
+            )
+            for c in ordered
+        ]
+        shared = [c.totals.total - mine for c, mine in zip(ordered, own, strict=True)]
+        assert max(shared) - min(shared) <= 1 and shared == sorted(shared, reverse=True)
+        assert min(shared) >= 0
+
+
+def test_by_seat_with_no_unseated_dish_is_a_split_by_dish() -> None:
+    lines = [line(1, 1000, seat=1), line(2, 500, check_n=2, seat=2)]
+    two = [check(1), check(2)]
+    seated = compute_order(order(lines, checks=two, split="by_seat"))
+    by_dish = compute_order(order(lines, checks=two, split="by_item"))
+    assert [c.totals for c in seated.checks] == [c.totals for c in by_dish.checks]
+
+
+def test_by_seat_shares_only_among_the_checks_of_the_split() -> None:
+    """A check left out of the split (something still points at it) gets no share."""
+    left_out = check(3).model_copy(update={"in_split": False})
+    lines = [line(1, 1000, seat=1), line(2, 600, check_n=2, seat=2), line(3, 301, rate="0")]
+    result = compute_order(order(lines, checks=[check(1), check(2), left_out], split="by_seat"))
+    assert [c.totals.total for c in result.checks] == [1151, 750, 0]
+
+
 def test_a_big_tip_is_more_than_30_percent_of_the_check() -> None:
     """#858 (proposed): the tips of a check together over 30 % of its total need a manager."""
     assert BIG_TIP_PCT == 30

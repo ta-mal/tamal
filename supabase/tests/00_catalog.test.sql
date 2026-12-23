@@ -160,7 +160,7 @@ select is((
     ('sale_channel', 'dine_in,takeout,delivery_app,delivery,counter'),
     ('shift_status', 'open,closed'),
     ('source_kind', 'sr_report,sr_corte_email,sr_erp_push,sr_connector,cfdi,photo_ocr,manual,mermia_pos'),
-    ('split_mode', 'none,by_item,equal'),
+    ('split_mode', 'none,by_item,equal,by_seat'),
     ('station_kind', 'kitchen,bar,other'),
     ('supplier_kind', 'cfdi,market,other'),
     ('ticket_status', 'paid,cancelled'),

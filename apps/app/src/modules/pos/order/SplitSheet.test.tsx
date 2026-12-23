@@ -1,8 +1,8 @@
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
 import { id, item, LOCATION_ID } from '../../../local/fixtures.testing';
-import { addLine, openOrder } from '../../../local/orderDocs';
-import { splitEqual } from '../../../local/splitDocs';
+import { addLine, openOrder, replaceLine } from '../../../local/orderDocs';
+import { splitBySeat, splitEqual } from '../../../local/splitDocs';
 import { SplitSheet } from './SplitSheet';
 
 const actor = (offset = 0) => ({
@@ -27,6 +27,7 @@ const html = (order: typeof empty, seatsEnabled = false) =>
       seatsEnabled={seatsEnabled}
       onEqual={() => Promise.resolve()}
       onByItem={() => Promise.resolve()}
+      onBySeat={() => Promise.resolve()}
       onSingle={() => Promise.resolve()}
       onClose={() => undefined}
     />,
@@ -79,6 +80,45 @@ describe('"Por asiento" (#1201)', () => {
     expect(markup).toContain('Por asiento');
     expect(markup).toContain('2 asientos');
     expect(markup.indexOf('Por asiento')).toBeLessThan(markup.indexOf('En partes iguales'));
+  });
+
+  it('says the dishes with no seat are shared (#1289), and marks the saved split pressed', () => {
+    const shared = addLine(two, { item: item(214, 'Agua', 3000) }, actor(4));
+    expect(html(shared, true)).toContain('2 asientos · lo sin asiento se reparte');
+    expect(html(two, true)).not.toContain('lo sin asiento se reparte');
+    const saved = splitBySeat(shared, actor(5));
+    expect(html(saved, true)).toMatch(/pos-split-seat[^>]*aria-pressed="true"/);
+    expect(html(shared, true)).not.toMatch(/pos-split-seat[^>]*aria-pressed="true"/);
+  });
+
+  it('opens a saved split by seat on "Por platillo" with all its checks (#1289)', () => {
+    const three = addLine(two, { item: item(215, 'Flan', 4000), seat: 3 }, actor(4));
+    const markup = html(splitBySeat(three, actor(5)), true);
+    expect(markup).toMatch(/role="radio"[^>]*aria-checked="true"[^>]*>Por platillo/);
+    expect(markup).toContain('Cuenta 3');
+  });
+
+  it('previews a saved split by seat with its saved check totals, shared dishes divided', () => {
+    const shared = addLine(two, { item: item(216, 'Agua', 3000) }, actor(4));
+    const markup = html(splitBySeat(shared, actor(5)), true);
+    // seat 1 Sopa $90.00 + $15.00, seat 2 Taco $25.00 + $15.00; never $120.00 and $25.00
+    expect(markup).toContain('$105.00');
+    expect(markup).toContain('$40.00');
+    expect(markup).not.toContain('$120.00');
+  });
+
+  it('a dish whose seat changed after the split is not hidden behind the saved totals', () => {
+    // Seat 2's only dish edited to seat 3 stays on check 1 (no check holds seat 3): the rows
+    // show it there, so the preview must be the by-dish one (check 2 is empty), not the saved one.
+    const split = splitBySeat(two, actor(5));
+    const taco = split.lines?.find((l) => l.name === 'Taco');
+    const moved = replaceLine(
+      split,
+      taco?.id ?? '',
+      { item: item(212, 'Taco', 2500), seat: 3 },
+      actor(6),
+    );
+    expect(html(moved, true)).toContain('La cuenta 2 no tiene ningún platillo.');
   });
 
   it('does not show with seats off, with one seat, or with none', () => {

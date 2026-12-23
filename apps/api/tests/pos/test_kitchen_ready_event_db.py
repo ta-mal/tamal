@@ -1,5 +1,5 @@
 """TM-1407 (proposed): a Cocina screen's `kitchen_ready` event (which station's dishes are ready,
-and when) is stored with its order, like any other event (migration 20261222170000)."""
+and when) is stored with its order, like any other event (migration 20261222190000)."""
 
 import datetime as dt
 from uuid import uuid4
