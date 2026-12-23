@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { type ApiClient, isApiError, type Permission, type PosStaff } from '@tamal/api-client';
 import type { Paired, Tablet } from '../device/tablet';
 import { createAuthority } from '../pin/authority';
+import { heldDestination, noteWhere } from '../pin/resume';
 import { destinationsFor, posOnly } from '../modules/access';
 import { PosContext, type PosContextValue } from '../modules/pos/PosContext';
 import { sessionApi, TabletErpContext, type TabletErpValue } from '../shell/tabletErp';
@@ -121,7 +122,13 @@ export function HomeScreen({
     () => destinationsFor(held ?? posOnly(person.permissions)),
     [held, person.permissions],
   );
-  const { current, go, moved } = useDestination(destinations);
+  // D27: after an idle lock the same person's PIN returns to the place they had open.
+  const [backTo] = useState(() => heldDestination(person.id) ?? undefined);
+  const { current, go, moved } = useDestination(destinations, backTo);
+  const currentKey = current?.key ?? null;
+  useEffect(() => {
+    noteWhere({ destination: currentKey });
+  }, [currentKey]);
   const mineKey = destinations.find((d) => d.key === 'pos.mine')?.key;
   // What every order the POS writes records: this person, on this tablet.
   // The server's word once it answered; until then what the snapshot gave this person. Keyed by
@@ -166,6 +173,7 @@ export function HomeScreen({
 
   return (
     <Shell
+      posDevice
       context={{ strong: paired.location.name, rest: paired.name }}
       actions={
         <LeaveButton

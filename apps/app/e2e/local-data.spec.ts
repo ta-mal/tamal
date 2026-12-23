@@ -59,7 +59,9 @@ test.describe('the menu on the tablet (#142)', () => {
     await openMenu(page);
     await find(page, item);
     await expect(row(page, item)).toContainText(item.name, { timeout: 30_000 });
-    await expect(page.getByText('Sin conexión', { exact: true })).toBeVisible({ timeout: 30_000 });
+    await expect(page.getByText('Sin internet · se guarda aquí', { exact: true })).toBeVisible({
+      timeout: 30_000,
+    });
   });
 
   test('a price changed on the server shows up after the next pull', async ({ page }, info) => {

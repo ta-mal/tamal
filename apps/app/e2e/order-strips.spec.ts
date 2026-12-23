@@ -211,11 +211,12 @@ test.describe('the strips that scroll on the order screen (#986)', () => {
   test('payments: with every payment reversed the strip scrolls and the keyboard reaches it', async ({
     page,
   }) => {
-    // Three payments and three reversals: over the default 30 s when the runner is slow (#1345).
-    test.setTimeout(120_000);
+    // Four payments and four reversals: over the default 30 s when the runner is slow (#1345).
+    // Four, not three: with the POS rail at 76 px (D26) three rows fit the strip's box.
+    test.setTimeout(150_000);
     await seat(page);
-    for (let n = 0; n < 3; n += 1) await payPart(page, 10);
-    for (let n = 0; n < 3; n += 1) {
+    for (let n = 0; n < 4; n += 1) await payPart(page, 8);
+    for (let n = 0; n < 4; n += 1) {
       await payments(page).getByRole('button', { name: 'Revertir' }).first().click();
       const reverse = page.getByRole('dialog', { name: /^Revertir el cobro de Efectivo/ });
       await reverse.getByRole('radio', { name: 'Se cobró mal' }).click();

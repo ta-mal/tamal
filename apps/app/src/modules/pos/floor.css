@@ -108,6 +108,12 @@
   margin: 0;
   color: var(--muted-foreground);
 }
+/* D29: orders that waited over 10 minutes for the internet: quiet, never a modal. */
+.pos-floor-waiting {
+  margin: 0;
+  color: var(--warning-foreground);
+  font-size: 14px;
+}
 .pos-floor-summary b {
   color: var(--foreground);
   font-size: 1.05em;
