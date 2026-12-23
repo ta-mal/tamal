@@ -1,4 +1,4 @@
-import { expect, type Page } from '@playwright/test';
+import { expect, type Locator, type Page } from '@playwright/test';
 import { enter, giveOwnTable, keepSalesOnTablet, openPay, pairByLink, tapDish } from './helpers';
 
 /**
@@ -15,6 +15,20 @@ const TAG = process.env.TAMAL_SHOT_TAG ?? 'after';
 export const menu = (page: Page) => page.getByRole('region', { name: 'Menú', exact: true });
 export const ticket = (page: Page) => page.getByRole('region', { name: 'Pedido', exact: true });
 export const checks = (page: Page) => page.getByRole('region', { name: 'Cuentas' });
+
+/**
+ * The voided lines of the order (#1430: they wait behind one "1 anulado" line): waits for that
+ * line, opens it when it is closed and gives the lines. Use `toHaveCount(0)` on
+ * `getByTestId('voided-toggle')` for "nothing voided".
+ */
+export async function voidedRows(page: Page): Promise<Locator> {
+  const toggle = ticket(page).getByTestId('voided-toggle');
+  await expect(toggle).toBeVisible();
+  if ((await toggle.getAttribute('aria-expanded')) !== 'true') await toggle.click();
+  const rows = ticket(page).locator('.is-voided');
+  await expect(rows.first()).toBeVisible();
+  return rows;
+}
 
 export async function shot(page: Page, name: string): Promise<void> {
   if (OUT === undefined) return;

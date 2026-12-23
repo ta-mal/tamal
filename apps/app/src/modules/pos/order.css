@@ -1159,6 +1159,38 @@
   margin-bottom: 6px;
   flex: none;
 }
+/* #1430: voided dishes and several reprint copies wait behind one line each. */
+.pos-reprint-summary {
+  cursor: pointer;
+  list-style: none;
+}
+.pos-reprint-summary::-webkit-details-marker {
+  display: none;
+}
+.pos-voided-toggle {
+  min-height: 44px;
+  margin-inline: auto 0;
+  padding: 0 8px;
+  border: 0;
+  background: transparent;
+  color: var(--destructive);
+  font: inherit;
+  font-size: 14px;
+  font-weight: 700;
+  cursor: pointer;
+}
+.pos-reprint-menu {
+  display: grid;
+  gap: 6px;
+  margin-bottom: 6px;
+}
+.pos-reprint-summary {
+  min-height: 44px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+}
 .pos-send .icon {
   width: 20px;
   height: 20px;

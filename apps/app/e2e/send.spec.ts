@@ -195,6 +195,8 @@ test.describe('send to kitchen and bar (#166)', () => {
     await backToTable(page);
     await expect(ticket(page).getByText('Todo enviado')).toBeVisible();
 
+    // Two stations: the copies wait behind one "Reimprimir" button (#1430).
+    await ticket(page).getByTestId('reprint-menu').click();
     const copy = ticket(page).getByRole('button', { name: `Reimprimir comanda · ${setup.cocina}` });
     await copy.click();
     await expect(ticket(page).getByRole('status')).toContainText(

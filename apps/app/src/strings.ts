@@ -810,6 +810,10 @@ export const S = {
       void: (name: string) => `Anular ${name}`,
       voided: 'Anulados',
       voidedMark: 'Anulado',
+      // DECISION (proposed, 2026-12-23, #1430): voided dishes wait behind one line, and the
+      // reprints behind one "Reimprimir" button, so the order's lines keep the room.
+      voidedCount: (n: number) => (n === 1 ? '1 anulado' : `${String(n)} anulados`),
+      reprintMenu: 'Reimprimir',
       aManager: 'un gerente',
       // DECISION (proposed, 2026-12-20, #1216): a void by someone who may void names only them.
       voidedBy: (by: string, allowed: string, time: string) =>
