@@ -6,6 +6,7 @@ Owner: Guillermo (POS and `/v1/pos/*`). The rules are in `docs/tamal/03-api-cont
 
 Status (2026-12-08): `GET /v1/pos/snapshot`, `GET /v1/pos/sync/pull` and `POST /v1/pos/sync/push` are wired on the real API (#307); a tablet reads the server's shift report and the back office reads orders, shifts and shift reports (TM-176), and since contract v0.9 a sale counts in one shift report, the one of its closing payment (TM-358, proposed), decided since v0.10 when the order first ends, with a closed shift keeping what its cashier counted and listing later changes (TM-377 to TM-380, proposed); a push has a time cap and runs one at a time per tablet (#329); each tablet has its own rate limits on the three routes, and a push checks its token and derives its proof keys before any lock (#330); closed orders reach the sales facts, with gaps, a reconcile, a re-project, holds a manager clears and a cut-over date per location (TM-291); contract v0.6 defines the back office's routes for held sales and the start date (TM-312 contract PR) and the #312 routes PR serves them for real with ERMO's `ownerdate` and `warn` answers of 2026-12-08, switchable in `mermia_api.pos.sales_rules` (under `ownerdate` only owners and admins clear holds until #157 links manager accounts to staff rows); `ingredient_effects`, the reset-clock, the late-fact and the settings pick-list and owner (#305) questions are open; the IVA 16 % settings default was decided on 2026-12-07.
 
+- 2026-12-22: ERMO's answers in chat (#1403): "Approve all proposed" made every POS entry of this file whose status read proposed approved by ERMO (188 entries; the statuses that start "active" with proposed details, and the superseded ones, are unchanged); the first pilot runs in the browser; a waiter's table cash counts in the cashier tablet's open shift (entries at the top of Decisions).
 - 2026-12-22: in the TM-1266 PR (no contract change, no migration, proposed, recommended default): the printed bill ("Cuenta" from "Imprimir cuenta") of a partly paid order, or of a partly paid check, prints "Pagado" and "Por pagar" under the total, with the same figures as the bill on screen (`billBalance` in `@tamal/money`, one rule for both); a whole-kilo line of a dish sold by weight is never merged with another line of the same dish on the screen's bill. Existing Spanish words only ("Pagado", "Por pagar"). Example: a $739.00 table with $100.00 paid prints "Pagado $100.00" and "Por pagar $639.00". Issue #1266.
 - 2026-12-22: in the TM-1298 PR (no contract change, no migration, proposed, recommended default): a second "Enviar" made while the first one's ticket is at the printer sends all its lines in one round even when every station of the first tap failed; the floor's join notice reads no clock (the first floor with bills is only learned; later bills with another tablet's join mark are told); entry "Overlapping Enviar keeps one round" at the end.
 - 2026-12-22: in the TM-1346 PR (no contract change, no migration, proposed, recommended default): an existing order's header buttons (pencil, "Mover o unir", cancel) are in their final place from the first frame of "Abriendo el pedido…" and cannot be pressed until it is ready; a mouse press or right click never opens a dish's "Marcar agotado" (touch and pen do; the card's "⋯" is the mouse way); a table tile's long press is untouched (entry "Order header stays put while an order opens", 2026-12-22).
@@ -261,9 +262,26 @@ Status (2026-12-08): `GET /v1/pos/snapshot`, `GET /v1/pos/sync/pull` and `POST /
 
 ## Decisions
 
+### 2026-12-22 · The first restaurant pilot runs in the browser, without waiting for the native shell and the printer check (#1403)
+
+- Status: active
+- Decided by: ERMO (in chat, recorded by his agent), 2026-12-22: "Pilot on web now".
+- Why: the first pilot should not wait for the native Android shell and the printer check (H2).
+- What it means: the pilot runs in the browser. Kitchen orders must be readable and printable without the native shell. Follow-up work for that is to be planned separately. Check H2 and the native drivers (`docs/tamal/01-architecture.md` T3) are not a condition for the pilot.
+- Devices: ERMO owns no Android tablet and no receipt printer yet ("I dont have either, but we can start testing on this mac"), so tests start on his Mac.
+- Links: issue #1403, `docs/decisions/go-live.md`, `docs/tamal/01-architecture.md` T3.
+
+### 2026-12-22 · Cash a waiter takes at the table counts in the cashier tablet's open shift (#1250, #1403)
+
+- Status: active
+- Decided by: ERMO (in chat, recorded by his agent), 2026-12-22: "Into the cashier's shift".
+- Why: the question of how a waiter's table cash is counted (D1, "Waiters can charge at the table", in `product-scope.md`, issue #1250).
+- What it means: cash a waiter takes at the table counts in the open shift of the cashier tablet. The corte shows a hand-in line that names the waiter. A waiter has no shift of his own. The D1 entry in `product-scope.md` is not changed here: it stays proposed, and it needs Arturo (payments and permissions).
+- Links: issues #1250 and #1403, `docs/decisions/product-scope.md` (D1).
+
 ### 2026-12-15 · A closed shift's drawer is counted again from Caja (#175, proposed)
 
-- Status: proposed, recommended default (contract rule 6 of section 5.1 already defines the recount; no contract change, no migration).
+- Status: approved by ERMO, 2026-12-22 (in chat, "Approve all proposed"); was proposed, recommended default (contract rule 6 of section 5.1 already defines the recount; no contract change, no migration).
 - Recorded by: ERMO's agent in the TM-175 PR (branch `TM-175-cash-remaining`); not yet reviewed by Arturo.
 - Why: a miscounted close was fixable only by a manager in the back office. The server already takes a later close with `recount_reason` from the closer or a person who may reopen.
 - DECISION (proposed): the tablet offers "Volver a contar el cajón" on the corte after a close, and "Volver a contar el último turno cerrado" in Caja while no shift is open, to the person who closed that shift (`pos.shift`) or one with `pos.reopen`, for the last shift this tablet closed. The sheet is the close's count plus a required reason; the new close is later than the first close and than the standing recount, carries the expected cash and float as the close does, and is pushed like a shift. Whether it stands or holds the shift is the server's rule, unchanged.
@@ -273,7 +291,7 @@ Status (2026-12-08): `GET /v1/pos/snapshot`, `GET /v1/pos/sync/pull` and `POST /
 
 ### 2026-12-14 · The server's own QR facts merge like pushed ones; a device's are flagged (#879, proposed)
 
-- Status: proposed, the recommended default. Neither founder has answered; ERMO's standing instruction is to take the recommended option.
+- Status: approved by ERMO, 2026-12-22 (in chat, "Approve all proposed"); was proposed, the recommended default. Neither founder has answered; ERMO's standing instruction is to take the recommended option.
 - Recorded by: ERMO's agent in the TM-879 PR (branch `TM-879-qr-pos-rules`); not yet reviewed by Arturo.
 - Why: contract section 5.10 says only the server writes a `qr` payment, a `qr_checkout_*` event or a reversal of a `qr` payment, and that the server never refuses a sale that already happened. A device's push that brings one must therefore be kept and held, and the same facts coming back as pulled must raise nothing.
 - DECISION (proposed): (1) `tamal_pos_core.merge_server_facts` merges the stored order with the server's facts (proof checks off, system actor among the staff, no "new fact" flag); `qr_shift_for` picks the latest shift open at the capture decision, else the latest opened. (2) In a device push, a `qr` payment, `qr_checkout_*` event or reversal of a `qr` payment new to the server is flagged `permission_missing`; the flag stays while the order holds QR facts, so a later push cannot wash it out. (3) A reversal the system actor writes (`capture_failed`, `provider_refund`) holds the order `permission_missing` (that actor lacks `pos.void`): a person looks. (4) A reversal with reason `qr_refund` is proved with subject `qr_refund`, every other with `reversal`. (5) Cash and QR on one check, or a tablet pushing old totals after a QR payment, merge by id: both payments stay, a check paid twice is `sync_conflict`. (6) The pull stores each device's `outbox_count`, `outbox_oldest_at` and the time of the pull on `pos_device` (written when the answer changed or every 20 s, waiting up to 1 s for a push, so a device with a push in flight must count as not fresh: #904); a pull that sends no count stores a null one (never fresh).
@@ -282,7 +300,7 @@ Status (2026-12-08): `GET /v1/pos/snapshot`, `GET /v1/pos/sync/pull` and `POST /
 
 ### 2026-12-14 · The printers of a tablet live on the tablet and the screen is a POS place (#167, proposed)
 
-- Status: proposed, the recommended default. Neither founder has answered; ERMO's standing instruction is to take the recommended option.
+- Status: approved by ERMO, 2026-12-22 (in chat, "Approve all proposed"); was proposed, the recommended default. Neither founder has answered; ERMO's standing instruction is to take the recommended option.
 - Recorded by: ERMO's agent in the TM-167 printers PR (branch `TM-167-printers-queue`); not yet reviewed by Arturo. Replaces the printers half of old PR #255, which stays unmerged.
 - Why: the contract has no printer anywhere and says the printer behind a station is configured on each device; an address is a fact of the restaurant's network and of that device. A tablet's PIN session never holds `devices.manage`, so a screen under Dispositivos could not be opened on the tablet that needs it. A ticket held for later would be printed twice by a second "Enviar".
 - DECISION (proposed): (1) printers, their addresses and what each prints are stored on the device (`localStorage`), not on the server. (2) The screen "Impresoras" is a place of the POS family, shown to whoever holds `pos.void` (owner, admin, manager), because the contract has no printer permission; a dedicated permission is a later contract change. (3) The kitchen ticket, the bill and the receipt keep waiting for their outcome (nothing is marked sent unless paper came out); only tickets nobody waits on (the corte, reprints) go through the held, retried queue. (4) A timeout is "uncertain", never sent again by the queue; a reprint is a copy marked REIMPRESIÓN that never opens the drawer. (5) Words: "Impresoras", "Probar impresión", "Cuenta y recibos", "Imprimir corte", "Reimprimir como copia", "Sí salió bien" (all in `apps/app/src/print/printStrings.ts`).
@@ -291,7 +309,7 @@ Status (2026-12-08): `GET /v1/pos/snapshot`, `GET /v1/pos/sync/pull` and `POST /
 
 ### 2026-12-14 · A close says the float it was summed from (#718, proposed)
 
-- Status: proposed, the recommended default. Neither founder has answered; ERMO's standing instruction is to take the recommended option.
+- Status: approved by ERMO, 2026-12-22 (in chat, "Approve all proposed"); was proposed, the recommended default. Neither founder has answered; ERMO's standing instruction is to take the recommended option.
 - Recorded by: ERMO's agent in PR #833 (branch `TM-718-corte-parity`); not yet reviewed by Arturo.
 - Why: the shift document did not say which float a close's expected cash was summed from, so a tablet could not tell a float clearance it had summed from one it had not. Two cortes came out wrong: a float cleared while open, then cleared again by a manager after the close; and a tablet that closed offline before it pulled a clearance made while open.
 - DECISION (proposed): (1) contract v0.43.0: `ShiftClose.opening_float` (`NonNegativeCents | None`, default null), the float that stood on the device when it closed, which its `expected_cash` was summed from. The tablet writes it when it closes. It is part of the close, so set once with it: the earliest close stands with its own (section 5.1 rule 6). Column `pos_shift.close_opening_float` (migration `20261216150000_pos_shift_close_float.sql`), changed only with the close. (2) The tablet's corte of a closed shift is the standing close's `expected_cash` plus the float that stands minus the close's float. (3) A close from before v0.43 has none: a float cleared while open is taken as already in its sum, one cleared with a count as not (the rule until now). (4) The server's report already sums from the documents and the float that stands: no change. (5) No new Spanish text.
@@ -300,7 +318,7 @@ Status (2026-12-08): `GET /v1/pos/snapshot`, `GET /v1/pos/sync/pull` and `POST /
 
 ### 2026-12-14 · A snapshot a confirmed push asked for waits for a cycle with no push on its way (#735, proposed)
 
-- Status: proposed, the recommended default. Neither founder has answered; ERMO's lane brief of 2026-12-14 asked for #735 with choices recorded as proposed.
+- Status: approved by ERMO, 2026-12-22 (in chat, "Approve all proposed"); was proposed, the recommended default. Neither founder has answered; ERMO's lane brief of 2026-12-14 asked for #735 with choices recorded as proposed.
 - Recorded by: this PR (branch `TM-735-snapshots`), author campolloram (Guillermo's agent); not yet reviewed by Arturo.
 - Why: if the server stores every push but the answers keep getting lost, each cycle would take a snapshot while the unanswered batch is out, marking its orders `skipped_in_flight` every time.
 - DECISION (proposed): (1) a snapshot asked for by `snapshot_due` is put off while a push of this location's orders is on its way (`push_batch`); the pull goes on from the cursor the device holds, and the snapshot comes in the first cycle with no push on its way, or after 5 cycles of waiting at most (a push that fails for good keeps its batch); (2) that snapshot counts as the cycle's one, so a `reset_required` right after it is a failure of the cycle, not a second snapshot; (3) an order too large to push even alone stops holding `refetch_from` (marked `'snapshot'`) and its batch is forgotten, since the server stored nothing. No new Spanish text.
@@ -309,7 +327,7 @@ Status (2026-12-08): `GET /v1/pos/snapshot`, `GET /v1/pos/sync/pull` and `POST /
 
 ### 2026-12-13 · The order screen writes orders on the device, kept apart from the server's copy (#165, proposed)
 
-- Status: proposed, the recommended default. ERMO's lane brief of 2026-12-13 asked for #165 rebuilt on main with choices recorded as proposed; neither founder has answered.
+- Status: approved by ERMO, 2026-12-22 (in chat, "Approve all proposed"); was proposed, the recommended default. ERMO's lane brief of 2026-12-13 asked for #165 rebuilt on main with choices recorded as proposed; neither founder has answered.
 - Recorded by: this PR (branch `TM-165-order-screen`), author campolloram (Guillermo's agent); not yet reviewed by Arturo.
 - Why: #142 gave the tablet the server's orders only; a sale made on the tablet needs a place that a snapshot or a pull cannot overwrite before #143 pushes it, and the contract (5.3) needs ids, folios and lines made on the device.
 - DECISION (proposed): (1) a table has no order until its first dish is added, in one step with that dish, so a table nobody ordered at stays free; (2) migration 2 of the device's schema adds `order_pending` (an order written here and not confirmed by the server; a snapshot of the same location and a pull leave it as it is, a snapshot of another location drops it) and `folio_counter` (outside the data tables, so a new snapshot never repeats a folio, `A-0001`); (3) a new quantity, options or note on an unsent line is a new line with `replaces_line_id` (contract 5.3 rule 2) and `superseded_by` is worked out on the device after every change; taking an unsent line back is a void with reason `not_sent`; (4) taps on one dish with no options join into one line; (5) dishes sold by weight or at an open price are refused for now (follow-up).
@@ -318,7 +336,7 @@ Status (2026-12-08): `GET /v1/pos/snapshot`, `GET /v1/pos/sync/pull` and `POST /
 
 ### 2026-12-13 · The tablet's local database: SQLite behind one interface, the browser's driver first (#142, proposed)
 
-- Status: proposed, the recommended default. Neither ERMO nor Arturo has answered it; ERMO's lane brief of 2026-12-13 asked for #142 on main's app with choices recorded as proposed.
+- Status: approved by ERMO, 2026-12-22 (in chat, "Approve all proposed"); was proposed, the recommended default. Neither ERMO nor Arturo has answered it; ERMO's lane brief of 2026-12-13 asked for #142 on main's app with choices recorded as proposed.
 - Recorded by: PR #671, author campolloram (Guillermo's agent). It follows `docs/tamal/04-client-stack.md` section 4.2 (proposed, PR #245); T3 is unchanged and H2 has not run.
 - Why: every done-when of #142 runs with the mock API in a browser, so a web-runnable SQLite meets them; the native drivers need the Capacitor and Tauri shells (#137), which wait on T3. Old PR #256 sat on the stack spike's services, drivers and app frame, which main does not have, so it was rebuilt on main's `apps/app`.
 - DECISION (proposed): (1) one `LocalDb` interface (`query`, and `batch` as one transaction) in `apps/app/src/db`; the browser driver is `@sqlite.org/sqlite-wasm` 3.54.1 in a worker on OPFS ("opfs-sahpool"); unit tests run real SQLite (`node:sqlite`). A second tab, or a browser without OPFS, gets a database in memory and the menu says "Esta pestaña no guarda el menú: deja abierta solo una pestaña de Tamal." (2) A row is a whole contract document as JSON, plus copies of the few facts it is looked up or sorted by. A snapshot replaces everything; a pull page is applied with its cursor in one transaction. Until #143 what the server sends replaces what the device holds. (3) Staff are stored without their PIN verifiers; those stay sealed in the tablet's vault. (4) Un-pairing empties the database, and so does a start with no pairing; deleted rows are overwritten on the disk (`secure_delete`), not only unlinked. (5) While paired the tablet pulls every 5 seconds while the app is in front, and at once when the network comes back; a pull answered `401 device_revoked` or `401 unauthenticated` un-pairs it. (6) The tablet's home shows "Al día", "Sincronizando…" (only when a sync lasts more than a second), "Sin conexión", "Actualiza la app para sincronizar" (a `426`) or "No se pudo sincronizar". (7) Until the order screen (#165), the POS "Mesas" place shows "Menú en esta tablet" with the menu read from the device ("Agotado" for a sold-out item; "El menú aparecerá cuando la tablet se conecte." while it holds none). (8) The hosted page's CSP adds `'wasm-unsafe-eval'` to `script-src` (WebAssembly only, no JavaScript eval) and `.wasm` files are served as `application/wasm`.
@@ -327,7 +345,7 @@ Status (2026-12-08): `GET /v1/pos/snapshot`, `GET /v1/pos/sync/pull` and `POST /
 
 ### 2026-12-13 · A merge moves no dish into an order the server does not store; stored proofs have one spelling (#655, proposed, contract v0.30.5)
 
-- Status: proposed, the recommended default. Neither ERMO nor Arturo has answered it; ERMO's lane brief of 2026-12-13 asked for every item of #655 to be built, with product choices recorded as proposed.
+- Status: approved by ERMO, 2026-12-22 (in chat, "Approve all proposed"); was proposed, the recommended default. Neither ERMO nor Arturo has answered it; ERMO's lane brief of 2026-12-13 asked for every item of #655 to be built, with product choices recorded as proposed.
 - Recorded by: the TM-655 PR (#667), author campolloram (Guillermo's agent). Arturo has not reviewed it.
 - Why: the reviews of PR #652 (#626) left these. The server stored a merge's void not prepared when the other order passed every check but the database refused it as it was written (or it grew past the document limit): the dish was then on no order and counted as no waste. A copy that the same push voids still counted as the dish on the other order, so the dish left both orders. The database's checks took any of the four base64 spellings of a proof, while the models take one since v0.30.1, so a row stored with another spelling would make its order unreadable (every push of it refused).
 - DECISION (proposed): (1) when an order that another order of the push is merged into is refused only as the server writes it, the server undoes the push's writes (a savepoint) and merges and writes the push again with that order refused before writing; the merge's voids are then stored as sent (contract section 5.1 rule 2b). (2) a copy voided by the same push moves no line. (3) migration `20261214210000_pos_proof_one_spelling.sql` first writes any stored proof spelled another way as an encoder spells it (the same 32 bytes, so the same proof; the triggers that fix proofs once written are off for that one statement), then each check takes only `^[A-Za-z0-9+/]{42}[AEIMQUYcgkosw048]=$`. (4) a move never changes a void the server already holds (issue #655 item 1 asked whether it should): a merge's void counts as a move only when its own push brings it (since #626). The other option, a later push of the copy turning a held waste void into a move, would change a held void with no new PIN behind it, which rule 2c refuses. (5) pinned by tests, no change: the #612 property with the copy in sight, arriving in any order, and `permission_missing` staying on a re-push that points the merge at another order.
@@ -336,7 +354,7 @@ Status (2026-12-08): `GET /v1/pos/snapshot`, `GET /v1/pos/sync/pull` and `POST /
 
 ### 2026-12-13 · What may replace a held void, and when a merge's void is a move (#626, proposed, contract v0.30.1)
 
-- Status: proposed, the recommended default. Neither ERMO nor Arturo has answered it; ERMO's lane brief of 2026-12-13 asked for every item of #626 to be built, with product choices recorded as proposed.
+- Status: approved by ERMO, 2026-12-22 (in chat, "Approve all proposed"); was proposed, the recommended default. Neither ERMO nor Arturo has answered it; ERMO's lane brief of 2026-12-13 asked for every item of #626 to be built, with product choices recorded as proposed.
 - Recorded by: the TM-626 PR, author campolloram (Guillermo's agent). Arturo has not reviewed it.
 - Why: the security and skeptic reviews of PR #625 (#620) left ten items. A waiter in her own PIN session could replace a manager's waste void with an earlier void of hers (only `permission_missing` showed it, the waste gone); a PIN session vouched for any earlier void of its person for 12 hours; a prepared void up to 5 minutes before a merge backed a copy and stayed waste (the dish taken twice, no flag); a waiter's honest table merge raised `permission_missing`; the server turned a merge's `was_prepared: true` into false without checking the dish was on the other order; a proof had four base64 spellings; and two voids at one instant were ordered by the offset `at` was written in.
 - DECISION (proposed): (1) a void that would replace the one the server holds for a sent line needs `pos.void` held by its `by` or its `authorized_by`; without it the held void stays and the order is flagged `identity_unverified` (the issue's other option, a flag or audit row for a replaced void, needs a new flag and back-office text). (2, 10) such a replacement that changes `was_prepared` needs a PIN typed for exactly it (`authorized_by` and its proof); a PIN session alone proves only one that keeps `was_prepared` (two tablets that voided offline). `pin.authorization_message` is not changed: naming the reason and `was_prepared` in the proof would change every device's signing for little more. (3) a void that stands as prepared backs no #481 copy: the dish was thrown away, so a line like it is a new sale, checked against the menu. (5) a merge's void (dated at a `merged_out` event) is stored not prepared only when its own push brings the order it was merged into, with a `merged_in` event at that instant and a new copy of the line (same item, quantity, price, tax rate and options, not superseded, sent if the line was, created within 5 minutes of the merge), the copies shared out one per line among every order of the push merged into it, and an order refused before writing showing none; any other merge void keeps what the device sent. (4) a merge's void of a sent line still needs `pos.void`, moved or not: the server cannot yet tie a copy to its void across pushes, or notice a copy it fails to write (#655), so a waiter's merge is held `permission_missing` for a manager, as before. The other option (no `pos.void` for a moved line) let a waiter hide a sent dish behind a copy used twice or never stored (review rounds 1 and 2 of PR #652). (6) a proof has one spelling: the 43rd letter is one of `AEIMQUYcgkosw048`, in the models and in `pin.verify`; another spelling fails the models (like a proof of the wrong length). (7) two set-once facts at one instant are ordered by their JSON without `at`. (8) rule 2c now says "any `at` in the held void's millisecond". (9) test gaps closed.
@@ -345,7 +363,7 @@ Status (2026-12-08): `GET /v1/pos/snapshot`, `GET /v1/pos/sync/pull` and `POST /
 
 ### 2026-12-12 · A held void changes only with a new PIN proof (#620, proposed, contract v0.28.4)
 
-- Status: proposed, the recommended default. Neither ERMO nor Arturo has answered it; ERMO's lane brief of 2026-12-12 asked for this rule (a changed void needs fresh PIN proof, else the server keeps the stored void and flags the push).
+- Status: approved by ERMO, 2026-12-22 (in chat, "Approve all proposed"); was proposed, the recommended default. Neither ERMO nor Arturo has answered it; ERMO's lane brief of 2026-12-12 asked for this rule (a changed void needs fresh PIN proof, else the server keeps the stored void and flags the push).
 - Recorded by: the TM-620 PR, author campolloram (Guillermo's agent). Arturo has not reviewed it.
 - Why: a line's void is set once and the earliest stands, but the PIN check asked only for a line's first void. A device could push an earlier void (or one at the same instant that sorts first, `false` before `true`) and replace a manager-authorized waste void with no new proof, so the dish went back to stock; since #612 a merge dated at the held void's instant did the same. Nothing recorded it. Found in the review of PR #616.
 - DECISION (proposed): a void that would replace the held one is a new act, asked the same proof as a first void (section 5.7); a different void at the held void's own millisecond never counts as proven (a proof does not name the reason or `was_prepared`, so whatever proved the held void proves it too). Without it, and whenever the server's rules would change a held void with no pushed void behind it (a late merge, rule 2b), the server keeps the held void and flags the order `identity_unverified` (sticky). It refuses nothing (contract section 5.1 rule 2c, `tamal_pos_core.held_voids`). The other option, a new flag for a replaced void, needs a new `SyncFlag` and back-office text; `identity_unverified` already holds the sale and says "nothing proves who did this".
@@ -354,7 +372,7 @@ Status (2026-12-08): `GET /v1/pos/snapshot`, `GET /v1/pos/sync/pull` and `POST /
 
 ### 2026-12-12 · A table merge's voids are no waste (#612, proposed, contract v0.28.3)
 
-- Status: proposed, the recommended default. Neither ERMO nor Arturo has answered it; ERMO's lane brief of 2026-12-12 asked for the rule and to record it as proposed.
+- Status: approved by ERMO, 2026-12-22 (in chat, "Approve all proposed"); was proposed, the recommended default. Neither ERMO nor Arturo has answered it; ERMO's lane brief of 2026-12-12 asked for the rule and to record it as proposed.
 - Recorded by: the TM-612 PR, author campolloram (Guillermo's agent). Arturo has not reviewed it.
 - Why: since #182 (PR #608) the depletion job takes stock off by order line, and a void with `was_prepared` true becomes waste. A table merge voids the emptied order's live lines and copies them onto the other order (#481). The contract did not say what `was_prepared` those voids carry; true would take the dish twice, as waste and again through the copy. Example: 2 tacos (260 g of meat) on table 1, merged into table 2: stock fell 520 g instead of 260 g.
 - DECISION (proposed): a merge's void (a void of a line of an order with `merged_into_order_id`, dated exactly at one of its `merged_out` events) has `was_prepared: false`. The app sends it so (section 5.3 rule 17: one local action, voids dated at the event's instant, each copy keeps its source line's `sent_at`, both orders in one push); the server stores it so whatever was sent, and refuses nothing (section 5.1 rule 2b, `tamal_pos_core.merge_voids`, in the server and the mock alike). It uses the existing field; the other option, a merge marker the depletion job ignores, needed a new field and a change to Arturo's job.
@@ -364,7 +382,7 @@ Status (2026-12-08): `GET /v1/pos/snapshot`, `GET /v1/pos/sync/pull` and `POST /
 
 ### 2026-12-11 · Our side builds `GET/PATCH /v1/settings`; starter reasons in Mexican Spanish; a pairing QR waits for saved settings (#305, proposed, contract v0.28.0)
 
-- Status: proposed, recommended default. ERMO has not answered the two questions of the open entry "Who saves a tenant's POS settings, and do unsaved settings carry pick lists?" (2026-12-08); his own lane brief of 2026-12-11 settled both by the recommended defaults until he says otherwise.
+- Status: approved by ERMO, 2026-12-22 (in chat, "Approve all proposed"); was proposed, recommended default. ERMO has not answered the two questions of the open entry "Who saves a tenant's POS settings, and do unsaved settings carry pick lists?" (2026-12-08); his own lane brief of 2026-12-11 settled both by the recommended defaults until he says otherwise.
 - Recorded by: the TM-305 PR, author campolloram (Guillermo's agent). Arturo has not reviewed it.
 - Why: a tablet that pairs before the settings are saved stamps IVA 16 % on every line, and a sold line's `tax_rate` never changes; with empty reason lists a cashier cannot void or discount. #548 already saves the full settings at onboarding, but a restaurant created before it, or by hand, has `{}`, and nothing in the API could save them.
 - DECISION (proposed) (a): our side builds `GET /v1/settings` (`catalog.read`) and `PATCH /v1/settings` (`settings.manage`, account session, checked again in the database by `app.settings_writer`), with a `version` conflict as for locations, one audit row (`settings.saved` the first time, `settings.updated` after) and the devices' next pull. Arturo gets one Spanish line.
@@ -376,7 +394,7 @@ Status (2026-12-08): `GET /v1/pos/snapshot`, `GET /v1/pos/sync/pull` and `POST /
 
 ### 2026-12-11 · A manager who asks for a pairing QR before the settings are saved hears who can save them (#600, proposed)
 
-- Status: proposed, recommended default (ERMO's lane brief of 2026-12-11 proposed the text; he has not confirmed the Spanish).
+- Status: approved by ERMO, 2026-12-22 (in chat, "Approve all proposed"); was proposed, recommended default (ERMO's lane brief of 2026-12-11 proposed the text; he has not confirmed the Spanish).
 - Recorded by: the TM-600 PR, author campolloram (Guillermo's agent). Arturo has not reviewed it.
 - Why: the 2026-12-11 gate entry above told every caller "guarda los ajustes", but a manager has `devices.manage` (can ask for the QR) and not `settings.manage` (`ROLE_PERMISSIONS`), so only an owner or admin can save them: the manager was told to do what they cannot.
 - DECISION (proposed) text: for a caller without `settings.manage`, `message_es` is "Antes de vincular una tablet, el dueño o un administrador debe guardar los ajustes del restaurante (IVA, motivos y propinas)."; a caller with it keeps "Antes de vincular una tablet, guarda los ajustes del restaurante (IVA, motivos y propinas)." Code, status and `message` are unchanged.
@@ -385,7 +403,7 @@ Status (2026-12-08): `GET /v1/pos/snapshot`, `GET /v1/pos/sync/pull` and `POST /
 
 ### 2026-12-11 · An order takes one sync number per transaction, not one per part (#535, proposed)
 
-- Status: proposed (an engineering follow-up of #530's review; no founder has confirmed it).
+- Status: approved by ERMO, 2026-12-22 (in chat, "Approve all proposed"); was proposed (an engineering follow-up of #530's review; no founder has confirmed it).
 - Recorded by: PR #584, author campolloram (Guillermo's agent).
 - Why: in a push each order's checks, lines, payments and events each renumbered the order (`app.touch_sync_order`), so a new order took about four numbers of its location's sequence: four updates of the location's one `sync_counter` row and four new versions of the order's row, each with its triggers (#535 item 1). Those numbers told no device anything: the order commits whole at its first number, which no pull can have read. Measured on a local stack with `scripts/push_bench.py` (the PR has the numbers): a push of 10 paid orders took 40 numbers, now 10; the database time of the sync triggers fell by about two thirds.
 - What it means:
@@ -398,7 +416,7 @@ Status (2026-12-08): `GET /v1/pos/snapshot`, `GET /v1/pos/sync/pull` and `POST /
 
 ### 2026-12-11 · An archived menu item is turned back on only under an active category, groups and stations (#559, proposed)
 
-- Status: proposed (the issue's own option for the category; for groups, the first of the two options the #558 review raised without choosing one; stations follow the same rule). ERMO has not answered #559.
+- Status: approved by ERMO, 2026-12-22 (in chat, "Approve all proposed"); was proposed (the issue's own option for the category; for groups, the first of the two options the #558 review raised without choosing one; stations follow the same rule). ERMO has not answered #559.
 - Recorded by: the TM-559 PR (#567), author campolloram (Guillermo's agent).
 - Why: an archive leaves an item's category, group links and station routes as they were, and `PATCH /v1/menu/items/{id}` checked them only when the body named them. So `{"is_active": true}` turned an item back on in an archived category (it silently disappears from the tablets), linked to an archived group (it silently loses those options) or routed to an archived station, even with nobody else acting; and a reactivation racing an archive could do the same (#554 closed that race for items joining a category or group, not for this).
 - DECISION (proposed): turning an item back on is refused with the route's `422 validation_error` while its category, one of its groups or its station at a location is archived, with the field to fix in `details` (`category_id`, `modifier_group_ids`, `station_id`), and nothing changes. The same request may fix it: another active category; the item's whole list of groups (links to groups not in it go, archived ones included, and the audit's `before` names them, since the back office never shows an archived group on an item); or another station (or none) for that location. The station refusal does not say which location: an item every location sells, routed to archived stations at two locations, is fixed one location at a time (or by turning those stations back on). Example: "Flan" was archived with "Postres"; turning "Flan" on alone is refused, turning it on with `category_id` "Platos" works. A reactivation and an archive of its category, group or station at the same moment wait for each other: one is refused (422 or 409). An item routed to a station being archived also waits and is refused. No new Spanish text (the route's existing "Revisa los datos e intenta de nuevo."), no contract change (contract section 3 already answers an archived category, group or station with `422` and the field).
@@ -407,7 +425,7 @@ Status (2026-12-08): `GET /v1/pos/snapshot`, `GET /v1/pos/sync/pull` and `POST /
 
 ### 2026-12-11 · The audit of an overnight price edit also lists the business day's own row when it runs past the calendar day's row (#540, proposed)
 
-- Status: proposed (the recommended default, applied under ERMO's standing instruction, given in chat on 2026-12-10 and recorded by his agent, to go with the recommendation when he has not answered: "If i dont answer, just always go with your recommended"). ERMO has not answered #540.
+- Status: approved by ERMO, 2026-12-22 (in chat, "Approve all proposed"); was proposed (the recommended default, applied under ERMO's standing instruction, given in chat on 2026-12-10 and recorded by his agent, to go with the recommendation when he has not answered: "If i dont answer, just always go with your recommended"). ERMO has not answered #540.
 - Recorded by: the TM-540 PR, author campolloram (Guillermo's agent). It adds to the entry "The audit of an overnight price edit names every row it drops or cuts" below (entries are append-only).
 - DECISION (proposed, recommended default): when the business day's own price row starts on the business day and runs past the end of the calendar day's row, the overnight edit deletes it, so the days after the calendar day's row have no price; the audit's `cut` now lists that row too (price, tax rate, start, end), with `null` after (the row is gone). Example: 39000 from 12-09 to 2027-06-30 next to a 40000 row from 12-10 to 12-31: after the edit 2027 has no price, and the audit says so. A business-day row with no end date counts as running past (its `to` shows null). A business-day row that ends with or before the calendar day's row is still not listed (no day is lost). Nothing is stored differently. Item 2 of #540 (an unchanged price still deletes that row, with no day lost) is left as it is.
 - What it means: migration `20261212180000_menu_overnight_cut_day_row.sql` replaces `app.menu_set_place`; the `# TODO: #540` in the merged migration `20261212100000_menu_overnight_audit_gaps.sql` is done here (merged migrations are not edited). No contract change, no new Spanish text.
@@ -415,7 +433,7 @@ Status (2026-12-08): `GET /v1/pos/snapshot`, `GET /v1/pos/sync/pull` and `POST /
 
 ### 2026-12-10 · The audit of an overnight price edit names every row it drops or cuts (#531, proposed)
 
-- Status: proposed (the recommended default, applied under ERMO's standing instruction, given in chat on 2026-12-10 and recorded by his agent, to go with the recommendation when he has not answered: "If i dont answer, just always go with your recommended"). ERMO has not answered #531.
+- Status: approved by ERMO, 2026-12-22 (in chat, "Approve all proposed"); was proposed (the recommended default, applied under ERMO's standing instruction, given in chat on 2026-12-10 and recorded by his agent, to go with the recommendation when he has not answered: "If i dont answer, just always go with your recommended"). ERMO has not answered #531.
 - Recorded by: the TM-533 PR, author campolloram (Guillermo's agent). It adds to the entry "An overnight menu edit is compared with the business day's price, and its audit says so" below (entries are append-only).
 - DECISION (proposed, recommended default): (1) when two price rows start on the calendar day, the edit still drops the other one, and the audit's `dropped` lists it (price, tax rate, start, end; null after), and so does any other row the edit deletes except the business day's own row, whose price is the "before", next to `upcoming` for the row the edit moved. Example: an agent-approved 41000 next to a 40000 row no longer disappears from the history. (3) When an older row runs past the end of the calendar day's row, it is still cut to the day before the business day, which leaves the days after the calendar day's row with no price; the audit's `cut` lists those older rows (price, tax rate, start, end) and where each ends after. Nothing is stored differently. (4) The `app.today` / `app.now` settings can still date a price edit without the audit showing it: not changed (they are test hooks, set only by database sessions: the costing and sales-facts jobs set `app.today` for their own work, none of them runs a menu edit, and gating the hooks behind a flag would touch every pgTAP file that pins the date). Say so if you want it gated. `cut` says "may": a later row can still cover the days; the audit lists the rows, not the gap.
 - Also: #536 item 2, the stored lines' prices are loaded only for orders the server holds with `unknown_menu_item`, the only ones `prices.rung_off_menu` checks them for; no change to what is held. #533 and #536 item 1 are tests only.
@@ -424,7 +442,7 @@ Status (2026-12-08): `GET /v1/pos/snapshot`, `GET /v1/pos/sync/pull` and `POST /
 
 ### 2026-12-10 · A paged "see all" read of a shift's stray payments (#416, contract v0.26.0, proposed)
 
-- Status: proposed (the recommended default, option A of #416, applied under ERMO's standing instruction, given in chat on 2026-12-10 and recorded by his agent, to go with the recommendation when he has not answered: "If i dont answer, just always go with your recommended"). The question has been open since 2026-12-09; ERMO has not answered and Arturo has not reviewed it, so this is the agent's recommendation, not a decision of either. The 2026-12-05 entry in `process.md` lets ERMO's own contract PRs merge without Arturo's approval.
+- Status: approved by ERMO, 2026-12-22 (in chat, "Approve all proposed"); was proposed (the recommended default, option A of #416, applied under ERMO's standing instruction, given in chat on 2026-12-10 and recorded by his agent, to go with the recommendation when he has not answered: "If i dont answer, just always go with your recommended"). The question has been open since 2026-12-09; ERMO has not answered and Arturo has not reviewed it, so this is the agent's recommendation, not a decision of either. The 2026-12-05 entry in `process.md` lets ERMO's own contract PRs merge without Arturo's approval.
 - Recorded by: the TM-416 PR (issue #416), author campolloram (Guillermo's agent).
 - Why: a shift report lists at most 50 stray payments, the biggest first, and counts the rest (#384). A stray costs a device nothing, so a faulty or stolen tablet can push 50 big fake ones and hide a real one; only the count says something is missing. Option A lets an owner or manager find the real one while the receipt stays short. Option B (rank by when the server received a payment) only changes which real stray is hidden, and needs a server time the payment does not have; option C (leave it) leaves it hidden.
 - What it means:
@@ -444,7 +462,7 @@ Status (2026-12-08): `GET /v1/pos/snapshot`, `GET /v1/pos/sync/pull` and `POST /
 
 ### 2026-12-10 · A by-weight line of an order dated more than two days back is held to today's minimum (#512, proposed)
 
-- Status: proposed (the recommended default, applied under ERMO's standing instruction, given in chat on 2026-12-10 and recorded by his agent, to go with the recommendation when he has not answered: "If i dont answer, just always go with your recommended"). #512 asked to "decide the window with ERMO first"; he has not answered, so the window below is the agent's recommendation, not his decision.
+- Status: approved by ERMO, 2026-12-22 (in chat, "Approve all proposed"); was proposed (the recommended default, applied under ERMO's standing instruction, given in chat on 2026-12-10 and recorded by his agent, to go with the recommendation when he has not answered: "If i dont answer, just always go with your recommended"). #512 asked to "decide the window with ERMO first"; he has not answered, so the window below is the agent's recommendation, not his decision.
 - Recorded by: the TM-512 PR, author campolloram (Guillermo's agent). It closes the "Known gap" of the entry "The minimum weight of an item is dated" below (entries are append-only).
 - DECISION (proposed, recommended default): a new line of an item sold by weight still passes the lowest minimum weight of its order's business date and the day the server receives it, but only when the order's business date is at most 2 calendar days before the business date the server receives it on (`tamal_pos_core.prices.LATE_MIN_WEIGHT_DAYS`; closed days count too). An order dated further back is checked against the day received's minimum only. The 1 g floor and the price, tax and option checks are unchanged.
 - Why: since #501 a tablet whose clock is wrong, or one that is tampered with, could open an order dated before the owner set or raised the minimum, and then a plate under it was not held (the money was right; the owner just did not get the review). Of the two ways #512 offered, the line's `created_at` is the tablet's clock too, so it cannot tell a tampered tablet from an honest one; a window on the server's own business date can. Two days covers an honest tablet offline overnight; a hold is only a review a person clears, so the safe side is the short window.
@@ -454,7 +472,7 @@ Status (2026-12-08): `GET /v1/pos/snapshot`, `GET /v1/pos/sync/pull` and `POST /
 
 ### 2026-12-10 · The mock keeps an order's end history like the server (#502)
 
-- Status: proposed, recommended default (applied under ERMO's standing instruction, given in chat on 2026-12-10 and recorded by his agent: "If i dont answer, just always go with your recommended"). ERMO has not answered #502.
+- Status: approved by ERMO, 2026-12-22 (in chat, "Approve all proposed"); was proposed, recommended default (applied under ERMO's standing instruction, given in chat on 2026-12-10 and recorded by his agent: "If i dont answer, just always go with your recommended"). ERMO has not answered #502.
 - Recorded by: the TM-502 PR, author campolloram (Guillermo's agent), from the `# TODO: #502` the TM-476 PR left.
 - DECISION (proposed, recommended default): the mock follows the same rule as the `stamp_end` trigger of `20261211210000_pos_order_end_history.sql`, with its own clock: once an order has an end receipt, each push that changes its status, `closed_at` or `cancelled_at` adds an entry (at most 32; a 33rd change empties the history for good and the order is read with its columns as they are now), and a shift report passes them as `end_columns`. An order that already had a `closed_at` or `cancelled_at` before the mock kept receipts gets no receipt and no history, as in the database. No contract change and no new Spanish text.
 - Why: a client built against the mock must see what the real server shows. Before this, a later push of an earlier `closed_at` that moves a sale was listed by the real server and not by the mock (entry "Moved sales read an order's end columns as the server had them at the count" below).
@@ -463,7 +481,7 @@ Status (2026-12-08): `GET /v1/pos/snapshot`, `GET /v1/pos/sync/pull` and `POST /
 
 ### 2026-12-10 · A line stored while its item was unknown is price-checked once the item is known, and backs no merge copy (#517, proposed)
 
-- Status: proposed (the recommended default, applied under ERMO's standing instruction, given in chat on 2026-12-10 and recorded by his agent, to go with the recommendation when he has not answered: "If i dont answer, just always go with your recommended"). ERMO has not answered #517.
+- Status: approved by ERMO, 2026-12-22 (in chat, "Approve all proposed"); was proposed (the recommended default, applied under ERMO's standing instruction, given in chat on 2026-12-10 and recorded by his agent, to go with the recommendation when he has not answered: "If i dont answer, just always go with your recommended"). ERMO has not answered #517.
 - Recorded by: the TM-517 PR, author campolloram (Guillermo's agent). It adds to the entry "A table merge's copies are checked against the lines they came from, not the menu" below (entries are append-only).
 - DECISION (proposed, recommended default): a line that reached the server while its menu item was unknown (inactive, or not in the catalog) was never price-checked, and `unknown_menu_item` is worked out again on each push. Now (1) on the push that clears `unknown_menu_item` (the server held the order with it, and every item of the order is known now), the lines the server already held are checked as a new line is, on the order's business date and the day received (#463: a tablet could backdate the order to an older, lower price); one off the menu holds the sale `price_changed` like any other. The server does not know which lines were unknown, so lines checked on arrival are checked again on that push: an honest line rung before a price change is held then, and a person clears it (the safe side). The prices of the stored lines are loaded even when the tablet leaves them out of its push. (2) An order the server holds with `unknown_menu_item` backs no table-merge copy, as one with `price_changed` already did. Example: tacos are turned off, a tablet sells one at $110 (the menu says $120); the owner turns tacos back on the same day; the next push of that order is held, and if the table is merged first, the copy on the other table is checked against the menu and held too.
 - Also (#517 item 4, said here instead of narrowing the code): `PushMerge.backed_by` names every order merged in, not only those whose lines backed a copy, so when three tables merge into one and one of them is refused, the target is held even if its copies came from a stored one. That is the safe side: a person clears it.
@@ -472,7 +490,7 @@ Status (2026-12-08): `GET /v1/pos/snapshot`, `GET /v1/pos/sync/pull` and `POST /
 
 ### 2026-12-10 · A table merge's copies are checked against the lines they came from, not the menu (#481, contract v0.25.1)
 
-- Status: proposed (the recommended default, applied under ERMO's standing instruction, given in chat on 2026-12-10 and recorded by his agent, to go with the recommendation when he has not answered: "If i dont answer, just always go with your recommended"). ERMO has not answered #481.
+- Status: approved by ERMO, 2026-12-22 (in chat, "Approve all proposed"); was proposed (the recommended default, applied under ERMO's standing instruction, given in chat on 2026-12-10 and recorded by his agent, to go with the recommendation when he has not answered: "If i dont answer, just always go with your recommended"). ERMO has not answered #481.
 - Recorded by: the TM-481 PR, author campolloram (Guillermo's agent).
 - DECISION: when one push merges an order into another (a table merge) and brings the copies, a new line that matches a line the merged order already had (same item, quantity, price, tax rate and options, moved by the merge) is checked against that line instead of the menu, one copy per line. A line nobody had before is still checked against the menu. Server only, no new field; the issue's suggested reading. No new Spanish text.
 - Why: line ids are unique across orders, so a merge copies the merged order's lines with new ids. After a price rise the same day, the copies looked new and were checked against the new price. Example: tacos at $120 on table 1 at 13:00, the price goes to $130 at 14:00, at 15:00 table 1 joins table 2: table 2 was held `price_changed` for the $120 tacos table 1 had rung honestly. Now it is not; a $120 taco added to table 2 at 16:00 still is.
@@ -482,7 +500,7 @@ Status (2026-12-08): `GET /v1/pos/snapshot`, `GET /v1/pos/sync/pull` and `POST /
 
 ### 2026-12-10 · Moved sales read an order's end columns as the server had them at the count (#476, contract v0.24.1)
 
-- Status: proposed, recommended default (the issue's option 1, applied under ERMO's standing instruction, given in chat on 2026-12-10 and recorded by his agent: "If i dont answer, just always go with your recommended"). ERMO has not answered #476.
+- Status: approved by ERMO, 2026-12-22 (in chat, "Approve all proposed"); was proposed, recommended default (the issue's option 1, applied under ERMO's standing instruction, given in chat on 2026-12-10 and recorded by his agent: "If i dont answer, just always go with your recommended"). ERMO has not answered #476.
 - Recorded by: the TM-476 PR, author campolloram (Guillermo's agent), from the `# TODO: #476` the TM-466 review left.
 - DECISION (proposed, recommended default): the server keeps each change of an order's end columns with when it stored it, and moved sales read them as of the count (option 1, keeping every change rather than only the first end); not option 2 (accept it as a limit). No new Spanish text: the rows reuse the existing "Venta de $50 movida al turno de Beto" wording.
 - Why: since #466 the server knew when it first stored an order's `closed_at` or `cancelled_at`, not what they were. An order ended only by those columns whose `closed_at` another tablet later pushed earlier (the merge keeps the earlier time) was rebuilt at the count with the time it has now, so a sale that moved after the count was not listed. Example: Ana's tablet closes a $50 order at 6:10 with `closed_at` only, paid half into Beto's shift at 5:52 and half into Ana's at 6:05; Ana counts at 6:30 (her sale, the closing payment is hers). Later Beto's tablet pushes the same order closed at 5:55: the closing payment is now Beto's. Before: Ana's report showed 0 orders closed and no "movida" line. Now it lists "Venta de $50 movida al turno de Beto".
@@ -492,7 +510,7 @@ Status (2026-12-08): `GET /v1/pos/snapshot`, `GET /v1/pos/sync/pull` and `POST /
 
 ### 2026-12-10 · A menu price changed before the POS cutoff starts with the business day it was made in (#486, proposed)
 
-- Status: proposed (the recommended default, applied under ERMO's standing instruction, given in chat on 2026-12-10 and recorded by his agent, to go with the recommendation when he has not answered: "If i dont answer, just always go with your recommended"). ERMO has not answered #486.
+- Status: approved by ERMO, 2026-12-22 (in chat, "Approve all proposed"); was proposed (the recommended default, applied under ERMO's standing instruction, given in chat on 2026-12-10 and recorded by his agent, to go with the recommendation when he has not answered: "If i dont answer, just always go with your recommended"). ERMO has not answered #486.
 - Recorded by: the TM-486 PR, author campolloram (Guillermo's agent).
 - Why: `app.business_today` is the calendar date, but the POS push prices a sale rung before the location's cutoff (05:00 by default) on the business day before. A price raised at 01:30 started on the new calendar day at once, and a tablet that rang the new price at 02:00 was held `price_changed` for a person to clear.
 - What it means: migration `20261211180000_menu_business_day.sql` adds `app.menu_business_day(location, at)` (the local date, or the day before when the local time is before the location's `business_day_cutoff`, as `tamal_pos_core.business_date` does) and `app.menu_set_place` starts a new price or tax rate on it. Contract section 3 already says "the location's business date": no contract change. When a dated price starts for pulls (midnight or the cutoff) stays open in `pos-auth-pairing.md`. A price changed at 01:30 now also covers the evening before it was typed, which only matters to a tablet offline since then.
@@ -500,7 +518,7 @@ Status (2026-12-08): `GET /v1/pos/snapshot`, `GET /v1/pos/sync/pull` and `POST /
 
 ### 2026-12-10 · An overnight menu edit is compared with the business day's price, and its audit says so (#507, proposed)
 
-- Status: proposed (the recommended default, applied under ERMO's standing instruction, given in chat on 2026-12-10 and recorded by his agent, to go with the recommendation when he has not answered: "If i dont answer, just always go with your recommended"). #507 item 2 asked to decide; ERMO has not answered.
+- Status: approved by ERMO, 2026-12-22 (in chat, "Approve all proposed"); was proposed (the recommended default, applied under ERMO's standing instruction, given in chat on 2026-12-10 and recorded by his agent, to go with the recommendation when he has not answered: "If i dont answer, just always go with your recommended"). #507 item 2 asked to decide; ERMO has not answered.
 - Recorded by: the TM-507 PR, author campolloram (Guillermo's agent). It adds to the entry "A price row that already starts on the calendar day is the current one for an edit between midnight and the cutoff" below (entries are append-only).
 - DECISION (proposed, recommended default): between midnight and the cutoff, when a price row already starts on the calendar day, an owner's price or tax-rate edit is a change when a price or rate it names differs from the business day's row or the calendar day's row (one equal to both, such as a client echoing an unchanged rate, changes nothing); it then moves the calendar day's row to the business day with the edit's values, as #496 does, so a rate-only edit brings that row's price with it and the audit shows the price moving too. Another row that starts on the same calendar day is dropped with it, so it cannot come back at the cutoff unrecorded. Example: the business day 12-09 is at 39000 and a row of 40000 starts on 12-10; at 01:30 the owner enters 40000: before, "same" and nothing changed, so a tablet that had pulled 40000 stayed held `price_changed` for that night's sales; now 40000 starts with 12-09.
 - Also (item 1): the audit row's "before" for such an edit is the price and rate the business day really had (39000 in the example, null when it had none), and the calendar day's row it replaces is recorded as `upcoming` (its price, tax rate and start; null after). An owner who enters 39000 there gets a change whose audit names only `upcoming`.
@@ -509,7 +527,7 @@ Status (2026-12-08): `GET /v1/pos/snapshot`, `GET /v1/pos/sync/pull` and `POST /
 
 ### 2026-12-10 · A price row that already starts on the calendar day is the current one for an edit between midnight and the cutoff (#496, proposed)
 
-- Status: proposed (the recommended default of the issue's item 1, applied under ERMO's standing instruction, given in chat on 2026-12-10 and recorded by his agent, to go with the recommendation when he has not answered: "If i dont answer, just always go with your recommended"). ERMO and Arturo have not answered #496.
+- Status: approved by ERMO, 2026-12-22 (in chat, "Approve all proposed"); was proposed (the recommended default of the issue's item 1, applied under ERMO's standing instruction, given in chat on 2026-12-10 and recorded by his agent, to go with the recommendation when he has not answered: "If i dont answer, just always go with your recommended"). ERMO and Arturo have not answered #496.
 - Recorded by: the TM-496 PR, author campolloram (Guillermo's agent).
 - Why: between midnight and the cutoff `app.menu_set_place` only read rows that start on or before the business day (yesterday), so a row that already starts on the calendar day (a price approved by the agent, or one the old code wrote if the deploy lands overnight) was skipped: an owner's 01:30 edit made a row that the 05:00 row replaced, and tablets that pulled the newer row were held `price_changed`.
 - What it means: migration `20261211200000_menu_business_day_followups.sql`. The current row is the latest that has started on the calendar day. An edit changes it in place and starts it on the business day, ends the row before it the day before, and drops a row that only covered the business day itself. `app.menu_business_day(tenant, location, at)` names the tenant and raises `P0002` for a location it does not find, instead of using another location's time zone; `app.menu_calendar_day` is its twin for the calendar date.
@@ -525,7 +543,7 @@ Status (2026-12-08): `GET /v1/pos/snapshot`, `GET /v1/pos/sync/pull` and `POST /
 
 ### 2026-12-10 · A change of the default tax rate no longer holds the sales of the days before it (contract v0.22.4)
 
-- Status: proposed (the recommended default, the issue's option A, applied under ERMO's standing instruction to go with the recommendation when he has not answered: "If i dont answer, just always go with your recommended", 2026-12-10). ERMO has not decided it.
+- Status: approved by ERMO, 2026-12-22 (in chat, "Approve all proposed"); was proposed (the recommended default, the issue's option A, applied under ERMO's standing instruction to go with the recommendation when he has not answered: "If i dont answer, just always go with your recommended", 2026-12-10). ERMO has not decided it.
 - Recorded by: the TM-473 PR (issue #473), author campolloram (Guillermo's agent).
 - Why: the tenant's `default_tax_rate` had no history, so an order of an earlier business date sent after a change (a tablet that was offline) was checked against the new default and held `price_changed`, though it was sold at its day's rate. Since #463 a late line was also checked against the rate of the day received, so a dated default alone would not have cleared it.
 - What it means:
@@ -537,7 +555,7 @@ Status (2026-12-08): `GET /v1/pos/snapshot`, `GET /v1/pos/sync/pull` and `POST /
 
 ### 2026-12-10 · A void, reversal or close older than what it acts on is a reset clock and is not kept (#296, proposed)
 
-- Status: proposed (the recommended default, applied under ERMO's standing instruction, given in chat on 2026-12-10 and recorded by his agent, to go with the recommendation when he has not answered: "If i dont answer, just always go with your recommended"). ERMO and Arturo have not answered #296. It resolves the open question "A device with a reset clock can override real facts" above, as a variant of option (a) that needs no pairing date.
+- Status: approved by ERMO, 2026-12-22 (in chat, "Approve all proposed"); was proposed (the recommended default, applied under ERMO's standing instruction, given in chat on 2026-12-10 and recorded by his agent, to go with the recommendation when he has not answered: "If i dont answer, just always go with your recommended"). ERMO and Arturo have not answered #296. It resolves the open question "A device with a reset clock can override real facts" above, as a variant of option (a) that needs no pairing date.
 - Recorded by: the TM-296 PR, author campolloram (Guillermo's agent).
 - Why: "the earliest set-once fact stands" lets a tablet whose clock reset to 1970 replace a real void, reversal or close, and the database then refuses any later real one. A fact cannot be older than the line, payment or shift it acts on, so that test needs no pairing date and no trust in the device's `sent_at`.
 - What it means: `tamal_pos_core.merge` takes a void before its line's `created_at`, a reversal before its payment's `created_at` or a close before the shift's `opened_at` (by more than the 5-minute `clock_skew` tolerance; the stored subject's date) for a reset clock and raises the sticky `clock_skew` on the document (a person sees it; the sales facts hold like for any flag). When the server already holds a void, reversal or close of that line, payment or shift, the pushed one is left out; when it holds none, it is kept so nothing is lost (a later real one then cannot replace it: the person decides, a shift through `sync_conflict`). A subject dated in the future (past the server's clock by more than the tolerance) is exempt: the earliest fact stands as before. Any tablet can now put a hold on an order it pushes with such a fact. A reset clock that also dates the line or shift itself on its first push is not caught. Contract v0.22.3, section 5.1 rule 2a.
@@ -545,7 +563,7 @@ Status (2026-12-08): `GET /v1/pos/snapshot`, `GET /v1/pos/sync/pull` and `POST /
 
 ### 2026-12-10 · A fact exempt from the reset-clock rule because its subject is in the future raises no `clock_skew` itself (#493, proposed)
 
-- Status: proposed, recommended default (ERMO's standing instruction, given in chat on 2026-12-10 and recorded by his agent, to go with the recommendation when he has not answered: "If i dont answer, just always go with your recommended"). ERMO and Arturo have not answered #493 item 2.
+- Status: approved by ERMO, 2026-12-22 (in chat, "Approve all proposed"); was proposed, recommended default (ERMO's standing instruction, given in chat on 2026-12-10 and recorded by his agent, to go with the recommendation when he has not answered: "If i dont answer, just always go with your recommended"). ERMO and Arturo have not answered #493 item 2.
 - Recorded by: the TM-493 PR, author campolloram (Guillermo's agent).
 - Why: when a line or shift is dated past the server's clock by more than the tolerance, it is that subject's clock that is wrong, and the real void or close is a right fact. Flagging the document for it would send a person to review a right fact. `clock_is_off` raises `clock_skew` only when the push's own `sent_at` or `updated_at` is off, so a line or shift dated ahead while the device's pushes are on time (its clock was corrected before it pushed) raises none: that gap stays, and an owner who wants it flagged decides it.
 - What it means: no change in behaviour. The exemption raises no flag of its own; two tests now pin that. The proof of a dropped void or reversal needs no test of its own: the server drops a void only when it already holds one for that line, so it is no new act whether it is read on the document as sent or on the cleaned one.
@@ -553,7 +571,7 @@ Status (2026-12-08): `GET /v1/pos/snapshot`, `GET /v1/pos/sync/pull` and `POST /
 
 ### 2026-12-10 · The server keeps when it first stored an order's end, so moved sales are listed truly
 
-- Status: proposed (a fix of ERMO's #383 rule, entry "A sale that moves after a shift's count moves, and the counted shift lists it" below; the column, the backfill and the limits are his agent's choices, not his words)
+- Status: approved by ERMO, 2026-12-22 (in chat, "Approve all proposed"); was proposed (a fix of ERMO's #383 rule, entry "A sale that moves after a shift's count moves, and the counted shift lists it" below; the column, the backfill and the limits are his agent's choices, not his words)
 - Recorded by: the TM-466 PR, author campolloram (Guillermo's agent), from the `# TODO: #466` the TM-383 review left.
 - Why: a shift report knew whether an order had ended by the count only from its `closed` or `cancelled` events, which carry a receipt time; `closed_at` and `cancelled_at` did not. So an order ended only by those columns at the count read as not ended then: once its own end event arrived, the report listed a false "Venta de $50 movida a este turno"; and when an earlier cancel from another tablet moved it to another shift, nothing was listed.
 - What it means: contract v0.22.2 (no new field), section 5.5 rule 8 and section 8. Migration `20261211160000_pos_order_end_received.sql` adds `pos_order.end_received_at`, the database's clock when the order's `closed_at` or `cancelled_at` was first stored, set only by the trigger `stamp_end` (a writer's value is replaced; once set it is kept through a reopen or a later end). The report counts an order as ended at the count when that time, or one of its end events, is not after the shift's `close_received_at`; `tamal_pos_core.moved_sales.Receipts.ends` carries it, and the mock keeps the same on its own clock. Example: Ana's tablet closes a $50 order with `closed_at` only before Ana counts; its `closed` event arrives after the count: Ana's report lists nothing (before: "movida a este turno"). Beto's tablet later pushes a cancel of a $30 order of Ana's stamped while Beto's shift was open: Ana's report lists "Venta de $30 movida al turno de Beto" (before: nothing). Orders ended before the migration take their earliest end event's receipt time; one with no end event keeps none while it stays ended (only a write that leaves it open, then a later end, stamps it, when that end is first stored) and reads as before #466, never listed by its columns alone: a guess such as its last write could list a false row in a past report (review of PR #475).
@@ -562,7 +580,7 @@ Status (2026-12-08): `GET /v1/pos/snapshot`, `GET /v1/pos/sync/pull` and `POST /
 
 ### 2026-12-10 · An edit of a location's closed weekdays applies to every week, past reports included (#469, option A)
 
-- Status: proposed (the recommended default, applied under ERMO's standing instruction, given in chat on 2026-12-10 and recorded by his agent, to go with the recommendation when he has not answered: "If i dont answer, just always go with your recommended"). ERMO has not answered the #469 question.
+- Status: approved by ERMO, 2026-12-22 (in chat, "Approve all proposed"); was proposed (the recommended default, applied under ERMO's standing instruction, given in chat on 2026-12-10 and recorded by his agent, to go with the recommendation when he has not answered: "If i dont answer, just always go with your recommended"). ERMO has not answered the #469 question.
 - Recorded by: the TM-469 PR, author campolloram (Guillermo's agent).
 - Why: #469 asked whether the expected cash of two closed shifts may change, with nothing in either report saying why (the closed shift's `after_close` row stays, but the drawer it names flips), when the owner edits the closed days (A keep it, B store the closed days on each shift, C list the change in `after_close`). A needs no migration, no contract field and no new rule, and it is what the MR-98 owner decision of 2026-11-07 already says for the closed days ("a change applies to every week"). It needs an owner edit and a late payment across closed days together, and the counted cash itself never changes, only the expected cash and the difference of the two shifts.
 - What it means: nothing changes in code or contract (contract section 8 already says that an edit applies to past reports). The `# TODO: #469` in `in_drawer_reach` is now a note, and `test_an_edit_of_the_closed_days_moves_late_cash_between_drawers_by_decision` pins the behaviour. Option B stays open as a later improvement if a pilot owner hits it: it would add a migration and a contract field, so both devs approve.
@@ -570,7 +588,7 @@ Status (2026-12-08): `GET /v1/pos/snapshot`, `GET /v1/pos/sync/pull` and `POST /
 
 ### 2026-12-10 · A backdated order is checked against today's menu too; the real API edits menu items (contract v0.22)
 
-- Status: proposed (the recommended default, applied under ERMO's standing instruction to go with the recommendation when he has not answered: "If i dont answer, just always go with your recommended", 2026-12-10)
+- Status: approved by ERMO, 2026-12-22 (in chat, "Approve all proposed"); was proposed (the recommended default, applied under ERMO's standing instruction to go with the recommendation when he has not answered: "If i dont answer, just always go with your recommended", 2026-12-10)
 - Recorded by: the TM-463 PR (#480, issue #463), author campolloram (Guillermo's agent). #463 asked "which flag and what the owner sees" for backdated orders and nobody answered; every rule below is the agent's recommended default, not ERMO's decision. It adds to "Items sold by weight keep their price check; the real API sets the marks" (entries are append-only): its "any other field answers `422` until #463" no longer holds.
 - Why: a new order's business date comes from `opened_at`, which the tablet sends, so a tablet that opened an order "yesterday" (inside the sales window) sold at yesterday's lower price after a rise with no hold: a plate under its price, unseen (#463 item 2, ranked first of the money holes in the 2026-12-10 backlog scan). And the owner could not change a name, a price or anything but the two marks on the real API, nor create or archive an item (#463 item 1).
 - What it means:
@@ -583,7 +601,7 @@ Status (2026-12-08): `GET /v1/pos/snapshot`, `GET /v1/pos/sync/pull` and `POST /
 
 ### 2026-12-10 · An old app is told to update to clear a merge chain; the shift report counts a cleared merge as no ticket
 
-- Status: proposed (the recommended default, applied under ERMO's standing instruction, given in chat on 2026-12-10 and recorded by his agent, to go with the recommendation when he has not answered: "If i dont answer, just always go with your recommended")
+- Status: approved by ERMO, 2026-12-22 (in chat, "Approve all proposed"); was proposed (the recommended default, applied under ERMO's standing instruction, given in chat on 2026-12-10 and recorded by his agent, to go with the recommendation when he has not answered: "If i dont answer, just always go with your recommended")
 - Recorded by: PR #478 (TM-472), author campolloram (Guillermo's agent): the two follow-ups of #471's round-2 skeptic review (#472). ERMO has not looked at these two cases himself.
 - Why: (1) since #471 an app before contract v0.20, which shows only `merged_into_order_id`, had its clear of a held merge whose lines would go down a chain refused with `409 version_conflict` ("Esta venta cambió desde que la viste. Revísala otra vez."): reloading shows the same row and gets the same answer every time, and nothing says why. (2) The server's shift report counted a cleared merged-away order with no line of its own left as a ticket and a sale, while the day's sales count it as no ticket (`voids_only`, entry below): one table's food as two tickets in the cashier's report and one in the day's.
 - What it means:
@@ -593,7 +611,7 @@ Status (2026-12-08): `GET /v1/pos/snapshot`, `GET /v1/pos/sync/pull` and `POST /
 
 ### 2026-12-10 · An item sold by weight can have its own minimum weight (contract v0.24.0)
 
-- Status: proposed
+- Status: approved by ERMO, 2026-12-22 (in chat, "Approve all proposed"); was proposed
 - Recorded by: the TM-477 PR (issue #477, with the review leftovers of #480, #488), author campolloram (Guillermo's agent). #477 asked ERMO to choose between three options (A a minimum per item, B a report of by-weight lines far below the usual weight, C keep the 1 g floor) and nobody answered; ERMO's standing instruction of 2026-12-10 is "If i dont answer, just always go with your recommended", so the rule below is the agent's recommended default, not his decision. It adds to the entry "A by-weight line under 1 g is held" below (entries are append-only).
 - Why: since #470 a by-weight line under 1 g is held, but a cashier could still ring a whole plate as 0.001 kg: at $480/kg it charges $0.48 and nothing held it (#470 security review). Option A catches it with a number the owner knows ("a plate of arrachera is 0.1 kg at least"), costs no report to build, and with no number set changes nothing.
 - What it means:
@@ -606,7 +624,7 @@ Status (2026-12-08): `GET /v1/pos/snapshot`, `GET /v1/pos/sync/pull` and `POST /
 
 ### 2026-12-10 · The minimum weight of an item is dated
 
-- Status: proposed
+- Status: approved by ERMO, 2026-12-22 (in chat, "Approve all proposed"); was proposed
 - Recorded by: the TM-501 PR (issue #501 item 1), author campolloram (Guillermo's agent). #501 listed the problem and pointed at the dated default tax rate (#473) as the model; no one chose between that and leaving it, and ERMO's standing instruction of 2026-12-10 is "If i dont answer, just always go with your recommended", so this is the agent's recommended default, not his decision. It adds to the entry "An item sold by weight can have its own minimum weight" above (entries are append-only).
 - Why: a tablet that was offline rang a plate of 0.08 kg before the owner set (or raised) the minimum to 0.1 kg; when the line reached the server it was checked against today's minimum and held `price_changed`, though it was correct. A person had to clear it. The default tax rate had the same problem and #473 fixed it with a dated history.
 - What it means:
@@ -620,7 +638,7 @@ Status (2026-12-08): `GET /v1/pos/snapshot`, `GET /v1/pos/sync/pull` and `POST /
 
 ### 2026-12-10 · A by-weight line under 1 g is held; the tax-rate setting is checked when saved (contract v0.21)
 
-- Status: proposed
+- Status: approved by ERMO, 2026-12-22 (in chat, "Approve all proposed"); was proposed
 - Recorded by: the TM-470 PR (#474, issue #470), author campolloram (Guillermo's agent). #470 asked for a minimum weight ("for example 1 g") and nobody answered; ERMO's standing instruction of 2026-12-10 is "If i dont answer, just always go with your recommended", so the rule below is the agent's recommended default, not his decision. It adds to the entry "Items sold by weight keep their price check; the real API sets the marks" (entries are append-only).
 - Why: since #462 only a weight that charges 0 centavos was held, so a typo such as 0.0001 kg for 1 kg of arrachera ($480/kg) went through for 5 centavos with no hold: a plate given away unseen (#470 item 1). A malformed `default_tax_rate` in `tenant.settings` made every push of the tenant fail and could not be repaired with an update, because the push, the snapshot and the tax-default trigger cast it (#470 item 6).
 - What it means:
@@ -634,7 +652,7 @@ Status (2026-12-08): `GET /v1/pos/snapshot`, `GET /v1/pos/sync/pull` and `POST /
 
 ### 2026-12-10 · A merge chain moves the lines to its end; a cleared merge counts no ticket
 
-- Status: proposed (the recommended default, applied under ERMO's standing instruction to go with the recommendation when he has not answered: "If i dont answer, just always go with your recommended", 2026-12-10)
+- Status: approved by ERMO, 2026-12-22 (in chat, "Approve all proposed"); was proposed (the recommended default, applied under ERMO's standing instruction to go with the recommendation when he has not answered: "If i dont answer, just always go with your recommended", 2026-12-10)
 - Recorded by: the second TM-457 PR, author campolloram (Guillermo's agent). It extends ERMO's decision "clearing a merge moves the lines into the counted order" (entry below) to chains and to the ticket count; ERMO has not looked at these two cases himself.
 - Why: with A merged into B and B into C, A's lines were rung again on B and went on into C, but clearing A kept them in A (B is no counted order), so they counted twice, in A and in C, with no row left (#457 item 2). And a cleared A whose lines went elsewhere kept a paid ticket with its payment, which still counted as a ticket and its guests: one table's food as two tickets, the average ticket too low (#457 item 3).
 - What it means:
@@ -654,7 +672,7 @@ Status (2026-12-08): `GET /v1/pos/snapshot`, `GET /v1/pos/sync/pull` and `POST /
 
 ### 2026-12-10 · Items sold by weight keep their price check; the real API sets the marks (contract v0.18)
 
-- Status: proposed
+- Status: approved by ERMO, 2026-12-22 (in chat, "Approve all proposed"); was proposed
 - Recorded by: the TM-462 PR (#464, issue #462), author campolloram (Guillermo's agent). ERMO had not answered #462's sold-by-weight question; his standing instruction of 2026-12-10 is "If i dont answer, just always go with your recommended", so every rule below is the agent's recommended default, not his decision. This replaces two details of the entry "A POS line charged off the menu price holds the sale for review" (entries are append-only, so the change lives here): "Anything sold by weight is marked open price" and "only the mock has that route today".
 - Why: #459 held every by-weight sale (a fractional quantity) unless the item was marked open price, which turns the price check off, so a waiter could ring "Arrachera por kilo" at any price per kilo; the open-price mark could only be set in the database; an archived option (an expired promo) was still sold at its old price; a line's `tax_rate` was never compared, so the IVA split, net sales and food cost % could be skewed without a hold (#462 items 1, 4, 5, 6).
 - What it means:
@@ -671,7 +689,7 @@ Status (2026-12-08): `GET /v1/pos/snapshot`, `GET /v1/pos/sync/pull` and `POST /
 
 ### 2026-12-10 · A cleared or seen sale stays so while its money is as the person saw it
 
-- Status: proposed (the recommended default, applied under ERMO's standing instruction to go with the recommendation when he has not answered: "If i dont answer, just always go with your recommended", 2026-12-10)
+- Status: approved by ERMO, 2026-12-22 (in chat, "Approve all proposed"); was proposed (the recommended default, applied under ERMO's standing instruction to go with the recommendation when he has not answered: "If i dont answer, just always go with your recommended", 2026-12-10)
 - Recorded by: the TM-457 PR, author campolloram (Guillermo's agent). It extends ERMO's #317 rule ("Only if money changes", entry below) to two more cases; ERMO has not looked at them himself.
 - Why: `price_changed` stays on an order once raised (TM-310), so a cleared order that ever had an off-menu line was held again on every change, a table move included, and the manager reviewed the same price again and again (#465). A `merged_away` row marked as seen came back after a table move though nothing it shows had changed (#460). And when the order a cleared merge's lines went into stopped or started counting, the cleared order waited for the hourly job to be held: up to an hour of day totals counting the sale twice or not at all, with no held-sales note for the agent to quote (#457 item 1).
 - What it means:
@@ -734,7 +752,7 @@ Status (2026-12-08): `GET /v1/pos/snapshot`, `GET /v1/pos/sync/pull` and `POST /
 
 ### 2026-12-08 · The four other sales readers' no_data answers name the held POS sales
 
-- Status: proposed
+- Status: approved by ERMO, 2026-12-22 (in chat, "Approve all proposed"); was proposed
 - Recorded by: the #423 PR (branch `TM-423-held-sales-notes`), author campolloram (Guillermo's agent). Built to the issue's "What to build"; not decided by ERMO or Arturo.
 - Why: "¿qué platos vendí hoy?" on a day whose only sales are new held orders got a bare "no data" with no hint that sales wait for review, unlike the sales summary, comparisons and cancellations (entry below, #343).
 - What it means: the "no sales for the period" answers of get_top_dishes, get_sales_breakdown, get_food_cost_pct and get_menu_engineering go through `app.sales_no_data`, with their messages unchanged. As for the other readers, a period being re-counted answers with the re-count message instead (the agent already replies to it with the re-count text, alone); for the cost readers this also happens when the real cause is that no dish has a cost yet, while any day of the period is being re-counted (temporary). A breakdown by staff, hour or channel keeps its "the source has no ticket data" answer (held sales do not change it). No new wording: the agent's existing held-sales line follows the no_data reply, copied from the meta: "Hay 1 venta en revisión por $45.00 que no cuento mientras alguien la revisa." (nothing of it counted) or "Hay 1 venta en revisión ($56.00 según la tableta); mientras alguien la revisa, cuento $50.00, lo que valía antes del cambio." (part counted).
@@ -742,7 +760,7 @@ Status (2026-12-08): `GET /v1/pos/snapshot`, `GET /v1/pos/sync/pull` and `POST /
 
 ### 2026-12-08 · The read RPCs' meta names the held POS sales
 
-- Status: proposed
+- Status: approved by ERMO, 2026-12-22 (in chat, "Approve all proposed"); was proposed
 - Recorded by: the #343 PR (branch `TM-343-held-sales-meta`), author campolloram (Guillermo's agent). Built to the issue's "What to build" step 1; not decided by ERMO or Arturo.
 - Why: a held POS sale counts at its order's last clean version, or not at all for a new order, until a person clears it (entry "Flagged changes hold the sales facts at their last clean version"). Every reader left it out without saying so; only someone who opened `GET /v1/sales/review` saw it. An owner who asks for yesterday's sales could get a lower figure, or "no sales", with no hint why.
 - What it means: `mermia_contracts.rpc.Meta.held_sales` = `{count, amount, counted}`, absent when there are none. `amount`: the held orders' totals as the tablet last sent them (IVA included); `counted`: what the figures already count of them (their last clean version's ticket when it is paid and not voids-only, outside a day being re-counted; 0 for a new order), so nobody adds `amount` on top of a figure that holds part of it. It covers the days of `period_resolved` on the sales readers (not get_dish_margin nor get_cost_alerts, whose period is a cost date or a price window), one count over both periods of compare_periods (each order once), and the no_data answers of get_sales_summary, compare_periods, compare_locations and get_cancellations (the four other sales readers' no_data: #423); get_data_status carries none. Counted from the stored gaps `held: <flag>` by a definer (`app.sales_held`) that checks the caller's tenant, `reports.read` and locations. The agent's template replies say it after the figures and after a no_data reply (`mermia_api.agent.templates.held_line`: "Hay 3 ventas en revisión ($1,234.50 según la tableta); mientras alguien las revisa, cuento $500.00, lo que valían antes del cambio.", copied from the meta's texts; `counted` may exceed `amount` after a discount or void without permission).
@@ -750,7 +768,7 @@ Status (2026-12-08): `GET /v1/pos/snapshot`, `GET /v1/pos/sync/pull` and `POST /
 
 ### 2026-12-08 · A shift report lists at most 50 rows of each list
 
-- Status: proposed (ERMO's agent's choice of fix 1 in #384 and of the number 50; ERMO has not reviewed it)
+- Status: approved by ERMO, 2026-12-22 (in chat, "Approve all proposed"); was proposed (ERMO's agent's choice of fix 1 in #384 and of the number 50; ERMO has not reviewed it)
 - Recorded by: TM-384 PR (branch `TM-384-contract-followups`, issue #384, contract v0.12), author campolloram (Guillermo's agent).
 - Why: `ShiftReport.after_close` and `stray_payments` had no cap (#384), nor `paid_into_closed`, which grows the same way. A misbehaving or stolen tablet can keep pushing payments into a closed shift, or into no shift of the location, up to the push limits (#330); each grows the answer of `GET /v1/pos/shifts/{id}/report` and `GET /v1/shifts/{id}` and the receipt a tablet prints. Fix 2 of the issue (refuse or hold such payments) would break the rule that the server never refuses a sale that already happened.
 - What it means: contract 03 section 5.5 rule 7 (`tamal_contracts.pos.SHIFT_REPORT_LIST_MAX`, `tamal_pos_core.shift_report`): each of the three lists keeps at most 50 rows, still listed in its own order (`created_at` or `at`): since a device sets every time and amount, not the earliest. In `after_close` the rows that touch the cash the drawer counted come first (a refund of a cash payment in its money; a cancel, reopen or kitchen void of an order with such cash), since a device can fake those only by adding that cash to the expected cash; then the rest; within each the kinds take turns (the biggest row of each of `cancelled`, `reopened`, `voided`, `refunded`, `paid`, `closed`, by the counted cash it touches, else its amount; then the second biggest of each, and so on). The three review rounds of this PR found that junk late payments timed after the close, big late payments each refunded, unpaid or card-paid junk orders cancelled after the close, or a cent of cash per junk order would otherwise hide a real cancel or refund. In the other two lists, the biggest amounts (strays are still floodable for free: follow-up). Ties go to the earliest. And `stray_payments_omitted`, `after_close_omitted` and `paid_into_closed_omitted` count the rest. Every number of the report counts every payment, listed or not. A tablet that prints its own report applies the same cap. Additive (defaults 0); the lists' `maxItems` is new. Reversible: the number is one constant.
@@ -758,7 +776,7 @@ Status (2026-12-08): `GET /v1/pos/snapshot`, `GET /v1/pos/sync/pull` and `POST /
 
 ### 2026-12-08 · A kept reason names who wrote it; one order's rows cost its cash once
 
-- Status: proposed (the review nits #417 and #418 of #415; ERMO has not reviewed them)
+- Status: approved by ERMO, 2026-12-22 (in chat, "Approve all proposed"); was proposed (the review nits #417 and #418 of #415; ERMO has not reviewed them)
 - Recorded by: TM-416 PR (branch `TM-416-review-nits`, issues #417 and #418, contract v0.13, migration `20261210140000_pos_shift_reason_by.sql`), author campolloram (Guillermo's agent).
 - Why: a reason kept through a re-pick sat beside `resolved_by`, the latest person, so its author was found only by walking the audit rows (#417); one order cancelled and reopened many times took its whole counted cash for every row, so it could push a real cancel out of `after_close` (#418).
 - What it means: `pos_shift.resolved_reason_by` (`ShiftResolution.reason_by`) is set when a reason is typed and kept with it; the audit row adds `reason_by` and `stands_without_reason` (a value only an earlier device pick has stands with no reason). In `after_close` an order's counted cash goes to its latest cancelled, reopened and voided row only. A cash movement pushed into a closed shift raises `shift_closed` and is its own line, so it cannot hide in a number. #416 (junk strays) is not done: it needs a paged read or a server-set time, see its comment.
@@ -766,7 +784,7 @@ Status (2026-12-08): `GET /v1/pos/snapshot`, `GET /v1/pos/sync/pull` and `POST /
 
 ### 2026-12-08 · Keeping what stands on a held shift needs no new reason
 
-- Status: proposed (as #368 proposes it; ERMO has not reviewed it)
+- Status: approved by ERMO, 2026-12-22 (in chat, "Approve all proposed"); was proposed (as #368 proposes it; ERMO has not reviewed it)
 - Recorded by: TM-384 PR (branch `TM-384-contract-followups`, issue #368 from the #349 review, contract v0.12, migration `20261210100000_pos_shift_clear_repick.sql`), author campolloram (Guillermo's agent).
 - Why: after a clearance with a typed amount and a reason, a tablet's new value holds the shift again, and the row lists the resolution's values as what stands. A person who keeps them sent them back and got `422` ("Ningún dispositivo mandó ese monto…"), because the check compared only the device values. The amount was already justified by a person allowed to clear, and the reason is on record.
 - What it means: `app.pos_shift_clear_conflict` takes a value equal to the standing resolution's as picked, so it needs no reason. With no new reason, `resolved_reason` stays while a value only the earlier resolution has (no device sent it) still stands; a pick of device values only keeps none. The audit row's `after` adds `stands_from_resolution`, and `reason` is the stored one; `sent_by_a_device` keeps its meaning. The mock takes the row's standing values as sent. Contract 5.9: "Pick one a device sent, the one that stands, or enter another one with a `reason`." Amends the entry "A held cash shift keeps every value and a person picks the one that stands" (its status unchanged).
@@ -774,7 +792,7 @@ Status (2026-12-08): `GET /v1/pos/snapshot`, `GET /v1/pos/sync/pull` and `POST /
 
 ### 2026-12-08 · The sales readers and the start date say which days are being re-counted
 
-- Status: proposed (active in code once the TM-394 PR merges; ERMO has not approved the two Spanish lines)
+- Status: approved by ERMO, 2026-12-22 (in chat, "Approve all proposed"); was proposed (active in code once the TM-394 PR merges; ERMO has not approved the two Spanish lines)
 - Recorded by: TM-394 PR (branch `TM-394-recount-pending`, issues #394 and #395, follow-ups of the #314 review), author campolloram (Guillermo's agent). Built as #394 asks; the readers' wording is the one #394 suggests ("The wording is ERMO's to approve"); the back office's line, the field names and keeping `too_many_orders` as deprecated rather than removing it were chosen by ERMO's agent.
 - Why: since #314 a day being re-counted after a move of the start date is left out of the sales readers and counted as a missing day ("Faltan datos de N de M días del periodo."). That is honest but vague: the owner cannot tell the days are being re-counted, not lost (#394). No route answers `too_many_orders` since #314, but the contract still listed it (#395).
 - What it means: (1) a sales reader whose answer flags `missing_days` also flags `recounting` (`mermia_contracts.rpc.RECOUNTING_FLAG`) when some day of its period is being re-counted at a location the caller sees: "Estoy recalculando las ventas [de <locations> ]del 10 al 12 de octubre por el cambio de fecha de inicio de Tamal; estas cifras pueden cambiar." With several locations each is named with its own days. `app.rpc_ok` adds it for every period reader; compare_periods (a line per period) and get_data_status (its 30 days) add it themselves; compare_locations keeps its `recounting_locations` line too; get_dish_margin and get_cost_alerts never flag it; a previous period's re-count in get_sales_summary is #403. (2) `LocationCutover.recounting_from`, `recounting_to` and `recounting_es` ("Estamos recalculando las ventas del … por el cambio de fecha de inicio. Las cifras de esos días pueden cambiar mientras tanto.") say which days are still being re-counted when the server answers, up to the location's business today; the answer to a move names them, since its re-count runs after the answer (real API and mock). Additive, contract v0.11.0. (3) `ErrorCode.too_many_orders` is deprecated since v0.11 (removal: the next breaking change of the contract); its Spanish line is gone from section 5.9. Removing it now would break a client that names it, for no gain while no client exists; deprecating is reversible.
@@ -782,7 +800,7 @@ Status (2026-12-08): `GET /v1/pos/snapshot`, `GET /v1/pos/sync/pull` and `POST /
 
 ### 2026-12-08 · A previous period's re-count is named in get_sales_summary
 
-- Status: proposed (ERMO has not approved the Spanish line)
+- Status: approved by ERMO, 2026-12-22 (in chat, "Approve all proposed"); was proposed (ERMO has not approved the Spanish line)
 - Recorded by: TM-403 PR (branch `TM-403-prior-recount`, issue #403, follow-up of the #394 review), author campolloram (Guillermo's agent). Wording chosen by ERMO's agent in the style of the TM-394 line.
 - Why: when the current period is complete and the previous one has days being re-counted after a move of the start date, `change_vs_previous` leaves those days out and the owner read only the generic `previous_partial` ("Faltan días en el periodo anterior: la comparación es aproximada.").
 - What it means: when `previous_partial` is flagged and some of the previous period's days are being re-counted at a location the caller sees, `get_sales_summary` adds a second `recounting` flag right after it: "En el periodo anterior estoy recalculando las ventas [de <locations> ]del 10 al 12 de octubre por el cambio de fecha de inicio de Tamal; la comparación puede cambiar." The current period's own line (TM-394) is unchanged and comes last. Same flag code, so no contract change. Supersedes the "#403" remark in "The sales readers and the start date say which days are being re-counted".
@@ -798,7 +816,7 @@ Status (2026-12-08): `GET /v1/pos/snapshot`, `GET /v1/pos/sync/pull` and `POST /
 
 ### 2026-12-09 · A snapshot carries a late payment's closed drawer; a report loads another register's next drawer
 
-- Status: proposed (active in code once the TM-408 PR merges; ERMO has not reviewed it)
+- Status: approved by ERMO, 2026-12-22 (in chat, "Approve all proposed"); was proposed (active in code once the TM-408 PR merges; ERMO has not reviewed it)
 - Recorded by: TM-408 PR (branch `TM-408-shift-cases`, issue #408, cases 2 and 3 of #385), author campolloram (Guillermo's agent). The issue offers two fixes for case 2 (carry the shift, or list a known limit); the agent chose to carry it, since the server already holds it and no tablet code changes.
 - Why: with two shifts open at once on a register, `drawer_of` picks the latest opened. If that one has since closed, a tablet's snapshot held neither it (not open) nor a payment naming it, so the tablet picked the earlier-opened open shift and printed a sum 30.00 too high in the reported case. In a shift report, a payment into another register's closed shift named that closed shift as its drawer when the report had not loaded that register's next shift.
 - What it means: contract v0.14.0 (no field changed): `payment_shifts` also holds the closed shift that is the drawer of a payment taken after its shift's close (`tamal_pos_core.payment_shifts`, `sync_read._PAYMENT_SHIFTS`); the shift report's `shifts` also holds the next shifts of another register's closed shift that a payment of its orders names (`order_reads._SHIFT_REPORT`), so `drawer_shift_id` is the server's drawer. The server's money never changed. Reversible: no stored data, only which shifts are read.
@@ -806,7 +824,7 @@ Status (2026-12-08): `GET /v1/pos/snapshot`, `GET /v1/pos/sync/pull` and `POST /
 
 ### 2026-12-08 · The hourly job spends a time budget on pending moves and warns when one stays pending
 
-- Status: proposed (active in code once the TM-399 PR merges; ERMO has not reviewed it)
+- Status: approved by ERMO, 2026-12-22 (in chat, "Approve all proposed"); was proposed (active in code once the TM-399 PR merges; ERMO has not reviewed it)
 - Recorded by: TM-399 PR (branch `TM-399-recount-alert`, issue #399, a follow-up of #393's review), author campolloram (Guillermo's agent). Builds both options the issue lists; the numbers (300 s, 6 runs) are the agent's; not decided by ERMO or Arturo.
 - Why: (#399) with 40 chunks a location per run, a leftover of 100,000 orders (a deploy cut the request's own re-count) took two to eight days of hourly runs, during which the sales readers count those days as missing, SR uploads for them are refused, and nothing told anyone.
 - What it means: after every tenant has had its turn (the cap still protects fairness), the run keeps re-counting the moves still pending, round after round of the same capped drains (`reproject_job.MOVE_CHUNKS` chunks a location), until `move_budget.MOVE_BUDGET_S` (300 s, `heal(move_budget_s=...)`, 0 turns it off) is spent; a location that is busy or whose chunk failed is not tried again in the same run. Each chunk still holds the sync lock about 0.25 s, so a push waits no longer than before; the run lasts up to about 5 minutes longer, only when a move is pending. A move still pending after the run in more than `move_budget.WARN_AFTER_RUNS` (6) runs in a row is logged at WARNING with the orders left (counts only; the count is in memory, so a restart starts it again). Done when a scaled-down 100k leftover finishes in one run and the warning appears: both are tests.
@@ -814,7 +832,7 @@ Status (2026-12-08): `GET /v1/pos/snapshot`, `GET /v1/pos/sync/pull` and `POST /
 
 ### 2026-12-08 · The pending-move warning counts the row's age, not runs in memory
 
-- Status: proposed (not reviewed by ERMO or Arturo)
+- Status: approved by ERMO, 2026-12-22 (in chat, "Approve all proposed"); was proposed (not reviewed by ERMO or Arturo)
 - Recorded by: TM-404 PR (branch `TM-404-reproject-followups`, issues #404 and #405, minor follow-ups of the TM-399 review), author campolloram (Guillermo's agent). It changes the entry above: the agent chose "6 runs in memory" to become "pending for more than 6 hours by `pos_sales_cutover_pending.created_at`" (`move_budget.WARN_AFTER`, `heal(warn_after=...)`), as #405 suggests; the 6 hours are still the agent's number.
 - Why: the in-memory count restarted at every deploy and was never reached for a tenant whose own turn failed each run. The row's age survives both, and the warning now also runs for tenants whose turn failed. Separately (#404), a location busy or failed in the tenant's own turn is no longer tried again by the budget step in the same run.
 - What it means: the WARNING says "pending for N hours" every run while the row is older than the threshold; a move that was extended by a later move keeps its first row's age. No contract or schema change.
@@ -822,7 +840,7 @@ Status (2026-12-08): `GET /v1/pos/snapshot`, `GET /v1/pos/sync/pull` and `POST /
 
 ### 2026-12-08 · Who took part in a shift is recorded append-only; an unreadable held shift is left off the list
 
-- Status: proposed
+- Status: approved by ERMO, 2026-12-22 (in chat, "Approve all proposed"); was proposed
 - Recorded by: PR #349, author campolloram, not merged yet; review: the PR body's "Review" section
 - Why: (1) `received` keeps each tablet's first and latest value only (#362), so a manager's close that a shared tablet's next value pushed out was named nowhere, and under `ownerdate` that manager could clear the hold: the rule failed open. (2) One stored shift the contract could not read made `GET /v1/sales/review` answer `500` for the whole tenant, held orders included.
 - What it means: (1) `pos_shift.took_part` holds every staff id any write of the shift named (opener, closer, each value in `received`, the standing recount), filled by the database's `took_part` trigger on every insert and update; no write can set or shrink it. It is bounded at 64 ids: a shift that would name more sets `took_part_overflow` and is for an owner or admin from then on. `sales_rules` reads it with the stored values. Values pushed out before the migration were not kept, so they are not in it. (2) Such a shift is left off the list and logged at ERROR with its tenant and shift ids only; the list reads on past it, so paging is whole. `ShiftReviewItem` needs the shift's own fields, so it can't be listed degraded.
@@ -830,7 +848,7 @@ Status (2026-12-08): `GET /v1/pos/snapshot`, `GET /v1/pos/sync/pull` and `POST /
 
 ### 2026-12-08 · The hourly job re-counts a pending start-date move a few chunks a location per run
 
-- Status: proposed (active in code once the TM-392 follow-ups PR merges; ERMO has not reviewed it)
+- Status: approved by ERMO, 2026-12-22 (in chat, "Approve all proposed"); was proposed (active in code once the TM-392 follow-ups PR merges; ERMO has not reviewed it)
 - Recorded by: TM-392 follow-ups PR (branch `TM-392-cutover-followups`, issues #392 and #393, from the review of #396), author campolloram (Guillermo's agent). Built as #393 asks ("a per-run time or chunk budget for each location"); the number, 40 chunks, is the agent's; not decided by ERMO or Arturo.
 - Why: (#393) `reproject_job._finish_moves` re-counted every pending start-date move to its end before it healed anything, so one huge move (a year of orders, about 100k at 5 to 20 ms each in the cloud) held up the run for every other tenant for minutes. And `sales_approvals.set_cutover` returned at once on `unchanged`, so a pending row a crash left waited for the hourly job.
 - What it means: the hourly job gives each location at most `reproject_job.MOVE_CHUNKS` (40) chunks of a pending re-count per run (`heal(max_move_chunks=...)`, `cutover_drain.drain(max_chunks=...)`, outcome `deferred`), about 10 s of sync-lock time; the rest waits for the next run, and until then its orders stay `cut-over pending` and the readers count its days as missing, as before. A move the back office starts is re-counted right after its request (draft #349's route runs `finish_cutover` in a background task), with no cap; the job only carries on what that left. `set_cutover` with the date the location already has answers `unchanged` and still finishes a leftover re-count (`reprojection` says what it did). Separately (#392), an SR batch whose apply the SR guard refuses because a move committed after the loader's own check is now rejected with the same Spanish issue (`period.after_cutover` or `period.cutover_pending`), not raised as an exception.
@@ -839,7 +857,7 @@ Status (2026-12-08): `GET /v1/pos/snapshot`, `GET /v1/pos/sync/pull` and `POST /
 
 ### 2026-12-08 · A move of the Tamal start date re-counts its days in short chunks
 
-- Status: proposed (active in code once the TM-314 PR merges; ERMO has not reviewed it)
+- Status: approved by ERMO, 2026-12-22 (in chat, "Approve all proposed"); was proposed (active in code once the TM-314 PR merges; ERMO has not reviewed it)
 - Recorded by: TM-314 PR (branch `TM-314-cutover-batch`, issues #314 and #375), author campolloram (Guillermo's agent). Built to the issue's "What to build" (commit first, day batches, SR refused and the reconcile showing the days while batches remain, a pending marker per location, then drop the cap); not decided by ERMO or Arturo. It changes two points of "SR and POS meet at a cut-over date per location" (`data-model.md`): the `too_many_orders` refusal is gone, and the re-project no longer runs in the date change's transaction. #317 (cleared merges held again) is untouched.
 - Why: (#314) the re-project of the moved days ran in the date change's own transaction under the location's sync lock, so pushes waited for all of it, and a move over 2,000 orders was refused: a location that ran months on Tamal before its date was set could not get one. Measured before the change, with the cap lifted, on 30 days of 80 paid orders: a push waiting 1 s for the lock timed out 4 times while the move ran.
 - What it means: `app.pos_sales_set_cutover(tenant, location, date, user)` (four arguments now) checks and writes the date and its audit row as before and records the moved days in `public.pos_sales_cutover_pending` (one row per location: the days and the last order re-counted; a second move while one is pending widens it to both ranges and starts over). `sales_approvals.set_cutover` commits that, then re-counts the days in chunks (`mermia_api.pos.cutover_drain`, the hourly job's `reproject_chunk`: at most 100 orders or about 0.25 s of the sync lock each, in business date and id order); `finish_cutover` resumes one, and the hourly job finishes any row left (a crash, a failed chunk, a busy cut-over lock) before it reads the reconcile. While a row is pending: (a) SR and POS never both count a day (days handed to POS had no applied SR batch, or the move was refused; days handed back to SR take no SR batch until their re-count is done: the SR guard refuses it, and the loader says `period.cutover_pending`); (b) the days before the re-count's current day are all on the new date and those after it all on the old one, so at most one day is part way; (c) every order still to re-count is listed as `cut-over pending` in the reconcile (`app.pos_sales_gaps`), over its old reason. (d) the sales readers count no day of the pending row: `app.sales_totals` (every period reader's helper) leaves its sales out and owes it, so get_sales_summary, compare_periods, compare_locations, get_top_dishes, get_sales_breakdown, get_cancellations, get_food_cost_pct, get_menu_engineering and get_data_status add it to `missing_days` ("Faltan datos de N de M días del periodo.") and coverage, as a day with no data; the readers that sum their own detail rows keep the day but carry the same flag. A period whose only sales are on such days answers no_data with `RECOUNTING_RPC_MESSAGE`, and the agent says "Estoy recalculando las ventas de … por el cambio de fecha de inicio de Tamal. Pregúntame de nuevo más tarde." instead of "no tengo datos"; compare_locations names such a location in `recounting_locations` ("Estoy recalculando las ventas de: …"). The days come from `app.sales_recounting_days`, a definer that checks the caller's tenant and locations, so the readers keep running as the person (no service role). So a part-way day never reads as a full one (a re-count takes seconds for a month of orders locally; up to the next hourly run when a chunk fails). Lock order unchanged: a slice's lock, the cut-over lock, sync counters; the pending row is written only under the cut-over lock.
@@ -848,7 +866,7 @@ Status (2026-12-08): `GET /v1/pos/snapshot`, `GET /v1/pos/sync/pull` and `POST /
 
 ### 2026-12-08 · A closed shift's report is what its cashier counted
 
-- Status: proposed (ERMO's agent; ERMO and Arturo have not reviewed it); round 3's "with none, of the closed shift itself" is superseded, when a shift of the register opens after the payment within reach, by "Late cash taken while the register is closed goes to the next shift that opens" (2026-12-10, ERMO's #410 example)
+- Status: approved by ERMO, 2026-12-22 (in chat, "Approve all proposed"); was proposed (ERMO's agent; ERMO and Arturo have not reviewed it); round 3's "with none, of the closed shift itself" is superseded, when a shift of the register opens after the payment within reach, by "Late cash taken while the register is closed goes to the next shift that opens" (2026-12-10, ERMO's #410 example)
 - Recorded by: branch `TM-377-shift-report-edges` (issue #377, from the review of #381), author campolloram (Guillermo's agent). The issue offers (a) attribute only closed or cancelled orders and (b) reword the contract; the agent proposes (a), plus deciding the sale at the first end and keeping a closed shift's counted money, following "proven models first". Not decided by ERMO or Arturo.
 - Why: under v0.9 a closed shift's report changed after its count. An open order's partial payment made its voids and reopen count that shift's until another shift closed it, and reversing an order's closing payment moved its whole sale into an earlier, closed shift. A payment reversed after the close also left the closed shift's expected cash, so its counted difference changed. The proven models fix what a closed turn shows and count later changes where they happen:
   - Soft Restaurant: a check counts in the turn where it is charged; the turn can refuse to close with open checks ("No permitir cerrar el turno si existen cuentas abiertas") and refuse to cancel a check of a closed turn ("No permitir cancelar folios de cuentas fuera del turno abierto: impide que el usuario cancele una cuenta que pertenezca a un turno ya cerrado"), and reopens are counted in the cut ("Nota: la cantidad de reaperturas son archivadas y reflejadas en el corte"). Source: Soft Restaurant 8.0 reference manual, pages 40 and 149.
@@ -862,7 +880,7 @@ Status (2026-12-08): `GET /v1/pos/snapshot`, `GET /v1/pos/sync/pull` and `POST /
 
 ### 2026-12-08 · An order with no payment goes to a shift within a day of its own
 
-- Status: proposed (ERMO's agent; ERMO and Arturo have not reviewed it)
+- Status: approved by ERMO, 2026-12-22 (in chat, "Approve all proposed"); was proposed (ERMO's agent; ERMO and Arturo have not reviewed it)
 - Recorded by: branch `TM-377-shift-report-edges` (issue #378), author campolloram (Guillermo's agent), the fix the issue proposes. Not decided by ERMO or Arturo.
 - Why: v0.9 bounded only how much older the order could be than the shift, so a shift left open for days (a forgotten drawer, a lost tablet) took every no-payment order ended on a tablet with no shift of its own, and its report read every later shift and order of the location. The proven models close the day: Toast "auto-closes the business day at 4:00 a.m. local time by default" (support, "Close Out Day, Z Report, and Auto-Capture Overview"), and Soft Restaurant has several turns a day, per station, and can refuse to close one with open checks (manual pages 40 and 110). A turn of another week is not a turn of today.
 - What it means: contract 03 section 5.5 rule 2 (v0.10), `tamal_pos_core.shift_report.NO_PAYMENT_DAYS`. An order with no payment into a shift of its location goes to the location's shift open at its first end whose business date is at most one day from the order's, before or after: the one on the device that ended it, else one of the order's own business date, else the one opened first. With none, it is in no shift report, only in the order list: a sane fallback, because any other shift would change a report that was already counted. The real read (`order_reads._SHIFT_REPORT`) reads only orders of the shift's business date and a day on each side, and the shifts within two days of it.
@@ -870,7 +888,7 @@ Status (2026-12-08): `GET /v1/pos/snapshot`, `GET /v1/pos/sync/pull` and `POST /
 
 ### 2026-12-08 · A stray payment is never an order's closing payment
 
-- Status: proposed (ERMO's agent; ERMO and Arturo have not reviewed it)
+- Status: approved by ERMO, 2026-12-22 (in chat, "Approve all proposed"); was proposed (ERMO's agent; ERMO and Arturo have not reviewed it)
 - Recorded by: branch `TM-377-shift-report-edges` (issue #379), author campolloram (Guillermo's agent), option (a) of the issue. Not decided by ERMO or Arturo.
 - Why: under v0.9 an order whose closing payment named another location's shift, or an unknown one, counted its sale in no report of its location while its sales facts still counted it there, so the day's reports fell short of the facts. Soft Restaurant reflects a payment "en el corte de caja del turno de la estación" (manual page 33): a sale belongs to a turn of its own place.
 - What it means: contract 03 section 5.5 rules 1 and 2 (v0.10). The closing payment is chosen only among the payments into a shift of the order's location; an order paid only into strays goes, like an order with no payment, to the location's shift open where it ended. Its stray money stays in no number (listed in `stray_payments`) and counts in that report's `sales_paid_elsewhere`. So every closed order lands in exactly one report of its location, or none only when no shift of it was open within a day.
@@ -878,7 +896,7 @@ Status (2026-12-08): `GET /v1/pos/snapshot`, `GET /v1/pos/sync/pull` and `POST /
 
 ### 2026-12-08 · A snapshot carries the closed shifts its payments name
 
-- Status: proposed (ERMO's agent; ERMO and Arturo have not reviewed it)
+- Status: approved by ERMO, 2026-12-22 (in chat, "Approve all proposed"); was proposed (ERMO's agent; ERMO and Arturo have not reviewed it)
 - Recorded by: branch `TM-377-shift-report-edges` (issue #380), author campolloram (Guillermo's agent), the issue's first fix. Not decided by ERMO or Arturo.
 - Why: a tablet that started mid-shift held only the open shifts, so its own report listed payments into a shift closed before its snapshot as strays, which the server does not, and (with the stray rule above) would have decided those sales differently. The proven model is the one the contract already follows: the device prints the same sum as the server from the same documents (Toast's shift review and SR's cut are both printed at the station from what it holds).
 - What it means: `PosSnapshot.payment_shifts` (v0.10, additive): the location's shifts that are not open and that a payment of `open_orders` or `shift_orders` names (`tamal_pos_core.payment_shifts`; on the server a second read in the snapshot's transaction, `sync_read._PAYMENT_SHIFTS`, no migration). A tablet passes `open_shifts` and `payment_shifts` as the report's `shifts`. Still not carried (contract section 8): orders with no payment into a shift of the location that other tablets ended before the snapshot; carrying them needs a migration replacing `app.pos_snapshot_documents`.
@@ -886,7 +904,7 @@ Status (2026-12-08): `GET /v1/pos/snapshot`, `GET /v1/pos/sync/pull` and `POST /
 
 ### 2026-12-08 · A sale counts in the shift of its closing payment
 
-- Status: proposed (ERMO's agent; ERMO and Arturo have not reviewed it); its closing-payment and no-payment rules are amended by [A closed shift's report is what its cashier counted](#2026-12-08--a-closed-shifts-report-is-what-its-cashier-counted), [An order with no payment goes to a shift within a day of its own](#2026-12-08--an-order-with-no-payment-goes-to-a-shift-within-a-day-of-its-own) and [A stray payment is never an order's closing payment](#2026-12-08--a-stray-payment-is-never-an-orders-closing-payment) (proposed)
+- Status: approved by ERMO, 2026-12-22 (in chat, "Approve all proposed"); was proposed (ERMO's agent; ERMO and Arturo have not reviewed it); its closing-payment and no-payment rules are amended by [A closed shift's report is what its cashier counted](#2026-12-08--a-closed-shifts-report-is-what-its-cashier-counted), [An order with no payment goes to a shift within a day of its own](#2026-12-08--an-order-with-no-payment-goes-to-a-shift-within-a-day-of-its-own) and [A stray payment is never an order's closing payment](#2026-12-08--a-stray-payment-is-never-an-orders-closing-payment) (proposed)
 - Recorded by: branch `TM-358-shift-report-contract` (issue #358), author campolloram (Guillermo's agent). Issue #358 asks ERMO to pick (a) every shift the order was paid in, (b) the shift of the closing payment, or (c) a split by payment; the agent proposes (b), following "proven models first". Not decided by ERMO or Arturo.
 - Why: under the entry "The shift report sums the drawer" an order paid in two shifts counted its whole sale in both, so the day's shift reports added to more than the day's sales, and the first shift's report changed after its count once the second closed the order. An order with no payment was in no report, so its courtesies, voids and cancellation were lost. The proven models count a sale once and keep the money where it was taken:
   - Soft Restaurant: "El pago se reflejará en el corte de caja del turno de la estación" and, with one turn shared by several stations, "Todas las cuentas que se cobren en las diferentes estaciones se reflejarán en el turno de la estación especificada": a check counts in the turn where it is charged. It can also refuse to close a turn with open checks ("No permitir cerrar el turno si existen cuentas abiertas"). Source: the Soft Restaurant 8.0 reference manual (`docs/kickoff/01-soft-restaurant-research.md` cites it), pages 33, 40 and 48 (the quotes) and 107 to 110 (opening and closing a turn, the cash cut).
@@ -897,7 +915,7 @@ Status (2026-12-08): `GET /v1/pos/snapshot`, `GET /v1/pos/sync/pull` and `POST /
 
 ### 2026-12-08 · Shift reports list stray payments; the order list filters by table
 
-- Status: proposed (ERMO's agent; ERMO and Arturo have not reviewed it)
+- Status: approved by ERMO, 2026-12-22 (in chat, "Approve all proposed"); was proposed (ERMO's agent; ERMO and Arturo have not reviewed it)
 - Recorded by: branch `TM-358-shift-report-contract` (issue #359), author campolloram (Guillermo's agent), option (a) of the open question "Two shift and order reads the contract does not carry yet". Not decided by ERMO or Arturo.
 - Why: #292 asks to list or flag a payment that names no shift of its order's location; the report already left it out of every number, so only the push's log showed it. A list on the report puts it where the cashier and the manager count the day; a `SyncFlag` would add a flag the merge engine cannot raise from one document. #176 asks to find a table's orders.
 - What it means: `ShiftReport.stray_payments` (`StrayPayment`: order id, folio, payment id, method, amount, tip, the shift id it names) lists, by `created_at`, the live payments of the location's orders of the shift's business date that name no shift of the location, on every report of the location's shifts of that date; they stay in no number. `GET /v1/orders?table_id=` lists the orders at that table, of the caller's locations. Both additive (contract section 7 rule 5). Contract v0.9.
@@ -905,7 +923,7 @@ Status (2026-12-08): `GET /v1/pos/snapshot`, `GET /v1/pos/sync/pull` and `POST /
 
 ### 2026-12-08 · The hourly job holds a location's sync lock a quarter of a second at a time
 
-- Status: proposed (active in code once the TM-352 PR merges; ERMO has not reviewed it)
+- Status: approved by ERMO, 2026-12-22 (in chat, "Approve all proposed"); was proposed (active in code once the TM-352 PR merges; ERMO has not reviewed it)
 - Recorded by: TM-352 PR (branch `TM-352-reproject-lock-hold`, issues #352 and #351), author campolloram (Guillermo's agent). Built to the two issues' planned fixes (issue comments of 2026-12-08); not decided by ERMO or Arturo. It changes three points of "The hourly job heals the POS sales facts" (below, still proposed for the rest): "one location-day per transaction", "it holds the sync lock for one day of orders, so pushes wait that long" and "newest first".
 - Why: (#352) one location-day of 1,000 paid orders held the location's sync lock for 2.5 to 3.1 s locally, which the cloud's round trips make an estimated 6 to 18 s: past a push's 10 s lock wait and `record_sync_day`'s 5 s, so tablets would get `503`s once an hour on a busy day. (#351) newest first with the cap of 24 deferred, every hour, an older location-day that could heal whenever 24 newer ones listed rows that never heal (a tablet with a future clock, an item never added).
 - What it means: the job lists a location-day's orders without a lock and re-projects them one by one, in chunks of one transaction each; a chunk commits after 100 orders or once it has held the sync lock for 0.25 s, whichever comes first (`reproject_job.Chunk`), so a push waits at most about a quarter of a second for it. Measured on the same 1,000-order day: the longest hold went from 2.5 to 3.1 s to 0.25 s (11 chunks). Each chunk first tries the cut-over lock; when it is busy, or a chunk fails, the rest of the day waits for the next run and the committed chunks stay (each order's re-project is whole and writes only what differs, so the next run finishes the day without writing the done orders again). The order of location-days: those the job has not tried yet first, newest first, then those it tried and that are still listed, the one tried longest ago first; the memory (`reproject_job.Tried`) lives in the API process (`mermia_api.hourly`), so after a restart the first run is newest first again. The summary and tenant log lines carry the run's longest lock hold. No migration.
@@ -914,7 +932,7 @@ Status (2026-12-08): `GET /v1/pos/snapshot`, `GET /v1/pos/sync/pull` and `POST /
 
 ### 2026-12-08 · A recount by another person holds the shift; the standing recount is kept apart
 
-- Status: proposed (follows ERMO's hold-clean rule (2026-12-07); applied by his agent; open for him to revisit, open question "Should a later recount by another person hold the shift?" above)
+- Status: approved by ERMO, 2026-12-22 (in chat, "Approve all proposed"); was proposed (follows ERMO's hold-clean rule (2026-12-07); applied by his agent; open for him to revisit, open question "Should a later recount by another person hold the shift?" above)
 - Recorded by: TM-362 / TM-363 (branch `TM-363-recount-holds`, issues #362 and #363, contract v0.8.1, migration `20261209120000_pos_shift_recount.sql`), author campolloram (Guillermo's agent). The rule source is ERMO's 2026-12-07 decision "Flagged changes: hold clean" (entry "Flagged changes hold the sales facts at their last clean version" below); he did not decide recounts himself. This changes two points of "A held cash shift keeps every value and a person picks the one that stands" (below, still proposed for the rest): who may replace a standing recount, and which recount is the latest.
 - Why: (#363) a qualifying recount replaced any standing recount with no hold, so the cashier who closed could replace a manager's recount silently, and "latest" was the request's clock (`received_at`, read before the push waits for the location's lock), so of two racing recounts the one applied last might not stand. (#362) `received` keeps a tablet's first and latest close, so on a tablet several people share the next value replaced the standing recount there and the held list lost the manager's amount (round-3 review of #293).
 - What it means: a recount stands only if, besides the v0.8 conditions, no recount stands yet or the standing one is the same person's (`tamal_pos_core.shift_values.stands_as_recount`); otherwise it holds the shift (`sync_conflict`) and a person picks in the clearance. The standing recount is `Shift.recount` (`pos_shift.recount`): set by the server when a recount stands, so the last one applied under the location's sync lock wins, never dropped by a write (`app.pos_push_write_shift` refuses), and apart from `received`, so storage grows by one value per shift. It counts as seen (re-sent: `unchanged`), the clearance treats its count as sent by a device (no reason needed), and the held list's `received` includes it (`tamal_pos_core.values_of`). What stands: the resolution, else while held the kept close, else `recount` or the close. Existing shifts get the recount that stood under v0.8, so no standing count changes.
@@ -923,7 +941,7 @@ Status (2026-12-08): `GET /v1/pos/snapshot`, `GET /v1/pos/sync/pull` and `POST /
 
 ### 2026-12-08 · A held cash shift keeps every value and a person picks the one that stands
 
-- Status: proposed (ERMO's agent's design, proposed for ERMO's review; ERMO has not reviewed it)
+- Status: approved by ERMO, 2026-12-22 (in chat, "Approve all proposed"); was proposed (ERMO's agent's design, proposed for ERMO's review; ERMO has not reviewed it)
 - Recorded by: TM-293 round 2 (branch `TM-293-push-trust`, issue #293, contract v0.8, migration `20261209110000_pos_shift_conflict.sql`), author campolloram (Guillermo's agent), after the branch's own review found the entry below not enough (FIX FIRST). The brief for this round set the direction (keep both values, clear through the #312 list, a recount path); the details below are the agent's.
 - Why: with only a flag, the value the server did not keep was lost: a tablet of the location that pushed a shift's close first with an earlier `at` and a fake count left only its own numbers, and nobody could see or restore the honest close. "Held" meant "not rewritten", with no way to clear it, and a cashier who miscounted had no way to correct the count.
 - What it means:
@@ -945,7 +963,7 @@ Status (2026-12-08): `GET /v1/pos/snapshot`, `GET /v1/pos/sync/pull` and `POST /
 
 ### 2026-12-08 · The shift report sums the drawer, held and pre-start sales included
 
-- Status: proposed (ERMO has not reviewed it); its "shift's orders" rule and its two gaps are superseded by [A sale counts in the shift of its closing payment](#2026-12-08--a-sale-counts-in-the-shift-of-its-closing-payment) (proposed)
+- Status: approved by ERMO, 2026-12-22 (in chat, "Approve all proposed"); was proposed (ERMO has not reviewed it); its "shift's orders" rule and its two gaps are superseded by [A sale counts in the shift of its closing payment](#2026-12-08--a-sale-counts-in-the-shift-of-its-closing-payment) (proposed)
 - Recorded by: TM-176 (branch `TM-176-shift-report`, issues #176, #292), author campolloram (Guillermo's agent). The agent's reading of the contract (a report "computed by the server from what was synced", the same one the tablet prints) and of the entries on holds and the start date; not decided by ERMO or Arturo.
 - Why: the shift report is the cashier's count. Held orders and orders before the location's Tamal start date were sold and their cash is in the drawer: leaving them out would make every count look short, and the tablet, which knows nothing of holds or start dates, would print other numbers than the server. A payment of another location's order that names the shift went into another drawer (#292). An emptied merged-away order is kept only for its voids (#337).
 - What it means: `GET /v1/pos/shifts/{id}/report` and `GET /v1/shifts/{id}` read the stored POS documents, not the sales facts, and add their integer centavos as the totals engine stored them (`tamal_pos_core.shift_report`; nothing is divided or rounded). The shift's orders are those of the shift's own location with a payment, live or reversed, that names it. **Included:** held orders (`held: …` in the reconcile) and orders before the start date, in every number. **Excluded:** another location's payments that name the shift (from every number, the expected cash too); an order merged away with no line or payment left, from the ticket counts (`orders_closed`, `orders_cancelled`, `orders_reopened`), though its kitchen voids still count, as `sale_ticket.voids_only` in the sales facts. Sales, tax, discounts and courtesies are the closed tickets'; tips and methods the live payments'; expected cash is money rule 14. The order list (`GET /v1/orders`) also shows every order, held and pre-start ones too; the sales reports keep reading the sales facts, where holds and the start date apply as their entries say.
@@ -954,7 +972,7 @@ Status (2026-12-08): `GET /v1/pos/snapshot`, `GET /v1/pos/sync/pull` and `POST /
 
 ### 2026-12-08 · Shift reports name people by first name
 
-- Status: proposed (ERMO has not reviewed it)
+- Status: approved by ERMO, 2026-12-22 (in chat, "Approve all proposed"); was proposed (ERMO has not reviewed it)
 - Recorded by: TM-176 (branch `TM-176-shift-report`), author campolloram (Guillermo's agent), from the lane brief ("no full staff names"); not decided by ERMO or Arturo.
 - Why: `ShiftReport.cashier_name` and `staff_names` go to every back-office reader with `reports.read` and to any tablet of the location; a whole name is not needed to read a count.
 - What it means: the server names each person of a report with `app.staff_names`'s rule (the first word of `staff.display_name`; the second word's initial when two people of the report share a first word; a number when the label still repeats), looked up in the tenant's own staff only, so an id a tablet sent cannot reveal another tenant's person. An unknown cashier is `?`, and unknown ids are left out of `staff_names`. A tablet that prints its own sum offline uses the names in its snapshot (`PosStaff.display_name`), so its names may be longer than the server's; the numbers are the same.
@@ -962,7 +980,7 @@ Status (2026-12-08): `GET /v1/pos/snapshot`, `GET /v1/pos/sync/pull` and `POST /
 
 ### 2026-12-08 · The hourly job heals the POS sales facts
 
-- Status: proposed (active in code since #357; ERMO has not reviewed it); its transaction size, lock hold and order superseded by "The hourly job holds a location's sync lock a quarter of a second at a time" (above)
+- Status: approved by ERMO, 2026-12-22 (in chat, "Approve all proposed"); was proposed (active in code since #357; ERMO has not reviewed it); its transaction size, lock hold and order superseded by "The hourly job holds a location's sync lock a quarter of a second at a time" (above)
 - Recorded by: TM-313 PR (branch `TM-313-reproject-job`, issue #313), author campolloram (Guillermo's agent). Built to the issue and to the `# TODO: #313` in `sales_reproject.py`; not decided by ERMO or Arturo.
 - Why: a push projects only the orders it changed and a device never sends a stored order again, so a refused fact, a line whose menu item is added later or an order dated past the window stayed out of the reports until someone ran `sales_reproject.reproject` by hand (issue #313).
 - What it means: `mermia_api.pos.reproject_job.run_job` reads each tenant's reconcile and re-projects the location-days of its `refused`, `out_of_window`, `out_of_bounds`, `unknown_item`, `missing` and `stale` rows, newest first, one location-day per transaction, at most 24 a tenant per run (the rest wait for the next run). It leaves `before cut-over`, `held: ...`, `merged_away` and `payments_differ` rows: only a date, a person or the order's next push changes those. Each location-day first tries the location's cut-over lock and is skipped for the run when a date change or an SR apply holds it (entry below); it holds the sync lock for one day of orders, so pushes wait that long. It writes only what differs, so a run with nothing to heal writes nothing; one run at a time (session advisory lock). It logs one INFO line a tenant and one summary line with counts only (both reach the service log because the lifespan gives the job loggers an INFO handler when the jobs are on), and an ERROR line when a `refused`, `missing` or `stale` row stays on an order the server has not changed for over a day (`pos_order.updated_at`).
@@ -971,7 +989,7 @@ Status (2026-12-08): `GET /v1/pos/snapshot`, `GET /v1/pos/sync/pull` and `POST /
 
 ### 2026-12-08 · The cut-over date has its own lock
 
-- Status: proposed (active in code once the TM-313 PR merges; ERMO has not reviewed it)
+- Status: approved by ERMO, 2026-12-22 (in chat, "Approve all proposed"); was proposed (active in code once the TM-313 PR merges; ERMO has not reviewed it)
 - Recorded by: TM-313 PR (branch `TM-313-reproject-job`, issue #316), author campolloram (Guillermo's agent). The issue's suggested fix, built by ERMO's agent; not decided by ERMO or Arturo. It changes the lock named in "SR and POS meet at a cut-over date per location" (`data-model.md`) for SR applies; that entry's rule stands.
 - Why: the SR guard took the location's sync counter. An SR import that also writes the catalog held location X's counter until its commit, where `app.record_catalog_change` locks every counter of the tenant in id order; a catalog write that had locked location A (before X) waited for X while the import waited for A, and Postgres aborted one (40P01; issue #316, review of TM-291 round 3). The test reproduces it on main.
 - What it means: a per-location advisory lock (`app.pos_sales_lock_cutover`, key `pos_sales_cutover:<tenant>:<location>`) is taken by the SR guard instead of the sync counter, by `app.pos_sales_set_cutover` before the sync counter, and tried by the hourly job (`app.pos_sales_try_cutover_lock`, service_role) before each location-day. An SR apply and a date change still see each other's commit; a push never waits for an SR apply. Lock order everywhere: a slice's lock, then the cut-over lock, then sync counters.
@@ -979,7 +997,7 @@ Status (2026-12-08): `GET /v1/pos/snapshot`, `GET /v1/pos/sync/pull` and `POST /
 
 ### 2026-12-08 · A later duplicate end does not undo a kept cancel-then-merge
 
-- Status: proposed (active in code once #342 merges; ERMO has not reviewed it)
+- Status: approved by ERMO, 2026-12-22 (in chat, "Approve all proposed"); was proposed (active in code once #342 merges; ERMO has not reviewed it)
 - Recorded by: #342 (branch `TM-342-duplicate-cancel`, issue #342), author campolloram (Guillermo's agent). The issue's own fix idea, built by ERMO's agent and proposed for ERMO's review; not decided by ERMO or Arturo. It changes only the one-push rule of the entry "The server's order decides what a merged-away order keeps" (below, still proposed); the rest of that entry stands.
 - Why: that rule read the order's latest `closed`, `cancelled` or `reopened` event across every device. A second tablet that also cancelled the order offline and pushed later stores its own `cancelled` event with a later `at`; the order's numbers do not move (the end and the merge stay in one write), so the next projection found another device and the order dropped its cancellation: 7300 centavos left the report in the issue's example (issue #342, minor finding of the #341 review).
 - What it means: within one push (`ended_seq = merged_seq`), `app.pos_order_ended_before_merge_on_device` reads only the merging tablet's own events: its latest `closed`, `cancelled` or `reopened` event strictly before its first `merged_out` event. It keeps the voids when that event is a `closed` or `cancelled` matching the present status and no `reopened` event from any device stands at or after it. Ends after the merge, and ends from other tablets, are never read, so once the merging tablet's end comes first, a later duplicate end from any tablet cannot undo it. A reopen by another tablet in a later push changes `reopen_count`, so `ended_seq`, and the order is then decided by the server's order. Sales never move: the rule decides only an emptied merged-away order, whose kept ticket is `voids_only`. Across pushes nothing changes (a duplicate cancel that arrives first is kept by the server's order).
@@ -988,7 +1006,7 @@ Status (2026-12-08): `GET /v1/pos/snapshot`, `GET /v1/pos/sync/pull` and `POST /
 
 ### 2026-12-08 · The held-sales routes ship the stricter pair of ERMO's open rules, switchable in one place
 
-- Status: proposed (ERMO has not answered either question; this is the recommended pair, not his choice)
+- Status: approved by ERMO, 2026-12-22 (in chat, "Approve all proposed"); was proposed (ERMO has not answered either question; this is the recommended pair, not his choice)
 - Recorded by: #312 routes PR (branch `TM-312-holds-routes`, issue #312), author campolloram (Guillermo's agent); not decided by ERMO or Arturo.
 - Why: contract v0.6 needs real routes before the pilot, and both open questions ("Who may clear a held sale…" above; `data-model.md` "What does a location with no Tamal start date count?") must be answered by code before any route exposes the approvals. Each question's recommendation is the stricter answer: a hold is never cleared by the person who worked on the order, and no POS sale counts on a date nobody chose.
 - What it means: `mermia_api.pos.sales_rules` holds both rules, one constant each, and every route reads them only there: `WHO_MAY = ownerdate` (an owner or admin clears any hold and sets the date; a manager clears a hold of their locations only when it is known not to be theirs, else `403 cannot_clear_own_hold`, and never sets the date, `403 role_not_allowed`), `NO_DATE = warn` (a location with no date counts no POS sale, `status` `not_set` with the warning). The other answers are built and tested too: `managersall` (an owner, admin or manager of the location does both) and `autostart` (pairing a location's first tablet, when it has no stored POS order and no SR sales on or after that day, writes a start date with no `set_by`, read as `from_first_pairing`; removing a chosen date goes back to it). ERMO's answer is a one-line change of the constant. Under `ownerdate`, "a hold they caused" is read as "an order they took part in": a staff row linked to their account is one of the people the order names, the same list the flags that hold it read (`tamal_pos_core.flags.order_staff`: opening, serving, selling, discounts on the order or a line, voids, payments and reversals, events, and who authorized any of them). Where that can't be known it fails safe, so only an owner or admin clears: a hold an unproven PIN caused (`identity_unverified`, whose `by` is whatever the device claimed), and any hold when the manager has no staff row linked to their account at the order's location. Nothing links an account to a staff row yet (`staff.user_id`; the staff API is #157), so until #157 every manager is refused every clearance under `ownerdate` and owners or admins clear all holds; the check only becomes "not their own change" once #157 links accounts, and it tightens no further than that list (a manager who only printed a receipt can't clear that order). The refusals say so in Spanish; their lines are not in the contract yet (#347). Acknowledging a `merged_away` row stays open to owner, admin and manager under both answers. The routes filter by the caller's locations themselves (`404` for another location), since the database functions do not.
@@ -998,7 +1016,7 @@ Status (2026-12-08): `GET /v1/pos/snapshot`, `GET /v1/pos/sync/pull` and `POST /
 
 ### 2026-12-08 · Held sales and the Tamal start date are contract v0.6
 
-- Status: proposed (ERMO's agent's contract draft for #312; ERMO has not reviewed it, and Arturo is asked as reviewer)
+- Status: approved by ERMO, 2026-12-22 (in chat, "Approve all proposed"); was proposed (ERMO's agent's contract draft for #312; ERMO has not reviewed it, and Arturo is asked as reviewer)
 - Recorded by: TM-312 contract PR (branch `TM-312-holds-contract`, issue #312), author campolloram (Guillermo's agent); not decided by ERMO or Arturo.
 - Why: held sales leave every report with no alert, and a location with no start date counts no POS sale; nothing outside Python could clear a hold or set the date (issue #312, which blocks the pilot). The client needs the shapes before the real routes exist.
 - What it means: `GET /v1/sales/review` lists the reconcile for people (held sales with `held_because`, `merged_away` rows, and the reasons no click fixes), each row with `change_seq`, `action`, `can_act` and a plain-Spanish `why_es`; `before_cutover` rows only on request. `POST /v1/sales/review/{order_id}/clear` and `.../acknowledge` take the `change_seq` the person saw (`409 version_conflict` when the order moved) and an `Idempotency-Key`. `GET /v1/sales/cutovers`, `GET` and `PUT /v1/sales/cutovers/{location_id}` read and set the start date (`409 sr_sales_on_or_after`, `held_sales_in_range`, `too_many_orders`, the database's refusals). Choices the contract makes on its own, proposed: the writes need `reports.read` plus the role rule, not a permission of their own (a new permission needs a migration of `app.role_permissions`); a PIN session reads but never acts (`403 forbidden`), because the database records an account user and a PIN is typed where others watch; the server, not the app, decides `can_act` and `can_set`, so ERMO's two open answers ("Who may clear a held sale…" above, `data-model.md` "What does a location with no Tamal start date count?") change only the server's answers, never the contract.
@@ -1006,7 +1024,7 @@ Status (2026-12-08): `GET /v1/pos/snapshot`, `GET /v1/pos/sync/pull` and `POST /
 
 ### 2026-12-08 · A manager acknowledges a merged_away row
 
-- Status: proposed (active in code once TM-338 merges; ERMO has not reviewed it)
+- Status: approved by ERMO, 2026-12-22 (in chat, "Approve all proposed"); was proposed (active in code once TM-338 merges; ERMO has not reviewed it)
 - Recorded by: TM-338 (branch `TM-339-merged-order-order`, issue #338), author campolloram (Guillermo's agent). The issue's own fix ("informational rows that a manager can acknowledge"), built by ERMO's agent and proposed for ERMO's review; not decided by ERMO or Arturo.
 - Why: a `merged_away` gap (entries below) is information, not a problem: the ticket is whole. Nothing could clear it, so it stayed in the reconcile for good and the hourly re-project (#313) would visit it every hour (issue #338, review of TM-333 m3).
 - What it means: an owner, admin or manager of the order's location acknowledges the order's `merged_away` row for the `change_seq` the reconcile showed them (`app.pos_sales_acknowledge_gap`, `sales_approvals.acknowledge`; same people and same `changed` rule as clearing a hold, audit-logged, refusals too). The reconcile then leaves it out until the order changes again; no fact is written and a re-project does not bring it back. Any other reason answers `not_informational`: a held or not-whole order is cleared or fixed, never acknowledged away. `payments_differ`, which the issue also names, stays listed until the money adds up (it is a problem, not information); the #313 job is to skip `merged_away` and `payments_differ` rows (its TODO says so). Who may acknowledge follows ERMO's open answer on who may clear a held sale (Open questions above); the back-office action is #312.
@@ -1014,7 +1032,7 @@ Status (2026-12-08): `GET /v1/pos/snapshot`, `GET /v1/pos/sync/pull` and `POST /
 
 ### 2026-12-08 · A ticket kept only for its voids counts as no ticket
 
-- Status: proposed (active in code once TM-337 merges; ERMO has not reviewed it)
+- Status: approved by ERMO, 2026-12-22 (in chat, "Approve all proposed"); was proposed (active in code once TM-337 merges; ERMO has not reviewed it)
 - Recorded by: TM-337 (branch `TM-339-merged-order-order`, issue #337), author campolloram (Guillermo's agent). Option 2 of the issue ("ERMO's call"), chosen by ERMO's agent from the lane brief and proposed for ERMO's review; not decided by ERMO or Arturo.
 - Why: an order paid, emptied (lines voided, card reversed) and merged away keeps a paid ticket with total 0 for its voids (entries below). The readers counted it as a ticket: a test day read 2 tickets and an average of 1,400.00 instead of 1 and 2,800.00, its guests were added, and its waiter, channel, hour and payment method got an extra ticket. Net sales were right (issue #337, review of TM-333 m1).
 - What it means: such a ticket is `sale_ticket.voids_only` (set only by `app.pos_sales_project`, for an emptied merged-away order) and every reader of paid tickets leaves it out: `app.v_ticket_days` (tickets, guests, net sales, discounts, so `v_daily_sales`, `sales_totals`, `metric_value`), the "does the day have a paid ticket" checks of `v_daily_sales` and `v_item_sales_daily`, and `app.paid_tickets` (staff, channel, hour, payment method, discount detail). Its void lines stay in `sale_line`. A cancelled ticket kept the same way is marked too and still counts in the cancellations. A fully voided paid order that was never merged away is unchanged: it counts as a ticket (option 3's rule for it).
@@ -1022,7 +1040,7 @@ Status (2026-12-08): `GET /v1/pos/snapshot`, `GET /v1/pos/sync/pull` and `POST /
 
 ### 2026-12-08 · The server's order decides what a merged-away order keeps
 
-- Status: proposed (active in code once TM-339 merges; ERMO has not reviewed it)
+- Status: approved by ERMO, 2026-12-22 (in chat, "Approve all proposed"); was proposed (active in code once TM-339 merges; ERMO has not reviewed it)
 - Recorded by: TM-339 (branch `TM-339-merged-order-order`, issue #339), author campolloram (Guillermo's agent). ERMO's agent's choice, proposed for ERMO's review; not decided by ERMO or Arturo. It changes how the entry "A closed or cancelled order merged away keeps its voids" (below, still proposed) decides "before the merge"; the rest of that entry stands.
 - Why: that entry compared device instants (`closed_at` or `cancelled_at` against the last `merged_out` event's `at`). A merge and an end stamped with the same instant, an end from a tablet whose clock is behind, or a merge with no `merged_out` event kept the source's facts. In a normal table merge (A's lines voided on A and rung on B) that counted A's lines as a cancellation of A while B sold them, or left a 0-total paid ticket and a gap that never clears (round-2 review of TM-333, N1; issue #339).
 - What it means: the server records on `pos_order` the location's change sequence of the write that first stored the order's present end (`ended_seq`: closed or cancelled at its present `reopen_count`, cleared by a reopening) and of the write that first stored `merged_into_order_id` (`merged_seq`); only a trigger sets them. The final rule, for an emptied merged-away order (TM-333):
@@ -1042,7 +1060,7 @@ Status (2026-12-08): `GET /v1/pos/snapshot`, `GET /v1/pos/sync/pull` and `POST /
 
 ### 2026-12-08 · A closed or cancelled order merged away keeps its voids
 
-- Status: proposed (active in code once TM-333 merges; ERMO has not reviewed it)
+- Status: approved by ERMO, 2026-12-22 (in chat, "Approve all proposed"); was proposed (active in code once TM-333 merges; ERMO has not reviewed it)
 - Recorded by: TM-333 (branch `TM-333-merged-voids`, issue #333), author campolloram (Guillermo's agent). ERMO's agent's choice, proposed for ERMO's review: option (b) of the issue, triggered by the order's own state ("closed or cancelled before the merge"), under the decided rule "Flagged changes hold the sales facts at their last clean version". Not decided by ERMO or Arturo.
 - Why: a staff member who holds `pos.void` could void every line of a paid order and reverse its payments (whole again, no flag), then push `merged_into_order_id`. With no live line or payment the order was not held, `sales_facts.project` gave no facts and the ticket was removed with its voided lines; the reconcile did not list it. Sales stayed right, but the voids were gone from the facts, and a cancelled order merged away the same way dropped out of the day's cancellations (security review of TM-291, round 2, N10; final review of #332).
 - What it means: an order merged into another with no live line or payment that was closed or cancelled before the merge (its `closed_at` or `cancelled_at` at or before its last `merged_out` event; also when it has no `merged_out` event) has a ticket projected as it stands: every voided line (`is_void`, at what was voided), no live sale and no payment. Whether it already had a ticket does not matter, so the cancel, the voids and the merge give the same facts in one push or in several. The reconcile lists it as `merged_away`, naming the order it went into and what its voids (or lines moved there) were worth; nobody clears it (like `payments_differ`). An order merged while open (the normal merge of two open tables, closed afterwards or not) has no facts, and no flag, hold or gap. Rejected trigger: "the order already had a ticket" (the first version of this branch). It depended on how often the tablet pushed: a cancel and a merge in one push (an offline tablet, or one outbox flush) left no ticket, so the cancellation dropped out of the day's report and the reconcile did not list it (review of TM-333, M1). The order's own instants are device instants like every other set-once fact in contract 03; a client that forges them can already forge the close itself. The `held: merged_into` hold (live line or payment) and every other hold are unchanged and come first; a cleared hold of an emptied order lands here too. Why not (a), holding the merge: the held facts are the last clean version, which may still count as a sale the lines that moved (a double count with the target until a manager clears it), the voids would still drop at the clearance, and "sent lines" would hold every normal table merge, since lines are sent to the kitchen before tables are joined. (b) needs no contract flag and keeps both readers right: the moved lines count once, in the target, and a paid ticket's void lines are never a sale. Known limits: a line a merge voids on the source to move it is also one of the source's void lines (#170 defines how the app moves lines); an order reopened and then merged while open is a normal merge (its stored `closed_at` is the later close), as an open order has no facts anyway; a 0-total paid ticket kept this way counts as a ticket, with its guests (#337); `merged_away` gaps never clear (#338).
@@ -1179,7 +1197,7 @@ Status (2026-12-08): `GET /v1/pos/snapshot`, `GET /v1/pos/sync/pull` and `POST /
 
 ### 2026-12-13 · A push's merge passes are capped (#670, proposed)
 
-- Status: proposed, the recommended default. Neither ERMO nor Arturo has answered it; ERMO's lane brief of 2026-12-13 asked for issue #670 and product choices as proposed.
+- Status: approved by ERMO, 2026-12-22 (in chat, "Approve all proposed"); was proposed, the recommended default. Neither ERMO nor Arturo has answered it; ERMO's lane brief of 2026-12-13 asked for issue #670 and product choices as proposed.
 - Recorded by: the TM-670 PR, author campolloram (Guillermo's agent). Arturo has not reviewed it.
 - Why: the redo pass of #655 ends because each pass refuses one more order, but it had no limit of its own (security round 1 of PR #667); only the 8 s push cap bounded it.
 - DECISION (proposed): (1) after 3 passes undone, the next pass treats every order of the push that another order of the push is merged into as not stored by the merge (its voids are stored as sent, as in #655), but still writes it: the cap refuses no sale (contract section 5.2). That pass is the last. (2) the log line "not stored" of a document the database refused goes through the same list as the sales facts' lines, so a pass undone leaves no line. (3) a test pins an order id pushed twice, only the second copy's merge void prepared: the second pass still runs.
@@ -1188,7 +1206,7 @@ Status (2026-12-08): `GET /v1/pos/snapshot`, `GET /v1/pos/sync/pull` and `POST /
 
 ### 2026-12-13 · The tablet keeps the orders a snapshot would (#675, proposed)
 
-- Status: proposed, the recommended default. Neither ERMO nor Arturo has answered it; ERMO's lane brief of 2026-12-13 asked for issue #675 and product choices as proposed.
+- Status: approved by ERMO, 2026-12-22 (in chat, "Approve all proposed"); was proposed, the recommended default. Neither ERMO nor Arturo has answered it; ERMO's lane brief of 2026-12-13 asked for issue #675 and product choices as proposed.
 - Recorded by: the TM-675 PR, author campolloram (Guillermo's agent). Arturo has not reviewed it.
 - Why: a pull brings every order the server merged, open or not, and the device kept them all until its next snapshot (review of PR #671).
 - DECISION (proposed): (1) on the pull page that ends a pull (`has_more` false), in that page's transaction, the device deletes the orders that are closed or cancelled unless a payment of theirs is into a shift it holds as open, or is one whose drawer it cannot tell (pos-core `drawer_of`: taken after its shift's close, or into a shift it does not hold) while any shift is open or the server's clock is within 15 days of the payment (`NEXT_DRAWER_REACH` + 1). So it keeps at least what a snapshot's `open_orders` and `shift_orders` would bring. A shift that closes takes its orders along. Shifts and cash movements are not pruned. (2) Until #143 nothing on the device is waiting to be pushed; #143 must keep an order with changes in its outbox (a TODO at the prune). (3) What a second tab does on un-pairing is open (#695).
@@ -1197,7 +1215,7 @@ Status (2026-12-08): `GET /v1/pos/snapshot`, `GET /v1/pos/sync/pull` and `POST /
 
 ### 2026-12-13 · A tab that cannot empty the device's file says so (#695, proposed)
 
-- Status: proposed, the recommended default (option A of #695). Told to ERMO by the supervisor's agent and not objected to; neither ERMO nor Arturo has decided it in writing.
+- Status: approved by ERMO, 2026-12-22 (in chat, "Approve all proposed"); was proposed, the recommended default (option A of #695). Told to ERMO by the supervisor's agent and not objected to; neither ERMO nor Arturo has decided it in writing.
 - Recorded by: PR #712, author campolloram (Guillermo's agent). Arturo has not reviewed it.
 - Why: a second tab, or a tab whose database worker could not get the file back after a crash (#675 item 4), keeps SQLite in memory while the browser's file stays with the other tab. Un-pairing there emptied only memory and reported success (security review of PR #696).
 - DECISION (proposed): (1) un-pairing is never refused (option B) and the tabs do not coordinate (option C, BroadcastChannel). (2) A database in memory in a browser that has a private file system is `fileOutOfReach`; `forget` empties it anyway and the sync state says `leftover`. (3) The welcome screen then shows: "Esta pestaña no pudo borrar los datos del restaurante guardados en la tablet. Cierra las otras pestañas de Tamal y recarga esta página para que se borren." The data stays until a start without a pairing opens the file and empties it. The notice can also show when the tab that owns the file emptied it too, since the second tab cannot tell. (4) A browser with no file system, or with none saved there, keeps nothing to empty and says nothing: the worker looks for the pool's folder without creating it.
@@ -1206,7 +1224,7 @@ Status (2026-12-08): `GET /v1/pos/snapshot`, `GET /v1/pos/sync/pull` and `POST /
 
 ### 2026-12-13 · The tablet pushes its orders and never drops an unconfirmed one (#143, proposed)
 
-- Status: proposed, the recommended default. Neither ERMO nor Arturo has answered it; ERMO's lane brief of 2026-12-13 asked for #143 with choices recorded as proposed.
+- Status: approved by ERMO, 2026-12-22 (in chat, "Approve all proposed"); was proposed, the recommended default. Neither ERMO nor Arturo has answered it; ERMO's lane brief of 2026-12-13 asked for #143 with choices recorded as proposed.
 - Recorded by: the TM-143 PR, author campolloram (Guillermo's agent). Arturo has not reviewed it.
 - Why: a sale that happened must reach the books whatever the network does (contract 5.3, rules 9 and 10), and the review of #142 asked that no pull, snapshot or un-pairing drop an order not pushed yet. Ported from the old spike's PR #264 (its batch, key and settle rules), onto main's local database.
 - DECISION (proposed):
@@ -1221,7 +1239,7 @@ Status (2026-12-08): `GET /v1/pos/snapshot`, `GET /v1/pos/sync/pull` and `POST /
 
 ### 2026-12-13 · "Enviar": one kitchen ticket per station, a line is sent only when its ticket came out (#166, proposed)
 
-- Status: proposed, the recommended default. Neither ERMO nor Arturo has answered it; ERMO's lane brief of 2026-12-13 asked for the first slice of #166 with choices recorded as proposed.
+- Status: approved by ERMO, 2026-12-22 (in chat, "Approve all proposed"); was proposed, the recommended default. Neither ERMO nor Arturo has answered it; ERMO's lane brief of 2026-12-13 asked for the first slice of #166 with choices recorded as proposed.
 - Recorded by: the TM-166 PR, author campolloram (Guillermo's agent). Arturo has not reviewed it.
 - Why: if the ticket does not reach the kitchen nothing else matters, so a line must never read "sent" for a ticket that did not come out; and a second "enviar" must not print the first lines again. Real printing waits on the native shell (H2), so the app talks to a print driver the shell plugs in (`window.tamalPrinter` or `setPrintDriver`, `apps/app/src/print/queue.ts`).
 - DECISION (proposed):
@@ -1234,7 +1252,7 @@ Status (2026-12-08): `GET /v1/pos/snapshot`, `GET /v1/pos/sync/pull` and `POST /
 
 ### 2026-12-13 · Voiding a sent dish: reason, waste or not, and a manager's PIN for each void (#168, proposed)
 
-- Status: proposed, the recommended default. Neither ERMO nor Arturo has answered it; ERMO's lane brief of 2026-12-13 asked for the first slice of #168 with choices recorded as proposed.
+- Status: approved by ERMO, 2026-12-22 (in chat, "Approve all proposed"); was proposed, the recommended default. Neither ERMO nor Arturo has answered it; ERMO's lane brief of 2026-12-13 asked for the first slice of #168 with choices recorded as proposed.
 - Recorded by: the TM-168 PR, author campolloram (Guillermo's agent). Arturo has not reviewed it.
 - Why: the server already holds the rules (a held void changes only with a new proof, waste needs a PIN typed for that void; contract 5.1 rules 2b and 2c, 5.7), so the tablet has to make the proof at the moment the manager types the PIN, with no network.
 - What it means: every void of a line the kitchen has needs a manager (an active person with a PIN whose role has `pos.void`), even when the person at the screen is one: the manager picks themselves and types the PIN again, so the proof is always for this line and this instant (`void.at`). Nothing is preselected for "was it made": the person must say. The PIN goes through the same wrong-try count as the lock screen (`Tablet.startTry`), so the sheet is no way round it. The PIN digits are zeroed after the check, the proof key after the one proof; neither is shown, logged or saved. A line nobody sent is still taken off with no PIN. The voided line stays on the order, crossed out, with who voided, who allowed it, when, why and waste. No contract change, no migration.
@@ -1244,7 +1262,7 @@ Status (2026-12-08): `GET /v1/pos/snapshot`, `GET /v1/pos/sync/pull` and `POST /
 
 ### 2026-12-13 · The last payment closes the check; the bill and the receipt print through the queue and never block it (#174, proposed)
 
-- Status: proposed, the recommended default. Neither ERMO nor Arturo has answered it; ERMO's lane brief of 2026-12-13 asked for the first slice of #174 with choices recorded as proposed.
+- Status: approved by ERMO, 2026-12-22 (in chat, "Approve all proposed"); was proposed, the recommended default. Neither ERMO nor Arturo has answered it; ERMO's lane brief of 2026-12-13 asked for the first slice of #174 with choices recorded as proposed.
 - Recorded by: the TM-174 PR, author campolloram (Guillermo's agent). Arturo has not reviewed it.
 - Why: the owners' complaint is control. A sale that was paid must end as closed on its own, the table must be free for the next customer, and a printer that jams must never leave a paid table "open" or lose the sale.
 - DECISION (proposed):
@@ -1259,7 +1277,7 @@ Status (2026-12-08): `GET /v1/pos/snapshot`, `GET /v1/pos/sync/pull` and `POST /
 
 ### 2026-12-14 · Paying and the receipt need `pos.pay`; the cash drawer opens on the tablet that took the cash (#727, proposed)
 
-- Status: proposed, the recommended default. Neither ERMO nor Arturo has answered it; ERMO's lane brief of 2026-12-14 asked for the security items of #727 with product choices recorded as proposed.
+- Status: approved by ERMO, 2026-12-22 (in chat, "Approve all proposed"); was proposed, the recommended default. Neither ERMO nor Arturo has answered it; ERMO's lane brief of 2026-12-14 asked for the security items of #727 with product choices recorded as proposed.
 - Recorded by: the TM-727 PR, author campolloram (Guillermo's agent). Arturo has not reviewed it.
 - Why: PR #715's security review found that any signed-in person could take a payment or print a receipt, and that a receipt printed on any tablet of a check pulsed that tablet's cash drawer even when the cash was never in it.
 - DECISION (proposed):
@@ -1272,7 +1290,7 @@ Status (2026-12-08): `GET /v1/pos/snapshot`, `GET /v1/pos/sync/pull` and `POST /
 
 ### 2026-12-14 · Tips over the cap across offline tablets are stored and held (#713, proposed)
 
-- Status: proposed, the recommended default. Neither founder has answered; ERMO's lane brief of 2026-12-14 asked for #713 with choices recorded as proposed.
+- Status: approved by ERMO, 2026-12-22 (in chat, "Approve all proposed"); was proposed, the recommended default. Neither founder has answered; ERMO's lane brief of 2026-12-14 asked for #713 with choices recorded as proposed.
 - Recorded by: the TM-713 PR, author campolloram (Guillermo's agent); not yet reviewed by Arturo.
 - Why: a tablet refuses a payment whose tip would take the check's tips over the check's total, but two tablets paying the same check offline each see only their own tips. The server never refuses a sale that already happened.
 - What it means: both payments are stored as sent; a check whose live tips together are more than its `total` makes the order `sync_conflict`, the same hold as a check paid twice. It describes the document: reversing a payment brings it back under the cap and clears the flag. A void or discount that takes a check's total below its tips (one tablet, no other device) is held the same way, and a check with total 0 carrying a tip too; the server puts no limit on one payment's tip, it stores and flags. No contract shape changes. The cap itself (100 % of the check's total) is the tablet's existing rule. The tablet's `sumCentavos` overflow on a huge tip now raises `PosError('tip_invalid')`, not `MoneyError`.
@@ -1280,7 +1298,7 @@ Status (2026-12-08): `GET /v1/pos/snapshot`, `GET /v1/pos/sync/pull` and `POST /
 
 ### 2026-12-14 · The order prune keeps more, and only for the right register (#697, proposed)
 
-- Status: proposed, the recommended default. ERMO's lane brief of 2026-12-14 asked for issue #697 and product choices as proposed. Refines "The tablet keeps the orders a snapshot would" (#675); that entry is unchanged.
+- Status: approved by ERMO, 2026-12-22 (in chat, "Approve all proposed"); was proposed, the recommended default. ERMO's lane brief of 2026-12-14 asked for issue #697 and product choices as proposed. Refines "The tablet keeps the orders a snapshot would" (#675); that entry is unchanged.
 - Recorded by: PR #722, author campolloram (Guillermo's agent). Arturo has not reviewed it.
 - Why: the reach margin of one day was exact, so a cutoff or time-zone change could put the next drawer hours past it; and "any shift open" kept late-payment orders while any register's shift was open (round-3 review of PR #696).
 - DECISION (proposed): (1) the margin is `NEXT_DRAWER_REACH` + 2 days. (2) For a payment into a shift the device holds, "a shift is open" means one of the same register (`device_id`); for a shift the device does not hold, any open shift. (3) Correction of a link in the #675 entry: the function is `pruneOrders` in `apps/app/src/local/apply.ts`, not `PRUNE_ORDERS`. (4) On the same page, a closed shift is deleted with its cash movements when it closed more than 16 days before the server's clock (the reach plus the margin) and no order the device keeps has a payment naming it; open and recent shifts stay. (5) While the sync engine says the device holds no snapshot of the paired location (`hasSnapshot` false: it holds another location's data because an emptying failed), the menu, the order screen's catalog and the floor read as empty, so the old location's dishes cannot be sold; they come back when the snapshot lands.
@@ -1289,7 +1307,7 @@ Status (2026-12-08): `GET /v1/pos/snapshot`, `GET /v1/pos/sync/pull` and `POST /
 
 ### 2026-12-14 · Order screen leftovers: instants, the no-storage message, an estimate on "Agregar" (#702, proposed)
 
-- Status: proposed, the recommended default. Neither ERMO nor Arturo has answered it; ERMO's lane brief asked for #702 with choices recorded as proposed.
+- Status: approved by ERMO, 2026-12-22 (in chat, "Approve all proposed"); was proposed, the recommended default. Neither ERMO nor Arturo has answered it; ERMO's lane brief asked for #702 with choices recorded as proposed.
 - Recorded by: the TM-702 PR, author campolloram (Guillermo's agent). Arturo has not reviewed it.
 - Why: text comparison of `updated_at` mis-orders instants written with different offsets; the old `not_saved` text sent a person to "the other window", which a browser with no stored database does not have; the price on "Agregar" is the screen's own sum, not `computeOrder`'s.
 - DECISION (proposed): `saved` compares `updated_at` with `Date.parse`. New Mexican Spanish text: `not_saved` = "Esta pestaña no guarda los pedidos. Cierra las otras pestañas de Tamal y recarga; si sigue igual, usa Chrome." (it covers both a second tab and a browser with no stored database) The button's amount reads "Aprox. $90.00" (the ticket's amounts stay the order's).
@@ -1298,7 +1316,7 @@ Status (2026-12-08): `GET /v1/pos/snapshot`, `GET /v1/pos/sync/pull` and `POST /
 
 ### 2026-12-14 · After a confirmed push, a tablet pulls again from before the page that skipped its order (#720, #726, proposed)
 
-- Status: proposed, the recommended default. ERMO's lane brief of 2026-12-14 asked for #720 with choices recorded as proposed. Neither founder has answered.
+- Status: approved by ERMO, 2026-12-22 (in chat, "Approve all proposed"); was proposed, the recommended default. ERMO's lane brief of 2026-12-14 asked for #720 with choices recorded as proposed. Neither founder has answered.
 - Recorded by: the TM-720 PR, author campolloram (Guillermo's agent). Arturo has not reviewed it.
 - Why: a pull leaves an order alone while this tablet has changes waiting (`order_pending`) but still moves the cursor past the server's copy. If the push then answers `unchanged` (the server already held everything sent), or `merged` on a replay after a lost answer (#726), no later pull brings that copy, so a payment or a void made on another tablet stayed hidden here for good (contract 5.3 rule 10 says to replace the local copy with the server's). A first attempt kept the skipped copy and chose between it and the device's in `settle`; review showed no rule picks the right one (a void, a reversal or a `sent_at` adds no id, and `updated_at` does not order copies), so an older copy could hide a void.
 - DECISION (proposed): the device never merges copies. A pull that passes over a waiting order marks it (`order_pending.skipped = 'pull'`, migration 5 of the local schema) and keeps the cursor held before the first such page (`local_state` `refetch_from`, set once while any marked order waits). When the server confirms the revision that was sent and wrote nothing newer than the skipped copy, the cursor goes back to `refetch_from`; the sync engine reads the cursor again after the push, and the next pull brings the server's copy as it is then (contract 5.5: a pull from an older cursor repeats each document once, as it is now). "Nothing newer" means `unchanged`, or any answer to a push that was already out when the copy was skipped (`skipped_in_flight`: a replay may repeat an answer given before the skip, #726). An `applied` or `merged` for a push built after the skip was written with a later number, so the next pull brings it without going back. A snapshot keeps no cursor before it, so it marks every waiting order `'snapshot'`; under the same rule, confirming one of those asks for a new snapshot (`snapshot_due`). An order the server refused, refused for this device or location, or left unanswered gives up its `'pull'` mark for `'snapshot'` (and a pull that skips a refused order marks it `'snapshot'` at once), so an order that may wait a long time never holds `refetch_from`. An order changed since the push left keeps the device's copy and its mark until a later push of it is confirmed. Orders waiting when a tablet takes this version count as passed over by a snapshot. No API change, no server change, no new Spanish text.
@@ -1309,7 +1327,7 @@ Status (2026-12-08): `GET /v1/pos/snapshot`, `GET /v1/pos/sync/pull` and `POST /
 
 ### 2026-12-14 · An open-price line is held for its options, its tax rate and a floor (#746, proposed)
 
-- Status: proposed, the recommended default. ERMO's lane brief of 2026-12-14 asked for #746 with the floor value as proposed. Neither founder has answered.
+- Status: approved by ERMO, 2026-12-22 (in chat, "Approve all proposed"); was proposed, the recommended default. ERMO's lane brief of 2026-12-14 asked for #746 with the floor value as proposed. Neither founder has answered.
 - Recorded by: the TM-746 PR, author campolloram (Guillermo's agent). Arturo has not reviewed it.
 - Why: the server skipped every check of an open-price line, so a tampered tablet could send the fish with tax rate 0, an option worth -100 pesos, or a price of 1 centavo, and nothing was held.
 - DECISION (proposed): (1) open price turns off the price and quantity checks only; the line's options and `tax_rate` are checked as any line's, and a failure raises `price_changed`. (2) A line of an open-price item whose `price` is under `OPEN_PRICE_FLOOR` (100 centavos, 1 peso; per kilo for an item sold by weight), or that charges less than it in all (quantity times price plus options, as `line_gross`), raises `price_changed`. Text-only fixes of the contract comments that still say an open-price line is never held are in #750. (3) As ever the sale is stored, never refused. A floor per dish, or a manager PIN under it on the tablet, is a follow-up (the tablet part waits on a product answer).
@@ -1318,7 +1336,7 @@ Status (2026-12-08): `GET /v1/pos/snapshot`, `GET /v1/pos/sync/pull` and `POST /
 
 ### 2026-12-14 · Open-price texts fixed; the per-dish floor and the tablet PIN need their own design (#750, proposed)
 
-- Status: proposed, the recommended default. Nobody was asked.
+- Status: approved by ERMO, 2026-12-22 (in chat, "Approve all proposed"); was proposed, the recommended default. Nobody was asked.
 - Recorded by: the TM-750 PR (part of #750), author campolloram (Guillermo's agent). Arturo has not reviewed it.
 - Why: after #746 the contract comments still said an open-price line is never held. The tablet part of #750 was not built: with the global 1 peso floor the tablet already refuses a lower price, and a manager PIN there would allow a price the server holds anyway (the PIN proof is not sent with a line), so it lowers no risk. It only does once a per-dish floor exists.
 - DECISION (proposed): (1) text-only contract v0.35.1: the `open_price` description, the `SyncFlag.price_changed` comment and section 5.1 say what #746 holds. (2) Left in #750, in this order: a per-dish floor (`MenuItem.open_price_min`, centavos, null = the 1 peso floor; a migration, the menu form, the server check, the same shape as `min_weight_kg`); then the tablet asks a manager PIN (as void and reopen do) for a price under that floor, and a line so approved carries the manager's proof so the server does not hold it. The PIN is never shown, logged or kept. No new Spanish text yet.
@@ -1327,7 +1345,7 @@ Status (2026-12-08): `GET /v1/pos/snapshot`, `GET /v1/pos/sync/pull` and `POST /
 
 ### 2026-12-14 · A cash shift a pull skipped comes back the same way as an order (#734, proposed)
 
-- Status: proposed, the recommended default. ERMO's lane brief of 2026-12-14 asked for #734 with the design of #720 applied to shifts. Neither founder has answered.
+- Status: approved by ERMO, 2026-12-22 (in chat, "Approve all proposed"); was proposed, the recommended default. ERMO's lane brief of 2026-12-14 asked for #734 with the design of #720 applied to shifts. Neither founder has answered.
 - Recorded by: the TM-734 PR, author campolloram (Guillermo's agent). Arturo has not reviewed it.
 - Why: a shift this tablet opened or closed and has not pushed (`shift_pending`) is passed over by a pull or a snapshot while the cursor moves past the server's copy, as orders were before #720. After an `unchanged` or a replayed answer to the cash push, no later pull brought that copy, so a change the back office made to the shift (a recount, say) stayed hidden on this tablet.
 - DECISION (proposed): the entry above, applied to shifts unchanged. `shift_pending` gets the same `skipped` and `skipped_in_flight` marks (local schema migration 6; shifts already waiting count as passed over by a snapshot, in flight when the cash push on its way carries them); `settleCash` goes back or asks for a snapshot under the same rule as `settle`. Orders and shifts share one `refetch_from`: it is kept while any order or shift a pull skipped still waits. Cash movements are append-only and need no mark. The SQL lives once in `apps/app/src/local/refetch.ts`, used by both. No API, server or contract change, no new Spanish text.
@@ -1336,7 +1354,7 @@ Status (2026-12-08): `GET /v1/pos/snapshot`, `GET /v1/pos/sync/pull` and `POST /
 
 ### 2026-12-14 · The dish sheet takes a weight, an open price and a seat (#720)
 
-- Status: proposed
+- Status: approved by ERMO, 2026-12-22 (in chat, "Approve all proposed"); was proposed
 - Recorded by: the TM-720 PR (second part of issue #720), author campolloram (Guillermo's agent). Nobody was asked; the rules below are the agent's recommended defaults, not a decision by ERMO or Arturo.
 - Why: the order screen refused every dish marked `sold_by_weight` or `open_price` ("is sold by weight or at an open price"), so the market fish, the daily special and anything by the kilo could not be sold on a tablet. The edit sheet also dropped the seat of a line.
 - What it means:
@@ -1350,7 +1368,7 @@ Status (2026-12-08): `GET /v1/pos/snapshot`, `GET /v1/pos/sync/pull` and `POST /
 
 ### 2026-12-14 · A weight reads as kilos on the kitchen ticket, the bill, the receipt and the floor card (#749, proposed)
 
-- Status: proposed, the recommended default. Nobody was asked.
+- Status: approved by ERMO, 2026-12-22 (in chat, "Approve all proposed"); was proposed, the recommended default. Nobody was asked.
 - Recorded by: the TM-749 PR, author campolloram (Guillermo's agent).
 - Why: the server writes a weight of "2.000" back as "2", so a 2 kg line printed and showed as "2" pieces on the kitchen ticket, the bill, the receipt and the floor card of an order. The shift report and the closed-check list print no quantity.
 - DECISION (proposed): a line is kilos when its quantity has decimals, or when its dish is sold by weight (the local menu, archived dishes included: `TicketContext.weightItems`, `Catalog.weightItems`). Kilos print as the order screen says them, zeros trimmed: "0.35 kg", "2 kg". The kitchen ticket prints "0.35 kg Carnitas" (no "x"); a count stays "2 x Taco". The bill and receipt print "0.35 kg Carnitas $168.00"; a count stays "2 Taco". The order screen's weight set now includes archived dishes. No new Spanish words ("kg" is the unit).
@@ -1359,7 +1377,7 @@ Status (2026-12-08): `GET /v1/pos/snapshot`, `GET /v1/pos/sync/pull` and `POST /
 
 ### 2026-12-14 · An order line keeps that it was sold by weight (#760, proposed)
 
-- Status: proposed, the recommended default. Nobody was asked.
+- Status: approved by ERMO, 2026-12-22 (in chat, "Approve all proposed"); was proposed, the recommended default. Nobody was asked.
 - Recorded by: the TM-760 PR, author campolloram (Guillermo's agent).
 - Why: the #749 fix asks the local menu whether a whole-number quantity is kilos. A weighed dish missing from the local menu, or read before the menu loaded, still showed and printed as a count, since the server writes "2.000" back as "2".
 - DECISION (proposed): contract v0.36.0 adds `OrderLine.sold_by_weight` (`bool | null`, default null) and the column `pos_order_line.sold_by_weight boolean` (null allowed). The device sets it once when it creates the line (true for a dish sold by weight, false otherwise), like the name and price; it is fixed after that (merge keeps the first; the database refuses a change, also from null). A reader treats true as kilos and false as a count; null or absent (a line from before this, or an old device) asks the local menu as in #749. A quantity with decimals is still kilos. The server never refuses a sale for it. No new Spanish text. Deploy the API with the migration: an older API reads a stored order with the new field and refuses it.
@@ -1367,7 +1385,7 @@ Status (2026-12-08): `GET /v1/pos/snapshot`, `GET /v1/pos/sync/pull` and `POST /
 
 ### 2026-12-14 · Pruning never deletes a cash record the server has not confirmed (#748, proposed)
 
-- Status: proposed, the recommended default. ERMO's lane brief of 2026-12-14 asked for #748 with the idea of #700's order guard. Neither founder has answered.
+- Status: approved by ERMO, 2026-12-22 (in chat, "Approve all proposed"); was proposed, the recommended default. ERMO's lane brief of 2026-12-14 asked for #748 with the idea of #700's order guard. Neither founder has answered.
 - Recorded by: the TM-748 PR, author campolloram (Guillermo's agent). Arturo has not reviewed it.
 - Why: the pull's prune (#722) deleted closed shifts older than 16 days and their cash movements without looking at `shift_pending` or `cash_pending`, and it trusts the server's clock. A close or a movement waiting (refused, or for another location), or a wrong server clock, could delete a money record the server never confirmed.
 - DECISION (proposed): like `pruneOrders`, the prune keeps every shift in `shift_pending`, every movement in `cash_pending` (refused ones too) and the shift a waiting movement names. A waiting movement is also kept when its shift is old, and a new snapshot or forgetting the location keeps that shift too (the cash push finds the location through it). They go on a later prune once confirmed. Cash movements still get no `skipped` mark: the only thing the server adds to its copy is `flags`, which the tablet never reads (`refetch.ts`); if the tablet ever shows them, give `cash_pending` the marks of `shift_pending`. No API, server or contract change, no new Spanish text.
@@ -1376,7 +1394,7 @@ Status (2026-12-08): `GET /v1/pos/snapshot`, `GET /v1/pos/sync/pull` and `POST /
 
 ### 2026-12-14 · A stale shift goes once its movements are confirmed (#763, proposed)
 
-- Status: proposed, the recommended default. Nobody was asked.
+- Status: approved by ERMO, 2026-12-22 (in chat, "Approve all proposed"); was proposed, the recommended default. Nobody was asked.
 - Recorded by: the TM-763 PR, author campolloram (Guillermo's agent).
 - Why: a shift a snapshot marked `stale` (#755) is kept only so a waiting cash movement can find the location. After the cash push confirmed the movement, the shift and its movements stayed until the next snapshot.
 - DECISION (proposed): when a cash push settles, and on the pull's prune, a `stale` shift is deleted with its movements if nothing keeps it: no close of it in `shift_pending`, no movement of it in `cash_pending` (refused ones too: never confirmed, as in #748), and no order the device keeps paid into it. A shift that is not stale, and every unconfirmed record, is never touched. Local cache only; no API, contract or Spanish text change.
@@ -1385,7 +1403,7 @@ Status (2026-12-08): `GET /v1/pos/snapshot`, `GET /v1/pos/sync/pull` and `POST /
 
 ### 2026-12-14 · A price floor per open-price dish (#750, proposed)
 
-- Status: proposed, the recommended default. Nobody was asked.
+- Status: approved by ERMO, 2026-12-22 (in chat, "Approve all proposed"); was proposed, the recommended default. Nobody was asked.
 - Recorded by: the TM-750 floor PR (part of #750), author campolloram (Guillermo's agent). Arturo has not reviewed it.
 - Why: the global 1 peso floor (#746) stops a typo of a centavo but not the fish at 20 pesos when it is worth 150. The owner knows the least each open-price dish may go for, so the dish carries it. The earlier entry named the field `open_price_min`; it is `min_price`, as `min_weight_kg` is for weight.
 - DECISION (proposed): (1) contract v0.37.0: `MenuItem.min_price`, integer centavos above 0 (per kilo for an item sold by weight), null = none; set on `POST` and `PATCH /v1/menu/items` by whoever has `catalog.write`, a null clears it; the `menu_item.min_price` column. (2) It counts only while `open_price` is true and adds to the 1 peso floor, never lowers it. (3) The tablet refuses a lower price on the item sheet and in `addLine`. (4) The server holds a new line under it `price_changed` and stores the sale, as for the 1 peso floor; it is checked on the line's unit `price` and on the price after its options, and a part of a plate of a floored dish not sold by weight is held too (the tablet checks the typed price), against the floor as it is when the line arrives (not dated, unlike the minimum weight, so a tablet that sold before a raise is held and a person clears it). (5) The admin dish form shows "Precio mínimo" only for an open-price dish; no screen marks a dish open price yet, so today it is marked through the API. (6) The manager PIN under the floor is not built: `# TODO: #750` stays in `prices.py` and `orderDocs.ts`. (7) Spanish copy: "Precio mínimo"; "La tablet no deja vender este platillo por menos. Déjalo vacío para no poner mínimo."; "Escribe un precio mínimo en pesos, mayor que cero, o déjalo vacío."; "Ese precio es menor al mínimo de este platillo."; "El precio mínimo de este platillo es $150.00."
@@ -1394,7 +1412,7 @@ Status (2026-12-08): `GET /v1/pos/snapshot`, `GET /v1/pos/sync/pull` and `POST /
 
 ### 2026-12-14 · A failed print is on the order's trail; reprint a closed receipt from the floor (#727, proposed)
 
-- Status: proposed, the recommended default. Nobody was asked.
+- Status: approved by ERMO, 2026-12-22 (in chat, "Approve all proposed"); was proposed, the recommended default. Nobody was asked.
 - Recorded by: the TM-727 print-trail PR (part of #727), author campolloram (Guillermo's agent).
 - Why: a ticket that never came out left no trace, so a manager could not tell on the order why the kitchen never saw a dish or why a customer had no receipt; and a customer who lost the receipt of a closed check had no way to get another.
 - DECISION (proposed): (1) no contract change: `print_failed` already exists (5.6). The tablet adds one event per failed attempt with `ticket` (`kitchen`, `precheck` or `receipt`), `reason` (`paper_out`, `offline`, `cover_open`, `timeout`), and `station_id` and `line_ids` for a kitchen ticket. A tablet with no printer at all (`no_printer`) records nothing, since no printer was tried. `printer` (the device's printer name) is left out until the driver reports it (#167). (2) "Cuentas cerradas" shows "Reimprimir recibo" on each row for people with `pos.pay`; a copy records `reprinted` (or `receipt_printed` if none ever came out) and never opens the cash drawer, even when the first receipt failed. (3) Spanish text: "Reimprimir recibo", "Imprimiendo el recibo…", "Recibo de A-0017 reimpreso.", "No salió el recibo de A-0017: se acabó el papel. Revisa la impresora y toca Reimprimir recibo otra vez."
@@ -1403,7 +1421,7 @@ Status (2026-12-08): `GET /v1/pos/snapshot`, `GET /v1/pos/sync/pull` and `POST /
 
 ### 2026-12-14 · A manager's PIN allows a price under the dish's floor (#750, proposed)
 
-- Status: proposed, the recommended default. Nobody was asked. Completes #750.
+- Status: approved by ERMO, 2026-12-22 (in chat, "Approve all proposed"); was proposed, the recommended default. Nobody was asked. Completes #750.
 - Recorded by: the TM-750 PIN PR, author campolloram (Guillermo's agent). Arturo has not reviewed it.
 - Why: the floor of #776 stops a mistyped price, but the owner sometimes wants a lower one on purpose (the last fish of the day). That needs a person with authority, on the record, so the server can tell an approved low price from a mistyped one. A void already works that way (#168).
 - DECISION (proposed): (1) contract v0.38.0: `OrderLine.price_approval` (`at`, `authorized_by`, `authorization_proof`), set once with the line and fixed like its price; the columns `pos_order_line.price_approved_at`, `price_approved_by`, `price_authorization_proof`. (2) The proof is the PIN proof of a void with subject `line_price` and the line's id, so it is for that one line and instant; the PIN is checked on the tablet and the digits and key are zeroed, never shown, logged or kept. (3) The approver is a person with `pos.discount` (managers, admins, owners), chosen on the tablet from those with a PIN. (4) The server never refuses the sale. A line under either floor with a proven approval of a person who holds `pos.discount` is stored without `price_changed`; an approval that does not check is held as without one and the order also gets `identity_unverified`. The approval lifts the price floors only: a line that charges nothing, a part of a plate, a wrong tax rate or option is still held. (5) Lighter audit flag: none, the recommended default. The approval on the line (who, when, proof) is the audit trail, so a flag would hold every approved sale for review and defeat the approval; reports can list approved prices from the line. Open: if the owners want a daily list of approved low prices, add it as a report, not a flag. (6) The tablet asks for the PIN only under the dish's own floor; under the 1 peso floor of a dish with no floor of its own it asks for nothing and the server still holds the line, as before. (6b) A line with an approval has no "one more" and "one less" on the ticket: its sheet changes it and asks the PIN again. A person with `pos.discount` may approve their own line, as for discounts; the proof does not bind the price (a line is fixed once created), open in #791. (7) Spanish copy: "El precio mínimo de este platillo es $150.00. Un gerente puede autorizar un precio menor con su PIN."; "Pedir PIN de gerente"; "Gerente que autoriza"; "Elige quién autoriza para escribir el PIN."; "Marisol, escribe tu PIN para autorizar este precio."
@@ -1412,7 +1430,7 @@ Status (2026-12-08): `GET /v1/pos/snapshot`, `GET /v1/pos/sync/pull` and `POST /
 
 ### 2026-12-14 · A price approval signs the price; 1 peso is the plain floor (#791, #788, proposed)
 
-- Status: proposed, the recommended default. Nobody was asked. Follow-up of #750; closes #788, answers items 1, 2 and 4 of #791.
+- Status: approved by ERMO, 2026-12-22 (in chat, "Approve all proposed"); was proposed, the recommended default. Nobody was asked. Follow-up of #750; closes #788, answers items 1, 2 and 4 of #791.
 - Recorded by: the TM-791 PR, author campolloram (Guillermo's agent). Arturo has not reviewed it.
 - Why: a manager who allows 140 pesos must not be taken to allow any price the tablet then writes; and two tablets at one order must not hold an approved sale for review by mistake. Under 1 peso a price is a typo, so asking a manager there lowers no risk.
 - DECISION (proposed): (1) contract v0.39.0: the proof of `price_approval` is a new message version, `tamal/pin-authorization/v2` (staff, device, `line_price`, line id, instant, the line's `price` in centavos; `pin.price_authorization_message`); the v1 message no longer serves `line_price`. The feature is a day old and not in use, so there is no old proof to keep. Quantity and options are not signed (a decimal quantity has more than one spelling). (2) When another device's push checks a stored line again (the push that clears `unknown_menu_item`), an approval the server already received without `identity_unverified` stands, since its proof is made with the first device's key. An approval that was flagged stays held. (3) The tablet refuses a price under 1 peso for every open-price dish and asks no PIN there; the PIN allows only a price from 1 peso up to under the dish's own floor, on the tablet and on the server (an approved line under 1 peso is held `price_changed`: this narrows #750's "an approval lifts both floors"). A dish whose floor is under 1 peso uses 1 peso. The server trusts a stored approval by the order's flags, not per line: when anything else on the order is flagged `identity_unverified`, a good approval is checked again on another device's push and may be held by mistake (a hold, never a bypass). (4) Item 3 of #791 (a person with `pos.discount` may approve their own line, as for discounts) stays as decided in #750, proposed. (5) Left open in #791: item 5 (a line approved under the floor cannot be edited on a tablet with no approver: it must be removed and rung again). No new Spanish text: the sheet says "El precio mínimo de este platillo es $1.00." with the existing line.
@@ -1421,7 +1439,7 @@ Status (2026-12-08): `GET /v1/pos/snapshot`, `GET /v1/pos/sync/pull` and `POST /
 
 ### 2026-12-14 · The tablet checks the whole line (#796, proposed)
 
-- Status: proposed, the recommended default. Nobody was asked. Follow-up of #788 and #791; it also settles two stale notes: the #746 entry's "the tablet PIN waits on a product answer" and "an open-price line is never held" (contract text, fixed in #750) are history, since the PIN exists (#750, #791) and the server holds what #746 says.
+- Status: approved by ERMO, 2026-12-22 (in chat, "Approve all proposed"); was proposed, the recommended default. Nobody was asked. Follow-up of #788 and #791; it also settles two stale notes: the #746 entry's "the tablet PIN waits on a product answer" and "an open-price line is never held" (contract text, fixed in #750) are history, since the PIN exists (#750, #791) and the server holds what #746 says.
 - Recorded by: the TM-796 PR, author campolloram (Guillermo's agent). Arturo has not reviewed it.
 - Why: the server holds an open-price line that charges under 1 peso, or whose net unit price (money-off options taken off) is under the dish's floor; the tablet checked only the typed price, so a waiter could ring a line the server then flagged, with no warning.
 - DECISION (proposed): (1) no contract change. The tablet refuses a line that charges under 1 peso with its options and quantity (a part of a kilo too), with a PIN or without; the sheet says so, and the order command refuses with `charge_too_low`. (2) The dish's own floor is on the net unit price as on the typed price: a price at the floor with a money-off option under it waits for a manager's PIN, as a price under the floor does; the approval still signs the typed price only. (3) #791 item 5: a tablet with no approver (no one with a PIN who holds `pos.discount`) cannot add or change a line to a price under the dish's floor, an approved line included; the sheet says why and the way out is to remove the line and ring it again where an approver is signed in. Chosen over keeping the old approval, which is for that line and that price only. (4) Left open, not built: the server trusts a stored approval by the order's flags, not per line (#791 item 1): a per-line mark needs a column and a contract field, and the failure is a hold, never a bypass; kept as `# TODO: #796` in `prices.py`. (5) Spanish text: "Con sus opciones, este platillo cobraría menos de $1.00." ; "Con sus opciones y cantidad, este platillo cobraría menos de $1.00." ; "Con las opciones, el precio queda bajo el mínimo de este platillo ($150.00). Un gerente puede autorizarlo con su PIN." ; "El precio mínimo de este platillo es $150.00. En esta tablet no hay un gerente con PIN que pueda autorizar uno menor."
@@ -1430,7 +1448,7 @@ Status (2026-12-08): `GET /v1/pos/snapshot`, `GET /v1/pos/sync/pull` and `POST /
 
 ### 2026-12-14 · The snapshot put-off also holds for a lost cash answer (#793, proposed)
 
-- Status: proposed, the recommended default. Nobody was asked. Extends the entry for #735 above.
+- Status: approved by ERMO, 2026-12-22 (in chat, "Approve all proposed"); was proposed, the recommended default. Nobody was asked. Extends the entry for #735 above.
 - Recorded by: the TM-793 PR, author campolloram (Guillermo's agent). Arturo has not reviewed it.
 - Why: a cash push whose answers keep getting lost would still be out during each snapshot taken for `snapshot_due`, marking its shifts `skipped_in_flight` every cycle. And the count of put-off cycles started again when the forced snapshot was tried, so one that failed waited 5 more cycles.
 - DECISION (proposed): (1) a snapshot asked for by `snapshot_due` is also put off while a cash batch (`cash_batch`) of this location still carries a shift or movement that waits; a batch of another location, or one whose documents were already confirmed, does not hold it. A cash batch is cleared by any answer or a `409`; one that fails for good stays, so the 5-cycle cap of #735 applies to it too. (2) The count starts again only when the forced snapshot is taken, so one that fails is tried again on the next cycle. Cash records and sales are never dropped or held: the prune never deletes an unpushed cash record and the server never refuses a sale. No new Spanish text.
@@ -1439,7 +1457,7 @@ Status (2026-12-08): `GET /v1/pos/snapshot`, `GET /v1/pos/sync/pull` and `POST /
 
 ### 2026-12-14 · A reopen note, its own job id for a copy, and one station's record failure (#803, proposed)
 
-- Status: proposed, the recommended default. Nobody was asked. Follows #727 (TM-174).
+- Status: approved by ERMO, 2026-12-22 (in chat, "Approve all proposed"); was proposed, the recommended default. Nobody was asked. Follows #727 (TM-174).
 - Recorded by: the TM-803 PR, author campolloram (Guillermo's agent). Arturo has not reviewed it.
 - Why: the reopen sheet always sent `note: null`; a receipt copy shared the print job id of a receipt that never printed, so a driver that skips ids it saw (#167) would skip the copy; a database error recording one station's `print_failed` aborted the send to the other stations.
 - DECISION (proposed): (1) the reopen sheet has an optional note of at most 200 characters (the store accepts 500, as the contract), trimmed, blank = none. (2) A copy or reprint has its own job id (`<order>:<document>:copy:<n>`); the first receipt keeps its id, and a copy never opens the drawer. (3) In a send, an error recording one station's failure is swallowed for that station: its lines stay unsent, the failure is still shown, and the other stations are sent. (4) Spanish text: "Nota (opcional)" ; "Qué pasó o qué falta cambiar". No contract change, no migration.
@@ -1448,7 +1466,7 @@ Status (2026-12-08): `GET /v1/pos/snapshot`, `GET /v1/pos/sync/pull` and `POST /
 
 ### 2026-12-14 · The server trusts a price approval line by line (#796 item 1, proposed)
 
-- Status: proposed, the recommended default. Nobody was asked. Completes the trust rule of #791.
+- Status: approved by ERMO, 2026-12-22 (in chat, "Approve all proposed"); was proposed, the recommended default. Nobody was asked. Completes the trust rule of #791.
 - Recorded by: the TM-796 trust PR, author campolloram (Guillermo's agent). Arturo has not reviewed it.
 - Why: #791 trusted a stored approval by its order's flags, so a good manager approval on one line was checked again, and the sale held for review by mistake, when another line of the same order could not be proven. A hold, never a bypass, but it sends a person to clear a sale that was fine.
 - DECISION (proposed): (1) contract v0.42.0: `LinePriceApproval.server_verified` (bool, default false), the server's like `flags`: when a line first arrives the server sets it from its own check (proof checks and the person may discount; taken as given when the server checks no proofs); what a device sends is ignored and a stored line keeps its own mark. Column `pos_order_line.price_approval_verified` (migration `20261216140000_pos_line_price_approval_verified.sql`, fixed once written; it starts true for stored approvals whose order was not flagged `identity_unverified`, which is what was trusted until now). (2) When another device's push checks a stored line again, an approval with the mark stands whatever the order's other flags; one without it is checked again as before. (3) No new Spanish text.
@@ -1457,7 +1475,7 @@ Status (2026-12-08): `GET /v1/pos/snapshot`, `GET /v1/pos/sync/pull` and `POST /
 
 ### 2026-12-14 · A batch of only movements does not hold the snapshot (#802, proposed)
 
-- Status: proposed, the recommended default. Nobody was asked. Narrows the entry for #793 above.
+- Status: approved by ERMO, 2026-12-22 (in chat, "Approve all proposed"); was proposed, the recommended default. Nobody was asked. Narrows the entry for #793 above.
 - Recorded by: the TM-802 PR, author campolloram (Guillermo's agent). Arturo has not reviewed it.
 - Why: a snapshot marks a waiting shift `skipped_in_flight`, but it never touches a waiting cash movement: it keeps every `cash_pending` row, its document and its shift (a shift only a movement names becomes `stale`, kept for the cash push), and the prune never deletes an unpushed cash record. So holding the snapshot for a movements-only batch cost up to 5 cycles of a stale shift copy and protected nothing.
 - DECISION (proposed): (1) `cashPushOnItsWay` counts only a shift of the batch that still waits; a batch of only movements, lost answer or not, does not put the snapshot off. A batch with a waiting shift still does, movements beside it or not. (2) Tests: a movements-only batch gets the snapshot at once and the movement still waits to go (failed before, passes now); a shift with a movement in one batch still holds it (coverage). No new Spanish text.
@@ -1466,7 +1484,7 @@ Status (2026-12-08): `GET /v1/pos/snapshot`, `GET /v1/pos/sync/pull` and `POST /
 
 ### 2026-12-14 · Reversing a payment from the tablet (#803 item 1, proposed)
 
-- Status: proposed, the recommended default. Nobody was asked. No contract change: `PaymentReversal`, the `pos.void` permission and the `reversal` authorization proof (contract 5.1, 5.7) already define it.
+- Status: approved by ERMO, 2026-12-22 (in chat, "Approve all proposed"); was proposed, the recommended default. Nobody was asked. No contract change: `PaymentReversal`, the `pos.void` permission and the `reversal` authorization proof (contract 5.1, 5.7) already define it.
 - Recorded by: the TM-803 reversal PR, author campolloram (Guillermo's agent). Arturo has not reviewed it.
 - Why: a reopen for "Se cobró mal" had no way to undo the wrong payment; the contract only said "a mistake is fixed with a reversal".
 - DECISION (proposed): (1) a person who may take payments (`pos.pay`) asks; a manager who may void (`pos.void`) types their PIN, so the reversal carries `authorized_by` and a proof made for exactly that payment. (2) A reason is required: "Se cobró mal", "Método de pago equivocado", "El cliente cambió de forma de pago", "Otro motivo"; an optional note of at most 200 characters. (3) Only on an open check: a closed one is reopened first. (4) The payment stays on the check, struck out, with "Revertido: Se cobró mal. Autorizó Marisol."; the check owes the money again. (5) A reversed cash payment never opens the drawer; the receipt opens it only for live cash taken on that tablet. (6) A reversal names no shift (contract section 8), so a refund's cash is not taken out of a drawer.
@@ -1476,7 +1494,7 @@ Status (2026-12-08): `GET /v1/pos/snapshot`, `GET /v1/pos/sync/pull` and `POST /
 
 ### 2026-12-14 · Splitting the bill: in equal parts and by dish, fixed once a payment exists (#172, proposed)
 
-- Status: proposed, the recommended default. Neither ERMO nor Arturo has answered it; ERMO's lane brief of 2026-12-14 asked for #172 with product choices recorded as proposed.
+- Status: approved by ERMO, 2026-12-22 (in chat, "Approve all proposed"); was proposed, the recommended default. Neither ERMO nor Arturo has answered it; ERMO's lane brief of 2026-12-14 asked for #172 with product choices recorded as proposed.
 - Recorded by: the TM-172 PR, author campolloram (Guillermo's agent). Arturo has not reviewed it.
 - Why: split checks are where a POS loses centavos. Common POS (Toast, Square, SoftRestaurant) offer the same two ways: divide the total by N, or give each guest their dishes; each check is printed and paid on its own.
 - DECISION (proposed):
@@ -1491,7 +1509,7 @@ Status (2026-12-08): `GET /v1/pos/snapshot`, `GET /v1/pos/sync/pull` and `POST /
 
 ### 2026-12-14 · The tablet store refuses selling without pos.sell (#838, proposed)
 
-- Status: proposed, the recommended default. Neither ERMO nor Arturo has answered it; ERMO's lane brief of 2026-12-14 asked for it (follow-up of #835).
+- Status: approved by ERMO, 2026-12-22 (in chat, "Approve all proposed"); was proposed, the recommended default. Neither ERMO nor Arturo has answered it; ERMO's lane brief of 2026-12-14 asked for it (follow-up of #835).
 - Recorded by: the TM-838 PR, author campolloram (Guillermo's agent). Arturo has not reviewed it.
 - Why: only the screen route checked `pos.sell`; the store, the last guard on the device, checked only `pos.pay`. Same shape as the payment guard (#727).
 - DECISION (proposed):
@@ -1502,7 +1520,7 @@ Status (2026-12-08): `GET /v1/pos/snapshot`, `GET /v1/pos/sync/pull` and `POST /
 
 ### 2026-12-14 · The server flags selling without pos.sell (#838 item 5, proposed)
 
-- Status: proposed, the recommended default. Neither ERMO nor Arturo has answered it; ERMO's lane brief of 2026-12-14 asked for it.
+- Status: approved by ERMO, 2026-12-22 (in chat, "Approve all proposed"); was proposed, the recommended default. Neither ERMO nor Arturo has answered it; ERMO's lane brief of 2026-12-14 asked for it.
 - Recorded by: the TM-838 server PR, author campolloram (Guillermo's agent). Arturo has not reviewed it.
 - Why: the tablet now refuses selling without `pos.sell`, but a modified or old tablet could still push such an order, and the server flagged void, discount, reopen and payment permissions only.
 - DECISION (proposed):
@@ -1513,7 +1531,7 @@ Status (2026-12-08): `GET /v1/pos/snapshot`, `GET /v1/pos/sync/pull` and `POST /
 
 ### 2026-12-14 · A reversal on a closed order is stored and flagged, never refused (#831, proposed)
 
-- Status: proposed, the recommended default. Nobody was asked. Contract v0.43.1 (no field changes).
+- Status: approved by ERMO, 2026-12-22 (in chat, "Approve all proposed"); was proposed, the recommended default. Nobody was asked. Contract v0.43.1 (no field changes).
 - Recorded by: the TM-831 PR, author campolloram (Guillermo's agent). Arturo has not reviewed it.
 - Why: the tablet asks for a reopening before a reversal, but the server did not check it. The server never refuses a sale that already happened, so a refusal would lose a refund a device really made.
 - DECISION (proposed): a payment reversed at an instant when the merged order stood closed (its latest `closed` event or `closed_at` up to then is later than its latest `reopened` event) raises `sync_conflict` on the order: stored whole, held for a person. It still needs its manager proof. A reopening dated before the reversal counts as open, in the same push or whenever it arrives, so a tablet that reopens and reverses offline raises nothing. Facts are never removed, so a person can clear the hold but it is held again on the order's next flagged change (a named exception to "describes", contract 5.2; carrying a clearance over would need ERMO's decision); a tablet clock behind the reopening tablet's can raise it by mistake (no tolerance). Options: (a) this; (b) a new flag (a contract bump); (c) refuse.
@@ -1522,7 +1540,7 @@ Status (2026-12-08): `GET /v1/pos/snapshot`, `GET /v1/pos/sync/pull` and `POST /
 
 ### 2026-12-14 · The close's float: flag a foreign one, ignore a missing one, mark a held corte (#841, proposed)
 
-- Status: proposed, the recommended default. Neither ERMO nor Arturo has answered it; ERMO's lane brief of 2026-12-14 asked for it (follow-ups of #833).
+- Status: approved by ERMO, 2026-12-22 (in chat, "Approve all proposed"); was proposed, the recommended default. Neither ERMO nor Arturo has answered it; ERMO's lane brief of 2026-12-14 asked for it (follow-ups of #833).
 - Recorded by: the TM-841 PR, author campolloram (Guillermo's agent). Arturo has not reviewed it.
 - Why: a close names the float its expected cash was summed from (`ShiftClose.opening_float`, v0.43); a device could send any value and only the tablet corte read it; an older client that drops the key would raise a false conflict; a corte printed for a shift held for review read as final.
 - DECISION (proposed):
@@ -1535,7 +1553,7 @@ Status (2026-12-08): `GET /v1/pos/snapshot`, `GET /v1/pos/sync/pull` and `POST /
 
 ### 2026-12-14 · A reopening with no `reopened` event is stored and flagged (#837, proposed)
 
-- Status: proposed, the recommended default. Nobody was asked. Contract v0.43.2 (no text or field changes).
+- Status: approved by ERMO, 2026-12-22 (in chat, "Approve all proposed"); was proposed, the recommended default. Nobody was asked. Contract v0.43.2 (no text or field changes).
 - Recorded by: the TM-837 PR, author campolloram (Guillermo's agent). Arturo has not reviewed it.
 - Why: a push can raise `reopen_count` with no `reopened` event, so the `pos.reopen` check had no `by` to read and passed.
 - DECISION (proposed): the existing flag `permission_missing` is reused (contract 5.2 already says "a reopening ... without the permission or an authorizer"): it is raised when the merged order's `reopen_count` is higher than its number of `reopened` events. Stored as pushed, never refused. More events than the count is fine, so two devices reopening one check (one count, two events) raise nothing. Also, a push that raises the count over the stored one by more than the `reopened` events it brings that the server did not have raises `permission_missing` (when the server has the staff list) and the sticky `identity_unverified` (when it checks PIN proofs), so spare events of an earlier merged reopening cannot pay for a later bare count and, with proofs checked, the hold survives the next push. Options: (a) this; (b) `sync_conflict`.
@@ -1544,7 +1562,7 @@ Status (2026-12-08): `GET /v1/pos/snapshot`, `GET /v1/pos/sync/pull` and `POST /
 
 ### 2026-12-14 · Discounts and courtesies on the tablet (#169, proposed)
 
-- Status: proposed, the recommended default. Neither ERMO nor Arturo has answered it; ERMO's lane brief of 2026-12-14 asked for it.
+- Status: approved by ERMO, 2026-12-22 (in chat, "Approve all proposed"); was proposed, the recommended default. Neither ERMO nor Arturo has answered it; ERMO's lane brief of 2026-12-14 asked for it.
 - Recorded by: the TM-169 PR, author campolloram (Guillermo's agent). Arturo has not reviewed it.
 - Why: the contract, the totals engine, the server's flags and the bill already carried discounts; the tablet had no way to give or remove one. Courtesies are a cost: each needs a name and a reason.
 - DECISION (proposed):
@@ -1560,7 +1578,7 @@ Status (2026-12-08): `GET /v1/pos/snapshot`, `GET /v1/pos/sync/pull` and `POST /
 
 ### 2026-12-14 · Move a table, join two orders, hand an order to another waiter (#170, proposed)
 
-- Status: proposed, the recommended default. Neither ERMO nor Arturo has answered it; ERMO's lane brief of 2026-12-14 asked for #170 with permissions as recommended defaults.
+- Status: approved by ERMO, 2026-12-22 (in chat, "Approve all proposed"); was proposed, the recommended default. Neither ERMO nor Arturo has answered it; ERMO's lane brief of 2026-12-14 asked for #170 with permissions as recommended defaults.
 - Recorded by: the TM-170 PR, author campolloram (Guillermo's agent). Arturo has not reviewed it.
 - Why: a party grows and a shift changes every night; the order must follow the people without losing its history, offline, and merge by the contract's fact-by-fact rules.
 - DECISION (proposed):
@@ -1576,7 +1594,7 @@ Status (2026-12-08): `GET /v1/pos/snapshot`, `GET /v1/pos/sync/pull` and `POST /
 
 ### 2026-12-14 · The server never keeps a card number or CLABE in a payment reference (#862, proposed)
 
-- Status: proposed, the recommended default. Neither founder has answered; ERMO's standing instruction is to take the recommended option.
+- Status: approved by ERMO, 2026-12-22 (in chat, "Approve all proposed"); was proposed, the recommended default. Neither founder has answered; ERMO's standing instruction is to take the recommended option.
 - Recorded by: ERMO's agent in the TM-862 PR; not yet reviewed by Arturo.
 - Why: only the tablet kept a card number or CLABE out of `Payment.reference` (#859); the contract limits it to 40 characters and an old or changed client can sync any text. The tablet also tests a whole run of digit words, so a stray number beside a card number ("99 4242 4242 4242 4242") hid it. The server never refuses a sale that already happened (section 5), so it stores the payment and masks the number.
 - What it means: on every push (and on the next push of an order the server already holds) the merge replaces the digits of a card number or CLABE in a payment's reference with `*` (same length; the last four may stay) and raises the new `happened` flag `reference_redacted` (contract v0.45.0). The flag does not hold the sale; no existing flag fit (the others hold sales for review). Rules: a run of 16 or more digits is always masked (stricter than the tablet, which only refuses a transfer of only digits); a run of 13 to 15, or a group of whole words of a run totalling 13 to 19 digits, when Luhn (or CLABE at 18) passes, as on the tablet; any method but transfer: 13 digits or more anywhere. Nothing is logged. The write now sets a stored payment's `reference` and the `guard_fact_update` trigger lets that one column change (only the backend writes; the merge keeps the stored payment, so a client cannot change it back), so a row stored before this change is masked by the next push of its order. The audit log keeps the raw copies of such a row (#867). Not built: sliding Luhn tests inside a 13 to 15 digit run (a glued stray digit on a 13 to 15 digit card in a transfer reference); numbers broken up by letters ("A4242 4242 4242 4242", "4242x4242x4242x4242"), which the tablet also lets through and which would risk real tracking keys; the other free-text fields (reversal and void notes, order and line notes); a manager's list of orders flagged this way (the flag is on the order); masking of rows stored before this change whose order is never pushed again.
@@ -1584,7 +1602,7 @@ Status (2026-12-08): `GET /v1/pos/snapshot`, `GET /v1/pos/sync/pull` and `POST /
 
 ### 2026-12-14 · A device with a push in flight is never fresh for the checkout gate (#904, proposed)
 
-- Status: proposed, the recommended default. Neither founder has answered; ERMO's standing instruction is to take the recommended option.
+- Status: approved by ERMO, 2026-12-22 (in chat, "Approve all proposed"); was proposed, the recommended default. Neither founder has answered; ERMO's standing instruction is to take the recommended option.
 - Recorded by: ERMO's agent in the TM-904 PR; not yet reviewed by Arturo.
 - Why: a pull's outbox report waits one second for the device's row and gives up while a push holds it, so an older report, possibly "empty" and recent, stayed while the device sent a payment. The pay-at-table gate would have called the device fresh.
 - What it means: a push empties the device's `outbox_reported_at` in a short transaction of its own before the push's (so a push that rolls back does not bring the old report back) and again when it begins (the row is held `for no key update` until the push commits), so no report the server stored before a push stands after it; only a pull taken after the push makes the device fresh again. A pull the device sent before the push can still be stored after it (a report is only as new as the device's count). A push that cannot get the row in a second is answered 503, never run with the old report standing; a device paired again is not fresh until it pulls. The gate's read `app.pos_device_outbox_is_fresh(device, window)` skips a held row and answers not fresh, and answers not fresh for a missing or un-paired device, no count, no time, a count above 0 or a report older than the window. Not covered: the time between the device sending a push and the server reaching that first write (reading the body, the stranger check, the device lookup: up to seconds on a slow network). The device must keep every document it is sending in the `outbox_count` it reports until the push's answer arrives, so a pull in that time says something waits.
@@ -1592,7 +1610,7 @@ Status (2026-12-08): `GET /v1/pos/snapshot`, `GET /v1/pos/sync/pull` and `POST /
 
 ### 2026-12-14 · Card numbers: stored copies, notes, numeric keys (#867, proposed)
 
-- Status: proposed, the recommended default. Neither founder has answered; ERMO's lane brief of 2026-12-14 set items 1 to 5 of #867, and its standing instruction is to take the recommended option.
+- Status: approved by ERMO, 2026-12-22 (in chat, "Approve all proposed"); was proposed, the recommended default. Neither founder has answered; ERMO's lane brief of 2026-12-14 set items 1 to 5 of #867, and its standing instruction is to take the recommended option.
 - Recorded by: ERMO's agent in the TM-867 PR (migration `20261217110000_card_numbers_masked.sql`, no contract change); not yet reviewed by Arturo.
 - Why: #862 masked what arrives, not what was already stored; `audit_log` kept raw copies; the guard let a payment's `reference` change to anything; notes could hold a number; and the 16-digit rule would have masked real numeric SPEI tracking keys.
 - DECISION (proposed):
@@ -1607,7 +1625,7 @@ Status (2026-12-08): `GET /v1/pos/snapshot`, `GET /v1/pos/sync/pull` and `POST /
 
 ### 2026-12-14 · The tablet and pay at the table by QR (#880, proposed)
 
-- Status: proposed, the recommended default. Neither founder has answered; ERMO's lane brief of 2026-12-14 asked for #880 against the contract (v0.47.0) and the mock.
+- Status: approved by ERMO, 2026-12-22 (in chat, "Approve all proposed"); was proposed, the recommended default. Neither founder has answered; ERMO's lane brief of 2026-12-14 asked for #880 against the contract (v0.47.0) and the mock.
 - Recorded by: the TM-880 PR, author campolloram (Guillermo's agent). Arturo has not reviewed it.
 - Why: if the waiter does not see a QR payment they charge again; if the tablet blocks, an offline tablet cannot sell. The plan (`docs/tamal/09-pay-at-table.md` section 7) and the issue's comment ask for a state that follows the capture.
 - DECISION (proposed):
@@ -1623,7 +1641,7 @@ Status (2026-12-08): `GET /v1/pos/snapshot`, `GET /v1/pos/sync/pull` and `POST /
 
 ### 2026-12-14 · A manager's proof of a discount signs its kind and value (#847, proposed)
 
-- Status: proposed, the recommended default. Neither ERMO nor Arturo has answered it; ERMO's lane brief of 2026-12-14 asked for it.
+- Status: approved by ERMO, 2026-12-22 (in chat, "Approve all proposed"); was proposed, the recommended default. Neither ERMO nor Arturo has answered it; ERMO's lane brief of 2026-12-14 asked for it.
 - Recorded by: the TM-847 PR, author campolloram (Guillermo's agent). Arturo has not reviewed it.
 - Why: the proof of a discount signed the manager, device, line (or order) and instant, not what was allowed. Someone who could edit the tablet's local data could turn an approved 5 % into a courtesy and keep a valid proof; the server stored it with no flag. Prices (#791) and big tips (#858) already close this.
 - DECISION (proposed): contract v0.49.0. The message of `line_discount` and `order_discount` is `tamal/pin-authorization/v2`, staff, device, subject, id, `at`, `kind` and a value (percent in its shortest form, amount in centavos, `-` for a courtesy). The server checks it in `pos-core` identity; a mismatch is stored and flagged `identity_unverified`, never refused. Options for the old v1 proof: (a) it stops checking (recommended: nothing is live, an old tablet's discount is held for a manager); (b) accept both, which keeps the hole open.
@@ -1632,7 +1650,7 @@ Status (2026-12-08): `GET /v1/pos/snapshot`, `GET /v1/pos/sync/pull` and `POST /
 
 ### 2026-12-14 · A removed discount leaves a trail, and the corte lists each courtesy (#847, #169, proposed)
 
-- Status: proposed, the recommended default. Neither ERMO nor Arturo has answered it; ERMO's lane brief of 2026-12-14 asked for it.
+- Status: approved by ERMO, 2026-12-22 (in chat, "Approve all proposed"); was proposed, the recommended default. Neither ERMO nor Arturo has answered it; ERMO's lane brief of 2026-12-14 asked for it.
 - Recorded by: the second TM-847 PR, author campolloram (Guillermo's agent). Arturo has not reviewed it.
 - Why: taking a courtesy off recorded nobody (an audit gap, no money risk), and #169's last "done when" asked the corte to show each courtesy with the person and the reason, not only their sum.
 - DECISION (proposed): contract v0.50.0.
@@ -1644,7 +1662,7 @@ Status (2026-12-08): `GET /v1/pos/snapshot`, `GET /v1/pos/sync/pull` and `POST /
 
 ### 2026-12-14 · Follow-ups of move, join and hand over: one push for a join, server checks (#850, proposed)
 
-- Status: proposed, the recommended default. Neither founder has answered; ERMO's lane brief of 2026-12-14 asked for these two items of #850 first.
+- Status: approved by ERMO, 2026-12-22 (in chat, "Approve all proposed"); was proposed, the recommended default. Neither founder has answered; ERMO's lane brief of 2026-12-14 asked for these two items of #850 first.
 - Recorded by: the TM-850 PR, author campolloram (Guillermo's agent). Arturo has not reviewed it.
 - Why: contract 5.3 rule 17 wants a join in one push, but the outbox cut a push at 100 orders or half a megabyte, wherever the pair fell. And the server did not look at who an order is handed to, nor at where a moved order sits, although the tablet does.
 - DECISION (proposed):
@@ -1658,7 +1676,7 @@ Status (2026-12-08): `GET /v1/pos/snapshot`, `GET /v1/pos/sync/pull` and `POST /
 
 ### 2026-12-15 · A join carries the discounts of its dishes and the notes; a reversed payment still blocks; no undo (#850, proposed)
 
-- Status: proposed, the recommended default. Neither founder has answered.
+- Status: approved by ERMO, 2026-12-22 (in chat, "Approve all proposed"); was proposed, the recommended default. Neither founder has answered.
 - Recorded by: the TM-850 PR (second), author campolloram (Guillermo's agent). Arturo has not reviewed it.
 - DECISION (proposed):
   1. A reversed payment still blocks a join (contract 5.2: cancelling such an order needs `pos.void`). Only the words change: "Esta cuenta tiene pagos, aunque estén cancelados, y no se puede unir. Pide ayuda a un gerente."
@@ -1672,7 +1690,7 @@ Status (2026-12-08): `GET /v1/pos/snapshot`, `GET /v1/pos/sync/pull` and `POST /
 
 ### 2026-12-15 · A discount proof signs reason and note; a removal with no trail is flagged (#920, proposed)
 
-- Status: proposed, the recommended default. Neither ERMO nor Arturo has answered it; ERMO's lane brief of 2026-12-15 asked for items 1 to 4 of #920.
+- Status: approved by ERMO, 2026-12-22 (in chat, "Approve all proposed"); was proposed, the recommended default. Neither ERMO nor Arturo has answered it; ERMO's lane brief of 2026-12-15 asked for items 1 to 4 of #920.
 - Recorded by: the TM-920 PR, author campolloram (Guillermo's agent). Arturo has not reviewed it.
 - Why: someone who could edit the tablet's local data could change a courtesy's reason or note and keep a valid proof, and a modified tablet could push `discount: null` with no `discount_removed` event and the server said nothing. The tablet also never checked that the manager it named holds `pos.discount`, nor that a reason is a contract code.
 - DECISION (proposed): contract v0.51.0, no field change, no migration. (1) The discount proof is message v3: it also signs `reason_code` and the note (base64 of its UTF-8, `-` for none); the v2 proof stops checking, like v1 did (an old tablet's discount is held for a manager; nothing is live). (2) A discount gone from the merged order with no `discount_removed` event of its line (or the order) dated after it is stored and flagged `identity_unverified`, only where PIN proofs are checked. Options for the flag: `identity_unverified` (recommended: nobody is named for the removal, like a reopening with no event, #837) or `permission_missing` (a removal needs no permission). (3) The tablet refuses a named authorizer who is unknown, inactive or lacks `pos.discount` (`authorization_needed`), and a reason that is not 1 to 60 of a-z, 0-9 and `_` (`reason_needed`); no new Spanish text. (4) The shared PIN vectors now carry percents as typed (`5.0000`, `012.50`), a note with an accent and a line feed, and one with an emoji.
@@ -1682,7 +1700,7 @@ Status (2026-12-08): `GET /v1/pos/snapshot`, `GET /v1/pos/sync/pull` and `POST /
 
 ### 2026-12-15 · Follow-ups of the discount proof (#931, proposed)
 
-- Status: proposed, the recommended default. Neither founder has answered.
+- Status: approved by ERMO, 2026-12-22 (in chat, "Approve all proposed"); was proposed, the recommended default. Neither founder has answered.
 - Recorded by: the TM-931 PR, author campolloram (Guillermo's agent). Arturo has not reviewed it.
 - Why: reviewers of #930 found that a discount whose note was masked (#862) counted as new on every push and could flag the order after a PIN change, that one `discount_removed` event could cover a later removal, and that a lone surrogate in a note signed differently on server and tablet.
 - DECISION (proposed): contract v0.51.1, no field change, no migration, no new text. (1) New acts are chosen on the masked order; a discount's proof is checked against the words as sent. (2) A removal's trail is an event whose `at` equals the removal's own clock (`changed_at.discount`); the tablet already writes it so. (3) A lone surrogate in a note signs as U+FFFD, as the tablet's encoder writes it. (4) Tablet test cases for an unknown and an inactive authorizer.
@@ -1691,7 +1709,7 @@ Status (2026-12-08): `GET /v1/pos/snapshot`, `GET /v1/pos/sync/pull` and `POST /
 
 ### 2026-12-15 · Follow-ups of a join with discounts (#929, proposed)
 
-- Status: proposed, the recommended default. Neither founder has answered.
+- Status: approved by ERMO, 2026-12-22 (in chat, "Approve all proposed"); was proposed, the recommended default. Neither founder has answered.
 - Recorded by: the TM-929 PR, author campolloram (Guillermo's agent). Arturo has not reviewed it.
 - Why: the reviews of #927 left six should-fix items (#929 items 1 to 6).
 - What it means: (1) the tablet checks the person whose PIN signs a join is active and holds `pos.void` for a sent dish and `pos.discount` for a discounted one, and refuses with `approver_not_allowed`, "Esa persona no puede autorizar esto. Elige a otro gerente.", before making any proof (a missing staff row counts as no; the check reads the tablet's own copy of the staff, the server's `permission_missing` stays the last word). (2) The PIN screen lists each discounted dish and its value, "Gringa: 10 %", under "Descuentos que autorizas al unir". (3) A join refuses copy ids that are empty, repeated or already on either order (`merge_copy_ids`, "No se pudo unir las cuentas. Inténtalo otra vez.": an honest tablet never reaches it). (4) The message when nobody can approve names only the missing permission: "Nadie con permiso para anular tiene PIN en esta sucursal. Pide al dueño que lo configure." or "Nadie con permiso para dar descuentos tiene PIN en esta sucursal. Pide al dueño que lo configure." (both missing: the older text naming both). (5) The outbox reads the joined orders, in one statement, after each page of waiting orders and takes the page's orders as the join left them; a join that reaches an order already taken in this push ends the push there. (6) Contract 5.3 rule 17 names the 500-character limit on the joined note. Item 7 (undo of a join) is not built: it is issue #933.
@@ -1699,7 +1717,7 @@ Status (2026-12-08): `GET /v1/pos/snapshot`, `GET /v1/pos/sync/pull` and `POST /
 
 ### 2026-12-15 · The freshness gate's follow-ups (#911, proposed)
 
-- Status: proposed, the recommended default. Neither founder has answered; ERMO's standing instruction is to take the recommended option.
+- Status: approved by ERMO, 2026-12-22 (in chat, "Approve all proposed"); was proposed, the recommended default. Neither founder has answered; ERMO's standing instruction is to take the recommended option.
 - Recorded by: ERMO's agent in the TM-911 PR; not yet reviewed by Arturo.
 - Why: the reviewers of #904 left nice-to-haves; none puts money at risk. The gate itself is untouched; the only case that turns "not fresh" into "fresh" sooner is the first pull after a pairing again, which now stores its own real report at once instead of up to 20 s later.
 - What it means: (1) a pull's outbox report is written only for the token the device was found by: a pull found before an un-pairing and a pairing again writes nothing for the new pairing. (2) A report from before the pairing is written again by the first pull after it, whatever its age, so the device is fresh at that pull, not up to 20 s later. (3) The push's early clearing is one database call (`app.pos_forget_outbox_report`, 4 round trips, was 6): beside another push of the device it clears what is free through `skip locked` and never waits, where it used to return without clearing. Alone it still waits up to a second and the push is answered 503 when an un-pairing or a rename holds the row. (4) `app.pos_push_begin` writes only when the report is not already empty (no change of the row's version for nothing). (5) Comments of the #904 migration and of the column corrected. For the checkout (#871, #877): call `app.pos_device_outbox_is_fresh` in its own short transaction, and again when the capture is decided, never across the payment provider call (a share lock held over a second drops the pull's report). A device can always send `outbox_count` 0 itself, and a pull sent before a push can be stored after it: the device's own count of what it is sending is the guard (as recorded in the #904 entry).
@@ -1707,7 +1725,7 @@ Status (2026-12-08): `GET /v1/pos/snapshot`, `GET /v1/pos/sync/pull` and `POST /
 
 ### 2026-12-15 · Pay at the table by QR on the tablet: the leftovers (#908, proposed)
 
-- Status: proposed, the recommended default. Neither founder has answered.
+- Status: approved by ERMO, 2026-12-22 (in chat, "Approve all proposed"); was proposed, the recommended default. Neither founder has answered.
 - Recorded by: the TM-924 PR, author campolloram (Guillermo's agent). Arturo has not reviewed it.
 - Why: the review of #880 left small gaps in what the waiter sees.
 - What it means: a refund the provider refused (`failed`) is shown next to the payment, which stands, and a manager may ask again; the tablet reads the refund's state when the order opens and every 5 seconds while one is `requested`, and saves nothing. The floor says "Cobrando por QR…" for a check whose payment is in and not yet confirmed, and "Pagando por QR…" while a guest is still on the payment page. The pay sheet says the table stays open when the check is paid but a guest's checkout still holds. The notes of the order and the toast are live regions mounted empty. The floor's "por cobrar" ignores an order paid twice. A QR hold is read on the server's clock (the `server_time` of the last pull), so a tablet running fast does not close a table under a guest.
@@ -1717,7 +1735,7 @@ Status (2026-12-08): `GET /v1/pos/snapshot`, `GET /v1/pos/sync/pull` and `POST /
 
 ### 2026-12-15 · Card numbers in labels, shift texts and the tablet's copies (#912, proposed)
 
-- Status: proposed, the recommended default. Neither founder has answered.
+- Status: approved by ERMO, 2026-12-22 (in chat, "Approve all proposed"); was proposed, the recommended default. Neither founder has answered.
 - Recorded by: the TM-912 PR, author campolloram (Guillermo's agent). Arturo has not reviewed it.
 - DECISION (proposed): no contract change, no migration, no new Spanish text. (1) The server masks, as it does a note (rule 2 of `references.py`), the table label, each check's label, each option's name and the strings, keys and whole numbers of each event's `data` (a number that is a card is written as text; kept as they are: a canonical id under any key, because event kinds name their ids freely, and an ISO moment), and the close note, recount reason and clearance reason of a shift, including the copies in `received` and `recount`; a push that masked something raises `reference_redacted` on the shift too. A shift the server already holds is masked on its next push, so the same close sent again is not a new close. (2) The sales copy of a payment's reference (`payment.provider_ref`) and the ticket's table label are masked when projected. No Soft Restaurant importer writes payments today: the batch contract has `PaymentIn.provider_ref` but nothing loads it. (3) The tablet masks with the same rule (`redactText.ts`, one shared vectors file) before storing its own copy of an order, shift or cash movement, and when a pull brings one; once per database it also masks the copies stored before, keeping every unsent change and its place in the queue. (4) The tablet does NOT mask the note of a discount: a manager's proof signs those words (message v3, #920), so the server masks it on arrival.
 - Known gap: a UUID-shaped value in event `data` is kept as it is, so a modified client that hides a card number in one is not caught (about 1 real id in 8,000 would otherwise be masked and break).
@@ -1727,7 +1745,7 @@ Status (2026-12-08): `GET /v1/pos/snapshot`, `GET /v1/pos/sync/pull` and `POST /
 
 ### 2026-12-15 · A revoked tablet keeps its sales; follow-ups of the tablet's QR refunds (#935, proposed)
 
-- Status: proposed, the recommended default. Neither founder has answered.
+- Status: approved by ERMO, 2026-12-22 (in chat, "Approve all proposed"); was proposed, the recommended default. Neither founder has answered.
 - Recorded by: the TM-935 PR, author campolloram (Guillermo's agent). Arturo has not reviewed it.
 - DECISION (proposed): no contract change, no migration, no new Spanish text. (1) A tablet a manager un-paired keeps its unsent sales: proved from the stock screen, the PIN session's own check and a QR refund (browser tests) and from the sync engine (orders and outbox rows survive `forget`); they reach the server after pairing again to the same location. Only the contract's `401 device_revoked` un-pairs; the same code with another status locks the tablet and wipes nothing. (2) A read of a QR refund's state never replaces an ask made after the read began, and the 5-second poll stops when the payment left the order. (3) The PIN session's paged lists throw `bad_response` when a page hands the cursor back, as the client's own `pages`. (4) The tablet takes a `server_time` more than 3 hours from its own clock only when two answers in a row agree: one wrong answer moves nothing, a tablet whose clock really is hours off (wrong time zone) still reads QR holds on the server's clock. (5) The mock takes each refund proof once: the proof of a refund the provider refused, sent again, answers `422 validation_error` ("Vuelve a escribir el PIN.", the text already used for a stale proof); the real server must do the same (stays on #908).
 - What it means: the provider refuses Beto's refund, the manager's retry of the same PIN entry starts nothing; typing the PIN again makes a new proof that is taken.
@@ -1735,7 +1753,7 @@ Status (2026-12-08): `GET /v1/pos/snapshot`, `GET /v1/pos/sync/pull` and `POST /
 
 ### 2026-12-15 · Card numbers: what the database already held, and event data leftovers (#912 database part, #939, proposed)
 
-- Status: proposed, the recommended default. Neither founder has answered. It refines the entry "Card numbers in labels, shift texts and the tablet's copies (#912, proposed)" above, whose wording "whole numbers" is out of date: every number in event `data` is masked.
+- Status: approved by ERMO, 2026-12-22 (in chat, "Approve all proposed"); was proposed, the recommended default. Neither founder has answered. It refines the entry "Card numbers in labels, shift texts and the tablet's copies (#912, proposed)" above, whose wording "whole numbers" is out of date: every number in event `data` is masked.
 - Recorded by: the TM-939 PR, author campolloram (Guillermo's agent). Arturo has not reviewed it.
 - DECISION (proposed): no contract change, no new Spanish text. (1) Migration `20261218110000_card_numbers_masked_labels_shifts_events.sql` masks what was stored before #937 with the same rules and the same approach as `20261217110000_card_numbers_masked.sql`: `pos_order.table_label`, `pos_check.label`, option names, `pos_order_event.data`, the texts of `pos_shift` (close note, recount reason, clearance reason, and the same in `received` and `recount`), `sale_ticket.table_label`, `payment.provider_ref`, and the `audit_log` copies of orders and shifts. It flags what it touched `reference_redacted`, gives each touched order a new `change_seq` so tablets pull the masked copy, writes one `pos.card_texts_masked` audit row per tenant with counts only, lifts the append-only triggers only inside its one statement and is safe to run twice. (2) The note of a discount is NOT masked in the database, in a row or in an audit copy: a manager's PIN proof signs reason and note (`pin.discount_authorization_message`), so a masked note would no longer match the proof stored beside it; the migration leaves every `discount` object as it finds it (20261217110000 had already masked some discount notes in rows, which this does not change), so no proof it keeps is broken by it. The push masks a discount note when it arrives (after the proof was checked on the raw words) and again when it merges a stored one (`merge.py`); what a re-push of such an order does to the proof is #931. (3) Event `data` numbers are written as the tablet writes them (JavaScript's `String`: fixed form from 1e-6 up to 1e21, `1e-7`, `1e+21`), so the server and the tablet mask the same number; a number above 2^53 is masked by its length: a float no longer holds the digits typed on the tablet (`4111111111111111111.0` reads `4111111111111111000`), the server masks a whole number by its own digits since it keeps them all; and a number below 0.01 is one word no note rule reads, either with an exponent (`4.242424242424242e-7`) or with leading zeros that push it past 19 digits (`0.00004242424242424242`), so all are masked by their length (all digits but the last four once there are more than 12); so is a fraction of 13 or more significant digits (`0.495767366219541`), because a double drops a trailing zero and rounds the rest and the stored digits plus a guess could give a card back whole. The wire rules send percentages and rates as decimal strings, so a legitimate number in event data has few digits; one that does not (`33.333333333333336`) is written as text. (4) An ISO moment is kept as it is only when its date and clock exist (`4242-42-42T42:42:42.424242424Z` is text).
 - Known gaps: a real moment can still carry a card number of up to 17 digits in its minutes, seconds, fraction digits and offset (`2026-12-15T10:42:22.222222222`, or `2026-12-15T10:42:37.000000005+23:59` for a 15-digit Amex number), the twin of the UUID-shaped gap above: some real clocks would otherwise be masked and break. In SQL, which keeps numbers as digits, a number above 2^53 or below 0.01 is masked by its stored digits (leading zeros not counted) (and `1e21` and up, which the code keeps as `1e+21`, is masked too); the code masks by the digits a tablet reads, so the kept last four can differ. A card whose last digits are zeros and that is typed as a number loses them in the double (`482158576186328.0` or `0.379544643761000` are stored as `482158576186328` and `0.379544643761`, 15 and 12 digits): the stored digits are no card number, and one guess of the missing zeros gives it back, the same as a card typed without its last digit in a note. Masking every number of 12 or more digits would also hide a legitimate amount or clock, so it stays an accepted gap, like the rest of this list. Text whose leading zeros are glued to a card (`"0.00004242..."` typed as a string) stays raw, the accepted gap for a word of more than 19 digits; and Python and the tablet mask a number such as `0.0000012345678` (13 digits with its zeros) that SQL keeps (12 significant ones). A number that is a 13-digit epoch in milliseconds can pass the card check and be written as text: a rule of #937, not changed here (no event kind is known to write one). Still raw, as listed on #939: line `name` and `short_name`, `reason_code` (accepts digit-only text), QR refund notes, ERP notes (finance, purchasing, inventory; Arturo's `finance.py` write path is his), unsalted SHA-256 fingerprints of request bodies, the stored `pos_push_key.response`, and the discount notes kept on the tablet.
@@ -1744,7 +1762,7 @@ Status (2026-12-08): `GET /v1/pos/snapshot`, `GET /v1/pos/sync/pull` and `POST /
 
 ### 2026-12-15 · A QR fact a device made carries its own mark (#903, proposed)
 
-- Status: proposed, recommended default (built on #899, #879).
+- Status: approved by ERMO, 2026-12-22 (in chat, "Approve all proposed"); was proposed, recommended default (built on #899, #879).
 - Context: since #879 a device-made `qr` payment, `qr_checkout_*` event or QR reversal is kept and flagged `permission_missing`. Nothing in the document says who made a fact, so the hold was kept while the order held any `qr` fact, and an unrelated `permission_missing` (a reopening with no event, later covered) stayed on every order with the server's own QR payment.
 - DECISION (proposed): contract v0.52.0 adds the flag `device_qr_fact` (kind: happened; sticky; set by the server, ignored on push). The merge sets it when a device's push brings a QR fact the server did not hold; an order that carries it is `permission_missing` on every merge. A device cannot send it or wash it out; an order with only the server's own QR facts has no hold of its own, so another cause clears when it clears. `kept_from_a_device` is gone. Migration `20261218100000_pos_device_qr_fact_flag.sql` adds the flag to `app.sync_flags()`. No new Spanish text.
 - What it means: a waiter's tablet pushes a QR payment it invented and also reopens an order with no manager event; the manager covers the reopening later and the order is still held for the QR payment. An order whose QR payment the server made, reopened with no event and then covered, is released with no clearance.
@@ -1753,7 +1771,7 @@ Status (2026-12-08): `GET /v1/pos/snapshot`, `GET /v1/pos/sync/pull` and `POST /
 
 ### 2026-12-15 · An open order whose close nobody reopened is held (#848, proposed)
 
-- Status: proposed, recommended default (built on #831, #837).
+- Status: approved by ERMO, 2026-12-22 (in chat, "Approve all proposed"); was proposed, recommended default (built on #831, #837).
 - Context: a device could push an order `open` with a `closed` event and no later `reopened` event, to an order the server had never stored closed. It was stored with no flag, and `reversed_while_closed` only looks at reversals.
 - DECISION (proposed): contract v0.52.1: an order stored `open` whose latest `closed` event (or `closed_at`) is later than its latest `reopened` event by more than the clock-skew tolerance (5 minutes, so a valid reopening stamped a little before a fast tablet's close is not held) is stored, never refused, and flagged `sync_conflict` (a person looks). It is worked out from the merged document on every push, so a `reopened` event that arrives later, from any device, ends it. A `reopen_count` above the `reopened` events stays `permission_missing`'s case. No field changes, no migration.
 - What it means: a tablet pushes an open check with a "closed" event at 10:00 and nothing after it: the check is stored and shows in the held list; when a manager's reopening for it arrives, the hold goes by itself.
@@ -1761,7 +1779,7 @@ Status (2026-12-08): `GET /v1/pos/snapshot`, `GET /v1/pos/sync/pull` and `POST /
 
 ### 2026-12-15 · A device-made QR payment is not money on the corte (#950, proposed)
 
-- Status: proposed, recommended default (built on #903, #944).
+- Status: approved by ERMO, 2026-12-22 (in chat, "Approve all proposed"); was proposed, recommended default (built on #903, #944).
 - Context: the corte counted every payment of a held order, so a `qr` payment a device made (order marked `device_qr_fact`) sat in `by_method` and `tips` with no marker. A modified tablet could log a cash sale as `qr`: the cashier keeps the cash, QR is not in the expected cash, and the drawer still balances.
 - DECISION (proposed): contract v0.53.0: the `qr` payments of an order marked `device_qr_fact` are in no money of the corte (`by_method`, `tips`, `expected_cash`, `paid_not_in_sales`, `sales_paid_elsewhere`). They are listed apart in `qr_in_review` (folio, amount, tip, who entered it as the device wrote it, when; at most 50, the biggest `amount` + `tip` kept; looked for among all the location's orders, never a "paid" row of `after_close`) with `qr_in_review_omitted` and `qr_in_review_amount`. The sale still counts, since a sale that happened is never refused (section 5). The server's corte and the tablet's work it out by the same rules (shared case `qr_in_review`). Paper wording (proposed): heading "COBROS QR EN REVISIÓN", "No se cuentan como cobrados.", a row per payment with "Registró <nombre>" (and "Propina" when it has one), "Y N más sin listar", "Total en revisión".
 - Why not "leave it out": a payment the corte hides is a payment nobody reviews; listing it apart with who entered it makes the forged one visible on the paper the cashier signs.
@@ -1771,7 +1789,7 @@ Status (2026-12-08): `GET /v1/pos/snapshot`, `GET /v1/pos/sync/pull` and `POST /
 
 ### 2026-12-15 · Corte QR in review: the device and the tips (#954, proposed)
 
-- Status: proposed, recommended default (follows #950).
+- Status: approved by ERMO, 2026-12-22 (in chat, "Approve all proposed"); was proposed, recommended default (follows #950).
 - DECISION (proposed): contract v0.54.0, additive: `QrInReview.device_id` (the device that wrote the payment, so a forged `created_by` shows against its tablet) and `ShiftReport.qr_in_review_tips` (the tips of every payment in review, listed or not). New Spanish paper line, printed only when the tips are above zero: "Propinas en revisión". The paper does not print the device (an id means nothing on paper); the back office reads `device_id`.
 - Not built (Arturo's, #871): a database test of `staff_names` for a device-made `qr` payment needs the database to know `qr`; telling a server-made `qr` payment from a device-made one needs a per-payment mark the server sets and the database keeps, which belongs with #871's `qr` projection. Both stay open in #954.
 - Also: a test that a payment in review naming an earlier closed shift is no `paid_into_closed` row (it passed before: it covers the existing rule).
@@ -1779,7 +1797,7 @@ Status (2026-12-08): `GET /v1/pos/snapshot`, `GET /v1/pos/sync/pull` and `POST /
 
 ### 2026-12-15 · Corte sums stop at the cap; a link corrected (#962, proposed)
 
-- Status: proposed, recommended default (follows #950, #954).
+- Status: approved by ERMO, 2026-12-22 (in chat, "Approve all proposed"); was proposed, recommended default (follows #950, #954).
 - Correction: the entry "Corte QR in review: the device and the tips" (#954) links "PR #955" in its Links; the PR that shipped it is #961 (that entry is left as written, the log is append-only).
 - DECISION (proposed): contract v0.54.2, no field changes (the shared vectors changed). A rogue tablet can push many payments, each inside `MAX_CENTS`, that together pass it; building that shift's corte failed. The server never refuses a sale that already happened (section 5), so the corte now builds: every sum of the report (`net_sales`, `tax`, `tips`, `discounts`, `courtesies`, `voids_amount`, `by_method`, `paid_not_in_sales`, `sales_paid_elsewhere`, `qr_in_review_amount`, `qr_in_review_tips`) stops at `MAX_CENTS`, and `expected_cash` and `difference` stay within plus or minus `MAX_CENTS`. A sum at the cap reads "at least that much"; the payments are still in the order documents for a person to look at. Why not refuse the push or flag it: a refusal loses a sale, and no real shift comes near 90 trillion pesos.
 - Also: the shared `qr_in_review_flood` vector now has a left-off row with a tip (the totals must count it), and the `qr_in_review` vector's payment comes from a device that is neither the shift's nor the order's (a tablet that took `device_id` from them would fail).
@@ -1788,7 +1806,7 @@ Status (2026-12-08): `GET /v1/pos/snapshot`, `GET /v1/pos/sync/pull` and `POST /
 
 ### 2026-12-15 · A merge past the cap is stored and flagged; capped sums are logged (#972, proposed)
 
-- Status: proposed, recommended default (follows #962).
+- Status: approved by ERMO, 2026-12-22 (in chat, "Approve all proposed"); was proposed, recommended default (follows #962).
 - DECISION (proposed): contract v0.54.3, no field changes. Payments that are each inside `MAX_CENTS` but together pass it (two tablets pushing the same order) made `merge_order` refuse the order as `out_of_range`, so the sale never reached the corte. The server never refuses a sale that already happened (section 5): `compute_order` now stops an order's and a check's `paid` and `tip` at `MAX_CENTS`, and the merge stores the order and flags it `totals_mismatch` (the existing flag: the stored amounts are not the sum of what the devices sent). No new flag.
 - DECISION (proposed): when a corte sum or an order merge reaches the cap, the server logs one warning (`tamal_pos_core.money_cap`): what (`shift report` or `order merge`), the names of the fields at the cap, the location id and the shift or order id. Never an amount, a person, a card number or a token.
 - Also: the tablet's order rules (`packages/money/src/money.ts`) stop `paid` and `tip` at the cap too, with a shared vector (`payments_past_the_cap`), so a tablet that pulls such an order can recompute it. Line sums past the cap are still refused: #975.
@@ -1797,7 +1815,7 @@ Status (2026-12-08): `GET /v1/pos/snapshot`, `GET /v1/pos/sync/pull` and `POST /
 
 ### 2026-12-15 · Line sums past the cap are stored and flagged too (#975, proposed)
 
-- Status: proposed, recommended default (follows #972).
+- Status: approved by ERMO, 2026-12-22 (in chat, "Approve all proposed"); was proposed, recommended default (follows #972).
 - DECISION (proposed): contract v0.54.4, no field changes. Lines that are each inside `MAX_CENTS` but together pass it (one pushed by each device) made `merge_order` refuse the sale as `out_of_range`. `compute_order` now stops the `total`, `tax` and `discount` sums of the order and of each check, and their `gross`, at `MAX_CENTS`; `due` follows from the capped `total` (it reads "at least that much is due"); the check `status` follows `due` as before. The merge stores the order, flags it `totals_mismatch` (reused, no new flag) and logs one warning without amounts (`order merge`: `total`, `tax`, `discount`, `gross`; location and order ids). A check that stays inside the cap keeps its exact totals.
 - Also: `packages/money/src/money.ts` caps the same way (it no longer throws on such sums), with the shared vectors `lines_past_the_cap`, `lines_past_the_cap_by_item` and `lines_past_the_cap_discounted`.
 - Not changed: the tablet's corte screen (#970) and the ERP code.
@@ -1805,7 +1823,7 @@ Status (2026-12-08): `GET /v1/pos/snapshot`, `GET /v1/pos/sync/pull` and `POST /
 
 ### 2026-12-15 · The tablet reads the corte's time to the microsecond; unreadable times are listed (#966, proposed)
 
-- Status: proposed, recommended default (follows #832). Nobody has answered this; no founder decided it.
+- Status: approved by ERMO, 2026-12-22 (in chat, "Approve all proposed"); was proposed, recommended default (follows #832). Nobody has answered this; no founder decided it.
 - DECISION (proposed): contract v0.54.5, no field changes. The tablet reads every instant of the corte rules (`shiftRules.ts`, `shiftLists.ts`) with the microseconds the server keeps (`instantMs`: `Date.parse` plus the digits after the millisecond), so a change or a refund under a millisecond after a close is listed on both, and the tablet sums the same expected cash. The server is unchanged: cutting its times to milliseconds (`instant_ms`) was tried and rejected, because a cash refund 0.4 ms after a close would then vanish from `after_close` while the counted cash still holds it (a security review finding), and the drawer rules and their SQL would still read microseconds.
 - DECISION (proposed): a time the tablet cannot read is listed, never dropped: a row with an unreadable time counts as after the close, and an unreadable close lists every change. Nothing is shown to the manager about it (no new text).
 - DECISION (proposed): an unsent order, shift or cash movement whose location the tablet does not know (its order or shift is not held) counts as "waiting", never "elsewhere", paired or not, so a manager never sees unsent work hidden.
@@ -1814,7 +1832,7 @@ Status (2026-12-08): `GET /v1/pos/snapshot`, `GET /v1/pos/sync/pull` and `POST /
 
 ### 2026-12-15 · The tablet's corte and discount sheet stop at the cap, with no new hint (#970, #981, proposed)
 
-- Status: proposed, recommended default (follows #972, #975).
+- Status: approved by ERMO, 2026-12-22 (in chat, "Approve all proposed"); was proposed, recommended default (follows #972, #975).
 - DECISION (proposed): contract v0.54.6, no field changes. The tablet's corte (`localShiftReport`, `expectedCashOf`, `kitchenVoids`) sums with `cappedSum` and stops every sum, and the difference, at the cap like the server's, so it prints instead of throwing; the order discount sheet's base stops at the cap too. A value at the cap already reads "at least this much" in the sums the corte prints.
 - DECISION (proposed): no new text and no visible "capped" hint on the corte or the sheet; the number at the cap is shown as it is, and a person looks at the payments. No Spanish text is added.
 - DECISION (proposed): only the corte shows a capped sum. Closing a shift still refuses a drawer sum past the cap (`expectedCashOf` without `capped`), so a close never saves a capped number as a fact.
@@ -1824,14 +1842,14 @@ Status (2026-12-08): `GET /v1/pos/snapshot`, `GET /v1/pos/sync/pull` and `POST /
 
 ### 2026-12-15 · The tablet's floor screen stops its sums at the cap, with no new hint (#993, proposed)
 
-- Status: proposed, recommended default (follows #970, #981).
+- Status: approved by ERMO, 2026-12-22 (in chat, "Approve all proposed"); was proposed, recommended default (follows #970, #981).
 - DECISION (proposed): no contract change. The floor screen's table total (`totalOf`) and the top summary's "due" (`summarize`) sum with `cappedSum`, so open orders that each fit the cap but together pass it show the number at the cap instead of throwing. No visible "capped" hint and no new Spanish text.
 - Not changed: closing a shift still refuses past the cap, and its plain-Spanish message stays in #994.
 - Links: issue #993.
 
 ### 2026-12-15 · The order screen's scrolling strips: ring, gap and a tab stop (#986, proposed)
 
-- Status: proposed, recommended default (follows #968, #977, #982; the layout they chose is unchanged: Enviar, Cuenta and Cobrar stay whole and do not move).
+- Status: approved by ERMO, 2026-12-22 (in chat, "Approve all proposed"); was proposed, recommended default (follows #968, #977, #982; the layout they chose is unchanged: Enviar, Cuenta and Cobrar stay whole and do not move).
 - DECISION (proposed): the payments list and the checks list keep 5 px of room on every side (a 3 px focus ring plus its 2 px offset), so the ring of a focused button shows whole in Chromium and Firefox, and a button focused by keyboard scrolls in with that room. The checks list has the same 4 px gap between rows as the payments list.
 - DECISION (proposed): a strip that scrolls but has no button that can take focus (every check paid on a reopened table, every payment reversed, a person who may not reverse) is itself a tab stop (`tabindex="0"`) with the accessible name of its section, "Cuentas" or "Cobros de la cuenta" (existing text), so the arrow keys scroll it. A strip that does not scroll, or has a button, stays out of the tab order. It is never a tab stop just in case: an empty tab stop would be noise for a waiter.
 - DECISION (proposed): no new Spanish text.
@@ -1839,7 +1857,7 @@ Status (2026-12-08): `GET /v1/pos/snapshot`, `GET /v1/pos/sync/pull` and `POST /
 
 ### 2026-12-15 · The corte's time keys and list ranking are exact on the tablet (#989, #991, proposed)
 
-- Status: proposed, recommended default (follows #966, #970).
+- Status: approved by ERMO, 2026-12-22 (in chat, "Approve all proposed"); was proposed, recommended default (follows #966, #970).
 - DECISION (proposed): contract v0.54.7, no field changes (the shared vectors grow; the OpenAPI file differs only in its version). The year-2248 limit of a double is already out of reach: a push refuses every instant from the year 2200 on as `invalid` (`push_prepare.LATEST_INSTANT`, test `test_the_calendar_bounds`), so no new contract rule is added; a tablet test guards the microsecond at the last instant before 2200.
 - DECISION (proposed): the tablet reads only the three digits after the millisecond (the server cuts at the microsecond); a time it cannot read is "late" in the money rules and in the lists alike (`readMs`), except a close, which reads as before every change (as `afterClose` already did); a cash movement is sorted by `instantMs` like the server.
 - DECISION (proposed): the long lists rank by exact integers (bigint) on the tablet: stray payments by amount plus tip, the rows after the close by the counted cash, rows paid into a closed shift by amount; the 50 kept equal the server's near 2^53 - 1. Shared vectors `stray_payments_at_the_cap` and `after_close_refunds_at_the_cap`. No Spanish text is added.
@@ -1847,14 +1865,14 @@ Status (2026-12-08): `GET /v1/pos/snapshot`, `GET /v1/pos/sync/pull` and `POST /
 
 ### 2026-12-15 · The tablet shows how many changes wait, and a red badge after a day (#143, proposed)
 
-- Status: proposed, recommended default (design section 9: offline is never a modal and never asks the waiter to decide).
+- Status: approved by ERMO, 2026-12-22 (in chat, "Approve all proposed"); was proposed, recommended default (design section 9: offline is never a modal and never asks the waiter to decide).
 - DECISION (proposed): next to the sync chip, a quiet chip counts what this location has made and the server has not confirmed (orders plus shifts and cash movements; refused ones and those of another location are not counted): "1 sin subir", "3 sin subir". When the oldest of them is more than 24 hours old by the device's clock, a second, red chip says "Más de un día sin subir · avisa al gerente". It is checked every minute and clears itself once the server confirms. A clock set back never makes it appear.
 - DECISION (proposed): no contract change and no migration.
 - Links: issue #143, `apps/app/src/shell/outboxNotice.ts`, `apps/app/e2e/outbox-count.spec.ts`.
 
 ### 2026-12-15 · A sale with a far-off device clock is stored at the calendar's edge and flagged (#1009, proposed)
 
-- Status: proposed, recommended default (follows #989; the wire rule "the server never refuses a sale that already happened" is the standing rule, the clamp is the proposal).
+- Status: approved by ERMO, 2026-12-22 (in chat, "Approve all proposed"); was proposed, recommended default (follows #989; the wire rule "the server never refuses a sale that already happened" is the standing rule, the clamp is the proposal).
 - Found: the pos-core merge stored an instant from 2200 on with no flag, while `push_prepare` refused the document as `invalid` (and one before 1970 too): the same sale was stored or refused by the path it took, and the mock (merge only) never refused.
 - DECISION (proposed): contract v0.54.9, no field changes, no migration. An instant before 1970-01-01 or from the year 2200 on is held at the edge (1970-01-01T00:00:00Z or 2199-12-31T23:59:59.999999Z) and the document is stored flagged `clock_skew` (an existing flag); an instant exactly at an edge is flagged too, so a stored document that comes back is flagged the same. The server, the mock and the tablet's rules agree (`tamal_pos_core.calendar`, called by `merge_push` and `push_prepare.sort_out`).
 - DECISION (proposed): the original far-off instant is not kept (a value that breaks the merge's date arithmetic cannot be); the flag tells a person the device clock was wrong. Options were: (a) refuse as `invalid` (loses a real sale); (b) keep the original and clamp only for arithmetic (a second column on every instant); chosen: clamp and flag. Known limits (issue #1016): a far-off PIN session is clamped before its proof is checked, so it gets `identity_unverified`; every far-off instant becomes the same value, so the order between two such facts is lost (the document is flagged).
@@ -1863,7 +1881,7 @@ Status (2026-12-08): `GET /v1/pos/snapshot`, `GET /v1/pos/sync/pull` and `POST /
 
 ### 2026-12-15 · A far-off clock never gets a sale refused: size, PIN proof, order of facts (#1016, proposed)
 
-- Status: proposed, recommended default (follows #1009; the standing rule is that the server never refuses a sale that already happened).
+- Status: approved by ERMO, 2026-12-22 (in chat, "Approve all proposed"); was proposed, recommended default (follows #1009; the standing rule is that the server never refuses a sale that already happened).
 - Found: holding an instant at 2199-12-31T23:59:59.999999Z made its text 7 characters longer, and the `clock_skew` mark adds 14, so an order just under `MAX_DOCUMENT_BYTES` could be refused `out_of_range` by the write; if the check after clamping ever failed, the document kept its far-off instants.
 - DECISION (proposed): contract v0.54.10, no field changes, no migration. The calendar's last instant is 2199-12-31T23:59:59Z (whole seconds): both edges are 20 characters, the shortest the server writes an instant, so holding one at an edge never lengthens a document. The first 1 KiB of a document's `flags` (`FLAGS_ROOM_BYTES`) does not count toward `MAX_DOCUMENT_BYTES` (`tamal_contracts.sync.document_size`, used by the document check and by the write's size check): the server's marks (`clock_skew`, `business_date_adjusted`, `identity_unverified`, `price_changed`) never get a sale refused as too big, and flags a device pads beyond the room still count. Example: a 262,141-byte order whose lines are all dated 2200 is stored, flagged `clock_skew`, and no longer refused as too big. Known limit (#1023): a device that writes instants shorter than the server does can still grow a document past the limit when the server writes it back.
 - DECISION (proposed): if the check after clamping fails (no rule does today), the instants are still held at the edge without the check, and the document is stored and flagged; it is never refused `invalid` and never kept with a far-off instant. Chosen over the issue's "refuse `invalid`", which would lose a sale.
@@ -1873,7 +1891,7 @@ Status (2026-12-08): `GET /v1/pos/snapshot`, `GET /v1/pos/sync/pull` and `POST /
 
 ### 2026-12-16 · Far-off clock follow-ups: approvals checked as sent, one size basis, later PIN session proofs (#1023, proposed)
 
-- Status: proposed, recommended default (follows #1016).
+- Status: approved by ERMO, 2026-12-22 (in chat, "Approve all proposed"); was proposed, recommended default (follows #1016).
 - DECISION (proposed): contract v0.54.11, no field changes, no migration. A manager's approval proof (void, discount, tip, price, reversal, cash movement) of a far-off document is checked against the instants the device wrote, not the edge they were held at; the PIN session window still uses the held instants. Example: a void at the year 2300 allowed by a manager is stored `clock_skew` only, no longer also `identity_unverified`. A proof of another time still fails.
 - DECISION (proposed): the 256 KiB limit is measured on the document as the server writes it, on arrival too (`check_document`), the same basis as the write's check. A document a device wrote under the limit with short instants (`2300-01-01T00:00Z`) that is over it once written is answered on arrival `rejected` / `invalid`, whole, like any document over the limit; it is no longer stored and then refused `out_of_range`. The limit itself stays: a stored document is pulled whole by every device and must be pushable back. Chosen over storing an over-limit document. Known limit: it is measured before a far-off instant is held at the edge (20 characters), so a far-off instant written longer (`...00.5Z`) counts at its written length; a document that close to the limit can be answered `invalid` where the held one would fit (never stored then refused; follow-up).
 - DECISION (proposed): a far-off PIN session stored by one push still cannot be proven by a later push: its proof signs a time the server does not keep, and trusting the stored session would outlive a new pairing, a changed PIN or a removed person (contract 5.8; the security review's finding). Work behind it in a later push is stored and held `identity_unverified`, never refused, and a manager clears the hold (`clear_hold`). A tablet that pushes its sessions with the orders (#1024) brings the session in the same push as the work, which is proven. Chosen over trusting the stored session and over keeping the sent time in a column (a migration); to be revisited only if far-off clocks prove common.
@@ -1882,7 +1900,7 @@ Status (2026-12-08): `GET /v1/pos/snapshot`, `GET /v1/pos/sync/pull` and `POST /
 
 ### 2026-12-15 · A reopened check says who reopened it, who allowed it and why (#174, proposed)
 
-- Status: proposed, recommended default (#174 "a reopened order shows who, when and why, in the app").
+- Status: approved by ERMO, 2026-12-22 (in chat, "Approve all proposed"); was proposed, recommended default (#174 "a reopened order shows who, when and why, in the app").
 - DECISION (proposed): the band of a reopened check shows one line from the latest `reopened` event: "Reabierta por Ana a las 14:05 · Autorizó Luis · Motivo: El cliente pidió algo más · <nota>". A name this tablet does not know is left out, never invented.
 - DECISION (proposed): no contract change and no migration (the event already carries all of it).
 - DECISION (proposed, 2026-12-15, after review): the trail sits on its own line under the band's sentence, in a slightly smaller type, and both wrap: nothing is cut with an ellipsis and there is no tooltip, since a touch tablet cannot show one. On a phone the sentence wraps as before; on a 1024x768 tablet the band stays low enough for Cobrar and Cerrar de nuevo to be whole in view.
@@ -1890,7 +1908,7 @@ Status (2026-12-08): `GET /v1/pos/snapshot`, `GET /v1/pos/sync/pull` and `POST /
 
 ### 2026-12-15 · The reopened band has a height ceiling on a tablet; "Ver detalle" shows the rest (#174, proposed)
 
-- Status: proposed, recommended default. Nobody was asked; it follows the review of the TM-174 PR (a 200-character note or long names grew the band until Cobrar left the view at 1024x768).
+- Status: approved by ERMO, 2026-12-22 (in chat, "Approve all proposed"); was proposed, recommended default. Nobody was asked; it follows the review of the TM-174 PR (a 200-character note or long names grew the band until Cobrar left the view at 1024x768).
 - DECISION (proposed): on a tablet the band shows at most two lines of its sentence and two of the trail. On a short tablet (under 800 px tall, e.g. 1024x768) with Cobrar on screen, one line of each: two lines of trail there would push Cobrar out of view. A check paid and waiting for "Cerrar de nuevo" has no Cobrar on screen and keeps two lines of each.
 - DECISION (proposed): when anything is cut, a small "Ver detalle" button in the band opens a sheet titled "Cuenta reabierta" with the band's sentence and, one per row, who reopened it and when, who allowed it, the reason and the note. The sheet moves nothing on the ticket. The button is drawn 36 px tall so it never makes the band taller, with a 48 px touch area.
 - DECISION (proposed): on a phone the band wraps whole as before and "Ver detalle" never shows. The order's top bar now wraps on a narrow phone instead of widening the screen (Firefox at 390 px cut the band's right edge).
@@ -1908,7 +1926,7 @@ Status (2026-12-08): `GET /v1/pos/snapshot`, `GET /v1/pos/sync/pull` and `POST /
 
 ### 2026-12-16 · A recount has the cash taken after the close; a manager's PIN allows a cash movement; the held notice (#1028, proposed)
 
-- Status: proposed, recommended default. Nobody was asked; it finishes what contract 03 section 5.1 rule 6 already says ("a recount after it has it too") and #175's leftovers.
+- Status: approved by ERMO, 2026-12-22 (in chat, "Approve all proposed"); was proposed, recommended default. Nobody was asked; it finishes what contract 03 section 5.1 rule 6 already says ("a recount after it has it too") and #175's leftovers.
 - DECISION (proposed): a closed shift counted again is counted against the cash of the close that stands plus the cash and tips taken into its drawer after that close and still live (`cashAfterClose`). A second recount adds only what came after the first. The tablet and the server's `expected_cash_of` agree on the cases of `packages/api-contracts/vectors/shift_recount.json`. Card and transfer payments, cash that went to the register's next drawer and cash taken after the close and reversed add nothing. A close, and a recount, is stamped no earlier than the newest payment its sum has (a waiter tablet's clock may run ahead), because the server reads a payment stamped up to a close's time as taken by it; so no payment is counted twice; the stamp moves at most 5 minutes (the server's clock tolerance) past the tablet's now, so a far-off clock cannot hold the next payments in this drawer, and a payment stamped further ahead (flagged `clock_skew` by the server) may still be counted twice by a recount. Another limit: a payment taken before the close and refunded by a correct clock between the tablet's now and a moved-forward close time reads as reversed before the close on the server only. Known limits, left to the server's own sum: cash a tablet only receives after the recount, stamped before it, is not added by the tablet; a late payment counted by one recount and reversed later stays in the next recount.
 - DECISION (proposed): a person without `pos.cash_movement` records or corrects a cash movement with a manager's PIN on the spot, as a reversal is allowed: the sheet shows no Guardar button, asks "Gerente que autoriza" and the PIN, and the movement is saved as the asker's with `authorized_by` and a proof (subject `cash_movement`, the movement's id). With no manager who could: "Tú no puedes registrar movimientos de caja y ningún gerente con PIN puede autorizarlo desde esta tablet. Pide a un gerente que lo registre." Other new text: "Escribe el monto, elige el motivo y elige quién autoriza para escribir el PIN." and "{nombre}, escribe tu PIN para autorizar este movimiento."
 - DECISION (proposed): when the last closed shift is held (`sync_conflict`) and this person would count it again, Caja without an open shift says why the recount button is missing: "El último turno cerrado está detenido: un gerente debe revisarlo antes de poder contarlo otra vez."
@@ -1916,7 +1934,7 @@ Status (2026-12-08): `GET /v1/pos/snapshot`, `GET /v1/pos/sync/pull` and `POST /
 
 ### 2026-12-16 · The cash movement proof signs the whole movement; another device's movement is held (#1032, proposed)
 
-- Status: proposed, recommended default. Nobody was asked; it closes the security review of #1030.
+- Status: approved by ERMO, 2026-12-22 (in chat, "Approve all proposed"); was proposed, recommended default. Nobody was asked; it closes the security review of #1030.
 - DECISION (proposed): the manager's proof (message `tamal/pin-authorization/v2`) also signs `shift_id`, `created_by` (the asker: a manager-approved movement cannot be moved onto another person), `corrects_id`, `reason_code`, `expense_category_id` and `note` (`-` for none, the note as base64), so an approved correction cannot be pointed at another movement or shift. Changed in place, not v3: the v0.54.13 message was only hours old and no tablet had shipped it. A proof that does not match is stored and held `identity_unverified`, never refused.
 - DECISION (proposed): a movement whose `device_id` is not the pushing device's is stored and flagged `identity_unverified`, never refused (the flag every unproven act gets).
 - Not done: the `recount_by_other` wording for a person who never closed the shift is in a follow-up issue.
@@ -1924,7 +1942,7 @@ Status (2026-12-08): `GET /v1/pos/snapshot`, `GET /v1/pos/sync/pull` and `POST /
 
 ### 2026-12-16 · Voiding a whole order and a note on a void (#168, proposed)
 
-- Status: proposed, recommended default. Nobody was asked; ERMO's lane brief of 2026-12-16 asked for the leftovers of #168 on the tablet.
+- Status: approved by ERMO, 2026-12-22 (in chat, "Approve all proposed"); was proposed, recommended default. Nobody was asked; ERMO's lane brief of 2026-12-16 asked for the leftovers of #168 on the tablet.
 - Recorded by: the TM-168 leftovers PR, author campolloram (Guillermo's agent). Arturo has not reviewed it.
 - Why: contract 5.7 already says what the server does with a `cancelled` event (it stores it; with a dish sent or any payment it needs `pos.void` by the person or the manager, else `permission_missing`; an order nothing came of needs nobody), but the tablet had no way to cancel a check.
 - DECISION (proposed): the order bar has "Cancelar cuenta" (any person who sells, an open check with no payment that stands). An order with no dish sent and no payment ever is cancelled with one confirmation and no PIN. Otherwise the person picks a reason from the settings' void reasons, may type a note (200 characters) and a manager (`pos.void`) types their PIN: the `cancelled` event carries them and a proof (subject `event`, the event's id). The dishes stay on the order; the table is free; the check is no longer on the floor. A check with a payment that stands is refused until the payment is reversed. No contract change, no migration. It does not ask "was it made" for the dishes the kitchen had, so a cancel records no waste (left on the follow-up issue).
@@ -1935,7 +1953,7 @@ Status (2026-12-08): `GET /v1/pos/snapshot`, `GET /v1/pos/sync/pull` and `POST /
 
 ### 2026-12-16 · "Reimprimir comanda": a copy of a station's last kitchen ticket (#166, proposed)
 
-- Status: proposed, the recommended default. Neither ERMO nor Arturo has answered it.
+- Status: approved by ERMO, 2026-12-22 (in chat, "Approve all proposed"); was proposed, the recommended default. Neither ERMO nor Arturo has answered it.
 - Recorded by: the TM-166 reprint PR (part of #166), author campolloram (Guillermo's agent). Arturo has not reviewed it.
 - Why: a ticket that is lost, torn or unreadable at the pass must not make the waiter walk to the kitchen or send the dishes again (which would print a second, unmarked ticket). Design 5.8 asks for it.
 - What it means: no contract change (`reprinted` and its `ticket`, `station_id`, `line_ids` keys exist since contract 5.6), no migration.
@@ -1956,7 +1974,7 @@ Status (2026-12-08): `GET /v1/pos/snapshot`, `GET /v1/pos/sync/pull` and `POST /
 
 ### 2026-12-16 · The station's cancellation ticket, and waste on a whole-order cancel (#1036, proposed)
 
-- Status: proposed, recommended default. Nobody was asked; ERMO's lane brief of 2026-12-16 asked for the station ticket and for the waste question, and left the back-office trail out (issue #1041).
+- Status: approved by ERMO, 2026-12-22 (in chat, "Approve all proposed"); was proposed, recommended default. Nobody was asked; ERMO's lane brief of 2026-12-16 asked for the station ticket and for the waste question, and left the back-office trail out (issue #1041).
 - Recorded by: the TM-1036 PR, author campolloram (Guillermo's agent). Arturo has not reviewed it.
 - Why: the print queue, the ticket templates and the printers are on main (#672, #681, #863; only the native drivers wait on check H2), so the "waits for #167 (PR #255)" line of #1036 no longer holds. A whole-order cancel left its dishes as sold, so the depletion job took their stock as if made and recorded no waste.
 - DECISION (proposed): when a dish the kitchen has is voided, or a check with sent dishes is cancelled, the station that got the dish prints the existing `CANCELACIÓN` ticket (its dishes under `NO PREPARAR`, the reason, "Ya estaba preparado" when made, now also who cancelled and the note). A dish with no station goes to the first kitchen station, as "enviar" does. The ticket goes through the same print queue; a ticket that does not come out is `print_failed` (`ticket: kitchen`, the station, the voided lines) and never undoes the void or the cancel. A copy ("Reimprimir cancelación", per station on the order screen) prints the station's last cancellation marked as a copy and records `reprinted` with `void: true` in its data. A tablet with no printer records nothing.
@@ -1968,7 +1986,7 @@ Status (2026-12-08): `GET /v1/pos/snapshot`, `GET /v1/pos/sync/pull` and `POST /
 
 ### 2026-12-16 · Recount wording that names no one, and the cancel notice (#1034, #1036, proposed)
 
-- Status: proposed, recommended default. Nobody was asked; #1034 itself proposed the neutral wording.
+- Status: approved by ERMO, 2026-12-22 (in chat, "Approve all proposed"); was proposed, recommended default. Nobody was asked; #1034 itself proposed the neutral wording.
 - Recorded by: the TM-1034 PR, author campolloram (Guillermo's agent). Arturo has not reviewed it.
 - DECISION (proposed, recommended default): `recount_by_other` names no one, because a tablet whose shift was recounted by another person no longer knows who closed it, so the old text could reach someone who never closed it. It now reads: "Este cajón ya se contó otra vez. Un gerente debe revisar el turno antes de contarlo de nuevo." The closer's own second recount reads right too. No contract change (the original closer's id is not kept on the tablet).
 - The cancel screen says a station got no cancellation ticket only for the dishes that cancel voided, and only when the station's latest cancellation ticket failed: a good copy after a failure clears it. Contract v0.54.16 documents `void: true` in a `reprinted` event's data (text only, no field changes).
@@ -2009,7 +2027,7 @@ Status (2026-12-08): `GET /v1/pos/snapshot`, `GET /v1/pos/sync/pull` and `POST /
 
 ## 2026-12-17: Cobrar and a check a later split dropped (#1054)
 
-- Status: proposed, recommended default. ERMO was asleep and had said to take the recommended option; he can overrule it. Recorded by the build lane for #1054.
+- Status: approved by ERMO, 2026-12-22 (in chat, "Approve all proposed"); was proposed, recommended default. ERMO was asleep and had said to take the recommended option; he can overrule it. Recorded by the build lane for #1054.
 - DECISION (proposed, recommended default): no contract change, no server change, no extra tap. (1) Money a dropped check holds above what it owes is a credit for the table: Cobrar takes it off the checks of the split, first check first, so it offers and accepts only what is still owed, and `addPayment` refuses more (`over_due`, tablet only; the server still stores and flags whatever arrives). A split check the credit covers needs no payment of its own, so the table closes when the order owes nothing. (2) A dropped check that still owes (its share of an equal split, or a dish still on it) appears in Cobrar as a chip "Cuenta anterior" with its amount and can be charged there, so the table can close without a manager. The order stays flagged `sync_conflict` for a person to review; the leftover line "el gerente lo revisa" is unchanged. (3) An order paid past what it owes (a double charge from before this change, or from a tablet that had not synced) shows "Cobrado dos veces" and does not close by itself, as a check overpaid already did. (4) The strip says "Cuenta 1" (no "de 1") when one check is left beside a leftover line, and the split button says "Ver división" once a payment locks the split.
 - New Spanish text: "Cuenta anterior" (Cobrar chip), "Ver división" (button of a locked split), "Cuenta 1" (check alone in the strip). Everything else already existed.
 - Example: by dish, a taco $25.00 on check 1 and a gringa $65.00 on check 2; check 2 is paid $65.00; another tablet puts everything back on one $90.00 check. Before: Cobrar asked $90.00 on check 1 and the guest paid $155.00 in all. Now: Cobrar asks $25.00, refuses more, and the table closes at $90.00 paid.
@@ -2020,7 +2038,7 @@ Status (2026-12-08): `GET /v1/pos/snapshot`, `GET /v1/pos/sync/pull` and `POST /
 
 ## 2026-12-17: QR checkout, the strip and the bill ask what is still owed (#1058)
 
-- Status: proposed, recommended default (2026-12-17). ERMO was away and had said to take the recommended option; he can overrule it. Recorded by the build lane for #1058. Follows the credit rule of the 2026-12-17 entry "Cobrar and a check a later split dropped (#1054)".
+- Status: approved by ERMO, 2026-12-22 (in chat, "Approve all proposed"); was proposed, recommended default (2026-12-17). ERMO was away and had said to take the recommended option; he can overrule it. Recorded by the build lane for #1058. Follows the credit rule of the 2026-12-17 entry "Cobrar and a check a later split dropped (#1054)".
 - DECISION (proposed, recommended default): contract v0.54.18, no field changes, no migration. A guest paying by QR is asked what the check still owes: its `due` less what another check of the table was paid above its own due (split checks first, first check first, then dropped ones), the same number Cobrar asks. `GuestCheck.due` and the checkout `amount` are that number; a check the credit covers is `nothing_due`. The rule is one function in each language on shared vectors (`net_dues.json`: `netDuesOf` in `packages/money`, `net_dues` in `packages/pos-core`). The mock follows it. The real guest route does not exist yet (epic #868, Arturo's): it must call `net_dues`, with a `# TODO: #1058` at the mock's spot.
 - DECISION (proposed, recommended default): the checks strip keeps each check's total and says what is left in the status: "Por cobrar $45.00" when the credit covers part of an open check, "Cubierta" when it covers all of it; plain "Por cobrar" otherwise. New Spanish text: "Por cobrar $45.00" (the amount varies), "Cubierta".
 - DECISION (proposed, recommended default): the printed bill of one check, when the credit covers part of it, adds "Abonado en otra cuenta -$40.00" and "Por pagar $50.00" under its total; the receipt of that check prints "Pagado", "Abonado en otra cuenta" and, when something is left, "Por pagar" with the net amount (before: the gross due); the list of checks on a whole-table bill adds "   Por pagar $50.00" under a check the credit touches. New Spanish text: "Abonado en otra cuenta". A bill with no credit prints as before.
@@ -2031,7 +2049,7 @@ Status (2026-12-08): `GET /v1/pos/snapshot`, `GET /v1/pos/sync/pull` and `POST /
 
 ## 2026-12-17: follow-ups of the credit rule (#1061) and the tip base (#1059)
 
-- Status: proposed, recommended default (2026-12-17). ERMO was away and had said to take the recommended option; he can overrule it. Recorded by the build lane for #1061.
+- Status: approved by ERMO, 2026-12-22 (in chat, "Approve all proposed"); was proposed, recommended default (2026-12-17). ERMO was away and had said to take the recommended option; he can overrule it. Recorded by the build lane for #1061.
 - DECISION (proposed, recommended default): no contract change, no migration, no new wording. (1) The bill of a check that already holds a payment of its own and also gets credit now prints "Pagado" before "Abonado en otra cuenta" and "Por pagar", so the lines add up on paper (before: no "Pagado" line). A bill with no credit prints as before. (2) The credit sum in `packages/money/src/credit.ts` stops at the money cap (`cappedSum`), so it never loses precision near the cap.
 - DECISION (proposed, recommended default): credit from an overpaid split check stays, as in the #1054 entry. The guest really paid that money, so the other check asks less (Cobrar and QR) and the table is never charged twice; the warning "Cobrado dos veces" and the manual refund stay as they are. If a manager refunds the overpaid check after the guest left, the credit goes away, the other check owes its full due again and shows "Por cobrar"; the table stays open until a person settles it, and nothing is charged by itself. Nothing is built; the refund screen is unchanged.
 - Rejected options for the refund: (a) credit only from dropped checks (the double charge #1058 fixed comes back whenever a dish moves between split checks); (b) hide "Cobrado dos veces" when the credit covers it (hides a charge a person should see); (c) refund automatically when the credit is used (a payment is never rewritten or reversed without a person).
@@ -2096,7 +2114,7 @@ Status (2026-12-08): `GET /v1/pos/snapshot`, `GET /v1/pos/sync/pull` and `POST /
 
 ### 2026-12-18 · A merge asks a manager's PIN the way the server asks (#1096, proposed)
 
-- Status: proposed, recommended default ("pin-yes"). ERMO did not answer within 15 minutes; "if I don't answer, always go with your recommended" runs it.
+- Status: approved by ERMO, 2026-12-22 (in chat, "Approve all proposed"); was proposed, recommended default ("pin-yes"). ERMO did not answer within 15 minutes; "if I don't answer, always go with your recommended" runs it.
 - DECISION (proposed, recommended default): a manager's own table merge asks a manager's PIN only when the source order was reopened and has sent dishes; the merge's cancel is signed with it (as in #1093). A manager's merge of a check never reopened asks nothing.
 - DECISION (proposed, recommended default): a waiter's merge of a check whose every sent dish was voided earlier asks the manager's PIN too: the tablet asks the question the server asks (any line with `sent_at`, even a voided one, a `sent` event, or a payment), so that merge is no longer held `permission_missing`. This replaces the "Known limit (#1096)" of the entry below.
 - DECISION (proposed, recommended default): a merge of a check nothing was sent from, by anyone, asks no PIN: no tap is added to a normal merge.
@@ -2244,7 +2262,7 @@ Status (2026-12-08): `GET /v1/pos/snapshot`, `GET /v1/pos/sync/pull` and `POST /
 
 ### 2026-12-20 · The update screen has steps for Apple devices (#1209, proposed)
 
-- Status: proposed
+- Status: approved by ERMO, 2026-12-22 (in chat, "Approve all proposed"); was proposed
 - Recorded by: the TM-1209 PR, author campolloram (Guillermo's agent); not decided by ERMO or Arturo.
 - Why: container queries need Safari 16, so an iPad or iPhone on iOS/iPadOS 15.4 to 15.6 also gets the screen of the entry "Start-up check of the browser engine (#1207)" above, with Android steps that do not exist there.
 - DECISION (proposed, recommended default): the feature tests above stay the only decision to stop the app. The steps are chosen by platform, for wording only: an iPhone, an iPad, or an iPad that sends the Mac user agent (a "Macintosh" agent with more than one touch point) gets Apple steps; anything else, or an unreadable agent, keeps the Android steps. New Spanish for Apple devices: "Abre Ajustes, toca General y luego Actualización de software."; "Actualiza a iPadOS 16 o iOS 16, o a una versión más nueva."; "Vuelve a abrir Tamal."; "Si el aparato no se puede actualizar, avisa a quien administra el restaurante." Title and lead are unchanged.
@@ -2253,7 +2271,7 @@ Status (2026-12-08): `GET /v1/pos/snapshot`, `GET /v1/pos/sync/pull` and `POST /
 
 ### 2026-12-20 · Cuenta with dishes unsent asks first, and the bill marks them (#1214, proposed, recommended default (ERMO did not answer))
 
-- Status: proposed
+- Status: approved by ERMO, 2026-12-22 (in chat, "Approve all proposed"); was proposed
 - Recorded by: the TM-1214 PR, author campolloram (Guillermo's agent). ERMO was asked at 07:52 on 2026-12-20 and did not answer within 15 minutes, so the recommended option stands; not decided by ERMO or Arturo.
 - Why: blind-test round 4 found Cuenta showing a total with dishes the kitchen never got, with no word, while Cobrar already warns (#1194).
 - DECISION (proposed, recommended default (ERMO did not answer)): Cuenta, with dishes unsent, shows the same notice as Cobrar ("Hay N platillos sin enviar") with "Enviar y ver cuenta" as the main button (it sends under the #1146 rules, then shows the bill) and "Ver cuenta sin enviar" second. A send that leaves a notice to read (no printer, refusal) keeps the waiter on the order, as Cobrar does. The bill lists every dish, marks each unsent one "sin enviar", and its total includes them. With nothing unsent there is no extra tap.
@@ -2262,7 +2280,7 @@ Status (2026-12-08): `GET /v1/pos/snapshot`, `GET /v1/pos/sync/pull` and `POST /
 
 ### 2026-12-20 · With no printer, Enviar stays on the order (#1217, proposed, recommended default (ERMO did not answer))
 
-- Status: proposed
+- Status: approved by ERMO, 2026-12-22 (in chat, "Approve all proposed"); was proposed
 - Recorded by: the TM-1214 PR, author campolloram (Guillermo's agent). ERMO was asked at 07:52 on 2026-12-20 and did not answer within 15 minutes, so the recommended option stands; not decided by ERMO or Arturo.
 - Why: with no printer Enviar keeps the waiter on the order instead of returning to Mesas (design section 12).
 - DECISION (proposed, recommended default (ERMO did not answer)): keep it. The red "no se imprimió" notice (#1130) is shown on the order, where the waiter can act on it; sending her to Mesas would hide it. With a printer Enviar still returns to Mesas. No code change, no new words.
@@ -2285,7 +2303,7 @@ Status (2026-12-08): `GET /v1/pos/snapshot`, `GET /v1/pos/sync/pull` and `POST /
 
 ### 2026-12-20 · Blind round 4, four small fixes (#1218, #1219, #1221, #1222, proposed)
 
-- Status: proposed
+- Status: approved by ERMO, 2026-12-22 (in chat, "Approve all proposed"); was proposed
 - Recorded by: the TM-1218 PR, author campolloram (Guillermo's agent); not decided by ERMO or Arturo.
 - Why: the green "1 × X en el pedido, Deshacer" notice lay over the phone's search and head and over the tablet's rail and order; a phone's floor spent 600 px before the first table and its guests row stayed in the bar after a number was chosen; a portrait tablet's order panel was a fixed 52 % of the screen, so the menu showed two rows and Nota of the third was behind the panel; the extras sheet's disabled button said "Elige un extra".
 - DECISION (proposed, recommended default): (1) the notice sits on the bottom edge of the menu pane on every size, so it lies over no control; its text lets taps through, only Deshacer and Otro extra take them (design section 5.2 unchanged). (2) On a phone the floor keeps only the connection chips of the greeting (its words and the module title are for a screen reader), the two ways in with no table share one row, the areas are one row that scrolls sideways, and the last row clears the tab bar; the tables start in the top 60 % at 390 x 844, 390 x 667 and 360 x 640. (3) On a phone, once a number of guests is chosen and a dish is on the order, the guests row leaves the bar; the order's sheet still has it; on an empty order the row stays, as there is no bar to open the sheet from. (4) A departure from design section 7 and #953 for a portrait tablet (800 x 1280): the order panel is as tall as its lines need, up to the 52 % of the screen it used to be fixed at (so whatever fitted before still fits), and grows upward; its foot (Enviar, Cuenta and Cobrar, the last two side by side as on a phone) stays on the same pixels, so no button moves, and a short order leaves three whole menu rows, Nota included. Landscape tablets are unchanged. (5) New Spanish, in the extras sheet: the button before an extra is picked reads "Toca un extra para agregarlo" (was "Elige un extra"), and a line under the extras reads "Cada extra se agrega al momento; “Otro extra” suma más."
@@ -2294,7 +2312,7 @@ Status (2026-12-08): `GET /v1/pos/snapshot`, `GET /v1/pos/sync/pull` and `POST /
 
 ### 2026-12-20 · Void a sent dish in 4 taps + PIN (#1216, proposed)
 
-- Status: proposed
+- Status: approved by ERMO, 2026-12-22 (in chat, "Approve all proposed"); was proposed
 - Recorded by: the TM-1216 PR, author campolloram (Guillermo's agent); not decided by ERMO or Arturo. ERMO asked (2026-12-20) for fewer taps than Toast and PoloTab.
 - Why: blind round 4 counted 9 taps (line, Anular, reason, prepared, manager, 4 digits), with the manager tap pointless when one manager is on file; Toast is about 5 plus a code.
 - DECISION (proposed, recommended default): (1) The "Gerente que autoriza" picker is gone from the void sheet unless approvers' PINs differ in length. One approver: the pad names them ("Marisol, escribe tu PIN para anular."). Two or more with PINs of one length (design 5.6, question 10; the server keeps no two equal in a location): nobody is picked, the tablet checks the typed PIN against each approver it holds and the one it matches is the approver (`authorized_by` and the proof are theirs, as before). Different lengths: the picker stays, as today. Result: line, Anular, reason, prepared, then the PIN: 4 taps + PIN. (2) Wrong tries for a PIN typed with nobody named are counted once on the pad's own count (`any-approver`), never on each person: five wrong in a row make the pad wait a minute, doubling to 15, as a person's count does; a right PIN clears it and costs the others nothing; an approver who is waiting on their own count is skipped, and the pad refuses when all are waiting. Picked-manager paths keep their per-person count. (3) A person at the screen who holds `pos.void` asks for no PIN: the second answer (reason, prepared) voids, the void has `by` and `authorized_by: null`, no proof (contract 5.1: `by` or `authorized_by` must hold `pos.void`, so the server raises no flag; the tablet checks the staff list it holds). Their note is typed before the two questions. The line's trail then reads "Anuló Marisol" with no "Autorizó". No contract or server change. (4) A voided line's dish name takes the row's width; the price no longer sits inside the name. (5) New Spanish: "Elige el motivo y si ya se preparó para escribir el PIN." and "Gerente, escribe tu PIN para anular." (2+ approvers), "Ya se envió a cocina." (a person who may void), "Se puede intentar de nuevo en" (the pad's wait). Kept as is: "¿Ya se preparó?" stays a required answer, because inventory counts the dish as waste from it.
@@ -2304,7 +2322,7 @@ Status (2026-12-08): `GET /v1/pos/snapshot`, `GET /v1/pos/sync/pull` and `POST /
 
 ### 2026-12-20 · Repetir a sent round in one tap (#1241, proposed)
 
-- Status: proposed
+- Status: approved by ERMO, 2026-12-22 (in chat, "Approve all proposed"); was proposed
 - Recorded by: the TM-1241 PR, author campolloram (Guillermo's agent); not decided by ERMO or Arturo. The behaviour itself is design `docs/tamal/08-pos-design.md` section 5.2, approved by ERMO 2026-12-15.
 - Why: a second round of drinks was one tap per drink (4 drinks: 4 taps); Toast needs 2+ taps per group, so "otra ronda" is where the POS can beat it.
 - DECISION (proposed, recommended default): (1) "Repetir" in the ticket's head repeats the round that went out last: 1 tap on a tablet, then the normal Enviar (a phone opens the order's sheet first, as for any line). An older round (when a table has two or more) has its own "Repetir" in a small header "Ronda de 14:32" above its first line. Design 5.2 puts the button on every sent group's header; a header costs a 48 px row, which broke the "four lines whole" guard of #1191 on a tablet with the printer notice up, so the last round's button lives in the head. (2) A round is the lines whose `sent_at` are within 20 s of the one before (each station is stamped when its own ticket answered, up to the 15 s print timeout later); the contract has no round id and this adds none. A second "Enviar" within 20 s of the first reads as the same round. A second tap on "Repetir" within 0.7 s of the first is ignored (a double tap is one tap). (3) Each copy is a new line (new device-made id, `replaces_line_id` null, never merged into another unsent line); the sent line is never touched, so it merges like any added line. Name, price, tax and the options' prices are today's menu (money rules and contract 5.3 rule 14: no `price_changed` hold); options, note and seat are the sent line's. (4) Left out, once each, and named in the notice: a dish sold out or archived ("agotado"), a dish no longer on the device's menu, and any other line a copy would refuse (an option no longer offered, a required group changed). A weighed dish is also left out (its weight must be weighed again) and so is a line sold under a manager's price approval (that proof was for that line alone), both as "no se pudo repetir". No discount is copied. (5) "Deshacer" for 5 s removes exactly the copies that are still unsent; a later "Repetir" works again. When nothing could be copied the reason shows as the ticket's dismissable notice, with no "Deshacer". (6) New Spanish: button "Repetir"; notice "Se repitieron 3. Guacamole está agotado." (also "ya no está en el menú", "no se pudo repetir"; plural "están agotados"); older round header "Ronda de 14:32".
@@ -2313,7 +2331,7 @@ Status (2026-12-08): `GET /v1/pos/snapshot`, `GET /v1/pos/sync/pull` and `POST /
 
 ### 2026-12-20 · "Lo más pedido" first tab (#1243, proposed)
 
-- Status: proposed
+- Status: approved by ERMO, 2026-12-22 (in chat, "Approve all proposed"); was proposed
 - Recorded by: the TM-1243 PR, author campolloram (Guillermo's agent); not decided by Arturo. ERMO approved the tab and "computed on the device, no contract change" (design `docs/tamal/08-pos-design.md` section 5.2 and decision 11, 2026-12-15); the choices below are the build's defaults.
 - Why: reaching a top seller cost a category tap and a scroll on a 4-column wall; Toast needs 2 taps (category, item).
 - DECISION (proposed, recommended default): (1) The first tab "Lo más pedido" is the one the menu opens on whenever the tablet has sales to rank, so a plain top seller is 1 tap from the first screen of an order (open + dish = 2 from the floor). (2) It lists 12 dishes, the pieces sold in the last 14 days (a line counts once it is sent and while it stands: not voided, not replaced; a dish sold by weight counts as one sale, not its kilos); a tie goes to the dish first on the menu. An archived or deleted dish is skipped and the next takes its place; a sold-out dish stays, greyed like anywhere else. (3) No sales in 14 days (a new tablet): no tab, the menu opens on the first category as before, no empty state. (4) Staff cannot pin dishes; not built. (5) The ranking is read when the menu opens and not moved by a sync while it is open, so tiles never shift under a thumb; the tab's number is how many dishes it shows. (6) Where it comes from: the tablet keeps its own tally of sent lines (local table `sold_line`, local schema 9, filled by a trigger whenever an order document is saved, so the same line is never counted twice), because the tablet drops closed orders once their shift is gone and would otherwise only know today's. The tally keeps 30 days, is not in the contract, is emptied when the tablet leaves its location, and a tablet starts with whatever orders it already held. Two tablets may differ and that is fine. (7) New Spanish: tab "Lo más pedido" (the design's own word).
@@ -2322,7 +2340,7 @@ Status (2026-12-08): `GET /v1/pos/snapshot`, `GET /v1/pos/sync/pull` and `POST /
 
 ### 2026-12-20 · A manager marks a dish agotado from the POS (#1244, proposed, recommended default)
 
-- Status: proposed
+- Status: approved by ERMO, 2026-12-22 (in chat, "Approve all proposed"); was proposed
 - Decided by: proposed, recommended default (ERMO did not answer). ERMO owns the POS and `/v1/pos/*` and asked (2026-12-20) to resume the POS work and be the best in the market; D4 (`product-scope.md`) says a manager PIN every time.
 - Why: until now `menu_item_location.is_available` was written only by the back office (`PATCH /v1/menu/items/{id}`, `catalog.write`, an account session); a PIN session is barred from catalog writes (#593), and no `/v1/pos/*` route or push fact carried it. A waiter who learns the avocado ran out had to find a manager's laptop; Toast does it with a held tile and a passcode, but not offline.
 - DECISION (proposed, recommended default): (1) A new route, not a push fact: `PUT /v1/pos/menu-items/{menu_item_id}/availability` (device token), contract v0.58.0 (section 5.11). The sale facts, `merge_push` and the order merge are untouched. (2) The manager's PIN proof has its own subjects, `item_sold_out` and `item_available`, over the dish and `changed_at`: a proof for one never does the other nor a void's. The person needs `pos.void` at the location (the "manager" of every other PIN act), no new permission. (3) The mark is a fact with its own clock: `menu_item_location.availability_changed_at`, the instant the PIN was typed by the device's clock; the latest wins in any order of arrival, an equal clock with another value loses, at an equal clock "agotado" wins, the back office's PATCH counts at the server's clock (a trigger stamps it, always after the clock that stands), a clock more than 5 minutes ahead is refused with 422 (review round 1: moving it let one old proof beat every later mark). An older change is answered `applied: false` with what stands. (4) A SQL function (`app.pos_set_item_availability`, definer, `service_role` only) does the check and the write, writes one audit row (`menu_item.availability_set`) per applied change of the value, and the existing `sync_catalog` trigger puts the dish in every device's pull. The API checks the proof (it holds the server secret). (5) The tablet marks the dish at once and keeps the mark with the proof until the server answers; offline works, and an old mark that loses is simply shown what stands (acceptance test 4). A dish already on an unsent order stays on it. (6) New Spanish: the sheet is titled "Marcar agotado: <plato>" (sub: "Nadie podrá agregarlo a un pedido hasta que vuelva a haber.") or "Hay de nuevo: <plato>" (sub: "Se podrá vender otra vez en todas las tablets."), then the manager's PIN pad ("<Nombre>, escribe tu PIN."); the notices are "<plato> quedó agotado." and "<plato> ya hay de nuevo."; "Agotado" on the tile was already there. (7) The tablet opens the sheet by a long press (500 ms, a finger that moves more than 10 px is scrolling) or a right click on the dish, with the manager's PIN every time (D4); the tap that ends a hold adds nothing. Known limit: nothing on the tile says it can be held (the "..." button of the table tiles was not copied), so a manager learns it from the team; a hint is a follow-up. (8) A refusal (403, 404 or 422) drops the mark and puts the dish back as it was; a network or 5xx failure keeps it for the next cycle. A pulled or snapshot copy older than a mark that waits never undoes it on screen. Leaving a location drops the marks.
@@ -2331,7 +2349,7 @@ Status (2026-12-08): `GET /v1/pos/snapshot`, `GET /v1/pos/sync/pull` and `POST /
 
 ### 2026-12-20 · A table's actions straight from Mesas (#1242, proposed)
 
-- Status: proposed
+- Status: approved by ERMO, 2026-12-22 (in chat, "Approve all proposed"); was proposed
 - Recorded by: the TM-1242 PR, author campolloram (Guillermo's agent); not decided by Arturo. The design is `docs/tamal/08-pos-design.md` sections 3 and 5.7, approved by ERMO 2026-12-15; the choices below are the build's defaults.
 - Why: bill took 2 taps, move 3 and hand over 3 only after opening the order (+2); Toast needs 4, 4 and 3 from the floor. #1186 made one tap on a one-order table open the order and took "Cobrar" out of the table sheet, so the actions need a place on the tile that adds no tap to opening an order.
 - DECISION (proposed, recommended default): (1) Every taken tile has a "⋯" (44 px) and answers to a long press (500 ms, or the right click / Android long press) with one sheet of five rows: Imprimir cuenta, Dividir, Cambiar de mesa, Unir, Cambiar mesero. A short tap still opens the order (1 tap, unchanged). A table with several orders first asks which one. (2) Imprimir cuenta opens the bill on the screen at once and asks for the paper in the same tap (2 taps from Mesas); with dishes unsent it does not ask "Enviar y ver cuenta" first: it shows them marked "sin enviar" and counted in the total (#1224) and prints no paper (a bill for food the kitchen never got, #1214): the sheet says "Hay platillos sin enviar a cocina: la cuenta no se imprimió. Envíalos desde el pedido o imprímela así." with "Imprimir así"; sending stays on the order. (3) Cambiar de mesa is a pick mode (bar "Toca la mesa nueva para Mesa 7" with Cancelar; free tables lift, taken ones are grey and do nothing); the tap on a free table moves the order (3 taps). Cambiar mesero turns the sheet into the names of everyone who may take orders; a tap hands it over (3 taps). Both end in a toast with Deshacer for 5 s, which is another `moveTable` / `changeWaiter` (a new fact with its own `changed_at`, so it merges like any change and works offline); if the old table was taken meanwhile, or another tablet's change (moved, handed on, closed) reached this tablet in those 5 s ("Otra tablet la cambió antes: no se deshizo."), nothing changes; a change not yet received cannot be seen and merges by `changed_at` as any two changes do. (4) Unir opens the existing join sheet over the floor (its rules, manager PIN and no undo are unchanged), not a pick mode; Dividir opens the order with the split sheet up (2 taps). Greyed rows say why: no dishes, already paid, paid or split by dish or discounted for Unir, no free table, nobody else to hand over to, and "Tu rol no puede mover ni dividir cuentas" for a role without `pos.sell` (the commands check `pos.sell` as before: no permission or audit change). (5) The floor has "Mis mesas / Todas": whoever holds a table starts on Mis mesas (their choice is kept while the app stays open), a first group of their own tables, oldest first, with each table shown once; other waiters' tables stay below dimmed (grey, flat) with their initials and are still tappable, since a waiter covering a colleague must not need an extra tap; Todas shows every table at full strength in its area. A cashier or manager who holds no table starts on Todas. (6) Left for later: the join as a pick mode (design 5.7 says four taps; here it is the sheet's four), and the phone's "Mis mesas" as rows (the phone shows the same tiles, two to a row, with the same "⋯"). (7) New Spanish: Mis mesas, Todas, Mostrar, Imprimir cuenta, Dividir, Cambiar de mesa, Unir, Cambiar mesero, "Toca la mesa nueva para Mesa 7", Cancelar, "Mesa 4 pasó a Mesa 7.", "Mesa 4 ahora la atiende Beto.", Deshacer, "Listo, quedó como estaba.", "Mesa de Beto", "Imprimir así", "Otra tablet la cambió antes: no se deshizo.", and the areas' first chip "Todas" is now "Todas las áreas" so it is not mistaken for the new "Todas"; the toggle sits at the start of the areas' row (one row before the first table on a small phone).
@@ -2356,7 +2374,7 @@ Status (2026-12-08): `GET /v1/pos/snapshot`, `GET /v1/pos/sync/pull` and `POST /
 
 ### 2026-12-20 · Two tablets on one table: the bills join by themselves (#1259, proposed, recommended default)
 
-- Status: proposed
+- Status: approved by ERMO, 2026-12-22 (in chat, "Approve all proposed"); was proposed
 - Decided by: proposed, recommended default (ERMO did not answer). He was asked at 18:23 on 2026-12-20 and gave no answer within 15 minutes, so the recommended option "auto-unir" stands, as his standing "if I don't answer, go with your recommended" says.
 - Why: blind round 5 found that two tablets that open one free table at once each make a bill (own id and folio); neither the server nor the sync rules keep one bill per table. Online the window is about 1 s; offline it lasts while the Wi-Fi is down. Joining by hand is 6 taps (and a manager's PIN once dishes were sent). Toast, PoloTab and Square lock a table to the first check.
 - DECISION (proposed, recommended default): (1) When a tablet sees two or more open bills on one table and nothing was sent, paid or discounted on the extra ones, the newer folds into the older. The oldest bill always stays, paid or not (a deviation from the proposal, which let a paid bill stay: tablets can see different payments for a while, and two tablets that disagree on which bill stays would fold each other and cancel both). A newer bill that has a payment never folds, and any discount on the whole bill or split stops the join: those stay for a person (the band and the join sheet). (2) Only the tablet that made the folded bill joins it (so a dish is never copied twice), on the floor and on the bill (held while a sheet or a payment is open on it; the screen follows the dishes), with the existing join (`mergeOrders`): facts are added by id and never rewritten, totals and payments are kept to the centavo, and both `merged_out` and `merged_in` carry `automatic: true` in their `data` (no contract change). (3) A bill with a dish already sent (or a discount on a dish) is never joined by itself: it needs a manager's PIN, which nobody is there to type. Those and the tablets that did not make the bill show "Mesa 6 tiene 2 cuentas · Unir" under the table's tile and at the top of the bill; one tap on Unir folds this tablet's own bills that fold with no PIN (still only the maker of a bill folds it, so two tablets tapping at once never copy a dish twice); a tablet whose table has only the other tablet's bills to fold sees the band with no button (that tablet joins them; if it is offline they stay two bills, each payable on its own, until it is back), and where a PIN is needed, or a payment, a discount or a split is in the way, Unir opens today's join sheet (same rules, same PIN). A bill whose ticket failed to print never folds by itself. The guests of the joined bills count once (the larger count), since they are the one party that two tablets opened. After its own tap the bill on screen follows the dishes to the bill that stays. (4) PR 2 (joining bills whose dishes were already sent, with no PIN) is not built: today a join that voids a sent dish needs `pos.void` (the server holds a waiter's merge of sent dishes `permission_missing`), so doing it with nobody's PIN is a server and contract change that weakens the manager-PIN rule; it needs ERMO's yes (open question below). Until then a waiter who sends before the other tablet's bill arrives leaves two bills for the band and the PIN sheet. (5) New Spanish: "2 cuentas" on the tile, "Mesa 6 tiene 2 cuentas", "Unir", "Unir las cuentas de Mesa 6" (screen readers), "No se pudieron unir las cuentas. Toca Unir otra vez."
@@ -2365,14 +2383,14 @@ Status (2026-12-08): `GET /v1/pos/snapshot`, `GET /v1/pos/sync/pull` and `POST /
 
 ### 2026-12-20 · An "Enviar" the auto-join overtook sends nothing (#1259, proposed, recommended default)
 
-- Status: proposed
+- Status: approved by ERMO, 2026-12-22 (in chat, "Approve all proposed"); was proposed
 - Decided by: proposed, recommended default (found in the merge lane's review of PR #1267; not asked of ERMO).
 - DECISION (proposed, recommended default): when the tablet folds the bill on screen into the table's older one while an "Enviar" waits for a dish still being saved, that Enviar sends nothing: the bill that stays has new line ids (a dish held back would go out) and may hold the other tablet's unsent dishes. The screen is on the bill that stays and says "Esta cuenta se unió con la otra de la mesa. Revisa y toca Enviar otra vez." The tablet's own join also waits while a dish on screen is held back from the send.
 - Links: issue #1259, `apps/app/src/modules/pos/useOrderActions.ts`, `apps/app/src/modules/pos/useOrderActions.joined.test.ts`.
 
 ### 2026-12-20 · Auto-join of sent dishes needs no PIN (#1271, proposed, recommended default)
 
-- Status: proposed
+- Status: approved by ERMO, 2026-12-22 (in chat, "Approve all proposed"); was proposed
 - Decided by: proposed, recommended default (ERMO did not answer). He was asked at about 20:40 on 2026-12-20 the open question "May a tablet join two bills with sent dishes with nobody's PIN?" (#1259, now issue #1271) and gave no answer within 15 minutes, so the recommended option (b) stands, as his standing "if I don't answer, go with your recommended" says. He owns `/v1/pos/*`; contract PRs do not wait for Arturo.
 - Why: when two tablets open one free table, each waiter often sends a dish before the other bill arrives; with the PIN rule the join then waits for a manager nobody calls, and the table keeps two bills.
 - DECISION (proposed, recommended default): the server leaves out of the `pos.void` check, and only there, the voids of sent dishes and the cancel of a join, when ALL hold: both bills have the same `table_id`; their `opened_at` (set once) differ by at most 5 minutes; neither has any payment (reversed ones too), discount (order's or a dish's) or split; both join events (`merged_out`, `merged_in`, each naming the other bill) of one instant carry `data.automatic: true`; each voided dish has a copy that this push brings on the other bill, created at that instant with the dish's `sent_at` (one copy per dish, across every bill folded into that one) and no sent dish is left live; a reopened bill's cancel is still held by the cancel-cycle rule. The join's own acts the server already holds with no `permission_missing` (never another void or cancel) are not asked again, so repeated pushes and a later payment on the other bill do not hold it. Found in review round 1: the other bill's own dishes and one copy shared by two bills could hide a vanished dish; both are closed. Every other join keeps the old rule (held `permission_missing`). The tablet folds such bills by itself, on the floor and the bill, and marks the join automatic (a tap on Unir for such bills is marked too, since the server accepts it only so). The join stays audit-logged: its events say `automatic`. Contract v0.59.0 (section 5.1 rule 2d), no field changes, no migration. No new Spanish text.
@@ -2381,7 +2399,7 @@ Status (2026-12-08): `GET /v1/pos/snapshot`, `GET /v1/pos/sync/pull` and `POST /
 
 ### 2026-12-20 · "Mi turno" for waiters: the figures and the way out (#1245, proposed, recommended default)
 
-- Status: proposed
+- Status: approved by ERMO, 2026-12-22 (in chat, "Approve all proposed"); was proposed
 - Decided by: proposed, recommended default. ERMO decided "yes, read-only" for the screen itself (design 08 decision 12, 2026-12-15); the rules below fill what the issue and the design leave open and were not asked of him.
 - Why: a waiter has no way to see their own tables, sales or tips, and nothing stops leaving with tables open.
 - DECISION (proposed, recommended default): the screen is worked out on the tablet from the orders it holds, with no contract change and no new store (the tablet keeps the closed orders of an open shift, so nothing is lost until the shift closes; `sold_line` of #1256 counts dishes, not money, and is not used). Rules, each the corte's own cut to one person (`apps/app/src/local/myShift.ts`; a test proves the waiters' figures add up to the corte's `net_sales`, `tips` and `orders_closed`):
@@ -2398,7 +2416,7 @@ Status (2026-12-08): `GET /v1/pos/snapshot`, `GET /v1/pos/sync/pull` and `POST /
 
 ### 2026-12-20 · Optional name on orders with no table (#1246, proposed, recommended default)
 
-- Status: proposed
+- Status: approved by ERMO, 2026-12-22 (in chat, "Approve all proposed"); was proposed
 - Decided by: proposed, recommended default (ERMO did not answer; he owns `/v1/pos/*`; decision D5 in `product-scope.md`, optional free text only, no card pre-authorization).
 - Why: with three takeout or bar orders open, a waiter could not tell them apart without opening each. Toast has "Set tab name"; this is the same, without the card.
 - DECISION (proposed): an order with no table (takeout, quick sale, "Sin mesa") takes an optional name, up to 40 characters, never required and never blocking Enviar or Cobrar. It is a fact of the order with its own clock `changed_at.name` (contract v0.60.0, migration `20261220110000_pos_order_name.sql`), so two tablets that change it merge by the later clock, clearing it included.
@@ -2413,7 +2431,7 @@ Status (2026-12-08): `GET /v1/pos/snapshot`, `GET /v1/pos/sync/pull` and `POST /
 
 ### 2026-12-21 · Blind round 6, order screen: agotado on the card, a paid dish's void, the bill's choices (#1278, #1279, #1280, #1282, #1286, proposed, recommended default)
 
-- Status: proposed
+- Status: approved by ERMO, 2026-12-22 (in chat, "Approve all proposed"); was proposed
 - Decided by: proposed, recommended default (ERMO did not answer; he approves the POS alone, and said on 2026-12-20 the POS must be the best in the market with fewer taps than Toast and PoloTab).
 - Why: round 6 testers found "agotado" only by a hidden long press, were asked a PIN by name ("Marisol, escribe tu PIN") on a waiter's own tablet, spent 8 taps on a void the paid check refuses, lost the takeout name to "P" on narrow screens, could not undo a repeated round on a phone, and saw a bill without the dish's tortilla or note.
 - DECISION (proposed): every dish card has a "⋯" button beside Nota (accessible name "Marcar agotado") that opens the same PIN sheet as the long press, and a sold-out card says "Hay de nuevo". Taps: 1 + PIN, as before; the long press stays. Only for a person who can mark (as before).
@@ -2428,7 +2446,7 @@ Status (2026-12-08): `GET /v1/pos/snapshot`, `GET /v1/pos/sync/pull` and `POST /
 
 ### 2026-12-21 · Quick notes from the location (#1201 slice 1, proposed, recommended default)
 
-- Status: proposed
+- Status: approved by ERMO, 2026-12-22 (in chat, "Approve all proposed"); was proposed
 - Decided by: proposed, recommended default (ERMO did not answer; design 08 section 5.2 says the chips come "from the location settings", seats are off by default, decision Q7, 2026-12-15).
 - Why: the note chips were a fixed list in the app; a restaurant has its own ("sin cebolla", "bien dorado", "término medio").
 - DECISION (proposed): the list is a field of the location, `Location.quick_notes` (contract v0.61.0; up to 12 notes of 1 to 40 characters, no comma because the order's note joins them with commas, none twice whatever the case, trimmed). Empty (the default) means the app's starter list, so a location that never sets any still has chips. The note sheet and the dish sheet show the list in the owner's order; the chip that is tapped adds the dish (2 taps: "Nota", the chip), unchanged.
@@ -2440,7 +2458,7 @@ Status (2026-12-08): `GET /v1/pos/snapshot`, `GET /v1/pos/sync/pull` and `POST /
 
 ### 2026-12-21 · Blind round 6, layout: split strip, category tabs, floor, two tablets (#1260, #1281, #1283, #1284, #1285, proposed, recommended default)
 
-- Status: proposed
+- Status: approved by ERMO, 2026-12-22 (in chat, "Approve all proposed"); was proposed
 - Decided by: proposed, recommended default (ERMO did not answer; he approves the POS alone, and said on 2026-12-20 that a layout bug that came back needs a test at every size).
 - Why: round 6 testers saw the split strip over the category chips (portrait) or cut (phone), category tabs cut with no sign of more, "Cambiar de mesa" with the free tables below the fold of a phone, the floor at 1024x768 with wrapped buttons, a cut "$60." and initials over the status, and a first waiter told nothing when a second tablet's bill joined theirs.
 - DECISION (proposed): at 960 px and below the parts of a split are a grid of equal columns (the print button an icon, the state under the name; five or more parts scroll sideways), the category chips and search stay at the top of a scrolled menu, and on a phone " de 3" is read by a screen reader only.
@@ -2454,7 +2472,7 @@ Status (2026-12-08): `GET /v1/pos/snapshot`, `GET /v1/pos/sync/pull` and `POST /
 
 ### 2026-12-21 · The seat strip on the order (#1201 slice 2, proposed, recommended default)
 
-- Status: proposed
+- Status: approved by ERMO, 2026-12-22 (in chat, "Approve all proposed"); was proposed
 - Decided by: proposed, recommended default (ERMO did not answer; design 08 section 5.2 describes the strip, decision Q7 of 2026-12-15 keeps seats off by default).
 - Why: seats were storable (`item.seat`, #720) and the dish sheet has a seat chooser, but picking a seat for every dish costs 2 extra taps each, so nobody would use it; Toast and Square also take a seat per item.
 - DECISION (proposed): when the location turns seats on (`Location.seats_enabled`, contract v0.61.0, off by default), the order shows the strip "Mesa · 1 · 2 · 3 · 4 · +" under the ticket's title. One tap on a seat chooses it, and every dish added after that goes to that seat with no tap of its own (the face tap, "+ Extras", "Nota" and the dish sheet all start on it). "Mesa" means no seat. A seat tapped again is not cleared: "Mesa" is the way back.
@@ -2467,7 +2485,7 @@ Status (2026-12-08): `GET /v1/pos/snapshot`, `GET /v1/pos/sync/pull` and `POST /
 
 ### 2026-12-21 · "Por asiento" in Dividir (#1201 slice 3, proposed, recommended default)
 
-- Status: proposed
+- Status: approved by ERMO, 2026-12-22 (in chat, "Approve all proposed"); was proposed
 - Decided by: proposed, recommended default (ERMO did not answer; design 08 section 5.5 asks for "Por asiento: 1 tap, one check per seat", the 2026-12-20 gap audit adds "shared items split evenly across their seats").
 - Why: Toast splits by seat and Square makes one check per seat; with the seat strip every dish already has its seat, so the split can be one tap.
 - DECISION (proposed): when the location has seats on and two or more seats are in use, the split sheet shows "Por asiento" first, wide, with "N asientos". One tap saves one check per seat in use, in seat order (seats 1 and 3 make checks 1 and 2), each seat's dishes on its check, as the existing by-dish split: each check is the sum of its own dishes (money rule 9), so there is nothing to round and no centavo to hand out. Dividir (1 tap) + Por asiento (1 tap) = 2 taps from the order. Opened again, the button is pressed when the saved split is that one; tapping it closes the sheet. Equal parts keep the extra centavo on the first parts (T8, unchanged).
@@ -2479,7 +2497,7 @@ Status (2026-12-08): `GET /v1/pos/snapshot`, `GET /v1/pos/sync/pull` and `POST /
 
 ### 2026-12-21 · "Deshacer cobro" after a whole cash payment (#1287 item 6, proposed, recommended default)
 
-- Status: proposed
+- Status: approved by ERMO, 2026-12-22 (in chat, "Approve all proposed"); was proposed
 - Decided by: proposed, recommended default (ERMO did not answer within 15 minutes, 2026-12-21; recorded in the issue comment on #1287). Alternatives were an extra confirm tap on every cash chip, or leaving it as is.
 - Why: the quick cash chips ($300, $500, Exacto, phone $1,000) charge in one tap and two testers feared a mis-tap; "Revertir" exists only for part payments and needs a manager's PIN.
 - DECISION (proposed): the chips stay one tap. After a whole cash payment closes the bill, the person who charged sees "Deshacer cobro" for about 10 seconds (on the Cobrado sheet, and on a toast after the sheet is gone, also after the auto-leave of "Exacto"). One tap takes the payment back and reopens the bill. No PIN, no confirm.
@@ -2491,7 +2509,7 @@ Status (2026-12-08): `GET /v1/pos/snapshot`, `GET /v1/pos/sync/pull` and `POST /
 
 ### 2026-12-21 · Polish of blind round 6 (#1287 items 1 to 5 and 7, proposed, recommended default)
 
-- Status: proposed
+- Status: approved by ERMO, 2026-12-22 (in chat, "Approve all proposed"); was proposed
 - Decided by: proposed, recommended default (ERMO did not answer; "if I don't answer, go with your recommended", and the POS must be the best in the market, 2026-12-20).
 - Why: small things the testers hit that do not lose money but make the POS feel unfinished.
 - DECISION (proposed): a dish still to send shows a hollow ring with a check (pending), never a solid green disc: that read as "done" beside the small tick of a sent dish. The Cobrado sheet floats 24 px above the bottom edge on tablets so "Listo" is never on the edge. On a 390 px phone the cash chips use 15 px so "$1,000.00" has air on both sides. The "x en el pedido" toast has its own strip under the menu (the menu gives up 72 px while it shows), so it covers no dish being tapped.
@@ -2501,7 +2519,7 @@ Status (2026-12-08): `GET /v1/pos/snapshot`, `GET /v1/pos/sync/pull` and `POST /
 - Links: issue #1287, issue #1137, `apps/mock-api/src/tamal_mock_api/demo_clock.py`.
 ### 2026-12-21 · A round id on every line (#1261, contract v0.64.0, proposed, recommended default)
 
-- Status: proposed
+- Status: approved by ERMO, 2026-12-22 (in chat, "Approve all proposed"); was proposed
 - Decided by: proposed, recommended default (ERMO did not answer; the issue asks for a round id in the contract). The time-gap guess of #1241 ("lines sent within 25 s of each other are one round") cut a round whose bar printer was slow and joined two taps made in the same minute: blind round 6 saw "Repetir" repeat 3, 4 or 7 lines depending on the button.
 - DECISION (proposed): `OrderLine.round_id`, an id the device makes once per "Enviar" and stamps, with `sent_at`, on every line that tap sends, whatever its station. It is part of the `sent_at` fact: set once, the earliest `sent_at` wins and its round id comes with it (the same instant: the smaller id; a side with an id before a side with none), so every order of arrival ends the same. A station whose ticket timed out and is confirmed ("Sí, salió"), reprinted, rerouted or simply tapped again later keeps the round of the first tap that tried its lines while the app stays open (the tablet remembers it per line); after a reload those lines make a round of their own.
 - DECISION (proposed): the app groups by `round_id`; lines with none (sent before, or by an older device) keep the time-gap grouping and never join a round that has an id. "Repetir" in the head repeats the lines of the latest round (the latest first send; the same instant: the later last send, then the smaller line id, so two tablets pick the same one); a round header "Ronda de 14:32" repeats its own lines; a voided or replaced line is not in its round. Copies made by a join keep the source line's round id (they are spread from it), so Repetir still works on a joined order.
@@ -2511,7 +2529,7 @@ Status (2026-12-08): `GET /v1/pos/snapshot`, `GET /v1/pos/sync/pull` and `POST /
 
 ### 2026-12-21 · Follow-ups of round 6: join told on the floor, PIN boxes, overlapping Enviar (#1294, #1295, #1296, proposed, recommended default)
 
-- Status: proposed
+- Status: approved by ERMO, 2026-12-22 (in chat, "Approve all proposed"); was proposed
 - Decided by: proposed, recommended default (ERMO did not answer; he approves the POS alone).
 - Why: the review of #1291 found a floor that is only looked at was told nothing of a join another tablet made; round 6 testers read "Marisol, escribe tu PIN" as "only Marisol can do this"; the review of #1293 found two "Enviar" taps made while the first ticket was at the printer could share one round.
 - DECISION (proposed): a floor reads the `merged_in` marks (contract 5.3 rule 17) of its bills on every pull. A mark it did not know, made by another device, is told for 9 seconds; marks it held when it opened are old news; a bill it never saw before counts only for a mark of the last two minutes (a first pull of old history is silent); its own joins keep their own words. One table is named, several say "varias mesas".
@@ -2523,7 +2541,7 @@ Status (2026-12-08): `GET /v1/pos/snapshot`, `GET /v1/pos/sync/pull` and `POST /
 
 ### 2026-12-21 · Round 7 layout: lines, bill, floor and phone fit their screens (#1303, #1304, #1305, #1306, #1260, proposed, recommended default)
 
-- Status: proposed
+- Status: approved by ERMO, 2026-12-22 (in chat, "Approve all proposed"); was proposed
 - Decided by: proposed, recommended default (ERMO did not answer; he approves the POS alone, and "the POS must be the best in the market", 2026-12-20).
 - Why: round 7 found the layout bugs of #1191, #1273 and #1285 again; each guard counted one state at one size.
 - DECISION (proposed): on a tablet "Descuento a la cuenta" and "Dividir cuenta" end the list of lines (not a block under it), and "Todo enviado" shares the total's note, so more lines show; the printer notice keeps its stations side by side from 721 px up.
@@ -2536,7 +2554,7 @@ Status (2026-12-08): `GET /v1/pos/snapshot`, `GET /v1/pos/sync/pull` and `POST /
 
 ### 2026-12-21 · Takeout cards on the floor: one row as wide as the screen (#1300, proposed, recommended default)
 
-- Status: proposed
+- Status: approved by ERMO, 2026-12-22 (in chat, "Approve all proposed"); was proposed
 - Decided by: proposed, recommended default (ERMO did not answer; he approves the POS alone).
 - DECISION (proposed): on a tablet the cards of the orders with no table ("Sin mesa") stay one row that scrolls sideways (the design's choice: it never pushes the tables down), but the row is now as wide as the screen. Before, its cards widened the whole floor, so the row never scrolled and from the third card on every card was drawn off screen. A phone keeps its one column. No new Spanish text, no contract change.
 - What it means: with seven open takeouts the waiter sees two whole cards under "7 pedidos", swipes along the row (no scrollbar: it would take a row from the tables), and one tap opens any of them. Open follow-up (proposed): a fade or a peek at the row's right edge to say there are more.
@@ -2544,7 +2562,7 @@ Status (2026-12-08): `GET /v1/pos/snapshot`, `GET /v1/pos/sync/pull` and `POST /
 
 ### 2026-12-21 · Blind round 7, logic: undone payments, void by unit, round headers (#1301, #1302, #1261, proposed, recommended default)
 
-- Status: proposed
+- Status: approved by ERMO, 2026-12-22 (in chat, "Approve all proposed"); was proposed
 - Decided by: proposed, recommended default (ERMO did not answer; he approves the POS alone). No contract change, no migration.
 - DECISION (proposed, #1301): only a payment that stands (not reversed) locks a table's split and keeps a bill from being joined. A reversed payment, whether by "Deshacer cobro" or by a manager's PIN, moves no money. One limit stays: a split that would drop a check a reversed payment points at is refused with the same words ("Ya hay un cobro en esta mesa: la división ya no se puede cambiar."), because the server keeps such a check outside the split and flags the order (contract 5.3).
 - DECISION (proposed, #1302): voiding a sent line of several asks how many, with one chip each (1 chosen first, so a mis-tap voids the least, and "Todos (n)" last). A line is never rewritten (contract 5.1 rule 2), so fewer than all voids the whole line and adds a new line of the rest on the same check (no `replaces_line_id`, as contract 5.3 rule 2 says; the tablet finds it by the instant of the void, the dish, `sent_at` and `round_id`), with the same `sent_at` and `round_id`: nothing prints again for the unit that stays, a copy of the kitchen ticket or a retry of a failed one lists the unit that stays (the `sent` and `print_failed` events name only the voided line, so the tablet reads them through the rest), the cancellation ticket says the units voided, the voided row of the ticket says "1 ×" and its amount. A line with a discount or a manager's price is voided whole (the proof is for that line). Spanish text (quoted): "Anular 2 × Gringa de pastor", "¿Cuántos?", "Todos (2)", "1 × Gringa de pastor anulado."
@@ -2555,7 +2573,7 @@ Status (2026-12-08): `GET /v1/pos/snapshot`, `GET /v1/pos/sync/pull` and `POST /
 
 ### 2026-12-21 · A void of some units counts those units in the corte (#1309, proposed, recommended default)
 
-- Status: proposed
+- Status: approved by ERMO, 2026-12-22 (in chat, "Approve all proposed"); was proposed
 - Decided by: proposed, recommended default (ERMO did not answer; he approves the POS alone). No contract change, no migration.
 - DECISION (proposed, #1309): the corte's `voids_amount` and its "voided" rows after the close count the units a void took and what they cost, not the whole line it left. The units a void took are the voided line's quantity less the quantity of the line it left behind (found as in #1302); their value is those units at the line's price (and modifiers), rounded once. A weight is voided whole. Two voids of one line count one unit each. Same rule on the server (`tamal_pos_core.voided_qty`, used by `kitchen_voids` and the after-close rows) and the tablet (`voidedQty`, `voidedGross`); the shared vectors (`partial_voids` in `packages/api-contracts/vectors/shift_report.json`) keep them equal. `voids_count` still counts the line once. The server's sales facts (`mermia_api.pos.sales_facts`) read a voided line the same way, so a cancelled ticket is worth what was cancelled, the units that stayed counted once. No new Spanish text.
 - Not done here (follow-up #1312, Arturo's inventory SQL): the stock waste of a prepared partial void still counts the whole line (`app.void_sale_line`).
@@ -2564,7 +2582,7 @@ Status (2026-12-08): `GET /v1/pos/snapshot`, `GET /v1/pos/sync/pull` and `POST /
 
 ### 2026-12-21 · Round 7 leftovers: two rows of dishes in every state, takeout without seats, void keypad, notice over the floor (#1306, #1260, #1287, proposed, recommended default)
 
-- Status: proposed
+- Status: approved by ERMO, 2026-12-22 (in chat, "Approve all proposed"); was proposed
 - Decided by: proposed, recommended default (ERMO did not answer; he approves the POS alone, and "the POS must be the best in the market", 2026-12-20). No contract change, no migration. The cash chips stay one tap with "Deshacer cobro" (#1287 item 6 is not touched).
 - Why: after PR #1310 a 667 or 640 px phone still showed part of one row of dishes after a split, the floor's join notice pushed the tables down for 9 seconds, and round 7's testers kept finding the rest of #1306.
 - DECISION (proposed, #1260): on every phone a dish tile is its name and one row (the price at the left, "Nota" and "..." at the right, 44 px; 40 px on a short phone), 84 px tall, not 147. The parts of a split are one row of 44 px on every phone and on a landscape tablet: name over amount, "Imprimir" as its icon; a part not paid yet shows its amount only ("Por cobrar" stays for a screen reader, on a phone and on a 1024 px tablet), a paid one says "Pagado". On a short phone (up to 760 px tall) an order has no app bar (its "Bloquear" is on Mesas), the tab bar, the foot and the head are as low as a 44 px tap allows. Result: two whole rows of dishes before a send, after it and after a split, at 1280 x 800, 1024 x 768, 800 x 1280, 390 x 844, 390 x 667 and 360 x 640.
@@ -2594,7 +2612,7 @@ Status (2026-12-08): `GET /v1/pos/snapshot`, `GET /v1/pos/sync/pull` and `POST /
 
 ### 2026-12-21 · Round 8 layout: lines, dishes and notices keep a floor in every state (#1303, #1260, #1300, #1320, #1324, #1327, #1329, #1306, proposed, recommended default)
 
-- Status: proposed
+- Status: approved by ERMO, 2026-12-22 (in chat, "Approve all proposed"); was proposed
 - Decided by: proposed, recommended default (ERMO did not answer; he approves the POS alone, and "the POS must be the best in the market", 2026-12-20). No contract change, no migration.
 - Why: round 7's specs passed while testers still saw 2 lines at 1024 x 768 and one row of dishes on a phone: they had no seats strip, short dish names, and reset the list's scroll before counting. Round 8's specs use the tester's state: real long names, 3 rounds, seats on, a split with a part paid, "Cuenta reabierta" after "Deshacer cobro", and count what lands on screen (`e2e/r8-*.spec.ts`).
 - DECISION (class rule, proposed): one rule for every "crushed" report. The secondary strips and notices (seats, send notice, payments, band, toast, tab bar on a short phone) give back padding first and never take from the lines window or from the menu's two rows of dishes. It is enforced by the matrix specs (6 sizes x the tester's states), not by one generic CSS minimum, which would have hidden a failing state instead of showing it.
@@ -2611,7 +2629,7 @@ Status (2026-12-08): `GET /v1/pos/snapshot`, `GET /v1/pos/sync/pull` and `POST /
 
 ### 2026-12-21 · Deshacer cobro: the server's clock bounds it (#1334; contract 0.68.0, proposed, recommended default)
 
-- Status: proposed
+- Status: approved by ERMO, 2026-12-22 (in chat, "Approve all proposed"); was proposed
 - Decided by: proposed, recommended default (ERMO did not answer; he approves the POS alone and keeps "if I don't answer, go with the recommended"). `/v1/pos/*` is his: heads-up in the PR.
 - Why: the 10-second no-PIN undo (#1287, #1319) was decided on the reversal's date, which is the tablet's word. A cashier whose clock was wrong or changed could undo their own cash payment long after the fact with no manager; only a closed, still-owing bill was flagged.
 - DECISION (rule, proposed): a no-PIN `undo_charge` reversal is exempt from `pos.void` only if the server received it at most 60 seconds (`RECEIPT_BOUND`) after it first stored the payment. The database records both instants itself (`pos_payment.created_at`, and the new `reversal_received_at`, stamped once by a trigger, never from a device). Later: stored (never refused, the payment never rewritten) and flagged `permission_missing`; a manager's PIN reversal is the way. The verdict is worked out again from the stored receipts on every push, so it does not depend on who pushes later (no `clock_skew` coupling: an earlier draft that kept the verdict in `clock_skew` let another tablet's wrong clock take back an honest undo, found in review). Payment and undo in one push (offline): 0 apart, the tablet's dates at most 30 seconds apart (`WINDOW`, the 10 s of the screen plus slack) are all there is, as before; that undo equals never having charged.
@@ -2622,7 +2640,7 @@ Status (2026-12-08): `GET /v1/pos/snapshot`, `GET /v1/pos/sync/pull` and `POST /
 
 ### 2026-12-22 · Order header stays put while an order opens; a mouse press is never a long press (#1346, proposed, recommended default)
 
-- Status: proposed
+- Status: approved by ERMO, 2026-12-22 (in chat, "Approve all proposed"); was proposed
 - Decided by: proposed, recommended default (ERMO did not answer within 15 minutes; he approves the POS alone and keeps "if I don't answer, go with the recommended"). Words that switch them: `header-mueve`, `mouse-si`.
 - Why: found in #1341 and PR #1342. (1) A tap during "Abriendo el pedido…" could land on a header button that then moved (the pencil shifted left when "Mover o unir" came in). (2) A mouse press held 500 ms opened the "Marcar agotado" PIN dialog; on a loaded runner a plain click was seen held that long (#1338, #1339).
 - DECISION (1, header-fijo): while an existing order is read, its header is drawn from the order as the floor last showed it: the pencil, "Mover o unir" and the cancel button are in their final place from the first frame, and cannot be pressed until the order is ready (a tap on them does nothing visible; "Volver" still works). No new words. The header's boxes do not move between the loading frame and the opened order at 360 x 640, 390 x 667, 390 x 844, 1024 x 768 and 1280 x 800. If the floor has not shown the order (it was not on the floor), the header is as before.
@@ -2632,7 +2650,7 @@ Status (2026-12-08): `GET /v1/pos/snapshot`, `GET /v1/pos/sync/pull` and `POST /
 
 ### 2026-12-22 · Phone leftovers of round 8: empty order bar, void count, four lines in the order sheet (#1306, #1350, proposed, recommended default)
 
-- Status: proposed
+- Status: approved by ERMO, 2026-12-22 (in chat, "Approve all proposed"); was proposed
 - Decided by: proposed, recommended default (Guillermo approves the POS alone; nobody has answered yet).
 - Why: blind round 8, testers B, C and D on 390x844, 390x667 and 360x640: an empty order shows guests and seats but no total; the void sheet's count scrolls out of view while the PIN is typed; the open order sheet shows 0 to 2 lines after three rounds (a tablet shows four).
 - DECISION (1, vacio-barra): on a phone an empty order has a slim line where the bar would be, "Pedido vacío" and "$0.00" (not a button: there is nothing to open). The guests' chips stay while the order is empty.
@@ -2643,7 +2661,7 @@ Status (2026-12-08): `GET /v1/pos/snapshot`, `GET /v1/pos/sync/pull` and `POST /
 
 ### 2026-12-22 · Overlapping Enviar keeps one round; the floor's join notice reads no clock (#1298, proposed, recommended default)
 
-- Status: proposed
+- Status: approved by ERMO, 2026-12-22 (in chat, "Approve all proposed"); was proposed
 - Decided by: proposed, recommended default (Guillermo approves the POS alone; nobody has answered yet).
 - Why: follow-up of PR #1297. (1) A second "Enviar" made while the first one's ticket was still at the printer kept the first tap's round for the first tap's lines even when every station of the first tap then failed, so the second tap's lines sat in two rounds and the head "Repetir" brought back only part. (2) The floor's join notice judged a bill it had not seen by the join mark's time, which is the other tablet's clock: more than 2 minutes slow never told, fast told old joins on a fresh device.
 - DECISION (1, ronda-un-solo-toque): a round that no line was sent in does not exist for another tap, whether or not its tap is still printing: an overlapping second tap takes all the lines it sends into its own round, also when they are confirmed or rerouted later; the first tap's own tickets that do print keep the first tap's round. A round with a line sent is kept as before. Each tap sends every line in the round that line had when the tap was made (its own round, or an earlier round that had a line sent), whatever an overlapping tap recorded later: a first tap whose tickets all print stays one round even when a second tap overlapped, and a drink left from an earlier round keeps that round when a new tap also sends food. Known limit: when a second tap overlaps a first tap that has nothing sent yet and one of the first tap's stations then fails, the second tap resends those lines in its own round while the first tap's printed lines keep the first round, so the first tap's lines sit in two rounds. No contract change, no migration.
@@ -2653,7 +2671,7 @@ Status (2026-12-08): `GET /v1/pos/snapshot`, `GET /v1/pos/sync/pull` and `POST /
 
 ### 2026-12-22 · Dishes folded onto a bill that was being folded away move on to the bill that stays (#1268, proposed, recommended default)
 
-- Status: proposed
+- Status: approved by ERMO, 2026-12-22 (in chat, "Approve all proposed"); was proposed
 - Decided by: proposed, recommended default (ERMO did not answer). The issue offers two ideas (fold only into a bill that has been on the device for a full pull cycle, or the server moves the copies along the `merged_into_order_id` chain); neither is chosen as written. HEADS-UP: no contract change, no migration, no server change, no new Spanish text.
 - Why: tablet A's bill is the oldest, B folds into it while C, which had pulled only B's bill, folds C into B. C's dishes reach the server on a bill that is cancelled and the open bill charges too little until someone reviews it. A waiting rule cannot close this (a tablet may be offline for any time), and a server that writes lines of its own would break "ids are made on the device".
 - DECISION (proposed, recommended default): the tablet that made those dishes moves them, the same way a join does: on the cancelled bill each of its dishes is voided (`merged`, not prepared) and on the bill that bill went into (following `merged_into_order_id` through any chain, at most 8 steps, to a bill that is still open) a copy is added with the same `sent_at`, at one instant, with `merged_out` and `merged_in` events marked `automatic`. The cancelled bill is not cancelled again. Only the maker moves its own dishes, so a dish is never copied twice. Left for a person: dishes with a discount or an approved open price, a bill with a payment, and a chain that ends in a bill that is closed. A device keeps a cancelled, folded-away bill in its database (the pull prune skips it) while a dish still stands on it, for a day after it was cancelled, and drops it once the dishes moved. Runs on the floor and on a bill, whenever the bills change. Known limit: with dishes already sent, or after a menu price change, the server may still hold the bills for review (`permission_missing`, `price_changed`), because it checks a copy on a bill that is already merged against the menu and the sent-dish exemption (`auto_join.py`) does not follow a chain; the dishes do land on the bill that stays and the open bill charges them. Follow-up issue filed for the server side.
