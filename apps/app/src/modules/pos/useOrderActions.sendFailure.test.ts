@@ -80,12 +80,24 @@ describe('Enviar whose save fails half-way (#1148)', () => {
     expect(onSent).not.toHaveBeenCalled();
   });
 
-  it('names a station whose printer failed, under the error, as any failed send does', () => {
+  it('says only the error when no station was sent without a ticket', () => {
     const failure = failedHalfWay({
-      failed: [{ stationId: 's3', stationName: 'Barra', reason: 'offline', lineIds: ['l3'] }],
+      failed: [{ stationId: 's3', stationName: 'Barra', reason: 'timeout', lineIds: ['l3'] }],
     });
-    const note = failedSendNote(failure);
-    expect(note.lead).toBe(S.pos.errors.unknown);
-    expect(note.items).toMatchObject([{ stationName: 'Barra', reprint: false }]);
+    expect(failedSendNote(failure)).toEqual({ tone: 'bad', text: S.pos.errors.unknown });
+  });
+
+  it('keeps the error and its entries when the question about a ticket is dismissed (#1195)', async () => {
+    const maybe = { stationId: 's2', stationName: 'Barra', reason: 'timeout', lineIds: ['l2'] };
+    store.state.failure = failedHalfWay({
+      failed: [maybe],
+      unprinted: [{ stationId: 's1', stationName: 'Cocina', reason: 'paper_out', lineIds: ['l1'] }],
+    });
+    screen().send();
+    await settle();
+    screen().dismissUnsure();
+    const note = screen().sendNote;
+    expect(note?.lead).toBe(S.pos.errors.unknown);
+    expect(note?.items?.map((i) => i.stationName).sort()).toEqual(['Barra', 'Cocina']);
   });
 });

@@ -730,6 +730,9 @@ export const S = {
       // DECISION (proposed, 2026-12-13): the send button and what the waiter reads after it.
       send: (n: number) => `Enviar (${n})`,
       sending: 'Enviando…',
+      // DECISION (proposed, recommended default, 2026-12-23, D11; design 5.3, 9): while a ticket
+      // is at the printer the Enviar button names the station, "Imprimiendo en Cocina…".
+      printingAt: (station: string) => `Imprimiendo en ${station}…`,
       allSent: 'Todo enviado',
       sentAt: (time: string) => `Enviado ${time}`,
       // DECISION (proposed, recommended default, 2026-12-20, #1241; design 08 section 5.2): the
