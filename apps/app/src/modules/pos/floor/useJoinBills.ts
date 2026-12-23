@@ -49,6 +49,9 @@ export function useAutoJoin(
   noticed.current = onNotice;
   useEffect(() => {
     if (commands === null || deviceId === null || floor === null || paused) return;
+    // #1268: dishes this tablet folded onto a bill that another tablet had folded away go on to
+    // the bill that one went into. A no-op (one query) when nothing is stranded.
+    commands.rescueStrandedDishes().catch(() => undefined);
     for (const [tableId, orders] of doubledTables(floor)) {
       if (only !== undefined && only !== tableId) continue;
       const plan = planJoin(orders);

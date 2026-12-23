@@ -9,9 +9,8 @@ import { discountedToCopy, mergeBlock, mergeNeedsManager, mergeOrders } from './
  * needs nobody's PIN; everything else stays with the "Unir" banner. Pure rules first, then the
  * one command that reads, joins and saves in a single batch.
  *
- * TODO: #1268 three tablets in one second, each knowing only part of the table, can fold a bill
- * into one that is itself being folded: its dishes then sit on a cancelled bill the server holds
- * for review.
+ * #1268: three tablets in one second, each knowing only part of the table, can fold a bill into
+ * one that is itself being folded; the tablet that made those dishes moves them on (`foldRescue.ts`).
  */
 
 const earlier = (a: Order, b: Order): boolean =>

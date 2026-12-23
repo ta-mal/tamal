@@ -93,6 +93,7 @@ import {
 } from './queries';
 import { redactOrderTexts } from './redactText';
 import { markWrites } from './availability';
+import { rescueStranded } from './foldRescue';
 import { joinTableBills } from './tableJoin';
 import { localDb, localSync, useSyncState } from './store';
 import { localWrites, notifyWrite } from './writes';
@@ -350,6 +351,11 @@ export interface OrderCommands {
    * own tidy-up (logged as automatic); `tap` is the "Unir" button. Returns the id of the bill that stays, or null when nothing folded.
    */
   joinTableBills(tableId: string, how: 'auto' | 'tap'): Promise<string | null>;
+  /**
+   * #1268: moves the dishes this device made that sit on a bill another tablet folded away to
+   * the bill that one went into. Returns the ids of the open bills that took dishes.
+   */
+  rescueStrandedDishes(): Promise<string[]>;
 }
 
 export type PayCommandInput = Omit<PaymentInput, 'tipApproval' | 'fixed' | 'mayAllowBigTip'> & {
@@ -1812,6 +1818,23 @@ export function createOrderCommands(
       );
       if (stays !== null) notifyWrite();
       return stays;
+    },
+
+    rescueStrandedDishes: async () => {
+      requireSell(who);
+      const moved = await serially(async () => {
+        const db = await writable(database);
+        return rescueStranded({
+          db,
+          who: { by: who.staffId, deviceId: who.deviceId },
+          clock,
+          settle: (orderId) => settlePrinted(db, orderId),
+          read: (orderId) => readOrder(db, orderId),
+          save: saveOrder,
+        });
+      });
+      if (moved.length > 0) notifyWrite();
+      return moved;
     },
 
     // A reopen another device made too is merged by the server into one step; the tablet counts
