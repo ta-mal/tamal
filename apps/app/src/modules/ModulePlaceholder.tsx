@@ -31,7 +31,9 @@ export function ModulePlaceholder({
   bare?: readonly ModuleId[];
 }) {
   const text = S.modules[moduleId];
-  const single = sections.length === 1 && (moduleId === 'pos' || moduleId === 'printers');
+  const single =
+    sections.length === 1 &&
+    (moduleId === 'pos' || moduleId === 'printers' || moduleId === 'kitchen');
   const noList = single || bare.includes(moduleId);
   const title = single ? (text.sections[sections[0]?.id ?? '']?.label ?? text.label) : text.label;
   const [chosen, setChosen] = useState(sections[0]?.id ?? '');

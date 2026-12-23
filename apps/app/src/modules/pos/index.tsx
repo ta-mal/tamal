@@ -8,6 +8,7 @@ import { useSyncState } from '../../local/store';
 import { PrintersScreen } from '../../print/PrintersScreen';
 import { CashScreen } from './cash/CashScreen';
 import { FloorScreen } from './floor/FloorScreen';
+import { CocinaScreen } from './kitchen/CocinaScreen';
 import { MineScreen } from './mine/MineScreen';
 import { OrderScreen } from './order/OrderScreen';
 import { QrToast } from './QrToast';
@@ -17,6 +18,7 @@ import type { OrderTarget } from './useOrderActions';
 /** The POS family (tables, cash), downloaded the first time one of its places opens. */
 export default function PosModule(props: ModuleScreenProps) {
   if (props.moduleId === 'printers') return <PrintersPlace {...props} />;
+  if (props.moduleId === 'kitchen') return <KitchenPlace {...props} />;
   const floor = props.sections.some((s) => s.id === 'floor');
   const cash = props.sections.some((s) => s.id === 'cash');
   // Only a paired tablet holds a local database; the manager's browser has none.
@@ -97,6 +99,12 @@ export default function PosModule(props: ModuleScreenProps) {
       )}
     </>
   );
+}
+
+/** TM-1407: the kitchen's tickets, a place of its own in the POS family. */
+function KitchenPlace(props: ModuleScreenProps) {
+  const paired = useSyncState().active;
+  return <ModulePlaceholder {...props} built={paired ? { screen: <CocinaScreen /> } : {}} />;
 }
 
 /** The printers of this tablet (#167): a place of its own in the POS family. */

@@ -30,6 +30,7 @@ const EVERYTHING = [
   'devices',
   'settings',
   'printers.list',
+  'kitchen.screen',
 ];
 
 const NAVIGATION: Record<Role, string[]> = {
@@ -37,8 +38,8 @@ const NAVIGATION: Record<Role, string[]> = {
   admin: EVERYTHING,
   // Runs the floor and the storeroom, but does not see profit or change settings.
   manager: EVERYTHING.filter((key) => key !== 'finance' && key !== 'settings'),
-  cashier: ['pos.floor', 'pos.cash', 'pos.mine'],
-  waiter: ['pos.floor', 'pos.mine'],
+  cashier: ['pos.floor', 'pos.cash', 'pos.mine', 'kitchen.screen'],
+  waiter: ['pos.floor', 'pos.mine', 'kitchen.screen'],
   kitchen: ['inventory'],
   // Tamal staff helping a restaurant: reads, never sells and never changes.
   support: ['reports', 'inventory', 'purchasing', 'costing', 'alerts'],
@@ -109,8 +110,13 @@ describe('a tablet before the server answers', () => {
       'pos.cash',
       'pos.mine',
       'printers.list',
+      'kitchen.screen',
     ]);
-    expect(keys(posOnly(ROLE_PERMISSIONS.waiter))).toEqual(['pos.floor', 'pos.mine']);
+    expect(keys(posOnly(ROLE_PERMISSIONS.waiter))).toEqual([
+      'pos.floor',
+      'pos.mine',
+      'kitchen.screen',
+    ]);
   });
 
   it('shows nothing of the back office, so a PIN never shows more than the server allows', () => {
@@ -159,6 +165,7 @@ describe('a PIN session, once the server answers', () => {
       'inventory',
       'alerts',
       'printers.list',
+      'kitchen.screen',
     ]);
   });
 });
@@ -240,7 +247,9 @@ describe('the rail groups (#1110)', () => {
   });
 
   it('a cashier sees only Punto de venta: the empty groups are hidden', () => {
-    expect(groupsOf('cashier')).toEqual([['pos', ['pos.floor', 'pos.cash', 'pos.mine']]]);
+    expect(groupsOf('cashier')).toEqual([
+      ['pos', ['pos.floor', 'pos.cash', 'pos.mine', 'kitchen.screen']],
+    ]);
   });
 
   it('only Finanzas expands into its sections in the rail', () => {

@@ -149,6 +149,21 @@ export async function readClosedChecks(db: LocalDb, nowMs: number): Promise<Orde
     .filter((order) => Date.parse(order.closed_at ?? '') >= since);
 }
 
+/**
+ * The orders a Cocina screen reads (TM-1407): this location's open orders, and those touched in
+ * the last day (a table paid a minute after its dishes went out still has them on the fire).
+ */
+export async function readKitchenOrders(db: LocalDb, nowMs: number): Promise<Order[]> {
+  const rows = await db.query(
+    `SELECT doc FROM pos_order
+      WHERE json_extract(doc, '$.location_id') = (SELECT value FROM local_state WHERE key = 'location_id')
+        AND (status = 'open' OR json_extract(doc, '$.updated_at') >= ?)
+      ORDER BY json_extract(doc, '$.opened_at'), id`,
+    [new Date(nowMs - 24 * 3600_000).toISOString()],
+  );
+  return rows.map((row) => JSON.parse(String(row.doc)) as Order);
+}
+
 export async function readStations(db: LocalDb): Promise<Station[]> {
   const rows = await db.query(`SELECT doc FROM station ORDER BY sort_order, name, id`);
   return rows
