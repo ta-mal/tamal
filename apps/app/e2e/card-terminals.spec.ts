@@ -75,7 +75,15 @@ async function twoParts(page: Page): Promise<void> {
 async function oneTerminal(page: Page): Promise<void> {
   await page.route(/\/v1\/finance\/card-terminals/, async (route) => {
     const request = route.request();
-    if (request.method() === 'POST') return route.fallback();
+    // A new terminal is answered here, never stored: the mock keeps what finance makes (#1452),
+    // and one in use would make every card payment of the run ask which terminal.
+    if (request.method() === 'POST') {
+      const made = request.postDataJSON() as object;
+      return route.fulfill({
+        status: 201,
+        json: { ...made, id: '0c7e1400-0000-5000-8000-000000000002', version: 1 },
+      });
+    }
     const auth = { authorization: request.headers().authorization ?? '' };
     const goals = await page.request.get('/v1/finance/sales-goals', { headers: auth });
     const { items } = (await goals.json()) as { items: { location_id: string }[] };
@@ -113,6 +121,10 @@ for (const [name, size] of [
     test('the demo, with no terminals, keeps the line closed and the list empty', async ({
       page,
     }) => {
+      // The mock keeps the terminals other tests of the run made (#1452): this one shows none.
+      await page.route(/\/v1\/finance\/card-terminals/, (route) =>
+        route.fulfill({ json: { items: [], next_cursor: null } }),
+      );
       await openFinance(page);
       await page.getByRole('tab', { name: 'Desglose' }).click();
       await expect(page.locator('[data-row="card_fees"]')).toBeVisible();
