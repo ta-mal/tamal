@@ -267,7 +267,7 @@ def test_me_follows_the_role() -> None:
     owner = client.get("/v1/me").json()
     waiter = client.get("/v1/me", headers={"Authorization": "Bearer mock-waiter"}).json()
     assert "finance.read" in owner["permissions"]
-    assert waiter["permissions"] == ["catalog.read", "pos.sell"]
+    assert waiter["permissions"] == ["catalog.read", "pos.kitchen", "pos.sell"]
     assert waiter["staff_id"] == str(demo.ANA)
 
 
@@ -1176,7 +1176,7 @@ def test_an_un_paired_device_is_told_so() -> None:
 
 def test_the_server_answers_with_no_token_at_all() -> None:
     health = Health.model_validate(client.get("/v1/health").json())
-    assert health.status == "ok" and health.api_version == SPEC["info"]["version"] == "0.79.0"
+    assert health.status == "ok" and health.api_version == SPEC["info"]["version"] == "0.80.0"
     assert health.min_app_version == "0.1.0"
 
 

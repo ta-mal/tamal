@@ -26,6 +26,9 @@ class Permission(StrEnum):
     pos_reopen = "pos.reopen"  # reopen a closed order
     pos_shift = "pos.shift"  # open and close a cash shift
     pos_cash_movement = "pos.cash_movement"  # cash in, cash out, withdrawals, corrections
+    # Since v0.80.0 (TM-1441, proposed): see the Cocina screen and tap "Listo" / "Deshacer" on a
+    # ticket (a `kitchen_ready` event). Nothing else: no orders, payments, voids or drawer.
+    pos_kitchen = "pos.kitchen"
     # Back office
     catalog_read = "catalog.read"
     catalog_write = "catalog.write"  # menu, modifiers, floor, stations
@@ -62,13 +65,22 @@ ROLE_PERMISSIONS: dict[Role, frozenset[Permission]] = {
             _P.pos_pay,
             _P.pos_shift,
             _P.pos_cash_movement,
+            _P.pos_kitchen,
             _P.catalog_read,
             _P.inventory_waste,
         }
     ),
-    Role.waiter: frozenset({_P.pos_sell, _P.catalog_read}),
+    Role.waiter: frozenset({_P.pos_sell, _P.pos_kitchen, _P.catalog_read}),
+    # A cook signs in with their own PIN and sees the Cocina screen (TM-1441): `pos.kitchen`,
+    # and no `pos.sell`, so a cook's PIN never takes an order.
     Role.kitchen: frozenset(
-        {_P.catalog_read, _P.inventory_read, _P.inventory_count, _P.inventory_waste}
+        {
+            _P.pos_kitchen,
+            _P.catalog_read,
+            _P.inventory_read,
+            _P.inventory_count,
+            _P.inventory_waste,
+        }
     ),
     Role.support: frozenset(
         {

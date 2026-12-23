@@ -4,6 +4,7 @@ import { S } from '../strings';
 import {
   destinationsFor,
   groupDestinations,
+  landingFor,
   posOnly,
   visibleModules,
   visibleSections,
@@ -40,7 +41,7 @@ const NAVIGATION: Record<Role, string[]> = {
   manager: EVERYTHING.filter((key) => key !== 'finance' && key !== 'settings'),
   cashier: ['pos.floor', 'pos.cash', 'pos.mine', 'kitchen.screen'],
   waiter: ['pos.floor', 'pos.mine', 'kitchen.screen'],
-  kitchen: ['inventory'],
+  kitchen: ['inventory', 'kitchen.screen'],
   // Tamal staff helping a restaurant: reads, never sells and never changes.
   support: ['reports', 'inventory', 'purchasing', 'costing', 'alerts'],
 };
@@ -102,6 +103,26 @@ describe('what each role sees', () => {
   });
 });
 
+describe('a cook (TM-1441)', () => {
+  it('holds no permission that sells, takes money, voids or opens the drawer', () => {
+    const held = ROLE_PERMISSIONS.kitchen.filter((p) => p.startsWith('pos.'));
+    expect(held).toEqual(['pos.kitchen']);
+  });
+
+  it('lands on Cocina, the first place of the POS, not on the stock screens', () => {
+    expect(landingFor(destinationsFor(ROLE_PERMISSIONS.kitchen))).toBe('kitchen.screen');
+  });
+
+  it('a waiter and a manager still land on the tables', () => {
+    expect(landingFor(destinationsFor(ROLE_PERMISSIONS.waiter))).toBe('pos.floor');
+    expect(landingFor(destinationsFor(ROLE_PERMISSIONS.manager))).toBe('pos.floor');
+  });
+
+  it('a person with no POS place has no preferred landing', () => {
+    expect(landingFor(destinationsFor(ROLE_PERMISSIONS.support))).toBeUndefined();
+  });
+});
+
 describe('a tablet before the server answers', () => {
   it('keeps only what opens the POS, which works without the server', () => {
     expect(posOnly(ROLE_PERMISSIONS.manager).every((p) => p.startsWith('pos.'))).toBe(true);
@@ -120,7 +141,8 @@ describe('a tablet before the server answers', () => {
   });
 
   it('shows nothing of the back office, so a PIN never shows more than the server allows', () => {
-    expect(keys(posOnly(ROLE_PERMISSIONS.kitchen))).toEqual([]);
+    // A cook has the Cocina screen from the tablet's own list, and nothing that sells (TM-1441).
+    expect(keys(posOnly(ROLE_PERMISSIONS.kitchen))).toEqual(['kitchen.screen']);
     expect(keys(posOnly(ROLE_PERMISSIONS.owner))).not.toContain('costing');
     expect(keys(posOnly(ROLE_PERMISSIONS.owner))).not.toContain('devices');
   });

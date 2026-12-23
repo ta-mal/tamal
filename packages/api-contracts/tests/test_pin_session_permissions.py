@@ -71,6 +71,7 @@ def test_a_pin_session_keeps_the_pos_and_what_it_reads() -> None:
 def test_the_kitchen_and_the_manager_lose_their_back_office_writes() -> None:
     kitchen = set(pin_session_permissions(Role.kitchen))
     assert kitchen == {
+        Permission.pos_kitchen,  # TM-1441: a cook's PIN opens Cocina and nothing that sells
         Permission.catalog_read,
         Permission.inventory_read,
         Permission.inventory_count,

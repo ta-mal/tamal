@@ -169,6 +169,12 @@ def _order_has_permissions(
     # The person an order is assigned to (a hand-over, TM-850) sells too.
     sellers.append(order.assigned_to)
     needs += [(Permission.pos_sell, who, None) for who in sellers if who in staff]
+    # "Listo" on a Cocina ticket (TM-1441): its person needs `pos.kitchen`, no authorizer.
+    needs += [
+        (Permission.pos_kitchen, event.by, None)
+        for event in order.events
+        if event.kind is OrderEventKind.kitchen_ready and event.by in staff
+    ]
     if order.discount is not None:
         needs.append((Permission.pos_discount, order.discount.by, order.discount.authorized_by))
     for line in order.lines:

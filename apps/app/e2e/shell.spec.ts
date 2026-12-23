@@ -1,3 +1,4 @@
+import type { Page } from '@playwright/test';
 import { expect, test } from './scoped';
 import { pairByLink, enter } from './helpers';
 import { ALL_PLACES, navigation, openTabletAs, places, signInDemo } from './shell-helpers';
@@ -57,10 +58,12 @@ test.describe('what each person sees (#139)', () => {
       ]);
   });
 
-  test('the kitchen opens in the inventory, its only area', async ({ page }) => {
+  test('the kitchen opens on Cocina, with the stock area behind it (TM-1441)', async ({ page }) => {
     test.setTimeout(150_000); // the waits can take 30 s each on a loaded runner (#1345)
     await openTabletAs(page, 'Chuy', '4444');
-    await expect.poll(() => places(page), { timeout: 30_000 }).toEqual(['Inventario']);
+    await expect.poll(() => places(page), { timeout: 30_000 }).toEqual(['Cocina', 'Inventario']);
+    await expect(page.getByTestId('cocina')).toBeVisible();
+    await navigation(page).getByRole('button', { name: 'Inventario' }).click();
     await expect(page.getByRole('heading', { name: 'Inventario' })).toBeVisible();
     await expect(page.getByRole('button', { name: /^Conteos/ })).toBeVisible();
   });
@@ -77,10 +80,41 @@ test.describe('what each person sees (#139)', () => {
   });
 });
 
+/**
+ * Chuy's list on the tablet with no POS place (the kitchen role had none before TM-1441), so the
+ * empty-places screens of a person with nothing to open stay covered.
+ */
+async function chuyWithNoPosPlaces(page: Page): Promise<void> {
+  await page.route('**/v1/pos/snapshot**', async (route) => {
+    const real = await route.fetch();
+    const body = (await real.json()) as {
+      staff: { display_name: string; permissions: string[] }[];
+    };
+    const staff = body.staff.map((s) =>
+      s.display_name === 'Chuy' ? { ...s, permissions: [] } : s,
+    );
+    await route.fulfill({ response: real, json: { ...body, staff } });
+  });
+}
+
 test.describe('edges of who sees what (#139)', () => {
-  test('a kitchen PIN with no network is told its places come with the connection', async ({
+  test('a kitchen PIN with no network gets Cocina from what the tablet knows (TM-1441)', async ({
     page,
   }) => {
+    await pairByLink(page);
+    await page.route('**/v1/**', (route) => route.abort('internetdisconnected'));
+    await page.reload();
+    await enter(page, 'Chuy', '4444');
+    await expect(page.getByRole('heading', { name: 'Hola, Chuy' })).toBeVisible();
+    // The tablet has no stations to show with no network ever: its own empty state, not a wait.
+    await expect(page.getByRole('region', { name: 'Cocina', exact: true })).toBeVisible();
+    expect(await places(page)).toEqual(['Cocina']);
+  });
+
+  test('a person with no place and no network is told their places come with the connection', async ({
+    page,
+  }) => {
+    await chuyWithNoPosPlaces(page);
     await pairByLink(page);
     await page.route('**/v1/**', (route) => route.abort('internetdisconnected'));
     await page.reload();
@@ -91,9 +125,10 @@ test.describe('edges of who sees what (#139)', () => {
     ).toBeVisible();
   });
 
-  test('a kitchen PIN whose places the server refuses is not told to wait for a connection', async ({
+  test('a person whose places the server refuses is not told to wait for a connection', async ({
     page,
   }) => {
+    await chuyWithNoPosPlaces(page);
     await pairByLink(page);
     await page.route('**/v1/me', (route) =>
       route.fulfill({
@@ -239,6 +274,7 @@ test.describe('moving around (#139)', () => {
     test.setTimeout(150_000); // the waits can take 30 s each on a loaded runner (#1345)
     await openTabletAs(page, 'Chuy', '4444');
     // The places come from `/v1/me`, which can answer late on a loaded runner (#1345).
+    await navigation(page).getByRole('button', { name: 'Inventario' }).click({ timeout: 30_000 });
     await expect(page.getByRole('heading', { name: 'Inventario' })).toBeVisible({
       timeout: 30_000,
     });

@@ -596,7 +596,11 @@ def test_counts_cannot_be_negative() -> None:
 def test_every_role_has_a_permission_set() -> None:
     assert set(ROLE_PERMISSIONS) == set(Role)
     assert ROLE_PERMISSIONS[Role.owner] == frozenset(Permission)
-    assert permissions_of(Role.waiter) == [Permission.catalog_read, Permission.pos_sell]
+    assert permissions_of(Role.waiter) == [
+        Permission.catalog_read,
+        Permission.pos_kitchen,
+        Permission.pos_sell,
+    ]
 
 
 def test_who_sees_the_money() -> None:

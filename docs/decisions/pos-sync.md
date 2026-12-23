@@ -2853,3 +2853,16 @@ Status (2026-12-08): `GET /v1/pos/snapshot`, `GET /v1/pos/sync/pull` and `POST /
 - HEADS-UP: contract 0.79.0 (0.78.0 is #1399; no open PR claims 0.79.0); migration `20261223120000_location_waiters_collect.sql`.
 - What it means: the owner turns the setting on; Ana taps her table, Cobrar, Exacto, and the check closes on her phone. At the corte Beto sees "Ana (2) $420.00" among the cash that is already in the drawer.
 - Links: issue #1250, `docs/decisions/product-scope.md` (D1), `docs/tamal/03-api-contract.md` (contract line, `HandIn`), `apps/app/src/modules/pos/waiterCollect.ts`, `apps/app/e2e/waiter-collect.spec.ts`, `packages/pos-core/src/tamal_pos_core/shift_report.py` (`_hand_ins`).
+
+### 2026-12-23 · A cook signs in with their own PIN and lands on Cocina (#1441, proposed, recommended default)
+
+- Status: proposed
+- Decided by: nobody yet; ERMO did not answer, so this is the recommended default. ERMO asked for the cook's own PIN and for the least a cook needs (2026-12-23).
+- Why: the kitchen role held no POS permission, so a cook used a waiter's or cashier's PIN to open Cocina, which also let them take orders and payments.
+- DECISION (1, the permission): a new permission `pos.kitchen` ("see Cocina, tap Listo and Deshacer"), held by the kitchen role, and, so nobody loses the screen they have today, by waiter, cashier, manager, admin and owner; not by support. The kitchen role still holds no `pos.sell`, `pos.pay`, `pos.void`, `pos.discount`, `pos.reopen`, `pos.shift` or `pos.cash_movement`. Cocina's place in the navigation is now `pos.kitchen` (it was `pos.sell`).
+- DECISION (2, kept as it was): the kitchen role keeps `catalog.read` and its stock permissions (`inventory.read`, `inventory.count`, `inventory.waste`), so a cook still finds the stock screens behind Cocina. Not removed here: it is a product choice for ERMO whether a cook should see them on the tablet.
+- DECISION (3, landing): after the PIN a person with a POS place lands on the first POS place they hold, with no tap: a cook on Cocina, a waiter on Mesas (as before). An earlier place after an idle lock still wins.
+- DECISION (4, the server): a `kitchen_ready` event whose `by` lacks `pos.kitchen` is stored and flagged `permission_missing` (the order is held for a person to look at), never refused. A cook's sale action (a line, "Enviar", a split change) under their PIN was and is flagged the same way, for lacking `pos.sell`. "Deshacer" is the tablet's own 5 s delay before "Listo" is saved, so it needs nothing on the server. The app also refuses "Listo" without `pos.kitchen`: "Tu puesto no puede marcar platillos como listos en Cocina." (proposed wording).
+- HEADS-UP: contract 0.80.0 (main is 0.79.0; no open PR claims 0.80.0); migration `20261223140000_pos_kitchen_permission.sql`.
+- What it means: Chuy (kitchen) taps his name, types 4444 and sees the tickets; there is no Mesas, Caja or Mi turno for him, and his PIN opens no order.
+- Links: issue #1441, `docs/tamal/03-api-contract.md` ("Dishes ready"), `apps/app/e2e/cocina-cook.spec.ts`, `packages/pos-core/tests/test_flags_kitchen_ready_permission.py`.

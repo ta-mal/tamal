@@ -1622,6 +1622,8 @@ export const S = {
       pay_permission_missing: 'Tu puesto no puede cobrar. Pide a un cajero o gerente que lo haga.',
       sell_permission_missing:
         'Tu puesto no puede tomar pedidos. Pide a un mesero, cajero o gerente que lo haga.',
+      // DECISION (proposed, 2026-12-23, TM-1441): "Listo" without `pos.kitchen`.
+      kitchen_permission_missing: 'Tu puesto no puede marcar platillos como listos en Cocina.',
       order_not_open: 'Este pedido ya no está abierto.',
       // DECISION (proposed, 2026-12-16, #168): a check with a payment that stands is not cancelled.
       order_has_payments:

@@ -1211,6 +1211,14 @@ export function createOrderCommands(
     );
   }
 
+  /** "Listo" on a Cocina ticket (TM-1441): for people who hold `pos.kitchen`, a cook included. */
+  async function kitchening<T>(run: () => Promise<T>): Promise<T> {
+    if (!hasPermission(who.permissions, 'pos.kitchen')) {
+      throw new PosError('kitchen_permission_missing', 'this person may not use the Cocina screen');
+    }
+    return run();
+  }
+
   /** Refuses (as a rejected promise) before anything is read or saved. */
   async function selling<T>(run: () => Promise<T>): Promise<T> {
     requireSell(who);
@@ -1669,7 +1677,7 @@ export function createOrderCommands(
       selling(() => onOrder(orderId, (order, actor) => setGuests(order, guests, actor))),
 
     markKitchenReady: (orderId, stationId, lineIds) =>
-      selling(() =>
+      kitchening(() =>
         onOrder(
           orderId,
           (order, actor) =>

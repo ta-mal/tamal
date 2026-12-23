@@ -265,6 +265,10 @@ def test_a_waiter_gets_403_on_every_finance_operation(
     client: TestClient, accounts: dict[Role, UUID], method: str, path: str
 ) -> None:
     """TM-196: a waiter (pos.sell and catalog.read only) never reaches the finances."""
-    assert set(permissions_of(Role.waiter)) == {Permission.pos_sell, Permission.catalog_read}
+    assert set(permissions_of(Role.waiter)) == {
+        Permission.pos_sell,
+        Permission.pos_kitchen,
+        Permission.catalog_read,
+    }
     r = _call(client, accounts[Role.waiter], method, path)
     assert (r.status_code, r.json()["error"]["code"]) == (403, "forbidden"), r.text

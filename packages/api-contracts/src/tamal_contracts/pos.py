@@ -455,7 +455,8 @@ class OrderEventKind(StrEnum):
     qr_checkout_ended = "qr_checkout_ended"
     # Since v0.74.0 (TM-1407, proposed): a kitchen or bar screen marked dishes of a sent ticket
     # as ready ("Listo"). `data` is `{station_id, line_ids}`. Added like any event (union by id);
-    # the Cocina screens of the location hide the lines it names. Needs no permission.
+    # the Cocina screens of the location hide the lines it names. Since v0.80.0 (TM-1441,
+    # proposed) its `by` needs `pos.kitchen`: stored and flagged `permission_missing` without.
     kitchen_ready = "kitchen_ready"
 
 
