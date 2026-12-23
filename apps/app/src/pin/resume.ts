@@ -25,6 +25,14 @@ export function noteWhere(patch: Partial<Where>): void {
   where = { ...where, ...patch };
 }
 
+/** The kitchen screen's place (`Destination.key`): a wall display that never idle-locks (TM-1450). */
+const KITCHEN_PLACE = 'kitchen.screen';
+
+/** True while the screen showing is Cocina. */
+export function onKitchenScreen(): boolean {
+  return where.destination === KITCHEN_PLACE;
+}
+
 /** The idle lock fires: keep where `staffId` was for their next PIN. */
 export function holdFor(staffId: string): void {
   held = { staffId, ...where };
