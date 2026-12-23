@@ -41,13 +41,27 @@ export async function foldOrigin(read: Read, bill: Order, line: OrderLine): Prom
  * and copies them no second time.
  */
 export async function alreadyOn(read: Read, source: Order, target: Order): Promise<Set<string>> {
-  const held = new Set((target.lines ?? []).map((line) => line.id));
   const there = new Set<string>();
   for (const line of (source.lines ?? []).filter(counts)) {
     const origin = await foldOrigin(read, source, line);
-    if (origin !== null && held.has(await stableId('line', origin, target.id))) {
+    if (origin !== null && stillHolds(target, await stableId('line', origin, target.id))) {
       there.add(line.id);
     }
   }
   return there;
+}
+
+/**
+ * Whether `bill` still charges the dish of line `lineId`: the line counts, or a newer version of
+ * it does (a changed dish supersedes its line). A copy someone took off the bill holds nothing.
+ */
+export function stillHolds(bill: Order, lineId: string): boolean {
+  const byId = new Map((bill.lines ?? []).map((line) => [line.id, line]));
+  let line = byId.get(lineId);
+  for (let step = 0; line !== undefined && step < 16; step += 1) {
+    if (counts(line)) return true;
+    if (line.void != null || line.superseded_by == null) return false;
+    line = byId.get(line.superseded_by);
+  }
+  return false;
 }

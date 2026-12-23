@@ -117,7 +117,7 @@ async function foldedTwice() {
   const intoA = await fold(third, first, DEVICE_A, clock + 900);
   await write(intoA.target);
   const total = first.totals.total + second.totals.total + third.totals.total;
-  return { db, a, b, first, second, total };
+  return { db, a, b, first, second, total, write };
 }
 
 const qtys = (order: Order) =>
@@ -142,5 +142,22 @@ describe('a dish folded into both bills of a table goes over once when they join
     const stays = await t.b.mergeOrders(t.second.id, t.first.id);
     expect(qtys(stays)).toEqual(['2', '3', '5']);
     expect(stays.totals.total).toBe(t.total);
+  });
+
+  it('copies the dish when the copy on the bill that stays was taken off', async () => {
+    const t = await foldedTwice();
+    const a = await must(t.db, t.first.id);
+    const off = {
+      at: '2026-12-13T18:10:00.000Z',
+      by: ANA.id,
+      authorized_by: null,
+      reason_code: 'wrong_item',
+      note: null,
+      was_prepared: false,
+    };
+    const lines = (a.lines ?? []).map((line) => (line.qty === '5' ? { ...line, void: off } : line));
+    await t.write({ ...a, lines });
+    expect(await t.b.joinTableBills(TABLE, 'auto')).toBe(t.first.id);
+    expect(qtys(await must(t.db, t.first.id))).toEqual(['2', '3', '5']);
   });
 });

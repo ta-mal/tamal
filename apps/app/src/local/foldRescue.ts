@@ -1,7 +1,7 @@
 import type { Order, OrderLine } from '@tamal/api-client';
 import { counts } from '@tamal/money';
 import { type Actor, eventOf, instantOf, PosError, placeNewDish, saved, uuidv7 } from './orderDocs';
-import { foldOrigin, stableId } from './foldIds';
+import { foldOrigin, stableId, stillHolds } from './foldIds';
 import type { JoinDeps } from './tableJoin';
 
 /**
@@ -133,16 +133,17 @@ async function chainToOpen(deps: JoinDeps, source: Order): Promise<Order[] | nul
 
 /**
  * #1431: whether a fold with ids made from the bills already put dish `origin` on the open bill
- * (the chain's last), or on a bill folded on since that moved it on (a copy still live on a
- * cancelled bill is stranded itself: the dish is on no open bill).
+ * (the chain's last) and it still charges it, or on a bill folded on since that moved it on (a
+ * copy still live on a cancelled bill is stranded itself, and one taken off a bill holds nothing).
  */
 async function foldedOnto(chain: readonly Order[], origin: string): Promise<boolean> {
   for (const [index, bill] of chain.entries()) {
     const copyId = await stableId('line', origin, bill.id);
-    const open = index === chain.length - 1;
-    if ((bill.lines ?? []).some((line) => line.id === copyId && (open || line.void != null))) {
-      return true;
-    }
+    if (index === chain.length - 1) return stillHolds(bill, copyId);
+    const movedOn = (bill.lines ?? []).some(
+      (line) => line.id === copyId && line.void?.reason_code === 'merged',
+    );
+    if (movedOn) return true;
   }
   return false;
 }
