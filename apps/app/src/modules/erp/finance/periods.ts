@@ -1,5 +1,5 @@
 /** The pure date rules of Finanzas (#1373): chosen dates, the compared period and the chart's bars. */
-import type { Dashboard } from '@tamal/api-client';
+import type { Dashboard, StatementPeriod } from '@tamal/api-client';
 import { headers } from './statement';
 import { type DateRange, type Period, previousName, previousRange } from './summary';
 
@@ -223,4 +223,23 @@ export function withPrevious(now: Dashboard, past: Dashboard): Dashboard {
     average_ticket: metric(now.average_ticket, past.average_ticket),
     gross_margin_pct: { ...now.gross_margin_pct, previous: past.gross_margin_pct.value },
   };
+}
+
+/** Why the compared period cannot be compared in full (#1374); null when it can. */
+export type Gap = 'no-costs' | 'part-costs' | 'no-sales' | 'unknown';
+
+/** How the API's sentence for imported days starts (`app.read_income_statement`). */
+const IMPORTED = 'Sin costo de lo vendido';
+
+/**
+ * From the compared period's total; `unknown` when it could not be asked for. The contract has no
+ * flag for imported days, so their sentence says it, and zero cost and fees tell all from part.
+ * shortcut: the sentence's wording is the rule; upgrade when `quality` carries a flag.
+ */
+export function comparisonGap(total: StatementPeriod | null): Gap | null {
+  if (total === null) return 'unknown';
+  const { net_sales, cost_of_goods, card_fees } = total.lines;
+  if (net_sales === 0) return 'no-sales';
+  if (!(total.quality.missing_es ?? []).some((s) => s.startsWith(IMPORTED))) return null;
+  return cost_of_goods === 0 && card_fees === 0 ? 'no-costs' : 'part-costs';
 }

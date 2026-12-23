@@ -6,6 +6,8 @@ export const B = {
   line: 'Concepto',
   ofSales: '% de ventas',
   effect: 'Efecto en utilidad',
+  change: 'Cambio',
+  noData: 'sin dato',
   ofSalesShort: (pct: string) => `${pct}% ventas`,
   legend: { lead: 'Efecto en tu utilidad:', added: '+ te sumó', took: '− te restó' },
   before: 'antes',
