@@ -187,6 +187,18 @@ const MODULES_ES: Readonly<Record<ModuleId, ModuleText>> = {
       },
     },
   },
+  // DECISION (proposed, recommended default, 2026-12-22, TM-1407): the kitchen's screen is a
+  // place of the POS family for whoever may sell. "Cocina" names it, "Listo" clears a ticket.
+  kitchen: {
+    label: 'Cocina',
+    description: 'Las comandas enviadas a cada estación; toca Listo cuando salgan.',
+    sections: {
+      screen: {
+        label: 'Cocina',
+        description: 'Las comandas enviadas a cada estación; toca Listo cuando salgan.',
+      },
+    },
+  },
   settings: {
     label: 'Ajustes',
     description: 'Los ajustes del restaurante: IVA, propinas y motivos.',

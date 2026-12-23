@@ -1,0 +1,129 @@
+import type { Order, OrderEvent, OrderLine, Station } from '@tamal/api-client';
+import { formatLineQty } from '@tamal/tickets';
+import { type Actor, eventOf, instantOf, liveLineIds, saved } from './orderDocs';
+
+/**
+ * The Cocina screen (TM-1407): the tickets a station was sent, and the "Listo" that clears one.
+ *
+ * A ticket is what the order's `sent` event of a station says (its `line_ids`). "Listo" adds a
+ * `kitchen_ready` event naming those lines (contract 5.6), so it syncs like any fact and every
+ * Cocina screen of the location agrees. A line is ready when some such event names it; nothing
+ * un-readies it. Nothing here reads a clock but the one it is given.
+ */
+
+/** How long a sent ticket stays on the screen with no "Listo": a shift's worth, never forever. */
+export const KITCHEN_HOURS = 12;
+
+/** "Listo" on the lines of one ticket of a station. */
+export function recordKitchenReady(
+  order: Order,
+  ready: { station_id: string; line_ids: string[] },
+  actor: Actor,
+): Order {
+  const at = instantOf(actor.now);
+  return saved(order, at, {}, [eventOf('kitchen_ready', actor, at, { ...ready })]);
+}
+
+export interface KitchenLineView {
+  id: string;
+  /** "2", or "0.35 kg". */
+  qty: string;
+  name: string;
+  modifiers: string[];
+  note: string | null;
+  seat: number | null;
+  /** Cancelled since it was sent: the cook sees it struck out and does not make it. */
+  voided: boolean;
+}
+
+export interface KitchenTicketView {
+  /** The order and the `sent` event: unique on the screen. */
+  key: string;
+  orderId: string;
+  order: Pick<Order, 'channel' | 'table_label' | 'name'>;
+  stationId: string;
+  /** When "Enviar" was tapped (ISO). */
+  sentAt: string;
+  /** The ids the "Listo" names: the lines as they were sent. */
+  lineIds: string[];
+  lines: KitchenLineView[];
+  /** The station already got a ticket of this order before this one. */
+  addition: boolean;
+}
+
+/** The station a `sent` event is for: a dish with no station goes where "Enviar" sends it. */
+function stationOf(event: OrderEvent, stations: readonly Station[]): string | null {
+  const named = event.data?.station_id;
+  if (typeof named === 'string' && stations.some((s) => s.id === named)) return named;
+  const fallback = stations.find((s) => s.kind === 'kitchen') ?? stations[0];
+  return fallback?.id ?? null;
+}
+
+function view(line: OrderLine, weightItems: ReadonlySet<string>): KitchenLineView {
+  const sold = line.short_name?.trim();
+  return {
+    id: line.id,
+    qty: formatLineQty(line, weightItems),
+    name: sold !== undefined && sold !== '' ? sold : line.name,
+    modifiers: (line.modifiers ?? []).map((m) =>
+      m.qty !== undefined && m.qty > 1 ? `${String(m.qty)} x ${m.name}` : m.name,
+    ),
+    note: line.note?.trim() === undefined || line.note.trim() === '' ? null : line.note.trim(),
+    seat: line.seat ?? null,
+    voided: line.void != null,
+  };
+}
+
+/**
+ * The tickets waiting at one station, oldest first (the newest is last). A ticket whose lines
+ * all got a "Listo" is gone; one sent more than `KITCHEN_HOURS` ago is too.
+ */
+export function kitchenTickets(
+  orders: readonly Order[],
+  stations: readonly Station[],
+  stationId: string,
+  nowMs: number,
+  weightItems: ReadonlySet<string> = new Set(),
+): KitchenTicketView[] {
+  const since = nowMs - KITCHEN_HOURS * 3600_000;
+  const found: KitchenTicketView[] = [];
+  for (const order of orders) {
+    const ready = new Set<string>();
+    for (const event of order.events ?? []) {
+      if (event.kind !== 'kitchen_ready') continue;
+      const ids = event.data?.line_ids;
+      if (Array.isArray(ids)) for (const id of ids) if (typeof id === 'string') ready.add(id);
+    }
+    const sentEvents = (order.events ?? [])
+      .filter((event) => event.kind === 'sent' && stationOf(event, stations) === stationId)
+      .sort((a, b) => a.at.localeCompare(b.at) || a.id.localeCompare(b.id));
+    sentEvents.forEach((event, index) => {
+      if (Date.parse(event.at) < since) return;
+      const listed = event.data?.line_ids;
+      const ids = Array.isArray(listed)
+        ? listed.filter((id): id is string => typeof id === 'string')
+        : [];
+      if (ids.length === 0 || ids.every((id) => ready.has(id))) return;
+      const byId = new Map((order.lines ?? []).map((line) => [line.id, line] as const));
+      const shown = [...liveLineIds(order, ids)]
+        .map((id) => byId.get(id))
+        .filter((line): line is OrderLine => line !== undefined);
+      found.push({
+        key: `${order.id}:${event.id}`,
+        orderId: order.id,
+        order,
+        stationId,
+        sentAt: event.at,
+        lineIds: ids,
+        lines: shown.map((line) => view(line, weightItems)),
+        addition: index > 0,
+      });
+    });
+  }
+  return found.sort((a, b) => a.sentAt.localeCompare(b.sentAt) || a.key.localeCompare(b.key));
+}
+
+/** Whole minutes since the ticket was sent; never negative (a device clock can be behind). */
+export function minutesSince(sentAt: string, nowMs: number): number {
+  return Math.max(0, Math.floor((nowMs - Date.parse(sentAt)) / 60_000));
+}
