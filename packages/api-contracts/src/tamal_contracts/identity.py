@@ -95,6 +95,7 @@ class Location(Model):
         default=False,
         description="The POS order shows the seat strip (1, 2, 3...) and the split by seat.",
     )
+    # TODO: #1423 a switch for this on the location settings screen (set only with PATCH today).
     waiters_collect: bool = Field(
         default=False,
         description="Since v0.79.0 (#1250, proposed): waiters of this location may take "
