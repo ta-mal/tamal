@@ -331,6 +331,26 @@ describe('myShiftOf', () => {
     expect(ana.tips + beto.tips).toBe(report.tips);
   });
 
+  it('a tip after two hand-overs whose fast-clock events are out of order goes to who holds the order (#1275)', () => {
+    // Ana handed to Beto, then Beto to Carla; the tablet's clock ran fast, so the first event
+    // carries a later time than the second. The order itself says Carla holds it.
+    const CARLA = id(8800);
+    const T2 = '2026-12-13T20:00:00Z';
+    const order = orderOf({
+      n: 1,
+      by: CARLA,
+      total: 4000,
+      payments: [{ n: 1, amount: 4000, tip: 400, at: T2 }],
+      events: [
+        handOver(1, '2026-12-13T19:31:00Z', ANA, BETO),
+        handOver(2, '2026-12-13T19:30:00Z', BETO, CARLA),
+      ],
+    });
+    expect(base([order], { staffId: CARLA }).tips).toBe(400);
+    expect(base([order], { staffId: BETO }).tips).toBe(0);
+    expect(base([order], { staffId: ANA }).tips).toBe(0);
+  });
+
   it('counts a payment taken after its shift closed in the open shift that holds its drawer, like the corte', () => {
     const first = shiftOf(710, { opened_at: '2026-12-13T10:00:00Z' });
     const closed = {

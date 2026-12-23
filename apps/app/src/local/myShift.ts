@@ -87,15 +87,17 @@ function waiterAt(order: Order, atMs: number): string {
         : [];
     })
     .sort((a, b) => a.at - b.at || (a.id < b.id ? -1 : 1));
-  // TODO: #1275 after the last hand-over, answer `order.assigned_to` (a fast clock can misorder events).
   const first = moves[0];
   if (first === undefined) return order.assigned_to;
   let who = first.from;
   for (const move of moves) {
-    if (move.at > atMs) break;
+    if (move.at > atMs) return who;
     who = move.to;
   }
-  return who;
+  // #1275: after the last hand-over the order's own `assigned_to` answers: its clock is pushed
+  // past the previous change, while an event carries the tablet's clock, so two quick hand-overs
+  // from a fast tablet can leave the events in another order than the real one.
+  return order.assigned_to;
 }
 
 export function myShiftOf(input: MyShiftInput): MyShift {

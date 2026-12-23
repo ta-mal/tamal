@@ -1,9 +1,5 @@
 import type { OrderCommands } from '../../../local/orderStore';
-
-interface SendUnprinted {
-  stationName: string;
-  reason: string;
-}
+import { partialSend } from '../sendPartial';
 
 export type ReceiptState = 'printing' | 'ok' | 'none' | { failed: string };
 
@@ -65,9 +61,9 @@ export async function closeSteps(
     } catch (failure) {
       // A save that failed after other stations were saved as sent without a ticket: those
       // stations are still told (`partial`, set by `sendOrder`).
-      const partial = (failure as { partial?: { unprinted?: SendUnprinted[] } }).partial;
+      const partial = partialSend(failure);
       const known = (done.unprinted ??= {});
-      for (const u of partial?.unprinted ?? []) {
+      for (const u of partial.unprinted) {
         known[u.stationName] = says.kitchenUnprinted(u.stationName, says.printFailure(u.reason));
       }
       kitchen = [says.kitchenFailed(says.error(failure)), ...Object.values(known)].join(' ');
