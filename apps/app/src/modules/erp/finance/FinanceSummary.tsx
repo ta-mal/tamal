@@ -37,7 +37,9 @@ import {
   type CompareMode,
   type Comparison,
   comparison,
+  comparisonGap,
   customRange,
+  type Gap,
   datesText,
   daysIn,
   latestOtherStart,
@@ -47,7 +49,7 @@ import {
 import { CompareChart } from './CompareChart';
 import { type Choice, PeriodSheet } from './PeriodSheet';
 import { Breakdown } from './Breakdown';
-import { DayChart, Missing, ResultFigure, SalesShare } from './SummaryBlocks';
+import { DayChart, GapNotice, Missing, ResultFigure, SalesShare } from './SummaryBlocks';
 import { primeCost } from './statement';
 import { BestWorstDishes } from './BestWorstDishes';
 import { type ClosedDays, dayGoal } from './goals';
@@ -447,6 +449,7 @@ function Figures({
       </div>
     );
   }
+  const gap = comparisonGap(before?.total ?? null);
   const loss = isLoss(d.net_profit.value);
   const split = statement === null ? null : salesSplit(statement.total.lines);
   return (
@@ -462,6 +465,7 @@ function Figures({
             previous={d.net_profit.previous ?? null}
             dates={dates}
             was={cmp.name}
+            gap={gap}
             testId="profit"
           />
         </section>
@@ -472,13 +476,24 @@ function Figures({
           <CompareChart
             bars={paired}
             unit={unit}
-            heads={cmp.mode === 'previous' || before === null ? null : cmp.head}
+            heads={
+              cmp.mode === 'previous' || before === null || gap === 'no-sales' ? null : cmp.head
+            }
+            profitCompares={gap === null}
             goals={goalsOf(paired)}
           />
         )}
       </div>
+      <GapNotice gap={gap} name={cmp.name} />
       {missing}
-      <KeyFigures d={d} statement={statement} before={before} tag={cmp.tag} />
+      <KeyFigures
+        d={d}
+        statement={statement}
+        before={before}
+        tag={cmp.tag}
+        gap={gap}
+        name={cmp.name}
+      />
       {split !== null && <SalesShare split={split} className="card card-glass" />}
       <BestWorstDishes d={d} />
     </div>
@@ -517,12 +532,17 @@ function KeyFigures({
   statement,
   before,
   tag,
+  gap,
+  name,
 }: {
   d: Dashboard;
   statement: IncomeStatement | null;
   before: IncomeStatement | null;
   /** What the compared figures are called; null for "antes". */
   tag: string | null;
+  /** Why costs, or everything, are not compared (#1374). */
+  gap: Gap | null;
+  name: string;
 }) {
   const tickets = d.tickets.value;
   const margin = d.gross_margin_pct;
@@ -532,21 +552,40 @@ function KeyFigures({
   const said = (value: string) => (tag === null ? T.before(value) : `${tag}: ${value}`);
   const was = (centavos: number | null | undefined) =>
     centavos === null || centavos === undefined ? null : said(pesos(centavos));
+  const noSales = gap === 'no-sales';
+  // what margin and prime cost say under "Sin comparación"
+  const uncompared =
+    gap === null || gap === 'unknown'
+      ? null
+      : gap === 'no-sales'
+        ? T.gap.noSales
+        : gap === 'no-costs'
+          ? T.gap.hasNoCosts(name)
+          : T.gap.partHasNoCosts(name);
+  const none = <p className="finance-change tone-neutral">{T.gap.none}</p>;
   const line = (...parts: (string | null)[]) => parts.filter((p) => p !== null).join(' · ');
   return (
     <div className="finance-figures">
       <Figure id="sales" label={T.figures.sales} value={pesos(d.net_sales.value)}>
-        <MovedPct metric={d.net_sales} />
-        <p className="finance-figure-note">{line(was(d.net_sales.previous), T.noVat)}</p>
+        {!noSales && <MovedPct metric={d.net_sales} />}
+        <p className="finance-figure-note">
+          {line(noSales ? T.gap.noSales : was(d.net_sales.previous), T.noVat)}
+        </p>
       </Figure>
       <Figure
         id="ticket"
         label={T.figures.ticket}
         value={tickets === 0 ? '—' : pesos(d.average_ticket.value)}
       >
-        {tickets > 0 && <MovedPct metric={d.average_ticket} />}
+        {tickets > 0 && !noSales && <MovedPct metric={d.average_ticket} />}
         <p className="finance-figure-note">
-          {tickets === 0 ? T.noTickets : line(was(d.average_ticket.previous), T.tickets(tickets))}
+          {tickets === 0
+            ? T.noTickets
+            : line(
+                // no tickets then: its average of zero is not a figure to compare with
+                noSales || d.tickets.previous === 0 ? null : was(d.average_ticket.previous),
+                T.tickets(tickets),
+              )}
         </p>
       </Figure>
       <Figure
@@ -554,11 +593,22 @@ function KeyFigures({
         label={T.figures.margin}
         value={margin.value === null ? '—' : `${Number(margin.value).toFixed(1)}%`}
       >
-        {margin.value !== null && margin.previous !== null && margin.previous !== undefined && (
+        {gap !== null ? (
           <>
-            <Moved change={marginChange} text={`${marginChange.points} ${T.points}`} />
-            <p className="finance-figure-note">{said(`${Number(margin.previous).toFixed(1)}%`)}</p>
+            {none}
+            {uncompared !== null && <p className="finance-figure-note">{uncompared}</p>}
           </>
+        ) : (
+          margin.value !== null &&
+          margin.previous !== null &&
+          margin.previous !== undefined && (
+            <>
+              <Moved change={marginChange} text={`${marginChange.points} ${T.points}`} />
+              <p className="finance-figure-note">
+                {said(`${Number(margin.previous).toFixed(1)}%`)}
+              </p>
+            </>
+          )
         )}
       </Figure>
       <Figure
@@ -566,18 +616,21 @@ function KeyFigures({
         label={T.figures.prime}
         value={prime === null ? '—' : `${prime.pct.toFixed(1)}%`}
       >
-        {typeof prime?.moved === 'number' && (
-          <Moved
-            change={{
-              // a rise inside the normal range is said, not alarmed
-              tone: prime.moved < 0 ? 'good' : prime.moved > 0 && prime.high ? 'watch' : 'neutral',
-              direction: prime.moved < 0 ? 'down' : prime.moved > 0 ? 'up' : 'same',
-              sign: '',
-              points: '',
-            }}
-            text={`${Math.abs(prime.moved).toFixed(1)} ${T.points}`}
-          />
-        )}
+        {gap !== null
+          ? none
+          : typeof prime?.moved === 'number' && (
+              <Moved
+                change={{
+                  // a rise inside the normal range is said, not alarmed
+                  tone:
+                    prime.moved < 0 ? 'good' : prime.moved > 0 && prime.high ? 'watch' : 'neutral',
+                  direction: prime.moved < 0 ? 'down' : prime.moved > 0 ? 'up' : 'same',
+                  sign: '',
+                  points: '',
+                }}
+                text={`${Math.abs(prime.moved).toFixed(1)} ${T.points}`}
+              />
+            )}
         <p className="finance-figure-note">{T.normal}</p>
       </Figure>
     </div>
