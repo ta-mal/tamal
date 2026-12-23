@@ -32,12 +32,15 @@ holds (any other void keeps the rule, and the bill that stays is held `permissio
   event the server held here, from a bill C it holds (`MergeSight.sources`, read by
   `fold_sources_needed`, at most `MAX_FOLD_SOURCES` bills) merged into this order or into S,
   holding a line of that version. A tablet writes ids and `copy_of`, so neither proves anything
-  until the server holds the fold. What is left (security round 4): a modified tablet that rang
-  the dish later taken off as a made-up fold copy (an id made from a made-up dish, named in S's
-  `copy_of`) can, after the take-off, push a made-up bill C, both `merged_in` events and a new
-  copy on another bill of the table; the join then takes that copy off with no PIN and the corte
-  counts one void. Closing it needs the server's own receive order (the fold behind the copy held
-  before L's take-off was received): lines and events have no receive time yet (#1447).
+  until the server holds the fold. What is left (delta reviews of round 4): once a dish that
+  reached S by any fold (an honest tap on an unmodified tablet is enough) is taken off on S with
+  a manager's PIN, a modified tablet can, after the take-off, push a new line on another bill of
+  the table with that dish's copy id there and its `sent_at`, plus a `merged_in` naming it as the
+  copy from a fold of the real bill C (or of a made-up one), and then join S into it: that line
+  is taken off with no PIN and no flag, and the corte counts no void for it (one cooked dish free
+  per such take-off; never a dish charged twice). Closing it needs the server's own receive
+  order (the fold behind the copy held before L's take-off was received): lines and events have
+  no receive time yet, so a migration (#1447).
 
 Each bill's `copy_of` is read once and copies are looked up by id (round 3 review), so the work
 grows with the bills' lines and events, never with their product.

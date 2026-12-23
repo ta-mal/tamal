@@ -1113,7 +1113,12 @@ The details:
    sent copy that reaches the server after the join carried a void onto it, and a second fold
    of a bill the server already holds merged into the same order, carrying a take-off the
    first fold had not seen, are held `permission_missing` for a manager (never refused, the
-   dish is off on every bill). No field changes; no migration.
+   dish is off on every bill). Left open: the fold the server holds behind a copy may have
+   reached it after the take-off, and a device can write a line with the copy's id and a
+   `merged_in` naming it, so once a dish that came by a fold is taken off, a modified device
+   can take a new line of that dish off on another bill of the table with no PIN and no void in
+   the corte; closing it needs the server's own receive times (#1447). No field changes; no
+   migration.
 
 3. **Status.** Within a `reopen_count` it only moves forward: open, then closed or cancelled;
    closed beats cancelled, because one device was paid and the sale happened. A reopening
