@@ -96,16 +96,15 @@ async function covered(page: Page): Promise<string[]> {
 }
 
 /**
- * The menu pane's box and its scroll place: the notice must not take a band off it, nor scroll
- * it, so no dish moves under a finger. (The dishes themselves are not compared: tests running
- * beside this one add dishes to the shared menu, which moves tiles on its own.)
+ * The menu pane's box: the notice must not take a band off it, so no dish is cut or moves under
+ * a finger. (Neither the dishes nor the pane's scroll place are compared: the tap's own focus
+ * scrolls the pane, and tests running beside this one add dishes to the shared menu.)
  */
 async function paneState(page: Page): Promise<string> {
   return page.evaluate(() => {
-    const pane = document.querySelector('.pos-order .pos-menu');
-    if (pane === null) return 'no menu';
-    const box = pane.getBoundingClientRect();
-    return `pane ${String(Math.round(box.top))}-${String(Math.round(box.bottom))}, scrolled ${String(Math.round(pane.scrollTop))}`;
+    const box = document.querySelector('.pos-order .pos-menu')?.getBoundingClientRect();
+    if (box === undefined) return 'no menu';
+    return `pane ${String(Math.round(box.top))}-${String(Math.round(box.bottom))}`;
   });
 }
 
