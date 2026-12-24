@@ -80,6 +80,8 @@ select is((select count(*) from pg_trigger t join pg_class c on c.oid = t.tgreli
                               'touch_sync_steps',
                               -- TM-122: an alert's severity follows `urgent`; the ledger keeps stock on hand
                               'severity_follows_urgent', 'stock_level_add',
+                              -- #1463: what was counted wins over a sale or waste of before that arrives later
+                              'keep_counted_stock',
                               -- TM-161: the catalog records its own changes; the sync floor only goes up
                               'sync_catalog', 'guard_sync_floor',
                               -- TM-291: a POS day's batch follows its orders, never rolled back
@@ -148,7 +150,7 @@ select is((select string_agg(x.tbl || ':' || x.names, E'\n' order by x.tbl colla
             'recipe:sync_catalog',
             'staff:pin_change_ends_tokens,staff_push_active,sync_catalog',
             'staff_location:guard_fixed_columns,staff_location_mirror_active,sync_catalog',
-            'stock_movement:no_row_mutation,no_truncate,stock_level_add',
+            'stock_movement:keep_counted_stock,no_row_mutation,no_truncate,stock_level_add',
             'sync_change:guard_fixed_columns,touch_sync',
             'sync_counter:guard_sync_counter,guard_sync_floor,no_row_delete,no_truncate',
             'tenant:record_tax_default_change,sync_settings_changed,sync_tax_default_changed'),
