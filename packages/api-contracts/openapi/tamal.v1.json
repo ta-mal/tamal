@@ -4019,6 +4019,15 @@
             "description": "Dishes that get a recipe or a new version of it.",
             "title": "Recipes",
             "type": "integer"
+          },
+          "replaced_recipes": {
+            "default": [],
+            "description": "Dishes that already have another recipe: this one replaces it.",
+            "items": {
+              "type": "string"
+            },
+            "title": "Replaced Recipes",
+            "type": "array"
           }
         },
         "required": [
@@ -4562,7 +4571,7 @@
           },
           "yield_pct": {
             "default": "",
-            "description": "1 to 100. Empty = 100.",
+            "description": "Above 1, to 100. Empty = 100.",
             "maxLength": 200,
             "title": "Yield Pct",
             "type": "string"

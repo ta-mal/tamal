@@ -219,7 +219,7 @@ class IngredientImportRow(Model):
     unit: ImportText = Field(default="", description="kg, l or pza (also g or ml).")
     cost: ImportText = Field(default="", description="Pesos per `unit`, without IVA.")
     min_qty: ImportText = Field(default="", description="In `unit`. Empty = no minimum.")
-    yield_pct: ImportText = Field(default="", description="1 to 100. Empty = 100.")
+    yield_pct: ImportText = Field(default="", description="Above 1, to 100. Empty = 100.")
     use_file_cost: bool = Field(
         default=False, description="For an ingredient you already have: take this row's cost."
     )
@@ -283,6 +283,9 @@ class ImportCheck(Model):
     new_ingredients: int
     changed_ingredients: int
     recipes: int = Field(description="Dishes that get a recipe or a new version of it.")
+    replaced_recipes: list[str] = Field(
+        default=[], description="Dishes that already have another recipe: this one replaces it."
+    )
 
 
 class ImportCreate(Model):
