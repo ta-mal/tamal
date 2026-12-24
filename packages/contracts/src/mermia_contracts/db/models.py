@@ -4,7 +4,7 @@ Regenerate with `python -m mermia_contracts.tools.gen_db_models` after
 `supabase db reset`. Source of truth: supabase/migrations.
 
 generator_version: 1
-migrations_sha256: 4a7c0dbe514d4c513f799bbc1b9cc5f0cbc46765c2e7b48bc0e2fba01b09b362
+migrations_sha256: 4887b981ed5745896cc7163cf17fc61fb5cb12804e325c0a67457e8997bd2394
 """
 
 import datetime as dt
@@ -704,6 +704,19 @@ class IngredientAliasRow(RowModel):
     pack_qty: Quantity | None = None
     pack_unit: str | None = None
     confirmed_by: UUID | None = None
+    created_at: AwareDatetime
+    updated_at: AwareDatetime
+    version: int
+
+
+class IngredientImportRow(RowModel):
+    """Row of public.ingredient_import. rls_class=T;perm=inventory.read."""
+
+    id: UUID
+    tenant_id: UUID
+    created_by: UUID
+    ingredient_ids: list[UUID]
+    recipes: JsonValue
     created_at: AwareDatetime
     updated_at: AwareDatetime
     version: int

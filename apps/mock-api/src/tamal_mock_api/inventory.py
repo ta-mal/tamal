@@ -20,6 +20,7 @@ from tamal_mock_api import demo
 from tamal_mock_api.kit import ApiError, find, not_found, patched
 
 D = Decimal
+type Changes[T] = dict[UUID, tuple[T | None, T]]
 SCOPE: ContextVar[str | None] = ContextVar("inventory_scope", default=None)
 _BIG = {"kg": ("g", D(1000)), "l": ("ml", D(1000))}
 
@@ -64,6 +65,10 @@ class InventoryState:
         # What each receipt replaced: the ingredient's cost and its IVA box.
         self.before_receipt: dict[UUID, tuple[Decimal | None, bool]] = {}
         self.counts: dict[UUID, inv.Count] = {}
+        # What each import (`ingredient_import`) changed, by id: before and after. And its answer
+        # by `Idempotency-Key`: a retry is the same import.
+        self.imports: dict[UUID, tuple[Changes[inv.Ingredient], Changes[inv.Recipe]]] = {}
+        self.import_keys: dict[str, inv.ImportResult] = {}
 
     # Ingredients ------------------------------------------------------------------------------
 

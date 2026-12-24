@@ -6,6 +6,15 @@ const pl = (n: number, one: string, many: string) => `${num.format(n)} ${n === 1
 const short = (name: string) =>
   Array.from(name).length > 40 ? Array.from(name).slice(0, 39).join('').trimEnd() + '…' : name;
 
+/** "8 insumos y 2 recetas"; empty when there is nothing. */
+const imported = (ingredients: number, recipes: number) =>
+  [
+    ingredients === 0 ? '' : pl(ingredients, 'insumo', 'insumos'),
+    recipes === 0 ? '' : pl(recipes, 'receta', 'recetas'),
+  ]
+    .filter((part) => part !== '')
+    .join(' y ');
+
 export const INVENTORY_ES = {
   shell: {
     insumos: 'Insumos',
@@ -141,6 +150,54 @@ export const INVENTORY_ES = {
     guardar: 'Guardar receta',
   },
 
+  importar: {
+    boton: 'Importar',
+    titulo: 'Importar insumos',
+    paso1: 'Descarga la plantilla',
+    paso1Texto: 'Se abre en Excel. Trae tres ejemplos.',
+    descargar: 'Descargar plantilla',
+    paso2: 'Llénala y súbela',
+    paso2Texto: 'Antes de guardar vas a ver si algo está mal.',
+    elegir: 'Elegir archivo',
+    vacio: 'El archivo no trae insumos. Llena la plantilla y súbela otra vez.',
+    nadaGuardado: 'Todavía no se guarda nada.',
+    porCorregir: (n: number) =>
+      n === 0 ? 'Todo listo para guardar' : `Falta corregir ${pl(n, 'fila', 'filas')}`,
+    listas: (n: number) => `${pl(n, 'fila está lista', 'filas están listas')}.`,
+    sinCambios: 'No hay cambios que guardar',
+    fila: (n: number) => `Fila ${n}`,
+    filaReceta: (n: number) => `Recetas, fila ${n}`,
+    sinNombre: 'Sin nombre',
+    guardar: (ingredients: number, recipes: number) =>
+      `Guardar ${imported(ingredients, recipes)}`.trimEnd(),
+    guardado: (ingredients: number, recipes: number) => {
+      const word = ingredients === 0 ? 'guardada' : 'guardado';
+      return `${imported(ingredients, recipes)} ${word}${ingredients + recipes === 1 ? '' : 's'}`;
+    },
+    deshecho: 'Importación deshecha',
+    quitar: 'Quitar fila',
+    regresar: 'Regresar fila',
+    quitada: 'No se va a importar',
+    corregida: 'Corregida',
+    yaExiste: 'Ya lo tienes',
+    dejar: (money: string) => `Dejar en ${money}`,
+    dejarIgual: 'Dejar como está',
+    cambiar: (money: string) => `Cambiar a ${money}`,
+    por: (unit: string) => `por ${unit}`,
+    /** By the field of the row, as the wire names it. */
+    campos: {
+      name: 'Insumo',
+      unit: 'Se mide en',
+      cost: 'Costo sin IVA',
+      min_qty: 'Queda poco si hay menos de',
+      yield_pct: 'Se aprovecha ya limpio',
+      dish: 'Platillo',
+      ingredient: 'Insumo',
+      qty: 'Cantidad',
+    },
+    buscarPlatillo: 'Buscar platillo',
+  },
+
   avisos: {
     insumoGuardado: (name: string) => `Insumo guardado: ${short(name)}`,
     llegadaGuardada: (qty: string, name: string) => `Llegada guardada: ${qty} de ${short(name)}`,
@@ -177,6 +234,7 @@ export const INVENTORY_ES = {
       `${short(name)} ya está en la receta. Cambia su cantidad.`,
     rinde: 'Escribe cuánto rinde, por ejemplo 2 L.',
     guardar: 'No se pudo guardar. Revisa tu conexión e intenta de nuevo.',
+    revisar: 'No se pudo revisar. Revisa tu conexión e intenta de nuevo.',
     cargar: 'No se pudo cargar. Revisa tu conexión e intenta de nuevo.',
   },
 
@@ -198,6 +256,9 @@ export const INVENTORY_ES = {
     listaIngredientes: 'Ingredientes de la receta',
     listaMovimientos: 'Últimos movimientos',
     listaCambios: 'Cambios del conteo',
+    listaFilas: 'Filas por corregir',
+    quitarFila: (row: string) => `Quitar ${row}`,
+    celda: (field: string, row: string) => `${field}, ${row}`,
     cantidadContada: (name: string, unit: string) => `¿Cuánto hay de ${name}? En ${unit}`,
     cantidadIngrediente: (name: string, unit: string) => `Cantidad de ${name}, en ${unit}`,
     quitarIngrediente: (name: string) => `Quitar ${name}`,

@@ -303,6 +303,19 @@ describe('errors', () => {
     expect(await failure(api.call('getMe'))).toMatchObject({ code: 'bad_response', status: 200 });
   });
 
+  it('gives a file back whole, with its bytes as they came (TM-186)', async () => {
+    const type = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
+    const bytes = new Uint8Array([0x50, 0x4b, 0x03, 0x04, 0xff, 0xfe, 0x00]);
+    const { api } = setup([
+      new Response(bytes, { headers: { 'Content-Type': type } }),
+      new Response('<html>', { headers: { 'Content-Type': 'text/html' } }),
+    ]);
+    const file = await api.call('getImportTemplate');
+    expect(new Uint8Array(await file.arrayBuffer())).toEqual(bytes);
+    const error = await failure(api.call('getImportTemplate'));
+    expect(error).toMatchObject({ code: 'bad_response', status: 200 });
+  });
+
   it('reports a server that cannot be reached', async () => {
     const { api } = setup([
       () => {

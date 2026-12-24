@@ -9,7 +9,7 @@ receipt on an expense now; a purchase photo, a CFDI or a waste photo later).
   purpose takes only some types (`ALLOWED`): a receipt is an image or a PDF, a purchase's CFDI an
   XML (only one whose root is `cfdi:Comprobante`, never an SVG or an XHTML) or a PDF; anything
   else is `415`. Over 5 MiB is `413`, said before the body is read when the header says so
-  (`_Capped`).
+  (`Capped`).
 - The same bytes for ANOTHER purpose are `409`: the answer never carries the other file's id.
 - The permission depends on the purpose (`ACCESS`, the only place that says so): the receipt of an
   expense is `finance.write` to upload and `finance.read` to open. A file of another tenant is
@@ -196,10 +196,12 @@ def _too_large() -> ApiError:
     )
 
 
-class _Capped(APIRoute):
+class Capped(APIRoute):
     """As `pos_push._ByteCountedRoute`: a request with no bearer token buffers nothing, the
     declared length is checked before a byte is read, and the bytes are counted as they arrive
     (a chunked body has no length, and a header can say less than what follows)."""
+
+    refusal = staticmethod(_too_large)
 
     def get_route_handler(self) -> Callable[[Request], Coroutine[Any, Any, Response]]:
         handler = super().get_route_handler()
@@ -213,12 +215,12 @@ class _Capped(APIRoute):
                 raise unauthenticated()  # before a byte is read: strangers buffer nothing
             declared = request.headers.get("content-length", "")
             if declared.isdigit() and int(declared) > MAX_BYTES + ENVELOPE:
-                raise _too_large()
+                raise self.refusal()
             body = bytearray()
             async for chunk in request.stream():
                 body += chunk
                 if len(body) > MAX_BYTES + ENVELOPE:
-                    raise _too_large()
+                    raise self.refusal()
             whole = bytes(body)
 
             async def replay() -> Message:
@@ -229,7 +231,7 @@ class _Capped(APIRoute):
         return capped
 
 
-router = APIRouter(route_class=_Capped)
+router = APIRouter(route_class=Capped)
 
 
 def storage() -> FileStorage:

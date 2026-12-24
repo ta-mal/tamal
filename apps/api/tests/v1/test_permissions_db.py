@@ -124,6 +124,8 @@ BODIES: dict[tuple[str, str], dict[str, Any]] = {
         "base_unit": "g",
         "default_supplier_id": str(uuid4()),
     },
+    # Nothing to import: a holder gets 422 and writes nothing.
+    ("POST", "/v1/ingredients/import"): {"location_id": str(uuid4()), "draft": {}},
     # A dish that does not exist: a holder gets 404 and writes nothing.
     ("POST", "/v1/recipes"): {
         "target_kind": "menu_item",
@@ -245,6 +247,8 @@ def test_every_account_route_but_me_declares_a_permission() -> None:
 def _call(client: TestClient, auth_id: UUID, method: str, path: str) -> Any:
     url = re.sub(r"\{\w+\}", lambda _: str(uuid4()), path)
     body = BODIES.get((method, path), {})
+    if path == "/v1/ingredients/import/read":  # a file, not JSON: a holder gets 422
+        return client.post(url, headers=_as(auth_id), files={"file": b"x"})
     return client.request(
         method, url, headers=_as(auth_id), json=body, params=PARAMS.get((method, path))
     )

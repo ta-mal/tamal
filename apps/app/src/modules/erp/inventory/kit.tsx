@@ -128,6 +128,12 @@ export function FormSheet({
       form.current?.querySelector<HTMLElement>('[data-first]')?.focus();
     }
   }, []);
+  useEffect(() => {
+    // in a long form it would come up out of sight
+    if (failure !== null) {
+      form.current?.querySelector('.notice-error')?.scrollIntoView({ block: 'nearest' });
+    }
+  }, [failure]);
   const footer = ask ? (
     <div className="inv-ask" role="group" aria-label={T.avisos.salirTitulo}>
       <p role="alert">

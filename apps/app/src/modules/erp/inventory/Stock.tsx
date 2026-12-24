@@ -3,6 +3,7 @@ import type { Ingredient, StockItem } from '@tamal/api-client';
 import { Icon } from '../../../ui/Icon';
 import { useServerData } from '../../admin/kit';
 import { Count, hasDraft } from './Count';
+import { ImportSheet } from './ImportSheet';
 import { IngredientSheet } from './IngredientSheet';
 import { INVENTORY_ES as T } from './inventoryStrings';
 import { costText, Find, Loading, Mark, type SectionProps } from './kit';
@@ -10,7 +11,7 @@ import { ReceiptSheet } from './ReceiptSheet';
 import { type Item, matches, qtyText, stockItems } from './rules';
 import { WasteSheet } from './WasteSheet';
 
-type Open = { kind: 'receipt' | 'waste' | 'new' } | { kind: 'item'; id: string };
+type Open = { kind: 'receipt' | 'waste' | 'new' | 'import' } | { kind: 'item'; id: string };
 
 /** Insumos: how much is left of what is bought, low ones first. */
 export function Stock({ access, place, tabs, picker }: SectionProps) {
@@ -125,6 +126,19 @@ export function Stock({ access, place, tabs, picker }: SectionProps) {
             <span>{T.insumos.nuevo}</span>
           </button>
         )}
+        {canWrite && (
+          <button
+            type="button"
+            className="inv-new is-text"
+            disabled={data === null}
+            onClick={() => {
+              setOpen({ kind: 'import' });
+            }}
+          >
+            <Icon name="upload" />
+            <span>{T.importar.boton}</span>
+          </button>
+        )}
         {picker}
       </div>
       {(data === null || failed !== null) && <Loading failed={failed} reload={reload} />}
@@ -177,6 +191,15 @@ export function Stock({ access, place, tabs, picker }: SectionProps) {
           access={access}
           place={place}
           items={items}
+          ingredients={data.ingredients}
+          onSaved={reload}
+          onClose={close}
+        />
+      )}
+      {open?.kind === 'import' && data !== null && (
+        <ImportSheet
+          access={access}
+          place={place}
           ingredients={data.ingredients}
           onSaved={reload}
           onClose={close}

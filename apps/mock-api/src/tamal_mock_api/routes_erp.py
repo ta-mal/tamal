@@ -11,7 +11,7 @@ from tamal_contracts import inventory as inv
 from tamal_contracts import purchasing as pu
 from tamal_contracts.common import ErrorCode, ErrorResponse, Page
 from tamal_contracts.permissions import Permission as P
-from tamal_mock_api import costs, demo
+from tamal_mock_api import costs, demo, ingredient_import
 from tamal_mock_api.costs import SeesCosts
 from tamal_mock_api.inventory import in_scope
 from tamal_mock_api.kit import (
@@ -76,7 +76,7 @@ _FILE_REFUSED: dict[int | str, dict[str, Any]] = {
     **perm(P.inventory_read),
 )
 def get_import_template() -> Response:
-    return Response(b"", media_type=XLSX)
+    return Response(ingredient_import.template(), media_type=XLSX)
 
 
 @router.post(
@@ -88,7 +88,7 @@ def get_import_template() -> Response:
     **perm(P.inventory_write),
 )
 def read_import(file: Annotated[UploadFile, File(description="The .xlsx.")]) -> inv.ImportCheck:
-    return _import_check(inv.ImportDraft())
+    return _import_check(ingredient_import.read(file.file.read()))
 
 
 @router.post(
@@ -113,7 +113,7 @@ def check_import(body: inv.ImportDraft) -> inv.ImportCheck:
 def create_import(
     body: inv.ImportCreate, idempotency_key: IdempotencyKey = None
 ) -> inv.ImportResult:
-    return inv.ImportResult(id=uuid4(), new_ingredients=0, changed_ingredients=0, recipes=0)
+    return ingredient_import.save(STATE.inventory, STATE.full_menu(), body, idempotency_key)
 
 
 @router.delete(
@@ -126,13 +126,11 @@ def create_import(
     **perm(P.inventory_write),
 )
 def undo_import(id: UUID) -> None:
-    raise not_found("import")
+    ingredient_import.undo(STATE.inventory, id)
 
 
 def _import_check(draft: inv.ImportDraft) -> inv.ImportCheck:
-    return inv.ImportCheck(
-        draft=draft, problems=[], existing=[], new_ingredients=0, changed_ingredients=0, recipes=0
-    )
+    return ingredient_import.plan(STATE.inventory, STATE.full_menu(), draft).check
 
 
 crud(

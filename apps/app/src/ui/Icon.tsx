@@ -8,9 +8,12 @@ import {
   Check,
   ChevronLeft,
   ChevronUp,
+  CircleAlert,
   ClipboardList,
   Clock,
+  Download,
   Ellipsis,
+  FileUp,
   type LucideIcon,
   Minus,
   Package,
@@ -20,6 +23,7 @@ import {
   Plus,
   Printer,
   Receipt,
+  RotateCcw,
   Search,
   Send,
   ShoppingBag,
@@ -75,6 +79,10 @@ const ICONS = {
   truck: Truck,
   goodsIn: PackagePlus,
   count: ClipboardList,
+  download: Download,
+  upload: FileUp,
+  alert: CircleAlert,
+  undo: RotateCcw,
 } as const satisfies Record<string, LucideIcon>;
 
 export type IconName = keyof typeof ICONS;

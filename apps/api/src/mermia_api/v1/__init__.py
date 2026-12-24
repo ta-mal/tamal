@@ -13,6 +13,7 @@ from . import (
     files,
     finance,
     floor,
+    ingredient_import,
     inventory,
     menu,
     menu_categories,
@@ -53,6 +54,8 @@ router.include_router(menu_modifier_groups.router)  # TM-155: modifier groups
 router.include_router(floor.router)  # TM-156: floor areas, tables and prep stations
 router.include_router(staff.router)  # TM-157: staff, roles and PINs
 router.include_router(inventory.router)  # TM-179: ingredients and storage areas
+router.include_router(ingredient_import.router)  # TM-186: ingredients and recipes from a file
+router.include_router(ingredient_import.upload)
 router.include_router(recipes.router)  # TM-180: recipes and sub-recipes
 router.include_router(stock.router)  # TM-181: stock on hand, the ledger and adjustments
 router.include_router(stock_entries.router)  # TM-184: goods in, waste and quick counts
