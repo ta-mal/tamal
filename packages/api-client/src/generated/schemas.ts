@@ -1,5 +1,5 @@
 /**
- * Generated from packages/api-contracts/openapi/tamal.v1.json (contract 0.90.0).
+ * Generated from packages/api-contracts/openapi/tamal.v1.json (contract 0.91.0).
  * Do not edit: run `pnpm generate:api`.
  */
 export type AdjustmentKind = 'opening_balance' | 'manual_adjustment';
@@ -893,6 +893,7 @@ export interface Dashboard {
   average_ticket: Metric;
   bottom_items: ItemPerformance[];
   cost_of_goods: Metric;
+  /** Always null: the money lost is in `GET /v1/reports/losses`. */
   detected_losses?: DetectedLosses | null;
   end: string;
   /** The statement's gross_profit (waste subtracted) over its net_sales. */
@@ -1910,6 +1911,82 @@ export interface LocationUpdate {
   /** Send it to get a 409 instead of overwriting. */
   version?: number | null;
   waiters_collect?: boolean | null;
+}
+
+/**
+ * An ingredient, its branches added together.
+ */
+export interface LossLine {
+  base_unit: BaseUnit;
+  ingredient_id: string;
+  /**
+   * @minLength 1
+   * @maxLength 120
+   */
+  name: string;
+  /** In the base unit: missing (what was found again off) or wasted. */
+  qty: DecimalString;
+  /** In how many counts, or in how many waste entries. */
+  times: number;
+  /** Centavos, >= 0. */
+  value: Centavos;
+}
+
+export interface LossPart {
+  lines: LossLine[];
+  /** The sum of its lines. */
+  value: Centavos;
+}
+
+/**
+ * A purchase that raised an ingredient's cost 20 % or more.
+ */
+export interface PriceRiseLine {
+  base_unit: BaseUnit;
+  /** Of `qty`, what was missing in a count or wasted since: in the other parts already, so not in `value`. */
+  counted_elsewhere_qty: DecimalString;
+  document_date: string;
+  ingredient_id: string;
+  /**
+   * @minLength 1
+   * @maxLength 120
+   */
+  name: string;
+  /** Pesos per unit as a decimal string (not centavos), net of IVA. */
+  new_unit_cost: DecimalString;
+  /** The ingredient's cost just before it. */
+  old_unit_cost: DecimalString;
+  purchase_id: string;
+  /** Bought and paid, in the base unit. */
+  qty: DecimalString;
+  /** What was paid over the old cost for `qty` - `counted_elsewhere_qty`. */
+  value: Centavos;
+}
+
+export interface PriceRisePart {
+  lines: PriceRiseLine[];
+  /** The sum of its lines. */
+  value: Centavos;
+}
+
+/**
+ * Money lost between two days, each peso once (contract section 4). Most money first.
+ */
+export interface LossReport {
+  /** Closed a count in these days. */
+  counted_location_ids: string[];
+  end: string;
+  location_id: string | null;
+  price_rises: PriceRisePart;
+  /** Null while no location has a count. */
+  shortage: LossPart | null;
+  start: string;
+  /** The sum of the three parts; null while no location has a count. */
+  total: Centavos | null;
+  /** Did not: what is missing there is not known, so the total is not complete. */
+  uncounted_location_ids: string[];
+  /** The income statement's `waste_value` of the same days. */
+  waste: LossPart;
 }
 
 export type SessionKind = 'account' | 'pin';
@@ -4606,6 +4683,15 @@ export type UpsertRecipeHeaders = {
 };
 
 export type GetDashboardParams = {
+  /** First business date, inclusive. */
+  start: string;
+  /** Last business date, inclusive. */
+  end: string;
+  /** None = every location you can see. */
+  location_id?: string | null;
+};
+
+export type GetLossesParams = {
   /** First business date, inclusive. */
   start: string;
   /** Last business date, inclusive. */

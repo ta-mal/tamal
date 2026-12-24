@@ -4,7 +4,9 @@ The profit is NOT computed here: it is the income statement's total (`finance.re
 for the range and for the same-length range just before it, so the two screens always agree. Only
 the tickets (closed, not voided, as `app.v_daily_sales` counts them) are read apart. Ranking dishes
 (#1112) comes from `app.read_dish_performance`, on the income statement's cost basis;
-`detected_losses` waits for counts; `open_alerts` is the count of `GET /v1/alerts` (#212).
+`detected_losses` stays null: the money lost is `GET /v1/reports/losses` (#210), apart, so it never
+makes this one wait;
+`open_alerts` is the count of `GET /v1/alerts` (#212).
 """
 
 import calendar

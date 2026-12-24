@@ -5401,7 +5401,7 @@ insert into public.ingredient_price (id, tenant_id, ingredient_id, unit_price_ne
 ('ea11cb2e-97bf-5020-a422-9ab944996e67', '03299e41-28bd-5779-bcc6-0e5e76580fad', '405d9377-6443-5ab1-85a2-5db694b6430c', '18.000000', '2026-08-01', null, 'cfdi', 'fa65ded0-b6f4-5735-9d1e-0b7c24797468', 'confirmed'),
 ('fef25300-e560-5d2c-a719-569d8ed59b89', '03299e41-28bd-5779-bcc6-0e5e76580fad', '53a3bc76-13f3-5c6b-a16c-0f1159d7cbef', '17.000000', '2026-08-01', null, 'cfdi', 'fa65ded0-b6f4-5735-9d1e-0b7c24797468', 'confirmed'),
 ('9732a892-1de3-5cbe-8cba-3664832494d9', '03299e41-28bd-5779-bcc6-0e5e76580fad', '230db20a-30e2-5a96-87a0-6e2a2e9eed6c', '42.000000', '2026-08-01', null, 'cfdi', 'fa65ded0-b6f4-5735-9d1e-0b7c24797468', 'confirmed'),
-('b9a323c1-3aac-58c3-a5a1-ad86aacda58b', '03299e41-28bd-5779-bcc6-0e5e76580fad', '02e0d236-956a-5fb2-a6fb-c4d1f4630a53', '0.222000', '2026-12-01', null, 'manual', 'dfcb6d74-bcfa-5cf4-ada1-49dfd3141a27', 'confirmed');
+('b9a323c1-3aac-58c3-a5a1-ad86aacda58b', '03299e41-28bd-5779-bcc6-0e5e76580fad', '02e0d236-956a-5fb2-a6fb-c4d1f4630a53', '0.222000', '2026-12-01', null, 'manual', 'purchase:dfcb6d74-bcfa-5cf4-ada1-49dfd3141a27', 'confirmed');
 
 -- ingredient_alias: 60 rows
 insert into public.ingredient_alias (id, tenant_id, supplier_id, source_text, ingredient_id) values

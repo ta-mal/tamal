@@ -6,6 +6,11 @@ export interface Asked {
   place: string | null;
 }
 
+/** Instead of a count's id: Conteos opens with a new one started (#210). */
+export const NEW_COUNT = 'new';
+/** Conteos opens on the last count, also with one half typed, which stays as it was (#210). */
+export const LAST_COUNT = 'last';
+
 let asked: Asked | null = null;
 
 /** Said just before going to Inventario, which reads it once. */

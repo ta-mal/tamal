@@ -4,6 +4,7 @@ import { Icon } from '../../../ui/Icon';
 import { useServerData } from '../../admin/kit';
 import { pesos } from '../costing/costing';
 import { useBusinessDate } from '../finance/businessDay';
+import { NEW_COUNT } from './ask';
 import { Count, hasDraft } from './Count';
 import { IngredientSheet } from './IngredientSheet';
 import { INVENTORY_ES as T } from './inventoryStrings';
@@ -19,7 +20,9 @@ export function Counts({ access, place, tabs, picker, asked }: SectionProps) {
   const when = useId();
   const [chosen, setChosen] = useState<string | null>(asked);
   const [open, setOpen] = useState<string | null>(null);
-  const [counting, setCounting] = useState(() => asked === null && hasDraft(place));
+  const [counting, setCounting] = useState(
+    () => asked === NEW_COUNT || (asked === null && hasDraft(place)),
+  );
   const { data, failed, reload } = useServerData<{
     ingredients: Ingredient[];
     stock: StockItem[];
@@ -39,7 +42,7 @@ export function Counts({ access, place, tabs, picker, asked }: SectionProps) {
     T.errores.cargar,
   );
   const items = data === null ? [] : stockItems(data.ingredients, data.stock, place);
-  if (counting && data !== null) {
+  if (counting && data !== null && (items.length > 0 || asked !== NEW_COUNT)) {
     return (
       <Count
         access={access}

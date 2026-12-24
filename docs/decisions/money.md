@@ -6,6 +6,7 @@ Owner: both founders. Rules: `docs/tamal/03-api-contract.md` section 4, `tamal_c
 
 Status (2026-12-22): card fees are by card terminal, each with its percentage (TM-1400, contract v0.73.0, waits on ERMO's approval); inventory shortages (TM-1375, contract v0.71.0) and waste (TM-1356, contract v0.69.0) are subtracted from the profit, both wait on ERMO's approval; a cost the statement counts as $0 is always said (TM-1376), and so are unlinked purchases and held orders (TM-1377); delivery app commissions have a ready expense category (TM-1378); integer centavos; prices include IVA; one totals engine; POS sales facts take its amounts, within provisional plausibility bounds that wait on ERMO (TM-291, on main with #332).
 
+- 2026-12-24: #210 (in progress, branch `TM-210-money-lost`, contract v0.91.0, no migration): "Dinero perdido" in Finanzas, each peso once (entry below, proposed).
 - 2026-12-24: #212 (in progress, branch `TM-212-alerts`, contract v0.90.0, migration): the four alerts, with the figures of Conteos and Costos (entry below, proposed).
 - 2026-12-24: #208 (in progress, branch `TM-208-count-differences`, no contract change, no migration): what each count found missing, in units and pesos (entry below, proposed).
 - 2026-12-24: #202 (in progress, branch `TM-202-supplier-invoices`, contract v0.86.0, migration): an invoice line saved as an expense is subtracted once and leaves the "compras sin insumo" sentence (entry below, proposed).
@@ -34,6 +35,24 @@ Status (2026-12-22): card fees are by card terminal, each with its percentage (T
 - Pay-at-table commission is in `product-scope.md`, "Pay-at-table QR".
 
 ## Decisions
+
+### 2026-12-24 · What counts as money lost, each peso once: TM-210
+
+- Status: proposed
+- Recorded by: the TM-210 PR (author p0sin; no review yet). The rules and the card ("Total y tres partes") were approved by Arturo (issue #210).
+- Why: the owner reads one figure as money that left the business, so it must agree with Conteos and the income statement and never count a kilo twice.
+- What it means:
+  - The parts are the net shortages over tolerance of the month's counts, the income statement's waste, and what was paid over the cost before by each purchase that raised it 20 % or more. The rules are in the contract, section 4, "Money lost".
+  - A kilo bought at the new cost and then missing or wasted is already in the other parts at the new cost, so it leaves the rise. Beef from $0.10 to $0.15 the gram, 1,000 g bought, 200 missing and 200 wasted since: the rise is 600 g, $30.00.
+  - Each lost kilo comes off one rise, the newest purchase first; only what is left goes on to the rise before. From $0.10, 1,000 g at $0.15 and 1,000 g at $0.20, then 1,000 g missing at $0.20: the second rise is all in the shortage and the first keeps its $50.00.
+  - A kilo lost at the old cost or less holds nothing of the rise and takes nothing off it.
+  - A purchase is compared with the last cost set before it, a receipt of the same morning included: a receipt is a purchase, not a cost typed by hand. A cost really typed by hand still wins over an invoice of that day.
+  - The figure has its own route and is not in the dashboard's answer (`detected_losses` stays null), so Resumen never waits for it.
+  - The rise is taken from what was paid, not from the unit cost, which is rounded.
+  - Only the days asked are looked at: what is missing or wasted next month does not change this month's rise.
+  - With no count there is no total and no zero, but an invitation to count. With some branches counted the total says it is incomplete.
+  - The subscription price beside it (asked in the issue) is left out: it is not in the approved design, and the system does not hold it.
+- Links: #210, `packages/api-contracts/src/tamal_contracts/losses.py` and its `tests/test_losses.py`, `apps/api/tests/pos/test_losses_route_db.py`.
 
 ### 2026-12-24 · When an alert starts, comes back and ends: TM-212
 
