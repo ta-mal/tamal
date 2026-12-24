@@ -1,6 +1,7 @@
 # 03 - Tamal API contract (v0.34)
 
-Date: 2026-12-02. Status: **proposed, v0.86.0** (`API_VERSION` 0.86.0; v0.86.0, 2026-12-24, #202, Arturo decided: a supplier's CFDI becomes a purchase, additive:
+Date: 2026-12-02. Status: **proposed, v0.87.0** (`API_VERSION` 0.87.0; v0.87.0, 2026-12-24, #212, Arturo decided: `DELETE /v1/alerts/{id}/ack` undoes marking an alert as
+seen, additive; a seen alert is open again only when its problem gets worse; v0.86.0, 2026-12-24, #202, Arturo decided: a supplier's CFDI becomes a purchase, additive:
 `POST /v1/purchases/{id}/confirm` takes a `PurchaseConfirm` (each line is an ingredient, an expense or left out; `payment_method` when one is an
 expense), `PurchaseLine` says what we would do with it, `Purchase.cancel` what cancelling would change, `PurchaseImportResult.already_saved`
 replaces the `409` of an invoice imported twice; v0.85.0, 2026-12-24, #186, Arturo decided: import ingredients and recipes from a

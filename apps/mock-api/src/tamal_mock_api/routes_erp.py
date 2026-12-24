@@ -1041,7 +1041,7 @@ def get_sales_report(
     summary="List alerts",
     description="A caller without `costing.read` (a PIN session) gets no cost alert: "
     "`price_increase`, `inventory_variance` and `margin_breach` carry prices, a count's money "
-    "or a dish's food cost.",
+    "or a dish's food cost. A seen alert is open again when its problem gets worse.",
     **perm(P.alerts_read),
 )
 def list_alerts(
@@ -1068,6 +1068,20 @@ def acknowledge_alert(id: UUID, body: f.AlertAck) -> f.Alert:
             "acknowledged_by": demo.MARISOL,
             "acknowledged_at": _now(),
         }
+    )
+
+
+@router.delete(
+    "/alerts/{id}/ack",
+    tags=["Alerts"],
+    summary="Mark an alert as not seen",
+    description="Undoes `POST .../ack`: the alert is open again if its problem still lasts.",
+    **perm(P.alerts_read),
+)
+def reopen_alert(id: UUID) -> f.Alert:
+    alert = find(demo.ALERTS, id, "alert")
+    return alert.model_copy(
+        update={"status": f.AlertStatus.open, "acknowledged_by": None, "acknowledged_at": None}
     )
 
 
