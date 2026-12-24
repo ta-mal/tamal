@@ -692,6 +692,9 @@ Functions to write with these tables (SQL, in centavos):
   gets the opposite `count_adjustment` in the first count after it (trigger `app.keep_counted_stock`),
   so the stock stays as counted and that count's shortage changes instead. So does the cancelling of a
   purchase or receipt that came in before the count (#202).
+- A price that is deleted (trigger `app.recost_movements`, TM-1470) leaves what used it: movements, expected counts and
+  waste entries take the cost left for their day. It is the only update the ledger allows (`app.block_movement_change`):
+  `unit_cost` and `value`, never a quantity, a day or a source.
 - `daily_fixed_cost(location, date)`: recurring expenses and payroll spread over the open days.
 - `read_sales_goals(location, after, limit)` and `replace_sales_goals(location, goals)` over
   `sales_goal` (`location_id`, `weekday` 1 to 7, `amount` centavos above 0; one per location and

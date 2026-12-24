@@ -722,3 +722,47 @@ def test_a_line_that_is_not_the_rest_of_the_void_takes_nothing_from_it(
     _void_some(kitchen, order, order.lines[0], "1", differs={differs: other[differs]})
     kitchen.run()
     _assert_books(kitchen, cooked="3", wasted="2", entries=["2"])
+
+
+def test_a_wrong_price_taken_back_leaves_the_sales_and_the_waste(kitchen: Kitchen) -> None:
+    """TM-1472: what was sold, given back and wasted at a mistyped cost takes the right one."""
+
+    def money() -> list[tuple[str, Decimal, int]]:
+        rows = kitchen.rig.conn.execute(
+            "select kind::text, unit_cost, value from public.stock_movement"
+            " where ingredient_id = %s order by kind::text, value",
+            (kitchen.a,),
+        ).fetchall()
+        kitchen.rig.conn.rollback()
+        return [(r[0], r[1], r[2]) for r in rows]
+
+    kitchen.sold()
+    kitchen.run()  # sold before the mistake, at $0.02
+    kitchen.admin(
+        "insert into public.ingredient_price (tenant_id, ingredient_id, unit_price_net,"
+        " effective_from, source, source_ref) values (%s, %s, 20, '2026-01-02', 'manual', 'wrong')",
+        kitchen.rig.tenant, kitchen.a,
+    )  # fmt: skip
+    kitchen.sold()
+    gone, later = kitchen.sold(), kitchen.sold()
+    kitchen.run()
+    kitchen.void(gone, prepared=True)
+    kitchen.run()
+    assert (Decimal(20), -520_000) in [m[1:] for m in money()]
+    before = kitchen.on_hand(kitchen.a)
+    kitchen.admin("delete from public.ingredient_price where source_ref = 'wrong'")
+    right = Decimal("0.02")
+    assert money() == [("sale", right, -520)] * 4 + [("sale_return", right, 520),
+                                                     ("waste", right, -520)]  # fmt: skip
+    assert kitchen.on_hand(kitchen.a) == before
+    assert (
+        kitchen.rig.count(
+            "select c.value from public.waste_entry_cost c join public.waste_entry w"
+            " on w.id = c.waste_entry_id where w.order_line_id = %s",
+            gone.lines[0].id,
+        )
+        == 520
+    )
+    kitchen.void(later, prepared=False)  # a void after the correction gives back the right cost
+    kitchen.run()
+    assert money().count(("sale_return", right, 520)) == 2

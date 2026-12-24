@@ -188,6 +188,7 @@ This is where Tamal must be boringly exact. Rules: `03-api-contract.md` section 
   engine and the metrics already written keep working unchanged.
 - **Stock is an append-only ledger** (`stock_movement`). Stock on hand is its sum. A sale, a
   purchase, production, waste and a count each add rows; a mistake is fixed with another row.
+  Only what a row was worth can be corrected in place, when its price is taken back (TM-1470).
   The ledger can always explain itself, which is what makes "theoretical versus real" credible.
 - Multi-location from the start: every operational row carries `location_id`.
 
