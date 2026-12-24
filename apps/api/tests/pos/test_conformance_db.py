@@ -29,7 +29,7 @@ from route_rig import SECRETS, Clock, auth, client, proof_key, push_body, sessio
 from sales_rig import LUPITA, OWNER, SALES_TODAY
 from shift_rig import push_day
 from test_contract_conformance import NOT_BUILT, REAL, WANTED
-from v1_rig import VERIFIER
+from v1_rig import VERIFIER, linked_accounts
 
 from mermia_api.main import app
 from mermia_api.v1.files import storage
@@ -57,19 +57,15 @@ def seed(
         app.dependency_overrides[storage] = lambda: bucket
         review = Review(rig=rig, api=api, admin=admin)
         qr = Pairing(api=api, admin=admin, auth=review.auth)
-        for person in (OWNER, LUPITA):
-            review.auth[person] = uuid4()
-            admin.execute(
-                "update public.app_user set auth_user_id = %s where id = %s",
-                (review.auth[person], person),
-            )
-        try:
-            yield review, qr, Walk(api)
-        finally:
-            app.dependency_overrides.pop(token_verifier, None)
-            app.dependency_overrides.pop(storage, None)
-            qr.cleanup()
-            review.cleanup()
+        with linked_accounts(admin, OWNER, LUPITA) as linked:
+            review.auth.update(linked)
+            try:
+                yield review, qr, Walk(api)
+            finally:
+                app.dependency_overrides.pop(token_verifier, None)
+                app.dependency_overrides.pop(storage, None)
+                qr.cleanup()
+                review.cleanup()
 
 
 @pytest.fixture
