@@ -11,6 +11,8 @@
   `DELETE`, or `is_active: false`) a category with active items or active subcategories is
   `409 conflict` and changes nothing. A category made here is every location's, so it needs a scope
   over every location (the contract has no location on a category).
+- `target_food_cost_pct` (#1236) is the category's food-cost target (null clears it); the dishes
+  of the category use it unless they have their own.
 - One audit row per change (`menu_category.created|updated|archived`); the same values again write
   none. A `version` that is not the category's answers `409 version_conflict`. The devices pull the
   change through the `sync_catalog` trigger of `menu_category`.
@@ -45,9 +47,9 @@ CHANGED_ES = "Esta categoría cambió desde que la viste. Revísala otra vez."
 IN_USE_ES = (
     "Esta categoría todavía tiene productos o subcategorías activos. Archívalos o muévelos primero."
 )
-_NULLABLE = frozenset({"parent_id", "version"})
+_NULLABLE = frozenset({"parent_id", "version", "target_food_cost_pct"})
 
-_COLUMNS = "c.id, c.name, c.parent_id, c.sort_order, c.is_active, c.version"
+_COLUMNS = "c.id, c.name, c.parent_id, c.sort_order, c.is_active, c.version, c.target_food_cost_pct"
 _RESPONSES: dict[int | str, dict[str, Any]] = {
     404: {"model": ErrorResponse, "description": "`not_found`: not there, or not yours."},
     409: {
@@ -79,6 +81,7 @@ def _read(s: Session, id: UUID) -> c.MenuCategory:
         sort_order=row[3],
         is_active=row[4],
         version=row[5],
+        target_food_cost_pct=row[6],
     )
 
 
@@ -145,7 +148,13 @@ def list_menu_categories(
     ).fetchall()
     found = [
         c.MenuCategory(
-            id=r[0], name=r[1], parent_id=r[2], sort_order=r[3], is_active=r[4], version=r[5]
+            id=r[0],
+            name=r[1],
+            parent_id=r[2],
+            sort_order=r[3],
+            is_active=r[4],
+            version=r[5],
+            target_food_cost_pct=r[6],
         )
         for r in rows
     ]

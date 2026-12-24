@@ -2539,12 +2539,22 @@
             "title": "Suggested Price"
           },
           "target_food_cost_pct": {
-            "description": "Percent points as a decimal string: '34.1' means 34.1 %.",
+            "description": "The dish's effective target: its own, else its category's, else the restaurant's (since v0.83.0, #1236).",
             "examples": [
               "34.1"
             ],
             "pattern": "^-?[0-9]+(\\.[0-9]+)?$",
             "title": "Target Food Cost Pct",
+            "type": "string"
+          },
+          "target_source": {
+            "description": "Where `target_food_cost_pct` comes from (since v0.83.0, #1236).",
+            "enum": [
+              "dish",
+              "category",
+              "restaurant"
+            ],
+            "title": "Target Source",
             "type": "string"
           }
         },
@@ -2554,6 +2564,7 @@
           "price",
           "price_net",
           "target_food_cost_pct",
+          "target_source",
           "over_target",
           "confidence"
         ],
@@ -2707,12 +2718,22 @@
             "title": "Suggested Price"
           },
           "target_food_cost_pct": {
-            "description": "Percent points as a decimal string: '34.1' means 34.1 %.",
+            "description": "The dish's effective target: its own, else its category's, else the restaurant's (since v0.83.0, #1236).",
             "examples": [
               "34.1"
             ],
             "pattern": "^-?[0-9]+(\\.[0-9]+)?$",
             "title": "Target Food Cost Pct",
+            "type": "string"
+          },
+          "target_source": {
+            "description": "Where `target_food_cost_pct` comes from (since v0.83.0, #1236).",
+            "enum": [
+              "dish",
+              "category",
+              "restaurant"
+            ],
+            "title": "Target Source",
             "type": "string"
           }
         },
@@ -2722,6 +2743,7 @@
           "price",
           "price_net",
           "target_food_cost_pct",
+          "target_source",
           "over_target",
           "confidence",
           "as_of",
@@ -5369,6 +5391,23 @@
             "title": "Sort Order",
             "type": "integer"
           },
+          "target_food_cost_pct": {
+            "anyOf": [
+              {
+                "description": "Percent points as a decimal string: '34.1' means 34.1 %.",
+                "examples": [
+                  "34.1"
+                ],
+                "pattern": "^-?[0-9]+(\\.[0-9]+)?$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Since v0.83.0 (#1236): the food-cost target of the dishes of the category, in percent points ('30' is 30 %), 0 to 100. The effective target of a dish is its own, else its category's, else the restaurant's (`TenantSettings.target_food_cost_pct`); `DishCost.target_source` says which. Null: none set here, the next level applies. On a PATCH, null clears it and leaving it out changes nothing. Set by who may change the menu (`catalog.write`). Read on the back-office routes only: a POS device is sent null.",
+            "title": "Target Food Cost Pct"
+          },
           "version": {
             "title": "Version",
             "type": "integer"
@@ -5464,6 +5503,23 @@
               }
             ],
             "title": "Sort Order"
+          },
+          "target_food_cost_pct": {
+            "anyOf": [
+              {
+                "description": "Percent points as a decimal string: '34.1' means 34.1 %.",
+                "examples": [
+                  "34.1"
+                ],
+                "pattern": "^-?[0-9]+(\\.[0-9]+)?$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Since v0.83.0 (#1236): the food-cost target of the dishes of the category, in percent points ('30' is 30 %), 0 to 100. The effective target of a dish is its own, else its category's, else the restaurant's (`TenantSettings.target_food_cost_pct`); `DishCost.target_source` says which. Null: none set here, the next level applies. On a PATCH, null clears it and leaving it out changes nothing. Set by who may change the menu (`catalog.write`). Read on the back-office routes only: a POS device is sent null.",
+            "title": "Target Food Cost Pct"
           },
           "version": {
             "anyOf": [
@@ -5624,6 +5680,23 @@
             ],
             "description": "Where its ticket prints. None = nowhere.",
             "title": "Station Id"
+          },
+          "target_food_cost_pct": {
+            "anyOf": [
+              {
+                "description": "Percent points as a decimal string: '34.1' means 34.1 %.",
+                "examples": [
+                  "34.1"
+                ],
+                "pattern": "^-?[0-9]+(\\.[0-9]+)?$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Since v0.83.0 (#1236): the food-cost target of the dish, in percent points ('30' is 30 %), 0 to 100. The effective target of a dish is its own, else its category's, else the restaurant's (`TenantSettings.target_food_cost_pct`); `DishCost.target_source` says which. Null: none set here, the next level applies. On a PATCH, null clears it and leaving it out changes nothing. Set by who may change the menu (`catalog.write`). Read on the back-office routes only: a POS device is sent null.",
+            "title": "Target Food Cost Pct"
           },
           "tax_rate": {
             "description": "Fraction as a decimal string: '0.16' means 16 %. From 0 to 9.9999, up to 4 decimals.",
@@ -6025,6 +6098,23 @@
               }
             ],
             "title": "Station Id"
+          },
+          "target_food_cost_pct": {
+            "anyOf": [
+              {
+                "description": "Percent points as a decimal string: '34.1' means 34.1 %.",
+                "examples": [
+                  "34.1"
+                ],
+                "pattern": "^-?[0-9]+(\\.[0-9]+)?$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Since v0.83.0 (#1236): the food-cost target of the dish, in percent points ('30' is 30 %), 0 to 100. The effective target of a dish is its own, else its category's, else the restaurant's (`TenantSettings.target_food_cost_pct`); `DishCost.target_source` says which. Null: none set here, the next level applies. On a PATCH, null clears it and leaving it out changes nothing. Set by who may change the menu (`catalog.write`). Read on the back-office routes only: a POS device is sent null.",
+            "title": "Target Food Cost Pct"
           },
           "tax_rate": {
             "anyOf": [
@@ -15998,7 +16088,7 @@
   "info": {
     "description": "\nOne API for the Tamal app: the POS and the ERP are two modules over the same data.\n\n**Conventions** (full text in `docs/tamal/03-api-contract.md`):\n- Money is an integer number of **centavos**. Quantities, unit prices, percentages and rates\n  are **decimal strings** (`\"1.5\"`). Instants carry a UTC offset.\n- Every error has the same body: `{\"error\": {\"code\", \"message\", \"message_es\", ...}}`.\n- Lists are paged: `{\"items\": [...], \"next_cursor\": \"...\"}`.\n- `x-permission` on an operation is the permission the caller needs, and `x-role-permissions`\n  at the top of this document is what each role may do (`tamal_contracts.permissions`).\n- `userAuth` is a person's session (their account, or a PIN typed on a paired device);\n  `deviceAuth` is a paired POS device.\n",
     "title": "Tamal API",
-    "version": "0.82.0"
+    "version": "0.83.0"
   },
   "openapi": "3.1.0",
   "paths": {

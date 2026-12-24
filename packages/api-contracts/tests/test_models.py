@@ -691,3 +691,28 @@ def test_a_menu_item_has_no_minimum_weight_unless_set() -> None:
     for bad in ("0.0009", "0", "-1", "1000.1", 0.1):
         with pytest.raises(ValidationError):
             catalog.MenuItemUpdate.model_validate({"min_weight_kg": bad})
+
+
+def test_a_food_cost_target_is_per_category_and_per_dish() -> None:
+    """#1236: a category and a dish may carry a target; null clears, absent leaves; 0 to 100."""
+    from tamal_contracts import finance
+
+    assert catalog.MenuCategoryUpdate().model_fields_set == set()
+    assert catalog.MenuCategoryUpdate(target_food_cost_pct=None).model_fields_set == {
+        "target_food_cost_pct"
+    }
+    assert catalog.MenuItemUpdate(target_food_cost_pct=D("40")).target_food_cost_pct == 40
+    assert catalog.MenuItemUpdate.model_validate({"target_food_cost_pct": "0"})
+    for bad in ("101", "-1", "30.12345", "abc"):
+        for model in (catalog.MenuCategoryUpdate, catalog.MenuItemUpdate):
+            with pytest.raises(ValidationError):
+                model.model_validate({"target_food_cost_pct": bad})
+    category = catalog.MenuCategory(id=UUID(int=1), name="Bebidas", version=1)
+    assert category.target_food_cost_pct is None
+    assert "target_source" in finance.DishCost.model_fields
+    with pytest.raises(ValidationError):
+        finance.DishCost.model_validate(
+            {"menu_item_id": str(UUID(int=1)), "name": "x", "price": 1, "price_net": 1,
+             "target_food_cost_pct": "30", "target_source": "menu", "over_target": False,
+             "confidence": "missing"}
+        )  # fmt: skip

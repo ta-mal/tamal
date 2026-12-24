@@ -15,6 +15,7 @@ the last thing it sent.
 
 import datetime as dt
 from dataclasses import dataclass, replace
+from decimal import Decimal
 from typing import Literal
 from uuid import UUID, uuid4
 
@@ -98,6 +99,7 @@ class PosState:
         self.cash: dict[UUID, tuple[int, CashMovement]] = {}
         self.menu: dict[UUID, tuple[int, MenuItem]] = {}
         self.new_categories: list[MenuCategory] = []
+        self.changed_categories: dict[UUID, MenuCategory] = {}  # demo ones changed (#1236)
         # #1244: the clock of the change that stands for each dish's `is_available` (a manager's
         # mark from a tablet, or the back office's PATCH at the mock's clock); none until set.
         self.availability_clock: dict[UUID, dt.datetime] = {}
@@ -263,6 +265,34 @@ class PosState:
         the pull sends it to every device whose cursor is before it."""
         self.menu[item.id] = (self._next(), item)
 
+    def categories(self) -> list[MenuCategory]:
+        """The demo's categories, as changed, and the ones made in the menu editor."""
+        return [
+            *(self.changed_categories.get(m.id, m) for m in demo.CATEGORIES),
+            *self.new_categories,
+        ]
+
+    def change_category(self, category: MenuCategory) -> None:
+        made = [m.id for m in self.new_categories]
+        if category.id in made:
+            self.new_categories[made.index(category.id)] = category
+        else:
+            self.changed_categories[category.id] = category
+
+    def target_of(self, item_id: UUID) -> tuple[Decimal, Literal["dish", "category", "restaurant"]]:
+        """#1236: a dish's food-cost target from what the menu editor has set so far."""
+        item = next((m for m in self.full_menu() if m.id == item_id), None)
+        if item is not None and item.target_food_cost_pct is not None:
+            return item.target_food_cost_pct, "dish"
+        for category in self.categories():
+            if (
+                item is not None
+                and category.id == item.category_id
+                and category.target_food_cost_pct is not None
+            ):
+                return category.target_food_cost_pct, "category"
+        return self.settings[1].target_food_cost_pct, "restaurant"
+
     def change_location(self, location: Location) -> None:
         self.location = (self._next(), location)
 
@@ -270,6 +300,10 @@ class PosState:
         self.settings = (self._next(), settings)
 
     def menu_items(self) -> list[MenuItem]:
+        """The menu as a device gets it."""
+        return demo.for_device(self.full_menu())
+
+    def full_menu(self) -> list[MenuItem]:
         """The demo's menu, with the items changed or created since the mock started."""
         demo_ids = {m.id for m in demo.MENU_ITEMS}
         changed = [self.menu[m.id][1] if m.id in self.menu else m for m in demo.MENU_ITEMS]
@@ -290,7 +324,7 @@ class PosState:
     def menu_prices(self) -> MenuPrices:
         """What `price_changed` compares a pushed line with (#310). The demo has one price per
         item for every day, the one the menu shows now, with its tax rate (#462)."""
-        items = self.menu_items()
+        items = self.full_menu()
         prices = {m.id: m.price for m in items}
         rates = {m.id: m.tax_rate for m in items}
         groups = self.modifier_groups()
@@ -436,7 +470,9 @@ class PosState:
             settings=self.pos_settings()
             if any(isinstance(x, TenantSettings) for x in sent)
             else None,
-            menu_items=Changes[MenuItem](upserts=[x for x in sent if isinstance(x, MenuItem)]),
+            menu_items=Changes[MenuItem](
+                upserts=demo.for_device(x for x in sent if isinstance(x, MenuItem))
+            ),
             modifier_groups=Changes[ModifierGroup](
                 upserts=[x for x in sent if isinstance(x, ModifierGroup)]
             ),

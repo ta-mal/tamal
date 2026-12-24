@@ -7,8 +7,9 @@
 - Nothing is computed here: `app.dish_costs` (migrations/20261214090000_dish_costing_api.sql) takes
   the day's `dish_cost_snapshot`, or the engine's own cost when a dish with a recipe has none yet,
   and says `missing` (cost null, never 0) for a dish without a recipe or with an unpriced line.
-  The target is the restaurant's `target_food_cost_pct`; the suggested price (only when over target)
-  is rounded up to the step of `app.price_step_cents()`.
+  The target is the dish's effective one (#1236): its own, else its category's, else the
+  restaurant's `target_food_cost_pct`, with `target_source` saying which; the suggested price
+  (only when over target) is rounded up to the step of `app.price_step_cents()`.
 - `margin_after_card_fee` = net price - cost - the card fee (menu price x `card_fee_pct` x
   `app.card_fee_iva_factor()`, the IVA the bank charges on its fee), as if every sale were card.
 """
@@ -36,7 +37,7 @@ TAG = "Costing"
 _DISH = """
 select d.menu_item_id, d.name, d.category_id, d.price, d.price_net, d.cost, d.food_cost_pct,
   d.margin, d.target, d.over_target, d.suggested_price, d.confidence, d.recipe_id,
-  d.margin_after_card_fee
+  d.margin_after_card_fee, d.target_source
 from app.dish_costs(%(loc)s, coalesce(%(as_of)s::date, app.business_today(%(loc)s)), %(item)s) d
 where d.menu_item_id > %(after)s and (%(category)s::uuid is null or d.category_id = %(category)s)
   and (%(over)s::boolean is null or d.over_target = %(over)s)
@@ -56,6 +57,7 @@ def _dish(r: tuple[Any, ...]) -> f.DishCost:
         margin=r[7],
         margin_after_card_fee=r[13],
         target_food_cost_pct=r[8],
+        target_source=r[14],
         over_target=r[9],
         suggested_price=r[10],
         confidence=r[11],

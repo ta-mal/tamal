@@ -9,9 +9,18 @@ from enum import StrEnum
 from typing import Any
 from uuid import UUID
 
-from pydantic import Field
+from pydantic import Field, field_validator
 
-from tamal_contracts.common import Cents, Model, Name, NonNegativeCents, PositiveCents, Qty, Rate
+from tamal_contracts.common import (
+    Cents,
+    Model,
+    Name,
+    NonNegativeCents,
+    Pct,
+    PositiveCents,
+    Qty,
+    Rate,
+)
 
 _OPEN_PRICE = (
     "Since v0.16 (#310): 'precio abierto', priced when it is sold (market fish, the daily "
@@ -47,6 +56,24 @@ _MIN_PRICE = (
     "Null: none set. It counts only while `open_price` is true. "
     "Set by who may change the menu (`catalog.write`)."
 )
+_TARGET = (
+    "Since v0.83.0 (#1236): the food-cost target of {what}, in percent points ('30' is 30 %), "
+    "0 to 100. The effective target of a dish is its own, else its category's, else the "
+    "restaurant's (`TenantSettings.target_food_cost_pct`); `DishCost.target_source` says which. "
+    "Null: none set here, the next level applies. On a PATCH, null clears it and leaving it out "
+    "changes nothing. Set by who may change the menu (`catalog.write`). Read on the back-office "
+    "routes only: a POS device is sent null."
+)
+
+
+def _target(what: str) -> Any:
+    return Field(default=None, description=_TARGET.format(what=what))
+
+
+def _percent(pct: Decimal | None) -> Decimal | None:
+    if pct is not None and not 0 <= pct <= 100:
+        raise ValueError("a percentage from 0 to 100")
+    return pct
 
 
 def _min_kg() -> Any:
@@ -66,6 +93,7 @@ class MenuCategory(Model):
     parent_id: UUID | None = None
     sort_order: int = 0
     is_active: bool = True
+    target_food_cost_pct: Pct | None = _target("the dishes of the category")
     version: int
 
 
@@ -80,7 +108,10 @@ class MenuCategoryUpdate(Model):
     parent_id: UUID | None = None
     sort_order: int | None = None
     is_active: bool | None = None
+    target_food_cost_pct: Pct | None = _target("the dishes of the category")
     version: int | None = None
+
+    _check_target = field_validator("target_food_cost_pct")(_percent)
 
 
 class MenuItem(Model):
@@ -106,6 +137,7 @@ class MenuItem(Model):
     sold_by_weight: bool = Field(default=False, description=_SOLD_BY_WEIGHT)
     min_weight_kg: Qty | None = _min_kg()
     min_price: PositiveCents | None = Field(default=None, description=_MIN_PRICE)
+    target_food_cost_pct: Pct | None = _target("the dish")
     version: int
 
 
@@ -149,7 +181,10 @@ class MenuItemUpdate(Model):
     sold_by_weight: bool | None = Field(default=None, description=_SOLD_BY_WEIGHT)
     min_weight_kg: Qty | None = _min_kg()
     min_price: PositiveCents | None = Field(default=None, description=_MIN_PRICE)
+    target_food_cost_pct: Pct | None = _target("the dish")
     version: int | None = None
+
+    _check_target = field_validator("target_food_cost_pct")(_percent)
 
 
 class IngredientEffect(Model):

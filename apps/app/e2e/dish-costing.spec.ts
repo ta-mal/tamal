@@ -4,8 +4,8 @@ import { navigation, signInDemo } from './shell-helpers';
 
 /**
  * The dish costing screens (#191), against the mock. The mock's costing answers are fixed and
- * read-only, so these tests share them safely: 40 dishes, 12 above the 32 % target (below the 68 %
- * margin goal), some with no recipe (no cost). "Alambre de res" leaves the most ($63.64).
+ * read-only, so these tests share them safely: 40 dishes, each against its own food-cost target
+ * (dish, else category, else the restaurant's 32 %: #1236), some with no recipe (no cost). "Alambre de res" leaves the most ($63.64).
  */
 
 /** "Costos" is in the bar or rail; on a phone it sits behind "Más". */
@@ -95,7 +95,7 @@ test.describe('dish costing (#191, #1237)', () => {
     await expect(alambre).toContainText('$145');
     await expect(alambre).toContainText('$61.36');
     await expect(alambre).toContainText('$63.64');
-    await expect(alambre).toContainText('meta 68%');
+    await expect(alambre).toContainText('meta 60%'); // its own target (#1236)
     await expect(alambre.locator('.costing-pill')).toContainText('50.9%');
     await expect(alambre.locator('.costing-pill')).toContainText('abajo de su meta');
     // the ones with no cost come last: words, no figure and no colour
@@ -231,7 +231,7 @@ test.describe('dish costing (#191, #1237)', () => {
     // the list is still there beside it
     await expect(rowOf(page, 'Alambre de res')).toBeVisible();
     const ways = side.getByRole('region', { name: 'Dos formas de llegar a su meta' });
-    await expect(ways).toContainText('Cóbralo a $115');
+    await expect(ways).toContainText('Cóbralo a $122');
     await expect(ways).toContainText('o baja su costo a $');
     await expect(side).toContainText('Meta de margen');
     await expect(side.locator('.costing-pill')).toContainText('▼');
@@ -326,7 +326,7 @@ test.describe('dish costing (#191, #1237)', () => {
       () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
     );
     expect(overflow).toBeLessThanOrEqual(0);
-    await expect(cards(page).first()).toContainText('meta 68%');
+    await expect(cards(page).first()).toContainText('meta 80%'); // a drink: its category's
     await expect(cards(page).first()).toContainText('▼');
     await expect(cards(page).first()).toContainText('Ganancia bruta');
     await expect(cards(page).first()).not.toContainText('Cóbralo');

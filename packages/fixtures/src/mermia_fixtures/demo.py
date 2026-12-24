@@ -12,6 +12,7 @@ Demo PINs (mock and local seed only): Marisol 1111 (manager), Beto 2222 (cashier
 """
 
 import datetime as dt
+from collections.abc import Callable, Iterable
 from decimal import ROUND_HALF_UP, ROUND_UP, Decimal
 from uuid import UUID, uuid5
 
@@ -200,8 +201,23 @@ TABLES = [
 
 CATEGORY = {name: _u(t.menu_category_id(name)) for name in t.CATEGORIES}
 CAT_TACOS, CAT_DRINKS, CAT_DESSERTS = CATEGORY["Tacos"], CATEGORY["Bebidas"], CATEGORY["Postres"]
+# #1236: the food-cost target per category (percent points); a category not here uses the
+# restaurant's. One dish carries its own, as an exception.
+CATEGORY_TARGET = {
+    "Bebidas": D("20"),
+    "Tacos": D("30"),
+    "Especialidades": D("38"),
+    "Postres": D("25"),
+}
+DISH_TARGET = {"P023": D("40")}  # Alambre de res
 CATEGORIES = [
-    c.MenuCategory(id=CATEGORY[name], name=name, sort_order=n, version=1)
+    c.MenuCategory(
+        id=CATEGORY[name],
+        name=name,
+        sort_order=n,
+        target_food_cost_pct=CATEGORY_TARGET.get(name),
+        version=1,
+    )
     for n, name in enumerate(t.CATEGORIES, 1)
 ]
 
@@ -258,6 +274,7 @@ MENU_ITEMS = [
         modifier_group_ids=[GROUP[g] for g in t.groups_of(m.code)],
         sort_order=[x.code for x in t.POS_MENU if x.category == m.category].index(m.code) + 1,
         has_recipe=bool(m.recipe),
+        target_food_cost_pct=DISH_TARGET.get(m.code),
         version=1,
     )
     for m in t.POS_MENU
@@ -504,6 +521,11 @@ CASH_MOVEMENTS = [
 ]
 
 
+def for_device[M: (c.MenuCategory, c.MenuItem)](rows: Iterable[M]) -> list[M]:
+    """The menu as a device gets it: with no food-cost target (#1236)."""
+    return [m.model_copy(update={"target_food_cost_pct": None}) for m in rows]
+
+
 def snapshot() -> PosSnapshot:
     return PosSnapshot(
         cursor="0",
@@ -511,8 +533,8 @@ def snapshot() -> PosSnapshot:
         tenant=TENANT,
         location=LOCATION,
         settings=POS_SETTINGS,
-        menu_categories=CATEGORIES,
-        menu_items=MENU_ITEMS,
+        menu_categories=for_device(CATEGORIES),
+        menu_items=for_device(MENU_ITEMS),
         modifier_groups=MODIFIER_GROUPS,
         areas=AREAS,
         tables=TABLES,
@@ -1017,9 +1039,23 @@ def food_cost_pct(code: str, on: dt.date = TODAY) -> Decimal:
     return (D(_cost_on(code, on)) / D(_net(t.menu_price(code))) * 100).quantize(D("0.1"))
 
 
-def dish_cost(item: c.MenuItem) -> f.DishCost:
+def effective_target(item: c.MenuItem) -> tuple[Decimal, f.TargetSource]:
+    """#1236: the dish's own target, else its category's, else the restaurant's, as the server."""
+    if item.target_food_cost_pct is not None:
+        return item.target_food_cost_pct, "dish"
+    for category in CATEGORIES:
+        if category.id == item.category_id and category.target_food_cost_pct is not None:
+            return category.target_food_cost_pct, "category"
+    return SETTINGS.target_food_cost_pct, "restaurant"
+
+
+def dish_cost(
+    item: c.MenuItem, target_of: tuple[Decimal, f.TargetSource] | None = None
+) -> f.DishCost:
+    """`target_of`: the target and where it comes from, when the caller knows a newer one than
+    the demo's (the mock remembers what a PATCH changed)."""
     recipe = RECIPE_OF.get(item.id)
-    target = SETTINGS.target_food_cost_pct
+    target, source = target_of or effective_target(item)
     net = _net(item.price)
     if recipe is None:
         return f.DishCost(
@@ -1029,6 +1065,7 @@ def dish_cost(item: c.MenuItem) -> f.DishCost:
             price=item.price,
             price_net=net,
             target_food_cost_pct=target,
+            target_source=source,
             over_target=False,
             confidence=f.CostConfidence.missing,
         )
@@ -1054,14 +1091,17 @@ def dish_cost(item: c.MenuItem) -> f.DishCost:
         margin=net - cost,
         margin_after_card_fee=net - cost - fee,
         target_food_cost_pct=target,
+        target_source=source,
         over_target=pct > target,
         suggested_price=suggested if pct > target else None,
         confidence=f.CostConfidence.confirmed,
     )
 
 
-def dish_cost_detail(item: c.MenuItem) -> f.DishCostDetail:
-    base = dish_cost(item)
+def dish_cost_detail(
+    item: c.MenuItem, target_of: tuple[Decimal, f.TargetSource] | None = None
+) -> f.DishCostDetail:
+    base = dish_cost(item, target_of)
     recipe = RECIPE_OF.get(item.id)
     components = []
     for line in recipe.lines if recipe else []:
@@ -1100,17 +1140,36 @@ _UNCATEGORIZED = {
 }
 
 
-def dish_costs(category_id: UUID | None = None) -> list[f.DishCost]:
-    rows = [dish_cost(m) for m in MENU_ITEMS if category_id is None or m.category_id == category_id]
-    if category_id is None:
-        rows.append(dish_cost(ITEM[item_id("P002")]).model_copy(update=_UNCATEGORIZED))
+TargetOf = Callable[[c.MenuItem], tuple[Decimal, f.TargetSource]]
+
+
+def _restaurant_target() -> tuple[Decimal, f.TargetSource]:
+    return SETTINGS.target_food_cost_pct, "restaurant"
+
+
+def dish_costs(
+    category_id: UUID | None = None, target_of: TargetOf = effective_target
+) -> list[f.DishCost]:
+    rows = [
+        dish_cost(m, target_of(m))
+        for m in MENU_ITEMS
+        if category_id is None or m.category_id == category_id
+    ]
+    if category_id is None:  # no category: the restaurant's target
+        copy = dish_cost(ITEM[item_id("P002")], _restaurant_target())
+        rows.append(copy.model_copy(update=_UNCATEGORIZED))
     return rows
 
 
-def dish_cost_detail_of(menu_item_id: UUID) -> f.DishCostDetail | None:
+def dish_cost_detail_of(
+    menu_item_id: UUID, target_of: TargetOf = effective_target
+) -> f.DishCostDetail | None:
     if menu_item_id == UNCATEGORIZED_DISH_ID:
-        return dish_cost_detail(ITEM[item_id("P002")]).model_copy(update=_UNCATEGORIZED)
-    return dish_cost_detail(ITEM[menu_item_id]) if menu_item_id in ITEM else None
+        base = dish_cost_detail(ITEM[item_id("P002")], _restaurant_target())
+        return base.model_copy(update=_UNCATEGORIZED)
+    if menu_item_id not in ITEM:
+        return None
+    return dish_cost_detail(ITEM[menu_item_id], target_of(ITEM[menu_item_id]))
 
 
 PRICE_HISTORY = [
