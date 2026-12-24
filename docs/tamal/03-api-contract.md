@@ -1,6 +1,9 @@
 # 03 - Tamal API contract (v0.34)
 
-Date: 2026-12-02. Status: **proposed, v0.84.0** (`API_VERSION` 0.84.0; v0.84.0, 2026-12-24, #184, Arturo decided: the simple Inventario. Goods in is one call,
+Date: 2026-12-02. Status: **proposed, v0.85.0** (`API_VERSION` 0.85.0; v0.85.0, 2026-12-24, #186, Arturo decided: import ingredients and recipes from a
+spreadsheet, additive: `GET /v1/ingredients/import/template`, `POST .../import/read` (the file, answers the rows and what is wrong),
+`POST .../import/check` (the rows again, corrected), `POST /v1/ingredients/import` (all or nothing) and `DELETE .../import/{id}` (undo);
+an ingredient you already have keeps its cost unless its row says otherwise; v0.84.0, 2026-12-24, #184, Arturo decided: the simple Inventario. Goods in is one call,
 `POST /v1/inventory/receipts` (quantity, total paid, `includes_iva`), kept as a confirmed purchase and undone with
 `POST /v1/purchases/{id}/reverse`; `POST /v1/inventory/quick-counts` counts in one step, and `DELETE` undoes a count or a waste
 entry; `unit_cost` on creating or editing an ingredient and `Ingredient.buys_with_iva`; a preparation has no stock of its own: a sale

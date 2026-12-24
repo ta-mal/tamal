@@ -1,12 +1,12 @@
 /**
- * Generated from packages/api-contracts/openapi/tamal.v1.json (contract 0.84.0).
+ * Generated from packages/api-contracts/openapi/tamal.v1.json (contract 0.85.0).
  * Do not edit: run `pnpm generate:api`.
  */
 import type { OperationName } from './operations';
 import type { Permission, Role } from './schemas';
 
 /** The version of the contract these files were generated from. */
-export const API_VERSION = '0.84.0';
+export const API_VERSION = '0.85.0';
 
 /** The two bearer tokens of the API: a person's session, and a paired POS device. */
 export type AuthScheme = 'userAuth' | 'deviceAuth';
@@ -37,6 +37,7 @@ export const OPERATION_ACCESS = {
   archiveStorageArea: { auth: 'userAuth', permission: 'inventory.write', idempotencyKey: false },
   archiveSupplier: { auth: 'userAuth', permission: 'purchasing.write', idempotencyKey: false },
   archiveTable: { auth: 'userAuth', permission: 'catalog.write', idempotencyKey: false },
+  checkImport: { auth: 'userAuth', permission: 'inventory.write', idempotencyKey: false },
   clearHeldSale: { auth: 'userAuth', permission: 'sales.review', idempotencyKey: true },
   closeCount: { auth: 'userAuth', permission: 'inventory.write', idempotencyKey: false },
   confirmPurchase: { auth: 'userAuth', permission: 'purchasing.write', idempotencyKey: false },
@@ -46,6 +47,7 @@ export const OPERATION_ACCESS = {
   createCheckPayLink: { auth: 'deviceAuth', permission: null, idempotencyKey: false },
   createExpense: { auth: 'userAuth', permission: 'finance.write', idempotencyKey: true },
   createExpenseCategory: { auth: 'userAuth', permission: 'finance.write', idempotencyKey: true },
+  createImport: { auth: 'userAuth', permission: 'inventory.write', idempotencyKey: true },
   createIngredient: { auth: 'userAuth', permission: 'inventory.write', idempotencyKey: true },
   createLocation: { auth: 'userAuth', permission: 'settings.manage', idempotencyKey: true },
   createMenuCategory: { auth: 'userAuth', permission: 'catalog.write', idempotencyKey: true },
@@ -77,6 +79,7 @@ export const OPERATION_ACCESS = {
   getExpenseCategory: { auth: 'userAuth', permission: 'finance.read', idempotencyKey: false },
   getFile: { auth: 'userAuth', permission: null, idempotencyKey: false },
   getHealth: { auth: null, permission: null, idempotencyKey: false },
+  getImportTemplate: { auth: 'userAuth', permission: 'inventory.read', idempotencyKey: false },
   getIncomeStatement: { auth: 'userAuth', permission: 'finance.read', idempotencyKey: false },
   getIngredient: { auth: 'userAuth', permission: 'inventory.read', idempotencyKey: false },
   getIngredientPriceHistory: {
@@ -147,6 +150,7 @@ export const OPERATION_ACCESS = {
   pairDevice: { auth: null, permission: null, idempotencyKey: false },
   pullPosChanges: { auth: 'deviceAuth', permission: null, idempotencyKey: false },
   pushPosChanges: { auth: 'deviceAuth', permission: null, idempotencyKey: true },
+  readImport: { auth: 'userAuth', permission: 'inventory.write', idempotencyKey: false },
   refundQrPayment: { auth: 'deviceAuth', permission: null, idempotencyKey: true },
   renameDevice: { auth: 'userAuth', permission: 'devices.manage', idempotencyKey: false },
   replaceSalesGoals: { auth: 'userAuth', permission: 'finance.write', idempotencyKey: false },
@@ -160,6 +164,7 @@ export const OPERATION_ACCESS = {
   startCount: { auth: 'userAuth', permission: 'inventory.count', idempotencyKey: true },
   startPinSession: { auth: 'deviceAuth', permission: null, idempotencyKey: false },
   undoCount: { auth: 'userAuth', permission: 'inventory.write', idempotencyKey: false },
+  undoImport: { auth: 'userAuth', permission: 'inventory.write', idempotencyKey: false },
   undoWaste: { auth: 'userAuth', permission: 'inventory.waste', idempotencyKey: false },
   updateArea: { auth: 'userAuth', permission: 'catalog.write', idempotencyKey: false },
   updateCardTerminal: { auth: 'userAuth', permission: 'settings.manage', idempotencyKey: false },

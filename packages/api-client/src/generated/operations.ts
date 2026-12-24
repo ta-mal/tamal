@@ -1,5 +1,5 @@
 /**
- * Generated from packages/api-contracts/openapi/tamal.v1.json (contract 0.84.0).
+ * Generated from packages/api-contracts/openapi/tamal.v1.json (contract 0.85.0).
  * Do not edit: run `pnpm generate:api`.
  */
 import type {
@@ -13,6 +13,7 @@ import type {
   AreaUpdate,
   BodyImportPurchaseCfdi,
   BodyImportPurchasePhoto,
+  BodyReadImport,
   BodyUploadFile,
   CaptureUsage,
   CardTerminal,
@@ -27,6 +28,7 @@ import type {
   CreateCardTerminalHeaders,
   CreateExpenseCategoryHeaders,
   CreateExpenseHeaders,
+  CreateImportHeaders,
   CreateIngredientHeaders,
   CreateLocationHeaders,
   CreateMenuCategoryHeaders,
@@ -67,6 +69,10 @@ import type {
   GetReorderSuggestionsParams,
   GetSalesReportParams,
   Health,
+  ImportCheck,
+  ImportCreate,
+  ImportDraft,
+  ImportResult,
   IncomeStatement,
   Ingredient,
   IngredientCreate,
@@ -649,6 +655,30 @@ export const operations = {
     mock: null,
     deprecated: false,
   },
+  checkImport: {
+    operationId: 'check_import',
+    operationName: 'checkImport',
+    method: 'POST',
+    path: '/v1/ingredients/import/check',
+    url: '/v1/ingredients/import/check',
+    route: 'POST /v1/ingredients/import/check',
+    tag: 'inventory',
+    tags: ['Inventory'],
+    pathParams: [],
+    queryParams: [],
+    serialization: {
+      explode: [],
+      arrayFormat: [],
+      deepObject: [],
+      explodeOnly: true,
+    },
+    body: {
+      contentType: 'application/json',
+      required: true,
+    },
+    mock: null,
+    deprecated: false,
+  },
   clearHeldSale: {
     operationId: 'clear_held_sale',
     operationName: 'clearHeldSale',
@@ -870,6 +900,30 @@ export const operations = {
     route: 'POST /v1/finance/expense-categories',
     tag: 'finance',
     tags: ['Finance'],
+    pathParams: [],
+    queryParams: [],
+    serialization: {
+      explode: [],
+      arrayFormat: [],
+      deepObject: [],
+      explodeOnly: true,
+    },
+    body: {
+      contentType: 'application/json',
+      required: true,
+    },
+    mock: null,
+    deprecated: false,
+  },
+  createImport: {
+    operationId: 'create_import',
+    operationName: 'createImport',
+    method: 'POST',
+    path: '/v1/ingredients/import',
+    url: '/v1/ingredients/import',
+    route: 'POST /v1/ingredients/import',
+    tag: 'inventory',
+    tags: ['Inventory'],
     pathParams: [],
     queryParams: [],
     serialization: {
@@ -1630,6 +1684,27 @@ export const operations = {
     route: 'GET /v1/health',
     tag: 'session',
     tags: ['Session'],
+    pathParams: [],
+    queryParams: [],
+    serialization: {
+      explode: [],
+      arrayFormat: [],
+      deepObject: [],
+      explodeOnly: true,
+    },
+    body: null,
+    mock: null,
+    deprecated: false,
+  },
+  getImportTemplate: {
+    operationId: 'get_import_template',
+    operationName: 'getImportTemplate',
+    method: 'GET',
+    path: '/v1/ingredients/import/template',
+    url: '/v1/ingredients/import/template',
+    route: 'GET /v1/ingredients/import/template',
+    tag: 'inventory',
+    tags: ['Inventory'],
     pathParams: [],
     queryParams: [],
     serialization: {
@@ -3176,6 +3251,30 @@ export const operations = {
     mock: null,
     deprecated: false,
   },
+  readImport: {
+    operationId: 'read_import',
+    operationName: 'readImport',
+    method: 'POST',
+    path: '/v1/ingredients/import/read',
+    url: '/v1/ingredients/import/read',
+    route: 'POST /v1/ingredients/import/read',
+    tag: 'inventory',
+    tags: ['Inventory'],
+    pathParams: [],
+    queryParams: [],
+    serialization: {
+      explode: [],
+      arrayFormat: [],
+      deepObject: [],
+      explodeOnly: true,
+    },
+    body: {
+      contentType: 'multipart/form-data',
+      required: true,
+    },
+    mock: null,
+    deprecated: false,
+  },
   refundQrPayment: {
     operationId: 'refund_qr_payment',
     operationName: 'refundQrPayment',
@@ -3516,6 +3615,32 @@ export const operations = {
     path: '/v1/inventory/counts/{id}',
     url: '/v1/inventory/counts/{id}',
     route: 'DELETE /v1/inventory/counts/:id',
+    tag: 'inventory',
+    tags: ['Inventory'],
+    pathParams: [
+      {
+        name: 'id',
+        key: 'id',
+      },
+    ],
+    queryParams: [],
+    serialization: {
+      explode: [],
+      arrayFormat: [],
+      deepObject: [],
+      explodeOnly: true,
+    },
+    body: null,
+    mock: null,
+    deprecated: false,
+  },
+  undoImport: {
+    operationId: 'undo_import',
+    operationName: 'undoImport',
+    method: 'DELETE',
+    path: '/v1/ingredients/import/{id}',
+    url: '/v1/ingredients/import/{id}',
+    route: 'DELETE /v1/ingredients/import/:id',
     tag: 'inventory',
     tags: ['Inventory'],
     pathParams: [
@@ -4289,6 +4414,14 @@ export type OperationTypes = {
     response: void;
     error: ErrorResponse;
   };
+  checkImport: {
+    pathParams: never;
+    query: never;
+    body: ImportDraft;
+    headers: never;
+    response: ImportCheck;
+    error: ErrorResponse;
+  };
   clearHeldSale: {
     pathParams: { orderId: string };
     query: never;
@@ -4359,6 +4492,14 @@ export type OperationTypes = {
     body: ExpenseCategoryCreate;
     headers: CreateExpenseCategoryHeaders;
     response: ExpenseCategory;
+    error: ErrorResponse;
+  };
+  createImport: {
+    pathParams: never;
+    query: never;
+    body: ImportCreate;
+    headers: CreateImportHeaders;
+    response: ImportResult;
     error: ErrorResponse;
   };
   createIngredient: {
@@ -4607,6 +4748,14 @@ export type OperationTypes = {
     body: never;
     headers: never;
     response: Health;
+    error: ErrorResponse;
+  };
+  getImportTemplate: {
+    pathParams: never;
+    query: never;
+    body: never;
+    headers: never;
+    response: Blob;
     error: ErrorResponse;
   };
   getIncomeStatement: {
@@ -5137,6 +5286,14 @@ export type OperationTypes = {
     response: PushResponse;
     error: ErrorResponse;
   };
+  readImport: {
+    pathParams: never;
+    query: never;
+    body: BodyReadImport;
+    headers: never;
+    response: ImportCheck;
+    error: ErrorResponse;
+  };
   refundQrPayment: {
     pathParams: { paymentId: string };
     query: never;
@@ -5234,6 +5391,14 @@ export type OperationTypes = {
     error: ErrorResponse;
   };
   undoCount: {
+    pathParams: { id: string };
+    query: never;
+    body: never;
+    headers: never;
+    response: void;
+    error: ErrorResponse;
+  };
+  undoImport: {
     pathParams: { id: string };
     query: never;
     body: never;
