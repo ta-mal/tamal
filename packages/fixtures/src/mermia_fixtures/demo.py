@@ -12,7 +12,7 @@ Demo PINs (mock and local seed only): Marisol 1111 (manager), Beto 2222 (cashier
 """
 
 import datetime as dt
-from collections.abc import Callable
+from collections.abc import Callable, Iterable
 from decimal import ROUND_HALF_UP, ROUND_UP, Decimal
 from uuid import UUID, uuid5
 
@@ -521,6 +521,11 @@ CASH_MOVEMENTS = [
 ]
 
 
+def for_device[M: (c.MenuCategory, c.MenuItem)](rows: Iterable[M]) -> list[M]:
+    """The menu as a device gets it: with no food-cost target (#1236)."""
+    return [m.model_copy(update={"target_food_cost_pct": None}) for m in rows]
+
+
 def snapshot() -> PosSnapshot:
     return PosSnapshot(
         cursor="0",
@@ -528,8 +533,8 @@ def snapshot() -> PosSnapshot:
         tenant=TENANT,
         location=LOCATION,
         settings=POS_SETTINGS,
-        menu_categories=CATEGORIES,
-        menu_items=MENU_ITEMS,
+        menu_categories=for_device(CATEGORIES),
+        menu_items=for_device(MENU_ITEMS),
         modifier_groups=MODIFIER_GROUPS,
         areas=AREAS,
         tables=TABLES,

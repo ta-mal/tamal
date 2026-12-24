@@ -56,6 +56,21 @@ def test_a_created_item_reaches_the_devices() -> None:
     assert item["id"] in {m["id"] for m in snap["menu_items"]}
 
 
+def test_a_device_never_gets_a_food_cost_target() -> None:
+    """#1236: the back office reads the target; the snapshot and the pull send null."""
+    where = {"location_id": str(demo.LOC)}
+    cursor = client.get("/v1/pos/snapshot", params=where).json()["cursor"]
+    item = _create()
+    set_ = client.patch(f"/v1/menu/items/{item['id']}", json={"target_food_cost_pct": "40"})
+    assert set_.json()["target_food_cost_pct"] == "40"
+    snap = client.get("/v1/pos/snapshot", params=where).json()
+    pull = client.get("/v1/pos/sync/pull", params={**where, "cursor": cursor}).json()
+    sent = pull["changes"]["menu_items"]["upserts"]
+    assert item["id"] in {m["id"] for m in sent}
+    for row in [*snap["menu_items"], *snap["menu_categories"], *sent]:
+        assert row["target_food_cost_pct"] is None
+
+
 def test_an_archived_item_is_hidden_unless_asked_for() -> None:
     item = _create()
     gone = client.delete(f"/v1/menu/items/{item['id']}")

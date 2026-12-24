@@ -56,7 +56,7 @@ def set_item_availability(
     `changed_at`. The latest `changed_at` wins, whatever the order of arrival: an older one
     answers `applied: false` with what stands. Safe to send twice. A `changed_at` ahead of the
     server's clock by more than 5 minutes is refused (`422`)."""
-    item = next((m for m in STATE.menu_items() if m.id == menu_item_id), None)
+    item = next((m for m in STATE.full_menu() if m.id == menu_item_id), None)
     if item is None:
         raise not_found("menu item")
     manager = next((s for s in demo.POS_STAFF if s.id == body.authorized_by), None)

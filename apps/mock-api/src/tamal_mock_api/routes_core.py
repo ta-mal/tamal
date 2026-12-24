@@ -382,7 +382,7 @@ def list_menu_items(
     limit: Limit = 100,
     cursor: CursorParam = None,
 ) -> Page[c.MenuItem]:
-    rows = [m for m in STATE.menu_items() if category_id is None or m.category_id == category_id]
+    rows = [m for m in STATE.full_menu() if category_id is None or m.category_id == category_id]
     if not include_inactive:
         rows = [m for m in rows if m.is_active]
     if q:
@@ -408,7 +408,7 @@ def create_menu_item(body: c.MenuItemCreate, idempotency_key: IdempotencyKey = N
 
 @router.get("/menu/items/{id}", tags=[MENU], summary="Read a menu item", **perm(P.catalog_read))
 def get_menu_item(id: UUID, location_id: Annotated[UUID | None, Query()] = None) -> c.MenuItem:
-    return find(STATE.menu_items(), id, "menu item")
+    return find(STATE.full_menu(), id, "menu item")
 
 
 @router.patch(
@@ -423,7 +423,7 @@ def update_menu_item(id: UUID, body: c.MenuItemUpdate) -> c.MenuItem:
     if "tax_rate" in body.model_fields_set and body.tax_rate is None:
         # As the real API: a null puts the rate back to the tenant's default.
         body = body.model_copy(update={"tax_rate": demo.SETTINGS.default_tax_rate})
-    item = patched(find(STATE.menu_items(), id, "menu item"), body)
+    item = patched(find(STATE.full_menu(), id, "menu item"), body)
     STATE.change_menu_item(item)
     if "is_available" in body.model_fields_set:
         # #1244: the back office's change counts at the server's clock, as the database does.
@@ -439,7 +439,7 @@ def update_menu_item(id: UUID, body: c.MenuItemUpdate) -> c.MenuItem:
     **perm(P.catalog_write),
 )
 def archive_menu_item(id: UUID) -> Response:
-    item = find(STATE.menu_items(), id, "menu item")
+    item = find(STATE.full_menu(), id, "menu item")
     STATE.change_menu_item(patched(item, c.MenuItemUpdate(is_active=False)))
     return Response(status_code=204)
 
@@ -537,7 +537,7 @@ def update_modifier_group(id: UUID, body: c.ModifierGroupUpdate) -> c.ModifierGr
 )
 def archive_modifier_group(id: UUID) -> Response:
     group = find(STATE.modifier_groups(), id, "modifier group")
-    in_use = any(m.is_active and id in m.modifier_group_ids for m in STATE.menu_items())
+    in_use = any(m.is_active and id in m.modifier_group_ids for m in STATE.full_menu())
     if group.is_active and in_use:
         raise ApiError(
             409,

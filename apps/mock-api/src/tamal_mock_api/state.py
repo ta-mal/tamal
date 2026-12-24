@@ -281,7 +281,7 @@ class PosState:
 
     def target_of(self, item_id: UUID) -> tuple[Decimal, Literal["dish", "category", "restaurant"]]:
         """#1236: a dish's food-cost target from what the menu editor has set so far."""
-        item = next((m for m in self.menu_items() if m.id == item_id), None)
+        item = next((m for m in self.full_menu() if m.id == item_id), None)
         if item is not None and item.target_food_cost_pct is not None:
             return item.target_food_cost_pct, "dish"
         for category in self.categories():
@@ -300,6 +300,10 @@ class PosState:
         self.settings = (self._next(), settings)
 
     def menu_items(self) -> list[MenuItem]:
+        """The menu as a device gets it."""
+        return demo.for_device(self.full_menu())
+
+    def full_menu(self) -> list[MenuItem]:
         """The demo's menu, with the items changed or created since the mock started."""
         demo_ids = {m.id for m in demo.MENU_ITEMS}
         changed = [self.menu[m.id][1] if m.id in self.menu else m for m in demo.MENU_ITEMS]
@@ -320,7 +324,7 @@ class PosState:
     def menu_prices(self) -> MenuPrices:
         """What `price_changed` compares a pushed line with (#310). The demo has one price per
         item for every day, the one the menu shows now, with its tax rate (#462)."""
-        items = self.menu_items()
+        items = self.full_menu()
         prices = {m.id: m.price for m in items}
         rates = {m.id: m.tax_rate for m in items}
         groups = self.modifier_groups()
@@ -466,7 +470,9 @@ class PosState:
             settings=self.pos_settings()
             if any(isinstance(x, TenantSettings) for x in sent)
             else None,
-            menu_items=Changes[MenuItem](upserts=[x for x in sent if isinstance(x, MenuItem)]),
+            menu_items=Changes[MenuItem](
+                upserts=demo.for_device(x for x in sent if isinstance(x, MenuItem))
+            ),
             modifier_groups=Changes[ModifierGroup](
                 upserts=[x for x in sent if isinstance(x, ModifierGroup)]
             ),
