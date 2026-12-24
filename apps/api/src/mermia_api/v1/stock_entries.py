@@ -10,6 +10,11 @@
   A dish or a preparation is taken as the bought ingredients inside. `value` comes from
   `waste_entry_cost`, which row-level security empties for a caller without `costing.read`.
 - `POST /v1/inventory/quick-counts` and `DELETE /v1/inventory/counts/{id}` (`inventory.write`).
+- `GET /v1/inventory/counts` (`inventory.count`) and `/{id}/variance` (`costing.read`), TM-208. The
+  difference of an ingredient is the sum of its count's movements in the ledger, so it is the
+  stock's and the income statement's `inventory_shortage` even after a sale from before it arrives
+  (`migrations/20261224180000_sales_before_a_count.sql`); what was expected is counted - difference.
+  Both are read as the caller: row-level security keeps the ledger to `costing.read`.
 
 Every write is an account session's (never a PIN), rechecked against the membership in the
 database, and writes one audit row. `Idempotency-Key` replays the first answer; the body's own
@@ -32,9 +37,10 @@ from tamal_contracts import inventory as inv
 from tamal_contracts import purchasing as pu
 from tamal_contracts.common import ErrorCode, Page
 from tamal_contracts.permissions import Permission as P
+from tamal_contracts.variance import over_tolerance, variance
 
 from .core import perm
-from .errors import ApiError
+from .errors import ApiError, not_found
 from .inventory import _RESPONSES, _refused, _run
 from .pages import CursorParam, Limit, after, page
 from .session import Session, UserSession
@@ -339,3 +345,141 @@ def create_quick_count(
 def undo_count(id: UUID, s: UserSession) -> Response:
     _write(s, P.inventory_write, "count", "undo_stock_count", id, id)
     return Response(status_code=204)
+
+
+# Newest first; the cursor is the last count of the page before.
+_COUNTS = """
+select jsonb_build_object('id', c.id, 'location_id', c.location_id,
+  'storage_area_ids', c.storage_area_ids, 'status', c.status, 'started_at', c.started_at,
+  'closed_at', c.closed_at,
+  'progress', (select jsonb_build_object('total', count(*), 'counted', count(l.counted_qty))
+    from public.stock_count_line l where l.tenant_id = c.tenant_id and l.count_id = c.id),
+  'difference_value', case when c.status = 'closed' and %(costs)s then coalesce((
+    select sum(m.value) from public.stock_movement m
+    where m.tenant_id = c.tenant_id and m.source_type = 'stock_count' and m.source_id = c.id
+      and m.kind = 'count_adjustment'), 0) end)
+from public.stock_count c
+where c.tenant_id = %(tenant)s and c.location_id = %(loc)s
+  and (%(status)s::text is null or c.status::text = %(status)s)
+  and (%(cursor)s::uuid is null or (c.started_at, c.id) < (
+    select k.started_at, k.id from public.stock_count k where k.id = %(cursor)s))
+order by c.started_at desc, c.id desc limit %(limit)s
+"""
+
+# `waste` is from the ingredient's count before this one, at the location, to this one.
+_DIFFERENCES = """
+select l.ingredient_id, i.name, i.base_unit::text, l.storage_area_id, trim_scale(l.counted_qty),
+  trim_scale(coalesce(m.qty, 0)), x.unit_cost, m.value,
+  trim_scale(coalesce(il.tolerance_pct, (t.settings ->> 'variance_tolerance_pct')::numeric, 3)),
+  trim_scale(coalesce(w.qty, 0))
+from public.stock_count c
+join public.tenant t on t.id = c.tenant_id
+join public.stock_count_line l
+  on l.tenant_id = c.tenant_id and l.count_id = c.id and l.counted_qty is not null
+join public.ingredient i on i.tenant_id = l.tenant_id and i.id = l.ingredient_id
+left join public.stock_count_expected x on x.tenant_id = l.tenant_id and x.count_line_id = l.id
+left join public.ingredient_location il on il.tenant_id = l.tenant_id
+  and il.ingredient_id = l.ingredient_id and il.location_id = c.location_id
+left join (
+  select ingredient_id, sum(qty_delta) as qty, sum(value) as value from public.stock_movement
+  where tenant_id = %(tenant)s and source_type = 'stock_count' and source_id = %(id)s
+    and kind = 'count_adjustment'
+  group by ingredient_id
+) m on m.ingredient_id = l.ingredient_id
+cross join lateral (
+  select - sum(s.qty_delta) as qty from public.stock_movement s
+  where s.tenant_id = c.tenant_id and s.location_id = c.location_id
+    and s.ingredient_id = l.ingredient_id and s.kind = 'waste' and s.occurred_at <= c.closed_at
+    and s.occurred_at > coalesce((
+      select max(o.closed_at) from public.stock_count o
+      join public.stock_count_line ol on ol.tenant_id = o.tenant_id and ol.count_id = o.id
+      where o.tenant_id = c.tenant_id and o.location_id = c.location_id
+        and o.closed_at < c.closed_at and ol.ingredient_id = l.ingredient_id
+        and ol.counted_qty is not null), '-infinity')
+) w
+where c.tenant_id = %(tenant)s and c.id = %(id)s
+"""
+
+
+@router.get(
+    "/inventory/counts",
+    tags=[TAG],
+    summary="List physical counts",
+    description="`difference_value` is null for a caller without `costing.read`.",
+    responses={404: _RESPONSES[404]},
+    dependencies=[_needs(P.inventory_count)],
+    **perm(P.inventory_count),
+)
+def list_counts(
+    location_id: LocationId,
+    s: UserSession,
+    status: Annotated[inv.CountStatus | None, Query()] = None,
+    limit: Limit = 50,
+    cursor: CursorParam = None,
+) -> Page[inv.CountSummary]:
+    s.require(P.inventory_count)
+    _see_location(s, location_id)
+    rows = s.conn.execute(
+        _COUNTS,
+        {
+            "tenant": s.caller.tenant_id,
+            "loc": location_id,
+            "costs": P.costing_read in s.caller.permissions,
+            "status": status.value if status else None,
+            "cursor": after(cursor) if cursor else None,
+            "limit": limit + 1,
+        },
+    ).fetchall()
+    return page([inv.CountSummary.model_validate(r[0]) for r in rows], limit, lambda c: c.id)
+
+
+def _difference(r: tuple[Any, ...]) -> inv.VarianceLine:
+    counted, difference, cost, tolerance = r[4], r[5], r[6], r[8]
+    return inv.VarianceLine(
+        ingredient_id=r[0],
+        name=r[1],
+        base_unit=r[2],
+        storage_area_id=r[3],
+        expected_qty=counted - difference,
+        counted_qty=counted,
+        difference_qty=difference,
+        unit_cost=cost,
+        difference_value=None if cost is None else int(r[7] or 0),
+        tolerance_pct=tolerance,
+        over_tolerance=over_tolerance(counted - difference, difference, tolerance),
+        waste_qty=r[9],
+    )
+
+
+@router.get(
+    "/inventory/counts/{id}/variance",
+    tags=[TAG],
+    summary="Theoretical versus real",
+    description="Costing data: what the count expected and what the difference is worth, as the "
+    "ledger has it now. The person counting never sees the expected quantity. An open count has "
+    "none yet (`409`).",
+    responses={404: _RESPONSES[404], 409: _RESPONSES[409]},
+    **perm(P.costing_read),
+)
+def get_count_variance(id: UUID, s: UserSession) -> inv.Variance:
+    s.require(P.costing_read)
+    args = {"tenant": s.caller.tenant_id, "id": id}
+    count = s.conn.execute(
+        "select location_id, closed_at from public.stock_count"
+        " where tenant_id = %(tenant)s and id = %(id)s",
+        args,
+    ).fetchone()
+    if count is None:
+        raise not_found("count")
+    if count[1] is None:
+        raise ApiError(
+            409, ErrorCode.conflict, "The count is open.",
+            "Este conteo sigue abierto: todavía no tiene diferencias.",
+        )  # fmt: skip
+    areas = s.conn.execute(
+        "select id, name from public.storage_area where tenant_id = %s and location_id = %s"
+        " order by sort_order, name",
+        (s.caller.tenant_id, count[0]),
+    ).fetchall()
+    lines = [_difference(r) for r in s.conn.execute(_DIFFERENCES, args).fetchall()]
+    return variance(id, count[0], count[1], lines, [(a, name) for a, name in areas])

@@ -7,12 +7,15 @@ import {
   type Recipe,
   type StockItem,
   type StockLevel,
+  type VarianceLine,
 } from '@tamal/api-client';
 import {
   baseCost,
   bigCost,
   contains,
   countChanges,
+  countFindings,
+  countNames,
   finePesos,
   isLow,
   type Line,
@@ -282,5 +285,51 @@ describe('the written line', () => {
     expect(newLine(ing('x'), '0.5', 'kg')).toMatchObject({ qty: '500', unit: 'g' });
     expect(newLine(ing('x'), '2', 'pza')).toMatchObject({ qty: '2', unit: 'g' });
     expect(newLine(ing('x'), null, null).qty).toBe('');
+  });
+});
+
+describe('counts (#208)', () => {
+  const line = (diff: string, value: number | null, over: boolean, unit: 'g' | 'pza' = 'g') =>
+    ({
+      ingredient_id: `${diff} ${unit}`,
+      name: 'Res',
+      base_unit: unit,
+      expected_qty: decimal('1000'),
+      counted_qty: decimal('1000'),
+      difference_qty: decimal(diff),
+      difference_value: value === null ? null : centavos(value),
+      tolerance_pct: decimal('3'),
+      over_tolerance: over,
+      waste_qty: decimal('0'),
+    }) satisfies VarianceLine;
+
+  it('adds up what was missing beyond the tolerance, never a surplus or a small one', () => {
+    const got = countFindings([
+      line('-2000', -39000, true),
+      line('-20', -100, false),
+      line('-50', null, true), // no cost: it is missing and adds nothing
+      line('0', 0, false),
+      line('-0.4', -1, true), // under a gram: rounding
+      line('0.04', 0, true, 'pza'),
+      line('300', 5000, true),
+    ]);
+    expect(got.missing).toBe(39000);
+    expect(got.over.map((x) => x.diff)).toEqual([-2_000_000_000n, -50_000_000n, 300_000_000n]);
+    expect(got.small.map((x) => x.line.difference_value)).toEqual([-100]);
+    expect(countFindings([]).missing).toBe(0);
+  });
+
+  it('names each count by its business day, with the hour or the year only when needed', () => {
+    expect(
+      countNames(
+        [
+          '2026-12-20T09:00:00Z', // 03:00: still the night of the 19th
+          '2026-12-19T20:05:00Z',
+          '2026-12-12T20:00:00Z',
+          '2025-12-12T20:00:00Z',
+        ],
+        '2026-12-24',
+      ),
+    ).toEqual(['19 dic, 03:00', '19 dic, 14:05', '12 dic', '12 dic 2025']);
   });
 });

@@ -92,6 +92,8 @@ describe('what each role sees', () => {
     expect(sections('kitchen')).toEqual(['stock']);
     // Recipes carry costs.
     expect(sections('support')).toEqual(['stock', 'recipes']);
+    // Counts carry what was expected and its money: never the person counting.
+    expect(sections('manager')).toEqual(['stock', 'recipes', 'counts']);
   });
 
   it('a POS entry carries its one section; a module entry carries the sections it opens', () => {
