@@ -881,8 +881,8 @@ class HandIn(Model):
     received: NonNegativeCents = Field(
         default=0,
         description="Since v0.87.0: what the cashier has received from this person in this "
-        "shift (`cash_in` with `from_staff_id`, its corrections applied), already in "
-        "`expected_cash`.",
+        "shift (`cash_in` with `from_staff_id`, its corrections applied), in `expected_cash` "
+        "up to what she took at the table (a refund after it takes the rest back out).",
     )
 
 

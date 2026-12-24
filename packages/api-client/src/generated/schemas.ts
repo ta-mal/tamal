@@ -1373,7 +1373,7 @@ export interface HandIn {
   /** Cash applied to checks, tips left out. */
   amount: Centavos;
   count: number;
-  /** Since v0.87.0: what the cashier has received from this person in this shift (`cash_in` with `from_staff_id`, its corrections applied), already in `expected_cash`. */
+  /** Since v0.87.0: what the cashier has received from this person in this shift (`cash_in` with `from_staff_id`, its corrections applied), in `expected_cash` up to what she took at the table (a refund after it takes the rest back out). */
   received?: Centavos;
   staff_id: string;
   /** Centavos, >= 0. */

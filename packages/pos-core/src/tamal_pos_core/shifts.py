@@ -228,7 +228,10 @@ def received_excess(
     """#1449: what the cashier received from a person above what she took at the table (live):
     she took it back, as when a payment is refunded after "Recibir". That cash left the drawer
     with the refund, so it is not in the expected cash (as a refunded plain cash payment is
-    not), and the report's `received` stops at what she took."""
+    not).
+    # TODO: #1475 a receipt names no payments: a refund after it, with a newer payment of hers
+    # still held, is read as that newer one being the refunded cash (a false shortage and a
+    # hidden debt of the difference)."""
     taken = collected_at_table(payments)
     return sum(
         max(0, got - taken.get(who, 0))
