@@ -126,3 +126,23 @@ for (const [device, width, height] of [
     });
   });
 }
+
+for (const width of [320, 360]) {
+  test(`the three tabs fit a phone of ${width} px, and keep the focus`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 740 });
+    await openCounts(page);
+    const tab = page.getByRole('button', { name: 'Conteos', exact: true });
+    await expect(tab).toBeFocused();
+    const box = await tab.boundingBox();
+    expect((box?.x ?? width) + (box?.width ?? 0)).toBeLessThanOrEqual(width - 8);
+    for (const name of ['Insumos', 'Recetas', 'Conteos']) {
+      await click(page, name);
+      const wide = await page
+        .locator('.panel')
+        .evaluateAll((all) => Math.max(...all.map((x) => x.scrollWidth - x.clientWidth)));
+      expect(wide, name).toBeLessThanOrEqual(0);
+    }
+    if (process.env.SHOTS)
+      await page.screenshot({ path: `${process.env.SHOTS}/ancho-${width}.png` });
+  });
+}
