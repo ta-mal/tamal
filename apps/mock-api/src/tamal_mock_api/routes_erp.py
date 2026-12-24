@@ -41,6 +41,7 @@ def _now() -> dt.datetime:
 # Ingredients and recipes ---------------------------------------------------------------------
 
 INVENTORY = "Inventory"
+NO_BATCHES_ES = "Las preparaciones no llevan existencias: al vender se descuentan sus ingredientes."
 
 crud(
     router,
@@ -71,7 +72,10 @@ crud(
     write=P.inventory_write,
     what_es="ingredient",
     build=lambda b: inv.Ingredient(
-        id=uuid4(), version=1, **{**b.model_dump(), "yield_pct": b.yield_pct or "100"}
+        id=uuid4(),
+        version=1,
+        current_cost=b.unit_cost,
+        **{**b.model_dump(exclude={"unit_cost"}), "yield_pct": b.yield_pct or "100"},
     ),
     shown=costs.ingredient,
 )
@@ -235,13 +239,29 @@ def list_production_batches(
     tags=[INVENTORY],
     status_code=201,
     summary="Record a production batch",
-    description="Consumes the sub-recipe's ingredients and adds the prepared ingredient to stock.",
+    description="Always `409`: a preparation has no stock of its own. Selling a dish deducts the "
+    "ingredients of its preparations, so a batch would take them out twice.",
     **perm(P.inventory_write),
 )
 def create_production_batch(
     body: inv.ProductionCreate, sees_costs: SeesCosts, idempotency_key: IdempotencyKey = None
 ) -> inv.ProductionBatch:
-    return costs.production_batch(demo.PRODUCTION, sees_costs)
+    raise ApiError(409, ErrorCode.conflict, "a preparation has no stock of its own", NO_BATCHES_ES)
+
+
+@router.post(
+    "/inventory/receipts",
+    tags=[INVENTORY],
+    status_code=201,
+    summary="Goods in",
+    description="Saved as a confirmed purchase of one line: stock rises and the ingredient's cost "
+    "becomes what was paid, without IVA, over the quantity. Undo it with "
+    "`POST /v1/purchases/{id}/reverse`.",
+    **perm(P.purchasing_write),
+)
+def create_receipt(body: inv.ReceiptCreate, idempotency_key: IdempotencyKey = None) -> pu.Purchase:
+    find(demo.INGREDIENTS, body.ingredient_id, "ingredient")
+    return demo.PURCHASES[0].model_copy(update={"id": body.id or uuid4()})
 
 
 _WASTE_VALUE = "`value` is null for a caller without `costing.read`."
@@ -270,7 +290,8 @@ def list_waste(
     tags=[INVENTORY],
     status_code=201,
     summary="Record waste",
-    description="Of an ingredient or of a finished dish. Valued at today's cost. " + _WASTE_VALUE,
+    description="Of an ingredient, a preparation or a finished dish; the last two are deducted by "
+    "their ingredients. Valued at today's cost. " + _WASTE_VALUE,
     **perm(P.inventory_waste),
 )
 def create_waste(
@@ -278,6 +299,19 @@ def create_waste(
 ) -> inv.WasteEntry:
     made = demo.WASTE[1].model_copy(update={"id": body.id or uuid4()})
     return costs.waste_entry(made, sees_costs)
+
+
+@router.delete(
+    "/inventory/waste/{id}",
+    tags=[INVENTORY],
+    status_code=204,
+    summary="Undo waste",
+    description="Puts the stock back and removes the entry. Only one recorded in the back office: "
+    "the waste of a voided line follows its order (`409`).",
+    **perm(P.inventory_waste),
+)
+def undo_waste(id: UUID) -> None:
+    find(demo.WASTE, id, "waste entry")
 
 
 # Counts --------------------------------------------------------------------------------------
@@ -347,6 +381,33 @@ def start_count(body: inv.CountCreate, idempotency_key: IdempotencyKey = None) -
             "progress": inv.CountProgress(total=len(lines), counted=0),
         }
     )
+
+
+@router.post(
+    "/inventory/quick-counts",
+    tags=[INVENTORY],
+    status_code=201,
+    summary="Count in one step",
+    description="Saves and closes a count: stock becomes what was typed. The expected quantity is "
+    "the stock at that moment.",
+    **perm(P.inventory_write),
+)
+def create_quick_count(
+    body: inv.QuickCountCreate, idempotency_key: IdempotencyKey = None
+) -> inv.Count:
+    return demo.count().model_copy(update={"id": body.id or uuid4()})
+
+
+@router.delete(
+    "/inventory/counts/{id}",
+    tags=[INVENTORY],
+    status_code=204,
+    summary="Undo a closed count",
+    description="Takes back exactly what the count added or removed, on the count's own day.",
+    **perm(P.inventory_write),
+)
+def undo_count(id: UUID) -> None:
+    _count(id)
 
 
 @router.get(

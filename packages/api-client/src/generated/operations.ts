@@ -1,5 +1,5 @@
 /**
- * Generated from packages/api-contracts/openapi/tamal.v1.json (contract 0.83.0).
+ * Generated from packages/api-contracts/openapi/tamal.v1.json (contract 0.84.0).
  * Do not edit: run `pnpm generate:api`.
  */
 import type {
@@ -35,6 +35,8 @@ import type {
   CreatePayrollEntryHeaders,
   CreateProductionBatchHeaders,
   CreatePurchaseHeaders,
+  CreateQuickCountHeaders,
+  CreateReceiptHeaders,
   CreateRecurringExpenseHeaders,
   CreateStaffMemberHeaders,
   CreateStationHeaders,
@@ -182,6 +184,8 @@ import type {
   QrPayStatus,
   QrRefund,
   QrRefundRequest,
+  QuickCountCreate,
+  ReceiptCreate,
   Recipe,
   RecipeUpsert,
   RecurringExpense,
@@ -1082,6 +1086,54 @@ export const operations = {
     route: 'POST /v1/purchases',
     tag: 'purchasing',
     tags: ['Purchasing'],
+    pathParams: [],
+    queryParams: [],
+    serialization: {
+      explode: [],
+      arrayFormat: [],
+      deepObject: [],
+      explodeOnly: true,
+    },
+    body: {
+      contentType: 'application/json',
+      required: true,
+    },
+    mock: null,
+    deprecated: false,
+  },
+  createQuickCount: {
+    operationId: 'create_quick_count',
+    operationName: 'createQuickCount',
+    method: 'POST',
+    path: '/v1/inventory/quick-counts',
+    url: '/v1/inventory/quick-counts',
+    route: 'POST /v1/inventory/quick-counts',
+    tag: 'inventory',
+    tags: ['Inventory'],
+    pathParams: [],
+    queryParams: [],
+    serialization: {
+      explode: [],
+      arrayFormat: [],
+      deepObject: [],
+      explodeOnly: true,
+    },
+    body: {
+      contentType: 'application/json',
+      required: true,
+    },
+    mock: null,
+    deprecated: false,
+  },
+  createReceipt: {
+    operationId: 'create_receipt',
+    operationName: 'createReceipt',
+    method: 'POST',
+    path: '/v1/inventory/receipts',
+    url: '/v1/inventory/receipts',
+    route: 'POST /v1/inventory/receipts',
+    tag: 'inventory',
+    tags: ['Inventory'],
     pathParams: [],
     queryParams: [],
     serialization: {
@@ -3457,6 +3509,58 @@ export const operations = {
     mock: null,
     deprecated: false,
   },
+  undoCount: {
+    operationId: 'undo_count',
+    operationName: 'undoCount',
+    method: 'DELETE',
+    path: '/v1/inventory/counts/{id}',
+    url: '/v1/inventory/counts/{id}',
+    route: 'DELETE /v1/inventory/counts/:id',
+    tag: 'inventory',
+    tags: ['Inventory'],
+    pathParams: [
+      {
+        name: 'id',
+        key: 'id',
+      },
+    ],
+    queryParams: [],
+    serialization: {
+      explode: [],
+      arrayFormat: [],
+      deepObject: [],
+      explodeOnly: true,
+    },
+    body: null,
+    mock: null,
+    deprecated: false,
+  },
+  undoWaste: {
+    operationId: 'undo_waste',
+    operationName: 'undoWaste',
+    method: 'DELETE',
+    path: '/v1/inventory/waste/{id}',
+    url: '/v1/inventory/waste/{id}',
+    route: 'DELETE /v1/inventory/waste/:id',
+    tag: 'inventory',
+    tags: ['Inventory'],
+    pathParams: [
+      {
+        name: 'id',
+        key: 'id',
+      },
+    ],
+    queryParams: [],
+    serialization: {
+      explode: [],
+      arrayFormat: [],
+      deepObject: [],
+      explodeOnly: true,
+    },
+    body: null,
+    mock: null,
+    deprecated: false,
+  },
   updateArea: {
     operationId: 'update_area',
     operationName: 'updateArea',
@@ -4329,6 +4433,22 @@ export type OperationTypes = {
     response: Purchase;
     error: ErrorResponse;
   };
+  createQuickCount: {
+    pathParams: never;
+    query: never;
+    body: QuickCountCreate;
+    headers: CreateQuickCountHeaders;
+    response: Count;
+    error: ErrorResponse;
+  };
+  createReceipt: {
+    pathParams: never;
+    query: never;
+    body: ReceiptCreate;
+    headers: CreateReceiptHeaders;
+    response: Purchase;
+    error: ErrorResponse;
+  };
   createRecurringExpense: {
     pathParams: never;
     query: never;
@@ -5111,6 +5231,22 @@ export type OperationTypes = {
     body: PinSession;
     headers: never;
     response: StaffSession;
+    error: ErrorResponse;
+  };
+  undoCount: {
+    pathParams: { id: string };
+    query: never;
+    body: never;
+    headers: never;
+    response: void;
+    error: ErrorResponse;
+  };
+  undoWaste: {
+    pathParams: { id: string };
+    query: never;
+    body: never;
+    headers: never;
+    response: void;
     error: ErrorResponse;
   };
   updateArea: {
