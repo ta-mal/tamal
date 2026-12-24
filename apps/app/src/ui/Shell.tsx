@@ -1,4 +1,5 @@
 import type { ReactNode } from 'react';
+import { Logo } from './Logo';
 
 interface ShellProps {
   /** Who or where, on the right of the forest bar. */
@@ -34,12 +35,7 @@ export function Shell({
     <div className={nav === undefined ? 'shell' : frame}>
       <header className="shell-bar">
         <span className="brand">
-          <span className="brand-mark" aria-hidden="true">
-            <i />
-            <i />
-            <i />
-            <i />
-          </span>
+          <Logo />
           Tamal
         </span>
         {branch !== undefined && <span className="shell-branch">{branch}</span>}

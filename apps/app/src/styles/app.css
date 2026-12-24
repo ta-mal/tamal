@@ -74,20 +74,9 @@ p {
   letter-spacing: -0.03em;
 }
 
-/* The brand mark: four tiles, one of them Talavera yellow. */
 .brand-mark {
-  display: grid;
-  grid-template-columns: repeat(2, 9px);
-  gap: 2px;
-}
-.brand-mark i {
-  width: 9px;
-  height: 9px;
-  border-radius: 3px;
-  background: rgba(255, 255, 255, 0.85);
-}
-.brand-mark i:first-child {
-  background: var(--warning);
+  width: auto;
+  height: 34px;
 }
 
 .shell-context {
