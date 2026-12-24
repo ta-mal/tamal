@@ -66,6 +66,7 @@ import {
   proveTipAuthorization,
 } from '../pin/pinCrypto';
 import { undoCharge } from './undoCharge';
+import { atTable } from './handIn';
 import { addPayment, isBigTipOn, type PaymentInput, reversePayment } from './paymentDocs';
 import { splitByItem, splitBySeat, splitEqual, unsplit } from './splitDocs';
 import {
@@ -433,7 +434,10 @@ export interface SendResult {
   unprinted: { stationId: string; stationName: string; reason: PrintFailure; lineIds: string[] }[];
 }
 
-export type Who = Pick<PosContextValue, 'staffId' | 'deviceId' | 'folioPrefix' | 'permissions'>;
+export type Who = Pick<
+  PosContextValue,
+  'staffId' | 'deviceId' | 'folioPrefix' | 'permissions' | 'collectsAtTable'
+>;
 
 /** Taking a payment and printing the receipt are for people whose role holds `pos.pay` (#727). */
 function requirePay(who: Who): void {
@@ -1150,7 +1154,12 @@ export function createOrderCommands(
         const hadCash =
           firstCopy &&
           (first.payments ?? []).some(
-            (p) => p.method === 'cash' && p.reversal == null && p.device_id === who.deviceId,
+            // a waiter's cash at the table goes to her pocket, not the drawer (#1449)
+            (p) =>
+              p.method === 'cash' &&
+              p.reversal == null &&
+              p.device_id === who.deviceId &&
+              !atTable(p),
           );
         // A printer that timed out may have pulsed the drawer: the retry prints without it.
         // TODO: #803 the native driver must also skip a job id it already printed (#167).
@@ -1444,9 +1453,17 @@ export function createOrderCommands(
           requirePay(who);
           const shift = await readPaymentShift(db, who.deviceId);
           if (shift === null) {
-            throw new PosError('no_open_shift', 'no cash shift is open on this location');
+            // #1449: a waiter's cash needs a cashier's shift to be handed over to
+            throw new PosError(
+              who.collectsAtTable === true ? 'no_open_shift_waiter' : 'no_open_shift',
+              'no cash shift is open on this location',
+            );
           }
-          const asked = { ...base, mayAllowBigTip: hasPermission(who.permissions, 'pos.discount') };
+          const asked = {
+            ...base,
+            mayAllowBigTip: hasPermission(who.permissions, 'pos.discount'),
+            atTable: who.collectsAtTable === true,
+          };
           if (authorizer === undefined || !isBigTipOn(order, asked) || asked.mayAllowBigTip) {
             return addPayment(order, asked, actor, shift.id);
           }

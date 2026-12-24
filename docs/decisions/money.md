@@ -6,7 +6,7 @@ Owner: both founders. Rules: `docs/tamal/03-api-contract.md` section 4, `tamal_c
 
 Status (2026-12-22): card fees are by card terminal, each with its percentage (TM-1400, contract v0.73.0, waits on ERMO's approval); inventory shortages (TM-1375, contract v0.71.0) and waste (TM-1356, contract v0.69.0) are subtracted from the profit, both wait on ERMO's approval; a cost the statement counts as $0 is always said (TM-1376), and so are unlinked purchases and held orders (TM-1377); delivery app commissions have a ready expense category (TM-1378); integer centavos; prices include IVA; one totals engine; POS sales facts take its amounts, within provisional plausibility bounds that wait on ERMO (TM-291, on main with #332).
 
-- 2026-12-24: #212 (in progress, branch `TM-212-alerts`, contract v0.87.0, migration): the four alerts, with the figures of Conteos and Costos (entry below, proposed).
+- 2026-12-24: #212 (in progress, branch `TM-212-alerts`, contract v0.90.0, migration): the four alerts, with the figures of Conteos and Costos (entry below, proposed).
 - 2026-12-24: #208 (in progress, branch `TM-208-count-differences`, no contract change, no migration): what each count found missing, in units and pesos (entry below, proposed).
 - 2026-12-24: #202 (in progress, branch `TM-202-supplier-invoices`, contract v0.86.0, migration): an invoice line saved as an expense is subtracted once and leaves the "compras sin insumo" sentence (entry below, proposed).
 - 2026-12-17: #175 (in progress, branch `TM-175-cash-leftovers`, no contract change): the corte of a closed shift says when the shift is held (entry below, proposed).

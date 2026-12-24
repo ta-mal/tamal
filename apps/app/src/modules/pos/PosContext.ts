@@ -18,6 +18,11 @@ export interface PosContextValue {
   folioPrefix: string;
   /** What the person's role holds (`GET /v1/me` once it answered): `pos.pay` gates paying (#727). */
   permissions: readonly Permission[];
+  /**
+   * #1449: the person is a waiter of a location that lets waiters collect: the cash she takes is
+   * hers to hand over to the cashier (`Payment.at_table`), not the drawer's until it is received.
+   */
+  collectsAtTable?: boolean;
   /** Who may allow a void with their PIN, and how that PIN is checked (#168). */
   authority: Authority;
   /** #880: asks the server to refund a QR payment (online only); the tablet saves nothing. */

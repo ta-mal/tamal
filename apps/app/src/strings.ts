@@ -1395,6 +1395,11 @@ export const S = {
       title: 'Mi turno',
       noShiftTitle: 'Todavía no hay turno de caja abierto',
       noShiftBody: 'Tus ventas y propinas aparecen aquí cuando abran la caja.',
+      // DECISION (proposed, recommended default, 2026-12-24, #1449): the cash a waiter took at
+      // the table is hers to hand over; the cashier taps "Recibir" in Caja.
+      toHandIn: (amount: string) => `Traes ${amount} por entregar`,
+      toHandInHint:
+        'Es el efectivo que cobraste en las mesas. Entrégaselo al cajero para que lo reciba.',
       sales: 'Mis ventas',
       salesHint: (bills: number, tables: number) =>
         `${bills === 1 ? '1 cuenta cobrada' : `${bills} cuentas cobradas`} · ${tables === 1 ? '1 mesa' : `${tables} mesas`}`,
@@ -1457,6 +1462,18 @@ export const S = {
       correction: 'Corrección',
       newIn: 'Entrada de efectivo',
       newOut: 'Salida de efectivo',
+      // DECISION (proposed, recommended default, 2026-12-24, #1449 "entrega-caja"): the cash a
+      // waiter takes at the table is handed over to the cashier, who receives it here; until then
+      // it is not in the drawer's count and not a shortage.
+      handInsTitle: 'Efectivo por recibir de meseros',
+      handInOwes: (name: string, amount: string) => `Por entregar: ${name} ${amount}`,
+      unknownWaiter: 'Un mesero',
+      receive: 'Recibir',
+      receiveAria: (name: string) => `Recibir el efectivo de ${name}`,
+      handInReason: 'Entrega de mesero',
+      handInsHint: 'No cuenta en el cajón hasta que lo recibas.',
+      handInsAtClose:
+        'Todavía falta recibir efectivo de meseros. No cuenta en el cajón: no lo incluyas al contar.',
       amount: 'Monto',
       reason: 'Motivo',
       reasonPick: 'Elige un motivo',
@@ -1634,6 +1651,11 @@ export const S = {
         'Este restaurante no tiene estaciones (cocina, barra). Un gerente puede agregarlas en Menú, Estaciones.',
       device_not_ready: 'La tablet todavía no descarga el menú. Espera un momento.',
       no_open_shift: 'No hay un turno de caja abierto. Abre el turno en Caja antes de cobrar.',
+      // DECISION (proposed, recommended default, 2026-12-24, #1449): a waiter's cash is handed to
+      // the cashier, so it needs the cashier's open shift.
+      no_open_shift_waiter:
+        'No hay un turno de caja abierto. Pídele al cajero que abra la caja y vuelve a cobrar.',
+      nothing_to_receive: 'Ya no hay efectivo por recibir de esa persona.',
       over_due: 'Es más de lo que falta por cobrar.',
       amount_invalid: 'Revisa el monto: debe ser en pesos y centavos.',
       tip_invalid: 'Revisa la propina: debe ser en pesos y centavos.',

@@ -9,6 +9,7 @@ import type {
 } from '@tamal/api-client';
 import { cappedSum, negateCentavos, sumCentavos } from '@tamal/money';
 import { isKitchenVoid } from './foldCopies';
+import { atTable, receivedTakenBack } from './handIn';
 import { voidedGross } from './orderDocs';
 
 /**
@@ -164,7 +165,7 @@ export function cashAfterClose(
   if (close === null) return { cash: ZERO, until: Number.NEGATIVE_INFINITY };
   const after = closeMs(close.at);
   const late = countedPayments(shift, taken, known, closedWeekdays).filter(
-    (p) => p.method === 'cash' && ms(p.created_at) > after,
+    (p) => p.method === 'cash' && !atTable(p) && ms(p.created_at) > after,
   );
   return {
     cash: sumCentavos(late.flatMap((p) => [p.amount, p.tip ?? ZERO])),
@@ -318,13 +319,16 @@ export function expectedCashOf(
   closedWeekdays: readonly number[],
   capped = false,
 ): Centavos {
-  const cash = countedPayments(shift, taken, known, closedWeekdays).filter(
-    (p) => p.method === 'cash',
-  );
+  // #1449: cash a waiter took at the table is in the count only once the cashier received it
+  // (a `cash_in` among the movements)
+  const counted = countedPayments(shift, taken, known, closedWeekdays);
+  const cash = counted.filter((p) => p.method === 'cash' && !atTable(p));
   return (capped ? cappedSum : sumCentavos)([
     standingFloat(shift),
     ...cash.flatMap((p) => [p.amount, p.tip ?? ZERO]),
     ...movements.filter((m) => m.shift_id === shift.id).map(movementEffect),
+    // what was received from a waiter beyond what she still has in the shift (a refund took it back)
+    receivedTakenBack(shift.id, counted, movements),
   ]);
 }
 

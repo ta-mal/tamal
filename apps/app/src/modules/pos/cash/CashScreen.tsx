@@ -11,6 +11,8 @@ import {
   useShiftCommands,
 } from '../../../local/shiftStore';
 import { isHeld, mayRecount } from '../../../local/shiftRules';
+import { HAND_IN_REASON } from '@tamal/tickets';
+import { HandIns } from './HandIns';
 import { HeldNote } from './HeldNote';
 import type { Authority } from '../../../pin/authority';
 import { usePosContext } from '../PosContext';
@@ -197,7 +199,9 @@ export function CashScreen() {
   // A person without the cash permission has a manager's PIN allow each movement (#1028)
   const askManager =
     pos !== null && !pos.permissions.includes('pos.cash_movement') ? pos.authority : null;
-  const labelOf = (code: string) => reasons.find((r) => r.code === code)?.label ?? code;
+  const labelOf = (code: string) =>
+    reasons.find((r) => r.code === code)?.label ??
+    (code === HAND_IN_REASON ? T.handInReason : code);
   return (
     <section className="cash" aria-labelledby="cash-title">
       <header className="cash-head">
@@ -241,6 +245,7 @@ export function CashScreen() {
           {T.newOut}
         </button>
       </div>
+      <HandIns handIns={desk.handIns} onReceive={(staffId) => commands.receiveHandIn(staffId)} />
       <Ledger
         desk={desk}
         labelOf={labelOf}
@@ -269,6 +274,7 @@ export function CashScreen() {
       {panel?.kind === 'close' && (
         <CloseSheet
           tooBig={desk.expected === null}
+          waitingHandIns={desk.handIns.length > 0}
           onSave={async (counted) => {
             const closed = await commands.close({ counted, note: null });
             close();
@@ -674,6 +680,8 @@ function CorrectSheet(props: {
 function CloseSheet(props: {
   /** The drawer sum passes the money cap (#1000): the same notice as Caja, and no save. */
   tooBig: boolean;
+  /** #1449: a waiter still holds cash at the table: say it is not in the count. */
+  waitingHandIns?: boolean;
   /** A recount (#175): the same count, and why it is done again. */
   recount?: boolean;
   onSave: (counted: DenominationCount[], reason: string) => Promise<unknown>;
@@ -693,9 +701,16 @@ function CloseSheet(props: {
       busy={save.busy}
       saveLabel={recount ? T.recountConfirm : T.closeConfirm}
       footerNote={
-        <p className="cash-total" data-testid="counted-total">
-          {T.countedTotal}: <b>{formatCentavos(total)}</b>
-        </p>
+        <>
+          {props.waitingHandIns === true && (
+            <p className="cash-note" data-testid="close-handins-note">
+              {T.handInsAtClose}
+            </p>
+          )}
+          <p className="cash-total" data-testid="counted-total">
+            {T.countedTotal}: <b>{formatCentavos(total)}</b>
+          </p>
+        </>
       }
       disabled={props.tooBig || toCounted(counts).length === 0 || (recount && reason.trim() === '')}
       onClose={props.onClose}

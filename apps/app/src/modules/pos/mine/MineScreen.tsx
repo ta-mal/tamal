@@ -51,6 +51,12 @@ export function MineScreen() {
         </div>
       ) : (
         <div className="mine-figures">
+          {shift.toHandIn > 0 && (
+            <div className="mine-card mine-hand-in" data-testid="mine-hand-in">
+              <h3>{T.toHandIn(formatCentavos(shift.toHandIn))}</h3>
+              <p className="mine-hint">{T.toHandInHint}</p>
+            </div>
+          )}
           <div className="mine-card mine-sales">
             <h3>{T.sales}</h3>
             <p className="mine-big" data-testid="mine-sales">

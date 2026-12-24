@@ -98,6 +98,8 @@ class Known:
     """The device's own PIN sessions that started in the window asked for."""
     table_ids: frozenset[UUID] | None = None
     """Every table of the device's location, archived ones too (TM-850). None: not checked."""
+    table_cash_staff: frozenset[UUID] = frozenset()
+    """#1449: the waiters of the location when it lets them collect, else nobody."""
 
 
 def forget_outbox_report(conn: Conn, device_id: UUID, token_hash: str) -> None:
@@ -330,6 +332,9 @@ def load_known(
             k: permissions_of_role(v, waiters_collect=collect) for k, v in found["staff"].items()
         },
         table_ids=frozenset(found["table"]),
+        table_cash_staff=frozenset(
+            k for k, v in found["staff"].items() if collect and v == Role.waiter.value
+        ),
         sealed_pin_keys={k: base64.b64decode(v) for k, v in found["pin"].items()},
         pin_sessions=sessions,
     )
