@@ -1061,6 +1061,19 @@
             "title": "Flags",
             "type": "array"
           },
+          "from_staff_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Since v0.89.0 (#1449, proposed): only a `cash_in`. The waiter whose cash at the table (`Payment.at_table`) this receives: the cashier's \"Recibir\". It moves that cash into the drawer's count and takes it off the waiter's \"por entregar\".",
+            "title": "From Staff Id"
+          },
           "id": {
             "format": "uuid",
             "title": "Id",
@@ -4012,7 +4025,7 @@
       },
       "HandIn": {
         "additionalProperties": false,
-        "description": "Since v0.79.0 (#1250, proposed): cash a person took on a device other than the one that\nopened the shift, who is not the person who opened it: a waiter's cash at the table. It is\nin the drawer like any cash (`by_method`, `expected_cash`); the line says whose it was.",
+        "description": "Since v0.79.0 (#1250, proposed): a waiter's cash at the table, one line per person. Since\nv0.89.0 (#1449, proposed) it is the cash of the shift's money with `Payment.at_table`, and\nit is NOT in `expected_cash` until the cashier receives it (`CashMovement.from_staff_id`):\nwhat is still to hand over is `amount + tips - received` (never below 0; the report lists\nit as a line, never as a shortage). Still in `by_method` and `tips`: it is a sale.",
         "properties": {
           "amount": {
             "description": "Cash applied to checks, tips left out.",
@@ -4023,6 +4036,14 @@
           },
           "count": {
             "title": "Count",
+            "type": "integer"
+          },
+          "received": {
+            "default": 0,
+            "description": "Since v0.89.0: what the cashier has received from this person in this shift (`cash_in` with `from_staff_id`, its corrections applied), in `expected_cash` up to what she took at the table (a refund after it takes the rest back out).",
+            "maximum": 9007199254740991.0,
+            "minimum": 0.0,
+            "title": "Received",
             "type": "integer"
           },
           "staff_id": {
@@ -9209,6 +9230,12 @@
             "maximum": 9007199254740991.0,
             "title": "Amount",
             "type": "integer"
+          },
+          "at_table": {
+            "default": false,
+            "description": "Since v0.89.0 (#1449, proposed): a waiter took this cash at the table (`Location.waiters_collect`). It belongs to the shift's cashier only once the waiter hands it over: until a `cash_in` with `from_staff_id` receives it, it is in no `expected_cash` and no shortage (section 5.5). Set once, by the device; only for cash. The server keeps it only on a payment of a waiter of a location whose waiters collect, else stores the payment as plain drawer cash.",
+            "title": "At Table",
+            "type": "boolean"
           },
           "change": {
             "anyOf": [
@@ -16943,7 +16970,7 @@
   "info": {
     "description": "\nOne API for the Tamal app: the POS and the ERP are two modules over the same data.\n\n**Conventions** (full text in `docs/tamal/03-api-contract.md`):\n- Money is an integer number of **centavos**. Quantities, unit prices, percentages and rates\n  are **decimal strings** (`\"1.5\"`). Instants carry a UTC offset.\n- Every error has the same body: `{\"error\": {\"code\", \"message\", \"message_es\", ...}}`.\n- Lists are paged: `{\"items\": [...], \"next_cursor\": \"...\"}`.\n- `x-permission` on an operation is the permission the caller needs, and `x-role-permissions`\n  at the top of this document is what each role may do (`tamal_contracts.permissions`).\n- `userAuth` is a person's session (their account, or a PIN typed on a paired device);\n  `deviceAuth` is a paired POS device.\n",
     "title": "Tamal API",
-    "version": "0.86.1"
+    "version": "0.89.0"
   },
   "openapi": "3.1.0",
   "paths": {

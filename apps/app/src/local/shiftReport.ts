@@ -16,6 +16,7 @@ import { composeTicket, previewProfile, ticketToText } from '@tamal/escpos';
 import { type TicketContext, shiftReportTicket } from '@tamal/tickets';
 import type { LocalDb } from '../db/types';
 import { withKeptOrders } from './corteKept';
+import { atTable, receivedFrom } from './handIn';
 import { readState } from './orderStore';
 import { readTicketContext } from './queries';
 import {
@@ -119,7 +120,7 @@ export function localShiftReport(input: LocalReportInput): ShiftReport {
   const people = new Set<string>([shift.opened_by, ...movements.map((m) => m.created_by)]);
   for (const m of movements) if (m.authorized_by != null) people.add(m.authorized_by);
   if (shift.close != null) people.add(shift.close.by);
-  const hands = handIns(shift, payments);
+  const hands = handIns(shift, payments, movements);
   const handsKept = keepBiggest(hands, (h) => BigInt(h.amount) + BigInt(h.tips));
   for (const h of handsKept) people.add(h.staff_id);
   const courtesies = courtesyItems(closed);
@@ -255,23 +256,21 @@ function qrInReview(
 }
 
 /**
- * #1250: one line per person for the cash in the shift's money (the counted payments, as in
- * `by_method`) that she took on a device
- * other than the one that opened the shift, who did not open it (a waiter's cash at the table),
- * by person id as text: the server's `_hand_ins`.
+ * #1250, #1449: one line per person for the cash in the shift's money (the counted payments, as
+ * in `by_method`) that a waiter took at the table (`at_table`), by person id as text, with what
+ * the cashier has received from her: the server's `_hand_ins`.
  */
-export function handIns(shift: Shift, payments: readonly Payment[]): HandIn[] {
+export function handIns(
+  shift: Shift,
+  payments: readonly Payment[],
+  movements: readonly CashMovement[],
+): HandIn[] {
   const rows = new Map<string, Payment[]>();
   for (const p of payments) {
-    if (
-      p.method !== 'cash' ||
-      p.device_id === shift.device_id ||
-      p.created_by === shift.opened_by
-    ) {
-      continue;
-    }
+    if (!atTable(p)) continue;
     rows.set(p.created_by, [...(rows.get(p.created_by) ?? []), p]);
   }
+  const got = receivedFrom(shift.id, movements);
   return [...rows.entries()]
     .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))
     .map(([staff_id, mine]) => ({
@@ -279,6 +278,7 @@ export function handIns(shift: Shift, payments: readonly Payment[]): HandIn[] {
       count: mine.length,
       amount: cappedSum(mine.map((p) => p.amount)),
       tips: cappedSum(mine.map((p) => p.tip ?? ZERO)),
+      received: cappedSum([(got.get(staff_id) ?? 0) as Centavos]),
     }));
 }
 

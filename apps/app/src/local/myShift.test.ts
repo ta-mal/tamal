@@ -1,4 +1,10 @@
-import { centavos, type Order, type Payment, type Shift } from '@tamal/api-client';
+import {
+  type CashMovement,
+  centavos,
+  type Order,
+  type Payment,
+  type Shift,
+} from '@tamal/api-client';
 import { describe, expect, it } from 'vitest';
 import { id, LOCATION_ID, shiftOf, T0 } from './fixtures.testing';
 import { myShiftOf } from './myShift';
@@ -23,10 +29,13 @@ interface PayOf {
   shift?: string;
   reversed?: boolean;
   at?: string;
+  /** #1449: cash a waiter took at the table (`at_table`). */
+  table?: boolean;
 }
 
 function pay(check: string, p: PayOf): Payment {
   return {
+    ...(p.table === true ? { at_table: true } : {}),
     id: id(8000 + p.n),
     check_id: check,
     shift_id: p.shift ?? SHIFT.id,
@@ -144,6 +153,41 @@ const base = (orders: Order[], more: Partial<Parameters<typeof myShiftOf>[0]> = 
     pendingOrderIds: new Set(),
     ...more,
   });
+
+describe('myShiftOf, cash at the table (#1449)', () => {
+  const TAKER = id(302); // the person `pay` writes as the one who took every payment
+  const handed = (amount: number, who = TAKER) =>
+    ({
+      id: id(9500 + amount),
+      shift_id: SHIFT.id,
+      kind: 'cash_in',
+      amount,
+      reason_code: 'waiter_hand_in',
+      from_staff_id: who,
+      created_at: T1,
+      created_by: BETO,
+      device_id: SHIFT.device_id,
+    }) as unknown as CashMovement;
+  const orders = [
+    orderOf({ n: 1, total: 13000, payments: [{ n: 1, amount: 13000, tip: 500, table: true }] }),
+    orderOf({ n: 2, total: 5000, payments: [{ n: 2, amount: 5000 }] }), // plain drawer cash
+    orderOf({ n: 3, total: 4000, payments: [{ n: 3, amount: 4000, method: 'card', table: true }] }),
+  ];
+
+  it('says how much cash she holds to hand over: what she took at the table, not card or drawer cash', () => {
+    expect(base(orders, { staffId: TAKER }).toHandIn).toBe(13500);
+  });
+
+  it('takes off what the cashier received, and says nothing once it all was', () => {
+    expect(base(orders, { staffId: TAKER, movements: [handed(10000)] }).toHandIn).toBe(3500);
+    expect(base(orders, { staffId: TAKER, movements: [handed(13500)] }).toHandIn).toBe(0);
+  });
+
+  it('is nothing for someone who took none, and when no shift is open', () => {
+    expect(base(orders, { staffId: ANA }).toHandIn).toBe(0);
+    expect(base(orders, { staffId: TAKER, shifts: [] }).toHandIn).toBe(0);
+  });
+});
 
 describe('myShiftOf', () => {
   it('counts a waiter’s paid checks, open tables and tips by method, and no one else’s', () => {

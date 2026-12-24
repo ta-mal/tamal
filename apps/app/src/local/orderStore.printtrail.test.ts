@@ -73,7 +73,7 @@ async function tablet(driver: PrintDriver, permissions: Permission[] = WHO.permi
     { orderId: null, tableId: TABLE_ID },
     { menuItemId: TACO.id, qty: 2 },
   );
-  return { db, commands, order, as: make({ ...WHO, permissions }) };
+  return { db, commands, order, as: make({ ...WHO, permissions }), make };
 }
 
 const cash = (order: { checks: { id: string }[] }, amount: number) => ({
@@ -163,6 +163,16 @@ describe('the bill shown on screen (#1131)', () => {
     await commands.pay(order.id, cash(order, 5000));
     await commands.billShown(order.id);
     expect((await trail(db, order.id)).map((e) => e.kind)).not.toContain('precheck_printed');
+  });
+});
+
+describe('the drawer and a waiter cash at the table (#1449)', () => {
+  it('does not open the drawer for cash a waiter keeps to hand over', async () => {
+    const { jobs, driver } = printer();
+    const { commands, order, make } = await tablet(driver);
+    await make({ ...WHO, collectsAtTable: true } as typeof WHO).pay(order.id, cash(order, 5000));
+    await commands.printReceipt(order.id);
+    expect(jobs[0]?.ticket.openDrawer).toBeFalsy();
   });
 });
 
