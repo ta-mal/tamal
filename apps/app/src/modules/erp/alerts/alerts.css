@@ -13,6 +13,9 @@
 .alerts .inv-top {
   padding-bottom: 8px;
 }
+.alerts .pos-sheet-head h2 {
+  overflow-wrap: anywhere;
+}
 .alerts .inv-sheet .btn {
   padding-inline: 12px;
 }

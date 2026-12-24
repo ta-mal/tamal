@@ -49,6 +49,10 @@ comment on column public.alert.value is
 comment on column public.alert.threshold is
   'With `data`: the `value` it had when it was seen (null while it is not); above it the alert is open again. Without: percent points, the threshold that fired';
 
+-- written once: until then a read that finds another one at work waits, for an empty list would say that all is well
+alter table public.tenant add column alerts_read_at timestamptz;
+comment on column public.tenant.alerts_read_at is 'TM-212: when its alerts were first worked out; null: never, so having none says nothing';
+
 -- Prices that rose ------------------------------------------------------------------------------------
 -- Today's cost against the one before it, by the day each began (corrected twice in a day, only the last one counts). A rise is 20 %
 -- or more, the ratio rounded to four decimals because a cost is (0.666667 to 0.8 is 20 %). It lasts until the cost is less than 20 %
@@ -189,8 +193,16 @@ begin
   if t is null then
     raise exception 'the request carries no tenant' using errcode = '42501';
   end if;
-  -- one at a time: a second read waits, and sees what the first one wrote
-  perform pg_advisory_xact_lock(hashtextextended('alerts:' || t::text, 0));
+  -- one at a time: a second read does not wait, it shows the rows as they are. Only the first ever is waited for.
+  if not pg_try_advisory_xact_lock(hashtextextended('alerts:' || t::text, 0)) then
+    if exists (select 1 from public.tenant x where x.id = t and x.alerts_read_at is not null) then
+      return;
+    end if;
+    perform pg_advisory_xact_lock(hashtextextended('alerts:' || t::text, 0));
+    if exists (select 1 from public.tenant x where x.id = t and x.alerts_read_at is not null) then
+      return;
+    end if;
+  end if;
   select coalesce(jsonb_agg(to_jsonb(p)), '[]') into wrong from app.alert_problems(t) p;
 
   update public.alert a set status = 'resolved', threshold = null
@@ -198,9 +210,18 @@ begin
     not exists (
       select 1 from jsonb_populate_recordset(null::public.alert, wrong) p
       where p.kind = a.kind and p.location_id is not distinct from a.location_id and p.ingredient_id is not distinct from a.ingredient_id
-        and p.menu_item_id is not distinct from a.menu_item_id and p.stock_count_id is not distinct from a.stock_count_id
-        and p.data ->> 'since' is not distinct from a.data ->> 'since')
-    -- it ended and came back while nobody looked: there was enough after some movement since the row was written
+        and p.menu_item_id is not distinct from a.menu_item_id and p.stock_count_id is not distinct from a.stock_count_id)
+    -- it ended and came back while nobody looked. A price: it went under the line, and the rise after that was entered since the row
+    -- was written. A late invoice or a cancelled one that only moves the day it rose changes nothing.
+    or a.kind = 'price_increase' and exists (
+      select 1 from jsonb_populate_recordset(null::public.alert, wrong) p
+      join public.ingredient_price low on low.tenant_id = t and low.ingredient_id = p.ingredient_id and low.source <> 'benchmark'
+        and low.effective_from > (a.data ->> 'since')::date and low.effective_from < (p.data ->> 'since')::date
+        and round(low.unit_price_net / (a.data ->> 'old_unit_price')::numeric, 4) < 1.2
+      join public.ingredient_price up on up.tenant_id = t and up.ingredient_id = p.ingredient_id and up.source <> 'benchmark'
+        and up.effective_from = (p.data ->> 'since')::date and up.created_at > a.updated_at
+      where p.kind = a.kind and p.ingredient_id = a.ingredient_id)
+    -- a stock: there was enough after some movement since then, for the minimum of that moment
     or a.kind = 'low_stock' and exists (
       select 1 from (
         select m.created_at, sum(m.qty_delta) as own, sum(sum(m.qty_delta)) over (order by m.created_at desc) as later
@@ -209,7 +230,7 @@ begin
         group by m.created_at) s
       join public.stock_level sl on sl.tenant_id = t and sl.location_id = a.location_id and sl.ingredient_id = a.ingredient_id
       join public.ingredient_location il on il.tenant_id = t and il.location_id = a.location_id and il.ingredient_id = a.ingredient_id
-      where sl.on_hand - s.later + s.own >= il.min_qty)
+      where sl.on_hand - s.later + s.own >= case when s.created_at < il.updated_at then (a.data ->> 'min_qty')::numeric else il.min_qty end)
     -- the same for a dish: some day since then it reached its goal
     or a.kind = 'margin_breach' and exists (
       select 1 from public.dish_cost_snapshot s
@@ -233,19 +254,29 @@ begin
   select t, p.location_id, p.kind, p.ingredient_id, p.menu_item_id, p.stock_count_id, p.value, p.data
   from jsonb_populate_recordset(null::public.alert, wrong) p
   on conflict (tenant_id, kind, location_id, (coalesce(ingredient_id, menu_item_id))) where data is not null and status <> 'resolved' do nothing;
+  update public.tenant x set alerts_read_at = now() where x.id = t and x.alerts_read_at is null;
 exception when foreign_key_violation or deadlock_detected then
-  null;  -- a count or an import was being undone: the rows stay as they were and the next read makes them match
+  -- a count or an import was being undone: the rows stay as they were and the next read makes them match, if there was ever one
+  if exists (select 1 from public.tenant x where x.id = t and x.alerts_read_at is null) then
+    raise;
+  end if;
 end
 $$;
 
 -- Seen, or not seen again ---------------------------------------------------------------------------------
-create function app.set_alert_seen(p_id uuid, p_seen boolean, p_note text default null, p_request_id text default null) returns void
+-- p_level: the `value` on the person's screen. A row that is worse than that by now stays open.
+create function app.set_alert_seen(p_id uuid, p_seen boolean, p_note text default null, p_request_id text default null, p_level numeric default null)
+returns void
 language plpgsql security definer set search_path = '' as $$
 declare
   w record;
   a public.alert;
 begin
   w := app.finance_actor('alerts.read');
+  if exists (select 1 from public.membership m
+             where m.tenant_id = w.tenant_id and m.user_id = (app.api_caller()).user_id and m.role = 'support') then
+    raise exception 'support reads the alerts and marks none' using errcode = '42501';
+  end if;
   perform pg_advisory_xact_lock(hashtextextended('alerts:' || w.tenant_id::text, 0));
   select * into a from public.alert x
   where x.tenant_id = w.tenant_id and x.id = p_id and x.data is not null
@@ -255,7 +286,7 @@ begin
     raise exception 'alert % not found', p_id using errcode = 'P0002';
   end if;
   -- what ended stays ended, and the first who saw it stays
-  if a.status = 'resolved' or (a.status = 'open') <> p_seen then
+  if a.status = 'resolved' or (a.status = 'open') <> p_seen or p_seen and a.value > p_level then
     return;
   end if;
   update public.alert x
@@ -269,5 +300,5 @@ end
 $$;
 
 revoke all on function app.price_rises(uuid, date), app.alert_problems(uuid) from public, anon, authenticated, service_role;
-revoke all on function app.refresh_alerts(), app.set_alert_seen(uuid, boolean, text, text) from public, anon, service_role;
-grant execute on function app.refresh_alerts(), app.set_alert_seen(uuid, boolean, text, text) to authenticated;
+revoke all on function app.refresh_alerts(), app.set_alert_seen(uuid, boolean, text, text, numeric) from public, anon, service_role;
+grant execute on function app.refresh_alerts(), app.set_alert_seen(uuid, boolean, text, text, numeric) to authenticated;

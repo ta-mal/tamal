@@ -1,12 +1,13 @@
 """TM-212: the alerts on the real API (docs/tamal/03-api-contract.md section 6).
 
 - The rules are SQL (`migrations/20261225090000_alerts.sql`): `app.refresh_alerts()` makes the rows
-  match what is wrong now, in the transaction that reads them, so the list is never behind the
-  stock, the prices, the counts or the dish costs.
+  match what is wrong now, in the transaction that reads them. One read at a time does it: another
+  that arrives meanwhile shows the rows as they are.
 - Rows are read as the caller: row-level security keeps every kind but `low_stock` to
   `costing.read`, and a branch's to who sees it. A row without `data` is the earlier plan's and is
   never shown.
-- `POST` and `DELETE /v1/alerts/{id}/ack` need an account; an alert that ended is answered as it is.
+- `POST` and `DELETE /v1/alerts/{id}/ack` need an account that is not `support`; an alert that ended
+  is answered as it is.
 """
 
 from typing import Annotated, Any
@@ -21,7 +22,8 @@ from tamal_contracts.common import Page
 from tamal_contracts.permissions import Permission as P
 
 from .core import perm
-from .errors import not_found
+from .errors import not_found, unavailable
+from .finance import RETRY_AFTER, STATEMENT_TIMEOUT, log
 from .inventory import _refused, _run
 from .pages import CursorParam, Limit, after, page
 from .session import Session, UserSession
@@ -34,7 +36,7 @@ _ALERT = """
 select a.id, a.location_id, a.kind, a.severity, a.status,
   coalesce(a.ingredient_id, a.menu_item_id, a.stock_count_id), a.data, a.created_at,
   case a.status when 'resolved' then a.updated_at else now() end,
-  a.acknowledged_by, a.acknowledged_at
+  a.acknowledged_by, a.acknowledged_at, trim_scale(a.value)
 from public.alert a
 where a.tenant_id = %(tenant)s and a.data is not null
 """
@@ -65,12 +67,30 @@ def _alert(r: tuple[Any, ...]) -> f.Alert:
         last_seen_at=r[8],
         acknowledged_by=r[9],
         acknowledged_at=r[10],
+        level=r[11],
     )
 
 
-def open_alerts(s: Session, location_id: UUID | None) -> int:
-    """How many the list would show as open (the dashboard's number)."""
+_NOT_NOW = (  # out of time, or (the first read ever) a count was being undone
+    psycopg.errors.QueryCanceled,
+    psycopg.errors.DeadlockDetected,
+    psycopg.errors.ForeignKeyViolation,
+)
+
+
+def _refresh(s: Session) -> None:
+    s.conn.execute(f"set local statement_timeout = '{STATEMENT_TIMEOUT}'")
     s.conn.execute("select app.refresh_alerts()")
+
+
+def open_alerts(s: Session, location_id: UUID | None) -> int:
+    """How many the list would show as open (the dashboard's number). Without a refresh in time it
+    counts the rows as they are: the dashboard never loses its figures for it."""
+    try:
+        with s.conn.transaction():
+            _refresh(s)
+    except _NOT_NOW:
+        log.warning("alerts: no refresh within %s, the dashboard counts as is", STATEMENT_TIMEOUT)
     row = s.conn.execute(
         f"select count(*) from ({_ALERT}{_AT} and a.status = 'open') x",
         {"tenant": s.caller.tenant_id, "loc": location_id},
@@ -98,7 +118,11 @@ def list_alerts(
     s.require(P.alerts_read)
     if location_id is not None:
         _see_location(s, location_id)
-    s.conn.execute("select app.refresh_alerts()")
+    try:
+        _refresh(s)
+    except _NOT_NOW:
+        log.warning("alerts: no refresh within %s, answered 503", STATEMENT_TIMEOUT)
+        raise unavailable(RETRY_AFTER) from None
     rows = s.conn.execute(
         _ALERT
         + _AT
@@ -117,13 +141,14 @@ order by a.id limit %(limit)s""",
     return page([_alert(r) for r in rows], limit, lambda a: a.id)
 
 
-def _see(s: Session, id: UUID, seen: bool, note: str | None = None) -> f.Alert:
+def _see(s: Session, id: UUID, seen: bool, body: f.AlertAck | None = None) -> f.Alert:
     if P.alerts_read not in s.caller.permissions:
         raise _refused(s, "alert", id)
 
     def write() -> psycopg.Cursor[Any]:
         return s.conn.execute(
-            "select app.set_alert_seen(%s, %s, %s, %s)", (id, seen, note, s.request_id)
+            "select app.set_alert_seen(%s, %s, %s, %s, %s)",
+            (id, seen, body and body.note, s.request_id, body and body.level),
         )
 
     _run(s, "alert", id, "", write)
@@ -137,7 +162,7 @@ def _see(s: Session, id: UUID, seen: bool, note: str | None = None) -> f.Alert:
 
 @router.post("/alerts/{id}/ack", tags=[TAG], summary="Mark an alert as seen", **perm(P.alerts_read))
 def acknowledge_alert(id: UUID, body: f.AlertAck, s: UserSession) -> f.Alert:
-    return _see(s, id, True, body.note)
+    return _see(s, id, True, body)
 
 
 @router.delete(

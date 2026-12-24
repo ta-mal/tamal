@@ -277,6 +277,9 @@ def test_a_declared_route_answers_by_its_permission(
         assert r.json()["error"]["code"] == "forbidden", r.text
     for holder in _holders(permission):
         r = _call(client, accounts[holder], method, path)
+        if holder is Role.support and path == "/v1/alerts/{id}/ack":
+            assert r.status_code == 403, r.text  # #212: it reads the alerts and marks none
+            continue
         assert r.status_code not in (401, 403), f"{holder.value}: {r.status_code} {r.text}"
 
 

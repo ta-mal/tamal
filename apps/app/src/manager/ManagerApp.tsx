@@ -8,7 +8,7 @@ import { ConnectionNote } from '../shell/ConnectionNote';
 import { ModuleView } from '../shell/ModuleView';
 import { Navigation } from '../shell/Navigation';
 import { useBranch } from '../shell/branch';
-import { setPendingAlerts, usePendingAlerts } from '../shell/pendingAlerts';
+import { setCounting, setPendingAlerts, usePendingAlerts } from '../shell/pendingAlerts';
 import { Icon } from '../ui/Icon';
 import { useDestination } from '../shell/useDestination';
 import { S } from '../strings';
@@ -133,12 +133,13 @@ export function ManagerApp({ onBack }: { onBack: () => void }) {
     if (!seesAlerts) setPendingAlerts(0);
     if (!seesAlerts || currentKey === 'alerts') return;
     const live = { on: true };
-    api.listAll('listAlerts', { query: { status: 'open', limit: 200 } }).then(
+    const asked = api.listAll('listAlerts', { query: { status: 'open', limit: 200 } }).then(
       (rows) => {
         if (live.on) setPendingAlerts(rows.length);
       },
       () => undefined, // the number stays as it was; the screen on show says what failed
     );
+    setCounting(asked);
     return () => {
       live.on = false;
     };

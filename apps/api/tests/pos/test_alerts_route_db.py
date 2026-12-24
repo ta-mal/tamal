@@ -8,15 +8,22 @@ the problem gets worse; one that ended is forgotten.
 # ruff: noqa: E501
 
 import datetime as dt
+import os
+from collections.abc import Iterator
 from concurrent.futures import ThreadPoolExecutor
+from concurrent.futures import TimeoutError as NotYet
+from contextlib import contextmanager
 from typing import Any
 from uuid import UUID, uuid4
 
+import psycopg
 import pytest
 from expenses_rig import World, pins_fixture, world_fixture  # noqa: F401  (fixtures)
 from pin_session_rig import Pins
 from route_rig import auth
 from test_count_variance_route_db import Books
+
+from mermia_api.v1 import alerts as route
 
 pytestmark = pytest.mark.db
 ALERTS = "/v1/alerts"
@@ -41,7 +48,19 @@ class Bell(Books):
         return [(a["kind"], a["status"]) for a in self.alerts()]
 
     def see(self, alert: dict[str, Any], **kw: Any) -> Any:
-        return self.ok("POST", f"{ALERTS}/{alert['id']}/ack", json={}, **kw)
+        """As the screen does: with the `level` it shows."""
+        body = {"level": alert["level"]}
+        return self.ok("POST", f"{ALERTS}/{alert['id']}/ack", json=body, **kw)
+
+    @contextmanager
+    def refreshing(self) -> Iterator[psycopg.Connection[Any]]:
+        """Another read that is still making the rows match."""
+        with psycopg.connect(os.environ["MERMIA_DB_URL"]) as c:
+            c.execute(
+                "select pg_advisory_xact_lock(hashtextextended('alerts:' || %s::text, 0))",
+                (self.w.mine.tenant,),
+            )
+            yield c
 
     def price(self, ing: str, cost: str, ago: int = 0) -> None:
         self.w.admin.execute(
@@ -167,6 +186,35 @@ def test_a_price_that_went_down_is_forgotten_and_a_new_rise_is_new(b: Bell) -> N
     assert b.one()["status"] == "open" and b.one()["id"] != again["id"]
 
 
+def test_a_seen_price_stays_seen_when_only_the_day_it_rose_moves(b: Bell) -> None:
+    beef = b.ingredient("Res", None)
+    b.price(beef, "0.10", 9)
+    b.price(beef, "0.13", 6)
+    b.price(beef, "0.135", 2)
+    first = b.one()
+    b.see(first)
+
+    def same(since: int) -> None:
+        now = b.one()
+        assert (now["id"], now["status"]) == (first["id"], "acknowledged")
+        assert now["data"]["since"] == str(b.today - dt.timedelta(since))
+        assert now["data"]["new_unit_price"] == "0.135"
+
+    b.w.admin.execute(
+        "delete from public.ingredient_price where ingredient_id = %s and unit_price_net = 0.13",
+        (UUID(beef),),
+    )  # the first of the two purchases was cancelled
+    same(2)
+    b.price(beef, "0.13", 5)  # an invoice of days ago, entered today
+    same(5)
+    b.price(beef, "0.135", 7)
+    same(7)
+    b.price(beef, "0.11", 4)  # it was lower for a day, before the price that was seen
+    same(2)
+    b.price(beef, "0.14")
+    assert b.one()["status"] == "open"
+
+
 def test_a_cancelled_purchase_and_an_archived_ingredient_take_it_away(b: Bell) -> None:
     beef, lime = b.ingredient("Res", None), b.ingredient("Limón", None)
     b.price(beef, "0.10", 9)
@@ -238,6 +286,20 @@ def test_a_stock_that_recovered_is_forgotten_even_if_nobody_looked(b: Bell) -> N
     b.use(rice, "-700")
     third = b.one()
     assert (third["status"], third["id"] != second["id"]) == ("open", True)
+
+
+def test_a_lower_minimum_does_not_make_a_seen_one_new(b: Bell) -> None:
+    rice = b.ingredient("Arroz", have="500")
+    b.least(rice, "1000")
+    first = b.one()
+    b.see(first)
+    b.use(rice, "300")  # some arrived, never enough, and nobody looked
+    b.use(rice, "-200")
+    b.least(rice, "700")
+    assert (b.one()["id"], b.one()["status"]) == (first["id"], "acknowledged")
+    b.use(rice, "150")  # with the new minimum this is enough
+    b.use(rice, "-150")
+    assert (b.one()["status"], b.one()["id"] != first["id"]) == ("open", True)
 
 
 # Counts -------------------------------------------------------------------------------------------
@@ -373,6 +435,38 @@ def test_seen_and_not_seen(b: Bell) -> None:
     assert ended["status"] == "resolved"
 
 
+def test_marking_what_the_screen_no_longer_says(b: Bell) -> None:
+    beef = b.ingredient("Res", None)
+    b.price(beef, "0.10", 9)
+    b.price(beef, "0.13", 6)
+    shown = b.one()
+    assert shown["level"] == "130"
+    b.price(beef, "0.30", 5)
+    b.alerts()  # somebody else's read: the row already says 0.30
+    worse = b.see(shown)
+    assert (worse["status"], worse["level"], worse["data"]["new_unit_price"]) == (
+        "open", "300", "0.3")  # fmt: skip
+    assert b.w.audits(UUID(shown["id"])) == []
+    assert b.see(worse)["status"] == "acknowledged"
+    b.ok("DELETE", f"{ALERTS}/{shown['id']}/ack")
+    b.price(beef, "0.20", 4)  # better than what is on screen: seen
+    b.alerts()
+    assert b.see(worse)["status"] == "acknowledged"
+    b.ok("DELETE", f"{ALERTS}/{shown['id']}/ack")
+    old_app = b.ok("POST", f"{ALERTS}/{shown['id']}/ack", json={})
+    assert old_app["status"] == "acknowledged"
+
+
+def test_support_reads_them_and_marks_none(b: Bell) -> None:
+    b.least(b.ingredient("Arroz"), "10")
+    support, url = b.w.member("support"), f"{ALERTS}/{b.one()['id']}/ack"
+    assert len(b.alerts(support)) == 1
+    assert b.call("POST", url, support, json={}).status_code == 403
+    b.see(b.one())
+    assert b.call("DELETE", url, support).status_code == 403
+    assert b.one()["status"] == "acknowledged"
+
+
 def test_who_sees_and_changes_them(b: Bell) -> None:
     rice = b.ingredient("Arroz")
     b.least(rice, "10")
@@ -396,6 +490,9 @@ def test_who_sees_and_changes_them(b: Bell) -> None:
         assert b.call(method, url, b.w.member("waiter"), **body).status_code == 403
         assert b.call(method, url, here, **body).status_code == 200
     assert b.call("GET", ALERTS, b.w.member("waiter")).status_code == 403
+    # a price is the whole restaurant's: who has one branch marks it for everybody
+    assert b.call("POST", f"{ALERTS}/{mine[None]['id']}/ack", here, json={}).status_code == 200
+    assert [a["status"] for a in b.alerts(kind="price_increase")] == ["acknowledged"]
 
 
 def test_a_pin_session_reads_low_stock_alone_and_changes_nothing(pins: Pins) -> None:
@@ -446,10 +543,47 @@ def test_reads_at_the_same_time_make_one_row_each(b: Bell) -> None:
     for n in range(12):
         b.least(b.ingredient(f"Insumo {n}"), "10")
     with ThreadPoolExecutor(8) as pool:
-        for _ in range(3):
+        for _ in range(3):  # each round is the restaurant's first read
             got = list(pool.map(lambda _: {a["id"] for a in b.alerts()}, range(8)))
             assert all(len(g) == 12 and g == got[0] for g in got)
             b.w.admin.execute("delete from public.alert where tenant_id = %s", (b.w.mine.tenant,))
+            b.w.admin.execute(
+                "update public.tenant set alerts_read_at = null where id = %s", (b.w.mine.tenant,)
+            )
+
+
+def test_a_read_does_not_wait_for_another_but_the_first_ever_does(b: Bell) -> None:
+    b.least(b.ingredient("Arroz"), "10")
+    with ThreadPoolExecutor(1) as pool:
+        with b.refreshing():
+            first = pool.submit(b.alerts)
+            with pytest.raises(NotYet):  # nothing to show yet: never "all is well"
+                first.result(0.5)
+        assert len(first.result(10)) == 1
+        b.least(b.ingredient("Sal"), "10")
+        with b.refreshing():
+            assert len(pool.submit(b.alerts).result(5)) == 1  # the rows as they are
+    assert len(b.alerts()) == 2
+
+
+def test_nothing_wrong_is_no_reason_to_wait(b: Bell) -> None:
+    assert b.alerts() == []
+    with ThreadPoolExecutor(1) as pool, b.refreshing():
+        assert pool.submit(b.alerts).result(5) == []
+
+
+def test_a_slow_refresh_is_a_503_and_never_costs_the_dashboard(
+    b: Bell, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(route, "STATEMENT_TIMEOUT", "300ms")
+    b.least(b.ingredient("Arroz"), "10")
+    day = {"start": str(b.today), "end": str(b.today)}
+    with b.refreshing():
+        slow = b.call("GET", ALERTS)
+        assert (slow.status_code, slow.headers.get("retry-after")) == (503, "5")
+        told = b.ok("GET", "/v1/reports/dashboard", params=day)
+        assert (told["open_alerts"], told["net_profit"]["value"]) == (0, 0)
+    assert b.ok("GET", "/v1/reports/dashboard", params=day)["open_alerts"] == 1
 
 
 def test_an_unchanged_problem_writes_nothing(b: Bell) -> None:

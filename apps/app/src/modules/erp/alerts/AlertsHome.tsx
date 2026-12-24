@@ -1,8 +1,8 @@
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { toast } from 'sonner';
 import { type Alert, isApiError } from '@tamal/api-client';
 import { useShowBranch } from '../../../shell/branch';
-import { setPendingAlerts } from '../../../shell/pendingAlerts';
+import { counted, onePendingMore, setPendingAlerts } from '../../../shell/pendingAlerts';
 import { Icon, type IconName } from '../../../ui/Icon';
 import { LocationPicker, useServerData } from '../../admin/kit';
 import '../../pos/floor.css';
@@ -21,6 +21,9 @@ const ICONS: Record<Alert['kind'], IconName> = {
   margin_breach: 'percent',
 };
 
+/** The list on screen, if there is one: Deshacer may be pressed after leaving it, or after coming back. */
+let onScreen: ((row: Alert) => void) | null = null;
+
 function Kind({ alert }: { alert: Alert }) {
   return (
     <span className="alert-kind">
@@ -37,7 +40,7 @@ export function AlertsHome({
   onInventory,
 }: {
   access: InventoryAccess;
-  /** Marking one as seen needs an account: a PIN session only reads. */
+  /** Marking one as seen needs an account that is not support's: they only read. */
   canMark: boolean;
   /** Goes to Inventario, where the navigation has it. */
   onInventory: (() => void) | undefined;
@@ -46,12 +49,16 @@ export function AlertsHome({
   const [place, setPlace] = useState(locations[0]?.id ?? '');
   useShowBranch(locations.find((l) => l.id === place)?.name);
   const [open, setOpen] = useState<string | null>(null);
-  const [busy, setBusy] = useState(false);
+  /** The ones being marked: a second tap on the same one does nothing, another one goes. */
+  const busy = useRef(new Set<string>());
   const list = useRef<HTMLDivElement>(null);
   /** The row that was marked: its place in the list takes the keyboard. */
   const marked = useRef<number | null>(null);
   const { data, failed, reload, change } = useServerData<Alert[]>(
-    () => api.listAll('listAlerts', { query: { limit: 200 } }),
+    async () => {
+      await counted();
+      return api.listAll('listAlerts', { query: { limit: 200 } });
+    },
     'alerts',
     onExpired,
     T.noCargo,
@@ -70,23 +77,41 @@ export function AlertsHome({
   const waiting = here.filter((a) => a.status === 'open');
   const seen = here.filter((a) => a.status === 'acknowledged');
   const shown = here.find((a) => a.id === open);
-  const put = (row: Alert) => {
-    change((rows) => rows.map((a) => (a.id === row.id ? row : a)));
-  };
+  const put = useCallback(
+    (row: Alert) => {
+      change((rows) => rows.map((a) => (a.id === row.id ? row : a)));
+    },
+    [change],
+  );
+  useEffect(() => {
+    onScreen = put;
+    return () => {
+      onScreen = null;
+    };
+  }, [put]);
   const see = async (alert: Alert) => {
-    if (busy) return;
-    setBusy(true);
+    if (busy.current.has(alert.id)) return;
+    busy.current.add(alert.id);
     const path = { id: alert.id };
     try {
-      const row = await api.call('acknowledgeAlert', { path, body: {} });
-      marked.current = waiting.indexOf(alert);
-      setOpen(null);
+      const row = await api.call('acknowledgeAlert', {
+        path,
+        body: { level: alert.level ?? null },
+      });
       put(row);
+      if (row.status === 'open') {
+        toast.warning(T.empeoro); // the row, or its panel, now says how
+        return;
+      }
+      marked.current = waiting.indexOf(alert);
+      setOpen((id) => (id === alert.id ? null : id));
       sayWithUndo(
         T.visto,
         T.noVisto,
         async () => {
-          put(await api.call('reopenAlert', { path }));
+          const back = await api.call('reopenAlert', { path });
+          if (onScreen !== null) onScreen(back);
+          else if (back.status === 'open') onePendingMore();
         },
         () => undefined,
       );
@@ -98,7 +123,7 @@ export function AlertsHome({
         );
       }
     } finally {
-      setBusy(false);
+      busy.current.delete(alert.id);
     }
   };
   const go = (what: Asked) => {
@@ -110,7 +135,7 @@ export function AlertsHome({
     onInventory !== undefined &&
     {
       stock: access.canWrite || access.canSeeCosts,
-      recipes: access.canSeeCosts,
+      recipes: access.canWrite && access.canSeeCosts, // a recipe opens to be edited
       counts: access.canWrite,
     }[opens(alert, place).tab];
 

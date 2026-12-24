@@ -115,6 +115,8 @@ export interface Alert {
   id: string;
   kind: AlertKind;
   last_seen_at: string;
+  /** How bad it is, higher is worse. Only to send back in `AlertAck.level`. */
+  level?: DecimalString | null;
   location_id: string | null;
   severity: AlertSeverity;
   status: AlertStatus;
@@ -124,6 +126,8 @@ export interface Alert {
 }
 
 export interface AlertAck {
+  /** `Alert.level` of the alert on screen. If it is worse than that by now, it is left `open` and answered as it is. */
+  level?: DecimalString | null;
   note?: string | null;
 }
 

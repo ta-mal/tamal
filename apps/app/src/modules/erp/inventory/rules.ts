@@ -94,6 +94,17 @@ export function qtyText(value: bigint, unit: BaseUnit): string {
   return value < 0n && !text.startsWith('0 ') ? `−${text}` : text;
 }
 
+/** An amount and its minimum as `qtyText` says them; with the decimals it takes when they would read the same. */
+export function haveAndLeast(have: bigint, least: bigint, unit: BaseUnit): [string, string] {
+  let said: [string, string] = [qtyText(have, unit), qtyText(least, unit)];
+  const exact = (v: bigint, places: number) =>
+    `${v < 0n ? '−' : ''}${decimals(v < 0n ? -v : v, places)} ${unit}`;
+  for (let places = 0; said[0] === said[1] && places <= 6; places += 1) {
+    said = [exact(have, places), exact(least, places)];
+  }
+  return said;
+}
+
 /** What an amount in base units reads in kg, L or pza, as an input's value: "1.5". */
 export const inBig = (base: string | null | undefined, unit: BaseUnit): string => {
   const value = micro(base);

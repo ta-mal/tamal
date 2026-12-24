@@ -21,6 +21,19 @@ from tamal_contracts.finance import AlertKind as K
             "Queda poco: Bolillo",
             "Hay -3 pza. Tu mínimo es 12.5 pza.",
         ),
+        *(
+            (
+                K.low_stock,
+                {"name": "Arroz", "base_unit": unit, "on_hand": have, "min_qty": least},
+                "Queda poco: Arroz",
+                f"Hay {says[0]}. Tu mínimo es {says[1]}.",
+            )
+            for unit, have, least, says in [  # rounded they would read the same
+                ("g", "9998", "10000", ("9,998 g", "10,000 g")),
+                ("ml", "999.8", "1000", ("999.8 ml", "1,000 ml")),
+                ("pza", "4.98", "5", ("4.98 pza", "5 pza")),
+            ]
+        ),
         (
             K.price_increase,
             {
