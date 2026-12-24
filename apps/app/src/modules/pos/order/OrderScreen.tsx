@@ -50,7 +50,8 @@ import { repeatNotice } from './rounds';
 import { useAddedNotice } from './useAddedNotice';
 import { ItemSheet, type ItemSheetTarget } from './ItemSheet';
 import { counts, pieces, ticketRows, unsentByItem, unsentRows, voidedRows } from './lines';
-import { usePrintConfig } from '../../../print/service';
+import { usePrintConfig, useStationPrints } from '../../../print/service';
+import { sendTargets } from '../stationNames';
 import { RerouteOffer } from './RerouteOffer';
 import { BillSheet } from './BillSheet';
 import { LeaveSheet, PayUnsentSheet, UnsureSheet } from './SendSheets';
@@ -285,6 +286,17 @@ export function OrderScreen({
   }, [leaving, leaveAfter, unsentCount, actions.sending, backWhenRead, opening]);
   // A dish held back from the send goes by its line's id: a join copies it with a new id and the
   // hold would drop without a sign, so this tablet's own join waits while one is held (#1259).
+  // TM-1451: where "Enviar" goes: the unsent dishes not held back (holds count with 2 or more).
+  const printsAt = useStationPrints();
+  const sendTo = useMemo(() => {
+    const unsent = unsentRows(rows);
+    const going = unsent.length < 2 ? unsent : unsent.filter((row) => !held.has(row.key));
+    return sendTargets(
+      going.map((row) => row.line),
+      stations,
+      printsAt,
+    );
+  }, [rows, held, stations, printsAt]);
   const holding = useMemo(() => unsentRows(rows).some((row) => held.has(row.key)), [rows, held]);
   const canSell = pos !== null && hasPermission(pos.permissions, 'pos.sell');
   // #1201: the seat strip (only when the location turned seats on). The seat tapped on it is the
@@ -922,6 +934,7 @@ export function OrderScreen({
           onPay={pos !== null && hasPermission(pos.permissions, 'pos.pay') ? payAsk.ask : undefined}
           sending={actions.sending}
           printingAt={actions.printingAt}
+          sendTo={sendTo}
           // The bill sheet says it itself while it is open.
           sendNote={billing === null ? actions.sendNote : null}
           offer={

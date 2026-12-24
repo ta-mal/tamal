@@ -84,7 +84,7 @@ for (const size of SIZES) {
       await expect(entry).toHaveCount(1);
       await expect(entry.getByRole('button', { name: /^Reimprimir/ })).toHaveCount(1);
     }
-    await expect(alert).toContainText('avísale a cocina a mano');
+    await expect(alert).toContainText(/avísale a (barra y cocina|cocina y barra) a mano/);
 
     if (OUT !== undefined) {
       await page.screenshot({ path: `${OUT}/${TAG}-${tag}-send-notice.png` });

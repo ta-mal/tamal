@@ -12,6 +12,7 @@ import {
 import { formatCentavos, S } from '../../../strings';
 import { Icon } from '../../../ui/Icon';
 import { amountLeft, amountText, isSent } from '../orders';
+import { joinNames } from '../stationNames';
 import type { SendNote } from '../useOrderActions';
 import { clockOf } from './clock';
 import { tagOf } from './discount';
@@ -230,14 +231,15 @@ const UnsentRow = memo(function UnsentRow({
           aria-checked={!hold.held}
           className="pos-hold"
           data-testid="hold-line"
-          aria-label={
-            hold.held ? S.pos.ticket.release(line.name) : S.pos.ticket.holdBack(line.name)
-          }
+          aria-label={S.pos.ticket.sendLine(line.name)}
           onClick={() => {
             hold.onToggle(key);
           }}
         >
           {!hold.held && <Icon name="check" />}
+          <span className="pos-hold-word" aria-hidden="true">
+            {hold.held ? S.pos.ticket.holdWordWait : S.pos.ticket.holdWordSend}
+          </span>
         </button>
       )}
       <LineBody
@@ -331,6 +333,8 @@ interface TicketProps extends TicketHandlers, DiscountHandlers {
   sending: boolean;
   /** D11: the station whose ticket is at the printer; the Enviar button names it. */
   printingAt?: string | null | undefined;
+  /** TM-1451: the stations Enviar goes to (without the held dishes) and those with no printer here. */
+  sendTo?: { names: readonly string[]; noPrinter: readonly string[] } | null | undefined;
   /** What the last "enviar" did: where it went, or which printer did not answer. */
   sendNote: SendNote | null;
   /** #1038: under the note, the buttons that send a failed ticket to another printer. */
@@ -384,6 +388,7 @@ export function Ticket({
   onPay,
   sending,
   printingAt,
+  sendTo,
   sendNote,
   offer,
   onSend,
@@ -817,6 +822,7 @@ export function Ticket({
                   </li>
                 ))}
               </ul>
+              {sendNote.brief !== undefined && <p className="pos-send-brief">{sendNote.brief}</p>}
               {sendNote.tail !== undefined && <p className="pos-send-tail">{sendNote.tail}</p>}
             </div>
           )}
@@ -913,6 +919,20 @@ export function Ticket({
             </b>
             <Icon name="chevronUp" />
           </button>
+        )}
+        {/* TM-1451: where Enviar goes, and a station with no printer here, before the tap. */}
+        {unsent > 0 && !sending && sendTo != null && sendTo.names.length > 0 && (
+          <p
+            className={`pos-send-target${sendTo.noPrinter.length > 0 ? ' is-warn' : ''}`}
+            data-testid="send-target"
+          >
+            <span>{S.pos.ticket.sendTo(joinNames(sendTo.names))}</span>{' '}
+            {sendTo.noPrinter.length > 0 && (
+              <span className="pos-send-target-warn">
+                {S.pos.ticket.sendNoPrinter(joinNames(sendTo.noPrinter))}
+              </span>
+            )}
+          </p>
         )}
         <div className="pos-ticket-actions">
           {rows.length > 0 &&

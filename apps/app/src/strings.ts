@@ -838,8 +838,17 @@ export const S = {
       // DECISION (proposed, 2026-12-16, #1038; design 5.3): a circle holds a dish back from the
       // send, and the button says how many stay.
       sendSome: (sending: number, staying: number) => `Enviar ${sending} · ${staying} se quedan`,
-      holdBack: (name: string) => `No enviar ${name} todavía`,
-      release: (name: string) => `Enviar ${name}`,
+      // DECISION (proposed, recommended default, 2026-12-24, TM-1451): the box at the left of an
+      // unsent dish is named by what ticking it does and says its state in a word under it:
+      // "Enviar" (ticked, goes now) / "Espera" (unticked, stays). Its name no longer flips.
+      sendLine: (name: string) => `Enviar ${name}`,
+      holdWordSend: 'Enviar',
+      holdWordWait: 'Espera',
+      // DECISION (proposed, recommended default, 2026-12-24, TM-1451): a line over Enviar names the
+      // stations the send goes to, and a station with no printer here before the tap. Text:
+      // "Va a Cocina y Barra", "Barra sin impresora: avísale a mano".
+      sendTo: (stations: string) => `Va a ${stations}`,
+      sendNoPrinter: (stations: string) => `${stations} sin impresora: avísale a mano`,
       // DECISION (proposed, 2026-12-16, #1038; design 5.3 and 10): leaving with dishes unsent.
       leaveUnsent: (n: number) =>
         n === 1 ? 'Hay 1 platillo sin enviar' : `Hay ${n} platillos sin enviar`,
@@ -871,12 +880,19 @@ export const S = {
         `La comanda de ${station} salió en ${printer}.`,
       // DECISION (ERMO decided 2026-12-19, #1130): with no working printer Enviar still sends; the
       // banner says no ticket came out so the waiter tells the kitchen herself.
+      // DECISION (proposed, recommended default, 2026-12-24, TM-1451): the tail names the station
+      // whose ticket did not come out ("avísale a barra a mano"), never always "cocina".
       unprinted: (station: string, why: string) =>
-        `No se imprimió la comanda de ${station}: ${why} Quedó como enviada; avísale a cocina a mano.`,
+        `No se imprimió la comanda de ${station}: ${why} Quedó como enviada; avísale a ${station.toLowerCase()} a mano.`,
       // #1129: with several stations the note is one short entry per station (title + its own
       // "Reimprimir"), and the shared tail once under them.
       unprintedTitle: (station: string) => `No se imprimió la comanda de ${station}`,
-      unprintedTail: 'Quedó enviada; avísale a cocina a mano.',
+      unprintedTail: (stations: string) => `Quedó enviada; avísale a ${stations} a mano.`,
+      // DECISION (proposed, recommended default, 2026-12-24, TM-1451): one sentence that stays
+      // on screen on a phone's collapsed bar, where the entries are only station chips.
+      unprintedBrief: (stations: string) =>
+        `Se enviaron, pero no salió la comanda: avísale a ${stations} a mano.`,
+      sendFailedBrief: 'Siguen sin enviar. Revisa la impresora y toca Enviar otra vez.',
       sendFailedTitle: (station: string) => `No salió el ticket de ${station}`,
       sendFailedTail:
         'Esos artículos siguen sin enviar. Revisa la impresora y toca Enviar otra vez.',
@@ -888,7 +904,8 @@ export const S = {
         paper_out: 'se acabó el papel.',
         cover_open: 'la tapa de la impresora está abierta.',
         timeout: 'la impresora tardó demasiado.',
-        no_printer: 'esta tablet no tiene una impresora conectada.',
+        // TM-1451: said on a phone too, so it names no device.
+        no_printer: 'aquí no hay una impresora conectada.',
       } as Readonly<Record<string, string>>,
     },
     // DECISION (proposed, 2026-12-14, #172): splitting the bill. "Dividir cuenta" opens a sheet

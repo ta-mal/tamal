@@ -512,3 +512,11 @@ Status (2026-12-07): Tamal is a POS and an ERP in one app; milestones M0, M1, M2
 - Why: a name on a bar or takeout order is enough to tell orders apart; card pre-authorization needs a payment provider.
 - What it means: an optional name chip on a table-less order, shown on its card; never required. No card pre-authorization in M1 or M2.
 - Links: issue #1246, `handoffs/pos-benchmark-toast-polotab.md` section 8.6 (D5), TM-1251.
+
+### 2026-12-24 · TM-1451: Enviar names its stations; the no-printer notice names the right one; the hold box has a word
+
+- Status: proposed
+- Decided by: proposed, recommended default (ERMO did not answer)
+- Why: the blind round 10 test found a waiter guessing where Enviar goes, a notice that always said "cocina", a phone banner of two chips with no sentence, and an unlabeled ticked box.
+- What it means: a line over Enviar says "Va a Barra y Cocina" (the stations of the dishes that go now, in the stations' order) and, before the tap, "Barra sin impresora: avísale a mano" for a station with no printer on this device. After a send with no ticket, the notice ends "avísale a barra a mano" (the stations that did not print; "aquí no hay una impresora conectada" replaces "esta tablet ..."). A phone's collapsed bar shows one sentence: "Se enviaron, pero no salió la comanda: avísale a barra a mano." The box at the left of an unsent dish says "Enviar" (ticked) or "Espera" (not ticked) under it, and its accessible name is "Enviar <dish>" in both states. No extra taps; no contract change.
+- Links: issue #1451, `docs/tamal/08-pos-design.md` sections 5.3 and 7, `handoffs/blind-r10/tester-report.md`.

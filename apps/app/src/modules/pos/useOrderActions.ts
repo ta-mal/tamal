@@ -15,6 +15,7 @@ import type { PinKeys } from '../../pin/pinCrypto';
 import { S } from '../../strings';
 import { inputOf, kilosText, steppable, ticketRows, unsentRows, wholeQty } from './order/lines';
 import { seatPrinted } from './order/seatChecks';
+import { joinNamesLower } from './stationNames';
 import { partialSend } from './sendPartial';
 
 /** #1241: taps on "Repetir" closer than this are one tap. */
@@ -76,6 +77,8 @@ export interface SendNote {
   lead?: string;
   /** One line under the entries, for all of them. */
   tail?: string;
+  /** TM-1451: the note in one sentence, the part a phone's collapsed bar still shows. */
+  brief?: string;
 }
 
 const capital = (text: string) => text.charAt(0).toUpperCase() + text.slice(1);
@@ -91,9 +94,11 @@ export function stationsNote(
 ): SendNote {
   const reasons = new Set(list.map((f) => f.reason));
   const shared = reasons.size === 1 ? printFailureText(list[0]?.reason ?? 'offline') : null;
-  const tail = sent ? S.pos.ticket.unprintedTail : S.pos.ticket.sendFailedTail;
+  const who = joinNamesLower(list.map((f) => f.stationName));
+  const tail = sent ? S.pos.ticket.unprintedTail(who) : S.pos.ticket.sendFailedTail;
   return {
     tone: 'bad',
+    brief: sent ? S.pos.ticket.unprintedBrief(who) : S.pos.ticket.sendFailedBrief,
     text: list
       .map((f) =>
         sent
@@ -127,12 +132,16 @@ export function withPrevious(before: SendNote | null, next: SendNote): SendNote 
     .map((i) => ({ ...i, why: i.why ?? capital(printFailureText('timeout')) }));
   if (added.length === 0 && before.items !== undefined) return before;
   const tails = [...new Set([before.tail, next.tail].filter((t): t is string => t !== undefined))];
+  const briefs = [
+    ...new Set([before.brief, next.brief].filter((b): b is string => b !== undefined)),
+  ];
   return {
     tone: 'bad',
     text: `${before.text} ${next.text}`,
     items: [...(before.items ?? []), ...added],
     ...(lead === undefined ? {} : { lead }),
     ...(tails.length === 0 ? {} : { tail: tails.join(' ') }),
+    ...(briefs.length === 0 ? {} : { brief: briefs.join(' ') }),
   };
 }
 
@@ -687,7 +696,8 @@ export function useOrderActions(
           ...i,
           why: capital(printFailureText('timeout')),
         })),
-        tail: `${S.pos.ticket.sendFailedTail} ${S.pos.ticket.unprintedTail}`,
+        tail: `${S.pos.ticket.sendFailedTail} ${S.pos.ticket.unprintedTail(joinNamesLower((sentNote.items ?? []).map((i) => i.stationName)))}`,
+        brief: `${S.pos.ticket.sendFailedBrief} ${sentNote.brief ?? ''}`.trim(),
       });
     }
   }, [setUnsure]);
