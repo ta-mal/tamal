@@ -1,4 +1,4 @@
-"""#1449 (contract v0.87.0, proposed, recommended default "entrega-caja"): the cash a waiter takes
+"""#1449 (contract v0.89.0, proposed, recommended default "entrega-caja"): the cash a waiter takes
 at the table (`Payment.at_table`) is kept out of the drawer's count until the cashier receives it
 (a `cash_in` with `from_staff_id`). The server keeps the mark only on cash taken by a waiter of a
 location whose waiters collect, and stores both facts, never refuses a sale."""

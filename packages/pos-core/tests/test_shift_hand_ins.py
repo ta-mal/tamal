@@ -1,4 +1,4 @@
-"""#1250 (contract v0.79.0), changed by #1449 (v0.87.0, proposed, default "entrega-caja"):
+"""#1250 (contract v0.79.0), changed by #1449 (v0.89.0, proposed, default "entrega-caja"):
 cash a waiter took at the table (`Payment.at_table`) belongs to the cashier's open shift once she
 hands it over. Until then the corte lists it as a hand-in line naming the waiter, it is in no
 `expected_cash` and so in no shortage; the cashier's "Recibir" (a `cash_in` with `from_staff_id`)

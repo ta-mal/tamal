@@ -1,6 +1,6 @@
 # 03 - Tamal API contract (v0.34)
 
-Date: 2026-12-02. Status: **proposed, v0.87.0** (`API_VERSION` 0.87.0; v0.87.0, 2026-12-24, #1449, proposed, recommended default "entrega-caja":
+Date: 2026-12-02. Status: **proposed, v0.89.0** (`API_VERSION` 0.89.0; v0.89.0, 2026-12-24, #1449, proposed, recommended default "entrega-caja":
 the cash a waiter takes at the table (`Location.waiters_collect`) belongs to the cashier's open shift once the waiter hands it over. Additive:
 `Payment.at_table` (set once by the device, cash only; the server keeps it only on cash taken by a waiter of a location whose waiters collect, else
 stores the payment as plain drawer cash), `CashMovement.from_staff_id` (only a `cash_in`: the cashier's "Recibir"), `HandIn.received`. Section 5.5:

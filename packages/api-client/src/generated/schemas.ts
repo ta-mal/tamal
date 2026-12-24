@@ -1,5 +1,5 @@
 /**
- * Generated from packages/api-contracts/openapi/tamal.v1.json (contract 0.87.0).
+ * Generated from packages/api-contracts/openapi/tamal.v1.json (contract 0.89.0).
  * Do not edit: run `pnpm generate:api`.
  */
 export type AdjustmentKind = 'opening_balance' | 'manual_adjustment';
@@ -330,7 +330,7 @@ export interface CashMovement {
   expense_category_id?: string | null;
   /** Set by the server; ignored on push. */
   flags?: SyncFlag[];
-  /** Since v0.87.0 (#1449, proposed): only a `cash_in`. The waiter whose cash at the table (`Payment.at_table`) this receives: the cashier's "Recibir". It moves that cash into the drawer's count and takes it off the waiter's "por entregar". */
+  /** Since v0.89.0 (#1449, proposed): only a `cash_in`. The waiter whose cash at the table (`Payment.at_table`) this receives: the cashier's "Recibir". It moves that cash into the drawer's count and takes it off the waiter's "por entregar". */
   from_staff_id?: string | null;
   id: string;
   kind: CashMovementKind;
@@ -1364,7 +1364,7 @@ export interface GuestCheckoutStarted {
 
 /**
  * Since v0.79.0 (#1250, proposed): a waiter's cash at the table, one line per person. Since
- * v0.87.0 (#1449, proposed) it is the cash of the shift's money with `Payment.at_table`, and
+ * v0.89.0 (#1449, proposed) it is the cash of the shift's money with `Payment.at_table`, and
  * it is NOT in `expected_cash` until the cashier receives it (`CashMovement.from_staff_id`):
  * what is still to hand over is `amount + tips - received` (never below 0; the report lists
  * it as a line, never as a shortage). Still in `by_method` and `tips`: it is a sale.
@@ -1373,7 +1373,7 @@ export interface HandIn {
   /** Cash applied to checks, tips left out. */
   amount: Centavos;
   count: number;
-  /** Since v0.87.0: what the cashier has received from this person in this shift (`cash_in` with `from_staff_id`, its corrections applied), in `expected_cash` up to what she took at the table (a refund after it takes the rest back out). */
+  /** Since v0.89.0: what the cashier has received from this person in this shift (`cash_in` with `from_staff_id`, its corrections applied), in `expected_cash` up to what she took at the table (a refund after it takes the rest back out). */
   received?: Centavos;
   staff_id: string;
   /** Centavos, >= 0. */
@@ -2243,7 +2243,7 @@ export interface TipApproval {
 export interface Payment {
   /** Applied to the check. Does not include the tip. */
   amount: Centavos;
-  /** Since v0.87.0 (#1449, proposed): a waiter took this cash at the table (`Location.waiters_collect`). It belongs to the shift's cashier only once the waiter hands it over: until a `cash_in` with `from_staff_id` receives it, it is in no `expected_cash` and no shortage (section 5.5). Set once, by the device; only for cash. The server keeps it only on a payment of a waiter of a location whose waiters collect, else stores the payment as plain drawer cash. */
+  /** Since v0.89.0 (#1449, proposed): a waiter took this cash at the table (`Location.waiters_collect`). It belongs to the shift's cashier only once the waiter hands it over: until a `cash_in` with `from_staff_id` receives it, it is in no `expected_cash` and no shortage (section 5.5). Set once, by the device; only for cash. The server keeps it only on a payment of a waiter of a location whose waiters collect, else stores the payment as plain drawer cash. */
   at_table?: boolean;
   change?: Centavos | null;
   check_id: string;

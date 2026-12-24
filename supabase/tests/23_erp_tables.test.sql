@@ -88,7 +88,9 @@ select is((select count(*) from public.stock_level l
                                                and m.ingredient_id = l.ingredient_id)),
           0::bigint, 'every stock level equals the sum of its ledger');
 
-select throws_ok($$ update public.stock_movement set qty_delta = 0 $$, '42501', null, 'a movement is never updated');
+select throws_ok($$ update public.stock_movement set qty_delta = 0 $$, '42501', null, 'what a movement moved is never updated');
+select throws_ok($$ update public.stock_movement set unit_cost = 1 $$, '42501', null,
+                 'nor its cost by hand: only app.recost_movements corrects it (TM-1470)');
 select throws_ok($$ delete from public.stock_movement $$, '42501', null, 'a movement is never deleted');
 
 create temp table sale_line_id as select gen_random_uuid() as id;
