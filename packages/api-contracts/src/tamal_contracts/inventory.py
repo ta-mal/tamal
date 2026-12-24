@@ -35,8 +35,8 @@ from tamal_contracts.common import (
 UnitName = str  # 'g', 'kg', 'ml', 'l', 'pza', or one of the ingredient's purchase units ('caja')
 NO_COSTING = "Null for a caller without `costing.read`."
 TYPED_COST = (
-    "Pesos per base unit, without IVA, above 0: becomes today's price. Null = leave the cost alone. "
-    "Not for a prepared ingredient, whose cost is its recipe's."
+    "Pesos per base unit, without IVA, above 0: becomes today's price. "
+    "Null = leave the cost alone. Not for a prepared ingredient, whose cost is its recipe's."
 )
 
 
