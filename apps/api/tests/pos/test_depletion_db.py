@@ -2,11 +2,11 @@
 `app.deplete_sales`), against the database. The sale path is not touched: orders are pushed with
 the real `apply_push` and the job runs after.
 
-A taco of 2 with a recipe (100 g of A and 2 portions of a sub-recipe) and an option that adds 30 g
-of A takes 260 g of A and 4 of the prepared one; a second run, or the same push again, adds
-nothing; a void before preparation gives it back; after it, the sale becomes waste and on-hand
-stays put; a line with no recipe writes nothing and stops no one. A partial void (#1312) wastes
-only the units it took.
+A taco of 2 with a recipe (100 g of A and 2 g of a preparation that takes 50 g of B per 10 g) and an
+option that adds 30 g of A takes 260 g of A and 20 g of B, none of the preparation (TM-184); a
+second run, or the same push again, adds nothing; a void before preparation gives it back; after
+it, the sale becomes waste and on-hand stays put; a line with no recipe writes nothing and stops no
+one. A partial void (#1312) wastes only the units it took.
 """
 
 from collections.abc import Iterator
@@ -215,8 +215,8 @@ def test_a_sent_line_takes_its_recipe_and_modifier_once(kitchen: Kitchen) -> Non
     out = kitchen.run()
     assert out["sold"] == 1 and out["failed_ids"] == []
     assert kitchen.on_hand(kitchen.a) == Decimal("-260")  # 2 x (100 + 30)
-    assert kitchen.on_hand(kitchen.prep) == Decimal("-4")  # 2 x 2, not exploded to raw
-    assert kitchen.on_hand(kitchen.b) == 0
+    assert kitchen.on_hand(kitchen.b) == Decimal("-20")  # 2 x 2 of the preparation x 50 / 10
+    assert kitchen.on_hand(kitchen.prep) == 0  # a preparation has no stock
     assert [m[0] for m in kitchen.moves(line)] == ["sale", "sale"]
     row = kitchen.rig.conn.execute(
         "select unit_cost, value, business_date, source_id = %s from public.stock_movement"
@@ -244,7 +244,7 @@ def test_a_void_before_preparation_gives_back_exactly(kitchen: Kitchen) -> None:
     kitchen.void(order, prepared=False)
     out = kitchen.run()
     assert out["returned"] == 1 and out["wasted"] == 0
-    assert kitchen.on_hand(kitchen.a) == 0 and kitchen.on_hand(kitchen.prep) == 0
+    assert kitchen.on_hand(kitchen.a) == 0 and kitchen.on_hand(kitchen.b) == 0
     assert sorted(m[0] for m in kitchen.moves(order.lines[0].id)) == [
         "sale", "sale", "sale_return", "sale_return"]  # fmt: skip
     assert kitchen.run()["returned"] == 0  # once
@@ -268,15 +268,15 @@ def test_a_void_after_preparation_is_waste_and_on_hand_does_not_fall_twice(
     moved = kitchen.rig.conn.execute(
         "select kind::text, source_type, ingredient_id, qty_delta from public.stock_movement"
         " m where kind = 'waste' and ingredient_id = any(%s)",
-        ([kitchen.a, kitchen.prep],),
+        ([kitchen.a, kitchen.b],),
     ).fetchall()
     kitchen.rig.conn.rollback()
     assert [(w[0], w[1], w[2]) for w in waste] == [("void", Decimal("2"), kitchen.rig.item)]
     assert waste[0][3] == 520
     assert sorted((m[2] == kitchen.a, m[3]) for m in moved) == [
-        (False, Decimal("-4")), (True, Decimal("-260"))]  # fmt: skip
+        (False, Decimal("-20")), (True, Decimal("-260"))]  # fmt: skip
     assert kitchen.on_hand(kitchen.a) == Decimal("-260")  # taken once, not twice
-    assert kitchen.on_hand(kitchen.prep) == Decimal("-4")
+    assert kitchen.on_hand(kitchen.b) == Decimal("-20")
     assert kitchen.run()["wasted"] == 0
 
 
@@ -313,7 +313,7 @@ def test_a_table_merge_takes_the_dish_once_even_if_its_void_says_prepared(
     out_run = kitchen.run()
     assert out_run["sold"] == 1 and out_run["returned"] == 1 and out_run["wasted"] == 0
     assert kitchen.on_hand(kitchen.a) == Decimal("-260")  # one taco of 2, not two
-    assert kitchen.on_hand(kitchen.prep) == Decimal("-4")
+    assert kitchen.on_hand(kitchen.b) == Decimal("-20")
     assert sorted(m[0] for m in kitchen.moves(taco.id)) == [
         "sale", "sale", "sale_return", "sale_return"]  # fmt: skip
     assert [m[0] for m in kitchen.moves(copy.id)] == ["sale", "sale"]
@@ -335,9 +335,9 @@ def test_a_bought_ingredient_is_taken_gross_by_its_yield(kitchen: Kitchen) -> No
     kitchen.admin("update public.ingredient set default_yield_pct = 80 where id = %s", kitchen.a)
     order = kitchen.sold(qty="1")
     assert kitchen.run()["sold"] == 1
-    # 100 net / 0.80 = 125 gross, plus the option's 30 as stated; the prepared one has no yield
+    # 100 net / 0.80 = 125 gross, plus the option's 30 as stated; the preparation: 2 x 50 / 10 of B
     assert kitchen.on_hand(kitchen.a) == Decimal("-155")
-    assert kitchen.on_hand(kitchen.prep) == Decimal("-2")
+    assert kitchen.on_hand(kitchen.b) == Decimal("-10")
     assert len(kitchen.moves(order.lines[0].id)) == 2
 
 
@@ -429,14 +429,14 @@ def test_a_waste_entry_is_reversed_when_the_void_turns_out_not_prepared(
     kitchen.admin("update public.pos_order_line set void_was_prepared = false where id = %s", line)
     out = kitchen.run()
     assert out["unwasted"] == 1 and out["wasted"] == 0
-    assert kitchen.on_hand(kitchen.a) == 0 and kitchen.on_hand(kitchen.prep) == 0
+    assert kitchen.on_hand(kitchen.a) == 0 and kitchen.on_hand(kitchen.b) == 0
     entries = kitchen.rig.count(
         "select count(*) from public.waste_entry where order_line_id = %s", line
     )
     waste_value = kitchen.rig.count(
         "select coalesce(sum(value), 0) from public.stock_movement"
         " where kind = 'waste' and ingredient_id = any(%s)",
-        [kitchen.a, kitchen.prep],
+        [kitchen.a, kitchen.b],
     )
     assert entries == 0 and waste_value == 0  # the income statement's waste_value is back to 0
     assert kitchen.run()["unwasted"] == 0  # once
@@ -448,7 +448,7 @@ def test_a_waste_entry_is_reversed_when_the_void_turns_out_not_prepared(
     # flipping again undoes the second entry too: no waste is left in the ledger without an entry
     kitchen.admin("update public.pos_order_line set void_was_prepared = false where id = %s", line)
     assert kitchen.run()["unwasted"] == 1
-    assert kitchen.on_hand(kitchen.a) == 0 and kitchen.on_hand(kitchen.prep) == 0
+    assert kitchen.on_hand(kitchen.a) == 0 and kitchen.on_hand(kitchen.b) == 0
     assert (
         kitchen.rig.count("select count(*) from public.waste_entry where order_line_id = %s", line)
         == 0
@@ -587,7 +587,7 @@ def _void_some(
 
 
 def _assert_books(k: Kitchen, *, cooked: str, wasted: str, entries: list[str]) -> None:
-    """A dish takes 130 g of A (2.60 pesos) and 2 of the prepared one (no cost). Stock fell by
+    """A dish takes 130 g of A (2.60 pesos) and 10 g of B (no cost). Stock fell by
     what was cooked, and cost of goods + waste is exactly that."""
 
     def total(column: str, ing: UUID, kinds: list[str]) -> Decimal:
@@ -602,7 +602,7 @@ def _assert_books(k: Kitchen, *, cooked: str, wasted: str, entries: list[str]) -
 
     made, lost = Decimal(cooked), Decimal(wasted)
     sales = ["sale", "sale_return"]
-    for ing, per_unit in ((k.a, 130), (k.prep, 2)):
+    for ing, per_unit in ((k.a, 130), (k.b, 10)):
         assert k.on_hand(ing) == -per_unit * made
         assert total("qty_delta", ing, sales) == per_unit * (made - lost)
         assert total("qty_delta", ing, ["waste"]) == per_unit * lost

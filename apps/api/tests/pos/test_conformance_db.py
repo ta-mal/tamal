@@ -167,6 +167,32 @@ def catalog(w: Walk, who: dict[str, str]) -> UUID:
     )  # fmt: skip
     w.call("GET", "/v1/inventory/stock", 200, who, params={"location_id": loc["id"]})
     w.call("GET", "/v1/inventory/movements", 200, who, params={"location_id": loc["id"]})
+    bought = w.call(
+        "POST", "/v1/inventory/receipts", 201, who,
+        body={
+            "location_id": loc["id"], "ingredient_id": flour["id"], "qty": "1", "unit": "costal",
+            "paid": 58000, "includes_iva": True,
+        },
+    )  # fmt: skip
+    w.call("POST", "/v1/purchases/{id}/reverse", 200, who, id=bought["id"])
+    w.call("POST", "/v1/purchases/{id}/reverse", 409, who, id=bought["id"])
+    wasted = w.call(
+        "POST", "/v1/inventory/waste", 201, who,
+        body={
+            "location_id": loc["id"], "subject_kind": "ingredient", "subject_id": flour["id"],
+            "qty": "10", "unit": "g", "reason_code": "other",
+        },
+    )  # fmt: skip
+    w.call("GET", "/v1/inventory/waste", 200, who, params={"location_id": loc["id"]})
+    w.call("DELETE", "/v1/inventory/waste/{id}", 204, who, id=wasted["id"])
+    counted = w.call(
+        "POST", "/v1/inventory/quick-counts", 201, who,
+        body={
+            "location_id": loc["id"],
+            "lines": [{"ingredient_id": flour["id"], "entries": [{"qty": "2", "unit": "costal"}]}],
+        },
+    )  # fmt: skip
+    w.call("DELETE", "/v1/inventory/counts/{id}", 204, who, id=counted["id"])
 
     cat = w.call("POST", "/v1/menu/categories", 201, who, body={"name": "Tacos"})
     group = w.call(
@@ -220,7 +246,7 @@ def catalog(w: Walk, who: dict[str, str]) -> UUID:
         },
     )  # fmt: skip
     w.call(
-        "POST", "/v1/inventory/production", 201, who,
+        "POST", "/v1/inventory/production", 409, who,
         body={
             "location_id": loc["id"],
             "recipe_id": sub["id"],
@@ -494,8 +520,10 @@ def test_the_real_api_answers_what_the_contract_says(
     refusals(w, who)
     pos(w, review, qr, review.bearer(OWNER))
 
-    left: list[Any] = w.uncovered(BUILT)
+    # TM-184: a preparation has no stock, so a batch has no success to walk (the 409 is above)
+    succeeds = BUILT - {("POST", "/v1/inventory/production")}
+    left: list[Any] = w.uncovered(succeeds)
     assert left == [], f"built routes the walk never called: {left}"
-    unreplayed: list[Any] = w.unreplayed(BUILT)
+    unreplayed: list[Any] = w.unreplayed(succeeds)
     assert unreplayed == [], f"built routes with an Idempotency-Key never replayed: {unreplayed}"
     assert not (BUILT & NOT_BUILT), "a built route is still listed in NOT_BUILT"

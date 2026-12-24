@@ -650,10 +650,11 @@ the API calls `nota_photo` `photo`.
 
 | Table | Add | Why |
 |---|---|---|
-| `ingredient` | `is_active boolean default true`, `is_prepared boolean default false`, `default_supplier_id` | Archive; sub-recipe output; order list. |
+| `ingredient` | `is_active boolean default true`, `is_prepared boolean default false`, `default_supplier_id`, `buys_with_iva boolean default false` | Archive; sub-recipe output; order list; the last receipt's IVA box (#184). |
 | `unit_conversion` | `is_default_purchase_unit boolean default false` | "caja = 12 pza" is already a row here with an `ingredient_id`; this marks the one to suggest. |
 | `supplier` | `contact_name`, `phone`, `delivery_days smallint[]`, `notes`, `is_active` | Order list. |
-| `purchase_doc` | `location_id` (nullable: purchases imported before Tamal), `status app.purchase_status default 'confirmed'`, `document_date`, `received_at`, `tax bigint`, `created_by`, `confirmed_by`, `confirmed_at`, `reverses_purchase_id`, `note`; `supplier_id` becomes nullable, required unless `draft` | Purchases are per location and start as drafts. The table stays class T until the multi-branch epic. |
+| `ingredient_price` | `entered_by` (null for an import) | A price typed in the back office (a receipt's, or an ingredient's `unit_cost`; source `manual`, so its dishes stay `estimated`) wins over others that start the same day. Reversing a receipt deletes its row (`source_ref` = `purchase:<id>`): the cost is again what it would be without it. |
+| `purchase_doc` | `location_id` (nullable: purchases imported before Tamal), `status app.purchase_status default 'confirmed'`, `document_date`, `received_at`, `tax bigint`, `created_by`, `confirmed_by`, `confirmed_at`, `reverses_purchase_id`, `note`; `supplier_id` becomes nullable, required unless `draft` or `manual` (a receipt of `POST /v1/inventory/receipts` has no supplier) | Purchases are per location and start as drafts. The table stays class T until the multi-branch epic. |
 | `purchase_line` | `qty_base numeric(18,6)`, `line_total bigint`, `match text` (`matched`, `suggested`, `unmatched`) | Stock in the base unit; review of captured lines. |
 | `alert` | `rule` renamed `kind` (`low_stock`, `price_increase` (was `price_jump`), `inventory_variance`, `margin_breach`); status `resolved` replaces `dismissed`; `severity` (urgent exactly when MR-33's `urgent`, by trigger), `title_es`, `body_es`, `acknowledged_by`, `acknowledged_at`, `stock_count_id` | In-app alerts in the contract's vocabulary. The subject is one foreign key per kind (MR-33's `ingredient_id`, `menu_item_id`, and `stock_count_id`), not a generic `subject_id`. The API builds `subject_*`, `data`, `first_seen_at` (`created_at`) and `last_seen_at` (`updated_at`) from the columns. |
 
@@ -670,7 +671,7 @@ the API calls `nota_photo` `photo`.
 | `stock_count_expected` | `location_id`, `count_line_id`, `expected_qty` (frozen at start), `unit_cost` (frozen at close) | One per line. Read only with `inventory.write` until TM-659, with `costing.read` since (the unit cost is costing data, and the database leaves a PIN session `inventory.write`): RLS filters rows, not columns, and the kitchen holds `inventory.read` and `inventory.count`, so the count stays blind. |
 | `waste_entry` | `location_id`, `ingredient_id` or `menu_item_id` (exactly one), `qty`, `unit`, `reason_code`, `note`, `photo_file_id`, `occurred_at`, `business_date`, `created_by`, `source` (`erp`, `pos`, `void`), `order_line_id` (foreign key; set exactly when `void`) | Class L. Its stock movements point back at it. What it cost is in `waste_entry_cost`. A `void` entry of a partial void takes only the units voided (the rest line, found as `tamal_pos_core.voided_qty` finds it, depletes itself; #1312). |
 | `waste_entry_cost` | `location_id`, `waste_entry_id`, `value bigint` (not negative) | One per entry, when the cost is known; in its entry's location (composite key). Read only with `costing.read` (TM-562): RLS filters rows, not columns, and the kitchen holds `inventory.read`. |
-| `production_batch` | `location_id`, `recipe_id`, `ingredient_id`, `produced_qty`, `expected_qty`, `produced_at`, `created_by`, `note` | Class L. What it cost is in `production_batch_cost`. |
+| `production_batch` | `location_id`, `recipe_id`, `ingredient_id`, `produced_qty`, `expected_qty`, `produced_at`, `created_by`, `note` | Class L. No new ones since #184 (`409`); the old ones still list. What it cost is in `production_batch_cost`. |
 | `production_batch_cost` | `location_id`, `production_batch_id`, `unit_cost` (pesos per base unit, not negative) | One per batch, when the cost is known; in its batch's location. Read only with `costing.read` (TM-562), as `waste_entry_cost`. |
 | `expense_category` | `name`, `kind`, `is_active` | Class T. Seeded per tenant. |
 | `expense` | `location_id`, `category_id`, `amount`, `business_date`, `payment_method`, `description`, `supplier_id`, `receipt_file_id`, `cash_movement_id` (unique), `created_by` | Class L, and only for roles with `finance.read`. |
@@ -682,7 +683,9 @@ the API calls `nota_photo` `photo`.
 Functions to write with these tables (SQL, in centavos):
 
 - `explode_sale_line(order_line)`: recipe in effect on the business date, plus modifier
-  effects, to stock movements. A prepared ingredient with stock is discounted as itself.
+  effects, to stock movements. A preparation has no stock (#184): what it holds is discounted, at any
+  depth, by `app.explode_to_bought`, which the waste of a dish or a preparation uses too. Lines
+  depleted before keep their movements and a void gives back exactly those.
 - `daily_fixed_cost(location, date)`: recurring expenses and payroll spread over the open days.
 - `read_sales_goals(location, after, limit)` and `replace_sales_goals(location, goals)` over
   `sales_goal` (`location_id`, `weekday` 1 to 7, `amount` centavos above 0; one per location and
@@ -720,7 +723,7 @@ Functions to write with these tables (SQL, in centavos):
 | `Ingredient` (`purchase_units`, `levels`, `current_cost`) | `ingredient` + `unit_conversion` + `ingredient_location` + latest `ingredient_price` |
 | `Recipe`, `RecipeLine` | `recipe`, `recipe_line` (a sub-recipe line is stored as `sub_recipe_id`; the contract shows the prepared ingredient) |
 | `StockItem`, `StockMovement` | `stock_level`, `stock_movement` |
-| `WasteEntry` (`value`), `ProductionBatch` (`unit_cost`) | `waste_entry` + `waste_entry_cost`, `production_batch` + `production_batch_cost` (no route reads them yet: a caller without `costing.read` gets the money as null, contract v0.27, #564; the ledger, recipes and a count's variance need `costing.read`) |
+| `WasteEntry` (`value`), `ProductionBatch` (`unit_cost`) | `waste_entry` + `waste_entry_cost`, `production_batch` + `production_batch_cost` (a caller without `costing.read` gets the money as null, contract v0.27, #564; the ledger, recipes and a count's variance need `costing.read`) |
 | `Count`, `Variance` | `stock_count`, `stock_count_line` |
 | `Purchase`, `PurchaseLine` | `purchase_doc`, `purchase_line` |
 | `Expense`, `RecurringExpense`, `PayrollEntry` | `expense`, `recurring_expense`, `payroll_entry` |
