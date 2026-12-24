@@ -1,4 +1,4 @@
-import { expect, type Page, test } from '@playwright/test';
+import { expect, type Page, test } from './base';
 
 /**
  * The manager's own account (#140): stays signed in across a restart, asks for the location when

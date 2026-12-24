@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { test as base } from '@playwright/test';
+import { test as base } from './base';
 
 /**
  * Browser tests share one mock, so a list of tablets also holds the tablets (and the revokes)

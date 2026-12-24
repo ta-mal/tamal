@@ -1,5 +1,5 @@
 import { AxeBuilder } from '@axe-core/playwright';
-import { expect, type Page, test } from '@playwright/test';
+import { expect, type Page, test } from './base';
 import { viewPill } from './finance-helpers';
 import { navigation } from './shell-helpers';
 
