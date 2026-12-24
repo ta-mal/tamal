@@ -1,4 +1,4 @@
--- TM-212: who reads and writes the alerts, and what a row may be (migrations/20261225090000_alerts.sql). Two tenants of this test's
+-- TM-212: who reads and writes the alerts, and what a row may be (migrations/20261225110000_alerts.sql). Two tenants of this test's
 -- own; rolled back. The rules are tested through the route in apps/api/tests/pos/test_alerts_route_db.py.
 begin;
 select * from no_plan();

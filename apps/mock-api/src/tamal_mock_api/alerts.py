@@ -1,5 +1,5 @@
 """The mock's alerts (TM-212): worked out on every read from its own storeroom, prices, counts and dish
-costs, with the rules of `supabase/migrations/20261225090000_alerts.sql`. What was marked as seen is kept
+costs, with the rules of `supabase/migrations/20261225110000_alerts.sql`. What was marked as seen is kept
 with the storeroom, so it resets with it. One that ended is dropped, so `status=resolved` lists none."""
 
 # ruff: noqa: E501

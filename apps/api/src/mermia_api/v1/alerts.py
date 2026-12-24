@@ -1,6 +1,6 @@
 """TM-212: the alerts on the real API (docs/tamal/03-api-contract.md section 6).
 
-- The rules are SQL (`migrations/20261225090000_alerts.sql`): `app.refresh_alerts()` makes the rows
+- The rules are SQL (`migrations/20261225110000_alerts.sql`): `app.refresh_alerts()` makes the rows
   match what is wrong now, in the transaction that reads them. One read at a time does it: another
   that arrives meanwhile shows the rows as they are.
 - Rows are read as the caller: row-level security keeps every kind but `low_stock` to
