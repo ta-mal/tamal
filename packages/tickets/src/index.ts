@@ -12,7 +12,7 @@
  * See docs/tamal/07-printing.md.
  */
 export { type BillInput, billTicket, receiptTicket } from './bill';
-export { destinationOf, type TicketContext } from './context';
+export { destinationOf, HAND_IN_REASON, type TicketContext } from './context';
 export {
   formatCentavos,
   formatClock,

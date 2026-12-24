@@ -124,6 +124,12 @@ class PushContext:
     """Every known staff member and what they may do. None: `unknown_staff` and
     `permission_missing` are never raised."""
 
+    table_cash_staff: Collection[UUID] | None = None
+    """#1449 (proposed): the people whose cash at the table (`Payment.at_table`) is theirs to hand
+    over: the waiters of a location whose waiters collect (`Location.waiters_collect`); empty
+    when it does not. A new payment marked `at_table` by anyone else is stored as plain drawer
+    cash (the safe side: a shortage shows). None: not checked."""
+
     table_ids: Collection[UUID] | None = None
     """TM-850: every table of the location, archived ones too. An order on a table not here is
     stored and held `sync_conflict`. None: tables are not checked."""

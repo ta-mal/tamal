@@ -348,6 +348,7 @@ def _merge_and_write(
             conn, device.device_id, orders, stored.orders, day_of, today=day_of(received_at)
         ),
         staff=known.staff,
+        table_cash_staff=known.table_cash_staff,
         table_ids=known.table_ids,
         business_date_of=day_of,
         proof_keys=keys,

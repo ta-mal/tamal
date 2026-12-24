@@ -95,7 +95,9 @@ for (const [device, width, height] of [
 
       await page.getByText('Ya vistas (1)').click();
       await expect(page.getByText('Solo vuelven a avisarte si el problema empeora.')).toBeVisible();
-      await page.mouse.move(0, 0); // a notice stays while the mouse is on it, here over the row
+      // the notice is over the row, and it stays while the mouse is on it
+      await page.mouse.move(0, 0);
+      await expect(page.getByText('Alerta marcada como vista')).toBeHidden({ timeout: 20_000 });
       await page.getByRole('button', { name: /^Suadero/ }).click();
       await expect(panel(page).getByRole('button', { name: 'Marcar como vista' })).toBeHidden();
       await panel(page).getByRole('button', { name: 'Abrir insumo' }).click();

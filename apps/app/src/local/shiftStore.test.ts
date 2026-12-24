@@ -119,6 +119,91 @@ describe('the cash desk on the tablet', () => {
     expect(state?.expected).toBe(100000 + 3000 + 500);
   });
 
+  describe('a waiter’s cash at the table (#1449, entrega-caja)', () => {
+    /** Ana charges cash on her own phone; the cashier's tablet holds the shift. */
+    async function anaCharges(open = true) {
+      const rig = await desk();
+      if (open) await rig.shifts.open(50000);
+      let clock = Date.parse('2026-12-13T18:30:00Z');
+      const waiter = createOrderCommands(
+        () => Promise.resolve(rig.db),
+        {
+          staffId: ANA.id,
+          deviceId: id(901),
+          folioPrefix: 'B',
+          permissions: ['pos.sell', 'pos.pay'],
+          collectsAtTable: true,
+        },
+        () => (clock += 1000),
+      );
+      const order = await waiter.addDish(
+        { orderId: null, tableId: TABLE_ID },
+        { menuItemId: PASTOR.id, qty: 2 },
+      );
+      const check = order.checks[0]?.id ?? '';
+      const charge = () =>
+        waiter.pay(order.id, {
+          checkId: check,
+          method: 'cash',
+          amount: 3000,
+          tip: 500,
+          tendered: 3500,
+        });
+      return { ...rig, charge };
+    }
+
+    it('is marked at the table, is not in the drawer and is no shortage', async () => {
+      const { db, charge } = await anaCharges();
+      const paid = await charge();
+      expect(paid.payments?.at(-1)).toMatchObject({ method: 'cash', at_table: true });
+      const state = await readCashDesk(db, DEVICE);
+      expect(state?.expected).toBe(50000); // the float only: the cash is Ana's
+      expect(state?.handIns).toMatchObject([{ staffId: ANA.id, name: 'Ana', pending: 3500 }]);
+    });
+
+    it('Recibir moves it into the drawer count once, naming her', async () => {
+      const { db, shifts, charge } = await anaCharges();
+      await charge();
+      const got = await shifts.receiveHandIn(ANA.id);
+      expect(got).toMatchObject({
+        kind: 'cash_in',
+        amount: 3500,
+        from_staff_id: ANA.id,
+        reason_code: 'waiter_hand_in',
+      });
+      const state = await readCashDesk(db, DEVICE);
+      expect(state?.expected).toBe(53500);
+      expect(state?.handIns).toEqual([]);
+      await expect(shifts.receiveHandIn(ANA.id)).rejects.toMatchObject({
+        code: 'nothing_to_receive',
+      });
+      expect(await pending(db, 'cash_pending')).toBe(1);
+    });
+
+    it('a waiter cannot charge when no cashier shift is open, and is told what to do', async () => {
+      const { charge } = await anaCharges(false);
+      await expect(charge()).rejects.toMatchObject({ code: 'no_open_shift_waiter' });
+    });
+
+    it('cash a waiter did not take at the table stays plain drawer cash', async () => {
+      const rig = await desk(); // the cashier's own commands carry no mark
+      await rig.shifts.open(10000);
+      const order = await rig.orders.addDish(
+        { orderId: null, tableId: TABLE_ID },
+        { menuItemId: PASTOR.id, qty: 2 },
+      );
+      const paid = await rig.orders.pay(order.id, {
+        checkId: order.checks[0]?.id ?? '',
+        method: 'cash',
+        amount: 3000,
+        tip: 0,
+        tendered: 3000,
+      });
+      expect(paid.payments?.at(-1)?.at_table).toBeUndefined();
+      expect((await readCashDesk(rig.db, DEVICE))?.expected).toBe(13000);
+    });
+  });
+
   it('closes blind: the count is saved with the expected and the difference, and the shift is closed', async () => {
     const { db, shifts } = await desk();
     await shifts.open(100000);

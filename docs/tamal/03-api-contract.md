@@ -1,9 +1,18 @@
 # 03 - Tamal API contract (v0.34)
 
-Date: 2026-12-02. Status: **proposed, v0.88.0** (`API_VERSION` 0.88.0; v0.88.0, 2026-12-24, #210, Arturo decided: `GET /v1/reports/losses`, the money lost
-in some days with its lines, additive (section 4, "Money lost"); `Dashboard.detected_losses` stays null; no migration; v0.87.0, 2026-12-24, #212, Arturo decided: `DELETE /v1/alerts/{id}/ack` undoes marking an alert as
+Date: 2026-12-02. Status: **proposed, v0.91.0** (`API_VERSION` 0.91.0; v0.91.0, 2026-12-24, #210, Arturo decided: `GET /v1/reports/losses`, the money lost
+in some days with its lines, additive (section 4, "Money lost"); `Dashboard.detected_losses` stays null; no migration;
+v0.90.0, 2026-12-24, #212, Arturo decided: `DELETE /v1/alerts/{id}/ack` undoes marking an alert as
 seen, additive; a seen alert is open again only when its problem gets worse;
-`Alert.level` and `AlertAck.level` say how bad it was on the person's screen, and `support` marks none; v0.86.1, 2026-12-24, #208: the sums of a
+`Alert.level` and `AlertAck.level` say how bad it was on the person's screen, and `support` marks none;
+v0.89.0, 2026-12-24, #1449, proposed, recommended default "entrega-caja":
+the cash a waiter takes at the table (`Location.waiters_collect`) belongs to the cashier's open shift once the waiter hands it over. Additive:
+`Payment.at_table` (set once by the device, cash only; the server keeps it only on cash taken by a waiter of a location whose waiters collect, else
+stores the payment as plain drawer cash), `CashMovement.from_staff_id` (only a `cash_in`: the cashier's "Recibir"), `HandIn.received`. Section 5.5:
+a payment with `at_table` is in no `expected_cash` (nor in the cash after a close that a recount adds), so it is no `difference`; it stays in
+`by_method`, `tips` and the sales. `hand_ins` lists it per person (`amount + tips - received` is still to hand over, never below 0); a `cash_in`
+that names her, with the corrections that point at it, moves what it says into `expected_cash`. Migration `20261225100000_pos_waiter_cash_handin.sql`;
+v0.86.1, 2026-12-24, #208: the sums of a
 count's variance live in `tamal_contracts.variance`, no field changes; v0.86.0, 2026-12-24, #202, Arturo decided: a supplier's CFDI becomes a purchase, additive:
 `POST /v1/purchases/{id}/confirm` takes a `PurchaseConfirm` (each line is an ingredient, an expense or left out; `payment_method` when one is an
 expense), `PurchaseLine` says what we would do with it, `Purchase.cancel` what cancelling would change, `PurchaseImportResult.already_saved`

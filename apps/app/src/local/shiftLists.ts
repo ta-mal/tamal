@@ -7,6 +7,7 @@ import type {
   Shift,
   StrayPayment,
 } from '@tamal/api-client';
+import { atTable } from './handIn';
 import { voidedGross } from './orderDocs';
 import { drawerOf, firstEndOf, isCounted, readMs, type Shifts } from './shiftRules';
 
@@ -266,7 +267,7 @@ function countedCash(
   // exact, not capped: the server's integers have no cap here, and a rank must tell two apart
   const cash = new Map(
     payments
-      .filter((p) => p.method === 'cash')
+      .filter((p) => p.method === 'cash' && !atTable(p)) // #1449: never in the counted drawer
       .map((p) => [p.id, BigInt(p.amount) + BigInt(p.tip ?? 0)]),
   );
   const ofOrder = new Map(
