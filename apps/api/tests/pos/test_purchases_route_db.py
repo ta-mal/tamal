@@ -394,20 +394,24 @@ def test_cancelling_does_exactly_what_it_said(s: Shop) -> None:
     doc = s.draft()
     s.usual(doc)
     assert (s.cost(), s.cost(s.lime)) == ("0.02", "0.03001") and dish_cost() != was
-    s.ok("POST", "/v1/inventory/quick-counts", 201, json={"location_id": str(s.w.loc), "lines": [
-        {"ingredient_id": s.lime, "entries": [{"qty": "500", "unit": "g"}]}]})  # fmt: skip
+    s.ok("POST", "/v1/inventory/waste", 201, json={"location_id": str(s.w.loc), "subject_kind": "ingredient",
+        "subject_id": s.lime, "qty": "1500", "unit": "g", "reason_code": "other"})  # fmt: skip
     # the cost of the earlier invoice is not in what cancelling it would change
-    assert s.ok("GET", f"{URL}/{earlier['id']}")["cancel"] == {"costs": [], "below_zero": ["Limón"]}
+    assert s.ok("GET", f"{URL}/{earlier['id']}")["cancel"] == {
+        "costs": [],
+        "below_zero": ["Limón"],
+        "expenses": [],
+    }
     said = s.ok("GET", f"{URL}/{doc['id']}")["cancel"]
     assert {c["name"]: c["unit_cost"] for c in said["costs"]} == {"Jitomate": "0.015", "Limón": "0.02"}  # fmt: skip
     assert said["below_zero"] == ["Limón"]
-    taught = s.rows()[3:]
+    assert said["expenses"] == [{"category_name": "Limpieza", "amount": 5800}]
 
     back = s.ok("POST", f"{URL}/{doc['id']}/reverse")
     assert (back["status"], back["reverses_purchase_id"]) == ("reversed", doc["id"])
     assert (s.cost(), s.cost(s.lime), dish_cost()) == ("0.015", "0.02", was)
     assert (s.on_hand(), s.on_hand(s.lime)) == (0, -500)
-    assert s.expenses() == [] and s.statement()[1] == [] and s.rows()[3:] == taught
+    assert s.expenses() == [] and s.statement()[1] == []
     assert error(s.call("POST", f"{URL}/{doc['id']}/reverse"))[:2] == (409, "conflict")
     listed = s.ok("GET", URL)["items"]
     assert [(x["id"], x["status"]) for x in listed] == [(doc["id"], "reversed"), (earlier["id"], "confirmed")]  # fmt: skip
@@ -416,7 +420,12 @@ def test_cancelling_does_exactly_what_it_said(s: Shop) -> None:
 
     again = s.upload(s.xml(uuid=doc["cfdi_uuid"])).json()
     assert again["already_saved"] is False and again["purchase"]["id"] != doc["id"]
-    assert [x["match"] for x in again["purchase"]["lines"]] == ["matched"] * 3
+    # what it taught is forgotten, but the lime, which the invoice before had taught as well
+    assert [x["match"] for x in again["purchase"]["lines"]] == [
+        "suggested",
+        "suggested",
+        "unmatched",
+    ]
     assert s.usual(again["purchase"]).status_code == 200 and s.on_hand() == 20000
 
 
@@ -425,7 +434,7 @@ def test_a_receipt_and_a_cost_with_no_other_say_so_too(s: Shop) -> None:
         "location_id": str(s.w.loc), "ingredient_id": s.lime, "qty": "1", "unit": "kg", "paid": 3000,
         "includes_iva": False})  # fmt: skip
     said = s.ok("GET", f"{URL}/{got['id']}")["cancel"]
-    assert said == {"below_zero": [], "costs": [
+    assert said == {"below_zero": [], "expenses": [], "costs": [
         {"ingredient_id": s.lime, "name": "Limón", "base_unit": "g", "unit_cost": None}]}  # fmt: skip
     s.ok("POST", f"{URL}/{got['id']}/reverse")
     assert s.cost(s.lime) is None
@@ -532,3 +541,138 @@ def test_a_retention_can_leave_the_total_under_the_lines(s: Shop) -> None:
     doc = s.draft(line, subtotal="110.00", descuento="10.00", total="98.75")
     assert (doc["subtotal"], doc["tax"], doc["total"]) == (10000, 0, 9875)
     assert doc["lines"][0]["line_total"] == 10000
+
+
+# When what was learned is in doubt, it is asked ------------------------------------------------------
+
+
+def test_one_text_answered_in_two_ways_teaches_nothing(s: Shop) -> None:
+    tomato, lime = {"ingredient_id": s.tomato, "qty_per_unit": "10"}, {"ingredient_id": s.lime}
+    spend = {"expense_category_id": s.cleaning}
+    same = concepto("REJA", "1", "10.00", "10.00", unidad="XBX")
+    again = concepto("  Reja", "1", "10.00", "10.00", unidad="XBX")
+
+    def asked() -> str:
+        return str(s.one_line(same, "10.00")["lines"][0]["match"])
+
+    for other in (
+        {**lime, "qty_per_unit": "10"}, {**tomato, "qty_per_unit": "20"}, spend, {},
+    ):  # fmt: skip
+        s.confirm(s.one_line(same, "10.00"), tomato)
+        assert asked() == "matched"
+        both = s.draft(same, again, subtotal="20.00", total="20.00")
+        assert s.confirm(both, tomato, other).status_code == 200
+        assert asked() == "unmatched", other
+    both = s.draft(same, again, subtotal="20.00", total="20.00")
+    s.confirm(both, tomato, tomato)
+    assert asked() == "matched"
+    s.confirm(s.one_line(again, "10.00"), {})  # left out this time
+    assert asked() == "unmatched"
+
+
+def test_cancelling_forgets_what_it_taught_and_not_what_a_later_one_did(s: Shop) -> None:
+    box = concepto("REJA", "1", "10.00", "10.00", unidad="XBX")
+    said = {"ingredient_id": s.tomato, "qty_per_unit": "10"}
+    first, second = s.one_line(box, "10.00"), s.one_line(box, "10.00")
+    s.confirm(first, said)
+    s.confirm(second, said)
+    s.ok("POST", f"{URL}/{first['id']}/reverse")
+    assert s.one_line(box, "10.00")["lines"][0]["match"] == "matched"
+    s.ok("POST", f"{URL}/{second['id']}/reverse")
+    assert s.upload(s.xml(box, uuid=second["cfdi_uuid"], subtotal="10.00", total="10.00")).json()["purchase"]["lines"][0]["match"] == "unmatched"  # fmt: skip
+
+
+def test_a_pack_is_of_the_very_unit_the_invoice_used(s: Shop) -> None:
+    def line(code: str) -> Any:
+        return s.one_line(concepto("REJA", "2", "5.00", "10.00", unidad=code), "10.00")
+
+    s.confirm(line("XKI"), {"ingredient_id": s.tomato, "qty_per_unit": "10"})
+    known = line("XKI")["lines"][0]
+    assert (known["unit"], known["qty_per_unit"]) == ("unidad", "10")
+    other = line("XCR")["lines"][0]
+    assert (other["unit"], other["ingredient_id"], other["qty_per_unit"]) == ("unidad", s.tomato, None)  # fmt: skip
+
+
+def test_two_companies_with_one_name_are_two_suppliers(s: Shop) -> None:
+    s.w.admin.execute(
+        "insert into public.supplier (tenant_id, name, kind) values (%s, 'Carnes Selectas del Bajío', 'other')",
+        (s.w.mine.tenant,),
+    )
+    one, two = s.one_line(LIME, "30.01"), s.one_line(LIME, "30.01", rfc="OTR150301AB1")
+    assert one["supplier_id"] == two["supplier_id"]
+    said = {"ingredient_id": s.lime}
+    first, second = s.confirm(one, said).json(), s.confirm(two, said).json()
+    assert first["supplier_id"] == one["supplier_id"] != second["supplier_id"]
+    rfc = "select rfc from public.supplier where id = %s"
+    assert s.w.one(rfc, UUID(second["supplier_id"])) == "OTR150301AB1"
+    assert s.w.one(rfc, UUID(first["supplier_id"])) == "CSB150301AB1"
+
+
+def test_an_invoice_of_another_time_is_refused(s: Shop) -> None:
+    for ago, says in (
+        (-2, "es de una fecha que todavía no llega"),
+        (366 * 5 + 1, "tiene más de 5 años"),
+    ):
+        answer = s.upload(s.xml(ago=ago))
+        assert error(answer)[:2] == (422, "validation_error")
+        assert says in answer.json()["error"]["message_es"]
+    assert s.ok("GET", URL)["items"] == []
+    assert s.upload(s.xml(ago=365 * 5)).status_code == 201
+
+
+# A count wins over the purchase of before it ---------------------------------------------------------
+
+
+def _count(s: Shop, ing: str, grams: int) -> str:
+    got = s.ok("POST", "/v1/inventory/quick-counts", 201, json={"location_id": str(s.w.loc), "lines": [
+        {"ingredient_id": ing, "entries": [{"qty": str(grams), "unit": "g"}]}]})  # fmt: skip
+    return str(got["id"])
+
+
+@pytest.mark.parametrize("receipt", [False, True])
+def test_cancelling_after_a_count_leaves_what_was_counted(s: Shop, receipt: bool) -> None:
+    if receipt:
+        id = s.ok("POST", "/v1/inventory/receipts", 201, json={
+            "location_id": str(s.w.loc), "ingredient_id": s.lime, "qty": "1", "unit": "kg",
+            "paid": 3000, "includes_iva": False})["id"]  # fmt: skip
+    else:
+        id = s.one_line(LIME, "30.01")["id"]
+        s.confirm(s.ok("GET", f"{URL}/{id}"), {"ingredient_id": s.lime})
+    count = _count(s, s.lime, 900)
+    assert s.ok("GET", f"{URL}/{id}")["cancel"]["below_zero"] == []
+    s.ok("POST", f"{URL}/{id}/reverse")
+    assert s.on_hand(s.lime) == 900
+    found = "select sum(qty_delta) from public.stock_movement where source_id = %s"
+    assert s.w.one(found, UUID(count)) == 900  # 100 missing of 1000 that were not there
+    s.ok("DELETE", f"/v1/inventory/counts/{count}", 204)
+    assert s.on_hand(s.lime) == 0
+
+
+def test_a_count_after_the_invoices_day_is_said(s: Shop) -> None:
+    more = [s.ingredient(n) for n in ("Pepino", "Cebolla", "Chile")]
+    _count(s, s.lime, 900)
+
+    def said(*lines: str, ago: int = 1, sum: str = "30.01") -> list[str]:
+        got = s.upload(s.xml(*lines, ago=ago, subtotal=sum, total=sum)).json()["warnings"]
+        return [x for x in got if "Contaste" in x]
+
+    assert said(LIME) == ["Contaste Limón después de la fecha de esta factura. Si ya estaba en tu conteo, vuelve a contarlo después de guardar."]  # fmt: skip
+    assert said(LIME, ago=0) == [] and said(concepto("PEPINO", "1", "30.01", "30.01")) == []
+    for ing in (s.tomato, *more):
+        _count(s, ing, 5)
+    names = [concepto(n, "1", "6.00", "6.00") for n in ("JITOMATE", "LIMON", "PEPINO", "CEBOLLA", "CHILE", "LIMON")]  # fmt: skip
+    (many,) = said(*names, sum="36.00")
+    assert many.startswith("Contaste Jitomate, Limón, Pepino y 2 más después de la fecha")
+    assert "Si ya estaban en tu conteo, vuelve a contarlos" in many
+
+
+def test_who_does_not_see_expenses_is_not_told_of_them(s: Shop) -> None:
+    doc = s.draft()
+    s.usual(doc)
+    (spent,) = s.expenses()
+    s.ok("PATCH", f"/v1/finance/expenses/{spent['id']}", json={"amount": 6000})
+    url = f"{URL}/{doc['id']}"
+    assert s.ok("GET", url)["cancel"]["expenses"] == [{"category_name": "Limpieza", "amount": 6000}]
+    assert s.call("GET", url, s.w.member("manager")).json()["cancel"]["expenses"] is None
+    s.ok("DELETE", f"/v1/finance/expenses/{spent['id']}", 204)
+    assert s.ok("GET", url)["cancel"]["expenses"] == []

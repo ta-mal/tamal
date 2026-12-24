@@ -81,6 +81,7 @@ export const PURCHASING_ES = {
     // a manager may not read the name of the category
     fue: (category: string) => `Se guardó como gasto${category === '' ? '' : ` de ${category}`}`,
     borrado: (category: string) => `Se borró el gasto${category === '' ? '' : ` de ${category}`}`,
+    yaNo: 'Su gasto ya no está en Finanzas',
     varios: 'Gastos',
     fuera: 'No entra al inventario ni a tus gastos',
     ivaAparte: 'No se suma al costo ni al gasto',
@@ -99,8 +100,8 @@ export const PURCHASING_ES = {
       `El costo de ${short(name)} regresa a ${money} por ${unit}.`,
     sinCosto: (name: string) => `${short(name)} se queda sin costo.`,
     costos: (n: number) => `El costo de ${num.format(n)} insumos regresa al que tenían antes.`,
-    gasto: (category: string, money: string) =>
-      `Se borra el gasto${category === '' ? '' : ` de ${category}`} por ${money}.`,
+    gasto: (category: string, money: string) => `Se borra el gasto de ${category} por ${money}.`,
+    susGastos: 'Se borran los gastos que guardó esta factura.',
     gastos: (n: number) => `Se borran los ${num.format(n)} gastos que hizo esta compra.`,
     negativo: (names: readonly string[]) =>
       `Ya usaste parte de ${new Intl.ListFormat('es-MX').format(names.map(short))}. Vas a ver una cantidad negativa hasta que cuentes.`,

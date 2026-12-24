@@ -92,8 +92,9 @@ class InventoryState:
             old = next(k for k, id in demo.ING.items() if id == row.id)
             was = demo.unit_cost(old, demo.TODAY - dt.timedelta(days=1))
             self.prices[row.id] = [Price(first.id, was, row.current_cost, False)]
-        # What each supplier's words mean, by its RFC and the words (`purchasing`).
-        self.learned: dict[tuple[str, str], pu.PurchaseLineDecision] = {}
+        # What each supplier's words mean, by its RFC and the words (`purchasing`), and the
+        # purchases that taught it, the last one wins; None: to be asked.
+        self.learned: dict[tuple[str, str], list[tuple[UUID, pu.PurchaseLineDecision | None]]] = {}
         self.issuers: dict[UUID, str] = {}
         self.last_payment_method: PaymentMethod | None = None
         self.expenses: list[f.Expense] = list(demo.EXPENSES)
@@ -451,7 +452,23 @@ class InventoryState:
         now = self.ingredients[id].current_cost
         return last if last and last.purchase_id == purchase_id and last.after == now else None
 
-    def cancel_preview(self, purchase: pu.Purchase) -> pu.CancelPreview:
+    def _counted_since(self, purchase: pu.Purchase, id: UUID) -> bool:
+        """What was counted after a purchase stays when it is cancelled."""
+        since = purchase.confirmed_at
+        return since is not None and any(
+            c.closed_at is not None and c.closed_at > since and x.ingredient_id == id
+            for c in self.counts.values()
+            for x in c.lines
+        )
+
+    def expenses_of(self, id: UUID) -> list[f.Expense]:
+        mine = self.purchase_expenses.get(id, set())
+        return [e for e in self.expenses if e.id in mine]
+
+    def edit_expense(self, row: f.Expense) -> None:
+        self.expenses = [row if e.id == row.id else e for e in self.expenses]
+
+    def cancel_preview(self, purchase: pu.Purchase, spends: bool) -> pu.CancelPreview:
         costs, below = [], []
         for id, (qty, _) in _goods(purchase).items():
             row, price = self.ingredients[id], self._price_after_cancel(purchase.id, id)
@@ -464,9 +481,14 @@ class InventoryState:
                         unit_cost=price.before,
                     )
                 )
-            if self.on_hand(id) < qty:
+            if self.on_hand(id) < qty and not self._counted_since(purchase, id):
                 below.append(row.name)
-        return pu.CancelPreview(costs=costs, below_zero=below)
+        names = {c.id: c.name for c in demo.EXPENSE_CATEGORIES}
+        gone = [
+            pu.CancelledExpense(category_name=names[e.category_id], amount=e.amount)
+            for e in self.expenses_of(purchase.id)
+        ]
+        return pu.CancelPreview(costs=costs, below_zero=below, expenses=gone if spends else None)
 
     def reverse(self, id: UUID) -> pu.Purchase:
         """Takes a purchase back out: its stock, its costs and its expenses."""
@@ -481,12 +503,14 @@ class InventoryState:
         self.purchases[id] = made.model_copy(update=gone)
         for key, (qty, _) in _goods(made).items():
             kind, source = inv.MovementKind.purchase_reversal, inv.MovementSource.purchase
-            self._move(kind, source, id, key, -qty)
+            if not self._counted_since(made, key):
+                self._move(kind, source, id, key, -qty)
             price = self._price_after_cancel(id, key)
             if price is not None:
                 back = {"current_cost": price.before, "buys_with_iva": price.iva_before}
                 self.ingredients[key] = self.ingredients[key].model_copy(update=back)
             self._forget_price(id, key)
+        self.learned = {k: [x for x in v if x[0] != id] for k, v in self.learned.items()}
         mine = self.purchase_expenses.pop(id, set())
         self.expenses = [e for e in self.expenses if e.id not in mine]
         return made.model_copy(update={**gone, "id": uuid4(), "reverses_purchase_id": id})

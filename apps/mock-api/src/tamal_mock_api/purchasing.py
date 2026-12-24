@@ -141,8 +141,8 @@ def _line(
         unit_price=(D(total) / 100 / qty).quantize(D("0.000001")),
         line_total=total,
     )
-    known = held.learned.get((rfc, _plain(text)))
-    if known is not None:
+    taught = held.learned.get((rfc, _plain(text)))
+    if taught and (known := taught[-1][1]) is not None:
         return _decided(held, line, known)
     words = _plain(text)
     bought = [i for i in held.raw() if not i.is_prepared]
@@ -272,17 +272,24 @@ def confirm(held: InventoryState, id: UUID, body: pu.PurchaseConfirm | None) -> 
         held.purchase_expenses.setdefault(id, set()).add(expense.id)
         held.last_payment_method = method
     if id in held.issuers and body is not None:
-        for line, decision in zip(draft.lines, (says[x.id] for x in draft.lines), strict=True):
-            if decision.ingredient_id or decision.expense_category_id:  # left out: asked again
-                held.learned[(held.issuers[id], _plain(line.description))] = decision
+        taught: dict[str, list[pu.PurchaseLineDecision]] = {}
+        for line in draft.lines:
+            taught.setdefault(_plain(line.description), []).append(says[line.id])
+        for words, answers in taught.items():
+            first = answers[0]
+            same = all(x == first.model_copy(update={"line_id": x.line_id}) for x in answers)
+            clear = same and (first.ingredient_id or first.expense_category_id)
+            held.learned.setdefault((held.issuers[id], words), []).append(
+                (id, first if clear else None)
+            )
     return made
 
 
-def shown(held: InventoryState, id: UUID) -> pu.Purchase:
+def shown(held: InventoryState, id: UUID, spends: bool) -> pu.Purchase:
     purchase = find(list(held.purchases.values()), id, "purchase")
     if purchase.status is not pu.PurchaseStatus.confirmed:
         return purchase
-    return purchase.model_copy(update={"cancel": held.cancel_preview(purchase)})
+    return purchase.model_copy(update={"cancel": held.cancel_preview(purchase, spends)})
 
 
 def summaries(held: InventoryState) -> list[pu.PurchaseSummary]:

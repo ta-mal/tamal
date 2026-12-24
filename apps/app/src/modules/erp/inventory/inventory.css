@@ -121,6 +121,7 @@
 }
 .inv-tools .admin-place {
   flex: 1 0 100%;
+  max-width: none; /* a row of its own: beside the search it leaves it no room */
 }
 .inv-find {
   display: flex;

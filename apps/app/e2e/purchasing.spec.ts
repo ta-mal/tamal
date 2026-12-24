@@ -29,6 +29,7 @@ async function go(page: Page, place: string): Promise<void> {
   } else await navigation(page).getByRole('button', { name: place }).click();
 }
 async function openPurchases(page: Page, who: 'gerente' | 'dueño' = 'dueño'): Promise<void> {
+  await page.emulateMedia({ reducedMotion: 'reduce' }); // axe reads a sheet that is still fading in
   await signInDemo(page, who);
   await go(page, 'Compras');
   await expect(row(page, 'Carnes Selectas')).toBeVisible();
@@ -60,6 +61,31 @@ async function look(page: Page, name: string): Promise<void> {
   ).toEqual([]);
   const dir = process.env.TAMAL_SHOTS;
   if (dir !== undefined) await page.screenshot({ path: `${dir}/${name}.png` });
+}
+
+/** Part of what came in is already thrown away: cancelling will leave less than nothing. */
+async function wasteJitomate(page: Page): Promise<void> {
+  const headers = { Authorization: 'Bearer mock-owner' };
+  interface Named {
+    id: string;
+    name: string;
+  }
+  const read = async (path: string) =>
+    ((await (await page.request.get(path, { headers })).json()) as { items: Named[] }).items;
+  const [place] = await read('/v1/locations');
+  const jitomate = (await read('/v1/ingredients?limit=200')).find((i) => i.name === 'Jitomate');
+  const made = await page.request.post('/v1/inventory/waste', {
+    headers,
+    data: {
+      location_id: place?.id,
+      subject_kind: 'ingredient',
+      subject_id: jitomate?.id,
+      qty: '15',
+      unit: 'kg',
+      reason_code: 'expired',
+    },
+  });
+  expect(made.ok()).toBe(true);
 }
 
 /** Answers the three doubtful lines of A-1042 and how it was paid. */
@@ -157,6 +183,7 @@ for (const [size, width, height] of [
     await expect(detail.getByText('Se guardó como gasto de Insumos varios')).toBeVisible();
     await look(page, `${size}-7detalle`);
 
+    await wasteJitomate(page); // with the sheet open: the question reads it again
     await click(page, 'Cancelar compra');
     const ask = sheet(page, '¿Cancelar esta compra?');
     await expect(ask.getByRole('listitem')).toHaveText([
@@ -165,6 +192,9 @@ for (const [size, width, height] of [
       'Se borra el gasto de Insumos varios por $75.00.',
       /^La compra se queda en la lista.*Puedes volver a subir su factura\.$/,
     ]);
+    await expect(ask).toContainText(
+      'Ya usaste parte de Jitomate. Vas a ver una cantidad negativa hasta que cuentes.',
+    );
     await look(page, `${size}-8cancelar`);
     await click(page, 'Conservar compra');
     await expect(detail.getByRole('button', { name: 'Cancelar compra' })).toBeFocused();
@@ -220,6 +250,57 @@ test('the second invoice remembers; the first one again says it is already there
       name: /^Aguacate/,
     }),
   ).toHaveText(/29\.7 kg.*\$80\.10 por kg/);
+});
+
+test('two lines with the same text are each asked, and notes of the server are read first', async ({
+  page,
+}) => {
+  await openPurchases(page);
+  const note = 'Contaste Jitomate después de la fecha de esta factura.';
+  await page.route('**/v1/purchases/import/cfdi', async (route) => {
+    const answer = await route.fetch();
+    const json = (await answer.json()) as object;
+    await route.fulfill({ response: answer, json: { ...json, warnings: [note] } });
+  });
+  const twice = xml('1042').toString().replace('HASS 1A CJ', 'JITOM SALAD 10K');
+  await upload(page, Buffer.from(twice));
+  await expect(page.getByText(note)).toBeVisible();
+  await look(page, 'lap-aviso');
+  await expect(card(page, 'JITOM')).toHaveCount(2);
+  await page.getByRole('button', { name: 'Sí, es Jitomate' }).first().click();
+  await expect(card(page, 'JITOM')).toHaveCount(1);
+  await expect(page.getByLabel('¿Cuánto trae cada caja? kg')).toBeFocused();
+  await expect(page.getByText('Falta aclarar 2 productos')).toBeVisible();
+});
+
+test('the cancel question reads the expenses as they are now', async ({ page }) => {
+  await openPurchases(page);
+  await saveFirst(page);
+  type Told = { category_name: string; amount: number }[] | null;
+  let expenses: Told = [{ category_name: 'Limpieza', amount: 9000 }];
+  await page.route('**/v1/purchases/*', async (route) => {
+    const answer = await route.fetch();
+    const json = (await answer.json()) as { cancel: object };
+    const cancel = { ...json.cancel, expenses };
+    await route.fulfill({ response: answer, json: { ...json, cancel } });
+  });
+  await row(page, 'A-1042').click();
+  await click(page, 'Cancelar compra');
+  const ask = sheet(page, '¿Cancelar esta compra?');
+  await expect(ask.getByText('Se borra el gasto de Limpieza por $90.00.')).toBeVisible();
+  await click(page, 'Conservar compra');
+  expenses = null; // who may not see them
+  await click(page, 'Cancelar compra');
+  await expect(ask.getByText('Se borran los gastos que guardó esta factura.')).toBeVisible();
+  await click(page, 'Conservar compra');
+  expenses = []; // deleted in Finanzas
+  await click(page, 'Cancelar compra');
+  await expect(ask.getByText(/en la lista como cancelada/)).toBeVisible();
+  await expect(ask.getByText(/gasto/)).toHaveCount(0);
+  await click(page, 'Conservar compra');
+  const detail = sheet(page, 'Verduras La Huerta');
+  await expect(detail.getByText('Su gasto ya no está en Finanzas')).toBeVisible();
+  await expect(detail.getByText(/Se guardó como gasto/)).toHaveCount(0);
 });
 
 test('Deshacer of the notice takes the purchase back', async ({ page }) => {

@@ -138,6 +138,59 @@ def test_cancelling_goods_already_used_warns(shop: Shop) -> None:
     assert shop.call("GET", f"/purchases/{made['id']}")["cancel"]["below_zero"] == ["Jitomate"]
 
 
+def test_what_was_counted_after_the_purchase_stays(shop: Shop) -> None:
+    made = shop.confirm(shop.upload("1042")["purchase"], SAYS)
+    line = {"ingredient_id": ID["Jitomate"], "entries": [{"qty": "4", "unit": "kg"}]}
+    shop.call("POST", "/inventory/quick-counts", 201, json={"location_id": LOC, "lines": [line]})
+    assert shop.call("GET", f"/purchases/{made['id']}")["cancel"]["below_zero"] == []
+    shop.call("POST", f"/purchases/{made['id']}/reverse")
+    assert shop.stock("Jitomate") == 4000
+
+
+def test_cancel_says_the_expense_as_it_is_now(shop: Shop) -> None:
+    made = shop.confirm(shop.upload("1042")["purchase"], SAYS)
+    mine = next(e for e in shop.expenses() if e["description"] == "CLORO LIQ 5L")
+    change = {"version": mine["version"], "amount": 9000}
+    shop.call("PATCH", f"/finance/expenses/{mine['id']}", json=change)
+    said = shop.call("GET", f"/purchases/{made['id']}")["cancel"]["expenses"]
+    assert said == [{"category_name": "Insumos varios", "amount": 9000}]
+    shop.headers["Authorization"] = "Bearer mock-manager"
+    assert shop.call("GET", f"/purchases/{made['id']}")["cancel"]["expenses"] is None
+
+
+def test_cancelling_forgets_what_the_purchase_taught(shop: Shop) -> None:
+    made = shop.confirm(shop.upload("1042")["purchase"], SAYS)
+    shop.call("POST", f"/purchases/{made['id']}/reverse")
+    lines = shop.upload("1057")["purchase"]["lines"]
+    assert [x["match"] for x in lines] == ["suggested", "unmatched", "unmatched"]
+
+
+def test_cancelling_keeps_what_an_earlier_purchase_taught(shop: Shop) -> None:
+    shop.confirm(shop.upload("1042")["purchase"], SAYS)
+    made = shop.confirm(shop.upload("1057")["purchase"], [SAYS[1], {}, SAYS[3]])
+    shop.call("POST", f"/purchases/{made['id']}/reverse")
+    assert {x["match"] for x in shop.upload("1057")["purchase"]["lines"]} == {"matched"}
+
+
+def test_one_text_answered_two_ways_is_not_learned(shop: Shop) -> None:
+    twice = (FILES / "factura_a_1042.xml").read_bytes().replace(b"HASS 1A CJ", b"JITOM SALAD 10K")
+    shop.confirm(shop.upload(twice)["purchase"], SAYS)
+    assert shop.upload("1057")["purchase"]["lines"][0]["match"] == "suggested"
+
+
+def test_leaving_a_line_out_clears_what_was_learned(shop: Shop) -> None:
+    shop.confirm(shop.upload("1042")["purchase"], SAYS)
+    second = shop.upload("1057")["purchase"]
+    shop.confirm(second, [{}, SAYS[2], SAYS[3]])
+    other = (FILES / "factura_a_1057.xml").read_bytes()
+    other = other.replace(
+        second["cfdi_uuid"].upper().encode(), b"7C0E2B52-1B1A-4E57-9D0C-2F6A5B8E1099"
+    )
+    again = shop.upload(other)
+    assert again["already_saved"] is False
+    assert [x["match"] for x in again["purchase"]["lines"]] == ["suggested", "matched", "matched"]
+
+
 def test_what_was_left_out_is_asked_again(shop: Shop) -> None:
     shop.confirm(shop.upload("1042")["purchase"], [*SAYS[:3], {}])
     assert [x["match"] for x in shop.upload("1057")["purchase"]["lines"]][-1] == "unmatched"

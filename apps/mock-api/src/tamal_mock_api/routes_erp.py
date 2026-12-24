@@ -592,8 +592,8 @@ def create_purchase(body: pu.PurchaseCreate, idempotency_key: IdempotencyKey = N
 @router.get(
     "/purchases/{id}", tags=[PURCHASING], summary="Read a purchase", **perm(P.purchasing_read)
 )
-def get_purchase(id: UUID) -> pu.Purchase:
-    return purchasing.shown(STATE.inventory, id)
+def get_purchase(id: UUID, spends: Spends) -> pu.Purchase:
+    return purchasing.shown(STATE.inventory, id, spends)
 
 
 @router.patch(
@@ -634,7 +634,7 @@ def confirm_purchase(
     **perm(P.purchasing_write),
 )
 def reverse_purchase(id: UUID, spends: Spends) -> pu.Purchase:
-    if not spends and STATE.inventory.purchase_expenses.get(id):
+    if not spends and STATE.inventory.expenses_of(id):
         raise forbidden()
     return STATE.inventory.reverse(id)
 
@@ -892,6 +892,7 @@ crud(
     create=f.ExpenseCreate,
     update=f.ExpenseUpdate,
     items=lambda: STATE.inventory.expenses,
+    changed=lambda row: STATE.inventory.edit_expense(row),
     read=P.finance_read,
     write=P.finance_write,
     listed=False,

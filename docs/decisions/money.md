@@ -42,6 +42,7 @@ Status (2026-12-22): card fees are by card terminal, each with its percentage (T
   - The line makes one expense without IVA, on the invoice's date, linked by `expense.purchase_line_id`. It is subtracted as that expense and is no longer in the "compras sin insumo" sentence.
   - A line left out of both still counts only in the purchase's total and is still said (TM-1377 holds for it). So is a line whose expense was later deleted by hand.
   - Cancelling the purchase deletes its expenses, its costs and its stock together, or nothing. Both need `finance.write` when there is an expense.
+  - What was counted wins (#1463) over a cancelled purchase too: with a count after it came in, the stock stays as counted and that count's shortage shrinks by the purchase (it may become a surplus).
   - An ingredient's cost is its paid lines' total without IVA over their quantity, rounded once; a free line adds stock and leaves the cost.
 - Links: #202, `supabase/migrations/20261224230000_supplier_invoices.sql`, `apps/api/tests/pos/test_purchases_route_db.py`.
 

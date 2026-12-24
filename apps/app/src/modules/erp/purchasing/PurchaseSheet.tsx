@@ -52,6 +52,8 @@ export function PurchaseSheet({
 
   const p = data?.purchase;
   const off = p?.status === 'reversed';
+  // shortcut: with some of them gone the contract does not say which; only "none left" is told.
+  const gone = p?.cancel?.expenses?.length === 0;
   if (asking && !off) {
     const back = () => {
       setAsking(false);
@@ -129,7 +131,7 @@ export function PurchaseSheet({
               <li key={l.id}>
                 <span>
                   {l.ingredient_name ?? l.description}
-                  <small>{where(l, off)}</small>
+                  <small>{gone && spentOn(l) !== null ? T.gasto.yaNo : where(l, off)}</small>
                 </span>
                 <span className="mono">{pesos(l.line_total)}</span>
               </li>
@@ -146,7 +148,7 @@ export function PurchaseSheet({
             <Sums
               parts={p.lines.map((l) => ({
                 total: l.line_total,
-                category: l.ingredient_id != null ? undefined : spentOn(l),
+                category: l.ingredient_id != null ? undefined : gone ? null : spentOn(l),
               }))}
               tax={p.tax}
               total={p.total}
@@ -179,8 +181,10 @@ function where(l: PurchaseLine, off: boolean): string {
 function Consequences({ purchase: p }: { purchase: Purchase }) {
   const costs = p.cancel?.costs ?? [];
   const below = p.cancel?.below_zero ?? [];
-  const spent = p.lines.filter((l) => spentOn(l) !== null && l.line_total > 0);
-  const first = spent[0];
+  // as they are now in Finanzas; not told to who may not see them
+  const spent = p.cancel?.expenses ?? null;
+  const first = spent?.[0];
+  const made = p.lines.some((l) => spentOn(l) !== null && l.line_total > 0);
   return (
     <>
       <p className="hint">
@@ -199,10 +203,11 @@ function Consequences({ purchase: p }: { purchase: Purchase }) {
             </li>
           ))
         )}
-        {spent.length > 1 ? (
+        {spent === null && made && <li>{K.susGastos}</li>}
+        {spent !== null && spent.length > 1 ? (
           <li>{K.gastos(spent.length)}</li>
         ) : (
-          first !== undefined && <li>{K.gasto(spentOn(first) ?? '', pesos(first.line_total))}</li>
+          first !== undefined && <li>{K.gasto(first.category_name, pesos(first.amount))}</li>
         )}
         <li>
           {K.queda}

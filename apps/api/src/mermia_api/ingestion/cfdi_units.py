@@ -49,6 +49,8 @@ class Pack:
 
     qty: Decimal
     unit: str
+    clave: str | None = None
+    """The ClaveUnidad it is a pack of (TM-202); None = not known."""
 
 
 class UnitHeld(Exception):
@@ -87,6 +89,8 @@ def base_per_unit(
     clave: str, base_unit: str, pack: Pack | None, conversions: Conversions
 ) -> Decimal:
     """Base units of the ingredient in one invoiced unit. Raises UnitHeld."""
+    if pack is not None and pack.clave not in (None, clave.strip().upper()):
+        pack = None  # what a box holds says nothing of a bag
     if pack is not None:
         _pack_amount(pack)  # a pack that cannot be read holds the line, whatever the unit code
     kind, amount = _invoiced(clave, pack)

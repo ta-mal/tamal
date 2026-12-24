@@ -159,9 +159,10 @@ def load_catalog(
         by_name.setdefault(normalize_name(ingredient.name), []).append(ingredient)
     aliases: dict[str, list[tuple[UUID, Pack | None]]] = {}
     if supplier_id is not None:
-        for text, ingredient_id, pack_qty, pack_unit in conn.execute(
-            """select source_text, ingredient_id, pack_qty, pack_unit from public.ingredient_alias
-               where tenant_id = %s and supplier_id = %s order by source_text, id""",
+        for text, ingredient_id, pack_qty, pack_unit, clave in conn.execute(
+            """select source_text, ingredient_id, pack_qty, pack_unit, unit_code
+               from public.ingredient_alias where tenant_id = %s and supplier_id = %s
+               order by source_text, id""",
             (tenant_id, supplier_id),
         ).fetchall():
             if ingredient_id not in by_id:
@@ -170,7 +171,7 @@ def load_catalog(
             # half a pack (a quantity without a readable unit, or a unit without a quantity)
             # is kept as a Pack that cannot be read, so the line is held, not read as 1 piece
             pack = (
-                Pack(pack_qty if pack_qty is not None else Decimal(0), pack_unit or "")
+                Pack(pack_qty if pack_qty is not None else Decimal(0), pack_unit or "", clave)
                 if pack_qty is not None or has_unit
                 else None
             )

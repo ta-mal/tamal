@@ -1,5 +1,5 @@
 -- TM-1463: what was counted wins over what happened before it and arrived after it
--- (migrations/20261224180000_sales_before_a_count.sql). A tenant of this test's own; rolled back.
+-- (migrations/20261224180000_sales_before_a_count.sql; a cancelled purchase, 20261224230000_supplier_invoices.sql). A tenant of this test's own; rolled back.
 --
 -- Each case is a shop `n` of its own: 1000 g of an ingredient at 0.10 pesos and a dish that takes 10 g of it. The case's story ends in
 -- pg_temp.books(n): stock / shortage the counts found / taken by sales / wasted, in grams.
@@ -207,6 +207,27 @@ select set_config('t.w', app.create_waste(jsonb_build_object('location_id', :LOC
 select is(pg_temp.books(13), '970 / 10 / 0 / 20', 'waste of before the count explains part of its shortage');
 select app.undo_waste(current_setting('t.w')::uuid);
 select is(pg_temp.books(13), '970 / 30 / 0 / 0', 'and undone, it no longer does');
+
+-- TM-202: a purchase cancelled after the count ---------------------------------------------------------------------------
+create function pg_temp.buy(n int) returns uuid language sql as $$
+  select app.create_receipt(jsonb_build_object('location_id', 'a1a1a1a1-0000-7000-8000-000000001463', 'ingredient_id', pg_temp.id('ing', n),
+    'qty', '500', 'unit', 'g', 'paid', 5000, 'includes_iva', false))
+$$;
+
+select pg_temp.shop(14);
+select set_config('t.p', pg_temp.buy(14)::text, true), set_config('t.c14', pg_temp.count(14, 1470, '-1 hour')::text, true);
+select is(pg_temp.books(14), '1470 / 30 / 0 / 0', 'bought 500 g, and a count finds 30 missing');
+select is(app.purchase_cancel_preview(current_setting('t.p')::uuid) -> 'below_zero', '[]', 'cancelling takes nothing below zero');
+select app.reverse_purchase(current_setting('t.p')::uuid);
+select is(pg_temp.books(14), '1470 / -470 / 0 / 0', 'cancelled, the stock is what was counted and the shortage shrinks by the purchase');
+select app.undo_stock_count(current_setting('t.c14')::uuid);
+select is(pg_temp.books(14), '1000 / 0 / 0 / 0', 'and undoing the count leaves neither');
+
+select pg_temp.shop(15);
+select pg_temp.count(15, 970, '1 hour');
+select set_config('t.p', pg_temp.buy(15)::text, true);
+select app.reverse_purchase(current_setting('t.p')::uuid);
+select is(pg_temp.books(15), '970 / 30 / 0 / 0', 'a purchase of after the count goes whole');
 
 select is((select count(*) from public.stock_level s where s.tenant_id = :TA and s.on_hand <> (select sum(m.qty_delta) from public.stock_movement m
            where m.tenant_id = s.tenant_id and m.location_id = s.location_id and m.ingredient_id = s.ingredient_id)), 0::bigint, 'every stock is its ledger');

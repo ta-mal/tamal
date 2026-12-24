@@ -172,11 +172,13 @@ export function Review({
       </header>
       {/* what is being saved cannot change under it */}
       <fieldset className="buy-review" disabled={saving}>
-        {draft.warnings.map((w) => (
-          <p key={w} className="inv-note">
-            {w}
-          </p>
-        ))}
+        {draft.warnings.length > 0 && (
+          <div className="inv-note buy-note">
+            {draft.warnings.map((w) => (
+              <p key={w}>{w}</p>
+            ))}
+          </div>
+        )}
         {open.length > 0 && (
           <section>
             <h3>{T.porAclarar}</h3>

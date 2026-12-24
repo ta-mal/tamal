@@ -8,8 +8,10 @@
 --    without IVA over their quantity, rounded once, from the invoice's date (today if that is later), source 'cfdi' and no `entered_by`:
 --    a newer cost stays, and so does what a person typed for the same day. An expense goes through app.create_expense and points at its line.
 -- 3. app.reverse_purchase also deletes those expenses, through app.delete_expense, and the prices with this purchase's source_ref.
---    app.purchase_cancel_preview says what it would change.
--- 4. What a supplier's text means (ingredient_alias) is an ingredient, with the pack of the unit it came in, or an expense category.
+--    app.purchase_cancel_preview says what it would change. What a count found after the purchase stands (app.keep_counted_stock).
+-- 4. What a supplier's text means (ingredient_alias) is an ingredient, with the pack of the very ClaveUnidad it came in, or an expense
+--    category. In doubt it is asked: a text answered in two ways in one invoice, or left out, is forgotten, and so is what a purchase
+--    taught when it is cancelled, unless a later one taught it again.
 
 alter table public.purchase_doc
   add column folio text check (char_length(folio) <= 80),
@@ -21,6 +23,7 @@ select app.add_text_checks('public.purchase_doc');
 
 alter table public.purchase_line
   add column expense_category_id uuid,
+  add column unit_code text,
   add foreign key (tenant_id, expense_category_id) references public.expense_category (tenant_id, id) on delete restrict,
   add constraint purchase_line_one_kind check (ingredient_id is null or expense_category_id is null);
 create index purchase_line_expense_category_idx on public.purchase_line (tenant_id, expense_category_id);
@@ -33,11 +36,17 @@ alter table public.expense
 alter table public.ingredient_alias
   alter column ingredient_id drop not null,
   add column expense_category_id uuid,
-  add column unit text,
+  add column unit_code text,
+  add column purchase_doc_id uuid,
   add foreign key (tenant_id, expense_category_id) references public.expense_category (tenant_id, id) on delete restrict,
+  add foreign key (tenant_id, purchase_doc_id) references public.purchase_doc (tenant_id, id) on delete restrict,
   add constraint ingredient_alias_one_kind check (num_nonnulls(ingredient_id, expense_category_id) = 1);
 create index ingredient_alias_expense_category_idx on public.ingredient_alias (tenant_id, expense_category_id);
-comment on column public.ingredient_alias.unit is 'The purchase_line.unit the pack is of; null = any (from before TM-202)';
+create index ingredient_alias_purchase_doc_idx on public.ingredient_alias (tenant_id, purchase_doc_id);
+comment on column public.purchase_line.unit_code is 'The SAT ClaveUnidad of the invoice, as written; `unit` is how a person says it, and several codes share one';
+comment on column public.ingredient_alias.unit_code is 'The ClaveUnidad the pack is of; null = not known (from before TM-202)';
+comment on column public.ingredient_alias.purchase_doc_id is 'The last purchase that taught it: cancelling that one forgets it';
+select app.add_text_checks('public.purchase_line');
 select app.add_text_checks('public.ingredient_alias');
 
 -- As 20261214150000_expenses_api.sql: what suppliers' texts taught about the category, and drafts that suggest it, do not keep it.
@@ -80,6 +89,7 @@ declare
   loc constant uuid := (p_doc ->> 'location_id')::uuid;
   known public.purchase_doc;
   ids uuid[] := '{}';
+  today date;
   l record;
 begin
   w := app.finance_actor('purchasing.write');
@@ -100,6 +110,17 @@ begin
       already_saved := true;
       return;
     end if;
+  end if;
+  today := app.price_today(w.tenant_id);
+  if (p_doc ->> 'document_date')::date > today + 1 then  -- a day of grace, for a supplier's clock
+    raise exception 'the invoice is of the future' using errcode = '22023', detail = 'file',
+      hint = 'Esta factura es de una fecha que todavía no llega. Revisa el archivo con tu proveedor.';
+  end if;
+  if (p_doc ->> 'document_date')::date < today - interval '5 years' then
+    raise exception 'the invoice is too old' using errcode = '22023', detail = 'file',
+      hint = 'Esta factura tiene más de 5 años y ya no se puede guardar como compra.';
+  end if;
+  if known.id is not null then
     ids := array(select x.id from public.purchase_line x where x.tenant_id = w.tenant_id and x.purchase_doc_id = known.id order by x.id);
     delete from public.purchase_line x where x.tenant_id = w.tenant_id and x.purchase_doc_id = known.id;
   else
@@ -115,16 +136,21 @@ begin
   where d.tenant_id = w.tenant_id and d.id = purchase_id;
   -- one by one: a line's id is its place in the invoice, and reading the invoice again keeps it
   for l in select e.value as v, e.ordinality as n from jsonb_array_elements(p_doc -> 'lines') with ordinality e order by e.ordinality loop
-    insert into public.purchase_line (id, tenant_id, purchase_doc_id, description, qty, unit, unit_price_net, line_total, ingredient_id,
-                                      qty_base, expense_category_id, match)
+    insert into public.purchase_line (id, tenant_id, purchase_doc_id, description, qty, unit, unit_code, unit_price_net, line_total,
+                                      ingredient_id, qty_base, expense_category_id, match)
     values (coalesce(ids[l.n], app.uuid_v7()), w.tenant_id, purchase_id, l.v ->> 'description', (l.v ->> 'qty')::numeric, l.v ->> 'unit',
-            (l.v ->> 'unit_price')::numeric, (l.v ->> 'line_total')::bigint, (l.v ->> 'ingredient_id')::uuid,
+            l.v ->> 'unit_code', (l.v ->> 'unit_price')::numeric, (l.v ->> 'line_total')::bigint, (l.v ->> 'ingredient_id')::uuid,
             (l.v ->> 'qty_base')::numeric, (l.v ->> 'expense_category_id')::uuid, l.v ->> 'match');
   end loop;
   perform app.api_audit('purchase.imported', 'purchase', purchase_id, null,
                         jsonb_build_object('location_id', loc, 'cfdi_uuid', p_doc -> 'cfdi_uuid', 'total', p_doc -> 'total'), p_request_id);
 end
 $$;
+
+-- purchase_match._key: a text with no plain letters is itself.
+create function app.invoice_text_key(p_text text) returns text
+language sql immutable set search_path = ''
+as $$ select coalesce(nullif(app.normalize_name(p_text), ''), lower(p_text)) $$;
 
 -- `p_doc` is the contract's PurchaseConfirm; null = as the draft says, when it knows every line.
 create function app.confirm_purchase(p_id uuid, p_doc jsonb, p_request_id text default null) returns uuid
@@ -144,6 +170,7 @@ declare
   base numeric;
   spent uuid;
   priced uuid[];
+  taught jsonb := '[]';
 begin
   w := app.finance_actor('purchasing.write');
   perform app.inventory_lock(w.tenant_id);
@@ -184,15 +211,18 @@ begin
     end if;
   end if;
 
-  -- who sold it: by RFC first. A name the invoice matched gets the RFC, so the next one is found by it.
+  -- who sold it: by RFC first. One the draft found by name, if it has no RFC of its own yet, gets this one.
   select s.id into supplier from public.supplier s
   where s.tenant_id = w.tenant_id and upper(btrim(s.rfc)) = upper(btrim(d.issuer_rfc)) order by s.id = d.supplier_id desc, s.created_at, s.id limit 1;
-  supplier := coalesce(supplier, d.supplier_id);
+  if supplier is null then
+    select s.id into supplier from public.supplier s
+    where s.tenant_id = w.tenant_id and s.id = d.supplier_id and (d.issuer_rfc is null or nullif(btrim(s.rfc), '') is null);
+  end if;
   if supplier is null then
     insert into public.supplier (tenant_id, name, rfc, kind) values (w.tenant_id, d.issuer_name, d.issuer_rfc, 'cfdi') returning id into supplier;
     perform app.api_audit('supplier.created', 'supplier', supplier, null, jsonb_build_object('purchase_id', p_id), p_request_id);
   else
-    update public.supplier s set rfc = d.issuer_rfc where s.tenant_id = w.tenant_id and s.id = supplier and s.rfc is null and d.issuer_rfc is not null;
+    update public.supplier s set rfc = d.issuer_rfc where s.tenant_id = w.tenant_id and s.id = supplier and nullif(btrim(s.rfc), '') is null and d.issuer_rfc is not null;
   end if;
 
   day := app.menu_business_day(w.tenant_id, d.location_id);
@@ -240,14 +270,10 @@ begin
                                          business_date, source_type, source_id, source_line_id, created_by)
       values (w.tenant_id, d.location_id, ing.id, 'purchase', base, round(l.net / (100 * base), 6), l.net, now(), day, 'purchase', p_id, l.id, who);
       -- a kilo or a liter needs no pack; anything else keeps what one holds
-      if (l.unit, ing.base_unit::text) in (('kg', 'g'), ('g', 'g'), ('l', 'ml'), ('ml', 'ml')) and per = app.unit_factor(ing.id, l.unit) then
+      if (l.unit, ing.base_unit::text, per) in (('kg', 'g', 1000), ('g', 'g', 1), ('l', 'ml', 1000), ('ml', 'ml', 1)) then
         per := null;
       end if;
-      insert into public.ingredient_alias as a (tenant_id, supplier_id, source_text, ingredient_id, pack_qty, pack_unit, unit, confirmed_by)
-      values (w.tenant_id, supplier, l.description, ing.id, per, case when per is not null then ing.base_unit::text end, l.unit, who)
-      on conflict (tenant_id, supplier_id, source_text) do update
-      set ingredient_id = excluded.ingredient_id, expense_category_id = null, pack_qty = excluded.pack_qty, pack_unit = excluded.pack_unit,
-          unit = excluded.unit, confirmed_by = excluded.confirmed_by;
+      taught := taught || jsonb_build_object('text', l.description, 'ingredient', ing.id, 'pack', round(per, 6), 'unit', ing.base_unit, 'code', l.unit_code);
     elsif l.say_category is not null then
       if not exists (select 1 from public.expense_category c where c.tenant_id = w.tenant_id and c.id = l.say_category and c.is_active) then
         raise exception 'no such active category' using errcode = '22023', detail = 'expense_category_id',
@@ -262,16 +288,27 @@ begin
           'supplier_id', (select s.id from public.supplier s where s.tenant_id = w.tenant_id and s.id = supplier and s.is_active)), p_request_id);
         update public.expense x set purchase_line_id = l.id where x.tenant_id = w.tenant_id and x.id = spent;
       end if;
-      insert into public.ingredient_alias as a (tenant_id, supplier_id, source_text, expense_category_id, confirmed_by)
-      values (w.tenant_id, supplier, l.description, l.say_category, who)
-      on conflict (tenant_id, supplier_id, source_text) do update
-      set ingredient_id = null, expense_category_id = excluded.expense_category_id, pack_qty = null, pack_unit = null, unit = null,
-          confirmed_by = excluded.confirmed_by;
+      taught := taught || jsonb_build_object('text', l.description, 'category', l.say_category);
     else
       update public.purchase_line x set ingredient_id = null, expense_category_id = null, qty_base = null, match = 'unmatched'
       where x.tenant_id = w.tenant_id and x.id = l.id;
+      taught := taught || jsonb_build_object('text', l.description);
     end if;
   end loop;
+
+  -- what each text means now, compared as the API does (purchase_match.py): one answer, or none is kept
+  delete from public.ingredient_alias a
+  where a.tenant_id = w.tenant_id and a.supplier_id = supplier
+    and app.invoice_text_key(a.source_text) in (select app.invoice_text_key(e.value ->> 'text') from jsonb_array_elements(taught) e);
+  insert into public.ingredient_alias (tenant_id, supplier_id, source_text, ingredient_id, expense_category_id, pack_qty, pack_unit, unit_code,
+                                       purchase_doc_id, confirmed_by)
+  select w.tenant_id, supplier, min(e.value ->> 'text'), (x.says ->> 'ingredient')::uuid, (x.says ->> 'category')::uuid, (x.says ->> 'pack')::numeric,
+         case when x.says ->> 'pack' is not null then x.says ->> 'unit' end, x.says ->> 'code', p_id, who
+  from jsonb_array_elements(taught) e cross join lateral (select e.value - 'text' as says) x
+  where app.invoice_text_key(e.value ->> 'text') in (
+    select app.invoice_text_key(o.value ->> 'text') from jsonb_array_elements(taught) o group by 1 having count(distinct o.value - 'text') = 1)
+    and x.says <> '{}'
+  group by app.invoice_text_key(e.value ->> 'text'), x.says;
 
   with paid as (
     -- a free line adds stock and leaves the price, as a receipt of $0
@@ -352,6 +389,7 @@ begin
   from public.stock_movement m
   where m.tenant_id = d.tenant_id and m.source_type = 'purchase' and m.source_id = d.id and m.kind = 'purchase';
   update public.purchase_doc x set status = 'reversed' where x.tenant_id = d.tenant_id and x.id = d.id;
+  delete from public.ingredient_alias a where a.tenant_id = d.tenant_id and a.purchase_doc_id = d.id;  -- what it taught is asked again
   -- the box goes back to what the last standing receipt said
   update public.ingredient i set buys_with_iva = coalesce((
     select x.tax > 0 from public.purchase_doc x
@@ -400,15 +438,63 @@ as $$
     'costs', coalesce((select jsonb_agg(jsonb_build_object('ingredient_id', c.id, 'name', c.name, 'base_unit', c.base_unit,
                                                            'unit_cost', trim_scale(c.after)::text) order by c.name, c.id)
                        from costs c where c.now_is is distinct from c.after), '[]'),
-    -- the reversal takes out what came in
+    -- the reversal takes out what came in, but for what was counted since (app.keep_counted_stock)
     'below_zero', coalesce((select jsonb_agg(i.name order by i.name, i.id)
                             from (select m.location_id, m.ingredient_id, sum(m.qty_delta) as qty from public.stock_movement m
                                   where m.source_type = 'purchase' and m.source_id = p_purchase and m.kind = 'purchase'
+                                    and not exists (
+                                      select 1 from public.stock_count c
+                                      join public.stock_count_line cl on cl.tenant_id = c.tenant_id and cl.count_id = c.id
+                                      where c.tenant_id = m.tenant_id and c.location_id = m.location_id and c.status = 'closed'
+                                        and c.closed_at > m.occurred_at and cl.ingredient_id = m.ingredient_id and cl.counted_qty is not null)
                                   group by m.location_id, m.ingredient_id) x
                             join public.ingredient i on i.id = x.ingredient_id
                             left join public.stock_level s on s.location_id = x.location_id and s.ingredient_id = x.ingredient_id
-                            where coalesce(s.on_hand, 0) - x.qty < 0), '[]'))
+                            where coalesce(s.on_hand, 0) - x.qty < 0), '[]'),
+    'expenses', case when app.has_permission('finance.read') then coalesce((
+      select jsonb_agg(jsonb_build_object('category_name', c.name, 'amount', e.amount) order by c.name, e.id)
+      from public.purchase_line l
+      join public.expense e on e.tenant_id = l.tenant_id and e.purchase_line_id = l.id
+      join public.expense_category c on c.tenant_id = e.tenant_id and c.id = e.category_id
+      where l.purchase_doc_id = p_purchase), '[]') end)
 $$;
+
+-- As 20261224180000_sales_before_a_count.sql, and a cancelled purchase too: it left when it came in, so the first count after that
+-- moment already saw what there really was. The stock stays as counted and that count's shortage shrinks by the purchase.
+create or replace function app.keep_counted_stock() returns trigger
+language plpgsql security definer set search_path = ''
+as $$
+declare
+  line uuid := new.source_line_id;
+  left_at timestamptz;
+begin
+  if new.kind = 'purchase_reversal' then
+    select m.occurred_at into left_at from public.stock_movement m where m.tenant_id = new.tenant_id and m.id = new.source_line_id;
+  else
+    if new.source_type = 'waste' then
+      select w.order_line_id into line from public.waste_entry w where w.tenant_id = new.tenant_id and w.id = new.source_id;
+    end if;
+    select l.sent_at into left_at from public.pos_order_line l where l.tenant_id = new.tenant_id and l.id = line;
+  end if;
+  insert into public.stock_movement (tenant_id, location_id, ingredient_id, kind, qty_delta, unit_cost, value, occurred_at,
+                                     business_date, source_type, source_id, source_line_id)
+  select new.tenant_id, new.location_id, new.ingredient_id, 'count_adjustment', - new.qty_delta, x.unit_cost,
+         round(- new.qty_delta * x.unit_cost * 100)::bigint, c.closed_at,
+         app.menu_business_day(new.tenant_id, new.location_id, c.closed_at), 'stock_count', c.id, new.id
+  from public.stock_count c
+  join public.stock_count_line cl on cl.tenant_id = c.tenant_id and cl.count_id = c.id
+  left join public.stock_count_expected x on x.tenant_id = cl.tenant_id and x.count_line_id = cl.id
+  where c.tenant_id = new.tenant_id and c.location_id = new.location_id and c.status = 'closed'
+    and c.closed_at > coalesce(left_at, new.occurred_at)
+    and cl.ingredient_id = new.ingredient_id and cl.counted_qty is not null
+  order by c.closed_at, c.id
+  limit 1;
+  return null;
+end
+$$;
+drop trigger keep_counted_stock on public.stock_movement;
+create trigger keep_counted_stock after insert on public.stock_movement
+  for each row when (new.source_type in ('order_line', 'waste') or new.kind = 'purchase_reversal') execute function app.keep_counted_stock();
 
 -- As 20261224120000_income_statement_every_left_out.sql, but for the purchase lines saved as an expense.
 create or replace function app.income_statement_gaps(p_tenant uuid, p_locs uuid[], p_start date, p_end date)
@@ -479,6 +565,7 @@ as $$
                       and t.external_id = g.order_id::text and t.status = 'paid' and not t.voids_only)
 $$;
 
+revoke all on function app.invoice_text_key(text) from public, anon, authenticated, service_role;
 revoke all on function app.import_purchase(jsonb, text), app.confirm_purchase(uuid, jsonb, text), app.purchase_cancel_preview(uuid)
   from public, anon, service_role;
 grant execute on function app.import_purchase(jsonb, text), app.confirm_purchase(uuid, jsonb, text), app.purchase_cancel_preview(uuid)

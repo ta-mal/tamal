@@ -8,8 +8,9 @@ ask. Nothing here is saved without a person.
 - A cleaning product is `unmatched` with the tenant's own "Limpieza" preselected. Two ingredients
   that fit equally well are nobody's.
 - Only an active, not prepared ingredient. An archived one is asked again.
-- What one invoiced unit holds: the pack learned for that unit, a kilo or a liter, the ingredient's
-  own units ("caja"), a pack written in the text ("10K", "C/24"), one piece. Else it is asked.
+- What one invoiced unit holds: the pack learned for its ClaveUnidad, a kilo or a liter, the
+  ingredient's own units ("caja"), a pack written in the text ("10K", "C/24"), one
+  piece. Else it is asked.
 """
 
 import re
@@ -62,8 +63,6 @@ class Alias:
     ingredient_id: UUID | None
     category_id: UUID | None
     pack: Pack | None = None
-    unit: str | None = None
-    """The unit the pack is of; None = any."""
 
 
 @dataclass(frozen=True)
@@ -106,7 +105,7 @@ def load(
         (tenant_id,),
     ).fetchall()
     taught = conn.execute(
-        """select source_text, ingredient_id, expense_category_id, pack_qty, pack_unit, unit
+        """select source_text, ingredient_id, expense_category_id, pack_qty, pack_unit, unit_code
            from public.ingredient_alias where tenant_id = %s and supplier_id = %s
            order by updated_at, id""",
         (tenant_id, supplier_id),
@@ -119,8 +118,8 @@ def load(
         catalog=load_catalog(conn, tenant_id, None),
         buyable=frozenset(r[0] for r in buyable),
         aliases={
-            _key(text): Alias(ingredient, category, Pack(qty, of) if qty and of else None, unit)
-            for text, ingredient, category, qty, of, unit in taught
+            _key(text): Alias(ingredient, category, Pack(qty, of, code) if qty and of else None)
+            for text, ingredient, category, qty, of, code in taught
         },
         categories={r[0]: r[1] for r in categories},
     )
@@ -148,7 +147,8 @@ def per_unit(
 ) -> Decimal | None:
     """Base units of the ingredient in one invoiced unit; None = it has to be asked."""
     name, base = UNIT_NAMES.get(code, "unidad"), ingredient.base_unit
-    learned = alias.pack if alias and alias.unit in (None, name) else None
+    # several codes are "unidad" to a person: a pack is only of the very code it was taught with
+    learned = alias.pack if alias and alias.pack and alias.pack.clave == code else None
     if learned is not None and learned.unit == base:
         return learned.qty
     conversions = catalog.conversions(ingredient.id)
@@ -163,7 +163,7 @@ def per_unit(
         + catalog.own_conversions.get(ingredient.id, [])
         if to == base
     }
-    found = own.get(name) or pack_in_text(text, base)
+    found = (own.get(name) if code in UNIT_NAMES else None) or pack_in_text(text, base)
     if found is None and code in SAT_UNITS:
         try:
             return base_per_unit(code, base, None, conversions)

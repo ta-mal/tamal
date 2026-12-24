@@ -7,7 +7,7 @@ from uuid import UUID, uuid4
 
 import pytest
 
-from mermia_api.ingestion.cfdi_units import Pack
+from mermia_api.ingestion.cfdi_units import Pack, UnitHeld, base_per_unit
 from mermia_api.ingestion.price_match import Catalog, Ingredient
 from mermia_api.ingestion.purchase_match import Alias, Known, Suggestion, pack_in_text, suggest
 from mermia_contracts.keys import normalize_name
@@ -58,7 +58,7 @@ def test_a_pack_is_read_only_when_it_is_plain(text: str, base: str, holds: str |
 
 
 def test_what_was_taught_is_known_and_the_rest_is_a_guess() -> None:
-    pack = Alias(TOMATO, None, Pack(Decimal(9500), "g"), "caja")
+    pack = Alias(TOMATO, None, Pack(Decimal(9500), "g", "XBX"))
     assert of("Tom  Sál 10K", "XBX", tom_sal_10k=pack) == Suggestion(
         "matched", TOMATO, Decimal(19000)
     )
@@ -66,6 +66,8 @@ def test_what_was_taught_is_known_and_the_rest_is_a_guess() -> None:
         "matched", TOMATO
     )  # a pack of a box only
     assert of("TOM SAL", "KGM", tom_sal=pack) == Suggestion("matched", TOMATO, Decimal(2000))
+    old = Alias(TOMATO, None, Pack(Decimal(9500), "g"))  # of a unit nobody wrote down
+    assert of("TOM SAL", "XBX", tom_sal=old) == Suggestion("matched", TOMATO)
     assert of("jitomates") == Suggestion("suggested", TOMATO, Decimal(2000))
 
 
@@ -110,3 +112,10 @@ def test_the_ingredients_own_units_come_before_the_text() -> None:
 def test_a_quantity_the_column_cannot_hold_is_asked() -> None:
     assert of("JITOMATE", qty="0.0000000001").qty_base is None
     assert of("JITOMATE", qty="999999999999").qty_base is None
+
+
+def test_the_price_loader_does_not_borrow_the_pack_of_another_unit() -> None:
+    box = Pack(Decimal(10), "kg", "XBX")
+    assert base_per_unit("xbx", "g", box, {}) == 10000
+    with pytest.raises(UnitHeld):
+        base_per_unit("XBG", "g", box, {})

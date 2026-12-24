@@ -655,8 +655,8 @@ the API calls `nota_photo` `photo`.
 | `supplier` | `contact_name`, `phone`, `delivery_days smallint[]`, `notes`, `is_active` | Order list. |
 | `ingredient_price` | `entered_by` (null for an import) | A price typed in the back office (a receipt's, or an ingredient's `unit_cost`; source `manual`, so its dishes stay `estimated`) wins over others that start the same day. Reversing a receipt deletes its row (`source_ref` = `purchase:<id>`), and undoing an import its rows (`import:<id>`, #186): the cost is again what it would be without it. An invoice (#202) writes one row per ingredient, source `cfdi`, from the invoice's date (never after today), with no `entered_by`: a newer cost and what a person typed for that day stay. |
 | `purchase_doc` | `location_id` (nullable: purchases imported before Tamal), `status app.purchase_status default 'confirmed'`, `document_date`, `received_at`, `tax bigint`, `created_by`, `confirmed_by`, `confirmed_at`, `reverses_purchase_id`, `note`; `folio`, `issuer_name`, `issuer_rfc` (who sold it: the supplier is created only on confirm, TM-202); `supplier_id` becomes nullable, required unless `draft` or `manual` (a receipt of `POST /v1/inventory/receipts` has no supplier) | Purchases are per location and start as drafts. One standing purchase per `cfdi_uuid`: a reversed one does not count. The XML is not kept. The table stays class T until the multi-branch epic. |
-| `purchase_line` | `qty_base numeric(18,6)`, `line_total bigint`, `match text` (`matched`, `suggested`, `unmatched`), `expense_category_id` (TM-202) | Stock in the base unit; review of captured lines. A confirmed line is an ingredient, an expense or neither. |
-| `ingredient_alias` | `expense_category_id` (exactly one of it and `ingredient_id`, which becomes nullable), `unit` (the one the pack is of) | TM-202: what a supplier's text means, learned on confirm. Deleting a category forgets it. |
+| `purchase_line` | `qty_base numeric(18,6)`, `line_total bigint`, `match text` (`matched`, `suggested`, `unmatched`), `expense_category_id`, `unit_code` (the invoice's ClaveUnidad) (TM-202) | Stock in the base unit; review of captured lines. A confirmed line is an ingredient, an expense or neither. |
+| `ingredient_alias` | `expense_category_id` (exactly one of it and `ingredient_id`, which becomes nullable), `unit_code` (the SAT ClaveUnidad the pack is of), `purchase_doc_id` (the last purchase that taught it) | TM-202: what a supplier's text means, learned on confirm. In doubt it is forgotten and asked: a text with two answers in one invoice, a line left out, a cancelled purchase that no later one repeated, a deleted category. |
 | `alert` | `rule` renamed `kind` (`low_stock`, `price_increase` (was `price_jump`), `inventory_variance`, `margin_breach`); status `resolved` replaces `dismissed`; `severity` (urgent exactly when MR-33's `urgent`, by trigger), `title_es`, `body_es`, `acknowledged_by`, `acknowledged_at`, `stock_count_id` | In-app alerts in the contract's vocabulary. The subject is one foreign key per kind (MR-33's `ingredient_id`, `menu_item_id`, and `stock_count_id`), not a generic `subject_id`. The API builds `subject_*`, `data`, `first_seen_at` (`created_at`) and `last_seen_at` (`updated_at`) from the columns. |
 
 ### 4.3 New tables
@@ -690,7 +690,8 @@ Functions to write with these tables (SQL, in centavos):
   depleted before keep their movements and a void gives back exactly those.
   What was counted wins (#1463): a sale, its void or waste from before a count but written after it
   gets the opposite `count_adjustment` in the first count after it (trigger `app.keep_counted_stock`),
-  so the stock stays as counted and that count's shortage changes instead.
+  so the stock stays as counted and that count's shortage changes instead. So does the cancelling of a
+  purchase or receipt that came in before the count (#202).
 - `daily_fixed_cost(location, date)`: recurring expenses and payroll spread over the open days.
 - `read_sales_goals(location, after, limit)` and `replace_sales_goals(location, goals)` over
   `sales_goal` (`location_id`, `weekday` 1 to 7, `amount` centavos above 0; one per location and

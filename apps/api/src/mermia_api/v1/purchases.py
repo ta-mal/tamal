@@ -75,6 +75,20 @@ select d.status::text from public.purchase_doc d
 join public.location loc on loc.tenant_id = d.tenant_id and loc.id = d.location_id
 where d.tenant_id = %s and d.id = %s
 """
+_COUNTED = """
+select i.name from public.purchase_doc d
+join public.location loc on loc.tenant_id = d.tenant_id and loc.id = d.location_id
+join public.purchase_line l on l.tenant_id = d.tenant_id and l.purchase_doc_id = d.id
+join public.ingredient i on i.tenant_id = l.tenant_id and i.id = l.ingredient_id
+where d.tenant_id = %s and d.id = %s and exists (
+  select 1 from public.stock_count c
+  join public.stock_count_line cl on cl.tenant_id = c.tenant_id and cl.count_id = c.id
+  where c.tenant_id = d.tenant_id and c.location_id = d.location_id and c.status = 'closed'
+    and cl.ingredient_id = i.id and cl.counted_qty is not null
+    and (c.closed_at at time zone loc.timezone - loc.business_day_cutoff::interval)::date
+      > d.document_date)
+group by i.id, i.name order by min(l.id::text)
+"""
 _LAST_METHOD = """
 select payment_method::text from public.expense
 where tenant_id = %s and purchase_line_id is not null order by created_at desc, id desc limit 1
@@ -178,6 +192,8 @@ def import_purchase_cfdi(
         "select purchase_id, already_saved from app.import_purchase(%s, %s)",
         (Jsonb({**doc, "location_id": str(location_id)}), s.request_id),
     )
+    if not done[1]:
+        warnings += _counted_after(s, done[0])
     last = s.conn.execute(_LAST_METHOD, (s.caller.tenant_id,)).fetchone()
     return pu.PurchaseImportResult(
         purchase=_purchase(s, done[0]),
@@ -185,6 +201,22 @@ def import_purchase_cfdi(
         last_payment_method=last[0] if last else None,
         warnings=[] if done[1] else warnings,
     )
+
+
+def _counted_after(s: Session, id: UUID) -> list[str]:
+    names = [r[0] for r in s.conn.execute(_COUNTED, (s.caller.tenant_id, id)).fetchall()]
+    if not names:
+        return []
+    many = len(names) > 1
+    if len(names) > 3:
+        names[3:] = [f"{len(names) - 3} más"]
+    said = " y ".join(x for x in (", ".join(names[:-1]), names[-1]) if x)
+    ask = (
+        "Si ya estaban en tu conteo, vuelve a contarlos"
+        if many
+        else "Si ya estaba en tu conteo, vuelve a contarlo"
+    )
+    return [f"Contaste {said} después de la fecha de esta factura. {ask} después de guardar."]
 
 
 def _read(s: Session, data: bytes) -> tuple[dict[str, object], list[str]]:
@@ -219,6 +251,7 @@ def _read(s: Session, data: bytes) -> tuple[dict[str, object], list[str]]:
                 "description": line.description,
                 "qty": str(line.qty),
                 "unit": purchase_match.UNIT_NAMES.get(line.unit.strip().upper(), "unidad"),
+                "unit_code": line.unit.strip().upper(),
                 "unit_price": str(line.unit_price_net),
                 "line_total": net,
                 "match": found.match,
