@@ -140,11 +140,20 @@ class CostAfterCancel(Model):
     unit_cost: UnitPrice | None = Field(description="Per base unit. Null = it has no other cost.")
 
 
+class CancelledExpense(Model):
+    category_name: str
+    amount: NonNegativeCents = Field(description="As it is now, edits included.")
+
+
 class CancelPreview(Model):
     """What `POST /v1/purchases/{id}/reverse` would change, to say it before doing it."""
 
     costs: list[CostAfterCancel] = Field(description="Only the ingredients whose cost changes.")
     below_zero: list[str] = Field(description="Ingredients whose stock would go below zero.")
+    expenses: list[CancelledExpense] | None = Field(
+        default=None,
+        description="The expenses it made that are still there. Null = without `finance.read`.",
+    )
 
 
 class Purchase(Model):

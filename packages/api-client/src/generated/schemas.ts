@@ -193,6 +193,12 @@ export interface CostAfterCancel {
   unit_cost: DecimalString | null;
 }
 
+export interface CancelledExpense {
+  /** As it is now, edits included. */
+  amount: Centavos;
+  category_name: string;
+}
+
 /**
  * What `POST /v1/purchases/{id}/reverse` would change, to say it before doing it.
  */
@@ -201,6 +207,8 @@ export interface CancelPreview {
   below_zero: string[];
   /** Only the ingredients whose cost changes. */
   costs: CostAfterCancel[];
+  /** The expenses it made that are still there. Null = without `finance.read`. */
+  expenses?: CancelledExpense[] | null;
 }
 
 export type CaptureMethod = 'manual' | 'cfdi' | 'photo';

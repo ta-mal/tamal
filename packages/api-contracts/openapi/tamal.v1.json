@@ -601,6 +601,21 @@
             },
             "title": "Costs",
             "type": "array"
+          },
+          "expenses": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/CancelledExpense"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The expenses it made that are still there. Null = without `finance.read`.",
+            "title": "Expenses"
           }
         },
         "required": [
@@ -608,6 +623,28 @@
           "below_zero"
         ],
         "title": "CancelPreview",
+        "type": "object"
+      },
+      "CancelledExpense": {
+        "additionalProperties": false,
+        "properties": {
+          "amount": {
+            "description": "As it is now, edits included.",
+            "maximum": 9007199254740991.0,
+            "minimum": 0.0,
+            "title": "Amount",
+            "type": "integer"
+          },
+          "category_name": {
+            "title": "Category Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "category_name",
+          "amount"
+        ],
+        "title": "CancelledExpense",
         "type": "object"
       },
       "CaptureMethod": {
