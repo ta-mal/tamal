@@ -100,6 +100,7 @@ jobs:
   app-e2e-browser:
     name: App (Playwright, ${{ matrix.project }} ${{ matrix.shard }}/3)
     runs-on: ubuntu-latest
+    # TODO: #1481 a 14-minute browser install plus a shard's ~16 minutes of tests exceeds this.
     timeout-minutes: 25
     strategy:
       fail-fast: false
