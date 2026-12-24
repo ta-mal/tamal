@@ -604,10 +604,11 @@ def update_purchase(id: UUID, body: pu.PurchaseUpdate) -> pu.Purchase:
     tags=[PURCHASING],
     summary="Confirm a purchase",
     description="Adds stock, records the new ingredient prices and recosts the affected dishes. "
-    "Every line must be matched (409 otherwise). Confirming twice does nothing.",
+    "`body` says what each line is; without it every line must be matched (409 otherwise). A line "
+    "that is an expense makes one, without IVA. Confirming twice does nothing.",
     **perm(P.purchasing_write),
 )
-def confirm_purchase(id: UUID) -> pu.Purchase:
+def confirm_purchase(id: UUID, body: pu.PurchaseConfirm | None = None) -> pu.Purchase:
     purchase = find(demo.PURCHASES, id, "purchase")
     return purchase.model_copy(
         update={
@@ -623,7 +624,8 @@ def confirm_purchase(id: UUID) -> pu.Purchase:
     "/purchases/{id}/reverse",
     tags=[PURCHASING],
     summary="Reverse a confirmed purchase",
-    description="Creates a reversing document that takes the stock back out. The original stays.",
+    description="Creates a reversing document that takes the stock back out. The original stays, "
+    "its costs go back and the expenses it made are removed. Its invoice can be imported again.",
     **perm(P.purchasing_write),
 )
 def reverse_purchase(id: UUID) -> pu.Purchase:
@@ -645,8 +647,9 @@ def reverse_purchase(id: UUID) -> pu.Purchase:
     tags=[PURCHASING],
     status_code=201,
     summary="Turn a supplier's CFDI XML into a draft purchase",
-    description="Lines are matched with the aliases learned so far. A CFDI that was already "
-    "imported is refused (409).",
+    description="Lines are matched with what earlier invoices of the supplier taught. Importing "
+    "again an invoice that is still a draft answers that draft; one already saved answers it with "
+    "`already_saved`. Drafts move nothing.",
     **perm(P.purchasing_write),
 )
 def import_purchase_cfdi(
