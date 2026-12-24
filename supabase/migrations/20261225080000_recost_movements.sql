@@ -4,12 +4,12 @@
 -- (null when there is none, as for an ingredient that never had a price).
 --
 -- The ledger stays append-only in what happened (quantity, kind, moment, source); only what it was worth can be corrected, and only
--- by app.recost_movements: nobody has a grant to update the table. The cost taken back is still in the cancelled purchase.
+-- by app.recost_movements: nobody has a grant to update the table, and the owner of it only does so from a trigger. The cost taken back is still in the cancelled purchase.
 create function app.block_movement_change() returns trigger
 language plpgsql set search_path = ''
 as $$
 begin
-  if tg_op = 'UPDATE' and to_jsonb(new) - array['unit_cost', 'value'] = to_jsonb(old) - array['unit_cost', 'value'] then
+  if tg_op = 'UPDATE' and pg_trigger_depth() > 1 and to_jsonb(new) - array['unit_cost', 'value'] = to_jsonb(old) - array['unit_cost', 'value'] then
     return new;
   end if;
   raise exception '% is append-only', tg_table_name using errcode = '42501';
@@ -26,7 +26,7 @@ declare
   entries uuid[];
 begin
   with used as (
-    select m.id, m.qty_delta, case
+    select m.id, m.created_at, case
       -- a return and the waste of a cancelled dish cost what its sale did
       when m.source_type = 'order_line' then coalesce((
         select s.business_date from public.stock_movement s
@@ -43,11 +43,15 @@ begin
       else m.business_date end as day
     from public.stock_movement m
     where m.tenant_id = old.tenant_id and m.ingredient_id = old.ingredient_id and m.unit_cost = old.unit_price_net
-      and m.created_at >= old.created_at and m.kind not in ('purchase', 'purchase_reversal')
+      and m.kind not in ('purchase', 'purchase_reversal')
   ), changed as (
     update public.stock_movement m set unit_cost = c.cost, value = round(m.qty_delta * c.cost * 100)::bigint
     from used u cross join lateral (select app.ingredient_cost(old.ingredient_id, false, u.day) as cost) c
     where m.id = u.id and u.day >= old.effective_from and c.cost is distinct from old.unit_price_net
+      and not exists (  -- another price that still stands explains the same cost
+        select 1 from public.ingredient_price p
+        where p.tenant_id = old.tenant_id and p.ingredient_id = old.ingredient_id and p.unit_price_net = old.unit_price_net
+          and p.created_at <= u.created_at and p.effective_from <= u.day)
     returning m.source_type, m.source_id)
   select array_agg(distinct c.source_id) into entries from changed c where c.source_type = 'waste';
 
@@ -57,8 +61,12 @@ begin
   cross join lateral (select app.menu_business_day(k.tenant_id, k.location_id, k.closed_at) as day) d
   cross join lateral (select app.ingredient_cost(l.ingredient_id, false, d.day) as cost) c
   where k.tenant_id = old.tenant_id and l.ingredient_id = old.ingredient_id and k.status = 'closed'
-    and x.tenant_id = l.tenant_id and x.count_line_id = l.id and x.unit_cost = old.unit_price_net and x.created_at >= old.created_at
-    and d.day >= old.effective_from and c.cost is distinct from old.unit_price_net;
+    and x.tenant_id = l.tenant_id and x.count_line_id = l.id and x.unit_cost = old.unit_price_net
+    and d.day >= old.effective_from and c.cost is distinct from old.unit_price_net
+    and not exists (
+      select 1 from public.ingredient_price p
+      where p.tenant_id = old.tenant_id and p.ingredient_id = old.ingredient_id and p.unit_price_net = old.unit_price_net
+        and p.created_at <= x.created_at and p.effective_from <= d.day);
 
   -- what each entry says it cost is the sum of its movements
   update public.waste_entry_cost e set value = v.value

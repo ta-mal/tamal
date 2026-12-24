@@ -345,3 +345,38 @@ def test_waste_at_a_wrong_price_is_corrected_and_can_still_be_undone(b: Books) -
                    UUID(kept)) == 2_000  # fmt: skip
     b.ok("DELETE", f"/v1/inventory/waste/{after}", 204)
     assert wasted() == 2_000
+
+
+def _throw(b: Books, ing: str, qty: str = "100") -> str:
+    return str(b.ok("POST", "/v1/inventory/waste", 201, json={
+        "location_id": str(b.w.loc), "subject_kind": "ingredient", "subject_id": ing,
+        "qty": qty, "unit": "g", "reason_code": "other",
+        "occurred_at": _now().isoformat()})["id"])  # fmt: skip
+
+
+def _waste_cost(b: Books, entry: str) -> int:
+    return int(b.w.one("select value from public.waste_entry_cost where waste_entry_id = %s",
+                       UUID(entry)))  # fmt: skip
+
+
+@pytest.mark.parametrize("second", [15_000_000, 10_000_000], ids=["another price", "the same"])
+def test_two_wrong_purchases_cancelled_in_the_order_they_came(b: Books, second: int) -> None:
+    beef = b.ingredient("Res", "0.20", "1000")
+    first = _receipt(b, beef, 10_000_000)
+    waste, id = _throw(b, beef), b.count((beef, "5000"))
+    later = _receipt(b, beef, second)
+    for x in (first, later):
+        b.ok("POST", f"/v1/purchases/{x}/reverse")
+    assert _waste_cost(b, waste) == 2_000
+    assert Decimal(b.line(id, beef)["unit_cost"]) == Decimal("0.2")
+
+
+def test_a_duplicate_cancelled_leaves_what_the_standing_one_explains(b: Books) -> None:
+    beef = b.ingredient("Res", "0.20", "1000")
+    twice = _receipt(b, beef, 150_000)
+    _receipt(b, beef, 150_000)  # $0.30 again: this one stands
+    waste, id = _throw(b, beef), b.count((beef, "5000"))
+    _receipt(b, beef, 250_000)  # $0.50, after them
+    b.ok("POST", f"/v1/purchases/{twice}/reverse")
+    assert _waste_cost(b, waste) == 3_000
+    assert Decimal(b.line(id, beef)["unit_cost"]) == Decimal("0.3")
