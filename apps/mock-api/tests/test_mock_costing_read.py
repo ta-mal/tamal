@@ -330,7 +330,9 @@ def test_waste_recorded_at_the_register_comes_back_without_its_cost() -> None:
     assert cashier.status_code == 201, cashier.text
     assert cashier.json()["value"] is None
     manager = client.post("/v1/inventory/waste", json=body, headers=_as(Role.manager))
-    assert manager.json()["value"] == demo.WASTE[1].value
+    cost = demo.INGREDIENTS[0].current_cost
+    assert cost is not None
+    assert manager.json()["value"] == cost * 1000 * 100  # a kilo, in centavos
 
 
 def _effects(body: Any) -> list[Any]:

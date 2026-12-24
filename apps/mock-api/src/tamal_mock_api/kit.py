@@ -131,6 +131,7 @@ def crud(
     shown: Callable[[Any, HTTPAuthorizationCredentials | None], Model] | None = None,
     settle: Callable[[Any, Any], Any] | None = None,
     listed: bool = True,
+    patch: Callable[[Any, Any], Any] = patched,
 ) -> None:
     """Register list, create, read, update and archive for one resource.
 
@@ -139,7 +140,8 @@ def crud(
     for the few resources the mock does remember: it is given the updated row. `shown` is what
     the caller may see of a row, given their token (an ingredient's cost needs `costing.read`).
     `listed=False` leaves out the list route: the caller registers its own, with filters;
-    `can_read=False` the read by id, for a resource the contract only lists.
+    `can_read=False` the read by id, for a resource the contract only lists. `patch` is for an
+    update with a field the resource does not have (an ingredient's `unit_cost`).
     """
     label = noun.replace("_", " ")
 
@@ -193,7 +195,7 @@ def crud(
     )
     def update_(id: UUID, body: update, auth: UserAuth) -> resource:  # type: ignore[valid-type]
         old = find(items(), id, what_es)
-        row = patched(old, body)
+        row = patch(old, body)
         if settle is not None:
             row = settle(old, row)
         if changed is not None:

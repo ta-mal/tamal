@@ -44,6 +44,7 @@ from tamal_contracts.sync import (
     as_json,
 )
 from tamal_mock_api import demo, demo_clock
+from tamal_mock_api.inventory import SCOPE, InventoryState
 from tamal_pos_core import (
     UNCHECKED,
     MenuPrices,
@@ -127,6 +128,8 @@ class PosState:
         self.unsaved_settings_saved = False
         # #1452: the card terminals made through the finance API, after the demo's own (none).
         self.card_terminals: list[CardTerminal] = list(demo.CARD_TERMINALS)
+        # TM-184: the storeroom, one per `X-Mock-Scope` (a browser test's own), None the shared one
+        self.inventories: dict[str | None, InventoryState] = {}
         self.qr_pay_enabled = True  # #870: `PATCH /v1/locations/{id}/payment-account`
         # The demo documents go through the same merge, so what a device pulls is already in
         # the form the server keeps (lines by time, then id).
@@ -152,6 +155,14 @@ class PosState:
         self.orders = {key: (0, order) for key, (_, order) in self.orders.items()}
         self.shifts = {key: (0, shift) for key, (_, shift) in self.shifts.items()}
         self.cash = {key: (0, movement) for key, (_, movement) in self.cash.items()}
+
+    @property
+    def inventory(self) -> InventoryState:
+        """The storeroom of the caller's scope (`inventory.SCOPE`)."""
+        scope = SCOPE.get()
+        if scope not in self.inventories:
+            self.inventories[scope] = InventoryState()
+        return self.inventories[scope]
 
     def _next(self) -> int:
         self.seq += 1

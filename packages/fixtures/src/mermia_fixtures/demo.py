@@ -1054,10 +1054,17 @@ def dish_cost(
 ) -> f.DishCost:
     """`target_of`: the target and where it comes from, when the caller knows a newer one than
     the demo's (the mock remembers what a PATCH changed)."""
-    recipe = RECIPE_OF.get(item.id)
-    target, source = target_of or effective_target(item)
+    cost = _cost_on(_CODE[item.id]) if item.id in RECIPE_OF else None
+    return dish_at_cost(item, cost, target_of or effective_target(item))
+
+
+def dish_at_cost(
+    item: c.MenuItem, cost: int | None, target_of: tuple[Decimal, f.TargetSource]
+) -> f.DishCost:
+    """A dish that costs `cost` centavos a portion; None: no recipe, or a price is missing."""
+    target, source = target_of
     net = _net(item.price)
-    if recipe is None:
+    if cost is None:
         return f.DishCost(
             menu_item_id=item.id,
             name=item.name,
@@ -1069,7 +1076,6 @@ def dish_cost(
             over_target=False,
             confidence=f.CostConfidence.missing,
         )
-    cost = _cost_on(_CODE[item.id])
     pct = (D(cost) / D(net) * 100).quantize(D("0.1"))
     fee = int(
         (D(item.price) * SETTINGS.card_fee_pct / 100 * D("1.16")).quantize(
