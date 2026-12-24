@@ -17,7 +17,7 @@ from fastapi.testclient import TestClient
 from merge_rig import merged, reopened, reversed_, void
 from push_rig import Rig
 from sales_rig import IVAN, LUPITA, OWNER, SALES_TODAY, edited, held_seq, on, paid_order
-from v1_rig import VERIFIER, token
+from v1_rig import VERIFIER, linked_accounts, token
 
 from mermia_api.main import app
 from mermia_api.v1.session import token_verifier
@@ -217,10 +217,6 @@ class Review:
         self.admin.execute("delete from public.membership where user_id = any(%s)", (self.users,))
         self.admin.execute("delete from public.app_user where id = any(%s)", (self.users,))
         self.admin.execute("set session_replication_role = origin")
-        for user in (OWNER, LUPITA, IVAN):
-            self.admin.execute(
-                "update public.app_user set auth_user_id = null where id = %s", (user,)
-            )
 
 
 def pinned_url(db_url: str) -> str:
@@ -237,16 +233,13 @@ def review(
     with psycopg.connect(db_url, autocommit=True) as admin, TestClient(app) as api:
         app.dependency_overrides[token_verifier] = lambda: VERIFIER
         r = Review(rig=rig, api=api, admin=admin)
-        for user in (OWNER, LUPITA, IVAN):
-            r.auth[user] = uuid4()
-            admin.execute(
-                "update public.app_user set auth_user_id = %s where id = %s", (r.auth[user], user)
-            )
-        try:
-            yield r
-        finally:
-            app.dependency_overrides.pop(token_verifier, None)
-            r.cleanup()
+        with linked_accounts(admin, OWNER, LUPITA, IVAN) as linked:
+            r.auth.update(linked)
+            try:
+                yield r
+            finally:
+                app.dependency_overrides.pop(token_verifier, None)
+                r.cleanup()
 
 
 def error(answer: Any) -> tuple[int, str, str]:

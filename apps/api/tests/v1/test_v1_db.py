@@ -11,7 +11,7 @@ import pytest
 from fastapi import APIRouter, FastAPI
 from fastapi.responses import JSONResponse
 from fastapi.testclient import TestClient
-from v1_rig import VERIFIER, token
+from v1_rig import VERIFIER, linked_accounts, token
 
 from mermia_api import v1
 from mermia_api.v1 import errors
@@ -66,14 +66,8 @@ def admin() -> Iterator[Conn]:
 @pytest.fixture
 def accounts(admin: Conn) -> Iterator[dict[UUID, UUID]]:
     """Gives the seed's owner and manager a Supabase account: app_user id -> auth user id."""
-    linked = {OWNER: uuid4(), MANAGER: uuid4()}
-    for user, auth_id in linked.items():
-        admin.execute("update public.app_user set auth_user_id = %s where id = %s", (auth_id, user))
-    try:
+    with linked_accounts(admin, OWNER, MANAGER) as linked:
         yield linked
-    finally:
-        for user in linked:
-            admin.execute("update public.app_user set auth_user_id = null where id = %s", (user,))
 
 
 @pytest.fixture
