@@ -13,6 +13,7 @@ from tamal_contracts.common import ErrorCode, ErrorResponse, Page
 from tamal_contracts.permissions import Permission as P
 from tamal_mock_api import costs, demo
 from tamal_mock_api.costs import SeesCosts
+from tamal_mock_api.inventory import in_scope
 from tamal_mock_api.kit import (
     ApiError,
     CursorParam,
@@ -27,7 +28,7 @@ from tamal_mock_api.kit import (
 )
 from tamal_mock_api.state import STATE
 
-router = APIRouter(prefix="/v1", dependencies=[Depends(user_bearer)])
+router = APIRouter(prefix="/v1", dependencies=[Depends(user_bearer), Depends(in_scope)])
 LocationId = Annotated[UUID, Query(description="The location to answer for.")]
 OptionalLocation = Annotated[UUID | None, Query(description="None = every location you can see.")]
 Start = Annotated[dt.date, Query(description="First business date, inclusive.")]
@@ -41,6 +42,7 @@ def _now() -> dt.datetime:
 # Ingredients and recipes ---------------------------------------------------------------------
 
 INVENTORY = "Inventory"
+NO_BATCHES_ES = "Las preparaciones no llevan existencias: al vender se descuentan sus ingredientes."
 
 crud(
     router,
@@ -66,13 +68,12 @@ crud(
     resource=inv.Ingredient,
     create=inv.IngredientCreate,
     update=inv.IngredientUpdate,
-    items=lambda: demo.INGREDIENTS,
+    items=lambda: STATE.inventory.listed(),
     read=P.inventory_read,
     write=P.inventory_write,
     what_es="ingredient",
-    build=lambda b: inv.Ingredient(
-        id=uuid4(), version=1, **{**b.model_dump(), "yield_pct": b.yield_pct or "100"}
-    ),
+    build=lambda b: STATE.inventory.create(b),
+    patch=lambda old, b: STATE.inventory.update(old, b),
     shown=costs.ingredient,
 )
 
@@ -86,7 +87,7 @@ crud(
 def get_ingredient_price_history(
     id: UUID, limit: Limit = 100, cursor: CursorParam = None
 ) -> Page[f.IngredientPricePoint]:
-    find(demo.INGREDIENTS, id, "ingredient")
+    STATE.inventory.ingredient(id)
     return page(demo.PRICE_HISTORY, limit, cursor)
 
 
@@ -109,7 +110,9 @@ def list_recipes(
     limit: Limit = 100,
     cursor: CursorParam = None,
 ) -> Page[inv.Recipe]:
-    rows = [r for r in demo.RECIPES if target_kind is None or r.target_kind is target_kind]
+    held = STATE.inventory
+    rows = [held.shown(r) for r in held.recipes.values()]
+    rows = [r for r in rows if target_kind is None or r.target_kind is target_kind]
     return page([r for r in rows if target_id is None or r.target_id == target_id], limit, cursor)
 
 
@@ -121,7 +124,8 @@ def list_recipes(
     **perm(P.costing_read),
 )
 def get_recipe(id: UUID) -> inv.Recipe:
-    return find(demo.RECIPES, id, "recipe")
+    held = STATE.inventory
+    return held.shown(find(list(held.recipes.values()), id, "recipe"))
 
 
 @router.post(
@@ -134,28 +138,18 @@ def get_recipe(id: UUID) -> inv.Recipe:
     **perm(P.inventory_write),
 )
 def upsert_recipe(body: inv.RecipeUpsert, idempotency_key: IdempotencyKey = None) -> inv.Recipe:
-    return inv.Recipe(
-        id=uuid4(),
-        target_kind=body.target_kind,
-        target_id=body.target_id,
-        target_name="(nuevo)",
-        recipe_version=1,
-        effective_from=body.effective_from or demo.TODAY,
-        yield_qty=body.yield_qty,
-        status=body.status,
-        version=1,
-        lines=[
-            inv.RecipeLine(
-                id=uuid4(),
-                ingredient_id=x.ingredient_id,
-                qty=x.qty,
-                unit=x.unit,
-                qty_base=x.qty,
-                yield_override_pct=x.yield_override_pct,
-            )
-            for x in body.lines
-        ],
-    )
+    held = STATE.inventory
+    if body.target_kind is inv.RecipeTargetKind.ingredient:
+        name = held.ingredient(body.target_id).name
+    else:
+        name = _dish_name(body.target_id)
+    return held.save_recipe(body, name)
+
+
+def _dish_name(id: UUID) -> str:
+    if id == demo.UNCATEGORIZED_DISH_ID:  # only the costing routes list it
+        return "Platillo del día"
+    return find(STATE.full_menu(), id, "menu item").name
 
 
 # Stock ---------------------------------------------------------------------------------------
@@ -177,7 +171,7 @@ def list_stock(
     limit: Limit = 200,
     cursor: CursorParam = None,
 ) -> Page[inv.StockItem]:
-    rows = [s for s in demo.STOCK if status is None or s.status is status]
+    rows = [s for s in STATE.inventory.stock() if status is None or s.status is status]
     rows = [s for s in rows if storage_area_id is None or s.storage_area_id == storage_area_id]
     return page([costs.stock_item(s, sees_costs) for s in rows], limit, cursor)
 
@@ -199,7 +193,14 @@ def list_stock_movements(
     limit: Limit = 100,
     cursor: CursorParam = None,
 ) -> Page[inv.StockMovement]:
-    rows = [m for m in demo.MOVEMENTS if ingredient_id is None or m.ingredient_id == ingredient_id]
+    rows = [
+        m
+        for m in STATE.inventory.movements
+        if ingredient_id in (None, m.ingredient_id)
+        and kind in (None, m.kind)
+        and (start is None or m.business_date >= start)
+        and (end is None or m.business_date <= end)
+    ]
     return page(rows, limit, cursor)
 
 
@@ -235,13 +236,28 @@ def list_production_batches(
     tags=[INVENTORY],
     status_code=201,
     summary="Record a production batch",
-    description="Consumes the sub-recipe's ingredients and adds the prepared ingredient to stock.",
+    description="Always `409`: a preparation has no stock of its own. Selling a dish deducts the "
+    "ingredients of its preparations, so a batch would take them out twice.",
     **perm(P.inventory_write),
 )
 def create_production_batch(
     body: inv.ProductionCreate, sees_costs: SeesCosts, idempotency_key: IdempotencyKey = None
 ) -> inv.ProductionBatch:
-    return costs.production_batch(demo.PRODUCTION, sees_costs)
+    raise ApiError(409, ErrorCode.conflict, "a preparation has no stock of its own", NO_BATCHES_ES)
+
+
+@router.post(
+    "/inventory/receipts",
+    tags=[INVENTORY],
+    status_code=201,
+    summary="Goods in",
+    description="Saved as a confirmed purchase of one line: stock rises and the ingredient's cost "
+    "becomes what was paid, without IVA, over the quantity. Undo it with "
+    "`POST /v1/purchases/{id}/reverse`.",
+    **perm(P.purchasing_write),
+)
+def create_receipt(body: inv.ReceiptCreate, idempotency_key: IdempotencyKey = None) -> pu.Purchase:
+    return STATE.inventory.receive(body)
 
 
 _WASTE_VALUE = "`value` is null for a caller without `costing.read`."
@@ -262,7 +278,7 @@ def list_waste(
     limit: Limit = 100,
     cursor: CursorParam = None,
 ) -> Page[inv.WasteEntry]:
-    return page([costs.waste_entry(w, sees_costs) for w in demo.WASTE], limit, cursor)
+    return page([costs.waste_entry(w, sees_costs) for w in STATE.inventory.waste], limit, cursor)
 
 
 @router.post(
@@ -270,14 +286,29 @@ def list_waste(
     tags=[INVENTORY],
     status_code=201,
     summary="Record waste",
-    description="Of an ingredient or of a finished dish. Valued at today's cost. " + _WASTE_VALUE,
+    description="Of an ingredient, a preparation or a finished dish; the last two are deducted by "
+    "their ingredients. Valued at today's cost. " + _WASTE_VALUE,
     **perm(P.inventory_waste),
 )
 def create_waste(
     body: inv.WasteCreate, sees_costs: SeesCosts, idempotency_key: IdempotencyKey = None
 ) -> inv.WasteEntry:
-    made = demo.WASTE[1].model_copy(update={"id": body.id or uuid4()})
-    return costs.waste_entry(made, sees_costs)
+    dish = body.subject_kind is inv.WasteSubjectKind.menu_item
+    name = _dish_name(body.subject_id) if dish else None
+    return costs.waste_entry(STATE.inventory.throw_away(body, name), sees_costs)
+
+
+@router.delete(
+    "/inventory/waste/{id}",
+    tags=[INVENTORY],
+    status_code=204,
+    summary="Undo waste",
+    description="Puts the stock back and removes the entry. Only one recorded in the back office: "
+    "the waste of a voided line follows its order (`409`).",
+    **perm(P.inventory_waste),
+)
+def undo_waste(id: UUID) -> None:
+    STATE.inventory.undo_waste(id)
 
 
 # Counts --------------------------------------------------------------------------------------
@@ -297,6 +328,9 @@ def _count_summary(count: inv.Count) -> inv.CountSummary:
 
 
 def _count(id: UUID) -> inv.Count:
+    made = STATE.inventory.counts.get(id)
+    if made is not None:
+        return made
     if id != demo.COUNT_ID:
         raise not_found("count")
     return demo.count()
@@ -347,6 +381,33 @@ def start_count(body: inv.CountCreate, idempotency_key: IdempotencyKey = None) -
             "progress": inv.CountProgress(total=len(lines), counted=0),
         }
     )
+
+
+@router.post(
+    "/inventory/quick-counts",
+    tags=[INVENTORY],
+    status_code=201,
+    summary="Count in one step",
+    description="Saves and closes a count: stock becomes what was typed. The expected quantity is "
+    "the stock at that moment.",
+    **perm(P.inventory_write),
+)
+def create_quick_count(
+    body: inv.QuickCountCreate, idempotency_key: IdempotencyKey = None
+) -> inv.Count:
+    return STATE.inventory.count_now(body)
+
+
+@router.delete(
+    "/inventory/counts/{id}",
+    tags=[INVENTORY],
+    status_code=204,
+    summary="Undo a closed count",
+    description="Takes back exactly what the count added or removed, on the count's own day.",
+    **perm(P.inventory_write),
+)
+def undo_count(id: UUID) -> None:
+    STATE.inventory.undo_count(id)
 
 
 @router.get(
@@ -492,6 +553,9 @@ def confirm_purchase(id: UUID) -> pu.Purchase:
     **perm(P.purchasing_write),
 )
 def reverse_purchase(id: UUID) -> pu.Purchase:
+    received = STATE.inventory.reverse(id)
+    if received is not None:
+        return received
     purchase = find(demo.PURCHASES, id, "purchase")
     return purchase.model_copy(
         update={
@@ -581,7 +645,10 @@ def list_dish_costs(
     limit: Limit = 200,
     cursor: CursorParam = None,
 ) -> Page[f.DishCost]:
-    rows = demo.dish_costs(category_id, lambda m: STATE.target_of(m.id))
+    rows = [
+        STATE.inventory.dish_cost(r.menu_item_id, r, demo.ITEM.get(r.menu_item_id))
+        for r in demo.dish_costs(category_id, lambda m: STATE.target_of(m.id))
+    ]
     return page(
         [r for r in rows if over_target is None or r.over_target is over_target], limit, cursor
     )
@@ -601,7 +668,7 @@ def get_dish_cost(
     detail = demo.dish_cost_detail_of(menu_item_id, lambda m: STATE.target_of(m.id))
     if detail is None:
         raise not_found("menu item")
-    return detail
+    return STATE.inventory.dish_detail(detail)
 
 
 # Finance -------------------------------------------------------------------------------------

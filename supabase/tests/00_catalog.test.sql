@@ -79,6 +79,8 @@ select set_eq($$select p.proname::text from pg_proc p where p.pronamespace = 'ap
                     'create_stock_adjustment', 'ingredient_cost',
                     -- TM-183: an account with inventory.write records a production batch of a sub-recipe
                     'create_production_batch',
+                    -- TM-184: an account receives goods, records waste and counts in one step, and undoes each
+                    'create_receipt', 'reverse_purchase', 'create_waste', 'undo_waste', 'create_quick_count', 'undo_stock_count',
                     -- TM-188: what a dish costs and the price that hits the target, read as the caller
                     'price_step_cents', 'suggested_price', 'dish_cost_live', 'dish_costs', 'dish_cost_components',
                     -- TM-190: the card fee setting and the IVA the bank charges on it, for the margin after the card fee

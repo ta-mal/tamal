@@ -11,6 +11,8 @@
   need `inventory.write` on an account session (never a PIN), checked again against the membership
   in the database (`migrations/20261213090000_ingredient_writes.sql` has the rules). A refusal
   (`403`) is logged as `inventory.write_refused` with ids only.
+- `unit_cost` (TM-184) becomes today's price, source `manual`; null or absent leaves the cost
+  alone, and a prepared ingredient's is its recipe's (`422`).
 - `purchase_units` are the ingredient's `unit_conversion` rows and the list sent replaces the old
   one; `levels` are its `ingredient_location` rows, one per location; `is_prepared` is not
   written here.
@@ -88,7 +90,7 @@ select i.id, i.name, i.category, i.base_unit::text, i.default_yield_pct, i.defau
         lateral app.recipe_cost(r.rid, app.business_today()) rc
       where r.rid is not null and rc.complete)
     else (select p.unit_price_net from app.price_of_record(i.id, app.business_today()) p)
-  end
+  end, i.buys_with_iva
 from public.ingredient i
 """
 
@@ -112,6 +114,7 @@ def _ingredient(r: tuple[Any, ...]) -> inv.Ingredient:
         purchase_units=r[9],
         levels=r[10],
         current_cost=r[11],
+        buys_with_iva=r[12],
     )
 
 
@@ -180,8 +183,13 @@ def _run(s: Session, noun: str, id: UUID | None, in_use_es: str, call: Callable[
         raise _refused(s, noun, id) from None
     except psycopg.errors.NoDataFound:
         raise not_found(noun) from None
-    except psycopg.errors.RestrictViolation:
-        raise ApiError(409, ErrorCode.conflict, f"The {noun} is in use.", in_use_es) from None
+    except psycopg.errors.RestrictViolation as exc:
+        raise ApiError(
+            409,
+            ErrorCode.conflict,
+            f"The {noun} is in use.",
+            exc.diag.message_hint or in_use_es,  # a rule with its own Spanish sentence says it
+        ) from None
     except psycopg.errors.UniqueViolation as exc:
         if exc.diag.constraint_name != "storage_area_tenant_id_location_id_name_key":
             raise ApiError(
@@ -204,16 +212,13 @@ def _run(s: Session, noun: str, id: UUID | None, in_use_es: str, call: Callable[
                 if exc.diag.message_detail
                 else [],
             ) from None
-        field = (
-            exc.diag.message_detail
-            if isinstance(exc, psycopg.errors.InvalidParameterValue)
-            else None
-        )
+        ours = isinstance(exc, psycopg.errors.InvalidParameterValue)
+        field = exc.diag.message_detail if ours else None
         raise ApiError(
             422,
             ErrorCode.validation_error,
             f"The catalog refuses this {noun}.",
-            CHECK_ES,
+            (ours and exc.diag.message_hint) or CHECK_ES,
             details=[ErrorDetail(field=field, message="refused")] if field else [],
         ) from None
 
@@ -314,7 +319,7 @@ INGREDIENT_IN_USE_ES = (
     "Este ingrediente lo usa una receta vigente. Cámbiala o quítalo de la receta primero."
 )
 INGREDIENT_CHANGED_ES = "Este ingrediente cambió desde que lo viste. Revísalo otra vez."
-_INGREDIENT_NULLABLE = frozenset({"category", "default_supplier_id"})
+_INGREDIENT_NULLABLE = frozenset({"category", "default_supplier_id", "unit_cost"})
 
 
 @router.get(
@@ -384,7 +389,8 @@ def create_ingredient(
     "/ingredients/{id}",
     tags=[TAG],
     summary="Update an ingredient",
-    description="`purchase_units` and `levels` replace the old lists.",
+    description="`purchase_units` and `levels` replace the old lists; `unit_cost` becomes "
+    "today's price.",
     responses=_RESPONSES,
     **perm(P.inventory_write),
 )

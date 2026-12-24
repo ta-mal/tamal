@@ -1,7 +1,6 @@
 /** Every word a person reads in the app, in Mexican Spanish (tú). */
 import type { Role } from '@tamal/api-client';
 import { ADMIN_ES } from './modules/admin/strings';
-import { ERP_ES } from './erpStrings';
 import { COSTING_ES } from './modules/costingStrings';
 import type { ModuleGroup, ModuleId } from './modules/types';
 
@@ -62,23 +61,12 @@ const MODULES_ES: Readonly<Record<ModuleId, ModuleText>> = {
     description: 'Lo que hay en el almacén y cómo se movió.',
     sections: {
       stock: {
-        label: 'Existencias',
-        description:
-          'Lo que debería haber de cada insumo, por almacén, y cada movimiento que lo explica.',
+        label: 'Insumos',
+        description: 'Lo que debería haber de cada insumo, según todo lo que entró y salió.',
       },
-      ingredients: {
-        label: 'Insumos y recetas',
+      recipes: {
+        label: 'Recetas',
         description: 'Los insumos que compras y la receta de cada platillo.',
-      },
-      counts: {
-        label: 'Conteos',
-        description:
-          'El conteo físico del almacén. Se captura aunque falle el internet y al cerrar compara lo que debía haber contra lo que hay.',
-      },
-      waste: { label: 'Merma', description: 'Lo que se tiró o se echó a perder, con su motivo.' },
-      production: {
-        label: 'Producción',
-        description: 'Lo que se prepara por adelantado: salsas, guisos y bases.',
       },
     },
   },
@@ -1924,7 +1912,6 @@ export const S = {
   },
   modules: MODULES_ES,
   admin: ADMIN_ES,
-  erp: ERP_ES,
   dishCosts: COSTING_ES,
   shell: {
     /** The navigation's name, read by screen readers. */

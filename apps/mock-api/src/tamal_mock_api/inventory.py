@@ -1,0 +1,500 @@
+"""What the mock remembers of the storeroom (TM-184): ingredients, recipes, the ledger, goods in,
+waste and counts, so the Inventario screens can be used for real over it. It starts as the demo
+restaurant and lives in `state.PosState`, so it resets with it. A caller that sends
+`X-Mock-Scope` (a browser test) gets a storeroom of its own.
+"""
+
+import datetime as dt
+from contextvars import ContextVar
+from decimal import ROUND_HALF_UP, Decimal
+from uuid import UUID, uuid4
+
+from fastapi import Request
+
+from tamal_contracts import finance as f
+from tamal_contracts import inventory as inv
+from tamal_contracts import purchasing as pu
+from tamal_contracts.catalog import MenuItem
+from tamal_contracts.common import ErrorCode
+from tamal_mock_api import demo
+from tamal_mock_api.kit import ApiError, find, not_found, patched
+
+D = Decimal
+SCOPE: ContextVar[str | None] = ContextVar("inventory_scope", default=None)
+_BIG = {"kg": ("g", D(1000)), "l": ("ml", D(1000))}
+
+
+async def in_scope(request: Request) -> None:
+    """A router dependency. Async on purpose: a sync one runs in another thread and what it sets
+    would not reach the route."""
+    SCOPE.set(request.headers.get("x-mock-scope"))
+
+
+def _refused(message: str, message_es: str) -> ApiError:
+    return ApiError(422, ErrorCode.validation_error, message, message_es)
+
+
+def _cents(pesos: Decimal) -> int:
+    return int((pesos * 100).quantize(D(1), rounding=ROUND_HALF_UP))
+
+
+def _six(value: Decimal) -> Decimal:
+    return value.quantize(D("0.000001"), rounding=ROUND_HALF_UP)
+
+
+def _today() -> dt.date:
+    return dt.datetime.now(demo.TZ).date()
+
+
+class InventoryState:
+    def __init__(self) -> None:
+        self.ingredients: dict[UUID, inv.Ingredient] = {i.id: i for i in demo.INGREDIENTS}
+        # The dish with no category costs what P002 does, so its recipe is that one's.
+        self.recipes: dict[UUID, inv.Recipe] = dict(demo.RECIPE_OF)
+        self.recipes[demo.UNCATEGORIZED_DISH_ID] = demo.RECIPE_OF[demo.item_id("P002")].model_copy(
+            update={
+                "id": demo.uid("recipe:uncategorized"),
+                "target_id": demo.UNCATEGORIZED_DISH_ID,
+                "target_name": "Platillo del día",
+            }
+        )
+        self.movements: list[inv.StockMovement] = list(demo.MOVEMENTS)
+        self.waste: list[inv.WasteEntry] = list(demo.WASTE)
+        self.receipts: dict[UUID, pu.Purchase] = {}
+        # What each receipt replaced: the ingredient's cost and its IVA box.
+        self.before_receipt: dict[UUID, tuple[Decimal | None, bool]] = {}
+        self.counts: dict[UUID, inv.Count] = {}
+
+    # Ingredients ------------------------------------------------------------------------------
+
+    def ingredient(self, id: UUID) -> inv.Ingredient:
+        return find(self.listed(), id, "ingredient")
+
+    def listed(self) -> list[inv.Ingredient]:
+        """Every ingredient with today's cost: a prepared one costs what its recipe does."""
+        return [i.model_copy(update={"current_cost": self.cost(i.id)}) for i in self.raw()]
+
+    def raw(self) -> list[inv.Ingredient]:
+        return list(self.ingredients.values())
+
+    def create(self, body: inv.IngredientCreate) -> inv.Ingredient:
+        made = inv.Ingredient(
+            id=uuid4(),
+            version=1,
+            current_cost=body.unit_cost,
+            **{**body.model_dump(exclude={"unit_cost"}), "yield_pct": body.yield_pct or "100"},
+        )
+        self.ingredients[made.id] = made
+        return made
+
+    def update(self, old: inv.Ingredient, body: inv.IngredientUpdate) -> inv.Ingredient:
+        row = patched(old, body)
+        if body.unit_cost is not None:
+            row = row.model_copy(update={"current_cost": body.unit_cost})
+        self.ingredients[row.id] = row
+        return row
+
+    def base(self, ingredient: inv.Ingredient, qty: Decimal, unit: str) -> Decimal:
+        """A typed quantity in the ingredient's base unit."""
+        if unit == ingredient.base_unit:
+            return qty
+        base, factor = _BIG.get(unit, (None, D(0)))
+        if base == ingredient.base_unit:
+            return qty * factor
+        for bought in ingredient.purchase_units:
+            if bought.name == unit:
+                return qty * bought.qty_base
+        raise _refused(f"unknown unit {unit}", "Esa unidad no corresponde al insumo.")
+
+    # Costs ------------------------------------------------------------------------------------
+
+    def cost(self, id: UUID) -> Decimal | None:
+        """Pesos per base unit; None when a price is missing."""
+        row = self.ingredients[id]
+        recipe = self.recipes.get(id)
+        if not row.is_prepared or recipe is None:
+            return row.current_cost
+        batch = self.batch(recipe)
+        return None if batch is None else _six(batch / recipe.yield_qty)
+
+    def _line(self, line: inv.RecipeLine) -> Decimal | None:
+        cost = self.cost(line.ingredient_id)
+        pct = line.yield_override_pct or self.ingredients[line.ingredient_id].yield_pct
+        return None if cost is None else line.qty_base * 100 / pct * cost
+
+    def batch(self, recipe: inv.Recipe) -> Decimal | None:
+        """Pesos of the whole recipe, unrounded."""
+        costs = [self._line(x) for x in recipe.lines]
+        known = [x for x in costs if x is not None]
+        return sum(known, D(0)) if len(known) == len(costs) else None
+
+    def shown(self, recipe: inv.Recipe) -> inv.Recipe:
+        """The recipe at today's prices."""
+        batch = self.batch(recipe)
+        lines = []
+        for line in recipe.lines:
+            cost = self._line(line)
+            lines.append(line.model_copy(update={"cost": None if cost is None else _cents(cost)}))
+        per = None if batch is None else _six(batch / recipe.yield_qty)
+        return recipe.model_copy(update={"lines": lines, "cost_per_yield_unit": per})
+
+    def dish_cost(self, item_id: UUID, row: f.DishCost, item: MenuItem | None) -> f.DishCost:
+        """`row`, the demo's, at what the recipe and the prices are now."""
+        recipe = self.recipes.get(item_id)
+        batch = None if recipe is None else self.batch(recipe)
+        cost = None if recipe is None or batch is None else _cents(batch / recipe.yield_qty)
+        if cost == row.cost:
+            return row
+        like = item or demo.ITEM[demo.item_id("P002")]
+        now = demo.dish_at_cost(like, cost, (row.target_food_cost_pct, row.target_source))
+        return now.model_copy(
+            update={"menu_item_id": item_id, "name": row.name, "category_id": row.category_id}
+        )
+
+    def dish_detail(self, detail: f.DishCostDetail) -> f.DishCostDetail:
+        id = detail.menu_item_id
+        now = self.dish_cost(id, detail, demo.ITEM.get(id))
+        recipe = self.recipes.get(id)
+        if now is detail and (recipe is None or recipe.id == detail.recipe_id):
+            return detail
+        lines = [] if recipe is None else self.shown(recipe).lines
+        components = [
+            f.CostComponent(
+                ingredient_id=x.ingredient_id,
+                name=self.ingredients[x.ingredient_id].name,
+                qty_base=x.qty_base,
+                base_unit=self.ingredients[x.ingredient_id].base_unit,
+                unit_cost=self.cost(x.ingredient_id),
+                cost=x.cost,
+                share_pct=(D(x.cost or 0) / now.cost * 100).quantize(D("0.1"))
+                if now.cost
+                else None,
+                is_prepared=self.ingredients[x.ingredient_id].is_prepared,
+            )
+            for x in lines
+        ]
+        fields = {name: getattr(now, name) for name in f.DishCost.model_fields}
+        return f.DishCostDetail(
+            **fields,
+            recipe_id=recipe.id if recipe else None,
+            as_of=detail.as_of,
+            components=components,
+        )
+
+    # Recipes ----------------------------------------------------------------------------------
+
+    def _contains(self, id: UUID, target: UUID) -> bool:
+        recipe = self.recipes.get(id)
+        return id == target or (
+            recipe is not None
+            and any(self._contains(x.ingredient_id, target) for x in recipe.lines)
+        )
+
+    def save_recipe(self, body: inv.RecipeUpsert, name: str) -> inv.Recipe:
+        lines = []
+        for x in body.lines:
+            used = self.ingredient(x.ingredient_id)
+            if self._contains(x.ingredient_id, body.target_id):
+                raise _refused(
+                    "the recipe contains itself", "Una receta no puede llevarse a sí misma."
+                )
+            lines.append(
+                inv.RecipeLine(
+                    id=uuid4(),
+                    ingredient_id=x.ingredient_id,
+                    qty=x.qty,
+                    unit=x.unit,
+                    qty_base=self.base(used, x.qty, x.unit),
+                    yield_override_pct=x.yield_override_pct,
+                )
+            )
+        was = self.recipes.get(body.target_id)
+        since = body.effective_from or _today()
+        again = (
+            was is not None and was.effective_from == since
+        )  # the same day: the version is replaced
+        recipe = inv.Recipe(
+            id=was.id if was is not None and again else uuid4(),
+            target_kind=body.target_kind,
+            target_id=body.target_id,
+            target_name=name,
+            recipe_version=1 if was is None else was.recipe_version + (0 if again else 1),
+            effective_from=since,
+            yield_qty=body.yield_qty,
+            status=body.status,
+            version=1 if was is None or not again else was.version + 1,
+            lines=lines,
+        )
+        self.recipes[body.target_id] = recipe
+        if body.target_kind is inv.RecipeTargetKind.ingredient:
+            row = self.ingredients[body.target_id]
+            self.ingredients[row.id] = row.model_copy(update={"is_prepared": True})
+        return self.shown(recipe)
+
+    def _needs(self, id: UUID, qty: Decimal) -> dict[UUID, Decimal]:
+        """What `qty` of a dish or a preparation takes out: its preparations open into their
+        own ingredients."""
+        recipe = self.recipes.get(id)
+        if recipe is None:
+            return {id: qty}
+        out: dict[UUID, Decimal] = {}
+        for x in recipe.lines:
+            pct = x.yield_override_pct or self.ingredients[x.ingredient_id].yield_pct
+            each = x.qty_base * 100 / pct * qty / recipe.yield_qty
+            for key, value in self._needs(x.ingredient_id, each).items():
+                out[key] = out.get(key, D(0)) + value
+        return out
+
+    # The ledger -------------------------------------------------------------------------------
+
+    def _move(
+        self,
+        kind: inv.MovementKind,
+        source: inv.MovementSource,
+        source_id: UUID,
+        id: UUID,
+        qty: Decimal,
+    ) -> None:
+        cost = self.cost(id)
+        self.movements.append(
+            inv.StockMovement(
+                id=uuid4(),
+                location_id=demo.LOC,
+                ingredient_id=id,
+                kind=kind,
+                qty_delta=_six(qty).normalize() + 0,
+                unit_cost=cost,
+                value=None if cost is None else _cents(qty * cost),
+                occurred_at=dt.datetime.now(dt.UTC),
+                business_date=_today(),
+                source=source,
+                source_id=source_id,
+                created_by=demo.MARISOL,
+            )
+        )
+
+    def _forget(self, source_id: UUID) -> None:
+        self.movements = [m for m in self.movements if m.source_id != source_id]
+
+    def on_hand(self, id: UUID) -> Decimal:
+        return sum((m.qty_delta for m in self.movements if m.ingredient_id == id), D(0))
+
+    def stock(self) -> list[inv.StockItem]:
+        """The demo's rows as they are now, and one for each other ingredient that moved."""
+        seen = {s.ingredient_id: s for s in demo.STOCK}
+        moved = {m.ingredient_id for m in self.movements}
+        rows = []
+        for i in self.raw():
+            if i.id not in seen and i.id not in moved:
+                continue
+            level = next((x for x in i.levels if x.location_id == demo.LOC), None)
+            low = level.min_qty if level else None
+            now, cost = self.on_hand(i.id), self.cost(i.id)
+            status = (
+                inv.StockStatus.negative
+                if now < 0
+                else inv.StockStatus.no_level
+                if low is None
+                else inv.StockStatus.below_min
+                if now < low
+                else inv.StockStatus.ok
+            )
+            counted = [
+                c.closed_at
+                for c in self.counts.values()
+                if any(x.ingredient_id == i.id for x in c.lines)
+            ]
+            was = seen.get(i.id)
+            rows.append(
+                inv.StockItem(
+                    ingredient_id=i.id,
+                    name=i.name,
+                    base_unit=i.base_unit,
+                    storage_area_id=level.storage_area_id if level else None,
+                    on_hand=now,
+                    unit_cost=cost,
+                    value=None if cost is None else _cents(now * cost),
+                    min_qty=low,
+                    max_qty=level.max_qty if level else None,
+                    status=status,
+                    last_counted_at=counted[-1]
+                    if counted
+                    else (was.last_counted_at if was else None),
+                )
+            )
+        order = {s.ingredient_id: n for n, s in enumerate(demo.STOCK)}
+        return sorted(rows, key=lambda s: order.get(s.ingredient_id, len(order)))
+
+    # Goods in ---------------------------------------------------------------------------------
+
+    def receive(self, body: inv.ReceiptCreate) -> pu.Purchase:
+        if body.id is not None and body.id in self.receipts:
+            return self.receipts[body.id]
+        row = self.ingredient(body.ingredient_id)
+        if row.is_prepared:
+            raise _refused("a preparation is not bought", "Una preparación no se compra.")
+        qty = self.base(row, body.qty, body.unit)
+        if qty <= 0:
+            raise _refused("qty must be above 0", "Escribe una cantidad mayor que 0.")
+        net = D(body.paid) / 100 / (D("1.16") if body.includes_iva else 1)
+        now, id = dt.datetime.now(dt.UTC), body.id or uuid4()
+        made = pu.Purchase(
+            id=id,
+            location_id=body.location_id,
+            status=pu.PurchaseStatus.confirmed,
+            capture=pu.CaptureMethod.manual,
+            document_date=_today(),
+            received_at=now,
+            lines=[
+                pu.PurchaseLine(
+                    id=uuid4(),
+                    description=row.name,
+                    ingredient_id=row.id,
+                    match=pu.LineMatch.matched,
+                    qty=body.qty,
+                    unit=body.unit,
+                    unit_price=_six(net / body.qty),
+                    line_total=_cents(net),
+                    qty_base=qty,
+                )
+            ],
+            subtotal=_cents(net),
+            tax=body.paid - _cents(net),
+            total=body.paid,
+            created_by=demo.MARISOL,
+            confirmed_by=demo.MARISOL,
+            confirmed_at=now,
+            version=1,
+        )
+        self.receipts[id] = made
+        self.before_receipt[id] = (row.current_cost, row.buys_with_iva)
+        update: dict[str, object] = {"buys_with_iva": body.includes_iva}
+        if body.paid:
+            update["current_cost"] = _six(net / qty)
+        self.ingredients[row.id] = self.ingredients[row.id].model_copy(update=update)
+        self._move(inv.MovementKind.purchase, inv.MovementSource.purchase, id, row.id, qty)
+        return made
+
+    def reverse(self, id: UUID) -> pu.Purchase | None:
+        """Takes a receipt back out; None when it is not one of the mock's own."""
+        made = self.receipts.get(id)
+        if made is None:
+            return None
+        if made.status is pu.PurchaseStatus.reversed:
+            raise ApiError(409, ErrorCode.conflict, "reversed", "Esa llegada ya se deshizo.")
+        self.receipts[id] = made.model_copy(update={"status": pu.PurchaseStatus.reversed})
+        line = made.lines[0]
+        assert line.ingredient_id is not None and line.qty_base is not None
+        kind, source = inv.MovementKind.purchase_reversal, inv.MovementSource.purchase
+        self._move(kind, source, id, line.ingredient_id, -line.qty_base)
+        cost, iva = self.before_receipt[id]
+        row = self.ingredients[line.ingredient_id]
+        self.ingredients[row.id] = row.model_copy(
+            update={"current_cost": cost, "buys_with_iva": iva}
+        )
+        return made.model_copy(
+            update={
+                "id": uuid4(),
+                "status": pu.PurchaseStatus.reversed,
+                "reverses_purchase_id": id,
+            }
+        )
+
+    # Waste ------------------------------------------------------------------------------------
+
+    def throw_away(self, body: inv.WasteCreate, dish_name: str | None) -> inv.WasteEntry:
+        """`dish_name`: of a dish, from the menu; None for an ingredient or a preparation."""
+        old = next((w for w in self.waste if w.id == body.id), None)
+        if old is not None:
+            return old
+        if dish_name is not None:
+            if body.subject_id not in self.recipes:
+                raise _refused("the dish has no recipe", "Este platillo no tiene receta.")
+            name, qty = dish_name, body.qty
+        else:
+            row = self.ingredient(body.subject_id)
+            name, qty = row.name, self.base(row, body.qty, body.unit)
+        if qty <= 0:
+            raise _refused("qty must be above 0", "Escribe una cantidad mayor que 0.")
+        id, value = body.id or uuid4(), D(0)
+        for key, each in self._needs(body.subject_id, qty).items():
+            self._move(inv.MovementKind.waste, inv.MovementSource.waste, id, key, -each)
+            value += each * (self.cost(key) or 0)
+        entry = inv.WasteEntry(
+            id=id,
+            location_id=body.location_id,
+            subject_kind=body.subject_kind,
+            subject_id=body.subject_id,
+            subject_name=name,
+            qty=body.qty,
+            unit=body.unit,
+            reason_code=body.reason_code,
+            note=body.note,
+            photo_file_id=body.photo_file_id,
+            value=_cents(value),
+            occurred_at=body.occurred_at or dt.datetime.now(dt.UTC),
+            business_date=_today(),
+            created_by=demo.MARISOL,
+            source=inv.WasteSource.erp,
+        )
+        self.waste.append(entry)
+        return entry
+
+    def undo_waste(self, id: UUID) -> None:
+        entry = find(self.waste, id, "waste entry")
+        if entry.source is inv.WasteSource.void:
+            raise ApiError(
+                409, ErrorCode.conflict, "the waste follows its order",
+                "Esta merma viene de una cancelación.",
+            )  # fmt: skip
+        self.waste = [w for w in self.waste if w.id != id]
+        self._forget(id)
+
+    # Counts -----------------------------------------------------------------------------------
+
+    def count_now(self, body: inv.QuickCountCreate) -> inv.Count:
+        if body.id is not None and body.id in self.counts:
+            return self.counts[body.id]
+        id, now = body.id or uuid4(), dt.datetime.now(dt.UTC)
+        typed = [(self.ingredient(x.ingredient_id), x.entries) for x in body.lines]
+        lines = []
+        for row, entries in typed:
+            if row.is_prepared or not entries:
+                raise _refused("only bought ingredients, with entries", "Revisa las cantidades.")
+            qty = sum((self.base(row, e.qty, e.unit) for e in entries), D(0))
+            lines.append(
+                inv.CountLine(
+                    ingredient_id=row.id,
+                    name=row.name,
+                    base_unit=row.base_unit,
+                    counted_qty=qty,
+                    entries=entries,
+                    counted_by=demo.MARISOL,
+                    counted_at=now,
+                )
+            )
+        for line in lines:
+            change = (line.counted_qty or D(0)) - self.on_hand(line.ingredient_id)
+            if change:
+                kind, source = inv.MovementKind.count_adjustment, inv.MovementSource.stock_count
+                self._move(kind, source, id, line.ingredient_id, change)
+        self.counts[id] = inv.Count(
+            id=id,
+            location_id=body.location_id,
+            storage_area_ids=[],
+            status=inv.CountStatus.closed,
+            started_at=now,
+            started_by=demo.MARISOL,
+            closed_at=now,
+            closed_by=demo.MARISOL,
+            progress=inv.CountProgress(total=len(lines), counted=len(lines)),
+            lines=lines,
+            version=1,
+        )
+        return self.counts[id]
+
+    def undo_count(self, id: UUID) -> None:
+        if id not in self.counts:
+            raise not_found("count")
+        del self.counts[id]
+        self._forget(id)

@@ -138,6 +138,26 @@ BODIES: dict[tuple[str, str], dict[str, Any]] = {
         "lines": [{"ingredient_id": str(uuid4()), "qty": "1", "unit": "g"}],
     },
     # A location that does not exist: a holder gets 404 and writes nothing.
+    ("POST", "/v1/inventory/receipts"): {
+        "location_id": str(uuid4()),
+        "ingredient_id": str(uuid4()),
+        "qty": "1",
+        "unit": "g",
+        "paid": 100,
+    },
+    ("POST", "/v1/inventory/waste"): {
+        "location_id": str(uuid4()),
+        "subject_kind": "ingredient",
+        "subject_id": str(uuid4()),
+        "qty": "1",
+        "unit": "g",
+        "reason_code": "other",
+    },
+    ("POST", "/v1/inventory/quick-counts"): {
+        "location_id": str(uuid4()),
+        "lines": [{"ingredient_id": str(uuid4()), "entries": [{"qty": "1", "unit": "g"}]}],
+    },
+    # Always 409: a preparation has no stock (TM-184).
     ("POST", "/v1/inventory/production"): {
         "location_id": str(uuid4()),
         "recipe_id": str(uuid4()),

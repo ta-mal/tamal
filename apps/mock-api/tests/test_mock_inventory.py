@@ -1,0 +1,144 @@
+"""TM-184: the mock's storeroom remembers, each `X-Mock-Scope` its own."""
+
+import datetime as dt
+from decimal import Decimal
+from typing import Any
+from uuid import uuid4
+
+import pytest
+from fastapi.testclient import TestClient
+
+from tamal_mock_api import demo
+from tamal_mock_api.app import app
+
+client = TestClient(app)
+LOC = str(demo.LOC)
+AGUACATE = next(i for i in demo.INGREDIENTS if i.name.startswith("Aguacate"))
+SALSA = next(i for i in demo.INGREDIENTS if i.is_prepared)
+
+
+class Room:
+    """A storeroom of its own."""
+
+    def __init__(self) -> None:
+        self.headers = {"X-Mock-Scope": uuid4().hex, "Authorization": "Bearer mock-owner"}
+
+    def call(self, method: str, path: str, status: int = 200, **kw: Any) -> Any:
+        answer = client.request(method, f"/v1{path}", headers=self.headers, **kw)
+        assert answer.status_code == status, answer.text
+        return answer.json() if answer.content else None
+
+    def stock(self, id: object) -> Decimal:
+        rows = self.call("GET", f"/inventory/stock?location_id={LOC}&limit=200")["items"]
+        return next(Decimal(r["on_hand"]) for r in rows if r["ingredient_id"] == str(id))
+
+    def ingredient(self, id: object) -> Any:
+        return self.call("GET", f"/ingredients/{id}")
+
+
+@pytest.fixture
+def room() -> Room:
+    return Room()
+
+
+def _receipt(**changes: Any) -> dict[str, Any]:
+    body = {"location_id": LOC, "ingredient_id": str(AGUACATE.id), "qty": "2", "unit": "kg"}
+    return {**body, "paid": 23200, "includes_iva": True, **changes}
+
+
+def test_goods_in_and_its_reversal(room: Room) -> None:
+    was, before = room.ingredient(AGUACATE.id), room.stock(AGUACATE.id)
+    made = room.call("POST", "/inventory/receipts", 201, json=_receipt())
+    now = room.ingredient(AGUACATE.id)
+    assert Decimal(now["current_cost"]) == Decimal("0.1")  # $232 with IVA, $200 net, 2,000 g
+    assert now["buys_with_iva"] is True
+    assert room.stock(AGUACATE.id) == before + 2000
+    room.call("POST", f"/purchases/{made['id']}/reverse")
+    assert room.ingredient(AGUACATE.id) == was
+    assert room.stock(AGUACATE.id) == before
+    room.call("POST", f"/purchases/{made['id']}/reverse", 409)
+
+
+def test_a_gift_keeps_the_cost_and_a_retry_is_one_receipt(room: Room) -> None:
+    was, before = room.ingredient(AGUACATE.id), room.stock(AGUACATE.id)
+    body = _receipt(id=str(uuid4()), paid=0, includes_iva=False)
+    for _ in range(2):
+        room.call("POST", "/inventory/receipts", 201, json=body)
+    assert room.ingredient(AGUACATE.id)["current_cost"] == was["current_cost"]
+    assert room.stock(AGUACATE.id) == before + 2000
+
+
+def test_wasting_a_dish_takes_out_its_ingredients(room: Room) -> None:
+    dish = next(m for m in demo.ITEM.values() if m.id in demo.RECIPE_OF)
+    recipe = demo.RECIPE_OF[dish.id]
+    line = next(x for x in recipe.lines if x.ingredient_id != SALSA.id)
+    before = room.stock(line.ingredient_id)
+    body = {
+        "location_id": LOC, "subject_kind": "menu_item", "subject_id": str(dish.id),
+        "qty": "1", "unit": "pza", "reason_code": "dropped",
+    }  # fmt: skip
+    made = room.call("POST", "/inventory/waste", 201, json=body)
+    assert made["subject_name"] == dish.name
+    assert room.stock(line.ingredient_id) < before
+    room.call("DELETE", f"/inventory/waste/{made['id']}", 204)
+    assert room.stock(line.ingredient_id) == before
+
+
+def test_a_count_and_its_undo(room: Room) -> None:
+    before = room.stock(AGUACATE.id)
+    entries = [{"qty": "1.5", "unit": "kg"}]
+    body = {"location_id": LOC, "lines": [{"ingredient_id": str(AGUACATE.id), "entries": entries}]}
+    made = room.call("POST", "/inventory/quick-counts", 201, json=body)
+    assert room.stock(AGUACATE.id) == 1500
+    room.call("DELETE", f"/inventory/counts/{made['id']}", 204)
+    assert room.stock(AGUACATE.id) == before
+
+
+def test_a_new_preparation_is_an_ingredient_and_its_recipe(room: Room) -> None:
+    made = room.call("POST", "/ingredients", 201, json={"name": "Guacamole", "base_unit": "g"})
+    lines = [{"ingredient_id": str(AGUACATE.id), "qty": "1", "unit": "kg"}]
+    recipe = {
+        "target_kind": "ingredient", "target_id": made["id"], "yield_qty": "800",
+        "status": "confirmed", "lines": lines,
+    }  # fmt: skip
+    first = room.call("POST", "/recipes", 201, json=recipe)
+    now = room.ingredient(made["id"])
+    assert now["is_prepared"] is True
+    assert Decimal(now["current_cost"]) == Decimal(first["cost_per_yield_unit"]) > 0
+    again = room.call("POST", "/recipes", 201, json=recipe)  # the same day
+    assert again["id"] == first["id"]
+    itself = {**recipe, "lines": [{**lines[0], "ingredient_id": made["id"]}]}
+    room.call("POST", "/recipes", 422, json=itself)
+
+
+def test_a_dish_costs_what_its_recipe_does_now(room: Room) -> None:
+    path = f"/costing/dishes?location_id={LOC}&limit=200"
+    rows = room.call("GET", path)["items"]
+    dish = next(r for r in rows if r["cost"])
+    recipe = {
+        "target_kind": "menu_item", "target_id": dish["menu_item_id"], "yield_qty": "1",
+        "status": "confirmed",
+        "lines": [{"ingredient_id": str(AGUACATE.id), "qty": "100", "unit": "g"}],
+    }  # fmt: skip
+    room.call("POST", "/recipes", 201, json=recipe)
+    now = next(
+        r for r in room.call("GET", path)["items"] if r["menu_item_id"] == dish["menu_item_id"]
+    )
+    each = 100 * 100 / AGUACATE.yield_pct * (AGUACATE.current_cost or 0)
+    assert now["cost"] == round(each * 100)
+    others = [r for r in rows if r["menu_item_id"] != dish["menu_item_id"]]
+    assert all(r in room.call("GET", path)["items"] for r in others)
+
+
+def test_each_scope_has_its_own_storeroom(room: Room) -> None:
+    room.call("POST", "/inventory/receipts", 201, json=_receipt())
+    assert Room().ingredient(AGUACATE.id)["current_cost"] == "0.089"
+
+
+def test_the_ledger_is_filtered(room: Room) -> None:
+    today = dt.datetime.now(demo.TZ).date()
+    room.call("POST", "/inventory/receipts", 201, json=_receipt())
+    path = f"/inventory/movements?location_id={LOC}&ingredient_id={AGUACATE.id}&kind=purchase"
+    rows = room.call("GET", path)["items"]
+    assert {r["kind"] for r in rows} == {"purchase"}
+    assert rows[-1]["business_date"] == today.isoformat()

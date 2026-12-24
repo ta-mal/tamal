@@ -20,6 +20,7 @@ from tamal_mock_api.devices import (
     UNSAVED_MANAGER_TOKEN,
     UNSAVED_SETTINGS_TOKEN,
 )
+from tamal_mock_api.inventory import in_scope
 from tamal_mock_api.kit import (
     ApiError,
     CursorParam,
@@ -41,7 +42,7 @@ def _now() -> dt.datetime:
     return dt.datetime.now(dt.UTC)
 
 
-router = APIRouter(prefix="/v1", dependencies=[Depends(user_bearer)])
+router = APIRouter(prefix="/v1", dependencies=[Depends(user_bearer), Depends(in_scope)])
 public = APIRouter(prefix="/v1")
 
 
@@ -387,6 +388,8 @@ def list_menu_items(
         rows = [m for m in rows if m.is_active]
     if q:
         rows = [m for m in rows if q.lower() in m.name.lower()]
+    recipes = STATE.inventory.recipes  # TM-184: a recipe saved since counts
+    rows = [m.model_copy(update={"has_recipe": m.has_recipe or m.id in recipes}) for m in rows]
     return page(rows, limit, cursor)
 
 

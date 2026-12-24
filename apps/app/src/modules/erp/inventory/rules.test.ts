@@ -1,0 +1,286 @@
+import { describe, expect, it } from 'vitest';
+import {
+  centavos,
+  decimal,
+  type DishCost,
+  type Ingredient,
+  type Recipe,
+  type StockItem,
+  type StockLevel,
+} from '@tamal/api-client';
+import {
+  baseCost,
+  bigCost,
+  contains,
+  countChanges,
+  finePesos,
+  isLow,
+  type Line,
+  liveMargin,
+  micro,
+  netCost,
+  newLine,
+  perYield,
+  qtyText,
+  plainNumber,
+  readLine,
+  recipeCost,
+  recipeRows,
+  savedLines,
+  savedMargin,
+  shownCost,
+  stockItems,
+  typedCents,
+  wire,
+  withMinimum,
+} from './rules';
+
+const ing = (id: string, more: Partial<Ingredient> = {}): Ingredient => ({
+  id,
+  name: id,
+  base_unit: 'g',
+  yield_pct: decimal('100'),
+  version: 1,
+  ...more,
+});
+const stock = (id: string, on_hand: string): StockItem => ({
+  ingredient_id: id,
+  name: id,
+  base_unit: 'g',
+  on_hand: decimal(on_hand),
+  status: 'ok',
+});
+const dish = (id: string, more: Partial<DishCost> = {}): DishCost => ({
+  menu_item_id: id,
+  name: id,
+  price: centavos(11600),
+  price_net: centavos(10000),
+  cost: centavos(3000),
+  food_cost_pct: decimal('30'),
+  target_food_cost_pct: decimal('32'),
+  target_source: 'restaurant',
+  over_target: false,
+  confidence: 'confirmed',
+  ...more,
+});
+const recipe = (target: string, lines: Partial<Recipe['lines'][number]>[] = []): Recipe => ({
+  id: `r-${target}`,
+  target_kind: 'menu_item',
+  target_id: target,
+  target_name: target,
+  recipe_version: 1,
+  effective_from: '2026-12-01',
+  yield_qty: decimal('1'),
+  status: 'confirmed',
+  version: 1,
+  lines: lines.map((l, n) => ({
+    id: String(n),
+    ingredient_id: 'x',
+    qty: decimal('1'),
+    unit: 'g',
+    qty_base: decimal('1'),
+    ...l,
+  })),
+});
+const m = (text: string) => micro(text) ?? 0n;
+
+describe('decimals', () => {
+  it('reads what the wire sends and what a person types', () => {
+    expect(micro('0.089')).toBe(89_000n);
+    expect(micro('5.')).toBe(5_000_000n);
+    expect(micro('.5')).toBe(500_000n);
+    expect(micro('-505.401248')).toBe(-505_401_248n);
+    for (const bad of ['', '.', '1.2345678', 'x', null, undefined]) expect(micro(bad)).toBeNull();
+    expect(wire(-505_401_248n)).toBe('-505.401248');
+    expect(wire(0n)).toBe('0');
+  });
+  it('shows a quantity in the unit it is read in', () => {
+    expect(qtyText(m('4500'), 'g')).toBe('4.5 kg');
+    expect(qtyText(m('504.3'), 'g')).toBe('504 g');
+    expect(qtyText(m('999.6'), 'g')).toBe('1 kg');
+    expect(qtyText(m('1250000'), 'ml')).toBe('1,250 L');
+    expect(qtyText(m('2.55'), 'pza')).toBe('2.6 pza');
+    expect(qtyText(m('-505.4'), 'g')).toBe('−505 g');
+    expect(qtyText(m('-0.2'), 'g')).toBe('0 g');
+  });
+});
+
+describe('money', () => {
+  it('goes from the cost per kg to the wire and back', () => {
+    expect(bigCost('0.089', 'g')).toBe('$89.00');
+    expect(shownCost('0.0851237', 'g')).toBe('0');
+    expect(shownCost('0.085124', 'g')).toBe('85.12');
+    expect(baseCost('32.5', 'g')).toBe('0.0325');
+    expect(baseCost('3.5', 'pza')).toBe('3.5');
+  });
+  it('reads pesos as centavos; a gift is 0 and nothing is null', () => {
+    expect(typedCents('232')).toBe(23200);
+    expect(typedCents('0.07')).toBe(7);
+    expect(typedCents('0')).toBe(0);
+    expect(typedCents('')).toBeNull();
+  });
+  it('takes the IVA out of what was paid', () => {
+    expect(netCost(23200, true, m('2000'), 'g')).toBe('$100.00');
+    expect(netCost(23200, false, m('2000'), 'g')).toBe('$116.00');
+    expect(netCost(1000, false, m('3'), 'pza')).toBe('$3.33');
+  });
+});
+
+describe('the list of insumos', () => {
+  const levels = [{ location_id: 'here', min_qty: decimal('1000') }];
+  const rows = stockItems(
+    [
+      ing('Zanahoria', { levels }),
+      ing('Arroz', { levels }),
+      ing('Ñora'),
+      ing('Limón', { levels: [{ location_id: 'there', min_qty: decimal('9000') }] }),
+      ing('Salsa', { is_prepared: true }),
+      ing('Viejo', { is_active: false }),
+    ],
+    [stock('Zanahoria', '999'), stock('Arroz', '1000'), stock('Limón', '5')],
+    'here',
+  );
+  it('puts the low ones first, then by name; no stock row is 0', () => {
+    expect(rows.map((r) => r.name)).toEqual(['Ñora', 'Zanahoria', 'Arroz', 'Limón']);
+    expect(rows.map(isLow)).toEqual([true, true, false, false]);
+    expect(rows[0]?.have).toBe(0n);
+  });
+  it('finds what a count changes, and leaves rounding alone', () => {
+    const typed = new Map([
+      ['Zanahoria', '1.5'],
+      ['Arroz', '1.0003'],
+      ['Limón', '0'],
+    ]);
+    expect(countChanges(rows, typed).map((c) => [c.item.name, wire(c.diff)])).toEqual([
+      ['Zanahoria', '501'],
+      ['Limón', '-5'],
+    ]);
+  });
+});
+
+describe('the minimum of a branch', () => {
+  const kept: StockLevel[] = [
+    { location_id: 'a', min_qty: decimal('1'), max_qty: decimal('9'), storage_area_id: 's' },
+    { location_id: 'b', min_qty: decimal('2'), tolerance_pct: decimal('5') },
+  ];
+  it('changes only that number', () => {
+    expect(withMinimum(kept, 'a', decimal('4'))).toEqual([{ ...kept[0], min_qty: '4' }, kept[1]]);
+  });
+  it('is added when the branch had none', () => {
+    expect(withMinimum(kept, 'c', decimal('4'))).toEqual([
+      ...kept,
+      { location_id: 'c', min_qty: '4' },
+    ]);
+  });
+});
+
+describe('recipes', () => {
+  const tortilla = ing('Tortilla de maíz', { current_cost: decimal('0.03') });
+  const beef = ing('Carne', { current_cost: decimal('0.2'), yield_pct: decimal('80') });
+
+  it('costs a line by what is bought, not by what is used', () => {
+    const { cost, missing } = recipeCost([
+      newLine(tortilla, '60', 'g'), // 1.80
+      newLine(beef, '0.1', 'kg'), // 100 g clean are 125 g bought: 25.00
+    ]);
+    expect(finePesos(cost)).toBe('$26.80');
+    expect(missing).toBe(0);
+    expect(perYield(cost, m('2'))).toBe(cost / 2n);
+    expect(perYield(cost, 0n)).toBeNull();
+  });
+  it('counts what has no cost', () => {
+    expect(recipeCost([newLine(ing('x'), '1', null)])).toEqual({ cost: 0n, missing: 1 });
+  });
+  it('keeps the unit and the yield of a saved line, even a unit of purchase', () => {
+    const saved = recipe('d', [
+      {
+        ingredient_id: 'Carne',
+        qty: decimal('0.100000'),
+        unit: 'kg',
+        qty_base: decimal('100'),
+        yield_override_pct: decimal('50'),
+      },
+      { ingredient_id: 'Carne', qty: decimal('2'), unit: 'caja', qty_base: decimal('4000') },
+    ]);
+    const lines = savedLines(saved, new Map([['Carne', beef]]));
+    expect(lines.map((l) => [l.qty, l.unit, l.yieldPct])).toEqual([
+      ['0.1', 'kg', '50'],
+      ['2', 'caja', null],
+    ]);
+    const one = (l: Line | undefined, qty: string) =>
+      l === undefined ? '' : finePesos(recipeCost([{ ...l, qty }]).cost);
+    expect(one(lines[0], '0.1')).toBe('$40.00');
+    expect(one(lines[1], '1')).toBe('$500.00');
+  });
+  it('a preparation cannot carry itself', () => {
+    const of = new Map([['salsa', recipe('salsa', [{ ingredient_id: 'base' }])]]);
+    expect(contains(of, 'salsa', 'base')).toBe(true);
+    expect(contains(of, 'base', 'salsa')).toBe(false);
+  });
+  it('orders: no recipe, no cost, furthest under the goal, preparations', () => {
+    const over = (id: string, pct: string) =>
+      dish(id, { food_cost_pct: decimal(pct), over_target: true });
+    const none = { cost: null, food_cost_pct: null, confidence: 'missing' as const };
+    const dishes = [dish('bien'), over('mal', '40'), over('peor', '60')];
+    const all = [...dishes, dish('sin costo', none), dish('sin receta', none)];
+    const recipes = ['bien', 'mal', 'peor', 'sin costo'].map((id) => recipe(id));
+    const rows = recipeRows(all, [ing('Adobo', { is_prepared: true }), ing('Sal')], recipes);
+    expect(rows.map((r) => r.name)).toEqual([
+      'sin receta',
+      'sin costo',
+      'peor',
+      'mal',
+      'bien',
+      'Adobo',
+    ]);
+  });
+  it('the margin and its goal are what is left of the cost and its target', () => {
+    expect(savedMargin(dish('x'))).toEqual({ pct: '70%', goal: '68%', reaches: true });
+    // rounding never lifts a dish to its goal
+    const near = dish('x', { food_cost_pct: decimal('32.01'), over_target: true });
+    expect(savedMargin(near)).toEqual({ pct: '67.9%', goal: '68%', reaches: false });
+    expect(liveMargin(dish('x'), 45_000_000_000_000n)).toEqual({
+      pct: '55%',
+      goal: '68%',
+      reaches: false,
+    });
+    expect(liveMargin(dish('x', { price_net: centavos(0) }), 1n)).toBeNull();
+  });
+});
+
+it.each([
+  ['1,500', '1500'],
+  ['12,500.75', '12500.75'],
+  ['1,250,000', '1250000'],
+  ['1,5', '1.5'],
+  ['0,500', '0.500'],
+  ['1.500', '1.500'],
+])('a typed %s is %s', (typed, plain) => {
+  expect(plainNumber(typed)).toBe(plain);
+});
+
+describe('the written line', () => {
+  const pool = ['Tortilla de maíz', 'Jitomate', 'Limón', 'Sal', 'Salsa verde'].map((n) => ing(n));
+  const read = (text: string) => {
+    const { qty, unit, name, exact } = readLine(text, pool);
+    return [qty, unit, name, exact?.name ?? null];
+  };
+  it.each([
+    ['60 g tortilla', ['60', 'g', 'tortilla', 'Tortilla de maíz']],
+    ['0,5 kilos de jitomate', ['0.5', 'kg', 'jitomate', 'Jitomate']],
+    ['1,500 g jitomate', ['1500', 'g', 'jitomate', 'Jitomate']],
+    ['2 litros de limon', ['2', 'L', 'limon', 'Limón']],
+    ['3 jitomates', ['3', null, 'jitomates', 'Jitomate']],
+    ['sal', [null, null, 'sal', 'Sal']],
+    ['g', [null, null, 'g', null]],
+    ['20 g chile raro', ['20', 'g', 'chile raro', null]],
+    ['', [null, null, '', null]],
+  ])('%s', (text, wanted) => {
+    expect(read(text)).toEqual(wanted);
+  });
+  it('a line keeps the small unit; one that does not fit is ignored', () => {
+    expect(newLine(ing('x'), '0.5', 'kg')).toMatchObject({ qty: '500', unit: 'g' });
+    expect(newLine(ing('x'), '2', 'pza')).toMatchObject({ qty: '2', unit: 'g' });
+    expect(newLine(ing('x'), null, null).qty).toBe('');
+  });
+});

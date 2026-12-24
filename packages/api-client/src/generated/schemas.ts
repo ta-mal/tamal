@@ -1,5 +1,5 @@
 /**
- * Generated from packages/api-contracts/openapi/tamal.v1.json (contract 0.83.0).
+ * Generated from packages/api-contracts/openapi/tamal.v1.json (contract 0.84.0).
  * Do not edit: run `pnpm generate:api`.
  */
 export type AdjustmentKind = 'opening_balance' | 'manual_adjustment';
@@ -1439,8 +1439,10 @@ export interface PurchaseUnit {
 
 export interface Ingredient {
   base_unit: BaseUnit;
+  /** The last receipt's total included 16 % IVA: the form starts ticked. */
+  buys_with_iva?: boolean;
   category?: string | null;
-  /** Pesos per base unit today. Null for a caller without `costing.read`. */
+  /** Pesos per base unit today, without IVA. Null for a caller without `costing.read`. */
   current_cost?: DecimalString | null;
   default_supplier_id?: string | null;
   id: string;
@@ -1470,6 +1472,8 @@ export interface IngredientCreate {
    */
   name: string;
   purchase_units?: PurchaseUnit[];
+  /** Pesos per base unit, without IVA, above 0: becomes today's price. Null = leave the cost alone. Not for a prepared ingredient, whose cost is its recipe's. */
+  unit_cost?: DecimalString | null;
   yield_pct?: DecimalString | null;
 }
 
@@ -1493,6 +1497,8 @@ export interface IngredientUpdate {
   levels?: StockLevel[] | null;
   name?: string | null;
   purchase_units?: PurchaseUnit[] | null;
+  /** Pesos per base unit, without IVA, above 0: becomes today's price. Null = leave the cost alone. Not for a prepared ingredient, whose cost is its recipe's. */
+  unit_cost?: DecimalString | null;
   version?: number | null;
   yield_pct?: DecimalString | null;
 }
@@ -3277,6 +3283,39 @@ export interface QrRefundRequest {
   note?: string | null;
 }
 
+/**
+ * A whole count in one step: what is typed replaces what the system says.
+ */
+export interface QuickCountCreate {
+  /** Client-generated, so a retry is not a duplicate. */
+  id?: string | null;
+  /**
+   * One per ingredient, with entries. An ingredient not listed is left alone.
+   * @minItems 1
+   * @maxItems 500
+   */
+  lines: CountLineInput[];
+  location_id: string;
+}
+
+/**
+ * One ingredient arrived: what came and what was paid for all of it.
+ */
+export interface ReceiptCreate {
+  /** Client-generated, so a retry is not a duplicate. */
+  id?: string | null;
+  /** True: `paid` includes 16 % IVA, which is taken out of the cost. */
+  includes_iva?: boolean;
+  /** A bought ingredient, not a prepared one. */
+  ingredient_id: string;
+  location_id: string;
+  /** The total paid. 0 = a gift: stock rises and the cost stays as it was. */
+  paid: Centavos;
+  /** Above 0. */
+  qty: DecimalString;
+  unit: string;
+}
+
 export interface RecipeLineInput {
   ingredient_id: string;
   /** Quantity as a decimal string, up to 6 decimals. */
@@ -4103,6 +4142,16 @@ export type ListProductionBatchesParams = {
 };
 
 export type CreateProductionBatchHeaders = {
+  /** Send the same key when you retry a create; the first answer is replayed. */
+  'idempotency-key'?: string | null;
+};
+
+export type CreateQuickCountHeaders = {
+  /** Send the same key when you retry a create; the first answer is replayed. */
+  'idempotency-key'?: string | null;
+};
+
+export type CreateReceiptHeaders = {
   /** Send the same key when you retry a create; the first answer is replayed. */
   'idempotency-key'?: string | null;
 };

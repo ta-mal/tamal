@@ -65,7 +65,7 @@ test.describe('what each person sees (#139)', () => {
     await expect(page.getByTestId('cocina')).toBeVisible();
     await navigation(page).getByRole('button', { name: 'Inventario' }).click();
     await expect(page.getByRole('heading', { name: 'Inventario' })).toBeVisible();
-    await expect(page.getByRole('button', { name: /^Conteos/ })).toBeVisible();
+    await expect(page.getByRole('list', { name: 'Insumos', exact: true })).toBeVisible();
   });
 
   test('with no network a cashier still gets the POS, from what the tablet knows', async ({
@@ -236,9 +236,9 @@ test.describe('moving around (#139)', () => {
       'aria-current',
       'page',
     );
-    // Its sections, each saying what it will have.
-    await page.getByRole('button', { name: /^Conteos/ }).click();
-    await expect(page.getByText(/El conteo físico del almacén/)).toBeVisible();
+    // Its sections.
+    await page.getByRole('button', { name: 'Recetas', exact: true }).click();
+    await expect(page.getByRole('searchbox', { name: /^Buscar platillo/ })).toBeVisible();
 
     // The settings in the navigation are the real settings screen.
     await navigation(page).getByRole('button', { name: 'Ajustes' }).click();

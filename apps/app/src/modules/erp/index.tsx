@@ -6,7 +6,8 @@ import { useAdmin } from '../admin/AdminContext';
 import { DishCosting } from './costing/DishCosting';
 import { ExpensesHome } from './finance/expenses/ExpensesHome';
 import { FinanceSummary } from './finance/FinanceSummary';
-import { StockScreen, type StockAccess } from './StockScreen';
+import { InventoryHome } from './inventory/InventoryHome';
+import type { InventoryAccess } from './inventory/kit';
 import { askNewExpense, canRecordExpense } from './finance/expenses/expenses';
 import { canOpenStock, canSeeMovements, useTabletErp } from '../../shell/tabletErp';
 
@@ -23,13 +24,16 @@ const noop = () => undefined;
 export default function ErpModule(props: ModuleScreenProps) {
   const admin = useAdmin();
   const tablet = useTabletErp();
-  const stock = useMemo<StockAccess | null>(() => {
+  const stock = useMemo<InventoryAccess | null>(() => {
     if (admin !== null) {
       return {
         api: admin.api,
         locations: admin.locations,
         onExpired: admin.onExpired,
-        canSeeMovements: roleHasPermission(admin.role, 'costing.read'),
+        canSeeCosts: roleHasPermission(admin.role, 'costing.read'),
+        canWrite: roleHasPermission(admin.role, 'inventory.write'),
+        canWaste: roleHasPermission(admin.role, 'inventory.waste'),
+        canReceive: roleHasPermission(admin.role, 'purchasing.write'),
       };
     }
     if (tablet !== null && canOpenStock(tablet.permissions)) {
@@ -38,7 +42,11 @@ export default function ErpModule(props: ModuleScreenProps) {
         locations: [tablet.location],
         // `sessionApi` already locked the tablet with the server's words.
         onExpired: noop,
-        canSeeMovements: canSeeMovements(tablet.permissions),
+        canSeeCosts: canSeeMovements(tablet.permissions),
+        // A PIN session only reads: the writes need an account's sign-in (#207).
+        canWrite: false,
+        canWaste: false,
+        canReceive: false,
       };
     }
     return null;
@@ -68,15 +76,17 @@ export default function ErpModule(props: ModuleScreenProps) {
     built.expenses = <ExpensesHome admin={admin} />;
   }
   if (stock !== null && props.moduleId === 'inventory') {
-    built.stock = <StockScreen access={stock} />;
+    const home = <InventoryHome access={stock} sections={props.sections} />;
+    built.stock = home;
+    built.recipes = home;
   }
   return (
     <ModulePlaceholder
       {...props}
       glass
       built={built}
-      untitled={['summary', 'dishes']}
-      bare={['costing']}
+      untitled={['summary', 'dishes', 'stock', 'recipes']}
+      bare={['costing', 'inventory']}
     />
   );
 }

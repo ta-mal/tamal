@@ -49,12 +49,7 @@ export const MODULES: readonly ModuleDefinition[] = [
     navigation: 'module',
     sections: [
       { id: 'stock', anyOf: ['inventory.read'], icon: 'box' },
-      { id: 'ingredients', anyOf: ['inventory.read'], icon: 'box' },
-      { id: 'counts', anyOf: ['inventory.count'], icon: 'box' },
-      // Listing waste is a read. Recording it (`inventory.waste`) is an action, offered where
-      // it happens: here for the kitchen, inside the POS for a cashier.
-      { id: 'waste', anyOf: ['inventory.read'], icon: 'box' },
-      { id: 'production', anyOf: ['inventory.read'], icon: 'box' },
+      { id: 'recipes', anyOf: ['costing.read'], icon: 'percent' },
     ],
     load: erp,
   },

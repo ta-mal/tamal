@@ -2,7 +2,8 @@
 (docs/tamal/03-api-contract.md, the inventory routes; the mock is apps/mock-api `routes_erp.py`).
 
 - `GET /v1/inventory/stock?location_id=` needs `inventory.read`: one item per ingredient that has
-  a level (`ingredient_location`) or a movement at the location. `on_hand` is `stock_level`;
+  a level (`ingredient_location`) or a movement at the location, never a preparation (TM-184: it
+  has no stock, selling it deducts what is inside). `on_hand` is `stock_level`;
   `status` is `negative` (below 0) before `below_min` (under the minimum), then `ok`, or `no_level`
   with no minimum. `unit_cost` is the cost today (`app.ingredient_cost`) and `value` is
   on_hand x cost in centavos; both null for a caller without `costing.read` (row-level security
@@ -25,11 +26,11 @@ from fastapi.responses import JSONResponse
 from psycopg.types.json import Jsonb
 
 from tamal_contracts import inventory as inv
-from tamal_contracts.common import Page
+from tamal_contracts.common import ErrorCode, Page
 from tamal_contracts.permissions import Permission as P
 
 from .core import perm
-from .errors import not_found
+from .errors import ApiError, not_found
 from .inventory import _RESPONSES, _refused, _run
 from .pages import CursorParam, Limit, after, page
 from .session import Session, UserSession
@@ -38,6 +39,7 @@ from .writes import IdempotencyKey, idempotent
 router = APIRouter()
 TAG = "Inventory"
 HAS_MOVEMENTS_ES = "Este ingrediente ya tiene movimientos en esta sucursal: usa un ajuste."
+NO_BATCHES_ES = "Las preparaciones no llevan existencias: al vender se descuentan sus ingredientes."
 
 
 def _needs(permission: P) -> Any:
@@ -66,7 +68,10 @@ select * from (
     coalesce(sl.last_counted_at, (
       select max(m.occurred_at) from public.stock_movement m
       where m.tenant_id = i.tenant_id and m.location_id = %(loc)s and m.ingredient_id = i.id
-        and m.source_type = 'stock_count')) as last_counted_at
+        and m.source_type = 'stock_count'
+        -- an undone count leaves its movements and no document
+        and exists (select 1 from public.stock_count c
+                    where c.tenant_id = m.tenant_id and c.id = m.source_id))) as last_counted_at
   from public.ingredient i
   left join public.ingredient_location il
     on il.tenant_id = i.tenant_id and il.ingredient_id = i.id and il.location_id = %(loc)s
@@ -74,7 +79,8 @@ select * from (
     on sl.tenant_id = i.tenant_id and sl.ingredient_id = i.id and sl.location_id = %(loc)s
   cross join lateral (
     select app.ingredient_cost(i.id, i.is_prepared, app.business_today(%(loc)s)) as cost) c
-  where i.tenant_id = %(tenant)s and (il.id is not null or sl.id is not null)
+  where i.tenant_id = %(tenant)s and not i.is_prepared
+    and (il.id is not null or sl.id is not null)
     and (i.is_active or coalesce(sl.on_hand, 0) <> 0)
 ) s
 where s.id > %(after)s and (%(area)s::uuid is null or s.storage_area_id = %(area)s)
@@ -252,7 +258,7 @@ def create_stock_adjustment(
     return idempotent(s, idempotency_key, "POST /v1/inventory/adjustments", body, create)
 
 
-# Production batches (TM-183) -------------------------------------------------------------------
+# Production batches (TM-183): only the ones recorded before TM-184 ------------------------------
 # `consumed` is the batch's 'production_out' movements and `unit_cost` its production_batch_cost:
 # row-level security empties both for a caller without `costing.read` (the left join, the
 # subquery), so the kitchen reads the batch with `consumed = []` and a null cost.
@@ -324,7 +330,8 @@ def list_production_batches(
     tags=[TAG],
     status_code=201,
     summary="Record a production batch",
-    description="Consumes the sub-recipe's ingredients and adds the prepared ingredient to stock.",
+    description="Always `409`: a preparation has no stock of its own. Selling a dish deducts the "
+    "ingredients of its preparations, so a batch would take them out twice.",
     response_model=inv.ProductionBatch,
     responses=_RESPONSES,
     **perm(P.inventory_write),
@@ -334,22 +341,4 @@ def create_production_batch(
 ) -> JSONResponse:
     if P.inventory_write not in s.caller.permissions:
         raise _refused(s, "production batch", None)
-
-    def create() -> inv.ProductionBatch:
-        row = _run(
-            s,
-            "production batch",
-            None,
-            "",
-            lambda: s.conn.execute(
-                "select batch_id from app.create_production_batch(%s, %s)",
-                (Jsonb(body.model_dump(mode="json", exclude_none=True)), s.request_id),
-            ).fetchone(),
-        )
-        made = s.conn.execute(
-            _BATCH + " and b.id = %(id)s", {"tenant": s.caller.tenant_id, "id": row[0]}
-        ).fetchone()
-        assert made is not None
-        return _batch(made)
-
-    return idempotent(s, idempotency_key, "POST /v1/inventory/production", body, create)
+    raise ApiError(409, ErrorCode.conflict, "A preparation has no stock of its own.", NO_BATCHES_ES)

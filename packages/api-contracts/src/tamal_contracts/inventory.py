@@ -34,6 +34,10 @@ from tamal_contracts.common import (
 
 UnitName = str  # 'g', 'kg', 'ml', 'l', 'pza', or one of the ingredient's purchase units ('caja')
 NO_COSTING = "Null for a caller without `costing.read`."
+TYPED_COST = (
+    "Pesos per base unit, without IVA, above 0: becomes today's price. "
+    "Null = leave the cost alone. Not for a prepared ingredient, whose cost is its recipe's."
+)
 
 
 class StorageAreaKind(StrEnum):
@@ -99,7 +103,11 @@ class Ingredient(Model):
     is_prepared: bool = Field(default=False, description="True: made in-house by a sub-recipe.")
     levels: list[StockLevel] = []
     current_cost: UnitPrice | None = Field(
-        default=None, description="Pesos per base unit today. " + NO_COSTING
+        default=None, description="Pesos per base unit today, without IVA. " + NO_COSTING
+    )
+    buys_with_iva: bool = Field(
+        default=False,
+        description="The last receipt's total included 16 % IVA: the form starts ticked.",
     )
     is_active: bool = True
     version: int
@@ -113,6 +121,7 @@ class IngredientCreate(Model):
     yield_pct: Pct | None = None
     default_supplier_id: UUID | None = None
     levels: list[StockLevel] = []
+    unit_cost: UnitPrice | None = Field(default=None, description=TYPED_COST)
 
 
 class IngredientUpdate(Model):
@@ -122,6 +131,7 @@ class IngredientUpdate(Model):
     yield_pct: Pct | None = None
     default_supplier_id: UUID | None = None
     levels: list[StockLevel] | None = None
+    unit_cost: UnitPrice | None = Field(default=None, description=TYPED_COST)
     is_active: bool | None = None
     version: int | None = None
 
@@ -309,6 +319,28 @@ class ProductionBatch(Model):
     note: Note | None = None
 
 
+# Goods in -----------------------------------------------------------------------------------
+
+
+class ReceiptCreate(Model):
+    """One ingredient arrived: what came and what was paid for all of it."""
+
+    id: UUID | None = Field(
+        default=None, description="Client-generated, so a retry is not a duplicate."
+    )
+    location_id: UUID
+    ingredient_id: UUID = Field(description="A bought ingredient, not a prepared one.")
+    qty: Qty = Field(description="Above 0.")
+    unit: UnitName
+    paid: NonNegativeCents = Field(
+        description="The total paid. 0 = a gift: stock rises and the cost stays as it was."
+    )
+    includes_iva: bool = Field(
+        default=False,
+        description="True: `paid` includes 16 % IVA, which is taken out of the cost.",
+    )
+
+
 # Waste ---------------------------------------------------------------------------------------
 
 
@@ -396,6 +428,20 @@ class CountCreate(Model):
     location_id: UUID
     storage_area_ids: list[UUID] = Field(default=[], description="[] = the whole location.")
     note: Note | None = None
+
+
+class QuickCountCreate(Model):
+    """A whole count in one step: what is typed replaces what the system says."""
+
+    id: UUID | None = Field(
+        default=None, description="Client-generated, so a retry is not a duplicate."
+    )
+    location_id: UUID
+    lines: list[CountLineInput] = Field(
+        min_length=1,
+        max_length=500,
+        description="One per ingredient, with entries. An ingredient not listed is left alone.",
+    )
 
 
 class CountProgress(Model):
