@@ -8,11 +8,13 @@ import {
   Check,
   ChevronLeft,
   ChevronUp,
+  ClipboardList,
   Clock,
   Ellipsis,
   type LucideIcon,
   Minus,
   Package,
+  PackagePlus,
   Pencil,
   Percent,
   Plus,
@@ -71,6 +73,8 @@ const ICONS = {
   bolt: Zap,
   camera: Camera,
   truck: Truck,
+  goodsIn: PackagePlus,
+  count: ClipboardList,
 } as const satisfies Record<string, LucideIcon>;
 
 export type IconName = keyof typeof ICONS;

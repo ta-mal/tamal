@@ -371,6 +371,10 @@ p {
   background: var(--warning-soft);
   color: var(--warning-foreground);
 }
+.chip-bad {
+  background: var(--destructive-soft);
+  color: var(--destructive);
+}
 .chip-ok {
   background: var(--success-soft);
   color: var(--success);

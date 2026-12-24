@@ -1,0 +1,58 @@
+import { type ReactNode, useState } from 'react';
+import { useShowBranch } from '../../../shell/branch';
+import { LocationPicker } from '../../admin/kit';
+import type { SectionDefinition } from '../../types';
+import '../../pos/floor.css';
+import './inventory.css';
+import { INVENTORY_ES as T } from './inventoryStrings';
+import type { InventoryAccess } from './kit';
+import { Recipes } from './Recipes';
+import { Stock } from './Stock';
+
+const TABS = { stock: T.shell.insumos, recipes: T.shell.recetas };
+type Tab = keyof typeof TABS;
+
+/** Inventario (#184): what there is and what each dish costs. Its two sections are its title. */
+export function InventoryHome({
+  access,
+  sections,
+}: {
+  access: InventoryAccess;
+  sections: readonly SectionDefinition[];
+}) {
+  const [place, setPlace] = useState(access.locations[0]?.id ?? '');
+  useShowBranch(access.locations.find((l) => l.id === place)?.name);
+  const open = (Object.keys(TABS) as Tab[]).filter((t) => sections.some((s) => s.id === t));
+  const [tab, setTab] = useState<Tab>(open[0] ?? 'stock');
+  if (place === '') return <p className="notice">{T.shell.sinSucursal}</p>;
+  const tabs: ReactNode = (
+    <nav className="inv-tabs" aria-label={T.a11y.secciones}>
+      {open.map((t) => (
+        <button
+          key={t}
+          type="button"
+          aria-current={t === tab ? 'page' : undefined}
+          onClick={() => {
+            setTab(t);
+          }}
+        >
+          {TABS[t]}
+        </button>
+      ))}
+    </nav>
+  );
+  const picker = (
+    <LocationPicker
+      locations={access.locations}
+      value={place}
+      disabled={false}
+      onChange={setPlace}
+    />
+  );
+  const Shown = tab === 'stock' ? Stock : Recipes;
+  return (
+    <div className="inventory">
+      <Shown key={place} access={access} place={place} tabs={tabs} picker={picker} />
+    </div>
+  );
+}

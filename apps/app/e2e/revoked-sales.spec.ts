@@ -109,16 +109,16 @@ test.describe('a revoked tablet keeps its unsent sales (#924)', () => {
     await leaveOrder(page);
 
     await navigation(page).getByRole('button', { name: 'Inventario' }).click();
-    await page.getByRole('button', { name: 'Existencias', exact: true }).click();
-    await expect(page.getByRole('button', { name: /^Aguacate Hass/ })).toBeVisible();
+    await expect(page.getByText('Aguacate Hass')).toBeVisible();
     await revoke(page, deviceId);
     // Away from the stock and back: the screen asks again with the revoked token (it may ask by
     // itself first, then the buttons are gone and the clicks are not needed).
     const quick = { timeout: 3_000 };
-    await page
-      .getByRole('button', { name: /^Insumos y recetas/ })
+    const nav = navigation(page);
+    await nav
+      .getByRole('button', { name: 'Cocina' })
       .click(quick)
-      .then(() => page.getByRole('button', { name: 'Existencias', exact: true }).click(quick))
+      .then(() => nav.getByRole('button', { name: 'Inventario' }).click(quick))
       .catch(() => undefined);
     await pairAgainAndExpectSale(page, dish, label);
   });

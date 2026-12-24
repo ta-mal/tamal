@@ -1,0 +1,405 @@
+import {
+  type BaseUnit,
+  centavos,
+  type Centavos,
+  decimal,
+  type DecimalString,
+  type DishCost,
+  type Ingredient,
+  type Recipe,
+  type RecipeLine,
+  type StockItem,
+  type StockLevel,
+  type StockMovement,
+} from '@tamal/api-client';
+import { pesos } from '../costing/costing';
+
+/**
+ * The rules of Inventario, with no screen in them. Quantities, costs and percentages are decimal
+ * strings on the wire: here they are whole millionths (`bigint`), never floats.
+ */
+
+const ONE = 1_000_000n;
+const DECIMAL = /^(-?)(\d*)\.?(\d*)$/;
+
+/** A decimal text (from the wire, or as typed: "5.", ".5") as millionths; null when it is not one. */
+export function micro(text: string | null | undefined): bigint | null {
+  const m = DECIMAL.exec(text ?? '');
+  const whole = m?.[2] ?? '';
+  const frac = m?.[3] ?? '';
+  if (m === null || (whole === '' && frac === '') || frac.length > 6) return null;
+  const value = BigInt(whole || '0') * ONE + BigInt(frac.padEnd(6, '0'));
+  return m[1] === '-' ? -value : value;
+}
+
+/** Millionths as the wire's decimal string: "0.089". */
+export function wire(value: bigint): DecimalString {
+  const size = value < 0n ? -value : value;
+  const frac = (size % ONE).toString().padStart(6, '0').replace(/0+$/, '');
+  const text = `${(size / ONE).toString()}${frac === '' ? '' : `.${frac}`}`;
+  return decimal(value < 0n ? `-${text}` : text);
+}
+
+/** Half away from zero; `by` is positive. */
+function divide(value: bigint, by: bigint): bigint {
+  const size = value < 0n ? -value : value;
+  const out = (2n * size + by) / (2n * by);
+  return value < 0n ? -out : out;
+}
+
+/* ---- units ---- */
+
+/** The unit a person buys and counts in: kg, L or pza. */
+export const big = (unit: BaseUnit): string => ({ g: 'kg', ml: 'L', pza: 'pza' })[unit];
+export const per = (unit: BaseUnit): bigint => (unit === 'pza' ? 1n : 1000n);
+export const unitsOf = (unit: BaseUnit): string[] => (unit === 'pza' ? ['pza'] : [big(unit), unit]);
+/** The wire writes the litre "l"; people read "L". */
+export const wireUnit = (unit: string): string => (unit === 'L' ? 'l' : unit);
+export const shownUnit = (unit: string): string => (unit === 'l' ? 'L' : unit);
+
+/** Base units in one `unit` of this ingredient, in millionths; null when it does not have it. */
+function factor(ingredient: Ingredient, unit: string): bigint | null {
+  const name = shownUnit(unit);
+  if (name === ingredient.base_unit) return ONE;
+  if (name === big(ingredient.base_unit)) return 1000n * ONE;
+  return micro(ingredient.purchase_units?.find((u) => u.name === unit)?.qty_base);
+}
+
+/** A typed quantity in base units, in millionths; null when it is no quantity. */
+export function toBase(ingredient: Ingredient, qty: string, unit: string): bigint | null {
+  const typed = micro(qty);
+  const each = factor(ingredient, unit);
+  return typed === null || each === null ? null : divide(typed * each, ONE);
+}
+
+function decimals(value: bigint, places: number): string {
+  const step = 10n ** BigInt(6 - places);
+  const units = divide(value, step);
+  const scale = 10n ** BigInt(places);
+  const whole = (units / scale).toString().replace(/\B(?=(\d{3})+(?!\d))/g, ',');
+  const frac = (units % scale).toString().padStart(places, '0').replace(/0+$/, '');
+  return places === 0 || frac === '' ? whole : `${whole}.${frac}`;
+}
+
+/** 4500 g reads "4.5 kg"; 504 g stays. Below zero it carries a real minus sign. */
+export function qtyText(value: bigint, unit: BaseUnit): string {
+  const size = value < 0n ? -value : value;
+  // the unit follows the rounded number: 999.6 g is "1 kg", never "1,000 g"
+  const text =
+    unit !== 'pza' && divide(size, ONE) >= 1000n
+      ? `${decimals(size / 1000n, 2)} ${big(unit)}`
+      : `${decimals(size, unit === 'pza' ? 1 : 0)} ${unit}`;
+  return value < 0n && !text.startsWith('0 ') ? `−${text}` : text;
+}
+
+/** What an amount in base units reads in kg, L or pza, as an input's value: "1.5". */
+export const inBig = (base: string | null | undefined, unit: BaseUnit): string => {
+  const value = micro(base);
+  return value === null ? '' : wire(divide(value, per(unit)));
+};
+
+/* ---- money ---- */
+
+/** A cost per g, ml or piece as pesos per kg, L or piece: "$89.00". */
+export const bigCost = (cost: string, unit: BaseUnit): string =>
+  pesos(Number(divide((micro(cost) ?? 0n) * per(unit), 10_000n)));
+
+/** The same as an input's value, to the centavo: "89". */
+export const shownCost = (cost: string, unit: BaseUnit): string =>
+  wire(divide((micro(cost) ?? 0n) * per(unit), 10_000n) * 10_000n);
+
+/** Pesos per kg, L or piece as typed, as the wire's cost per base unit. */
+export const baseCost = (typed: string, unit: BaseUnit): DecimalString =>
+  wire(divide(micro(typed) ?? 0n, per(unit)));
+
+/** Typed pesos in centavos; null when nothing (or not money) was typed. */
+export function typedCents(text: string): Centavos | null {
+  const value = micro(text);
+  return value === null || value % 10_000n !== 0n ? null : centavos(Number(value / 10_000n));
+}
+
+/** What a kg, L or piece came out at, without the 16% IVA when the total carries it. */
+export function netCost(paid: number, iva: boolean, base: bigint, unit: BaseUnit): string {
+  const cents = BigInt(paid) * per(unit) * ONE;
+  return pesos(Number(iva ? divide(cents * 100n, base * 116n) : divide(cents, base)));
+}
+
+/* ---- names ---- */
+
+export const plain = (s: string): string =>
+  s
+    .normalize('NFD')
+    .replace(/\p{Diacritic}/gu, '')
+    .toLowerCase()
+    .trim();
+/** Every word typed is somewhere in the name. */
+export const matches = (name: string, text: string): boolean =>
+  plain(text)
+    .split(/\s+/)
+    .every((word) => plain(name).includes(word));
+const byName = (a: { name: string }, b: { name: string }) => a.name.localeCompare(b.name, 'es');
+
+/* ---- what there is ---- */
+
+/** An ingredient and what the branch has of it. */
+export interface Item {
+  id: string;
+  name: string;
+  unit: BaseUnit;
+  ingredient: Ingredient;
+  /** Millionths of a base unit. */
+  have: bigint;
+  /** Null: no minimum here. */
+  min: bigint | null;
+}
+
+export const isLow = (i: Item): boolean => i.have <= 0n || (i.min !== null && i.have < i.min);
+
+/** What is bought, with what the branch has (0 with no row), low ones first. */
+export function stockItems(
+  ingredients: readonly Ingredient[],
+  stock: readonly StockItem[],
+  place: string,
+): Item[] {
+  const rows = new Map(stock.map((s) => [s.ingredient_id, s]));
+  return ingredients
+    .filter((i) => i.is_prepared !== true && i.is_active !== false)
+    .map((i) => ({
+      id: i.id,
+      name: i.name,
+      unit: i.base_unit,
+      ingredient: i,
+      have: micro(rows.get(i.id)?.on_hand) ?? 0n,
+      min: micro(levelAt(i.levels, place)?.min_qty),
+    }))
+    .sort((a, b) => Number(isLow(b)) - Number(isLow(a)) || byName(a, b));
+}
+
+const levelAt = (levels: readonly StockLevel[] | undefined, place: string) =>
+  levels?.find((l) => l.location_id === place);
+
+/** The levels to save: only this branch's minimum changes; other branches, areas, maximums and
+ * tolerances stay. */
+export function withMinimum(
+  levels: readonly StockLevel[],
+  place: string,
+  min: DecimalString,
+): StockLevel[] {
+  const mine = levelAt(levels, place);
+  if (mine === undefined) return [...levels, { location_id: place, min_qty: min }];
+  return levels.map((l) => (l === mine ? { ...l, min_qty: min } : l));
+}
+
+/** The newest first; the id breaks a tie so the order never jumps between loads. */
+export function sortMovements(rows: readonly StockMovement[]): StockMovement[] {
+  return [...rows].sort(
+    (a, b) => b.occurred_at.localeCompare(a.occurred_at) || a.id.localeCompare(b.id),
+  );
+}
+
+/** A count's differences: a gram or a hundredth of a piece is rounding, not a change. */
+export interface Change {
+  item: Item;
+  counted: bigint;
+  diff: bigint;
+}
+export function countChanges(items: readonly Item[], typed: ReadonlyMap<string, string>): Change[] {
+  return items.flatMap((item) => {
+    const counted = toBase(item.ingredient, typed.get(item.id) ?? '', big(item.unit));
+    if (counted === null) return [];
+    const diff = counted - item.have;
+    const least = item.unit === 'pza' ? ONE / 20n : ONE / 2n;
+    return (diff < 0n ? -diff : diff) >= least ? [{ item, counted, diff }] : [];
+  });
+}
+
+/* ---- recipes ---- */
+
+/** A line while it is edited: what the recipe keeps, with the quantity as typed. */
+export interface Line {
+  ingredient: Ingredient;
+  qty: string;
+  unit: string;
+  yieldPct: DecimalString | null;
+  /** The saved line it came from: its unit may be one the ingredient no longer lists. */
+  saved: RecipeLine | null;
+}
+
+export function savedLines(recipe: Recipe | null, all: ReadonlyMap<string, Ingredient>): Line[] {
+  return (recipe?.lines ?? []).flatMap((l) => {
+    const ingredient = all.get(l.ingredient_id);
+    if (ingredient === undefined) return [];
+    const qty = wire(micro(l.qty) ?? 0n);
+    return [{ ingredient, qty, unit: l.unit, yieldPct: l.yield_override_pct ?? null, saved: l }];
+  });
+}
+
+/** A new line, always in the small unit: "0.5 kg" becomes 500 g. A unit that does not fit the
+ * ingredient is ignored. */
+export function newLine(ingredient: Ingredient, qty: string | null, unit: string | null): Line {
+  const base = ingredient.base_unit;
+  const fits = unit !== null && unitsOf(base).includes(unit) ? unit : base;
+  const value = qty === null ? null : toBase(ingredient, qty, fits);
+  const text = value === null || value === 0n ? '' : wire(value);
+  return { ingredient, qty: text, unit: base, yieldPct: null, saved: null };
+}
+
+const FINE = 1_000_000_000_000n;
+/** What a line costs, in millionths of a millionth of a peso; null with no cost. */
+export function lineCost(line: Line): bigint | null {
+  const cost = micro(line.ingredient.current_cost);
+  if (cost === null) return null;
+  const typed = micro(line.qty) ?? 0n;
+  const known = toBase(line.ingredient, line.qty, line.unit);
+  const was = line.saved;
+  const base =
+    known ??
+    (was === null ? 0n : divide(typed * (micro(was.qty_base) ?? 0n), micro(was.qty) ?? ONE));
+  const pct = micro(line.yieldPct ?? line.ingredient.yield_pct) ?? 0n;
+  return pct === 0n ? null : divide(base * cost * 100n * ONE, pct);
+}
+
+export const finePesos = (value: bigint): string => pesos(fineCents(value));
+const fineCents = (value: bigint): number => Number(divide(value * 100n, FINE));
+
+/** The whole recipe, and how many of its lines have no cost. */
+export function recipeCost(lines: readonly Line[]): { cost: bigint; missing: number } {
+  const costs = lines.map(lineCost);
+  return {
+    cost: costs.reduce<bigint>((sum, c) => sum + (c ?? 0n), 0n),
+    missing: costs.filter((c) => c === null).length,
+  };
+}
+
+/** The cost of one unit of what the recipe makes; null when it makes nothing. */
+export function perYield(cost: bigint, yieldQty: bigint | null): bigint | null {
+  return yieldQty === null || yieldQty <= 0n ? null : divide(cost * ONE, yieldQty);
+}
+
+/** A dish's margin while its recipe is typed, judged as it is shown: "62%" reaches a goal of 62. */
+export function liveMargin(dish: DishCost, cost: bigint): Margin | null {
+  if (dish.price_net <= 0) return null;
+  const net = BigInt(dish.price_net) * (FINE / 100n);
+  return margin(Number(divide((net - cost) * 1000n, net)), dish);
+}
+
+export interface Margin {
+  pct: string;
+  goal: string;
+  reaches: boolean;
+}
+const tenths = (pct: string) => Number(divide(100n * ONE - (micro(pct) ?? 0n), ONE / 10n));
+const margin = (real: number, dish: DishCost, reaches?: boolean): Margin => {
+  const goal = tenths(dish.target_food_cost_pct);
+  return {
+    pct: `${String(real / 10)}%`,
+    goal: `${String(goal / 10)}%`,
+    reaches: reaches ?? real >= goal,
+  };
+};
+
+/** The margin of what is saved: the server's numbers, and the server says which side it is on. */
+export function savedMargin(dish: DishCost): Margin | null {
+  if (dish.food_cost_pct === null || dish.food_cost_pct === undefined) return null;
+  const goal = tenths(dish.target_food_cost_pct);
+  const real = tenths(dish.food_cost_pct);
+  // rounding never makes a dish below its goal read as on it, nor the other way
+  const shown = dish.over_target ? Math.min(real, goal - 1) : Math.max(real, goal);
+  return margin(shown, dish, !dish.over_target);
+}
+
+/** A row of Recetas: a dish of the menu or a preparation. */
+export type RecipeRow = { id: string; name: string; recipe: Recipe | null } & (
+  { dish: DishCost; prep: null } | { dish: null; prep: Ingredient }
+);
+
+/** No recipe first, then no cost, then the dishes furthest under their goal, then preparations. */
+export function recipeRows(
+  dishes: readonly DishCost[],
+  ingredients: readonly Ingredient[],
+  recipes: readonly Recipe[],
+): RecipeRow[] {
+  const of = new Map(recipes.map((r) => [r.target_id, r]));
+  const rank = (r: RecipeRow): number => {
+    if (r.dish === null) return 3;
+    if (r.recipe === null) return 0;
+    return savedMargin(r.dish) === null ? 1 : 2;
+  };
+  const gap = (r: RecipeRow): bigint => {
+    if (r.dish === null) return 0n;
+    return (micro(r.dish.target_food_cost_pct) ?? 0n) - (micro(r.dish.food_cost_pct) ?? 0n);
+  };
+  const compare = (a: RecipeRow, b: RecipeRow) => {
+    const by = rank(a) - rank(b);
+    if (by !== 0) return by;
+    const away = rank(a) === 2 ? gap(a) - gap(b) : 0n;
+    return away === 0n ? byName(a, b) : away < 0n ? -1 : 1;
+  };
+  return [
+    ...dishes.map((d) => {
+      const recipe = of.get(d.menu_item_id) ?? null;
+      return { id: d.menu_item_id, name: d.name, recipe, dish: d, prep: null };
+    }),
+    ...ingredients
+      .filter((i) => i.is_prepared === true && i.is_active !== false)
+      .map((i) => ({ id: i.id, name: i.name, recipe: of.get(i.id) ?? null, dish: null, prep: i })),
+  ].sort(compare);
+}
+
+/** Whether `id` is `target` or carries it inside: a preparation cannot end up in itself. */
+export function contains(
+  recipes: ReadonlyMap<string, Recipe>,
+  id: string,
+  target: string,
+): boolean {
+  return (
+    id === target ||
+    (recipes.get(id)?.lines ?? []).some((l) => contains(recipes, l.ingredient_id, target))
+  );
+}
+
+/* ---- the written line: "60 g tortilla" ---- */
+
+const UNITS: Readonly<Record<string, string>> = {
+  ...{ g: 'g', gr: 'g', grs: 'g', gramo: 'g', gramos: 'g', kg: 'kg', kilo: 'kg', kilos: 'kg' },
+  ...{ ml: 'ml', l: 'L', lt: 'L', litro: 'L', litros: 'L' },
+  ...{ pza: 'pza', pzas: 'pza', pieza: 'pza', piezas: 'pza' },
+};
+
+export interface Written {
+  /** Null when no quantity was written. */
+  qty: string | null;
+  unit: string | null;
+  name: string;
+  options: Ingredient[];
+  /** The one it names for sure: Enter adds it. */
+  exact: Ingredient | null;
+}
+
+export function readLine(text: string, pool: readonly Ingredient[]): Written {
+  const m = /^\s*(\d*[.,]?\d+)?\s*(.*)$/s.exec(text);
+  const typed = m?.[1]?.replace(',', '.');
+  const qty = typed === undefined || micro(typed) === null ? null : typed;
+  const words = (m?.[2] ?? '').trim().split(/\s+/);
+  const first = plain(words[0] ?? '').replace('.', '');
+  const unit = qty !== null && Object.hasOwn(UNITS, first) ? (UNITS[first] ?? null) : null;
+  if (unit !== null) words.shift();
+  if (plain(words[0] ?? '') === 'de') words.shift();
+  const name = words.join(' ');
+  if (name === '') return { qty, unit, name, options: [], exact: null };
+  const starts = (i: Ingredient) => Number(plain(i.name).startsWith(plain(name)));
+  const find = (what: string) =>
+    pool
+      .filter((i) => matches(i.name, what))
+      .sort((a, b) => starts(b) - starts(a) || a.name.length - b.name.length);
+  const found = find(name);
+  const options = found.length > 0 ? found : find(name.replace(/(es|s)$/i, '')); // "jitomates"
+  const same = options.find((i) => plain(i.name) === plain(name));
+  return {
+    qty,
+    unit,
+    name,
+    options,
+    exact: same ?? (options.length === 1 ? (options[0] ?? null) : null),
+  };
+}

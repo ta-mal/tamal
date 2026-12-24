@@ -1,0 +1,505 @@
+import {
+  type InputHTMLAttributes,
+  type ReactNode,
+  useEffect,
+  useId,
+  useRef,
+  useState,
+} from 'react';
+import { toast } from 'sonner';
+import { type ApiClient, type Ingredient, isApiError, type LocationRef } from '@tamal/api-client';
+import { Icon } from '../../../ui/Icon';
+import { Spinner } from '../../../ui/Shell';
+import { Sheet } from '../../pos/floor/FloorSheet';
+import { INVENTORY_ES as T } from './inventoryStrings';
+import { big, bigCost, isLow, type Item, type Margin, matches } from './rules';
+
+/** What Inventario needs, whoever opens it: the manager's account or a PIN tablet. */
+export interface InventoryAccess {
+  api: ApiClient;
+  locations: readonly LocationRef[];
+  /** The sign-in behind `api` ended (`401`). A stable function. */
+  onExpired: () => void;
+  /** Movements and recipes carry costs (`costing.read`). */
+  canSeeCosts: boolean;
+  /** `inventory.write`: counts, ingredients and recipes. */
+  canWrite: boolean;
+  /** `inventory.waste`. */
+  canWaste: boolean;
+  /** `purchasing.write`: goods in. */
+  canReceive: boolean;
+}
+
+const said = (error: unknown) =>
+  isApiError(error) && !error.unreachable ? error.messageEs : T.errores.guardar;
+
+/** What a section of the module gets. */
+export interface SectionProps {
+  access: InventoryAccess;
+  place: string;
+  /** The module's sections: the title of the page. */
+  tabs: ReactNode;
+  picker: ReactNode;
+}
+
+/** One save at a time: a double tap saves once, and a failure keeps what was typed. `run` closes
+ * the window itself, so after it works no other save starts. */
+export function useSave(onExpired: () => void) {
+  const [saving, setSaving] = useState(false);
+  const [failure, setFailure] = useState<string | null>(null);
+  const busy = useRef(false);
+  const save = (run: () => Promise<void>) => {
+    if (busy.current) return;
+    busy.current = true;
+    setSaving(true);
+    setFailure(null);
+    run().catch((error: unknown) => {
+      busy.current = false;
+      setSaving(false);
+      if (isApiError(error) && error.status === 401) onExpired();
+      else setFailure(said(error));
+    });
+  };
+  return { saving, failure, save };
+}
+
+/** "Merma guardada…" with Deshacer. */
+export function sayWithUndo(
+  text: string,
+  done: string,
+  undo: () => Promise<unknown>,
+  after: () => void,
+) {
+  const run = async () => {
+    try {
+      await undo();
+      toast.success(done);
+      after();
+    } catch (error) {
+      toast.error(said(error));
+    }
+  };
+  toast.success(text, {
+    duration: 7000,
+    action: {
+      label: T.shell.deshacer,
+      onClick: () => {
+        void run();
+      },
+    },
+  });
+}
+
+/** A window with a form: Enter saves, Escape closes, and closing with something typed asks. */
+export function FormSheet({
+  title,
+  onClose,
+  dirty = false,
+  onSubmit,
+  main,
+  second,
+  saving = false,
+  failure = null,
+  children,
+}: {
+  title: string;
+  onClose: () => void;
+  dirty?: boolean;
+  onSubmit?: () => void;
+  /** The words of its button; left out, the window only shows. */
+  main?: string;
+  second?: ReactNode;
+  saving?: boolean;
+  failure?: string | null;
+  children: ReactNode;
+}) {
+  const id = useId();
+  const form = useRef<HTMLFormElement>(null);
+  const [ask, setAsk] = useState(false);
+  const close = () => {
+    if (saving) return;
+    if (ask) setAsk(false);
+    else if (dirty) setAsk(true);
+    else onClose();
+  };
+  useEffect(() => {
+    // on a phone the keyboard would cover the list
+    if (window.matchMedia('(min-width: 720px)').matches) {
+      form.current?.querySelector<HTMLElement>('[data-first]')?.focus();
+    }
+  }, []);
+  const footer = ask ? (
+    <div className="inv-ask" role="group" aria-label={T.avisos.salirTitulo}>
+      <p role="alert">
+        <b>{T.avisos.salirTitulo}</b> {T.avisos.salirTexto}
+      </p>
+      <button type="button" className="btn btn-outline" onClick={onClose}>
+        {T.avisos.salir}
+      </button>
+      <button
+        type="button"
+        autoFocus
+        className="btn btn-primary"
+        onClick={() => {
+          setAsk(false);
+        }}
+      >
+        {T.avisos.quedarse}
+      </button>
+    </div>
+  ) : main === undefined ? undefined : (
+    <>
+      {second}
+      <button type="submit" form={id} className="btn btn-primary" disabled={saving}>
+        {saving && <Spinner />}
+        {saving ? T.shell.guardando : main}
+      </button>
+    </>
+  );
+  return (
+    <div
+      className="inv-sheet"
+      onKeyDown={(e) => {
+        // A second Escape in a row closes a <dialog> without asking the page: never let it.
+        if (e.key !== 'Escape') return;
+        e.preventDefault();
+        e.stopPropagation();
+        close();
+      }}
+    >
+      <Sheet title={title} onClose={close} footer={footer}>
+        <form
+          id={id}
+          ref={form}
+          noValidate
+          onSubmit={(e) => {
+            e.preventDefault();
+            if (ask) return;
+            onSubmit?.();
+            requestAnimationFrame(() => {
+              form.current?.querySelector<HTMLElement>('[aria-invalid=true]')?.focus();
+            });
+          }}
+        >
+          {children}
+          {failure !== null && (
+            <p className="notice notice-error" role="alert">
+              {failure}
+            </p>
+          )}
+        </form>
+      </Sheet>
+    </div>
+  );
+}
+
+type InputProps = Omit<InputHTMLAttributes<HTMLInputElement>, 'value' | 'onChange'>;
+
+export function Find({
+  value,
+  onChange,
+  label,
+  ...rest
+}: InputProps & { value: string; onChange: (text: string) => void; label: string }) {
+  const input = useRef<HTMLInputElement>(null);
+  return (
+    <div className="inv-find">
+      <Icon name="search" />
+      <input
+        ref={input}
+        type="search"
+        aria-label={label}
+        placeholder={label}
+        autoComplete="off"
+        value={value}
+        onChange={(e) => {
+          onChange(e.target.value);
+        }}
+        {...rest}
+      />
+      {value !== '' && (
+        <button
+          type="button"
+          className="inv-x"
+          aria-label={T.vacios.borrarBusqueda}
+          onClick={() => {
+            onChange('');
+            input.current?.focus();
+          }}
+        >
+          <Icon name="close" />
+        </button>
+      )}
+    </div>
+  );
+}
+
+const TYPED = { 2: /^\d{0,9}(\.\d{0,2})?$/, 6: /^\d{0,9}(\.\d{0,6})?$/ };
+
+/** A number as it is typed, kept as text: "1.5". A comma is a point. */
+export function Num({
+  value,
+  onValue,
+  label,
+  invalid = false,
+  places = 6,
+  ...rest
+}: InputProps & {
+  value: string;
+  onValue: (text: string) => void;
+  label: string;
+  invalid?: boolean;
+  places?: 2 | 6;
+}) {
+  return (
+    <input
+      className="inv-num"
+      inputMode="decimal"
+      autoComplete="off"
+      aria-label={label}
+      aria-invalid={invalid}
+      value={value}
+      onFocus={(e) => {
+        e.target.select();
+      }}
+      onChange={(e) => {
+        const text = e.target.value.replace(',', '.');
+        if (TYPED[places].test(text)) onValue(text);
+      }}
+      {...rest}
+    />
+  );
+}
+
+export function Field({
+  label,
+  hint,
+  error,
+  children,
+}: {
+  label: string;
+  hint?: string | undefined;
+  error?: string | undefined;
+  children: ReactNode;
+}) {
+  return (
+    <div className="inv-field">
+      <span className="inv-label">{label}</span>
+      {children}
+      {error !== undefined ? (
+        <p className="field-error" role="alert">
+          {error}
+        </p>
+      ) : (
+        hint !== undefined && <p className="hint">{hint}</p>
+      )}
+    </div>
+  );
+}
+
+/** A few options, all in sight. */
+export function Pick<V extends string>({
+  label,
+  options,
+  value,
+  onChange,
+  invalid = false,
+}: {
+  label: string;
+  options: readonly (readonly [V, string])[];
+  value: V | null;
+  onChange: (value: V) => void;
+  invalid?: boolean;
+}) {
+  const name = useId();
+  return (
+    <div className="inv-pick" role="radiogroup" aria-label={label}>
+      {options.map(([v, text], n) => (
+        <label key={v}>
+          <input
+            type="radio"
+            name={name}
+            aria-invalid={n === 0 && invalid ? true : undefined}
+            checked={v === value}
+            onChange={() => {
+              onChange(v);
+            }}
+          />
+          <span>{text}</span>
+        </label>
+      ))}
+    </div>
+  );
+}
+
+/** A quantity and its unit. */
+export function Amount({
+  label,
+  units,
+  unit,
+  onUnit,
+  value,
+  onValue,
+  invalid,
+}: {
+  label: string;
+  units: readonly string[];
+  unit: string;
+  onUnit: (unit: string) => void;
+  value: string;
+  onValue: (text: string) => void;
+  invalid: boolean;
+}) {
+  // it appears when something is chosen: the next thing to write is how much
+  const box = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    box.current?.querySelector('input')?.focus();
+  }, []);
+  return (
+    <div className="inv-amount" ref={box}>
+      <Num label={`${label} ${unit}`} value={value} onValue={onValue} invalid={invalid} />
+      {units.length > 1 ? (
+        <Pick
+          label={T.insumo.unidad}
+          options={units.map((u) => [u, u] as const)}
+          value={unit}
+          onChange={onUnit}
+        />
+      ) : (
+        <span className="inv-unit-name">{unit}</span>
+      )}
+    </div>
+  );
+}
+
+export interface Choice {
+  id: string;
+  name: string;
+  /** Beside the name: what there is, or what kind of thing it is. */
+  detail?: string;
+}
+
+/** Which one: write a few letters, touch it. */
+export function Choose({
+  label,
+  find,
+  choices,
+  chosen,
+  onPick,
+  error,
+}: {
+  label: string;
+  find: string;
+  choices: readonly Choice[];
+  chosen: Choice | null;
+  onPick: (id: string | null) => void;
+  error: string | undefined;
+}) {
+  const [text, setText] = useState('');
+  if (chosen !== null) {
+    return (
+      <Field label={label}>
+        <button
+          type="button"
+          className="inv-chosen"
+          aria-label={T.a11y.cambiarInsumo(chosen.name)}
+          onClick={() => {
+            onPick(null);
+          }}
+        >
+          <b>{chosen.name}</b>
+          <Icon name="close" />
+        </button>
+      </Field>
+    );
+  }
+  const found = choices.filter((c) => matches(c.name, text));
+  return (
+    <Field label={label} error={error}>
+      <Find
+        data-first=""
+        aria-invalid={error !== undefined}
+        label={find}
+        value={text}
+        onChange={setText}
+        onKeyDown={(e) => {
+          if (e.key !== 'Enter') return;
+          e.preventDefault();
+          if (text !== '' && found.length === 1) onPick(found[0]?.id ?? null);
+        }}
+      />
+      <span className="sr-only" role="status">
+        {text === '' ? '' : T.a11y.resultados(found.length)}
+      </span>
+      {found.length > 0 ? (
+        <ul className="inv-options">
+          {found.slice(0, 5).map((c) => (
+            <li key={c.id}>
+              <button
+                type="button"
+                onClick={() => {
+                  onPick(c.id);
+                }}
+              >
+                {c.name}
+                {c.detail !== undefined && <span className="mono">{c.detail}</span>}
+              </button>
+            </li>
+          ))}
+        </ul>
+      ) : (
+        text !== '' && <p className="hint">{T.vacios.sinResultados(text)}</p>
+      )}
+    </Field>
+  );
+}
+
+export function Mark({ item }: { item: Item }) {
+  if (!isLow(item)) return null;
+  const { have } = item;
+  return (
+    <span className="inv-badge">
+      {have < 0n ? T.insumos.negativo : have === 0n ? T.insumos.seAcabo : T.insumos.quedaPoco}
+    </span>
+  );
+}
+
+export const costText = (i: Ingredient): string =>
+  i.current_cost == null
+    ? T.insumos.sinCosto
+    : T.insumos.costoPor(bigCost(i.current_cost, i.base_unit), big(i.base_unit));
+
+export function MarginText({ margin }: { margin: Margin }) {
+  const { pct, goal, reaches } = margin;
+  return (
+    <span className={reaches ? 'inv-margin' : 'inv-margin is-under'}>
+      <span className="sr-only">{T.a11y.margen(pct, goal, reaches)}</span>
+      <b className="mono" aria-hidden="true">
+        {pct}
+      </b>
+      <small aria-hidden="true">{T.recetas.meta(goal)}</small>
+    </span>
+  );
+}
+
+/** While a list loads, or when it could not. */
+export function Loading({ failed, reload }: { failed: string | null; reload: () => void }) {
+  if (failed === null) {
+    return (
+      <p className="progress">
+        <Spinner />
+        {T.shell.cargando}
+      </p>
+    );
+  }
+  return (
+    <div className="stack">
+      <p className="notice notice-error" role="alert">
+        {failed}
+      </p>
+      <button type="button" className="btn btn-outline" onClick={reload}>
+        {T.shell.reintentar}
+      </button>
+    </div>
+  );
+}

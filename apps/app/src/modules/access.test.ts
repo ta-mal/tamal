@@ -89,9 +89,9 @@ describe('what each role sees', () => {
     const inventory = moduleById('inventory');
     const sections = (role: Role) =>
       visibleSections(inventory, ROLE_PERMISSIONS[role]).map((section) => section.id);
-    expect(sections('kitchen')).toEqual(['stock', 'ingredients', 'counts', 'waste', 'production']);
-    // Support reads the storeroom but does not count it.
-    expect(sections('support')).toEqual(['stock', 'ingredients', 'waste', 'production']);
+    expect(sections('kitchen')).toEqual(['stock']);
+    // Recipes carry costs.
+    expect(sections('support')).toEqual(['stock', 'recipes']);
   });
 
   it('a POS entry carries its one section; a module entry carries the sections it opens', () => {

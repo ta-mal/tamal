@@ -247,13 +247,14 @@ export function ManagerApp({ onBack }: { onBack: () => void }) {
     void (async () => {
       try {
         const answer = await api.call('getMe');
-        // The places to pick from, for an account that may pair a tablet, set up the floor or
-        // manage the team.
+        // The places to pick from, for an account that may pair a tablet, set up the floor,
+        // manage the team or see the storeroom (the kitchen's too).
         const needsPlaces =
           answer.permissions.includes('devices.manage') ||
           answer.permissions.includes('catalog.write') ||
           answer.permissions.includes('staff.manage') ||
-          answer.permissions.includes('costing.read');
+          answer.permissions.includes('costing.read') ||
+          answer.permissions.includes('inventory.read');
         const locations = !needsPlaces
           ? []
           : answer.all_locations
