@@ -268,3 +268,55 @@ def test_a_pin_session_reads_no_money(pins: Pins) -> None:
     listed = pins.api.get(COUNTS, headers=pin, params={"location_id": str(pins.rig.here)})
     assert listed.status_code == 200  # the demo's count is there, without its money
     assert [x["difference_value"] for x in listed.json()["items"]] == [None]
+
+
+def _receipt(b: Books, ing: str, paid: int) -> str:
+    return str(b.ok("POST", "/v1/inventory/receipts", 201, json={
+        "location_id": str(b.w.loc), "ingredient_id": ing, "qty": "5", "unit": "kg",
+        "paid": paid})["id"])  # fmt: skip
+
+
+def test_a_wrong_price_taken_back_does_not_stay_in_the_count(b: Books) -> None:
+    beef = b.ingredient("Res", "0.20", "1000")
+    wrong = _receipt(b, beef, 10_000_000)  # $100,000 instead of $1,000: $20 a gram
+    id = b.count((beef, "5900"))
+    assert (b.line(id, beef)["difference_value"], b.shortage()) == (-200_000, 200_000)
+    b.ok("POST", f"/v1/purchases/{wrong}/reverse")
+    line = b.line(id, beef)  # 4,900 g more than the 1,000 there were, at $0.20
+    assert Decimal(line["unit_cost"]) == Decimal("0.2")
+    assert (line["difference_qty"], line["difference_value"]) == ("4900", 98_000)
+    assert b.shortage() == -98_000
+    assert b.listed()["items"][0]["difference_value"] == 98_000
+    assert b.w.one("select on_hand from public.stock_level where ingredient_id = %s",
+                   UUID(beef)) == 5900  # fmt: skip
+    b.move(beef, "sale", "-100", _now() - dt.timedelta(hours=1))  # late: at the right cost too
+    assert b.line(id, beef)["difference_value"] == 100_000
+    b.ok("DELETE", f"{COUNTS}/{id}", 204)
+    assert b.shortage() == 0
+
+
+def test_only_the_counts_that_used_the_price_change(b: Books) -> None:
+    beef = b.ingredient("Res", "0.20", "1000")
+    before = b.count((beef, "900"))
+    first = _receipt(b, beef, 150_000)  # $0.30
+    between = b.count((beef, "5800"))
+    second = _receipt(b, beef, 200_000)  # $0.40
+    after = b.count((beef, "10700"))
+    b.ok("POST", f"/v1/purchases/{second}/reverse")
+    costs = [Decimal(b.line(x, beef)["unit_cost"]) for x in (before, between, after)]
+    assert costs == [Decimal("0.2"), Decimal("0.3"), Decimal("0.3")]
+    b.ok("POST", f"/v1/purchases/{first}/reverse")
+    costs = [Decimal(b.line(x, beef)["unit_cost"]) for x in (before, between, after)]
+    assert costs == [Decimal("0.2")] * 3
+    total = sum(x["difference_value"] for x in b.listed()["items"])
+    assert total == -b.shortage()
+
+
+def test_with_no_price_left_the_difference_has_no_cost(b: Books) -> None:
+    salt = b.ingredient("Sal", None, "100")
+    wrong = _receipt(b, salt, 10_000_000)
+    id = b.count((salt, "5000"))
+    b.ok("POST", f"/v1/purchases/{wrong}/reverse")
+    line = b.line(id, salt)
+    assert (line["unit_cost"], line["difference_value"]) == (None, None)
+    assert b.shortage() == 0
