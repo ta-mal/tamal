@@ -320,3 +320,28 @@ def test_with_no_price_left_the_difference_has_no_cost(b: Books) -> None:
     line = b.line(id, salt)
     assert (line["unit_cost"], line["difference_value"]) == (None, None)
     assert b.shortage() == 0
+
+
+def test_waste_at_a_wrong_price_is_corrected_and_can_still_be_undone(b: Books) -> None:
+    beef = b.ingredient("Res", "0.20", "1000")
+    wrong = _receipt(b, beef, 10_000_000)
+    kept, undone, after = (
+        b.ok("POST", "/v1/inventory/waste", 201, json={
+            "location_id": str(b.w.loc), "subject_kind": "ingredient", "subject_id": beef,
+            "qty": qty, "unit": "g", "reason_code": "other",
+            "occurred_at": _now().isoformat()})["id"]
+        for qty in ("100", "50", "10")
+    )  # fmt: skip
+    b.ok("DELETE", f"/v1/inventory/waste/{undone}", 204)
+
+    def wasted() -> int:
+        return int(b.w.one("select -sum(value) from public.stock_movement where kind = 'waste'"
+                           " and ingredient_id = %s", UUID(beef)))  # fmt: skip
+
+    assert wasted() == 220_000
+    b.ok("POST", f"/v1/purchases/{wrong}/reverse")
+    assert wasted() == 2_200
+    assert b.w.one("select value from public.waste_entry_cost where waste_entry_id = %s",
+                   UUID(kept)) == 2_000  # fmt: skip
+    b.ok("DELETE", f"/v1/inventory/waste/{after}", 204)
+    assert wasted() == 2_000

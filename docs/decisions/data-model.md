@@ -147,7 +147,7 @@ Status (2026-12-22): `card_terminal` (TM-1400, contract v0.73.0, migration `2026
 - Status: active
 - Recorded by: PR #279, author p0sin, merged by p0sin; no review. Design from T9.
 - Why: the ledger can always explain itself, which makes "theoretical versus real" credible.
-- What it means: `stock_movement` is never updated or deleted; stock on hand is its sum; a replayed sale line cannot discount twice. `stock_count_expected` needs `inventory.write`, so the kitchen does not see expected quantities. Expenses and payroll are `finance.read`, never by PIN. The alert vocabulary is `kind: low_stock | price_increase | inventory_variance | margin_breach` and `status: open | acknowledged | resolved`; `price_jump` is renamed `price_increase`.
+- What it means: `stock_movement` is never updated or deleted (since TM-1470 its `unit_cost` and `value` are corrected when their price is taken back, nothing else); stock on hand is its sum; a replayed sale line cannot discount twice. `stock_count_expected` needs `inventory.write`, so the kitchen does not see expected quantities. Expenses and payroll are `finance.read`, never by PIN. The alert vocabulary is `kind: low_stock | price_increase | inventory_variance | margin_breach` and `status: open | acknowledged | resolved`; `price_jump` is renamed `price_increase`.
 - Links: PR #279, `docs/tamal/01-architecture.md` T9, `docs/tamal/02-data-model.md` section 4.
 
 ### 2026-12-02 · Live orders have their own tables; closed sales feed the existing fact tables

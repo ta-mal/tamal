@@ -56,7 +56,7 @@ Status (2026-12-22): card fees are by card terminal, each with its percentage (T
   - A line left out of both still counts only in the purchase's total and is still said (TM-1377 holds for it). So is a line whose expense was later deleted by hand.
   - Cancelling the purchase deletes its expenses, its costs and its stock together, or nothing. Both need `finance.write` when there is an expense.
   - What was counted wins (#1463) over a cancelled purchase too: with a count after it came in, the stock stays as counted and that count's shortage shrinks by the purchase (it may become a surplus).
-  - TM-1470: when a price is taken back (a cancelled purchase, an undone import), the counts that used it take the cost left for their day; the stock does not move and the ledger keeps both entries. Sales and waste of those hours keep the cost they had.
+  - TM-1470, TM-1472: when a price is taken back (a cancelled purchase, an undone import), the sales, returns, waste, adjustments and counts that used it take the cost left for their day, so the profit of those days changes. Quantities do not move. Arturo decided it for sales and waste (2026-12-24). A cost typed over another by hand is a new price, not a correction: what was sold before keeps its cost.
   - An ingredient's cost is its paid lines' total without IVA over their quantity, rounded once; a free line adds stock and leaves the cost.
 - Links: #202, `supabase/migrations/20261224230000_supplier_invoices.sql`, `apps/api/tests/pos/test_purchases_route_db.py`.
 
