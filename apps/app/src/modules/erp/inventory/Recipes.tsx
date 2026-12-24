@@ -39,10 +39,10 @@ function Cells({ row }: { row: RecipeRow }) {
 }
 
 /** Recetas: what each dish costs and leaves, the ones that need work first. */
-export function Recipes({ access, place, tabs, picker }: SectionProps) {
+export function Recipes({ access, place, tabs, picker, asked }: SectionProps) {
   const { api, onExpired, canWrite } = access;
   const [text, setText] = useState('');
-  const [open, setOpen] = useState<string | null>(null);
+  const [open, setOpen] = useState<string | null>(asked);
   const { data, failed, reload } = useServerData<{
     dishes: DishCost[];
     ingredients: Ingredient[];

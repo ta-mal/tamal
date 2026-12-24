@@ -124,7 +124,8 @@ def _goods(purchase: pu.Purchase) -> dict[UUID, tuple[Decimal, int]]:
 
 @dataclass
 class Price:
-    """The cost a purchase gave an ingredient, and what it replaced (its IVA box too)."""
+    """The cost a purchase gave an ingredient, or a person (with an id of its own), and what it
+    replaced (its IVA box too)."""
 
     purchase_id: UUID
     before: Decimal | None
@@ -168,6 +169,9 @@ class InventoryState:
         # by `Idempotency-Key`: a retry is the same import.
         self.imports: dict[UUID, tuple[Changes[inv.Ingredient], Changes[inv.Recipe]]] = {}
         self.import_keys: dict[str, inv.ImportResult] = {}
+        # The alerts (`alerts`), by kind and subject, and how bad each was when it was seen.
+        self.alerts: dict[tuple[f.AlertKind, UUID], f.Alert] = {}
+        self.seen_level: dict[UUID, Decimal] = {}
 
     # Ingredients ------------------------------------------------------------------------------
 
@@ -194,6 +198,9 @@ class InventoryState:
     def update(self, old: inv.Ingredient, body: inv.IngredientUpdate) -> inv.Ingredient:
         row = patched(old, body)
         if body.unit_cost is not None:
+            if body.unit_cost != old.current_cost:
+                typed = Price(uuid4(), old.current_cost, body.unit_cost, old.buys_with_iva)
+                self.prices.setdefault(old.id, []).append(typed)
             row = row.model_copy(update={"current_cost": body.unit_cost})
         self.ingredients[row.id] = row
         return row

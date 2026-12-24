@@ -5,6 +5,7 @@ import os
 from fastapi import APIRouter
 
 from . import (
+    alerts,
     core,
     costing,
     dashboard,
@@ -63,6 +64,7 @@ router.include_router(stock_entries.router)  # TM-184: goods in, waste and quick
 router.include_router(purchases.router)  # TM-202: purchases and a supplier's CFDI
 router.include_router(purchases.upload)
 router.include_router(costing.router)  # TM-188: what each dish costs
+router.include_router(alerts.router)  # TM-212: what needs a look
 router.include_router(dashboard.router)  # TM-1111: the owner's dashboard
 router.include_router(finance.router)  # TM-193: expense categories and expenses
 router.include_router(files.router)  # TM-1116: a receipt photo, private, with short-lived links

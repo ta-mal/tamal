@@ -1,5 +1,5 @@
 /**
- * Generated from packages/api-contracts/openapi/tamal.v1.json (contract 0.89.0).
+ * Generated from packages/api-contracts/openapi/tamal.v1.json (contract 0.90.0).
  * Do not edit: run `pnpm generate:api`.
  */
 import type {
@@ -3337,6 +3337,32 @@ export const operations = {
     mock: null,
     deprecated: false,
   },
+  reopenAlert: {
+    operationId: 'reopen_alert',
+    operationName: 'reopenAlert',
+    method: 'DELETE',
+    path: '/v1/alerts/{id}/ack',
+    url: '/v1/alerts/{id}/ack',
+    route: 'DELETE /v1/alerts/:id/ack',
+    tag: 'alerts',
+    tags: ['Alerts'],
+    pathParams: [
+      {
+        name: 'id',
+        key: 'id',
+      },
+    ],
+    queryParams: [],
+    serialization: {
+      explode: [],
+      arrayFormat: [],
+      deepObject: [],
+      explodeOnly: true,
+    },
+    body: null,
+    mock: null,
+    deprecated: false,
+  },
   replaceSalesGoals: {
     operationId: 'replace_sales_goals',
     operationName: 'replaceSalesGoals',
@@ -5312,6 +5338,14 @@ export type OperationTypes = {
     body: DeviceUpdate;
     headers: never;
     response: Device;
+    error: ErrorResponse;
+  };
+  reopenAlert: {
+    pathParams: { id: string };
+    query: never;
+    body: never;
+    headers: never;
+    response: Alert;
     error: ErrorResponse;
   };
   replaceSalesGoals: {

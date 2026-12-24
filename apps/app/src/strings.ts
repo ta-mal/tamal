@@ -1937,6 +1937,7 @@ export const S = {
     groups: GROUPS_ES,
     more: 'Más',
     moreTitle: 'Más secciones',
+    pending: 'pendientes',
     close: 'Cerrar',
     building: 'En construcción',
     notYet: 'Esta pantalla todavía no existe. Aquí va a estar:',

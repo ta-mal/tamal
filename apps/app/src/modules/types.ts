@@ -49,6 +49,8 @@ export interface ModuleScreenProps {
   /** The section on screen, when the navigation also chooses it (`railSections`). */
   section?: string | undefined;
   onSection?: ((id: string) => void) | undefined;
+  /** Goes to another module of the navigation; undefined when this person cannot open it. */
+  toModule?: ((id: ModuleId) => (() => void) | undefined) | undefined;
 }
 
 export interface ModuleDefinition {

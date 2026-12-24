@@ -36,12 +36,15 @@ export function navigation(page: Page): Locator {
   return page.getByRole('navigation', { name: 'Secciones' });
 }
 
-/** The names of the places in the navigation on screen, in order ("Más" left out). */
+/** The names of the places in the navigation on screen, in order ("Más" and the number of alerts
+ * left out). */
 export async function places(page: Page): Promise<string[]> {
   const nav = navigation(page);
   await expect(nav).toBeVisible();
   const names = await nav.getByRole('button').allInnerTexts();
-  return names.map((name) => name.trim()).filter((name) => name !== 'Más');
+  return names
+    .map((name) => (name.trim().split('\n')[0] ?? '').trim())
+    .filter((name) => name !== 'Más');
 }
 
 /** Signs in on the manager's side with one of the mock's demo accounts. */

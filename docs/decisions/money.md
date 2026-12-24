@@ -6,6 +6,7 @@ Owner: both founders. Rules: `docs/tamal/03-api-contract.md` section 4, `tamal_c
 
 Status (2026-12-22): card fees are by card terminal, each with its percentage (TM-1400, contract v0.73.0, waits on ERMO's approval); inventory shortages (TM-1375, contract v0.71.0) and waste (TM-1356, contract v0.69.0) are subtracted from the profit, both wait on ERMO's approval; a cost the statement counts as $0 is always said (TM-1376), and so are unlinked purchases and held orders (TM-1377); delivery app commissions have a ready expense category (TM-1378); integer centavos; prices include IVA; one totals engine; POS sales facts take its amounts, within provisional plausibility bounds that wait on ERMO (TM-291, on main with #332).
 
+- 2026-12-24: #212 (in progress, branch `TM-212-alerts`, contract v0.90.0, migration): the four alerts, with the figures of Conteos and Costos (entry below, proposed).
 - 2026-12-24: #208 (in progress, branch `TM-208-count-differences`, no contract change, no migration): what each count found missing, in units and pesos (entry below, proposed).
 - 2026-12-24: #202 (in progress, branch `TM-202-supplier-invoices`, contract v0.86.0, migration): an invoice line saved as an expense is subtracted once and leaves the "compras sin insumo" sentence (entry below, proposed).
 - 2026-12-17: #175 (in progress, branch `TM-175-cash-leftovers`, no contract change): the corte of a closed shift says when the shift is held (entry below, proposed).
@@ -33,6 +34,21 @@ Status (2026-12-22): card fees are by card terminal, each with its percentage (T
 - Pay-at-table commission is in `product-scope.md`, "Pay-at-table QR".
 
 ## Decisions
+
+### 2026-12-24 · When an alert starts, comes back and ends: TM-212
+
+- Status: proposed
+- Recorded by: the TM-212 PR (author p0sin; no review yet). The rules and the screen ("Lista corta") were approved by Arturo (issue #212).
+- Why: an alert a day per problem is noise, and an alert that disagrees with Conteos or Costos is not believed.
+- What it means:
+  - Four kinds: a stock under its minimum (not at it), a cost that rose 20 % or more against the one before it (falls say nothing), the shortages over tolerance of a count (the "Faltó" of Conteos, not every difference), each ingredient until it is counted again there (Arturo, 2026-12-24), and a dish over its effective food cost target (the figures of Costos).
+  - The cost of a day is the last one set for it, so a purchase corrected the same day is not a rise. The ratio is rounded to four decimals, because a cost is (0.666667 to 0.8 is 20 %). A rise lasts until the cost is less than 20 % over what it was; another rise of 20 % meanwhile is the same alert, told against the newer cost.
+  - One alert per problem. Seen, it is open again only when worse as people read it: more centavos per kg, L or piece, a margin a tenth of a point lower, or a low stock at 0 or less. A count's shortage that changes with a late sale does not reopen it.
+  - What ended is forgotten: the next time is a new alert, also when a stock recovered and fell again between two reads (the ledger says so).
+  - The day a price rose is not the problem: an invoice entered late or cancelled moves it and a seen alert stays seen. It is a new one only if the cost went under the line and rose again with prices entered after the row was last written.
+  - Marking as seen says what was on screen (`level`); if it is worse by then, it stays open. A manager of one branch may mark a price, which is the whole restaurant's; `support` marks nothing.
+  - The rules run when the alerts are read (`GET /v1/alerts`, the dashboard), never on a sale. The earlier plan's rules (15 % either way, one row a day) stay in the database unused, and their rows are not shown.
+- Links: #212, `supabase/migrations/20261225110000_alerts.sql`, `apps/api/tests/pos/test_alerts_route_db.py`, `docs/tamal/03-api-contract.md` section 6.
 
 ### 2026-12-24 · What a count found missing is what the ledger says now: TM-208
 

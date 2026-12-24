@@ -99,6 +99,9 @@ UnitPrice = Annotated[
     Decimal,
     *_decimal(20, 6, "Pesos per unit as a decimal string (not centavos), net of IVA.", "0.185"),
 ]
+AlertLevel = Annotated[
+    Decimal, *_decimal(28, 6, "How bad an alert is, higher is worse, as a decimal string.", "222")
+]
 Pct = Annotated[
     Decimal, *_decimal(7, 4, "Percent points as a decimal string: '34.1' means 34.1 %.", "34.1")
 ]

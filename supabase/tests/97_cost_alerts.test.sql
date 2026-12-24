@@ -5,6 +5,9 @@
 begin;
 select * from no_plan();
 
+-- This file's own rows: set aside the alerts a read left in the seeded restaurant (rolled back at the end).
+delete from public.alert;
+
 \set TENANT '03299e41-28bd-5779-bcc6-0e5e76580fad'
 \set CENTRO '705e8e51-376b-5785-adbb-405eff4e2a22'
 \set POLANCO 'fdda5e3b-6bcd-5c48-a6de-f524be37463e'

@@ -12,8 +12,8 @@ from fastapi import Depends
 
 from tamal_contracts import finance as f
 from tamal_contracts import inventory as inv
-from tamal_contracts.permissions import Permission
-from tamal_mock_api.kit import UserAuth
+from tamal_contracts.permissions import Permission, Role
+from tamal_mock_api.kit import UserAuth, forbidden
 from tamal_mock_api.routes_core import me_of
 
 COST_ALERTS = frozenset(
@@ -35,6 +35,12 @@ def spends(auth: UserAuth) -> bool:
 
 
 Spends = Annotated[bool, Depends(spends)]
+
+
+def not_support(auth: UserAuth) -> None:
+    """#212: Tamal's support reads the alerts of a restaurant and marks none."""
+    if me_of(auth.credentials if auth else "").role is Role.support:
+        raise forbidden()
 
 
 def ingredient(row: inv.Ingredient, auth: UserAuth) -> inv.Ingredient:

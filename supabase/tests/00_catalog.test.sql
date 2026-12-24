@@ -85,6 +85,8 @@ select set_eq($$select p.proname::text from pg_proc p where p.pronamespace = 'ap
                     'ingredient_import_guard', 'import_ingredients', 'undo_ingredient_import',
                     -- TM-202: an account imports a supplier's invoice and confirms it; what cancelling changes, read as the caller
                     'import_purchase', 'confirm_purchase', 'purchase_cancel_preview',
+                    -- TM-212: a member's read makes the alerts match what is wrong now; an account marks one as seen
+                    'refresh_alerts', 'set_alert_seen',
                     -- TM-188: what a dish costs and the price that hits the target, read as the caller
                     'price_step_cents', 'suggested_price', 'dish_cost_live', 'dish_costs', 'dish_cost_components',
                     -- TM-190: the card fee setting and the IVA the bank charges on it, for the margin after the card fee
@@ -400,8 +402,10 @@ select is((select count(*) from pg_constraint k
 select is((select count(*) from pg_constraint k
            join pg_class child on child.oid = k.conrelid and child.relnamespace = 'public'::regnamespace
            join pg_class parent on parent.oid = k.confrelid and parent.relnamespace = 'public'::regnamespace
-           where k.contype = 'f' and k.confdeltype <> 'r'),
-          0::bigint, 'every foreign key restricts deletes');
+           where k.contype = 'f' and k.confdeltype <> 'r'
+             -- TM-212: an alert is worked out from what it points at, so it goes with it (an undone count or import)
+             and (child.relname, k.confdeltype) <> ('alert', 'c')),
+          0::bigint, 'every foreign key restricts deletes (an alert goes with its subject)');
 select is((select count(*) from pg_class c where c.relnamespace = 'public'::regnamespace and c.relkind = 'r'
            and exists (select 1 from pg_attribute a where a.attrelid = c.oid and a.attname = 'tenant_id' and not a.attisdropped)
            and not exists (select 1 from pg_constraint k where k.conrelid = c.oid and k.contype in ('u','p')

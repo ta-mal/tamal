@@ -4,7 +4,7 @@ The profit is NOT computed here: it is the income statement's total (`finance.re
 for the range and for the same-length range just before it, so the two screens always agree. Only
 the tickets (closed, not voided, as `app.v_daily_sales` counts them) are read apart. Ranking dishes
 (#1112) comes from `app.read_dish_performance`, on the income statement's cost basis;
-`detected_losses` waits for counts, and `open_alerts` for alerts.
+`detected_losses` waits for counts; `open_alerts` is the count of `GET /v1/alerts` (#212).
 """
 
 import calendar
@@ -21,6 +21,7 @@ from tamal_contracts import finance as f
 from tamal_contracts.common import MAX_CENTS
 from tamal_contracts.permissions import Permission as P
 
+from .alerts import open_alerts
 from .core import perm
 from .errors import unavailable
 from .finance import RETRY_AFTER, STATEMENT_TIMEOUT, log, read_statement
@@ -203,7 +204,7 @@ def get_dashboard(
         average_ticket=_metric(average(n.net_sales, t_now), average(b.net_sales, t_before)),
         top_items=top,
         bottom_items=bottom,
-        open_alerts=0,
+        open_alerts=open_alerts(s, location_id),
         detected_losses=None,
         quality=now.quality,
     )

@@ -113,6 +113,34 @@
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+/* how many alerts wait, on a corner of the icon; beside the name where the rail has names */
+.nav-item:has(> .nav-count) {
+  position: relative;
+}
+.nav-count {
+  min-width: 24px;
+  margin-left: auto;
+  padding: 1px 7px;
+  border-radius: 99px;
+  background: var(--warning-soft);
+  color: var(--warning-foreground);
+  font-size: 13px;
+  font-weight: 700;
+  line-height: 1.5;
+  text-align: center;
+}
+.nav-count .sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+.nav-item > .nav-count {
+  position: absolute;
+  top: 2px;
+  left: 50%;
+}
 
 .tabbar {
   grid-area: tabbar;
@@ -215,6 +243,9 @@
   .rail .nav-icon .icon {
     width: 20px;
     height: 20px;
+  }
+  .rail .nav-item > .nav-count {
+    position: static;
   }
 }
 

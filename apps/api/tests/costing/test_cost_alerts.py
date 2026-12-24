@@ -37,6 +37,8 @@ def conn() -> Iterator[psycopg.Connection[Any]]:
     if not url:
         pytest.skip("MERMIA_DB_URL is not set")
     with psycopg.connect(url) as c, c.transaction(force_rollback=True):
+        # alerts a read left in the seeded restaurant are not this file's (rolled back)
+        c.execute("delete from public.alert")
         c.execute("select app.compute_dish_costs(%s, '2026-08-17', %s)", (TENANT, TODAY))
         c.execute("set local role service_role")
         yield c

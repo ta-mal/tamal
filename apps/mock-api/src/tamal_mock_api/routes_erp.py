@@ -11,7 +11,7 @@ from tamal_contracts import inventory as inv
 from tamal_contracts import purchasing as pu
 from tamal_contracts.common import ErrorCode, ErrorResponse, Page
 from tamal_contracts.permissions import Permission as P
-from tamal_mock_api import costs, demo, ingredient_import, purchasing
+from tamal_mock_api import alerts, costs, demo, ingredient_import, purchasing
 from tamal_mock_api.costs import SeesCosts, Spends
 from tamal_mock_api.inventory import in_scope
 from tamal_mock_api.kit import (
@@ -705,6 +705,13 @@ def get_reorder_suggestions(location_id: LocationId) -> pu.ReorderSuggestions:
 # Costing -------------------------------------------------------------------------------------
 
 
+def _dish_costs(category_id: UUID | None = None) -> list[f.DishCost]:
+    return [
+        STATE.inventory.dish_cost(r.menu_item_id, r, demo.ITEM.get(r.menu_item_id))
+        for r in demo.dish_costs(category_id, lambda m: STATE.target_of(m.id))
+    ]
+
+
 @router.get(
     "/costing/dishes",
     tags=["Costing"],
@@ -720,10 +727,7 @@ def list_dish_costs(
     limit: Limit = 200,
     cursor: CursorParam = None,
 ) -> Page[f.DishCost]:
-    rows = [
-        STATE.inventory.dish_cost(r.menu_item_id, r, demo.ITEM.get(r.menu_item_id))
-        for r in demo.dish_costs(category_id, lambda m: STATE.target_of(m.id))
-    ]
+    rows = _dish_costs(category_id)
     return page(
         [r for r in rows if over_target is None or r.over_target is over_target], limit, cursor
     )
@@ -1018,9 +1022,11 @@ def replace_sales_goals(location_id: UUID, body: f.SalesGoalWeekPut) -> f.SalesG
     **perm(P.finance_read),
 )
 def get_dashboard(start: Start, end: End, location_id: OptionalLocation = None) -> f.Dashboard:
-    return demo.dashboard().model_copy(
-        update={"start": start, "end": end}
-    )  # TM-1111: the asked range
+    told = alerts.refresh(STATE.inventory, _dish_costs())
+    waiting = sum(a.status is f.AlertStatus.open for a in told)
+    return demo.dashboard().model_copy(  # TM-1111: the asked range
+        update={"start": start, "end": end, "open_alerts": waiting}
+    )
 
 
 @router.get(
@@ -1041,7 +1047,8 @@ def get_sales_report(
     summary="List alerts",
     description="A caller without `costing.read` (a PIN session) gets no cost alert: "
     "`price_increase`, `inventory_variance` and `margin_breach` carry prices, a count's money "
-    "or a dish's food cost.",
+    "or a dish's food cost. A seen alert is open again when its problem gets worse. Without "
+    "`status`, the ones that ended (`resolved`) are left out.",
     **perm(P.alerts_read),
 )
 def list_alerts(
@@ -1052,23 +1059,36 @@ def list_alerts(
     limit: Limit = 50,
     cursor: CursorParam = None,
 ) -> Page[f.Alert]:
-    rows = [a for a in demo.ALERTS if kind is None or a.kind is kind]
+    rows = [
+        a for a in alerts.refresh(STATE.inventory, _dish_costs()) if kind is None or a.kind is kind
+    ]
     rows = [a for a in rows if sees_costs or a.kind not in costs.COST_ALERTS]
     return page([a for a in rows if status is None or a.status is status], limit, cursor)
 
 
 @router.post(
-    "/alerts/{id}/ack", tags=["Alerts"], summary="Mark an alert as seen", **perm(P.alerts_read)
+    "/alerts/{id}/ack",
+    tags=["Alerts"],
+    summary="Mark an alert as seen",
+    description="For everybody who sees it. If it is worse by now than the `level` sent, it is "
+    "left `open` and answered as it is. `support` only reads: `403`.",
+    dependencies=[Depends(costs.not_support)],
+    **perm(P.alerts_read),
 )
 def acknowledge_alert(id: UUID, body: f.AlertAck) -> f.Alert:
-    alert = find(demo.ALERTS, id, "alert")
-    return alert.model_copy(
-        update={
-            "status": f.AlertStatus.acknowledged,
-            "acknowledged_by": demo.MARISOL,
-            "acknowledged_at": _now(),
-        }
-    )
+    return alerts.mark(STATE.inventory, id, True, body.level)
+
+
+@router.delete(
+    "/alerts/{id}/ack",
+    tags=["Alerts"],
+    summary="Mark an alert as not seen",
+    description="Undoes `POST .../ack`: the alert is open again if its problem still lasts.",
+    dependencies=[Depends(costs.not_support)],
+    **perm(P.alerts_read),
+)
+def reopen_alert(id: UUID) -> f.Alert:
+    return alerts.mark(STATE.inventory, id, False)
 
 
 @router.post(

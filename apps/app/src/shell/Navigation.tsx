@@ -12,6 +12,8 @@ interface NavigationProps {
   /** The rail's choice of section for the current place, and how to change it. */
   section?: string | undefined;
   onSection?: ((id: string) => void) | undefined;
+  /** Alerts nobody has marked as seen: the number on "Alertas". */
+  pendingAlerts?: number;
 }
 
 /**
@@ -20,7 +22,14 @@ interface NavigationProps {
  * app (a container query), so turning a tablet or resizing a window never waits for
  * JavaScript. On the phone, what does not fit goes behind "Más".
  */
-export function Navigation({ destinations, current, onGo, section, onSection }: NavigationProps) {
+export function Navigation({
+  destinations,
+  current,
+  onGo,
+  section,
+  onSection,
+  pendingAlerts = 0,
+}: NavigationProps) {
   const id = useId();
   const sheet = useRef<HTMLDialogElement>(null);
   const moreButton = useRef<HTMLButtonElement>(null);
@@ -29,6 +38,15 @@ export function Navigation({ destinations, current, onGo, section, onSection }: 
 
   const bar = fitToSlots(destinations, TAB_BAR_SLOTS);
   const groups = groupDestinations(destinations);
+
+  const count = (d: Destination) =>
+    d.module.id === 'alerts' &&
+    pendingAlerts > 0 && (
+      <span className="nav-count">
+        {pendingAlerts}
+        <span className="sr-only"> {S.shell.pending}</span>
+      </span>
+    );
 
   /** `parent`: its sections are listed under it, so only the section is the current page. */
   const item = (d: Destination, parent = false) => (
@@ -45,6 +63,7 @@ export function Navigation({ destinations, current, onGo, section, onSection }: 
         <Icon name={d.icon} />
       </span>
       <span className="nav-label">{destinationLabel(d)}</span>
+      {count(d)}
     </button>
   );
 
@@ -163,6 +182,7 @@ export function Navigation({ destinations, current, onGo, section, onSection }: 
                     <b>{destinationLabel(d)}</b>
                     <small>{S.modules[d.module.id].description}</small>
                   </span>
+                  {count(d)}
                 </button>
               </li>
             ))}

@@ -1,0 +1,82 @@
+/* Alertas (#212): what is its own; the list and the windows are Inventario's. */
+.alerts-title {
+  font-size: 26px;
+  font-weight: 700;
+  letter-spacing: -0.03em;
+}
+.inventory .alerts-left {
+  color: var(--muted-foreground);
+}
+.alerts .inv-list:focus {
+  outline: 0;
+}
+.alerts .inv-top {
+  padding-bottom: 8px;
+}
+.alerts .pos-sheet-head h2 {
+  overflow-wrap: anywhere;
+}
+.alerts .inv-sheet .btn {
+  padding-inline: 12px;
+}
+.alert-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 4px;
+  padding: 4px 0;
+}
+.inventory .inv-row.alert-open {
+  grid-template-columns: minmax(0, 1fr);
+}
+.alert-open > b {
+  font-size: 18px;
+  line-height: 1.3;
+  overflow-wrap: anywhere;
+}
+.alert-open > span:last-child {
+  color: var(--muted-foreground);
+  text-wrap: pretty;
+}
+.alert-kind {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--warning-foreground);
+  font-size: 14px;
+  font-weight: 700;
+}
+.alert-kind .icon {
+  width: 17px;
+  height: 17px;
+}
+.alert-row .alert-see {
+  width: 48px;
+  min-height: 48px;
+  padding: 0;
+}
+.alert-see span {
+  display: none;
+}
+.alert-lead {
+  font-size: 18px;
+}
+.alert-list li {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 10px 0;
+  border-top: 1px solid var(--border);
+}
+@media (min-width: 720px) {
+  .alert-row {
+    gap: 12px;
+  }
+  .alert-row .alert-see {
+    width: auto;
+    padding: 0 16px;
+  }
+  .alert-see span {
+    display: inline;
+  }
+}

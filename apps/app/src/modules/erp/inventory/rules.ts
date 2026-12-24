@@ -94,6 +94,17 @@ export function qtyText(value: bigint, unit: BaseUnit): string {
   return value < 0n && !text.startsWith('0 ') ? `−${text}` : text;
 }
 
+/** An amount and its minimum as `qtyText` says them; with the decimals it takes when they would read the same. */
+export function haveAndLeast(have: bigint, least: bigint, unit: BaseUnit): [string, string] {
+  let said: [string, string] = [qtyText(have, unit), qtyText(least, unit)];
+  const exact = (v: bigint, places: number) =>
+    `${v < 0n ? '−' : ''}${decimals(v < 0n ? -v : v, places)} ${unit}`;
+  for (let places = 0; said[0] === said[1] && places <= 6; places += 1) {
+    said = [exact(have, places), exact(least, places)];
+  }
+  return said;
+}
+
 /** What an amount in base units reads in kg, L or pza, as an input's value: "1.5". */
 export const inBig = (base: string | null | undefined, unit: BaseUnit): string => {
   const value = micro(base);
@@ -332,7 +343,8 @@ export interface Margin {
   reaches: boolean;
 }
 const tenths = (pct: string) => Number(divide(100n * ONE - (micro(pct) ?? 0n), ONE / 10n));
-const margin = (real: number, dish: DishCost, reaches?: boolean): Margin => {
+type Target = Pick<DishCost, 'target_food_cost_pct'>;
+const margin = (real: number, dish: Target, reaches?: boolean): Margin => {
   const goal = tenths(dish.target_food_cost_pct);
   return {
     pct: `${String(real / 10)}%`,
@@ -342,7 +354,9 @@ const margin = (real: number, dish: DishCost, reaches?: boolean): Margin => {
 };
 
 /** The margin of what is saved: the server's numbers, and the server says which side it is on. */
-export function savedMargin(dish: DishCost): Margin | null {
+export function savedMargin(
+  dish: Target & Pick<DishCost, 'food_cost_pct' | 'over_target'>,
+): Margin | null {
   if (dish.food_cost_pct === null || dish.food_cost_pct === undefined) return null;
   const goal = tenths(dish.target_food_cost_pct);
   const real = tenths(dish.food_cost_pct);
