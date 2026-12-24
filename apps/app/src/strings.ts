@@ -68,6 +68,10 @@ const MODULES_ES: Readonly<Record<ModuleId, ModuleText>> = {
         label: 'Recetas',
         description: 'Los insumos que compras y la receta de cada platillo.',
       },
+      counts: {
+        label: 'Conteos',
+        description: 'Lo que faltó cada vez que contaste y cuánto dinero es.',
+      },
     },
   },
   purchasing: {

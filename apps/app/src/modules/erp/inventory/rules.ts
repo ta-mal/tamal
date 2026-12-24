@@ -11,8 +11,10 @@ import {
   type StockItem,
   type StockLevel,
   type StockMovement,
+  type VarianceLine,
 } from '@tamal/api-client';
 import { pesos } from '../costing/costing';
+import { businessDay, ZONE } from '../finance/businessDay';
 
 /**
  * The rules of Inventario, with no screen in them. Quantities, costs and percentages are decimal
@@ -203,13 +205,54 @@ export interface Change {
   counted: bigint;
   diff: bigint;
 }
+const least = (unit: BaseUnit) => (unit === 'pza' ? ONE / 20n : ONE / 2n);
 export function countChanges(items: readonly Item[], typed: ReadonlyMap<string, string>): Change[] {
   return items.flatMap((item) => {
     const counted = toBase(item.ingredient, typed.get(item.id) ?? '', big(item.unit));
     if (counted === null) return [];
     const diff = counted - item.have;
-    const least = item.unit === 'pza' ? ONE / 20n : ONE / 2n;
-    return (diff < 0n ? -diff : diff) >= least ? [{ item, counted, diff }] : [];
+    return (diff < 0n ? -diff : diff) >= least(item.unit) ? [{ item, counted, diff }] : [];
+  });
+}
+
+/** What a count found, most money first (as the server sorts it): what passes the tolerance, the
+ * small differences, and the money that was missing in the first ones. */
+export function countFindings(lines: readonly VarianceLine[]) {
+  const seen = lines.flatMap((line) => {
+    const diff = micro(line.difference_qty) ?? 0n;
+    return (diff < 0n ? -diff : diff) >= least(line.base_unit) ? [{ line, diff }] : [];
+  });
+  const over = seen.filter((x) => x.line.over_tolerance);
+  return {
+    over,
+    small: seen.filter((x) => !x.line.over_tolerance),
+    missing: over.reduce((sum, x) => sum - (x.diff < 0n ? (x.line.difference_value ?? 0) : 0), 0),
+  };
+}
+
+/* ---- days ---- */
+
+const DAY = new Intl.DateTimeFormat('es-MX', { day: 'numeric', month: 'short', timeZone: 'UTC' });
+const HOUR = new Intl.DateTimeFormat('es-MX', {
+  hour: '2-digit',
+  minute: '2-digit',
+  hourCycle: 'h23',
+  timeZone: ZONE,
+});
+
+/** "2026-12-19" is "19 dic". */
+export const shortDay = (date: string): string =>
+  DAY.format(new Date(`${date}T12:00:00Z`)).replace('.', '');
+
+/** What tells each count from the others: its day, with its hour when that day has two and its
+ * year when it is not this one. */
+export function countNames(closed: readonly string[], today: string): string[] {
+  const days = closed.map(businessDay);
+  return days.map((day, n) => {
+    const year = day.slice(0, 4);
+    const name = year === today.slice(0, 4) ? shortDay(day) : `${shortDay(day)} ${year}`;
+    const twice = days.indexOf(day) !== days.lastIndexOf(day);
+    return twice ? `${name}, ${HOUR.format(new Date(closed[n] ?? ''))}` : name;
   });
 }
 

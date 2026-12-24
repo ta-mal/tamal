@@ -21,6 +21,7 @@ import {
   per,
   plain,
   qtyText,
+  shortDay,
   shownCost,
   sortMovements,
   wire,
@@ -36,13 +37,12 @@ const KIND: Partial<Record<StockMovement['kind'], keyof typeof T.insumo.movimien
   waste: 'merma',
 }; // the rest are adjustments, as after a count
 
-const DAY = new Intl.DateTimeFormat('es-MX', { day: 'numeric', month: 'short', timeZone: 'UTC' });
 const before = (date: string, days: number) =>
   new Date(Date.parse(`${date}T12:00:00Z`) - days * 86_400_000).toISOString().slice(0, 10);
 function dayText(date: string, today: string): string {
   if (date === today) return T.insumo.hoy;
   if (date === before(today, 1)) return T.insumo.ayer;
-  return DAY.format(new Date(`${date}T12:00:00Z`)).replace('.', '');
+  return shortDay(date);
 }
 
 /** As typed: costs and minimums in kg, L or pieces. */

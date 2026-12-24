@@ -16,6 +16,7 @@ from tamal_contracts import inventory as inv
 from tamal_contracts import purchasing as pu
 from tamal_contracts.catalog import MenuItem
 from tamal_contracts.common import ErrorCode
+from tamal_contracts.variance import over_tolerance, variance
 from tamal_mock_api import demo
 from tamal_mock_api.kit import ApiError, find, not_found, patched
 
@@ -47,6 +48,68 @@ def _today() -> dt.date:
     return dt.datetime.now(demo.TZ).date()
 
 
+# (name, grams expected, grams counted, pesos per gram): the count of a week before the demo's.
+_BEFORE = (
+    ("Bistec de res", D(5200), D(4400), D("0.21")),
+    ("Queso Oaxaca", D(4000), D(3500), D("0.14")),
+    ("Tortilla de maíz", D(6050), D(6000), D("0.022")),
+)
+
+
+def _count_before() -> tuple[inv.Count, list[inv.StockMovement]]:
+    """An earlier count, so another date can be chosen. What it took out had come in just before,
+    so today's stock is still the demo's."""
+    last, id = demo.count(), demo.uid("count:before")
+    when = last.started_at - dt.timedelta(days=7)
+    lines, moves = [], []
+    for name, expected, counted, cost in _BEFORE:
+        like = next(x for x in last.lines if x.name == name)
+        entry = inv.QtyInUnit(qty=counted, unit="g")
+        lines.append(
+            like.model_copy(update={"counted_qty": counted, "entries": [entry], "counted_at": when})
+        )
+        for kind, source, source_id, qty in (
+            (
+                inv.MovementKind.manual_adjustment,
+                inv.MovementSource.adjustment,
+                demo.uid("before:came-in"),
+                expected - counted,
+            ),
+            (
+                inv.MovementKind.count_adjustment,
+                inv.MovementSource.stock_count,
+                id,
+                counted - expected,
+            ),
+        ):
+            moves.append(
+                inv.StockMovement(
+                    id=demo.uid(f"mov:before:{name}:{kind}"),
+                    location_id=demo.LOC,
+                    ingredient_id=like.ingredient_id,
+                    kind=kind,
+                    qty_delta=qty,
+                    unit_cost=cost,
+                    value=_cents(qty * cost),
+                    occurred_at=when,
+                    business_date=when.date(),
+                    source=source,
+                    source_id=source_id,
+                    created_by=demo.MARISOL,
+                )
+            )
+    count = last.model_copy(
+        update={
+            "id": id,
+            "started_at": when,
+            "closed_at": when,
+            "progress": inv.CountProgress(total=len(lines), counted=len(lines)),
+            "lines": lines,
+        }
+    )
+    return count, moves
+
+
 class InventoryState:
     def __init__(self) -> None:
         self.ingredients: dict[UUID, inv.Ingredient] = {i.id: i for i in demo.INGREDIENTS}
@@ -59,12 +122,13 @@ class InventoryState:
                 "target_name": "Platillo del día",
             }
         )
-        self.movements: list[inv.StockMovement] = list(demo.MOVEMENTS)
+        before, found = _count_before()
+        self.movements: list[inv.StockMovement] = [*found, *demo.MOVEMENTS]
         self.waste: list[inv.WasteEntry] = list(demo.WASTE)
         self.receipts: dict[UUID, pu.Purchase] = {}
         # What each receipt replaced: the ingredient's cost and its IVA box.
         self.before_receipt: dict[UUID, tuple[Decimal | None, bool]] = {}
-        self.counts: dict[UUID, inv.Count] = {}
+        self.counts: dict[UUID, inv.Count] = {c.id: c for c in (before, demo.count())}
         # What each import (`ingredient_import`) changed, by id: before and after. And its answer
         # by `Idempotency-Key`: a retry is the same import.
         self.imports: dict[UUID, tuple[Changes[inv.Ingredient], Changes[inv.Recipe]]] = {}
@@ -472,6 +536,9 @@ class InventoryState:
                     ingredient_id=row.id,
                     name=row.name,
                     base_unit=row.base_unit,
+                    storage_area_id=next(
+                        (x.storage_area_id for x in row.levels if x.location_id == demo.LOC), None
+                    ),
                     counted_qty=qty,
                     entries=entries,
                     counted_by=demo.MARISOL,
@@ -503,3 +570,57 @@ class InventoryState:
             raise not_found("count")
         del self.counts[id]
         self._forget(id)
+
+    def variance(self, id: UUID) -> inv.Variance:
+        """As the real API: the difference is what the count's movements add up to."""
+        count = find(list(self.counts.values()), id, "count")
+        assert count.closed_at is not None  # the mock keeps no open count
+        lines = []
+        for x in count.lines:
+            own = [m for m in self.movements if m.ingredient_id == x.ingredient_id]
+            found = [
+                m for m in own if m.source_id == id and m.kind is inv.MovementKind.count_adjustment
+            ]
+            counted = x.counted_qty or D(0)
+            diff = sum((m.qty_delta for m in found), D(0))
+            cost = found[0].unit_cost if found else self.cost(x.ingredient_id)
+            levels = self.ingredients[x.ingredient_id].levels
+            own_pct = next((v.tolerance_pct for v in levels if v.location_id == demo.LOC), None)
+            pct = demo.SETTINGS.variance_tolerance_pct if own_pct is None else own_pct
+            since = max(
+                (
+                    c.closed_at
+                    for c in self.counts.values()
+                    if c.closed_at is not None
+                    and c.closed_at < count.closed_at
+                    and c.location_id == count.location_id
+                    and any(y.ingredient_id == x.ingredient_id for y in c.lines)
+                ),
+                default=dt.datetime.min.replace(tzinfo=dt.UTC),
+            )
+            wasted = sum(
+                (
+                    -m.qty_delta
+                    for m in own
+                    if m.kind is inv.MovementKind.waste and since < m.occurred_at <= count.closed_at
+                ),
+                D(0),
+            )
+            lines.append(
+                inv.VarianceLine(
+                    ingredient_id=x.ingredient_id,
+                    name=x.name,
+                    base_unit=x.base_unit,
+                    storage_area_id=x.storage_area_id,
+                    expected_qty=counted - diff,
+                    counted_qty=counted,
+                    difference_qty=diff,
+                    unit_cost=cost,
+                    difference_value=None if cost is None else sum(m.value or 0 for m in found),
+                    tolerance_pct=pct,
+                    over_tolerance=over_tolerance(counted - diff, diff, pct),
+                    waste_qty=wasted,
+                )
+            )
+        areas = [(a.id, a.name) for a in demo.STORAGE_AREAS]
+        return variance(id, count.location_id, count.closed_at, lines, areas)

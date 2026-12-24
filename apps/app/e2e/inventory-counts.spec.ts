@@ -1,0 +1,128 @@
+import { AxeBuilder } from '@axe-core/playwright';
+import { expect, type Page, test } from './scoped';
+import { navigation, signInDemo } from './shell-helpers';
+
+/**
+ * Conteos (#208), against the mock API, with a storeroom of its own per test (`scoped.ts`): the
+ * demo's count of 1 December found 2 kg of bistec missing ($420), the one before, on 24 November,
+ * $238 of bistec and cheese.
+ */
+const missing = (page: Page) =>
+  page.getByRole('list', { name: 'Lo que faltó, primero lo que más dinero es' });
+const picker = (page: Page) => page.getByLabel('Ver el conteo del');
+const click = (page: Page, name: string) => page.getByRole('button', { name, exact: true }).click();
+
+async function openCounts(page: Page, who: 'gerente' | 'dueño' = 'dueño'): Promise<void> {
+  await signInDemo(page, who);
+  const more = navigation(page).getByRole('button', { name: 'Más' });
+  if (await more.isVisible()) {
+    await more.click();
+    await page
+      .getByRole('dialog', { name: 'Más secciones' })
+      .getByRole('button', { name: /^Inventario/ })
+      .click();
+  } else await navigation(page).getByRole('button', { name: 'Inventario' }).click();
+  await click(page, 'Conteos');
+}
+
+/** Contar, one ingredient in kilos, and save. */
+async function count(page: Page, name: string, qty: string): Promise<void> {
+  await click(page, 'Contar');
+  await page.getByLabel(`¿Cuánto hay de ${name}? En kg`).fill(qty);
+  await click(page, 'Revisar conteo');
+  await click(page, 'Guardar conteo');
+  await expect(page.getByText(/^Conteo guardado/).first()).toBeVisible();
+}
+
+for (const [device, width, height] of [
+  ['laptop', 1280, 850],
+  ['phone', 390, 844],
+] as const) {
+  test.describe(`Conteos (#208), ${device}`, () => {
+    test.use({ viewport: { width, height } });
+
+    test('opens on the last count, with the small differences folded', async ({ page }) => {
+      await openCounts(page);
+      await expect(page.getByText('Faltó $420.00')).toBeVisible();
+      await expect(picker(page).locator('option')).toHaveText(['1 dic', '24 nov']);
+      await expect(missing(page).getByRole('listitem')).toHaveText([
+        /Bistec de res.*Debía haber 6\.3\skg\. Contaste 4\.3\skg\..*\$420\.00.*2 kg menos/,
+      ]);
+      const cheese = page.getByText('Queso Oaxaca');
+      await expect(cheese).toBeHidden();
+      await page.getByText('2 diferencias pequeñas').click();
+      await expect(cheese).toBeVisible();
+      await expect(page.getByText('Son de 3% o menos. No se suman.')).toBeVisible();
+
+      const axe = await new AxeBuilder({ page }).include('.inventory').analyze();
+      expect(axe.violations).toEqual([]);
+      const wide = await page.evaluate(
+        () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
+      );
+      expect(wide).toBeLessThanOrEqual(0);
+    });
+
+    test('another date is one choice away, most money first', async ({ page }) => {
+      await openCounts(page);
+      await picker(page).focus();
+      await picker(page).selectOption('24 nov');
+      await expect(page.getByText('Faltó $238.00')).toBeVisible();
+      await expect(missing(page).getByRole('listitem')).toHaveText([
+        /Bistec de res.*\$168\.00.*800 g menos/,
+        /Queso Oaxaca.*\$70\.00.*500 g menos/,
+      ]);
+      await expect(picker(page)).toBeFocused();
+      await expect(page.getByText('1 diferencia pequeña')).toBeVisible();
+    });
+
+    test('an ingredient opens from its difference', async ({ page }) => {
+      await openCounts(page);
+      await missing(page).getByRole('button').click();
+      await expect(page.getByRole('dialog', { name: 'Bistec de res' })).toBeVisible();
+    });
+
+    test('counts now, sees it here, and undoes it', async ({ page }) => {
+      await openCounts(page);
+      await count(page, 'Aguacate Hass', '0.5');
+      await expect(page.getByText('Faltó $17.80')).toBeVisible();
+      await expect(missing(page).getByRole('listitem')).toHaveText([
+        /Aguacate Hass.*Debía haber 700\sg\. Contaste 500\sg\..*\$17\.80.*200 g menos/,
+      ]);
+      await expect(picker(page).locator('option')).toHaveCount(3);
+      await click(page, 'Deshacer');
+      await expect(page.getByText('Faltó $420.00')).toBeVisible();
+      await expect(picker(page).locator('option')).toHaveCount(2);
+    });
+
+    test('a surplus is not money missing, and a count that matches says so', async ({ page }) => {
+      await openCounts(page);
+      await count(page, 'Aguacate Hass', '1');
+      await expect(page.getByText('Faltó $0.00')).toBeVisible();
+      await expect(missing(page).getByRole('listitem')).toHaveText([/\$26\.70.*300 g más/]);
+      await count(page, 'Aguacate Hass', '1');
+      await expect(page.getByText('No faltó nada importante')).toBeVisible();
+      // two counts of one day say their hour
+      await expect(picker(page).locator('option').first()).toHaveText(/, \d\d:\d\d$/);
+    });
+
+    test('nobody has counted yet', async ({ page }) => {
+      await page.route('**/v1/inventory/counts?*', (route) =>
+        route.fulfill({ json: { items: [], next_cursor: null } }),
+      );
+      await openCounts(page);
+      await expect(page.getByRole('heading', { name: 'Todavía no has contado' })).toBeVisible();
+      await expect(page.getByRole('button', { name: 'Contar', exact: true })).toBeEnabled();
+      await expect(picker(page)).toHaveCount(0);
+    });
+
+    test('a count that does not load is asked for again', async ({ page }) => {
+      let fail = true;
+      await page.route('**/variance', (route) => (fail ? route.abort() : route.continue()));
+      await openCounts(page);
+      await expect(page.getByText(/^No se pudo cargar/)).toBeVisible();
+      fail = false;
+      await click(page, 'Intentar de nuevo');
+      await expect(page.getByText('Faltó $420.00')).toBeVisible();
+    });
+  });
+}

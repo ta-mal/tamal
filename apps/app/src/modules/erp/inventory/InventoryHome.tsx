@@ -4,15 +4,18 @@ import { LocationPicker } from '../../admin/kit';
 import type { SectionDefinition } from '../../types';
 import '../../pos/floor.css';
 import './inventory.css';
+import { Counts } from './Counts';
 import { INVENTORY_ES as T } from './inventoryStrings';
 import type { InventoryAccess } from './kit';
 import { Recipes } from './Recipes';
 import { Stock } from './Stock';
 
-const TABS = { stock: T.shell.insumos, recipes: T.shell.recetas };
+const TABS = { stock: T.shell.insumos, recipes: T.shell.recetas, counts: T.conteos.titulo };
+const SCREENS = { stock: Stock, recipes: Recipes, counts: Counts };
 type Tab = keyof typeof TABS;
 
-/** Inventario (#184): what there is and what each dish costs. Its two sections are its title. */
+/** Inventario (#184): what there is and what each dish costs, and what was missing in each count (#208).
+ * Its sections are its title. */
 export function InventoryHome({
   access,
   sections,
@@ -49,7 +52,7 @@ export function InventoryHome({
       onChange={setPlace}
     />
   );
-  const Shown = tab === 'stock' ? Stock : Recipes;
+  const Shown = SCREENS[tab];
   return (
     <div className="inventory">
       <Shown key={place} access={access} place={place} tabs={tabs} picker={picker} />

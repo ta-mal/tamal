@@ -195,6 +195,8 @@ def catalog(w: Walk, who: dict[str, str]) -> UUID:
             "lines": [{"ingredient_id": flour["id"], "entries": [{"qty": "2", "unit": "costal"}]}],
         },
     )  # fmt: skip
+    w.call("GET", "/v1/inventory/counts", 200, who, params={"location_id": loc["id"]})
+    w.call("GET", "/v1/inventory/counts/{id}/variance", 200, who, id=counted["id"])
     w.call("DELETE", "/v1/inventory/counts/{id}", 204, who, id=counted["id"])
 
     cat = w.call("POST", "/v1/menu/categories", 201, who, body={"name": "Tacos"})

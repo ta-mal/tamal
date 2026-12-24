@@ -626,9 +626,9 @@ their costs as before. The real routes read the costs through the `costing.read`
 so RLS gives the null; none is built yet (#178, #205). A count's expected quantities and their
 unit cost are `costing.read` in the database (`stock_count_expected`, since v0.33, #659; before,
 `inventory.write`, which the database leaves a PIN session), and the
-variance and `CountSummary.difference_value` are read through `count_variance(count)`
-(`02-data-model.md` section 4), which answers only a caller with `costing.read`, for a count in
-their tenant at a location they can see, and is not callable over REST: the count list answers
+variance and `CountSummary.difference_value` are summed from the ledger (`02-data-model.md`
+section 4), which row-level security gives only a caller with `costing.read`, for a count in their
+tenant at a location they can see: the count list answers
 `difference_value` null to the kitchen, and the variance route answers `403` without
 `costing.read`.
 

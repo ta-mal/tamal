@@ -3,9 +3,11 @@ import { businessDate } from '../../../local/orderDocs';
 
 // shortcut: one zone and the default 05:00 cutoff for every branch (LocationRef carries neither);
 // upgrade when it does, so each branch's own business day decides.
-const ZONE = 'America/Mexico_City';
+export const ZONE = 'America/Mexico_City';
 const CUTOFF = '05:00';
-const today = () => businessDate(new Date().toISOString(), ZONE, CUTOFF);
+/** The business date of an instant. */
+export const businessDay = (instant: string): string => businessDate(instant, ZONE, CUTOFF);
+const today = () => businessDay(new Date().toISOString());
 
 /** The business date now, re-read every minute so ranges move when the day changes. */
 export function useBusinessDate(): string {

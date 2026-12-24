@@ -6,6 +6,9 @@ const pl = (n: number, one: string, many: string) => `${num.format(n)} ${n === 1
 const short = (name: string) =>
   Array.from(name).length > 40 ? Array.from(name).slice(0, 39).join('').trimEnd() + '…' : name;
 
+/** A quantity stays in one line: "16 kg". */
+const whole = (qty: string) => qty.replace(' ', '\u00a0');
+
 const names = new Intl.ListFormat('es');
 
 /** "8 insumos y 2 recetas"; empty when there is nothing. */
@@ -115,6 +118,19 @@ export const INVENTORY_ES = {
     deMas: (qty: string) => `${qty} más`,
     seguir: 'Seguir contando',
     guardar: 'Guardar conteo',
+  },
+
+  conteos: {
+    titulo: 'Conteos',
+    falto: 'Faltó',
+    detalle: (expected: string, counted: string) =>
+      `Debía haber ${whole(expected)}. Contaste ${whole(counted)}.`,
+    ver: 'Ver el conteo del',
+    chicas: (n: number) => pl(n, 'diferencia pequeña', 'diferencias pequeñas'),
+    chicasAyuda: (pct: string) => `Son de ${pct}% o menos. No se suman.`,
+    nada: 'No faltó nada importante',
+    vacio: 'Todavía no has contado',
+    vacioTexto: 'Cuenta lo que hay y aquí vas a ver qué faltó y cuánto dinero es.',
   },
 
   recetas: {
@@ -263,6 +279,7 @@ export const INVENTORY_ES = {
     listaIngredientes: 'Ingredientes de la receta',
     listaMovimientos: 'Últimos movimientos',
     listaCambios: 'Cambios del conteo',
+    listaFaltantes: 'Lo que faltó, primero lo que más dinero es',
     listaFilas: 'Filas por corregir',
     quitarFila: (row: string) => `Quitar ${row}`,
     celda: (field: string, row: string) => `${field}, ${row}`,
