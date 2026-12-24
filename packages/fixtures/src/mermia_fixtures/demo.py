@@ -1532,13 +1532,7 @@ def dashboard() -> f.Dashboard:
         top_items=top,
         bottom_items=bottom,
         open_alerts=0,  # the mock's route counts them (TM-212)
-        detected_losses=f.DetectedLosses(
-            variance_over_tolerance=-variance().over_tolerance_value,
-            waste=sum(w.value or 0 for w in WASTE),
-            price_increases_caught=39600,
-            total=-variance().over_tolerance_value + sum(w.value or 0 for w in WASTE) + 39600,
-            has_count=True,
-        ),
+        detected_losses=None,  # and works these out (TM-210)
         quality=QUALITY,
     )
 

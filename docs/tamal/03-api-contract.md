@@ -1,6 +1,8 @@
 # 03 - Tamal API contract (v0.34)
 
-Date: 2026-12-02. Status: **proposed, v0.87.0** (`API_VERSION` 0.87.0; v0.87.0, 2026-12-24, #212, Arturo decided: `DELETE /v1/alerts/{id}/ack` undoes marking an alert as
+Date: 2026-12-02. Status: **proposed, v0.88.0** (`API_VERSION` 0.88.0; v0.88.0, 2026-12-24, #210, Arturo decided: `GET /v1/reports/losses`, the money lost
+in some days with its lines, additive, and `Dashboard.detected_losses` is no longer null (section 4,
+"Money lost"); no migration; v0.87.0, 2026-12-24, #212, Arturo decided: `DELETE /v1/alerts/{id}/ack` undoes marking an alert as
 seen, additive; a seen alert is open again only when its problem gets worse; v0.86.1, 2026-12-24, #208: the sums of a
 count's variance live in `tamal_contracts.variance`, no field changes; v0.86.0, 2026-12-24, #202, Arturo decided: a supplier's CFDI becomes a purchase, additive:
 `POST /v1/purchases/{id}/confirm` takes a `PurchaseConfirm` (each line is an ingredient, an expense or left out; `payment_method` when one is an
@@ -755,6 +757,7 @@ day, else the general `card_fee_pct`).
 |---|---|---|---|
 | GET | `/v1/reports/dashboard` | The owner's home screen in one call | `finance.read` |
 | GET | `/v1/reports/sales` | Sales grouped one way | `reports.read` |
+| GET | `/v1/reports/losses` | Money lost: missing in counts, wasted, and paid over the cost before a rise | `finance.read` and `costing.read` |
 
 **Alerts**
 
@@ -878,6 +881,25 @@ back `rejected` with code `invalid` (section 5.2), elsewhere the request answers
 device gets a `MoneyError` before it ever sends it. Facts inside their limits can still add up to an
 amount beyond 2^53 - 1; that order is `rejected` (section 5.2), except the sums of an order or a check (`paid`, `tip`, `total`, `tax`, `discount`, `gross`): payments or lines that together pass the cap stop it there (v0.54.3, #972; v0.54.4, #975). Both implementations do the same, with a vector. CI checks both sides of every
 limit with both implementations.
+
+**Money lost** (`GET /v1/reports/losses`, #210; `tamal_contracts.losses`). Three parts for some
+business days, and no peso in two of them. Each location is worked out alone and then added, so a
+surplus in one never pays for a shortage in another.
+
+- `shortage`: per ingredient, the differences over tolerance of the closed counts (as the variance
+  route; under half a g or ml, or 0.05 of a piece, is rounding), added across counts, so what a later
+  count found again comes off. Only an ingredient that is short in the end is listed. Null while no
+  location has a count in those days, and `total` with it.
+- `waste`: the income statement's `waste_value` of the same days, by ingredient.
+- `price_rises`: each standing purchase that raised an ingredient's cost 20 % or more over the one
+  just before (the ratio to four decimals, as the alerts), for the paid quantity: what was paid less
+  that quantity at the old cost, both without IVA. What was missing or wasted since then, at that
+  location, is taken off the quantity (`counted_elsewhere_qty`), never below zero: it is in the other
+  parts at the new cost already. A typed or imported cost is no purchase and adds nothing.
+- `total` is the sum of the parts, and each part the sum of its lines. What has no cost adds nothing.
+- `uncounted_location_ids` says which locations have no count in those days: their shortage is not
+  known, so the total is not complete. `Dashboard.detected_losses` has the same totals for its range;
+  with no count `has_count` is false and its `total` is the waste and the rises alone.
 
 ## 5. POS sync
 

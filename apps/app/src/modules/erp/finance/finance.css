@@ -1567,3 +1567,101 @@
     display: none;
   }
 }
+
+/* Dinero perdido (#210): the total, its three parts, and the lines of each. Red is money lost. */
+.finance-lost {
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+}
+.finance-lost p,
+.finance-lost-lines p {
+  margin: 0;
+}
+.finance-lost-head {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 0 16px;
+}
+.finance-lost-head h2 {
+  margin: 0;
+  font-size: 1.15rem;
+  font-weight: 700;
+}
+.finance-lost-head span,
+.finance-lost-invite span,
+.finance-lost-lines p:not(.finance-lost-total),
+.finance-lost-lines small {
+  color: var(--muted-foreground);
+}
+.finance-lost-total {
+  font-size: 34px;
+  font-weight: 600;
+  line-height: 1.25;
+}
+.finance-lost-total.is-lost {
+  color: var(--loss);
+}
+.finance-lost-gap {
+  color: var(--warning-foreground);
+  font-weight: 600;
+}
+.finance-lost ul {
+  list-style: none;
+  margin: 8px 0 0;
+  padding: 0;
+}
+.finance-lost li {
+  border-top: 1px solid var(--border);
+}
+.finance-lost li button {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto 18px;
+  gap: 10px;
+  align-items: center;
+  width: 100%;
+  min-height: 52px;
+  padding: 0;
+  border: 0;
+  border-radius: 8px;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.finance-lost li button:hover {
+  background: rgb(4 120 87 / 0.06);
+}
+.finance-lost li svg {
+  width: 18px;
+  height: 18px;
+  fill: none;
+  stroke: var(--muted-foreground);
+  stroke-width: 1.5;
+}
+.finance-lost-invite {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 10px 20px;
+  margin-top: 8px;
+}
+.finance-lost-invite span {
+  display: block;
+}
+.finance-lost-lines li {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 14px;
+  align-items: center;
+  min-height: 52px;
+  padding: 8px 0;
+}
+.finance-lost-lines small {
+  display: block;
+  font-size: 0.875rem;
+}

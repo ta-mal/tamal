@@ -10,8 +10,9 @@ from tamal_contracts import finance as f
 from tamal_contracts import inventory as inv
 from tamal_contracts import purchasing as pu
 from tamal_contracts.common import ErrorCode, ErrorResponse, Page
+from tamal_contracts.losses import detected
 from tamal_contracts.permissions import Permission as P
-from tamal_mock_api import alerts, costs, demo, ingredient_import, purchasing
+from tamal_mock_api import alerts, costs, demo, ingredient_import, losses, purchasing
 from tamal_mock_api.costs import SeesCosts, Spends
 from tamal_mock_api.inventory import in_scope
 from tamal_mock_api.kit import (
@@ -1024,9 +1025,24 @@ def replace_sales_goals(location_id: UUID, body: f.SalesGoalWeekPut) -> f.SalesG
 def get_dashboard(start: Start, end: End, location_id: OptionalLocation = None) -> f.Dashboard:
     told = alerts.refresh(STATE.inventory, _dish_costs())
     waiting = sum(a.status is f.AlertStatus.open for a in told)
+    lost = detected(losses.report(STATE.inventory, start, end, location_id))
     return demo.dashboard().model_copy(  # TM-1111: the asked range
-        update={"start": start, "end": end, "open_alerts": waiting}
+        update={"start": start, "end": end, "open_alerts": waiting, "detected_losses": lost}
     )
+
+
+@router.get(
+    "/reports/losses",
+    tags=["Reports"],
+    summary="Money lost: missing in counts, wasted, and paid over the cost before a rise",
+    description="Each peso once. Needs `finance.read` and, for the costs of its lines, "
+    "`costing.read`. `total` is null while no location closed a count in these days.",
+    **perm(P.finance_read),
+)
+def get_losses(start: Start, end: End, location_id: OptionalLocation = None) -> f.LossReport:
+    _location(location_id)
+    _in_order(start, end)
+    return losses.report(STATE.inventory, start, end, location_id)
 
 
 @router.get(

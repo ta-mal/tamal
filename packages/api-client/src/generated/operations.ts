@@ -1,5 +1,5 @@
 /**
- * Generated from packages/api-contracts/openapi/tamal.v1.json (contract 0.87.0).
+ * Generated from packages/api-contracts/openapi/tamal.v1.json (contract 0.88.0).
  * Do not edit: run `pnpm generate:api`.
  */
 import type {
@@ -64,6 +64,7 @@ import type {
   GetDishCostParams,
   GetIncomeStatementParams,
   GetIngredientPriceHistoryParams,
+  GetLossesParams,
   GetMenuItemParams,
   GetPosSnapshotParams,
   GetReorderSuggestionsParams,
@@ -115,6 +116,7 @@ import type {
   LocationCreate,
   LocationCutover,
   LocationUpdate,
+  LossReport,
   Me,
   MenuCategory,
   MenuCategoryCreate,
@@ -1815,6 +1817,27 @@ export const operations = {
       arrayFormat: [],
       deepObject: [],
       explodeOnly: true,
+    },
+    body: null,
+    mock: null,
+    deprecated: false,
+  },
+  getLosses: {
+    operationId: 'get_losses',
+    operationName: 'getLosses',
+    method: 'GET',
+    path: '/v1/reports/losses',
+    url: '/v1/reports/losses',
+    route: 'GET /v1/reports/losses',
+    tag: 'reports',
+    tags: ['Reports'],
+    pathParams: [],
+    queryParams: ['start', 'end', 'location_id'],
+    serialization: {
+      explode: [],
+      arrayFormat: [],
+      deepObject: [],
+      explodeOnly: false,
     },
     body: null,
     mock: null,
@@ -4818,6 +4841,14 @@ export type OperationTypes = {
     body: never;
     headers: never;
     response: Location;
+    error: ErrorResponse;
+  };
+  getLosses: {
+    pathParams: never;
+    query: GetLossesParams;
+    body: never;
+    headers: never;
+    response: LossReport;
     error: ErrorResponse;
   };
   getMe: {

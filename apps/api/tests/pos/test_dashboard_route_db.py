@@ -68,7 +68,10 @@ def test_the_profit_of_a_week_is_the_income_statements_and_previous_is_the_week_
     # this week: O5 Y 17241 (cost 4500) and O6 Z 10000 (no recipe)
     assert [i["name"] for i in body["top_items"]] == ["Platillo Y"]
     assert [i["name"] for i in body["bottom_items"]] == ["Platillo Y", "Platillo Z"]
-    assert (body["open_alerts"], body["detected_losses"]) == (0, None)
+    # TM-210: no count, and the $9.00 of waste the statement has
+    assert (body["open_alerts"], body["detected_losses"]) == (0, {
+        "variance_over_tolerance": 0, "waste": 900, "price_increases_caught": 0, "total": 900,
+        "has_count": False})  # fmt: skip
     assert body["quality"]["cogs_basis"] == "theoretical"
 
 

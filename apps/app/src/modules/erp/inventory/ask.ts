@@ -1,10 +1,14 @@
 /** What another screen asked Inventario to open: an ingredient, a recipe or a count. */
 export interface Asked {
   tab: 'stock' | 'recipes' | 'counts';
-  id: string;
+  /** Null opens the section alone; `NEW_COUNT` starts a count. */
+  id: string | null;
   /** Its branch; null is the one Inventario opens on. */
   place: string | null;
 }
+
+/** Instead of a count's id: Conteos opens with a new one started (#210). */
+export const NEW_COUNT = 'new';
 
 let asked: Asked | null = null;
 

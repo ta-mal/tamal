@@ -689,7 +689,7 @@
   "effective_from": "2026-12-01",
   "effective_to": null,
   "source": "manual",
-  "source_ref": "dfcb6d74-bcfa-5cf4-ada1-49dfd3141a27",
+  "source_ref": "purchase:dfcb6d74-bcfa-5cf4-ada1-49dfd3141a27",
   "confidence": "confirmed"
  }
 ]

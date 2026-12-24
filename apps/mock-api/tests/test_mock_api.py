@@ -122,6 +122,7 @@ GETS: list[tuple[str, dict[str, str]]] = [
     ("/v1/finance/card-terminals", {}),
     ("/v1/reports/dashboard", WEEK),
     ("/v1/reports/sales", {**WEEK, "group_by": "item"}),
+    ("/v1/reports/losses", WEEK),
     ("/v1/alerts", {}),
     (f"/v1/files/{uuid4()}", {}),
     (f"/v1/locations/{LOC}/pay-tokens", {}),
@@ -1181,7 +1182,7 @@ def test_an_un_paired_device_is_told_so() -> None:
 
 def test_the_server_answers_with_no_token_at_all() -> None:
     health = Health.model_validate(client.get("/v1/health").json())
-    assert health.status == "ok" and health.api_version == SPEC["info"]["version"] == "0.87.0"
+    assert health.status == "ok" and health.api_version == SPEC["info"]["version"] == "0.88.0"
     assert health.min_app_version == "0.1.0"
 
 

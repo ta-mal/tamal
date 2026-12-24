@@ -4,7 +4,8 @@ The profit is NOT computed here: it is the income statement's total (`finance.re
 for the range and for the same-length range just before it, so the two screens always agree. Only
 the tickets (closed, not voided, as `app.v_daily_sales` counts them) are read apart. Ranking dishes
 (#1112) comes from `app.read_dish_performance`, on the income statement's cost basis;
-`detected_losses` waits for counts; `open_alerts` is the count of `GET /v1/alerts` (#212).
+`detected_losses` is the totals of `GET /v1/reports/losses` for the range (#210);
+`open_alerts` is the count of `GET /v1/alerts` (#212).
 """
 
 import calendar
@@ -19,12 +20,14 @@ from fastapi import APIRouter, Query
 
 from tamal_contracts import finance as f
 from tamal_contracts.common import MAX_CENTS
+from tamal_contracts.losses import detected
 from tamal_contracts.permissions import Permission as P
 
 from .alerts import open_alerts
 from .core import perm
 from .errors import unavailable
 from .finance import RETRY_AFTER, STATEMENT_TIMEOUT, log, read_statement
+from .losses import read_losses
 from .session import UserSession
 
 router = APIRouter()
@@ -205,6 +208,6 @@ def get_dashboard(
         top_items=top,
         bottom_items=bottom,
         open_alerts=open_alerts(s, location_id),
-        detected_losses=None,
+        detected_losses=detected(read_losses(s, start, end, location_id)),
         quality=now.quality,
     )

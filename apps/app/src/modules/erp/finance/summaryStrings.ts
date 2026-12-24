@@ -159,3 +159,35 @@ export const DISHES_ES = {
   sold: (pesos: string) => `vendió ${pesos}`,
   noRecipe: 'Sin receta',
 } as const;
+
+const times = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
+
+/** Texts of "Dinero perdido" (#210). */
+export const LOST_ES = {
+  titulo: 'Dinero perdido',
+  hastaHoy: (month: string) => `${month}, hasta hoy`,
+  hastaEl: (month: string, day: number) => `${month}, hasta el ${day}`,
+  parte: { shortage: 'Faltó al contar', waste: 'Merma', price_rises: 'Subidas de precio' },
+  explica: {
+    shortage: 'Lo que debía haber y no estaba.',
+    waste: 'Lo que se anotó como merma.',
+    price_rises: 'Lo que pagaste de más por precios que subieron 20% o más.',
+  },
+  enConteos: (qty: string, n: number) => `${qty} en ${times(n, 'conteo', 'conteos')}`,
+  enMermas: (qty: string, n: number) => `${qty} en ${times(n, 'merma', 'mermas')}`,
+  subida: (more: string, unit: string, qty: string) => `${more} más por ${unit}, en ${qty}`,
+  sinContar: (qty: string) =>
+    `De lo que compraste, ${qty} ya están en faltantes o merma. No se suman otra vez.`,
+  sinConteo: 'Cuenta tu inventario para ver este número',
+  sinConteoTexto: 'Sin un conteo no se sabe cuánto falta.',
+  // a count made today is not of a period that ended: nothing to ask for
+  sinConteoPasado: 'No se contó el inventario en estas fechas',
+  contar: 'Contar',
+  verConteos: 'Ver conteos',
+  nada: 'Nada en este mes',
+  faltaUna: (place: string) => `Incompleto: falta contar en ${place}.`,
+  faltanVarias: (n: number) => `Incompleto: falta contar en ${times(n, 'sucursal', 'sucursales')}.`,
+  partes: 'De dónde sale el dinero perdido',
+  cargando: 'Cargando el dinero perdido…',
+  error: 'No pudimos cargar el dinero perdido.',
+} as const;

@@ -450,13 +450,72 @@ class ItemPerformance(Model):
 
 
 class DetectedLosses(Model):
-    """The 'pays for itself' number."""
+    """The 'pays for itself' number: the totals of `LossReport` for the same days."""
 
     variance_over_tolerance: NonNegativeCents
     waste: NonNegativeCents
     price_increases_caught: NonNegativeCents
     total: NonNegativeCents
     has_count: bool = Field(description="False: no closed count in the period, so no variance.")
+
+
+class LossLine(Model):
+    """An ingredient, its branches added together."""
+
+    ingredient_id: UUID
+    name: Name
+    base_unit: BaseUnit
+    qty: Qty = Field(description="In the base unit: missing (what was found again off) or wasted.")
+    times: int = Field(description="In how many counts, or in how many waste entries.")
+    value: NonNegativeCents
+
+
+class PriceRiseLine(Model):
+    """A purchase that raised an ingredient's cost 20 % or more."""
+
+    ingredient_id: UUID
+    name: Name
+    base_unit: BaseUnit
+    purchase_id: UUID
+    document_date: dt.date
+    old_unit_cost: UnitPrice = Field(description="The ingredient's cost just before it.")
+    new_unit_cost: UnitPrice
+    qty: Qty = Field(description="Bought and paid, in the base unit.")
+    counted_elsewhere_qty: Qty = Field(
+        description="Of `qty`, what was missing in a count or wasted since: in the other parts "
+        "already, so not in `value`."
+    )
+    value: NonNegativeCents = Field(
+        description="What was paid over the old cost for `qty` - `counted_elsewhere_qty`."
+    )
+
+
+class LossPart(Model):
+    value: NonNegativeCents = Field(description="The sum of its lines.")
+    lines: list[LossLine]
+
+
+class PriceRisePart(Model):
+    value: NonNegativeCents = Field(description="The sum of its lines.")
+    lines: list[PriceRiseLine]
+
+
+class LossReport(Model):
+    """Money lost between two days, each peso once (contract section 4). Most money first."""
+
+    location_id: UUID | None
+    start: dt.date
+    end: dt.date
+    counted_location_ids: list[UUID] = Field(description="Closed a count in these days.")
+    uncounted_location_ids: list[UUID] = Field(
+        description="Did not: what is missing there is not known, so the total is not complete."
+    )
+    total: NonNegativeCents | None = Field(
+        description="The sum of the three parts; null while no location has a count."
+    )
+    shortage: LossPart | None = Field(description="Null while no location has a count.")
+    waste: LossPart = Field(description="The income statement's `waste_value` of the same days.")
+    price_rises: PriceRisePart
 
 
 class Dashboard(Model):

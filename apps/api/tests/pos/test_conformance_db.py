@@ -388,10 +388,12 @@ def catalog(w: Walk, who: dict[str, str]) -> UUID:
             params={"start": "2026-12-01", "end": SALES_TODAY.isoformat(), "location_id": loc["id"],
                     "granularity": granularity},
         )  # fmt: skip
-    w.call(  # TM-1111: the owner's dashboard over the same range
-        "GET", "/v1/reports/dashboard", 200, who,
-        params={"start": "2026-12-01", "end": SALES_TODAY.isoformat(), "location_id": loc["id"]},
-    )  # fmt: skip
+    for path in ("dashboard", "losses"):  # TM-1111, TM-210: the owner's, over the same range
+        w.call(
+            "GET", f"/v1/reports/{path}", 200, who,
+            params={"start": "2026-12-01", "end": SALES_TODAY.isoformat(),
+                    "location_id": loc["id"]},
+        )  # fmt: skip
     w.call("DELETE", "/v1/finance/payroll/{id}", 204, who, id=pay["id"])
     w.call(  # TM-1357: the branch's week of sales goals, then read back
         "PUT", "/v1/finance/sales-goals/{location_id}", 200, who, location_id=loc["id"],

@@ -112,7 +112,7 @@ def _fill_old_tables(tables: Tables) -> None:
             "effective_from": t.DAY.isoformat(),
             "effective_to": None,
             "source": "manual",
-            "source_ref": str(d.PURCHASES[0].id),
+            "source_ref": f"purchase:{d.PURCHASES[0].id}",  # as the app writes it
             "confidence": "confirmed",
         }
     )

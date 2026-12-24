@@ -1,5 +1,13 @@
 import { useShowBranch } from '../../../shell/branch';
-import { type KeyboardEvent, useCallback, useId, useMemo, useRef, useState } from 'react';
+import {
+  type KeyboardEvent,
+  type ReactNode,
+  useCallback,
+  useId,
+  useMemo,
+  useRef,
+  useState,
+} from 'react';
 import {
   type Dashboard,
   type IncomeStatement,
@@ -52,6 +60,7 @@ import { type Choice, PeriodSheet } from './PeriodSheet';
 import { Breakdown } from './Breakdown';
 import { DayChart, GapNotice, Missing, ResultFigure, SalesShare } from './SummaryBlocks';
 import { primeCost } from './statement';
+import { LostMoney, useLostMoney } from './LostMoney';
 import { BestWorstDishes } from './BestWorstDishes';
 import { type ClosedDays, dayGoal } from './goals';
 import { SalesGoalsSheet } from './SalesGoalsSheet';
@@ -94,12 +103,15 @@ export function FinanceSummary({
   admin,
   onOpenExpenses,
   onNewExpense,
+  onInventory,
 }: {
   admin: AdminContextValue;
   /** Opens Finanzas › Gastos y nómina; absent when the person cannot open it. */
   onOpenExpenses?: (() => void) | undefined;
   /** Opens Gastos y nómina with "Nuevo gasto" open; absent when the person cannot record one. */
   onNewExpense?: (() => void) | undefined;
+  /** Goes to Inventario; absent when the person cannot open it. */
+  onInventory?: (() => void) | undefined;
 }) {
   const { api, onExpired, locations } = admin;
   const [tabWord, setTabWord] = useUrlParam('vista', parseTab, 'resumen');
@@ -190,6 +202,7 @@ export function FinanceSummary({
     return { weeks, closed };
   }, [api]);
   const goals = useServerData(fetchGoals, api, onExpired, T.error);
+  const lost = useLostMoney(admin, range.end, today, place);
   const [editing, setEditing] = useState(false);
   const status = connectionStatus(useConnectivity());
   const tabs = useRef<Record<string, HTMLButtonElement | null>>({});
@@ -343,6 +356,14 @@ export function FinanceSummary({
             onRetry={reload}
             goals={goals.data}
             place={place}
+            lost={
+              <LostMoney
+                lost={lost}
+                locations={locations}
+                today={today}
+                onInventory={onInventory}
+              />
+            }
           />
         )}
       </div>
@@ -392,6 +413,7 @@ function Figures({
   onRetry,
   goals,
   place,
+  lost,
 }: {
   d: Dashboard;
   statement: IncomeStatement | null;
@@ -405,6 +427,7 @@ function Figures({
   onRetry: () => void;
   goals: { weeks: SalesGoalWeek[]; closed: ClosedDays } | null;
   place: string;
+  lost: ReactNode;
 }) {
   // the plain chart of a week or a month against the one before; any other shows bars by day,
   // week or month, beside the compared ones when there is a comparison to see
@@ -451,6 +474,7 @@ function Figures({
       <div className="finance-stack">
         {missing}
         <p className="hint finance-empty">{T.empty[period]}</p>
+        {lost}
       </div>
     );
   }
@@ -492,6 +516,7 @@ function Figures({
       </div>
       <GapNotice gap={gap} name={cmp.name} />
       {missing}
+      {lost}
       <KeyFigures
         d={d}
         statement={statement}
