@@ -1,9 +1,10 @@
-import { type ReactNode, useState } from 'react';
+import { type ReactNode, useEffect, useState } from 'react';
 import { useShowBranch } from '../../../shell/branch';
 import { LocationPicker } from '../../admin/kit';
 import type { SectionDefinition } from '../../types';
 import '../../pos/floor.css';
 import './inventory.css';
+import { askInventory, inventoryAsked } from './ask';
 import { Counts } from './Counts';
 import { INVENTORY_ES as T } from './inventoryStrings';
 import type { InventoryAccess } from './kit';
@@ -23,10 +24,16 @@ export function InventoryHome({
   access: InventoryAccess;
   sections: readonly SectionDefinition[];
 }) {
-  const [place, setPlace] = useState(access.locations[0]?.id ?? '');
+  const [asked, setAsked] = useState(inventoryAsked);
+  useEffect(() => {
+    askInventory(null);
+  }, []);
+  const [place, setPlace] = useState(
+    (access.locations.find((l) => l.id === asked?.place) ?? access.locations[0])?.id ?? '',
+  );
   useShowBranch(access.locations.find((l) => l.id === place)?.name);
   const open = (Object.keys(TABS) as Tab[]).filter((t) => sections.some((s) => s.id === t));
-  const [tab, setTab] = useState<Tab>(open[0] ?? 'stock');
+  const [tab, setTab] = useState<Tab>(asked?.tab ?? open[0] ?? 'stock');
   if (place === '') return <p className="notice">{T.shell.sinSucursal}</p>;
   const tabs: ReactNode = (
     <nav className="inv-tabs" aria-label={T.a11y.secciones}>
@@ -37,6 +44,7 @@ export function InventoryHome({
           aria-current={t === tab ? 'page' : undefined}
           onClick={() => {
             setTab(t);
+            setAsked(null);
           }}
         >
           {TABS[t]}
@@ -49,13 +57,23 @@ export function InventoryHome({
       locations={access.locations}
       value={place}
       disabled={false}
-      onChange={setPlace}
+      onChange={(id) => {
+        setPlace(id);
+        setAsked(null);
+      }}
     />
   );
   const Shown = SCREENS[tab];
   return (
     <div className="inventory">
-      <Shown key={place} access={access} place={place} tabs={tabs} picker={picker} />
+      <Shown
+        key={place}
+        access={access}
+        place={place}
+        tabs={tabs}
+        picker={picker}
+        asked={asked?.id ?? null}
+      />
     </div>
   );
 }

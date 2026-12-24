@@ -40,6 +40,8 @@ export interface SectionProps {
   /** The module's sections: the title of the page. */
   tabs: ReactNode;
   picker: ReactNode;
+  /** What another screen asked to open here: an ingredient, a recipe or a count. */
+  asked: string | null;
 }
 
 /** One save at a time: a double tap saves once, and a failure keeps what was typed. `run` closes

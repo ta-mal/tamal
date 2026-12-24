@@ -3,6 +3,7 @@ import { roleHasPermission } from '@tamal/api-client';
 import { ModulePlaceholder } from '../ModulePlaceholder';
 import type { ModuleScreenProps } from '../types';
 import { useAdmin } from '../admin/AdminContext';
+import { AlertsHome } from './alerts/AlertsHome';
 import { DishCosting } from './costing/DishCosting';
 import { ExpensesHome } from './finance/expenses/ExpensesHome';
 import { FinanceSummary } from './finance/FinanceSummary';
@@ -87,13 +88,22 @@ export default function ErpModule(props: ModuleScreenProps) {
       <PurchasingHome access={stock} canSpend={roleHasPermission(admin.role, 'finance.write')} />
     );
   }
+  if (stock !== null && props.moduleId === 'alerts') {
+    built.inbox = (
+      <AlertsHome
+        access={stock}
+        canMark={admin !== null}
+        onInventory={props.toModule?.('inventory')}
+      />
+    );
+  }
   return (
     <ModulePlaceholder
       {...props}
       glass
       built={built}
-      untitled={['summary', 'dishes', 'stock', 'recipes', 'counts', 'purchases']}
-      bare={['costing', 'inventory', 'purchasing']}
+      untitled={['summary', 'dishes', 'stock', 'recipes', 'counts', 'purchases', 'inbox']}
+      bare={['costing', 'inventory', 'purchasing', 'alerts']}
     />
   );
 }

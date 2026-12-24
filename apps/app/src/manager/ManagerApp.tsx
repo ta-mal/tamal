@@ -8,6 +8,7 @@ import { ConnectionNote } from '../shell/ConnectionNote';
 import { ModuleView } from '../shell/ModuleView';
 import { Navigation } from '../shell/Navigation';
 import { useBranch } from '../shell/branch';
+import { setPendingAlerts, usePendingAlerts } from '../shell/pendingAlerts';
 import { Icon } from '../ui/Icon';
 import { useDestination } from '../shell/useDestination';
 import { S } from '../strings';
@@ -122,6 +123,26 @@ export function ManagerApp({ onBack }: { onBack: () => void }) {
   const me = account !== null && state.k === 'ready' ? state.me : null;
   const destinations = useMemo(() => (me === null ? [] : destinationsFor(me.permissions)), [me]);
   const { current, go, moved, reset, section, goSection } = useDestination(destinations, 'devices');
+
+  // The number on "Alertas": asked again as the person moves, for what they just changed. Its own
+  // screen counts what it shows.
+  const pendingAlerts = usePendingAlerts();
+  const currentKey = current?.key;
+  const seesAlerts = me?.permissions.includes('alerts.read') === true;
+  useEffect(() => {
+    if (!seesAlerts) setPendingAlerts(0);
+    if (!seesAlerts || currentKey === 'alerts') return;
+    const live = { on: true };
+    api.listAll('listAlerts', { query: { status: 'open', limit: 200 } }).then(
+      (rows) => {
+        if (live.on) setPendingAlerts(rows.length);
+      },
+      () => undefined, // the number stays as it was; the screen on show says what failed
+    );
+    return () => {
+      live.on = false;
+    };
+  }, [api, seesAlerts, currentKey]);
 
   /** Clears everything one account left on screen. */
   const clear = useCallback(() => {
@@ -474,6 +495,13 @@ export function ManagerApp({ onBack }: { onBack: () => void }) {
           focus={moved}
           section={section}
           onSection={goSection}
+          toModule={(id) =>
+            destinations.some((d) => d.key === id)
+              ? () => {
+                  go(id);
+                }
+              : undefined
+          }
         />
       );
     }
@@ -503,6 +531,7 @@ export function ManagerApp({ onBack }: { onBack: () => void }) {
           current={current}
           section={section}
           onSection={goSection}
+          pendingAlerts={pendingAlerts}
           onGo={(key) => {
             if (key !== 'devices') setSaved(false);
             go(key);

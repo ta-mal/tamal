@@ -2759,12 +2759,25 @@ proposed), a caller without `costing.read` (a PIN session) gets no `price_increa
 costing data. `low_stock` carries none. Since v0.33 (#659, proposed) the database holds the same:
 a row of any kind but `low_stock` asks for `costing.read` besides `alerts.read`.
 
-| `kind` | Keys |
-|---|---|
-| `low_stock` | `on_hand`, `min_qty`, `suggested_qty` (decimal strings, base unit) |
-| `price_increase` | `old_unit_price`, `new_unit_price`, `change_pct`, `affected_menu_item_ids` |
-| `inventory_variance` | `count_id`, `difference_value`, `over_tolerance_value` (centavos) |
-| `margin_breach` | `food_cost_pct`, `target_food_cost_pct`, `suggested_price` |
+Quantities, unit prices (pesos per base unit) and percentages are decimal strings; money is integer
+centavos. The app writes its text from these keys, never from `title_es` or `body_es`, which are for
+whoever only shows text.
+
+| `kind` | When (#212) | Keys |
+|---|---|---|
+| `low_stock` | The stock is under the ingredient's minimum at that location (never at it) | `name`, `base_unit`, `on_hand`, `min_qty`, `suggested_qty` (up to the maximum, else to the minimum) |
+| `price_increase` | The cost rose 20 % or more against the one before it. No location. It lasts until the cost is less than 20 % over `old_unit_price` | `name`, `base_unit`, `since` (the day the rise began), `old_unit_price`, `new_unit_price`, `change_pct`, `affected_menu_item_ids`, `dishes` (`menu_item_id`, `name`; the active dishes that use it, also through a preparation, by name) |
+| `inventory_variance` | The location's last closed count has shortages over the tolerance worth money | `count_id`, `closed_at`, `difference_value`, `over_tolerance_value` (as the variance route), `missing_value` (the "Faltó" of Conteos), `missing` (`ingredient_id`, `name`, `value`; the biggest first) |
+| `margin_breach` | A dish is over its effective food cost target at that location, as `GET /v1/costing/dishes` says it today | `name`, `food_cost_pct`, `target_food_cost_pct`, `suggested_price` (null when no price reaches it) |
+
+One alert per problem, not per day: while it lasts the same alert is updated, and `last_seen_at` is
+now. Its rows are made to match what is wrong when they are read, so the list is never behind. A
+seen alert (`acknowledged`) is `open` again only if the problem got worse than when it was seen: a
+higher price, a lower margin, or a low stock that ran out (0 or less), each as it is shown (centavos
+per kg, L or piece; tenths of a point). A problem that ended is `resolved` for good: if it happens
+again it is a new alert. A new count replaces the alert of the one before, and an undone count or
+import takes its alert with it. Without `status`, `GET /v1/alerts` leaves out the `resolved` ones;
+with `location_id` it keeps the prices, which are every location's.
 
 ## 7. Changing the contract
 
@@ -2868,7 +2881,7 @@ a row of any kind but `low_stock` asks for `costing.read` besides `alerts.read`.
   cannot be checked (section 5.7).
 - No copy of a device's printers on the server: a replaced tablet is set up by hand again.
 - A ticket prints the tax regime's code, not its name (section 5.6).
-- `Alert.data` is a free dictionary; type it per kind when the alert rules are implemented.
+- `Alert.data` is a free dictionary; section 6 lists its keys per kind.
 - `Recipe` shows a sub-recipe as its prepared ingredient; the database stores a `sub_recipe_id`.
 - No endpoint yet to mark an item sold out from a POS device (it is a `PATCH` on the menu item
   with a user token today). Decide whether a device may do it.

@@ -238,14 +238,13 @@ def test_a_pin_session_gets_no_cost_alert() -> None:
     """#643 (review): alerts need `alerts.read`, which a PIN session keeps, but a price increase,
     a count's variance or a dish's food cost are costing data: a PIN session gets only the
     alerts without money (`low_stock`); the manager's account gets them all."""
-    kinds = {a.kind.value for a in demo.ALERTS}
-    assert {"low_stock", "price_increase"} <= kinds, "the demo must carry both for this test"
     marisol = {"Authorization": f"Bearer {_pin_token(demo.MARISOL, '1111')}"}
     seen = client.get("/v1/alerts", headers=marisol)
     assert seen.status_code == 200, seen.text
     assert {a["kind"] for a in seen.json()["items"]} == {"low_stock"}
     account = _get("/v1/alerts", {}, Role.manager)
-    assert {a["kind"] for a in account["items"]} == kinds
+    assert {a["kind"] for a in account["items"]} == {
+        "low_stock", "price_increase", "inventory_variance", "margin_breach"}  # fmt: skip
 
 
 def test_a_pin_session_reads_no_purchase_and_the_account_does() -> None:

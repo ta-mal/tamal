@@ -1,0 +1,46 @@
+/** The words of Alertas (#212), as the approved mockup has them. */
+const names = new Intl.ListFormat('es-MX');
+const short = (name: string) => (name.length > 40 ? `${name.slice(0, 39).trimEnd()}…` : name);
+
+export const ALERTS_ES = {
+  titulo: 'Alertas',
+  tipo: {
+    low_stock: 'Queda poco',
+    price_increase: 'Subió de precio',
+    inventory_variance: 'Faltó en el conteo',
+    margin_breach: 'Margen bajo',
+  },
+  abrir: {
+    low_stock: 'Abrir insumo',
+    price_increase: 'Abrir insumo',
+    inventory_variance: 'Ver conteo',
+    margin_breach: 'Abrir platillo',
+  },
+  poco: (hay: string, minimo: string) => `Hay ${hay}. Tu mínimo es ${minimo}.`,
+  precio: (antes: string, ahora: string, unidad: string, pct: string) =>
+    `De ${antes} a ${ahora} por ${unidad}, ${pct}% más.`,
+  /** "Lo llevan Birria, Consomé, Quesabirria y 2 más." */
+  platillos: (all: readonly string[]) => {
+    const plain = all.map((x) => x.replace(/ \(.*\)$/, ''));
+    const list = plain.length > 4 ? [...plain.slice(0, 3), `${plain.length - 3} más`] : plain;
+    return `${all.length === 1 ? 'Lo lleva' : 'Lo llevan'} ${names.format(list)}.`;
+  },
+  platillosTitulo: 'Platillos que lo llevan',
+  conteo: (fecha: string) => `Conteo del ${fecha}`,
+  faltaron: (dinero: string, nombre: string) => `Faltaron ${dinero}, sobre todo ${short(nombre)}.`,
+  faltantes: 'Lo que faltó',
+  margen: (pct: string, meta: string) => `Deja ${pct}. Tu meta es ${meta}.`,
+  conPrecio: (dinero: string) => `Con un precio de ${dinero} llega a su meta.`,
+  vista: 'Marcar como vista',
+  verVista: (nombre: string) => `Marcar como vista: ${nombre}`,
+  visto: 'Alerta marcada como vista',
+  noVisto: 'Alerta pendiente otra vez',
+  lista: 'Alertas pendientes',
+  vacio: 'No hay alertas pendientes',
+  vacioTexto:
+    'Aquí te avisamos si algo se acaba, sube 20% o más de precio, falta en un conteo o deja poco margen.',
+  vistas: (n: number) => `Ya vistas (${n})`,
+  vistasAyuda: 'Solo vuelven a avisarte si el problema empeora.',
+  pendientes: (n: number) => (n === 1 ? '1 pendiente' : `${n} pendientes`),
+  noCargo: 'No pudimos cargar las alertas. Revisa tu conexión.',
+};

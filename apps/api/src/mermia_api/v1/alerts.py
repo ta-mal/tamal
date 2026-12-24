@@ -1,0 +1,147 @@
+"""TM-212: the alerts on the real API (docs/tamal/03-api-contract.md section 6).
+
+- The rules are SQL (`migrations/20261225090000_alerts.sql`): `app.refresh_alerts()` makes the rows
+  match what is wrong now, in the transaction that reads them, so the list is never behind the
+  stock, the prices, the counts or the dish costs.
+- Rows are read as the caller: row-level security keeps every kind but `low_stock` to
+  `costing.read`, and a branch's to who sees it. A row without `data` is the earlier plan's and is
+  never shown.
+- `POST` and `DELETE /v1/alerts/{id}/ack` need an account; an alert that ended is answered as it is.
+"""
+
+from typing import Annotated, Any
+from uuid import UUID
+
+import psycopg
+from fastapi import APIRouter, Query
+
+from tamal_contracts import finance as f
+from tamal_contracts.alerts import alert_text
+from tamal_contracts.common import Page
+from tamal_contracts.permissions import Permission as P
+
+from .core import perm
+from .errors import not_found
+from .inventory import _refused, _run
+from .pages import CursorParam, Limit, after, page
+from .session import Session, UserSession
+from .stock import _needs, _see_location
+
+router = APIRouter()
+TAG = "Alerts"
+
+_ALERT = """
+select a.id, a.location_id, a.kind, a.severity, a.status,
+  coalesce(a.ingredient_id, a.menu_item_id, a.stock_count_id), a.data, a.created_at,
+  case a.status when 'resolved' then a.updated_at else now() end,
+  a.acknowledged_by, a.acknowledged_at
+from public.alert a
+where a.tenant_id = %(tenant)s and a.data is not null
+"""
+_AT = " and (%(loc)s::uuid is null or a.location_id = %(loc)s or a.location_id is null)"
+_SUBJECT = {
+    f.AlertKind.low_stock: f.AlertSubjectKind.ingredient,
+    f.AlertKind.price_increase: f.AlertSubjectKind.ingredient,
+    f.AlertKind.margin_breach: f.AlertSubjectKind.menu_item,
+    f.AlertKind.inventory_variance: f.AlertSubjectKind.stock_count,
+}
+
+
+def _alert(r: tuple[Any, ...]) -> f.Alert:
+    kind = f.AlertKind(r[2])
+    title, body = alert_text(kind, r[6])
+    return f.Alert(
+        id=r[0],
+        location_id=r[1],
+        kind=kind,
+        severity=r[3],
+        status=r[4],
+        title_es=title,
+        body_es=body,
+        subject_kind=_SUBJECT[kind],
+        subject_id=r[5],
+        data=r[6],
+        first_seen_at=r[7],
+        last_seen_at=r[8],
+        acknowledged_by=r[9],
+        acknowledged_at=r[10],
+    )
+
+
+def open_alerts(s: Session, location_id: UUID | None) -> int:
+    """How many the list would show as open (the dashboard's number)."""
+    s.conn.execute("select app.refresh_alerts()")
+    row = s.conn.execute(
+        f"select count(*) from ({_ALERT}{_AT} and a.status = 'open') x",
+        {"tenant": s.caller.tenant_id, "loc": location_id},
+    ).fetchone()
+    return int(row[0]) if row else 0
+
+
+@router.get(
+    "/alerts",
+    tags=[TAG],
+    summary="List alerts",
+    dependencies=[_needs(P.alerts_read)],
+    **perm(P.alerts_read),
+)
+def list_alerts(
+    s: UserSession,
+    location_id: Annotated[
+        UUID | None, Query(description="None = every location you can see.")
+    ] = None,
+    status: Annotated[f.AlertStatus | None, Query()] = None,
+    kind: Annotated[f.AlertKind | None, Query()] = None,
+    limit: Limit = 50,
+    cursor: CursorParam = None,
+) -> Page[f.Alert]:
+    s.require(P.alerts_read)
+    if location_id is not None:
+        _see_location(s, location_id)
+    s.conn.execute("select app.refresh_alerts()")
+    rows = s.conn.execute(
+        _ALERT
+        + _AT
+        + """ and a.id > %(after)s and (%(kind)s::text is null or a.kind = %(kind)s)
+  and case when %(status)s::text is null then a.status <> 'resolved' else a.status = %(status)s end
+order by a.id limit %(limit)s""",
+        {
+            "tenant": s.caller.tenant_id,
+            "loc": location_id,
+            "after": after(cursor),
+            "kind": kind,
+            "status": status,
+            "limit": limit + 1,
+        },
+    ).fetchall()
+    return page([_alert(r) for r in rows], limit, lambda a: a.id)
+
+
+def _see(s: Session, id: UUID, seen: bool, note: str | None = None) -> f.Alert:
+    if P.alerts_read not in s.caller.permissions:
+        raise _refused(s, "alert", id)
+
+    def write() -> psycopg.Cursor[Any]:
+        return s.conn.execute(
+            "select app.set_alert_seen(%s, %s, %s, %s)", (id, seen, note, s.request_id)
+        )
+
+    _run(s, "alert", id, "", write)
+    row = s.conn.execute(
+        _ALERT + " and a.id = %(id)s", {"tenant": s.caller.tenant_id, "id": id}
+    ).fetchone()
+    if row is None:
+        raise not_found("alert")
+    return _alert(row)
+
+
+@router.post("/alerts/{id}/ack", tags=[TAG], summary="Mark an alert as seen", **perm(P.alerts_read))
+def acknowledge_alert(id: UUID, body: f.AlertAck, s: UserSession) -> f.Alert:
+    return _see(s, id, True, body.note)
+
+
+@router.delete(
+    "/alerts/{id}/ack", tags=[TAG], summary="Mark an alert as not seen", **perm(P.alerts_read)
+)
+def reopen_alert(id: UUID, s: UserSession) -> f.Alert:
+    return _see(s, id, False)

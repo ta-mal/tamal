@@ -9,6 +9,7 @@ import {
   ChevronLeft,
   ChevronUp,
   CircleAlert,
+  CircleCheck,
   ClipboardList,
   Clock,
   Download,
@@ -17,6 +18,7 @@ import {
   type LucideIcon,
   Minus,
   Package,
+  PackageOpen,
   PackagePlus,
   Pencil,
   Percent,
@@ -31,6 +33,7 @@ import {
   SlidersHorizontal,
   Tablet,
   Trash2,
+  TrendingUp,
   Truck,
   Users,
   Utensils,
@@ -83,6 +86,9 @@ const ICONS = {
   upload: FileUp,
   alert: CircleAlert,
   undo: RotateCcw,
+  boxOpen: PackageOpen,
+  rise: TrendingUp,
+  allGood: CircleCheck,
 } as const satisfies Record<string, LucideIcon>;
 
 export type IconName = keyof typeof ICONS;

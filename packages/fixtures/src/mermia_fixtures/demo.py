@@ -1531,7 +1531,7 @@ def dashboard() -> f.Dashboard:
         average_ticket=f.Metric(value=14062, previous=13806, change_pct=D("1.9")),
         top_items=top,
         bottom_items=bottom,
-        open_alerts=len(ALERTS),
+        open_alerts=0,  # the mock's route counts them (TM-212)
         detected_losses=f.DetectedLosses(
             variance_over_tolerance=-variance().over_tolerance_value,
             waste=sum(w.value or 0 for w in WASTE),
@@ -1583,69 +1583,6 @@ def sales_report(group_by: f.SalesGroupBy) -> f.SalesReport:
         ),
     )
 
-
-def _pct(value: Decimal | None) -> str:
-    return f"{(value or D(0)).normalize():f}"
-
-
-def _pesos(value: Decimal) -> str:
-    return f"${value.normalize():f}"
-
-
-_RISE_DISHES = [m.code for m in t.POS_MENU if t.PRICE_RISE in dict(m.recipe)]
-_REORDER = reorder().groups[0]
-_AGUACATE = t.STOCK["aguacate"]
-_AGUACATE_LINE = next(line for line in _REORDER.lines if line.ingredient_id == ING["aguacate"])
-# The seed has no alert rows: the alert job writes them (TM-212). Until then a reset database
-# answers GET /v1/alerts with none, and the mock with these two.
-ALERTS = [
-    f.Alert(
-        id=uid(f"alert:{t.PRICE_RISE}"),
-        location_id=LOC,
-        kind=f.AlertKind.price_increase,
-        severity=f.AlertSeverity.urgent,
-        status=f.AlertStatus.open,
-        title_es=f"El {_name(t.PRICE_RISE).lower()} subió "
-        f"{_pct(PURCHASES[0].lines[0].price_change_pct)} %",
-        body_es=f"Pasó de {_pesos(t.OLD_PRICE)} a {_pesos(t.NEW_PRICE)} por kg con "
-        f"{SUPPLIER_NAME['carnes']}. En los {t.MENU[_RISE_DISHES[0]].name.lower()} el costo sube "
-        f"de {food_cost_pct(_RISE_DISHES[0], TODAY - dt.timedelta(days=1))} % a "
-        f"{food_cost_pct(_RISE_DISHES[0])} % del precio.",
-        subject_kind=f.AlertSubjectKind.ingredient,
-        subject_id=ING[t.PRICE_RISE],
-        data={
-            "old_unit_price": str(
-                unit_cost(t.PRICE_RISE, TODAY - dt.timedelta(days=1)).normalize()
-            ),
-            "new_unit_price": str(unit_cost(t.PRICE_RISE).normalize()),
-            "change_pct": str(PURCHASES[0].lines[0].price_change_pct),
-            "affected_menu_item_ids": [str(item_id(code)) for code in _RISE_DISHES],
-        },
-        first_seen_at=at(9, 16),
-        last_seen_at=at(9, 16),
-    ),
-    f.Alert(
-        id=uid("alert:aguacate"),
-        location_id=LOC,
-        kind=f.AlertKind.low_stock,
-        severity=f.AlertSeverity.warning,
-        status=f.AlertStatus.open,
-        title_es="Queda poco aguacate",
-        body_es=f"Hay {_in_purchase_unit('aguacate', t.on_hand('aguacate'))} y el mínimo es "
-        f"{_in_purchase_unit('aguacate', _AGUACATE.min_qty)}. Sugerencia: pedir "
-        f"{_in_purchase_unit('aguacate', _AGUACATE_LINE.suggested_qty)} a "
-        f"{_REORDER.supplier_name}.",
-        subject_kind=f.AlertSubjectKind.ingredient,
-        subject_id=ING["aguacate"],
-        data={
-            "on_hand": str(t.on_hand("aguacate")),
-            "min_qty": str(_AGUACATE.min_qty),
-            "suggested_qty": str(_AGUACATE_LINE.suggested_qty),
-        },
-        first_seen_at=at(10, 21),
-        last_seen_at=at(13, 0),
-    ),
-]
 
 FILE = f.StoredFile(
     id=uid("file:cfdi"),

@@ -45,7 +45,6 @@ NOT_BUILT: set[Op] = {
     # TODO: #905 build the one-time pay link of a check (pre-check QR) on the real API.
     ("POST", "/v1/pos/orders/{order_id}/checks/{check_id}/pay-link"),
     ("DELETE", "/v1/suppliers/{id}"),
-    ("GET", "/v1/alerts"),
     ("GET", "/v1/inventory/counts/{id}"),
     ("GET", "/v1/purchasing/capture-usage"),
     ("GET", "/v1/purchasing/reorder-suggestions"),
@@ -54,7 +53,6 @@ NOT_BUILT: set[Op] = {
     ("GET", "/v1/suppliers/{id}"),
     ("PATCH", "/v1/purchases/{id}"),
     ("PATCH", "/v1/suppliers/{id}"),
-    ("POST", "/v1/alerts/{id}/ack"),
     ("POST", "/v1/inventory/counts"),
     ("POST", "/v1/inventory/counts/{id}/close"),
     ("POST", "/v1/purchases"),

@@ -14,11 +14,13 @@ import { WasteSheet } from './WasteSheet';
 type Open = { kind: 'receipt' | 'waste' | 'new' | 'import' } | { kind: 'item'; id: string };
 
 /** Insumos: how much is left of what is bought, low ones first. */
-export function Stock({ access, place, tabs, picker }: SectionProps) {
+export function Stock({ access, place, tabs, picker, asked }: SectionProps) {
   const { api, onExpired, canSeeCosts, canWrite, canWaste, canReceive } = access;
   const [text, setText] = useState('');
-  const [open, setOpen] = useState<Open | null>(null);
-  const [counting, setCounting] = useState(() => canWrite && hasDraft(place));
+  const [open, setOpen] = useState<Open | null>(
+    asked === null ? null : { kind: 'item', id: asked },
+  );
+  const [counting, setCounting] = useState(() => asked === null && canWrite && hasDraft(place));
   const { data, failed, reload } = useServerData<{
     ingredients: Ingredient[];
     stock: StockItem[];

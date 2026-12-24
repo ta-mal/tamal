@@ -74,6 +74,7 @@ interface ModuleViewProps {
   focus: boolean;
   section?: string | undefined;
   onSection?: ((id: string) => void) | undefined;
+  toModule?: ModuleScreenProps['toModule'];
 }
 
 /** The screen of the place chosen in the navigation, downloaded the first time it opens. */
@@ -83,6 +84,7 @@ export function ModuleView({
   focus,
   section,
   onSection,
+  toModule,
 }: ModuleViewProps) {
   const { module } = destination;
   const Screen = screenOf(module);
@@ -102,6 +104,7 @@ export function ModuleView({
           focus={focus}
           section={module.railSections ? section : undefined}
           onSection={module.railSections ? onSection : undefined}
+          toModule={toModule}
         />
       </Suspense>
     </LoadBoundary>

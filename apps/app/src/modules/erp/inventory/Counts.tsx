@@ -13,13 +13,13 @@ import { countFindings, countNames, type Item, micro, qtyText, stockItems } from
 const K = T.conteos;
 
 /** Conteos (#208): what was missing in the last count; another date is one choice away. */
-export function Counts({ access, place, tabs, picker }: SectionProps) {
+export function Counts({ access, place, tabs, picker, asked }: SectionProps) {
   const { api, onExpired } = access;
   const today = useBusinessDate();
   const when = useId();
-  const [chosen, setChosen] = useState<string | null>(null);
+  const [chosen, setChosen] = useState<string | null>(asked);
   const [open, setOpen] = useState<string | null>(null);
-  const [counting, setCounting] = useState(() => hasDraft(place));
+  const [counting, setCounting] = useState(() => asked === null && hasDraft(place));
   const { data, failed, reload } = useServerData<{
     ingredients: Ingredient[];
     stock: StockItem[];

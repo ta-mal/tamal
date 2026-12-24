@@ -16949,7 +16949,7 @@
   "paths": {
     "/v1/alerts": {
       "get": {
-        "description": "A caller without `costing.read` (a PIN session) gets no cost alert: `price_increase`, `inventory_variance` and `margin_breach` carry prices, a count's money or a dish's food cost. A seen alert is open again when its problem gets worse.",
+        "description": "A caller without `costing.read` (a PIN session) gets no cost alert: `price_increase`, `inventory_variance` and `margin_breach` carry prices, a count's money or a dish's food cost. A seen alert is open again when its problem gets worse. Without `status`, the ones that ended (`resolved`) are left out.",
         "operationId": "list_alerts",
         "parameters": [
           {

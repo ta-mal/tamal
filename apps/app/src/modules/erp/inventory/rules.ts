@@ -332,7 +332,8 @@ export interface Margin {
   reaches: boolean;
 }
 const tenths = (pct: string) => Number(divide(100n * ONE - (micro(pct) ?? 0n), ONE / 10n));
-const margin = (real: number, dish: DishCost, reaches?: boolean): Margin => {
+type Target = Pick<DishCost, 'target_food_cost_pct'>;
+const margin = (real: number, dish: Target, reaches?: boolean): Margin => {
   const goal = tenths(dish.target_food_cost_pct);
   return {
     pct: `${String(real / 10)}%`,
@@ -342,7 +343,9 @@ const margin = (real: number, dish: DishCost, reaches?: boolean): Margin => {
 };
 
 /** The margin of what is saved: the server's numbers, and the server says which side it is on. */
-export function savedMargin(dish: DishCost): Margin | null {
+export function savedMargin(
+  dish: Target & Pick<DishCost, 'food_cost_pct' | 'over_target'>,
+): Margin | null {
   if (dish.food_cost_pct === null || dish.food_cost_pct === undefined) return null;
   const goal = tenths(dish.target_food_cost_pct);
   const real = tenths(dish.food_cost_pct);

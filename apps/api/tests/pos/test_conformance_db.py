@@ -213,6 +213,16 @@ def catalog(w: Walk, who: dict[str, str]) -> UUID:
     )  # fmt: skip
     w.call("GET", "/v1/inventory/counts", 200, who, params={"location_id": loc["id"]})
     w.call("GET", "/v1/inventory/counts/{id}/variance", 200, who, id=counted["id"])
+    # TM-212: the flour has no cost, so what is wrong is its stock
+    w.call(
+        "PATCH", "/v1/ingredients/{id}", 200, who, id=flour["id"],
+        body={"levels": [{"location_id": loc["id"], "min_qty": "9000000"}]},
+    )  # fmt: skip
+    listed = w.call("GET", "/v1/alerts", 200, who, params={"location_id": loc["id"]})["items"]
+    low = next(a for a in listed if a["kind"] == "low_stock")
+    w.call("POST", "/v1/alerts/{id}/ack", 200, who, body={}, id=low["id"])
+    w.call("DELETE", "/v1/alerts/{id}/ack", 200, who, id=low["id"])
+    w.call("DELETE", "/v1/alerts/{id}/ack", 404, who, id=uuid4())
     w.call("DELETE", "/v1/inventory/counts/{id}", 204, who, id=counted["id"])
 
     cat = w.call("POST", "/v1/menu/categories", 201, who, body={"name": "Tacos"})
