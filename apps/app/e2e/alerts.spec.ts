@@ -73,11 +73,7 @@ for (const [device, width, height] of [
       await page.keyboard.press('Enter');
       await expect(left(page)).toHaveText('15 pendientes');
       await expect(mark(page, 'Aguacate Hass')).toBeFocused();
-      await page.getByText('Ya vistas (1)').click();
-      await expect(page.getByText('Solo vuelven a avisarte si el problema empeora.')).toBeVisible();
-      await expect(page.getByRole('button', { name: /^Suadero/ })).toBeVisible();
-
-      await page.getByRole('button', { name: 'Deshacer' }).click();
+      await page.getByRole('button', { name: 'Deshacer' }).click(); // it is there for 7 s
       await expect(page.getByText('Alerta pendiente otra vez')).toBeVisible();
       await expect(left(page)).toHaveText('16 pendientes');
       await expect(mark(page, 'Suadero')).toBeVisible();
@@ -98,6 +94,8 @@ for (const [device, width, height] of [
       await expect(mark(page, 'Aguacate Hass')).toBeFocused();
 
       await page.getByText('Ya vistas (1)').click();
+      await expect(page.getByText('Solo vuelven a avisarte si el problema empeora.')).toBeVisible();
+      await page.mouse.move(0, 0); // a notice stays while the mouse is on it, here over the row
       await page.getByRole('button', { name: /^Suadero/ }).click();
       await expect(panel(page).getByRole('button', { name: 'Marcar como vista' })).toBeHidden();
       await panel(page).getByRole('button', { name: 'Abrir insumo' }).click();
