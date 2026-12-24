@@ -80,6 +80,7 @@ export default function ErpModule(props: ModuleScreenProps) {
     const home = <InventoryHome access={stock} sections={props.sections} />;
     built.stock = home;
     built.recipes = home;
+    built.counts = home;
   }
   if (admin !== null && stock !== null && props.moduleId === 'purchasing') {
     built.purchases = (
@@ -91,7 +92,7 @@ export default function ErpModule(props: ModuleScreenProps) {
       {...props}
       glass
       built={built}
-      untitled={['summary', 'dishes', 'stock', 'recipes', 'purchases']}
+      untitled={['summary', 'dishes', 'stock', 'recipes', 'counts', 'purchases']}
       bare={['costing', 'inventory', 'purchasing']}
     />
   );

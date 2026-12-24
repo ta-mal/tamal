@@ -401,17 +401,12 @@ def _count_summary(count: inv.Count) -> inv.CountSummary:
         started_at=count.started_at,
         closed_at=count.closed_at,
         progress=count.progress,
-        difference_value=demo.variance().difference_value,
+        difference_value=STATE.inventory.variance(count.id).difference_value,
     )
 
 
 def _count(id: UUID) -> inv.Count:
-    made = STATE.inventory.counts.get(id)
-    if made is not None:
-        return made
-    if id != demo.COUNT_ID:
-        raise not_found("count")
-    return demo.count()
+    return find(list(STATE.inventory.counts.values()), id, "count")
 
 
 @router.get(
@@ -428,7 +423,13 @@ def list_counts(
     limit: Limit = 50,
     cursor: CursorParam = None,
 ) -> Page[inv.CountSummary]:
-    return page([costs.count_summary(_count_summary(demo.count()), sees_costs)], limit, cursor)
+    rows = [
+        c
+        for c in STATE.inventory.counts.values()
+        if c.location_id == location_id and status in (None, c.status)
+    ]
+    rows.sort(key=lambda c: c.started_at, reverse=True)
+    return page([costs.count_summary(_count_summary(c), sees_costs) for c in rows], limit, cursor)
 
 
 @router.post(
@@ -519,8 +520,7 @@ def save_count_lines(id: UUID, body: inv.CountLinesSave) -> inv.Count:
     **perm(P.inventory_write),
 )
 def close_count(id: UUID) -> inv.Variance:
-    _count(id)
-    return demo.variance()
+    return STATE.inventory.variance(id)
 
 
 @router.get(
@@ -534,8 +534,7 @@ def close_count(id: UUID) -> inv.Variance:
     **perm(P.costing_read),
 )
 def get_count_variance(id: UUID) -> inv.Variance:
-    _count(id)
-    return demo.variance()
+    return STATE.inventory.variance(id)
 
 
 # Purchasing ----------------------------------------------------------------------------------

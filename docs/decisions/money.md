@@ -6,6 +6,7 @@ Owner: both founders. Rules: `docs/tamal/03-api-contract.md` section 4, `tamal_c
 
 Status (2026-12-22): card fees are by card terminal, each with its percentage (TM-1400, contract v0.73.0, waits on ERMO's approval); inventory shortages (TM-1375, contract v0.71.0) and waste (TM-1356, contract v0.69.0) are subtracted from the profit, both wait on ERMO's approval; a cost the statement counts as $0 is always said (TM-1376), and so are unlinked purchases and held orders (TM-1377); delivery app commissions have a ready expense category (TM-1378); integer centavos; prices include IVA; one totals engine; POS sales facts take its amounts, within provisional plausibility bounds that wait on ERMO (TM-291, on main with #332).
 
+- 2026-12-24: #208 (in progress, branch `TM-208-count-differences`, no contract change, no migration): what each count found missing, in units and pesos (entry below, proposed).
 - 2026-12-24: #202 (in progress, branch `TM-202-supplier-invoices`, contract v0.86.0, migration): an invoice line saved as an expense is subtracted once and leaves the "compras sin insumo" sentence (entry below, proposed).
 - 2026-12-17: #175 (in progress, branch `TM-175-cash-leftovers`, no contract change): the corte of a closed shift says when the shift is held (entry below, proposed).
 - 2026-12-15: #1000 (in progress, branch `TM-1000-caja-cap-notice`, no contract change): Caja's too-big notice also names the float and the movements, an open close sheet shows it, and the #994 "Recorded by" line is corrected by an entry (entries below, proposed).
@@ -32,6 +33,18 @@ Status (2026-12-22): card fees are by card terminal, each with its percentage (T
 - Pay-at-table commission is in `product-scope.md`, "Pay-at-table QR".
 
 ## Decisions
+
+### 2026-12-24 · What a count found missing is what the ledger says now: TM-208
+
+- Status: proposed
+- Recorded by: the TM-208 PR (author p0sin; no review yet). The screen ("Último conteo") was approved by Arturo (issue #208, comment of 2026-12-24).
+- Why: the Conteos screen, the income statement and the stock must never give three figures for one count.
+- What it means:
+  - An ingredient's difference is the sum of its count's `count_adjustment` movements, and its money the sum of their centavos; expected = counted - difference. A sale from before the count that arrives later (TM-1463) shrinks the shortage everywhere at once.
+  - Over the tolerance is strictly more than it, as a percentage of what was expected: the ingredient's at that location, else the restaurant's `variance_tolerance_pct` (3). With nothing or less expected any difference is over. The tolerance is today's, so changing it also changes past counts.
+  - "Faltó" on the screen adds only shortages over the tolerance; the income statement's `inventory_shortage` is every difference, surpluses taken off, which is `Variance.difference_value`.
+  - An ingredient with no cost at the count is listed with no money and adds nothing.
+- Links: #208, `packages/api-contracts/src/tamal_contracts/variance.py`, `apps/api/tests/pos/test_count_variance_route_db.py`.
 
 ### 2026-12-24 · An invoice line can be saved as an expense: TM-202
 

@@ -1,6 +1,7 @@
 # 03 - Tamal API contract (v0.34)
 
-Date: 2026-12-02. Status: **proposed, v0.86.0** (`API_VERSION` 0.86.0; v0.86.0, 2026-12-24, #202, Arturo decided: a supplier's CFDI becomes a purchase, additive:
+Date: 2026-12-02. Status: **proposed, v0.86.1** (`API_VERSION` 0.86.1; v0.86.1, 2026-12-24, #208: the sums of a
+count's variance live in `tamal_contracts.variance`, no field changes; v0.86.0, 2026-12-24, #202, Arturo decided: a supplier's CFDI becomes a purchase, additive:
 `POST /v1/purchases/{id}/confirm` takes a `PurchaseConfirm` (each line is an ingredient, an expense or left out; `payment_method` when one is an
 expense), `PurchaseLine` says what we would do with it, `Purchase.cancel` what cancelling would change, `PurchaseImportResult.already_saved`
 replaces the `409` of an invoice imported twice; v0.85.0, 2026-12-24, #186, Arturo decided: import ingredients and recipes from a
@@ -629,9 +630,9 @@ their costs as before. The real routes read the costs through the `costing.read`
 so RLS gives the null; none is built yet (#178, #205). A count's expected quantities and their
 unit cost are `costing.read` in the database (`stock_count_expected`, since v0.33, #659; before,
 `inventory.write`, which the database leaves a PIN session), and the
-variance and `CountSummary.difference_value` are read through `count_variance(count)`
-(`02-data-model.md` section 4), which answers only a caller with `costing.read`, for a count in
-their tenant at a location they can see, and is not callable over REST: the count list answers
+variance and `CountSummary.difference_value` are summed from the ledger (`02-data-model.md`
+section 4), which row-level security gives only a caller with `costing.read`, for a count in their
+tenant at a location they can see: the count list answers
 `difference_value` null to the kitchen, and the variance route answers `403` without
 `costing.read`.
 

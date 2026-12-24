@@ -698,21 +698,15 @@ Functions to write with these tables (SQL, in centavos):
   weekday; `finance.read`, TM-1357).
 - `income_statement(location, start, end, granularity)`. Gross profit is net sales less cost of
   goods, less waste (TM-1356) and less what the counts found missing (TM-1375).
-- `count_variance(count)`: a definer, since the expected quantities it reads
-  (`stock_count_expected`) were `inventory.write`, which `support` lacks (contract v0.27, #564);
-  since TM-659 they are `costing.read`, so it may be built as an invoker.
-  It returns nothing unless the caller holds `costing.read`
-  (`app.has_permission('costing.read')`) and the count is in the caller's tenant
-  (`app.current_tenant_id()`) at a location the caller can see (`app.can_see_location`); it is
-  not callable over REST: its migration runs `revoke all on function ... from public, anon,
-  authenticated` (Postgres grants EXECUTE to PUBLIC by default, so not granting `authenticated`
-  is not enough) and `grant execute ... to service_role`, and only the API calls it, as
-  `service_role` with the user's `request.jwt.claims` still set (as `_backend` in
-  `apps/api/src/mermia_api/v1/orders_shifts.py` does): the checks above read those claims, and
-  without them the function returns nothing and owners see no variance.
-  <!-- TODO: #571 build this with those grants; the function does not exist yet (Arturo's ERP) -->
-  So the
-  kitchen never reads expected quantities through it (it counts blind), its count list gets
+- A count's variance (TM-208) is no function: `GET /v1/inventory/counts/{id}/variance` reads it as
+  the caller, and row-level security keeps the ledger and `stock_count_expected` to `costing.read`,
+  the tenant and the caller's locations. An ingredient's difference is the sum of the count's
+  `count_adjustment` movements, those of `app.keep_counted_stock` included, so it equals the stock's
+  and the income statement's shortage; what was expected is counted less that difference
+  (`stock_count_expected.expected_qty` stays as it was at the count). The tolerance is
+  `ingredient_location.tolerance_pct`, else the restaurant's `variance_tolerance_pct`, else 3.
+  The
+  kitchen never reads expected quantities (it counts blind), its count list gets
   `difference_value` null, and the variance route answers `403` without `costing.read`.
 
 ## 5. Which contract model lives where

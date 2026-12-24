@@ -50,6 +50,9 @@ export const MODULES: readonly ModuleDefinition[] = [
     sections: [
       { id: 'stock', anyOf: ['inventory.read'], icon: 'box' },
       { id: 'recipes', anyOf: ['costing.read'], icon: 'percent' },
+      // It reads the counts (`inventory.count`) and their money (`costing.read`): whoever writes
+      // the inventory holds both, and a PIN session does not.
+      { id: 'counts', anyOf: ['inventory.write'], icon: 'count' },
     ],
     load: erp,
   },

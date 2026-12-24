@@ -213,6 +213,9 @@ for (const [size, width, height] of [
   });
 }
 
+// A read still on its way when a test ends is not a failure.
+test.afterEach(({ page }) => page.unrouteAll({ behavior: 'ignoreErrors' }));
+
 test('the second invoice remembers; the first one again says it is already there', async ({
   page,
 }) => {

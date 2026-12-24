@@ -142,3 +142,52 @@ def test_the_ledger_is_filtered(room: Room) -> None:
     rows = room.call("GET", path)["items"]
     assert {r["kind"] for r in rows} == {"purchase"}
     assert rows[-1]["business_date"] == today.isoformat()
+
+
+def _counts(room: Room, **params: Any) -> list[Any]:
+    got: list[Any] = room.call("GET", "/inventory/counts", params={"location_id": LOC, **params})[
+        "items"
+    ]
+    return got
+
+
+def test_the_counts_of_the_demo_and_what_each_found(room: Room) -> None:
+    """TM-208: the planted 2 kg of bistec, and an earlier count."""
+    last, before = _counts(room)
+    assert last["id"] == str(demo.COUNT_ID) and before["started_at"] < last["started_at"]
+    found = room.call("GET", f"/inventory/counts/{last['id']}/variance")
+    wanted = demo.variance().model_dump(mode="json")
+    for doc in (found, wanted):  # what is equal has no order of its own in the fixture
+        doc["lines"].sort(key=lambda x: (x["difference_value"], x["name"]))
+    assert found == wanted
+    old = room.call("GET", f"/inventory/counts/{before['id']}/variance")
+    assert [(x["name"], x["difference_value"], x["over_tolerance"]) for x in old["lines"]] == [
+        ("Bistec de res", -16800, True),
+        ("Queso Oaxaca", -7000, True),
+        ("Tortilla de maíz", -110, False),
+    ]
+    assert old["difference_value"] == before["difference_value"] == -23910
+    assert (
+        room.call("GET", "/inventory/counts", params={"location_id": str(uuid4())})["items"] == []
+    )
+    assert _counts(room, status="open") == []
+
+
+def test_a_new_count_has_its_own_differences_until_it_is_undone(room: Room) -> None:
+    was, demos = room.stock(AGUACATE.id), _counts(room)
+    room.call("POST", "/inventory/waste", 201, json={
+        "location_id": LOC, "subject_kind": "ingredient", "subject_id": str(AGUACATE.id),
+        "qty": "100", "unit": "g", "reason_code": "expired"})  # fmt: skip
+    lines = [{"ingredient_id": str(AGUACATE.id), "entries": [{"qty": "0.5", "unit": "kg"}]}]
+    made = room.call(
+        "POST", "/inventory/quick-counts", 201, json={"location_id": LOC, "lines": lines}
+    )
+    (line,) = room.call("GET", f"/inventory/counts/{made['id']}/variance")["lines"]
+    diff = 500 - (was - 100)
+    assert (Decimal(line["expected_qty"]), Decimal(line["difference_qty"])) == (was - 100, diff)
+    assert line["difference_value"] == int(diff * Decimal("8.9")) and line["over_tolerance"]
+    assert Decimal(line["waste_qty"]) >= 100
+    assert [c["id"] for c in _counts(room)] == [made["id"], *(c["id"] for c in demos)]
+    room.call("DELETE", f"/inventory/counts/{made['id']}", 204)
+    room.call("GET", f"/inventory/counts/{made['id']}/variance", 404)
+    assert _counts(room) == demos and room.stock(AGUACATE.id) == was - 100

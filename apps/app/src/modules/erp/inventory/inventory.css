@@ -1,9 +1,9 @@
-/* Inventario (#184): two sections that are the page's title, one list, one window at a time.
+/* Inventario (#184): its sections are the page's title, one list, one window at a time.
    Phone first; the list's columns from 720 px. */
 .module[data-module='inventory']:has(.inventory) {
   gap: 0;
 }
-/* The two sections name the page, so the module's own title is only for screen readers. */
+/* The sections name the page, so the module's own title is only for screen readers. */
 .module:has(.inventory) > .module-head,
 .inventory .sr-only {
   position: absolute;
@@ -81,14 +81,14 @@
 }
 .inv-tabs {
   display: flex;
-  gap: 26px;
+  gap: clamp(14px, 4.4vw, 26px); /* three tabs fit from 320 px on */
 }
 .inventory .inv-tabs button {
   min-height: 48px;
   padding: 0;
   border-bottom: 3px solid transparent;
   color: var(--muted-foreground);
-  font-size: 26px;
+  font-size: clamp(21px, 6.6vw, 26px);
   font-weight: 700;
   letter-spacing: -0.03em;
 }
@@ -101,6 +101,7 @@
 }
 .inv-actions {
   display: flex;
+  flex-wrap: wrap;
   gap: 8px;
   width: 100%;
 }
@@ -585,6 +586,117 @@
   font-size: 15px;
   white-space: nowrap;
 }
+/* counts: red is only for money lost */
+.inv-tools.is-counts {
+  align-items: end;
+  justify-content: space-between;
+  gap: 12px;
+}
+.inv-total span {
+  display: block;
+  color: var(--muted-foreground);
+  font-size: 15px;
+}
+.inv-total b {
+  font-size: 30px;
+  font-weight: 600;
+  line-height: 1.2;
+}
+.inv-lost {
+  color: var(--loss);
+}
+.is-counts .admin-place {
+  order: -1;
+  min-width: 0;
+  max-width: 100%;
+}
+.is-counts .admin-place select {
+  width: 100%;
+  min-width: 0;
+}
+.is-counts .inv-when {
+  gap: 4px;
+  margin-left: auto;
+}
+.is-counts .inv-when label {
+  color: var(--muted-foreground);
+  font-size: 15px;
+  font-weight: 500;
+}
+.is-counts select {
+  height: 48px;
+}
+.is-counts .inv-when select {
+  min-width: 120px;
+}
+.is-diff small {
+  font-size: 15px;
+}
+.is-diff b {
+  font-size: 16px;
+  font-weight: 600;
+}
+.inv-much {
+  text-align: right;
+}
+.inv-much b {
+  font-size: 18px;
+}
+.inv-more {
+  margin-top: 14px;
+}
+.inv-more summary {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 48px;
+  padding: 0 12px;
+  color: var(--primary);
+  font-size: 15px;
+  font-weight: 700;
+  cursor: pointer;
+  list-style: none;
+}
+.inv-more summary::-webkit-details-marker {
+  display: none;
+}
+.inv-more summary::after {
+  content: '';
+  width: 8px;
+  height: 8px;
+  border: solid;
+  border-width: 0 2px 2px 0;
+  transform: translateY(-2px) rotate(45deg);
+}
+.inv-more[open] summary::after {
+  transform: translateY(2px) rotate(225deg);
+}
+.inv-more > p {
+  padding: 0 12px;
+  color: var(--muted-foreground);
+}
+.inv-calm {
+  display: grid;
+  justify-items: center;
+  gap: 10px;
+  max-width: 420px;
+  margin: 0 auto;
+  padding: 96px 24px 32px;
+  color: var(--muted-foreground);
+  text-align: center;
+  text-wrap: pretty;
+}
+.inv-calm .icon {
+  width: 44px;
+  height: 44px;
+  color: var(--primary);
+  stroke-width: 1.5;
+}
+.inv-calm h2 {
+  color: var(--foreground);
+  font-size: 21px;
+}
+
 .inv-lines li {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto auto 44px;
@@ -868,8 +980,23 @@
     grid-column: 4;
     grid-row: auto;
   }
-  .inventory .inv-row.is-count {
+  .inventory .inv-row:is(.is-count, .is-diff) {
     grid-template-columns: minmax(0, 1fr) auto;
+  }
+  .inventory .inv-row.is-diff {
+    padding-block: 10px;
+  }
+  .is-counts .admin-place {
+    order: 0;
+  }
+  .is-counts .inv-when {
+    flex-direction: row;
+    align-items: center;
+    gap: 10px;
+    margin-left: 0;
+  }
+  .is-counts:not(:has(.admin-place)) .inv-when {
+    margin-left: auto;
   }
   .inv-bottom {
     bottom: -28px;
