@@ -4,7 +4,7 @@ Regenerate with `python -m mermia_contracts.tools.gen_db_models` after
 `supabase db reset`. Source of truth: supabase/migrations.
 
 generator_version: 1
-migrations_sha256: 8be55301a133ed60820f8a3b29a2712c58cd843a416247a7eb72d8c264702931
+migrations_sha256: a3a9ede856496676a33fae1f38a95d23f827e3c9fd1f2876dfd4fddd8881f278
 """
 
 import datetime as dt
@@ -607,6 +607,7 @@ class ExpenseRow(RowModel):
     created_at: AwareDatetime
     updated_at: AwareDatetime
     version: int
+    purchase_line_id: UUID | None = None
 
 
 class ExpenseCategoryRow(RowModel):
@@ -700,13 +701,16 @@ class IngredientAliasRow(RowModel):
     tenant_id: UUID
     supplier_id: UUID
     source_text: str
-    ingredient_id: UUID
+    ingredient_id: UUID | None = None
     pack_qty: Quantity | None = None
     pack_unit: str | None = None
     confirmed_by: UUID | None = None
     created_at: AwareDatetime
     updated_at: AwareDatetime
     version: int
+    expense_category_id: UUID | None = None
+    unit_code: str | None = None
+    purchase_doc_id: UUID | None = None
 
 
 class IngredientImportRow(RowModel):
@@ -1557,6 +1561,9 @@ class PurchaseDocRow(RowModel):
     confirmed_at: AwareDatetime | None = None
     reverses_purchase_id: UUID | None = None
     note: str | None = None
+    folio: str | None = None
+    issuer_name: str | None = None
+    issuer_rfc: str | None = None
 
 
 class PurchaseLineRow(RowModel):
@@ -1576,6 +1583,8 @@ class PurchaseLineRow(RowModel):
     qty_base: Quantity | None = None
     line_total: Cents | None = None
     match: str
+    expense_category_id: UUID | None = None
+    unit_code: str | None = None
 
 
 class RawFileRow(RowModel):

@@ -61,11 +61,7 @@ export const MODULES: readonly ModuleDefinition[] = [
     group: 'erp',
     icon: 'cart',
     navigation: 'module',
-    sections: [
-      { id: 'purchases', anyOf: ['purchasing.read'], icon: 'cart' },
-      { id: 'suppliers', anyOf: ['purchasing.read'], icon: 'cart' },
-      { id: 'reorder', anyOf: ['purchasing.read'], icon: 'cart' },
-    ],
+    sections: [{ id: 'purchases', anyOf: ['purchasing.read'], icon: 'cart' }],
     load: erp,
   },
   {

@@ -1,0 +1,228 @@
+/* Compras (#202): over the pieces of Inventario (`inventory.css`). Phone first. */
+.module[data-module='purchasing'] {
+  gap: 0;
+}
+.purchasing h4 {
+  margin: 0;
+}
+.buy-title {
+  font-size: 26px;
+  font-weight: 700;
+  line-height: 48px;
+  letter-spacing: -0.03em;
+}
+
+/* the list */
+.is-buy > span:first-child {
+  min-width: 0;
+  grid-row: 1 / 3;
+}
+.is-buy > span:first-child b {
+  display: block;
+  font-size: 16px;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+.inventory .is-buy small,
+.inventory .buy-lines small {
+  font-size: 15px;
+}
+.purchasing .is-buy .inv-qty {
+  grid-column: 2;
+  grid-row: 1;
+  align-self: end;
+}
+.buy-when {
+  grid-column: 2;
+  grid-row: 2;
+  align-self: start;
+  color: var(--muted-foreground);
+  font-size: 15px;
+  text-align: right;
+}
+.purchasing .inv-badge.is-off {
+  margin-top: 4px;
+  background: var(--secondary);
+  color: var(--muted-foreground);
+}
+.is-buy s {
+  color: var(--muted-foreground);
+}
+
+/* one invoice, in the place of the list */
+.buy-head {
+  display: grid;
+  gap: 0 16px;
+  padding-bottom: 12px;
+}
+.buy-head h2 {
+  font-size: 26px;
+  line-height: 1.2;
+  letter-spacing: -0.03em;
+  overflow-wrap: anywhere;
+}
+.buy-head h2:focus {
+  outline: 0;
+}
+.purchasing .buy-back {
+  display: inline-flex;
+  align-items: center;
+  justify-self: start;
+  gap: 4px;
+  min-height: 44px;
+  margin-left: -6px;
+  padding: 0 12px 0 0;
+  border: 0;
+  border-radius: 12px;
+  background: none;
+  color: var(--primary);
+  font: inherit;
+  font-size: 15px;
+  font-weight: 700;
+  cursor: pointer;
+}
+.purchasing .buy-back:hover {
+  background: var(--accent);
+}
+.buy-review {
+  display: flex;
+  flex-direction: column;
+  gap: 28px;
+  min-width: 0;
+  max-width: 960px;
+  margin: 0;
+  padding: 0 0 28px;
+  border: 0;
+}
+.buy-review h3 {
+  font-size: 20px;
+  letter-spacing: -0.015em;
+}
+.inventory .buy-cards {
+  display: grid;
+  gap: 14px;
+  margin-top: 10px;
+}
+.buy-cards > li {
+  min-width: 0;
+  padding: 18px 20px;
+  border: 1px solid var(--border);
+  border-radius: 18px;
+  background: var(--card);
+  box-shadow: var(--shadow-card);
+}
+.buy-cards > .is-bad {
+  border-color: var(--warning-foreground);
+}
+.buy-ask {
+  display: grid;
+  gap: 14px;
+  min-width: 0;
+}
+.buy-ask h4 {
+  font-size: 19px;
+  letter-spacing: -0.015em;
+}
+.buy-says b {
+  display: block;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+.inventory .buy-says b {
+  white-space: normal;
+}
+.buy-says span {
+  color: var(--muted-foreground);
+  font-size: 15px;
+}
+.buy-ask .hint:empty {
+  display: none;
+}
+.buy-fix {
+  color: var(--warning-foreground);
+  font-size: 15px;
+  font-weight: 600;
+}
+.buy-answers,
+.buy-categories {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+.buy-categories .inv-pick {
+  display: contents;
+}
+.buy-answers .is-yes {
+  border-color: var(--primary);
+  background: var(--accent);
+  color: var(--accent-foreground);
+}
+.inventory .buy-lines li {
+  grid-template-columns: minmax(0, 1fr) auto;
+  font-size: 16px;
+}
+.buy-lines span {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.buy-lines b {
+  font-weight: 600;
+}
+.inventory .buy-sum small {
+  display: inline;
+  margin-left: 6px;
+  font-size: 15px;
+}
+.buy-note {
+  display: grid;
+  gap: 4px;
+}
+.buy-note b {
+  font-size: 16px;
+}
+.buy-note .btn {
+  justify-self: start;
+  margin-top: 8px;
+}
+.buy-again {
+  display: flex;
+}
+.inventory .buy-what {
+  display: grid;
+  gap: 12px;
+  padding-left: 20px;
+  font-size: 17px;
+  list-style: disc;
+}
+.buy-what li::marker {
+  color: var(--muted-foreground);
+}
+
+@media (min-width: 720px) {
+  .inventory .is-buy:is(.inv-cols, .inv-row) {
+    grid-template-columns: minmax(0, 1fr) 120px 140px;
+  }
+  .purchasing .is-buy > span:nth-child(2) {
+    grid-column: 2;
+    grid-row: 1;
+    align-self: center;
+  }
+  .is-buy > span:first-child {
+    grid-row: 1;
+    padding: 8px 0;
+  }
+  .inv-cols.is-buy > span:first-child {
+    padding: 0;
+  }
+  .purchasing .is-buy .inv-qty {
+    grid-column: 3;
+    align-self: center;
+  }
+  .buy-head {
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: end;
+  }
+  .buy-back {
+    grid-column: 1 / -1;
+  }
+}

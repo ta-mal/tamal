@@ -6,6 +6,7 @@ import { useAdmin } from '../admin/AdminContext';
 import { DishCosting } from './costing/DishCosting';
 import { ExpensesHome } from './finance/expenses/ExpensesHome';
 import { FinanceSummary } from './finance/FinanceSummary';
+import { PurchasingHome } from './purchasing/PurchasingHome';
 import { InventoryHome } from './inventory/InventoryHome';
 import type { InventoryAccess } from './inventory/kit';
 import { askNewExpense, canRecordExpense } from './finance/expenses/expenses';
@@ -81,13 +82,18 @@ export default function ErpModule(props: ModuleScreenProps) {
     built.recipes = home;
     built.counts = home;
   }
+  if (admin !== null && stock !== null && props.moduleId === 'purchasing') {
+    built.purchases = (
+      <PurchasingHome access={stock} canSpend={roleHasPermission(admin.role, 'finance.write')} />
+    );
+  }
   return (
     <ModulePlaceholder
       {...props}
       glass
       built={built}
-      untitled={['summary', 'dishes', 'stock', 'recipes', 'counts']}
-      bare={['costing', 'inventory']}
+      untitled={['summary', 'dishes', 'stock', 'recipes', 'counts', 'purchases']}
+      bare={['costing', 'inventory', 'purchasing']}
     />
   );
 }

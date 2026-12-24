@@ -83,6 +83,8 @@ select set_eq($$select p.proname::text from pg_proc p where p.pronamespace = 'ap
                     'create_receipt', 'reverse_purchase', 'create_waste', 'undo_waste', 'create_quick_count', 'undo_stock_count',
                     -- TM-186: an account imports ingredients and recipes from a file, and undoes it
                     'ingredient_import_guard', 'import_ingredients', 'undo_ingredient_import',
+                    -- TM-202: an account imports a supplier's invoice and confirms it; what cancelling changes, read as the caller
+                    'import_purchase', 'confirm_purchase', 'purchase_cancel_preview',
                     -- TM-188: what a dish costs and the price that hits the target, read as the caller
                     'price_step_cents', 'suggested_price', 'dish_cost_live', 'dish_costs', 'dish_cost_components',
                     -- TM-190: the card fee setting and the IVA the bank charges on it, for the margin after the card fee

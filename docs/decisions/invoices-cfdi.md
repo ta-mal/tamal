@@ -6,6 +6,7 @@ Owners: Arturo for ERP purchasing, including the CFDI XML import into a draft pu
 
 Status (2026-12-07): supplier CFDI lines become price proposals (#110); keeping the invoice record moved to #201; the same-day gap is open (#285).
 
+- 2026-12-24: #202 (in progress, branch `TM-202-supplier-invoices`, contract v0.86.0): in Compras an uploaded XML becomes a draft purchase; confirming it adds stock, costs and expenses, and cancelling takes them back (`money.md`, "An invoice line can be saved as an expense"). The XML is not kept.
 - 2026-12-07: on main: the CFDI 4.0 supplier invoice parser (#108, 2026-11-07), tolerance wording (#111), and CFDI lines turned into price proposals (#110, merged 2026-12-04). Nothing writes a price until an approver confirms.
 - 2026-12-07: not done: keeping the invoice record (`purchase_doc`, `purchase_line` rows). Issue #112 was closed as not planned on 2026-12-01 and continues in #201 (owner Arturo). The CFDI import into a draft purchase is #202 (open, Arturo). The "Done when" of MR-36 needs a real invoice from a pilot.
 - Open bug-class gap: issue #285 (same-day invoice that matches the current price).

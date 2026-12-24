@@ -4,7 +4,8 @@
 
 - `POST /v1/inventory/receipts` (`purchasing.write`) is a confirmed purchase of one line: stock
   rises and the ingredient's price today is what was paid, without IVA. `POST
-  /v1/purchases/{id}/reverse` takes both back, once (`409` after).
+  /v1/purchases/{id}/reverse` takes both back, once (`409` after), and an invoice's expenses too
+  (`purchases.py`; `403` for who cannot write expenses).
 - `/v1/inventory/waste`: `GET` with `inventory.read`, `POST` and `DELETE` with `inventory.waste`.
   A dish or a preparation is taken as the bought ingredients inside. `value` comes from
   `waste_entry_cost`, which row-level security empties for a caller without `costing.read`.
@@ -26,6 +27,7 @@ from collections.abc import Callable
 from typing import Annotated, Any
 from uuid import UUID
 
+import psycopg
 from fastapi import APIRouter, Query, Response
 from fastapi.responses import JSONResponse
 from psycopg.types.json import Jsonb
@@ -52,16 +54,27 @@ def _write(
     s: Session, permission: P, noun: str, call: str, arg: Any, id: UUID | None = None
 ) -> Any:
     """`app.<call>(arg, request id)`: what it answers, its refusals as the API's."""
+    return _ask(s, permission, noun, f"select app.{call}(%s, %s)", (arg, s.request_id), id)[0]
+
+
+def _ask(
+    s: Session, permission: P, noun: str, sql: str, args: tuple[Any, ...], id: UUID | None = None
+) -> Any:
     if permission not in s.caller.permissions:
         raise _refused(s, noun, id)
-    row = _run(
-        s,
-        noun,
-        id,
-        "",
-        lambda: s.conn.execute(f"select app.{call}(%s, %s)", (arg, s.request_id)).fetchone(),
-    )
-    return row[0]
+
+    def run() -> Any:
+        try:
+            return s.conn.execute(sql, args).fetchone()
+        except psycopg.errors.InsufficientPrivilege as exc:
+            if exc.diag.message_hint is None:
+                raise
+            _refused(s, noun, id)  # logged as any other; the hint says what is missing
+            raise ApiError(
+                403, ErrorCode.forbidden, "Missing finance.write.", exc.diag.message_hint
+            ) from None
+
+    return _run(s, noun, id, "", run)
 
 
 def _create[T: BaseModel](
@@ -83,19 +96,27 @@ def _create[T: BaseModel](
 # Goods in ---------------------------------------------------------------------------------------
 _PURCHASE = """
 select jsonb_build_object('id', d.id, 'location_id', d.location_id, 'supplier_id', d.supplier_id,
-  'supplier_name', sp.name, 'status', d.status,
+  'supplier_name', coalesce(sp.name, d.issuer_name), 'status', d.status,
   'capture', case d.kind when 'nota_photo' then 'photo' else d.kind::text end,
   'document_date', d.document_date, 'received_at', d.received_at, 'cfdi_uuid', d.cfdi_uuid,
   'file_id', d.raw_file_id, 'subtotal', coalesce(d.subtotal, 0), 'tax', coalesce(d.tax, 0),
   'total', coalesce(d.total, 0), 'created_by', d.created_by, 'confirmed_by', d.confirmed_by,
   'confirmed_at', d.confirmed_at, 'reverses_purchase_id', d.reverses_purchase_id, 'note', d.note,
-  'version', d.version,
+  'version', d.version, 'folio', d.folio,
   'lines', coalesce((select jsonb_agg(jsonb_build_object('id', l.id, 'description', l.description,
       'ingredient_id', l.ingredient_id, 'match', l.match, 'qty', trim_scale(l.qty)::text,
       'unit', l.unit, 'unit_price', trim_scale(l.unit_price_net)::text,
       'line_total', coalesce(l.line_total, round(l.qty * l.unit_price_net * 100)::bigint),
-      'qty_base', trim_scale(l.qty_base)::text) order by l.id)
+      'qty_base', trim_scale(l.qty_base)::text, 'ingredient_name', i.name, 'base_unit', i.base_unit,
+      'qty_per_unit', trim_scale(round(l.qty_base / nullif(l.qty, 0), 6))::text,
+      'last_unit_cost', case when d.status = 'draft' and i.id is not null then (
+        select trim_scale(p.unit_price_net)::text
+        from app.price_of_record(i.id, app.business_today()) p) end,
+      'expense_category_id', l.expense_category_id, 'expense_category_name', c.name) order by l.id)
     from public.purchase_line l
+    left join public.ingredient i on i.tenant_id = l.tenant_id and i.id = l.ingredient_id
+    left join public.expense_category c on c.tenant_id = l.tenant_id
+      and c.id = l.expense_category_id
     where l.tenant_id = d.tenant_id and l.purchase_doc_id = d.id), '[]'))
 from public.purchase_doc d
 left join public.supplier sp on sp.tenant_id = d.tenant_id and sp.id = d.supplier_id
@@ -141,7 +162,8 @@ def create_receipt(
     "/purchases/{id}/reverse",
     tags=["Purchasing"],
     summary="Reverse a confirmed purchase",
-    description="Creates a reversing document that takes the stock back out. The original stays.",
+    description="Creates a reversing document that takes the stock back out. The original stays, "
+    "its costs go back and the expenses it made are removed. Its invoice can be imported again.",
     responses=_RESPONSES,
     **perm(P.purchasing_write),
 )

@@ -11,7 +11,18 @@ import {
 import { useServerData } from '../../admin/kit';
 import { useBusinessDate } from '../finance/businessDay';
 import { INVENTORY_ES as T } from './inventoryStrings';
-import { Field, FormSheet, type InventoryAccess, Loading, Mark, Num, Pick, useSave } from './kit';
+import {
+  before,
+  dayText,
+  Field,
+  FormSheet,
+  type InventoryAccess,
+  Loading,
+  Mark,
+  Num,
+  Pick,
+  useSave,
+} from './kit';
 import {
   baseCost,
   big,
@@ -21,7 +32,6 @@ import {
   per,
   plain,
   qtyText,
-  shortDay,
   shownCost,
   sortMovements,
   wire,
@@ -36,14 +46,6 @@ const KIND: Partial<Record<StockMovement['kind'], keyof typeof T.insumo.movimien
   sale_return: 'venta',
   waste: 'merma',
 }; // the rest are adjustments, as after a count
-
-const before = (date: string, days: number) =>
-  new Date(Date.parse(`${date}T12:00:00Z`) - days * 86_400_000).toISOString().slice(0, 10);
-function dayText(date: string, today: string): string {
-  if (date === today) return T.insumo.hoy;
-  if (date === before(today, 1)) return T.insumo.ayer;
-  return shortDay(date);
-}
 
 /** As typed: costs and minimums in kg, L or pieces. */
 interface Fields {

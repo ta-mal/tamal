@@ -237,6 +237,15 @@ select throws_ok($$insert into public.unit_conversion (tenant_id, from_unit, to_
 insert into public.purchase_doc (id, tenant_id, supplier_id, kind, cfdi_uuid) values ('d0c00000-0000-7000-8000-000000000001', 'aaaaaaaa-0000-7000-8000-000000000001', '50000000-0000-7000-8000-000000000001', 'cfdi', 'cfd10000-0000-4000-8000-000000000001');
 select throws_ok($$insert into public.purchase_doc (tenant_id, supplier_id, kind, cfdi_uuid) values ('aaaaaaaa-0000-7000-8000-000000000001', '50000000-0000-7000-8000-000000000001', 'cfdi', 'cfd10000-0000-4000-8000-000000000001')$$,
   '23505', null, 'the same CFDI cannot be loaded twice');
+-- TM-202: a cancelled invoice can be loaded again, once
+savepoint cfdi_again;
+update public.purchase_doc set status = 'reversed' where id = 'd0c00000-0000-7000-8000-000000000001';
+insert into public.purchase_doc (tenant_id, supplier_id, kind, cfdi_uuid) values ('aaaaaaaa-0000-7000-8000-000000000001', '50000000-0000-7000-8000-000000000001', 'cfdi', 'cfd10000-0000-4000-8000-000000000001');
+select throws_ok($$update public.purchase_doc set status = 'confirmed' where id = 'd0c00000-0000-7000-8000-000000000001'$$,
+  '23505', null, 'one standing purchase per CFDI: a reversed one leaves its place');
+select throws_ok($$insert into public.ingredient_alias (tenant_id, supplier_id, source_text) values ('aaaaaaaa-0000-7000-8000-000000000001', '50000000-0000-7000-8000-000000000001', 'NADA')$$,
+  '23514', null, 'a supplier text means an ingredient or an expense category');
+rollback to savepoint cfdi_again;
 select lives_ok($$insert into public.purchase_doc (tenant_id, supplier_id, kind) values ('aaaaaaaa-0000-7000-8000-000000000001', '50000000-0000-7000-8000-000000000001', 'manual')$$, 'documents without a CFDI uuid do not collide');
 select throws_ok($$insert into public.ingredient_alias (tenant_id, supplier_id, source_text, ingredient_id) values ('aaaaaaaa-0000-7000-8000-000000000001', '50000000-0000-7000-8000-000000000001', 'PASTOR KG', '1a000000-0000-7000-8000-000000000001'), ('aaaaaaaa-0000-7000-8000-000000000001', '50000000-0000-7000-8000-000000000001', 'PASTOR KG', '1a000000-0000-7000-8000-000000000001')$$,
   '23505', null, 'one alias per supplier text');

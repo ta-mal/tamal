@@ -79,6 +79,16 @@ class _Line:
     issues: tuple[IssueIn, ...]
 
 
+@dataclass(frozen=True)
+class Amounts:
+    """What a purchase keeps besides the batch: the invoice's own number and its centavos."""
+
+    folio: str | None
+    descuento: int
+    net: tuple[int, ...]
+    """Each line's Importe - Descuento, without IVA, rounded once."""
+
+
 def matches(root: Element) -> bool:
     """Any CFDI Comprobante, so that a CFDI 3.3 is refused by name instead of as unknown."""
     return ANY_COMPROBANTE.fullmatch(root.tag) is not None
@@ -374,4 +384,16 @@ def parse(root: Element) -> NormalizedBatch:
         totals=Totals(lines=len(lines)),
         purchases=[doc],
         issues=[issue for x in lines for issue in x.issues] + gaps,
+    )
+
+
+def amounts(root: Element) -> Amounts:
+    """Of an invoice `parse` accepted."""
+    parts = (clean(root.get(name) or "", 40) for name in ("Serie", "Folio"))
+    return Amounts(
+        folio="-".join(p for p in parts if p) or None,
+        descuento=_cents(_optional(root, "Descuento", "del comprobante", 2)),
+        net=tuple(
+            _cents((x.importe - x.descuento).quantize(CENT, ROUND_HALF_UP)) for x in _lines(root)
+        ),
     )
