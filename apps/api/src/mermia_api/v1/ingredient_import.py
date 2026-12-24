@@ -25,6 +25,7 @@ from mermia_api.ingestion import inventory_sheet as sheet
 from mermia_api.ingestion.errors import MalformedReport, ReportError
 from mermia_api.ingestion.parsers._recipe_units import (
     IMPLAUSIBLE_QTY,
+    MAX_FRACTION_YIELD,
     MAX_QTY,
     QTY_PLACES,
     YIELD_PLACES,
@@ -53,6 +54,9 @@ USUAL = {"g": ("kg", 1000), "ml": ("L", 1000), "pza": ("pza", 1)}
 COST_ES = "Escribe un número, como 32.50."
 QTY_ES = "Escribe un número, como 0.5."
 MAX_NAME = 120  # the catalog's
+MAX_COST = (
+    1_000_000  # pesos per kg, L or pza; more is a typing error and can overflow a dish's cost
+)
 
 # What the catalog has ----------------------------------------------------------------------------
 
@@ -72,10 +76,13 @@ class Known:
 @dataclass(frozen=True)
 class Dish:
     id: UUID
+    name: str
     lines: list[tuple[UUID, Decimal]] | None = None
     """Its recipe in effect, when it is one an import could have written; else None."""
     scheduled: bool = False
     """A later version already has a date."""
+    has_recipe: bool = False
+    """One in effect today, whatever it is."""
 
 
 @dataclass(frozen=True)
@@ -112,14 +119,15 @@ from public.ingredient i where i.tenant_id = %s and i.id = any(%s)
 # The last version of each dish's recipe: its lines when it is confirmed, in effect, for one
 # portion and without a yield of its own on a line, which is all an import writes.
 _DISHES = """
-select m.id,
+select m.id, m.name,
   (select jsonb_agg(jsonb_build_array(coalesce(l.ingredient_id, sr.produces_ingredient_id),
                                       l.qty_base::text))
    from public.recipe_line l left join public.recipe sr on sr.id = l.sub_recipe_id
    where l.recipe_id = r.id
    having bool_and(l.yield_override_pct is null)),
   exists (select 1 from public.recipe f where f.menu_item_id = m.id and f.status = 'confirmed'
-            and f.effective_from > app.business_today())
+            and f.effective_from > app.business_today()),
+  app.recipe_of_record(m.id, null, app.business_today()) is not null
 from public.menu_item m
 left join lateral (select * from public.recipe x where x.menu_item_id = m.id
                    order by x.recipe_version desc limit 1) r
@@ -138,15 +146,15 @@ def _catalog(s: Session, draft: inv.ImportDraft) -> Catalog:
 
     def ids(sql: str, wanted: set[str]) -> dict[UUID, str]:
         rows = s.conn.execute(sql, (tenant,)).fetchall()
-        return {r[0]: key for r in rows if (key := _key(r[1])) in wanted}
+        return {r[0]: key for r in rows if (key := _key(clean(r[1], MAX_TEXT))) in wanted}
 
     names = ids("select id, name from public.ingredient where tenant_id = %s", named)
     for r in s.conn.execute(_INGREDIENTS, (tenant, list(names))).fetchall():
         found.ingredients.setdefault(names[r[0]], []).append(Known(*r))
     menu = ids(_MENU, plates)
     for r in s.conn.execute(_DISHES, (tenant, list(menu))).fetchall():
-        lines = None if r[1] is None else sorted((UUID(i), Decimal(q)) for i, q in r[1])
-        found.dishes.setdefault(menu[r[0]], []).append(Dish(r[0], lines, r[2]))
+        lines = None if r[2] is None else sorted((UUID(i), Decimal(q)) for i, q in r[2])
+        found.dishes.setdefault(menu[r[0]], []).append(Dish(r[0], r[1], lines, r[3], r[4]))
     return found
 
 
@@ -164,6 +172,7 @@ class _Check:
     new: list[dict[str, Any]] = field(default_factory=list)
     costs: list[dict[str, Any]] = field(default_factory=list)
     recipes: list[dict[str, Any]] = field(default_factory=list)
+    replaced: list[str] = field(default_factory=list)
     of_sheet: dict[str, tuple[dict[str, Any], str | None]] = field(default_factory=dict)
     """The new ingredients by name: how a recipe line says it, and its base unit if it is known."""
 
@@ -234,6 +243,16 @@ class _Check:
         if cost is None or unit is None:
             return None
         per_base = (cost / unit[1]).quantize(QTY_PLACES, rounding=ROUND_HALF_UP)
+        if per_base * USUAL[unit[0]][1] > MAX_COST:
+            self._bad(
+                inv.ImportSheet.ingredients,
+                row.row,
+                "cost",
+                Code.out_of_range,
+                row.cost,
+                f"“{_short(row.cost)}” es mucho para un costo. Revisa el número.",
+            )
+            return None
         if per_base > 0:
             return per_base
         self._bad(
@@ -312,18 +331,19 @@ class _Check:
             return
         unit = self._unit(inv.ImportSheet.ingredients, row.row, row.unit, known.base, known.name)
         cost = self._cost(row, unit)
-        if cost is None or _cents(cost, known.base) == _cents(known.cost, known.base):
+        if cost is None or cost == known.cost:
             return
-        self.existing.append(
-            inv.ImportExisting(
-                row=row.row,
-                ingredient_id=known.id,
-                name=known.name,
-                base_unit=BaseUnit(known.base),
-                current_cost=known.cost,
-                file_cost=cost,
+        if _cents(cost, known.base) != _cents(known.cost, known.base):  # else both read the same
+            self.existing.append(
+                inv.ImportExisting(
+                    row=row.row,
+                    ingredient_id=known.id,
+                    name=known.name,
+                    base_unit=BaseUnit(known.base),
+                    current_cost=known.cost,
+                    file_cost=cost,
+                )
             )
-        )
         if row.use_file_cost:
             self.costs.append({"ingredient_id": str(known.id), "unit_cost": str(cost)})
 
@@ -351,9 +371,9 @@ class _Check:
                     )
         yield_pct: Decimal | None = Decimal(100)
         if row.yield_pct.strip():
-            yield_es = "un rendimiento. Escribe un número de 1 a 100 o déjalo vacío."
+            yield_es = "un rendimiento. Escribe el porcentaje, como 90, o déjalo vacío."
             yield_pct = self._number(kind, row.row, "yield_pct", row.yield_pct, yield_es, "%")
-            if yield_pct is not None and not 1 <= yield_pct <= 100:
+            if yield_pct is not None and not MAX_FRACTION_YIELD < yield_pct <= 100:
                 self._bad(
                     kind,
                     row.row,
@@ -391,6 +411,8 @@ class _Check:
         for dish, lines, same in dishes.values():
             if dish.lines != sorted(same) or len(same) != len(lines):  # else it has that one
                 self.recipes.append({"target_id": str(dish.id), "lines": lines})
+                if dish.has_recipe:
+                    self.replaced.append(dish.name)
 
     def _dish(self, row: inv.RecipeImportRow) -> Dish | None:
         def bad(code: Code, es: str) -> None:
@@ -528,6 +550,7 @@ def check(draft: inv.ImportDraft, catalog: Catalog) -> tuple[inv.ImportCheck, _C
             new_ingredients=len(found.new),
             changed_ingredients=len(found.costs),
             recipes=len(found.recipes),
+            replaced_recipes=found.replaced,
         ),
         found,
     )

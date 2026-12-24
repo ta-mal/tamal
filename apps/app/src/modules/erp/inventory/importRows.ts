@@ -6,7 +6,6 @@ import type {
   IngredientImportRow,
   RecipeImportRow,
 } from '@tamal/api-client';
-import { plainNumber } from './rules';
 
 /** What is wrong is for the server to say (`/import/check`): here, only what the window shows. */
 
@@ -72,8 +71,10 @@ export function marked(rows: readonly Row[], check: ImportCheck): Row[] {
   });
 }
 
-/** What a number field starts with: what the file says, or nothing when it is not a number. */
+/** What a number field starts with: what the server reads in the file's text. A comma it refuses
+ * ("12,5") stays as it is, so nothing looks right that is not; a word is nothing. */
 export function typedNumber(text: string): string {
-  const plain = plainNumber(text.replace(/[$\s]/g, ''));
-  return /^\d*\.?\d*$/.test(plain) ? plain : '';
+  const raw = text.replace(/[$%\s]/g, '');
+  const plain = /^[1-9]\d{0,2}(,\d{3})+(\.\d*)?$/.test(raw) ? raw.replaceAll(',', '') : raw;
+  return /^\d*[.,]?\d*$/.test(plain) ? plain : '';
 }

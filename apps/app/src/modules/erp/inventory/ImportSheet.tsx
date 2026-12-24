@@ -241,6 +241,7 @@ function Review({
   const kept = rows.filter((r) => !r.out);
   const bad = kept.filter((r) => problemsOf(r).length > 0).length;
   const changed = check.new_ingredients + check.changed_ingredients;
+  const replaced = check.replaced_recipes ?? [];
   const nothing = bad === 0 && changed + check.recipes === 0;
 
   const needsDishes = rows.some((r) => r.fields.includes('dish'));
@@ -253,14 +254,16 @@ function Review({
     onExpired,
     T.errores.cargar,
   );
-  const dishes = useMemo(() => menu.data?.map((d) => byName(d.name)) ?? null, [menu.data]);
+  const dishes = useMemo(
+    () => (menu.data === null ? null : choicesOf(menu.data.map((d) => d.name))),
+    [menu.data],
+  );
   // what there is, and what the file itself brings
   const names = JSON.stringify(
     kept.flatMap((r) => (r.sheet === 'ingredients' && r.data.name ? [r.data.name.trim()] : [])),
   );
   const options = useMemo(() => {
-    const all = [...ingredients.map((i) => i.name), ...(JSON.parse(names) as string[])];
-    return [...new Map(all.map((n) => [plain(n), byName(n)])).values()];
+    return choicesOf([...ingredients.map((i) => i.name), ...(JSON.parse(names) as string[])]);
   }, [ingredients, names]);
 
   const sent = useRef({ body: '', key: '' });
@@ -325,6 +328,18 @@ function Review({
           {!nothing && `${I.listas(kept.length - bad)} ${I.nadaGuardado}`}
         </p>
       </div>
+      {replaced.length > 3 ? (
+        <details className="inv-replaced">
+          <summary>{I.seCambian(replaced)}</summary>
+          <ul>
+            {replaced.map((dish, n) => (
+              <li key={n}>{dish}</li>
+            ))}
+          </ul>
+        </details>
+      ) : (
+        replaced.length > 0 && <p className="inv-replaced">{I.seCambian(replaced)}</p>
+      )}
       <ul ref={list} className="inv-fixes" aria-label={T.a11y.listaFilas}>
         {rows
           .filter((r) => r.fields.length > 0 || haveOf(r) !== undefined)
@@ -348,7 +363,10 @@ function Review({
   );
 }
 
-const byName = (name: string): Choice => ({ id: name, name });
+/** One choice for each name: two with the same one are told apart nowhere here. */
+const choicesOf = (names: string[]): Choice[] => [
+  ...new Map(names.map((name) => [plain(name), { id: name, name }])).values(),
+];
 
 /** One row: what is wrong and how to correct it, or which cost to keep. Memoized, so writing in
  * one does not draw a thousand. */
@@ -409,7 +427,11 @@ const Fix = memo(function Fix({
       onValue={(text) => {
         change(row, { [field]: text });
       }}
-      onBlur={() => void review()}
+      onBlur={() => {
+        // a word where a number goes shows as empty: left like that, it is empty
+        if (data[field] && typedNumber(data[field]) === '') change(row, { [field]: '' });
+        void review();
+      }}
     />
   );
   const pickName = (field: 'dish' | 'ingredient', find: string, from: readonly Choice[]) => (
@@ -518,12 +540,16 @@ const Fix = memo(function Fix({
           )}
           {fields.includes('min_qty') && (
             <span className="inv-unit is-short">
+              <small>{I.campos.min_qty}</small>
               {number('min_qty')}
               {unit}
             </span>
           )}
           {fields.includes('yield_pct') && (
-            <span className="inv-unit is-short">{number('yield_pct')}%</span>
+            <span className="inv-unit is-short">
+              <small>{I.campos.yield_pct}</small>
+              {number('yield_pct')}%
+            </span>
           )}
           {problems.some((p) => p.code === 'repeated') && (
             <button type="button" className="btn btn-outline" onClick={leave}>

@@ -9,9 +9,10 @@ import pytest
 from fastapi.testclient import TestClient
 from openpyxl import Workbook, load_workbook
 
+from tamal_contracts import inventory as inv
 from tamal_mock_api import demo
+from tamal_mock_api import ingredient_import as sheet
 from tamal_mock_api.app import app
-from tamal_mock_api.ingredient_import import number
 
 client = TestClient(app)
 LOC = str(demo.LOC)
@@ -62,10 +63,6 @@ def _line(**changes: Any) -> dict[str, Any]:
     return {"dish": DISH.name, "ingredient": "Jitomate", "qty": "60", "unit": "g", **changes}
 
 
-def _codes(answer: Any) -> list[tuple[int, str, str]]:
-    return [(p["row"], p["field"], p["code"]) for p in answer["problems"]]
-
-
 def _file(book: Workbook) -> dict[str, Any]:
     out = io.BytesIO()
     book.save(out)
@@ -77,22 +74,33 @@ def room() -> Room:
     return Room()
 
 
-def test_the_template_comes_back_as_its_three_examples(room: Room) -> None:
+def _fill(data: bytes) -> bytes:
+    """A template with its examples left, as a person fills it."""
+    book = load_workbook(io.BytesIO(data))
+    assert book.sheetnames == ["Insumos", "Recetas", "Listas"]
+    assert book["Insumos"]["A5"].value == "Insumo"
+    book["Insumos"].append(["Achiote", "kilo", 95.5, "1,500", 0.8])
+    book["Insumos"]["E9"].number_format = "0%"
+    book["Recetas"].append([DISH.name, "Achiote", 5, "g"])
+    out = io.BytesIO()
+    book.save(out)
+    return out.getvalue()
+
+
+def test_a_filled_template_leaves_out_its_examples(room: Room) -> None:
     answer = client.get("/v1/ingredients/import/template", headers=room.headers)
     assert answer.status_code == 200 and "spreadsheetml" in answer.headers["content-type"]
-    book = load_workbook(io.BytesIO(answer.content))
-    assert book.sheetnames[:2] == ["Insumos", "Recetas"]
-    book["Insumos"].append(["Achiote", "kilo", 95.5, "1,500", 80])
-    book["Recetas"].append([DISH.name, "Achiote", 5, "g"])
-    read = room.call("POST", "/ingredients/import/read", files=_file(book))
+    files = {"file": ("insumos.xlsx", _fill(answer.content))}
+    read = room.call("POST", "/ingredients/import/read", files=files)
     assert read["problems"] == []
-    rows = read["draft"]["ingredients"]
-    assert [r["row"] for r in rows] == [2, 3, 4, 5]
-    assert rows[3] == {
-        "row": 5, "name": "Achiote", "unit": "kilo", "cost": "95.5", "min_qty": "1,500",
-        "yield_pct": "80", "use_file_cost": False,
-    }  # fmt: skip
-    assert read["new_ingredients"] == 1
+    assert read["draft"]["ingredients"] == [
+        {
+            "row": 9, "name": "Achiote", "unit": "kilo", "cost": "95.5", "min_qty": "1,500",
+            "yield_pct": "80", "use_file_cost": False,
+        }
+    ]  # fmt: skip
+    assert [r["row"] for r in read["draft"]["recipes"]] == [9]
+    assert (read["new_ingredients"], read["recipes"]) == (1, 1)
     assert "Achiote" not in room.ingredients()  # nothing is saved
 
 
@@ -100,75 +108,101 @@ def test_a_file_that_is_not_the_template(room: Room) -> None:
     for files in ({"file": ("menu.pdf", b"%PDF-1.7")}, _file(Workbook())):
         said = room.call("POST", "/ingredients/import/read", 422, files=files)["error"]
         assert said["message_es"].startswith("Ese archivo no es la plantilla.")
+    empty = {"file": ("insumos.xlsx", sheet.template(["Torta"]))}
+    said = room.call("POST", "/ingredients/import/read", 422, files=empty)["error"]
+    assert said["message_es"].startswith("El archivo no trae insumos.")
 
 
-def test_what_is_wrong_in_the_ingredients(room: Room) -> None:
-    said = room.check(
+def test_the_api_and_the_mock_read_each_others_template() -> None:
+    real = pytest.importorskip("mermia_api.ingestion.inventory_sheet")
+    dishes = [DISH.name, "Torta"]
+    for data in (_fill(sheet.template(dishes)), _fill(real.template(dishes))):
+        draft = sheet.read(data)
+        assert [r.name for r in draft.ingredients] == ["Achiote"]
+        assert real.read(data) == draft
+    rows = [
         [
-            _new(""),
-            _new("Epazote", unit="manojo"),
-            _new("Laurel", unit="", cost=""),
-            _new("Clavo", cost="dos", min_qty="poco", yield_pct="120"),
-            _new("Anís", cost="0", min_qty="-1"),
-            _new("  EPAZOTE "),
-            _new("jitomate", unit="pza"),
-            _new(SALSA.name, cost="30"),
+            [c.value for c in line if c.value is not None]
+            for line in load_workbook(io.BytesIO(data))[name].iter_rows()
         ]
-    )
-    assert _codes(said) == [
-        (2, "name", "missing"),
-        (3, "unit", "unknown_unit"),
-        (4, "unit", "missing"),
-        (4, "cost", "missing"),
-        (5, "cost", "not_a_number"),
-        (5, "min_qty", "not_a_number"),
-        (5, "yield_pct", "out_of_range"),
-        (6, "cost", "out_of_range"),
-        (6, "min_qty", "out_of_range"),
-        (7, "name", "repeated"),
-        (8, "unit", "other_unit"),
-        (9, "cost", "not_allowed"),
+        for name in ("Insumos", "Recetas")
+        for data in (sheet.template(dishes), real.template(dishes))
     ]
-    assert said["problems"][1]["value"] == "manojo"
-    assert said["problems"][1]["message_es"] == ("“manojo” no se puede usar. Elige kg, L o pza.")
-    assert said["problems"][9]["message_es"] == "Está repetido: ya viene en la fila 3."
+    assert rows[0] == rows[1] and rows[2] == rows[3]
 
 
-def test_what_is_wrong_in_the_recipes(room: Room) -> None:
-    said = room.check(
-        [_new("Achiote")],
-        [
-            _line(dish="Pozole"),
-            _line(dish="", ingredient=""),
-            _line(ingredient="Unicornio", qty="x"),
-            _line(qty="0", unit="ml"),
-            _line(ingredient="achiote", unit="pza"),
-            _line(dish=DISH.name.upper(), ingredient=" Jitomáte"),
-        ],
-    )
-    assert _codes(said) == [
-        (2, "dish", "unknown_dish"),
-        (3, "dish", "missing"),
-        (3, "ingredient", "missing"),
-        (4, "ingredient", "unknown_ingredient"),
-        (4, "qty", "not_a_number"),
-        (5, "qty", "out_of_range"),
-        (5, "unit", "other_unit"),
-        (6, "unit", "other_unit"),
-        (7, "ingredient", "repeated"),
+INGREDIENT_ROWS = [
+    _new(""),
+    _new("Epazote", unit="manojo"),
+    _new("Laurel", unit="", cost=""),
+    _new("Clavo", cost="dos", min_qty="poco", yield_pct="120"),
+    _new("Anís", cost="$0", min_qty="-1", yield_pct="mucho"),
+    _new("  EPAZOTE "),
+    _new("jitomate", unit="pza"),
+    _new(SALSA.name, cost="30"),
+    _new("x" * 121),
+    _new("Ajo", cost="90"),
+    _new("Arroz", cost="", unit="", min_qty="nada"),
+    _new("Trufa", cost="1000001"),
+    _new("Papa", cost="1,200.50", yield_pct="50%", use_file_cost=True),
+    _new("Romero", cost="12,5", yield_pct="1"),
+]
+RECIPE_ROWS = [
+    _line(dish="Pozole"),
+    _line(dish="", ingredient=""),
+    _line(ingredient="Unicornio", qty="x"),
+    _line(ingredient="Cilantro", qty="0", unit="ml"),
+    _line(ingredient="epazote", unit="pza"),
+    _line(ingredient="laurel", qty="", unit=""),
+    _line(),
+    _line(dish=DISH.name.upper(), ingredient=" Jitomáte"),
+    _line(ingredient="Ajo", qty="1,500", unit="kilos"),
+    _line(ingredient="Papa", unit="cda"),
+]
+
+
+def test_what_is_wrong_is_what_the_api_says(room: Room) -> None:
+    real = pytest.importorskip("mermia_api.v1.ingredient_import")
+    said = room.check(INGREDIENT_ROWS, RECIPE_ROWS)
+    known = {
+        real._key(i.name): [
+            real.Known(i.id, i.name, i.base_unit.value, i.is_prepared, cost=i.current_cost)
+        ]
+        for i in demo.INGREDIENTS
+    }
+    dishes = {real._key(m.name): [real.Dish(m.id, m.name)] for m in demo.MENU_ITEMS}
+    draft = inv.ImportDraft.model_validate(_draft(INGREDIENT_ROWS, RECIPE_ROWS))
+    answer = real.check(draft, real.Catalog(known, dishes))[0].model_dump(mode="json")
+    key = ("sheet", "row", "field", "code", "value", "message_es")
+
+    def every(check: Any) -> list[tuple[Any, ...]]:
+        return sorted(tuple(p[k] for k in key) for p in check["problems"])
+
+    assert every(said) == every(answer)
+    assert len({(p["sheet"], p["field"], p["code"]) for p in said["problems"]}) == 25
+    assert [(e["row"], Decimal(e["file_cost"])) for e in said["existing"]] == [
+        (e["row"], Decimal(e["file_cost"])) for e in answer["existing"]
     ]
+
+
+def test_a_recipe_the_dish_already_has_is_not_written_again(room: Room) -> None:
+    room.save([], [_line()])
+    same = room.check([], [_line(qty="0.06", unit="kg")])
+    assert (same["recipes"], same["replaced_recipes"]) == (0, [])
+    other = room.check([], [_line(dish=DISH.name.upper(), qty="61")])
+    assert (other["recipes"], other["replaced_recipes"]) == (1, [DISH.name])
 
 
 @pytest.mark.parametrize(
     ("text", "value"),
     [
-        ("1,500", "1500"), ("$1,200.50", "1200.50"), ("12,5", "12.5"), (" 32.50 ", "32.50"),
-        (".5", "0.5"), ("-1", "-1"), ("dos", None), ("1.2.3", None), ("1,50,0", None),
-        ("", None), ("1e3", None), ("NaN", None),
+        ("1,500", "1500"), ("$1,200.50", "1200.50"), ("12,5", None), ("0,500", None),
+        (" 32.50 ", "32.50"), (".5", "0.5"), ("-1", "-1"), ("dos", None), ("1.2.3", None),
+        ("NaN", None), ("", None),
     ],
 )  # fmt: skip
 def test_numbers_as_people_write_them(text: str, value: str | None) -> None:
-    assert number(text) == (None if value is None else Decimal(value))
+    assert sheet.number(text, "$") == (None if value is None else Decimal(value))
 
 
 def test_an_ingredient_you_have_keeps_everything_but_the_cost_you_choose(room: Room) -> None:

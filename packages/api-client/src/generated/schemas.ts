@@ -1423,7 +1423,7 @@ export interface IngredientImportRow {
   /** For an ingredient you already have: take this row's cost. */
   use_file_cost?: boolean;
   /**
-   * 1 to 100. Empty = 100.
+   * Above 1, to 100. Empty = 100.
    * @maxLength 200
    */
   yield_pct?: string;
@@ -1512,6 +1512,8 @@ export interface ImportCheck {
   problems: ImportProblem[];
   /** Dishes that get a recipe or a new version of it. */
   recipes: number;
+  /** Dishes that already have another recipe: this one replaces it. */
+  replaced_recipes?: string[];
 }
 
 export interface ImportCreate {

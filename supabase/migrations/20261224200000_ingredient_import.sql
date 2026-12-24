@@ -134,6 +134,7 @@ declare
   priced uuid[];
   versions uuid[];
   dishes uuid[];
+  moved uuid[];
   day date;
 begin
   perform app.ingredient_import_guard(true);
@@ -147,6 +148,9 @@ begin
   versions := array(select (e ->> 'id')::uuid from jsonb_array_elements(m.recipes) e);
   select coalesce(array_agg(r.menu_item_id), '{}'), least(day, min(r.effective_from)) into dishes, day
   from public.recipe r where r.tenant_id = w.tenant_id and r.id = any (versions);
+  -- the dishes whose cost it moved: by their recipe or by a cost, also through a preparation
+  moved := array(select unnest(dishes) union
+                 select unnest(app.dish_cost_items_using(w.tenant_id, i)) from unnest(priced) i);
 
   if exists (select 1 from public.ingredient i where i.tenant_id = w.tenant_id and i.id = any (m.ingredient_ids) and i.version <> 1)
      or exists (select 1 from public.ingredient_price p
@@ -158,15 +162,15 @@ begin
      or exists (select 1 from public.recipe r
                 join public.recipe n on n.tenant_id = r.tenant_id and n.menu_item_id = r.menu_item_id and n.recipe_version > r.recipe_version
                 where r.tenant_id = w.tenant_id and r.id = any (versions))
-     -- a sale of a dish: its line came or changed later, or was taken from stock later
+     -- a sale of one of those dishes: its line came or was sent later, or was taken from stock later
      or exists (select 1 from public.pos_order_line l
-                where l.tenant_id = w.tenant_id and l.menu_item_id = any (dishes)
-                  and (l.updated_at > m.created_at
+                where l.tenant_id = w.tenant_id and l.menu_item_id = any (moved)
+                  and (l.created_at > m.created_at or l.sent_at > m.created_at
                        or exists (select 1 from public.stock_movement s
                                   where s.tenant_id = l.tenant_id and s.source_type = 'order_line' and s.source_line_id = l.id
                                     and s.created_at > m.created_at)))
      or exists (select 1 from public.waste_entry x
-                where x.tenant_id = w.tenant_id and x.menu_item_id = any (dishes) and x.created_at > m.created_at) then
+                where x.tenant_id = w.tenant_id and x.menu_item_id = any (moved) and x.created_at > m.created_at) then
     raise exception 'import % was used', p_id using errcode = '23001', hint = used;
   end if;
 
@@ -183,7 +187,7 @@ begin
   exception when foreign_key_violation or restrict_violation then  -- a recipe, a count, an option... points at one
     raise exception 'an ingredient of import % is in use', p_id using errcode = '23001', hint = used;
   end;
-  perform app.recost_import(w.tenant_id, dishes, priced, day);
+  perform app.recost_import(w.tenant_id, moved, '{}', day);
   delete from public.ingredient_import x where x.tenant_id = w.tenant_id and x.id = p_id;
   perform app.api_audit('ingredients.import_undone', 'ingredient_import', p_id,
                         jsonb_build_object('ingredient_ids', m.ingredient_ids, 'cost_ids', priced, 'recipes', m.recipes), null, p_request_id);

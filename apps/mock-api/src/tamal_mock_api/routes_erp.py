@@ -77,7 +77,10 @@ _FILE_REFUSED: dict[int | str, dict[str, Any]] = {
     **perm(P.inventory_read),
 )
 def get_import_template() -> Response:
-    return Response(ingredient_import.template(), media_type=XLSX)
+    return Response(
+        ingredient_import.template([m.name for m in STATE.full_menu() if m.is_active]),
+        media_type=XLSX,
+    )
 
 
 @router.post(

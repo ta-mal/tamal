@@ -69,8 +69,8 @@ describe('the rows of an import', () => {
   });
 
   it('shows a number to correct, and nothing for what is not one', () => {
-    expect(['$1,500', '12,5', '.', 'dos', '-1', ''].map(typedNumber)).toEqual([
-      ...['1500', '12.5', '.'],
+    expect(['$1,500', '12,5', '90%', '.', 'dos', '-1', ''].map(typedNumber)).toEqual([
+      ...['1500', '12,5', '90', '.'],
       ...['', '', ''],
     ]);
   });
