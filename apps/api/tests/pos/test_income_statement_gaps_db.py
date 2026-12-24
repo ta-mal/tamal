@@ -266,3 +266,153 @@ def test_a_held_change_of_an_order_that_still_counts_or_never_would_is_not_said(
         (w.mine.tenant, w.loc, other, d(5)),
     )
     assert said(w, location_id=str(w.loc)) == []
+
+
+# TM-1389: the other closed bills left out of sales ---------------------------------------------------------------------------
+
+SOON = ": si sigue así mañana, avisa a soporte"
+SOON_N = ": si siguen así mañana, avisa a soporte"
+
+
+def left_out(
+    w: World,
+    s: Sales,
+    loc: UUID,
+    day: int,
+    reason: str,
+    total: int = 11600,
+    *,
+    status: str = "closed",
+    facts: bool = False,
+) -> UUID:
+    """A bill of `total` centavos and the gap the push writes for it."""
+    order = sale(s, loc, day, ("X", total), status=status, facts=facts)["order"]
+    w.admin.execute("update public.pos_order set total = %s where id = %s", (total, order))
+    w.admin.execute(
+        """insert into public.pos_sales_gap (tenant_id, location_id, order_id, business_date, reason, detail)
+           values (%s, %s, %s, %s, %s, 'x')""",
+        (w.mine.tenant, loc, order, d(day), reason),
+    )
+    return order
+
+
+def name_branches(w: World) -> None:
+    for loc, name in ((w.loc, "Centro"), (w.loc2, "Norte")):
+        w.admin.execute("update public.location set name = %s where id = %s", (name, loc))
+
+
+@pytest.mark.parametrize("reason", ["refused", "out_of_window"])
+def test_a_closed_bill_left_out_says_how_many_and_how_much(w: World, reason: str) -> None:
+    s = Sales(w)
+    left_out(w, s, w.loc, 5, reason)
+    assert said(w, location_id=str(w.loc)) == [
+        "1 cuenta cerrada por $116 con IVA no suma ventas ni costos" + SOON
+    ]
+    left_out(w, s, w.loc, 6, reason, 5_050)
+    assert said(w, location_id=str(w.loc)) == [
+        "2 cuentas cerradas por $166.50 con IVA no suman ventas ni costos" + SOON_N
+    ]
+
+
+def test_a_bill_out_of_bounds_is_counted_with_no_amount(w: World) -> None:
+    s = Sales(w)
+    left_out(w, s, w.loc, 5, "out_of_bounds", 999_999_999_999)
+    assert said(w, location_id=str(w.loc)) == [
+        "1 cuenta cerrada con cantidades demasiado grandes no suma ventas ni costos" + SOON
+    ]
+    left_out(w, s, w.loc, 6, "out_of_bounds")
+    assert said(w, location_id=str(w.loc)) == [
+        "2 cuentas cerradas con cantidades demasiado grandes no suman ventas ni costos" + SOON_N
+    ]
+
+
+def test_an_amount_past_what_a_bill_can_be_is_not_said_whatever_the_reason(w: World) -> None:
+    s = Sales(w)
+    # the date is checked before the bounds: an out_of_window bill can be absurd too
+    left_out(w, s, w.loc, 5, "out_of_window", 100_000_001)
+    assert said(w, location_id=str(w.loc)) == [
+        "1 cuenta cerrada con cantidades demasiado grandes no suma ventas ni costos" + SOON
+    ]
+
+
+def test_the_three_reasons_are_one_sentence_by_branch(w: World) -> None:
+    s = Sales(w)
+    name_branches(w)
+    left_out(w, s, w.loc, 5, "refused")
+    left_out(w, s, w.loc, 6, "out_of_window")
+    left_out(w, s, w.loc, 7, "out_of_bounds")
+    one = (
+        "2 cuentas cerradas{} por $232 con IVA y 1 más con cantidades demasiado grandes"
+        " no suman ventas ni costos" + SOON_N
+    )
+    assert said(w, location_id=str(w.loc)) == [one.format("")]
+    left_out(w, s, w.loc2, 8, "refused")
+    assert said(w) == [
+        one.format(" de Centro"),
+        "1 cuenta cerrada de Norte por $116 con IVA no suma ventas ni costos" + SOON,
+    ]
+    days = get(w, granularity="day").json()["periods"]
+    assert [m for m in days[7]["quality"]["missing_es"] if "cuenta" in m] == [
+        "1 cuenta cerrada de Norte por $116 con IVA no suma ventas ni costos" + SOON
+    ]
+    assert not [m for m in days[8]["quality"]["missing_es"] if "cuenta" in m]
+
+
+def test_a_bill_is_in_one_sentence_only(w: World) -> None:
+    s = Sales(w)
+    left_out(w, s, w.loc, 5, "held: sync_conflict")
+    left_out(w, s, w.loc, 5, "refused", 5_000)
+    assert said(w, location_id=str(w.loc)) == [
+        "1 cuenta en revisión no suma ventas ni costos",
+        "1 cuenta cerrada por $50 con IVA no suma ventas ni costos" + SOON,
+    ]
+
+
+def test_bills_that_still_count_or_were_never_a_sale_say_nothing(w: World) -> None:
+    s = Sales(w)
+    for reason in ("refused", "out_of_window", "out_of_bounds"):
+        # a change of a bill that already counted keeps its last clean facts
+        left_out(w, s, w.loc, 5, reason, facts=True)
+        left_out(w, s, w.loc, 5, reason, status="cancelled")
+        left_out(w, s, w.loc, 5, reason, status="open")
+    # not left out, or not this sentence's
+    for reason in ("unknown_item", "payments_differ", "before cut-over"):
+        left_out(w, s, w.loc, 5, reason)
+    # a closed bill with no ticket and no gap (`missing`) is not reported
+    sale(s, w.loc, 5, ("X", 11600), facts=False)
+    assert said(w, location_id=str(w.loc)) == []
+    assert said(w) == []
+
+
+def test_a_bill_emptied_into_another_one_says_nothing(w: World) -> None:
+    s = Sales(w)
+    into = sale(s, w.loc, 5, ("X", 11600))["order"]
+    gone = left_out(w, s, w.loc, 5, "refused")
+    w.admin.execute(
+        "update public.pos_order set merged_into_order_id = %s where id = %s", (into, gone)
+    )
+    w.admin.execute(
+        "update public.pos_order_line set void_at = now(), void_by = %s, void_reason_code = 'error', void_was_prepared = false"
+        " where order_id = %s",
+        (uuid4(), gone),
+    )
+    w.admin.execute(
+        "update public.pos_payment set reversal_at = now(), reversal_by = %s, reversal_reason_code = 'error' where order_id = %s",
+        (uuid4(), gone),
+    )
+    assert said(w, location_id=str(w.loc)) == []
+
+
+def test_only_finance_read_sees_the_bills_left_out(w: World) -> None:
+    s = Sales(w)
+    left_out(w, s, w.loc, 5, "refused")
+    for role in ("waiter", "manager", "cashier", "kitchen"):
+        r = get(w, w.member(role))
+        assert (r.status_code, r.json()["error"]["code"]) == (403, "forbidden"), (role, r.text)
+    assert said(w, location_id=str(w.loc))
+    for role in ("anon", "authenticated", "service_role"):
+        granted = w.one(
+            "select has_function_privilege(%s, 'app.income_statement_gaps(uuid, uuid[], date, date)', 'execute')",
+            role,
+        )
+        assert granted is False, role
