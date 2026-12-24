@@ -492,6 +492,14 @@ begin
   from public.stock_movement m
   where m.tenant_id = d.tenant_id and m.source_type = 'purchase' and m.source_id = d.id and m.kind = 'purchase';
   update public.purchase_doc x set status = 'reversed' where x.tenant_id = d.tenant_id and x.id = d.id;
+  -- the box goes back to what the last standing receipt said
+  update public.ingredient i set buys_with_iva = coalesce((
+    select x.tax > 0 from public.purchase_doc x
+    join public.purchase_line y on y.tenant_id = x.tenant_id and y.purchase_doc_id = x.id
+    where x.tenant_id = d.tenant_id and x.kind = 'manual' and x.status = 'confirmed' and y.ingredient_id = i.id
+    order by x.created_at desc limit 1), false)
+  where i.tenant_id = d.tenant_id
+    and i.id in (select l.ingredient_id from public.purchase_line l where l.tenant_id = d.tenant_id and l.purchase_doc_id = d.id);
   for p in
     delete from public.ingredient_price x
     where x.tenant_id = d.tenant_id and x.source_ref = 'purchase:' || d.id and x.entered_by is not null
@@ -834,3 +842,33 @@ revoke all on function app.create_receipt(jsonb, text), app.reverse_purchase(uui
 grant execute on function app.create_receipt(jsonb, text), app.reverse_purchase(uuid, text), app.create_waste(jsonb, text),
   app.undo_waste(uuid, text), app.create_quick_count(jsonb, text), app.undo_stock_count(uuid, text)
   to authenticated;
+
+-- kg -> g and l -> ml hold for every tenant: only the demo's seed wrote those rows, so a new restaurant could not count in kilos.
+-- The ingredient's or the tenant's own rows still win.
+create or replace function app.unit_factor(p_ingredient uuid, p_unit text, p_field text default 'unit') returns numeric
+language plpgsql stable security definer set search_path = ''
+as $$
+declare
+  i public.ingredient;
+  f numeric;
+begin
+  select * into i from public.ingredient x where x.id = p_ingredient;
+  if not found then
+    raise exception 'ingredient % not found', p_ingredient using errcode = 'P0002';
+  end if;
+  if p_unit = i.base_unit::text then
+    return 1;
+  end if;
+  select u.factor into f from public.unit_conversion u
+  where u.tenant_id = i.tenant_id and u.from_unit = p_unit and u.to_unit = i.base_unit::text
+    and (u.ingredient_id = p_ingredient or u.ingredient_id is null)
+  order by u.ingredient_id is null limit 1;
+  if found then
+    return f;
+  end if;
+  if (p_unit, i.base_unit::text) in (('kg', 'g'), ('l', 'ml')) then
+    return 1000;
+  end if;
+  raise exception 'the unit % does not convert to %', p_unit, i.base_unit using errcode = '22023', detail = p_field;
+end
+$$;

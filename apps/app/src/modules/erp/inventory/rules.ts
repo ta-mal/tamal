@@ -358,6 +358,10 @@ export function contains(
   );
 }
 
+/** "1,500" is fifteen hundred, as it is written in Mexico; "0,5" and "1,5" are a half more. */
+export const plainNumber = (text: string): string =>
+  /^[1-9]\d{0,2}(,\d{3})+(\.\d*)?$/.test(text) ? text.replaceAll(',', '') : text.replace(',', '.');
+
 /* ---- the written line: "60 g tortilla" ---- */
 
 const UNITS: Readonly<Record<string, string>> = {
@@ -377,8 +381,8 @@ export interface Written {
 }
 
 export function readLine(text: string, pool: readonly Ingredient[]): Written {
-  const m = /^\s*(\d*[.,]?\d+)?\s*(.*)$/s.exec(text);
-  const typed = m?.[1]?.replace(',', '.');
+  const m = /^\s*(\d[\d,]*\.?\d*|[.,]\d+)?\s*(.*)$/s.exec(text);
+  const typed = m?.[1] === undefined ? undefined : plainNumber(m[1]);
   const qty = typed === undefined || micro(typed) === null ? null : typed;
   const words = (m?.[2] ?? '').trim().split(/\s+/);
   const first = plain(words[0] ?? '').replace('.', '');

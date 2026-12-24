@@ -22,6 +22,7 @@ import {
   newLine,
   perYield,
   qtyText,
+  plainNumber,
   readLine,
   recipeCost,
   recipeRows,
@@ -247,6 +248,17 @@ describe('recipes', () => {
   });
 });
 
+it.each([
+  ['1,500', '1500'],
+  ['12,500.75', '12500.75'],
+  ['1,250,000', '1250000'],
+  ['1,5', '1.5'],
+  ['0,500', '0.500'],
+  ['1.500', '1.500'],
+])('a typed %s is %s', (typed, plain) => {
+  expect(plainNumber(typed)).toBe(plain);
+});
+
 describe('the written line', () => {
   const pool = ['Tortilla de maíz', 'Jitomate', 'Limón', 'Sal', 'Salsa verde'].map((n) => ing(n));
   const read = (text: string) => {
@@ -256,6 +268,7 @@ describe('the written line', () => {
   it.each([
     ['60 g tortilla', ['60', 'g', 'tortilla', 'Tortilla de maíz']],
     ['0,5 kilos de jitomate', ['0.5', 'kg', 'jitomate', 'Jitomate']],
+    ['1,500 g jitomate', ['1500', 'g', 'jitomate', 'Jitomate']],
     ['2 litros de limon', ['2', 'L', 'limon', 'Limón']],
     ['3 jitomates', ['3', null, 'jitomates', 'Jitomate']],
     ['sal', [null, null, 'sal', 'Sal']],

@@ -165,7 +165,11 @@ export function IngredientSheet({
         : twin === undefined
           ? undefined
           : T.errores.nombreRepetido(twin.name),
-    cost: (micro(form.cost) ?? 0n) === 0n ? T.errores.costo : undefined,
+    // One that never had a cost can still change its name or minimum.
+    cost:
+      (micro(form.cost) ?? 0n) === 0n && (was === null || changed.includes('cost'))
+        ? T.errores.costo
+        : undefined,
     pct: pct < 1_000_000n || pct > 100_000_000n ? T.errores.aprovecha : undefined,
   };
   const error: Partial<typeof bad> = tried ? bad : {};

@@ -27,11 +27,6 @@ RECEIPTS, WASTE, QUICK = (
 class Store:
     def __init__(self, w: World) -> None:
         self.w = w
-        w.admin.execute(
-            "insert into public.unit_conversion (tenant_id, from_unit, to_unit, factor)"
-            " values (%s, 'kg', 'g', 1000), (%s, 'l', 'ml', 1000)",
-            (w.mine.tenant, w.mine.tenant),
-        )
         self.tomato = self.ingredient("Jitomate")
 
     def call(self, method: str, url: str, who: Any = None, **kw: Any) -> Any:
@@ -172,6 +167,17 @@ def test_undoing_either_of_the_days_receipts_leaves_the_right_cost(
     again = s.call("POST", f"/v1/purchases/{ids[undone[0]]}/reverse")
     assert error(again)[:2] == (409, "conflict") and s.on_hand() == 10000 * len(left)
     assert again.json()["error"]["message_es"] == "Esta compra ya se deshizo."
+
+
+def test_undoing_a_receipt_puts_the_iva_box_back(s: Store) -> None:
+    def ticked() -> bool:
+        return bool(s.ok("GET", f"/v1/ingredients/{s.tomato}", 200)["buys_with_iva"])
+
+    s.receive(11600, iva=True)
+    without = s.receive(20000).json()["id"]
+    assert not ticked()
+    s.ok("POST", f"/v1/purchases/{without}/reverse", 200)
+    assert ticked()
 
 
 def test_an_imported_purchase_with_no_location_is_not_reversed(s: Store) -> None:

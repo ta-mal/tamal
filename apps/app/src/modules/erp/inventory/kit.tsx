@@ -12,7 +12,7 @@ import { Icon } from '../../../ui/Icon';
 import { Spinner } from '../../../ui/Shell';
 import { Sheet } from '../../pos/floor/FloorSheet';
 import { INVENTORY_ES as T } from './inventoryStrings';
-import { big, bigCost, isLow, type Item, type Margin, matches } from './rules';
+import { big, bigCost, isLow, type Item, type Margin, matches, plainNumber } from './rules';
 
 /** What Inventario needs, whoever opens it: the manager's account or a PIN tablet. */
 export interface InventoryAccess {
@@ -236,7 +236,7 @@ export function Find({
 
 const TYPED = { 2: /^\d{0,9}(\.\d{0,2})?$/, 6: /^\d{0,9}(\.\d{0,6})?$/ };
 
-/** A number as it is typed, kept as text: "1.5". A comma is a point. */
+/** A number as it is typed: `onValue` gets it plain ("1,500" is 1500, "0,5" is 0.5). */
 export function Num({
   value,
   onValue,
@@ -251,6 +251,7 @@ export function Num({
   invalid?: boolean;
   places?: 2 | 6;
 }) {
+  const [typed, setTyped] = useState(value);
   return (
     <input
       className="inv-num"
@@ -258,13 +259,15 @@ export function Num({
       autoComplete="off"
       aria-label={label}
       aria-invalid={invalid}
-      value={value}
+      value={plainNumber(typed) === value ? typed : value}
       onFocus={(e) => {
         e.target.select();
       }}
       onChange={(e) => {
-        const text = e.target.value.replace(',', '.');
-        if (TYPED[places].test(text)) onValue(text);
+        const text = plainNumber(e.target.value);
+        if (!TYPED[places].test(text)) return;
+        setTyped(e.target.value);
+        onValue(text);
       }}
       {...rest}
     />

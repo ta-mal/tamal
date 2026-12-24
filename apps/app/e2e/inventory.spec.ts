@@ -111,7 +111,7 @@ test.describe('Insumos (#184)', () => {
     await box.getByLabel('¿Cuánto pagaste?').fill('40,5');
     await box.getByRole('button', { name: 'Guardar llegada' }).click();
     await expect(box.getByText(/^No se pudo guardar\. Revisa tu conexión/)).toBeVisible();
-    await expect(box.getByLabel('¿Cuánto pagaste?')).toHaveValue('40.5');
+    await expect(box.getByLabel('¿Cuánto pagaste?')).toHaveValue('40,5');
     fail = false;
     await box.getByRole('button', { name: 'Guardar llegada' }).dblclick();
     await expect(row(page, 'Aguacate Hass')).toHaveText(/1\.2 kg.*\$81\.00 por kg/);
