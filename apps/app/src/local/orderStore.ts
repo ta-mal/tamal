@@ -66,6 +66,7 @@ import {
   proveTipAuthorization,
 } from '../pin/pinCrypto';
 import { undoCharge } from './undoCharge';
+import { atTable } from './handIn';
 import { addPayment, isBigTipOn, type PaymentInput, reversePayment } from './paymentDocs';
 import { splitByItem, splitBySeat, splitEqual, unsplit } from './splitDocs';
 import {
@@ -1153,7 +1154,12 @@ export function createOrderCommands(
         const hadCash =
           firstCopy &&
           (first.payments ?? []).some(
-            (p) => p.method === 'cash' && p.reversal == null && p.device_id === who.deviceId,
+            // a waiter's cash at the table goes to her pocket, not the drawer (#1449)
+            (p) =>
+              p.method === 'cash' &&
+              p.reversal == null &&
+              p.device_id === who.deviceId &&
+              !atTable(p),
           );
         // A printer that timed out may have pulsed the drawer: the retry prints without it.
         // TODO: #803 the native driver must also skip a job id it already printed (#167).

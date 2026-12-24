@@ -520,6 +520,7 @@ export function createShiftCommands(
         return counted;
       }),
 
+    // TODO: #1474 cash a waiter still holds at the close has no way to be received afterwards
     close: (input) =>
       onOpenShift('pos.shift', async (db, shift, actor) => {
         const { expected, latest } = await sumOf(db, shift, await movementsOf(db, shift.id));

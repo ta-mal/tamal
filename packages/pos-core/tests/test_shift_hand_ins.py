@@ -178,3 +178,17 @@ def test_the_list_is_capped_and_the_money_still_counts_every_payment() -> None:
     assert report.hand_ins_omitted == extra
     assert people[0] not in {h.staff_id for h in report.hand_ins}
     assert report.by_method[0].count == MAX + extra
+
+
+def test_a_refund_after_the_receipt_takes_the_cash_back_out_of_the_expected_cash() -> None:
+    """Review of #1449: the cashier received 300.00, then the sale was refunded out of the
+    drawer: the drawer expects the float again, not 300.00 more."""
+    moves = [_received(1, 30000)]
+    assert _report([_paid(1, 30000)], moves).expected_cash == 180000
+    refunded = _report([_paid(1, 30000, reversed_=True)], moves)
+    assert refunded.expected_cash == 150000
+
+
+def test_a_receipt_above_what_she_took_is_kept_out_of_the_expected_cash() -> None:
+    report = _report([_paid(1, 30000)], [_received(1, 50000)])
+    assert report.expected_cash == 180000  # the 200.00 above her cash is not in the drawer

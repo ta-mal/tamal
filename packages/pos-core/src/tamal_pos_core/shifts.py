@@ -212,6 +212,30 @@ def received_from(shift_id: UUID, cash_movements: Iterable[CashMovement]) -> dic
     return {who: max(0, amount) for who, amount in got.items()}
 
 
+def collected_at_table(payments: Iterable[Payment]) -> dict[UUID, int]:
+    """#1449: the cash and tips each person took at the table in `payments` (the shift's counted
+    payments: a refunded one is gone)."""
+    taken: dict[UUID, int] = {}
+    for pay in payments:
+        if at_table(pay):
+            taken[pay.created_by] = taken.get(pay.created_by, 0) + pay.amount + pay.tip
+    return taken
+
+
+def received_excess(
+    shift_id: UUID, payments: Iterable[Payment], cash_movements: Iterable[CashMovement]
+) -> int:
+    """#1449: what the cashier received from a person above what she took at the table (live):
+    she took it back, as when a payment is refunded after "Recibir". That cash left the drawer
+    with the refund, so it is not in the expected cash (as a refunded plain cash payment is
+    not), and the report's `received` stops at what she took."""
+    taken = collected_at_table(payments)
+    return sum(
+        max(0, got - taken.get(who, 0))
+        for who, got in received_from(shift_id, cash_movements).items()
+    )
+
+
 def expected_cash_of(
     shift: Shift,
     orders: Iterable[Order],
@@ -225,21 +249,20 @@ def expected_cash_of(
     the register after its close while this one was open), plus what came in, minus what went
     out and what was withdrawn, plus the signed effect of the corrections. Orders and
     movements of other shifts are ignored."""
+    counted = counted_payments_of(shift, orders, shifts=shifts, closed_weekdays=closed_weekdays)
     cash = sum(
         payment.amount + payment.tip
-        for payment in counted_payments_of(
-            shift, orders, shifts=shifts, closed_weekdays=closed_weekdays
-        )
+        for payment in counted
         if payment.method is PaymentMethod.cash and not at_table(payment)
     )
     by_kind = dict.fromkeys(CashMovementKind, 0)
-    for movement in cash_movements:
-        if movement.shift_id == shift.id:
-            by_kind[movement.kind] += movement.amount
+    movements = [m for m in cash_movements if m.shift_id == shift.id]
+    for movement in movements:
+        by_kind[movement.kind] += movement.amount
     return expected_cash(
         standing_float(shift),
         cash,
-        by_kind[CashMovementKind.cash_in],
+        by_kind[CashMovementKind.cash_in] - received_excess(shift.id, counted, movements),
         by_kind[CashMovementKind.cash_out],
         by_kind[CashMovementKind.withdrawal],
         corrections=by_kind[CashMovementKind.correction],

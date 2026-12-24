@@ -9,7 +9,7 @@ import type {
 } from '@tamal/api-client';
 import { cappedSum, negateCentavos, sumCentavos } from '@tamal/money';
 import { isKitchenVoid } from './foldCopies';
-import { atTable } from './handIn';
+import { atTable, receivedTakenBack } from './handIn';
 import { voidedGross } from './orderDocs';
 
 /**
@@ -321,13 +321,14 @@ export function expectedCashOf(
 ): Centavos {
   // #1449: cash a waiter took at the table is in the count only once the cashier received it
   // (a `cash_in` among the movements)
-  const cash = countedPayments(shift, taken, known, closedWeekdays).filter(
-    (p) => p.method === 'cash' && !atTable(p),
-  );
+  const counted = countedPayments(shift, taken, known, closedWeekdays);
+  const cash = counted.filter((p) => p.method === 'cash' && !atTable(p));
   return (capped ? cappedSum : sumCentavos)([
     standingFloat(shift),
     ...cash.flatMap((p) => [p.amount, p.tip ?? ZERO]),
     ...movements.filter((m) => m.shift_id === shift.id).map(movementEffect),
+    // what was received from a waiter beyond what she still has in the shift (a refund took it back)
+    receivedTakenBack(shift.id, counted, movements),
   ]);
 }
 

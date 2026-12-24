@@ -82,3 +82,34 @@ export function pendingHandIns(
 export function stillToHandOver(hand: Pick<HandIn, 'amount' | 'tips' | 'received'>): Centavos {
   return Math.max(0, hand.amount + hand.tips - (hand.received ?? 0)) as Centavos;
 }
+
+/**
+ * What the cashier received from a person above what she took at the table (live payments): she
+ * took it back, as when a payment is refunded after "Recibir". That cash left the drawer with
+ * the refund, so it is in no expected cash (`received_excess`).
+ */
+export function receivedExcess(
+  shiftId: string,
+  payments: readonly Payment[],
+  movements: readonly CashMovement[],
+): Centavos {
+  const taken = new Map<string, number>();
+  for (const p of payments) {
+    if (atTable(p))
+      taken.set(p.created_by, (taken.get(p.created_by) ?? 0) + p.amount + (p.tip ?? 0));
+  }
+  let excess = 0;
+  for (const [who, got] of receivedFrom(shiftId, movements)) {
+    excess += Math.max(0, got - (taken.get(who) ?? 0));
+  }
+  return excess as Centavos;
+}
+
+/** `receivedExcess` as the signed effect on the expected cash (never above 0). */
+export function receivedTakenBack(
+  shiftId: string,
+  payments: readonly Payment[],
+  movements: readonly CashMovement[],
+): Centavos {
+  return (0 - receivedExcess(shiftId, payments, movements)) as Centavos;
+}

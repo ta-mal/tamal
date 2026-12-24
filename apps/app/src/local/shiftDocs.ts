@@ -8,7 +8,7 @@ import type {
 } from '@tamal/api-client';
 import { cashDifference, countedCash, negateCentavos, sumCentavos } from '@tamal/money';
 import { CLOCK_SKEW_MS } from './copyOf';
-import { atTable } from './handIn';
+import { atTable, receivedTakenBack } from './handIn';
 import { type Actor, businessDate, PosError, uuidv7 } from './orderDocs';
 import { countedAgainst, movementEffect, standingFloat } from './shiftRules';
 
@@ -151,17 +151,14 @@ export function expectedCash(
   payments: readonly Payment[],
   movements: readonly CashMovement[],
 ): Centavos {
-  const cash = payments.filter(
-    (p) =>
-      p.method === 'cash' &&
-      !atTable(p) && // #1449: a waiter's cash counts once the cashier receives it
-      p.shift_id === shift.id &&
-      (p.reversal ?? null) === null,
-  );
+  const live = payments.filter((p) => p.shift_id === shift.id && (p.reversal ?? null) === null);
+  // #1449: a waiter's cash counts once the cashier receives it
+  const cash = live.filter((p) => p.method === 'cash' && !atTable(p));
   return sumCentavos([
     shift.opening_float,
     ...cash.flatMap((p) => [p.amount, p.tip ?? (0 as Centavos)]),
     ...movements.filter((m) => m.shift_id === shift.id).map((m) => signedEffect(m) as Centavos),
+    receivedTakenBack(shift.id, live, movements),
   ]);
 }
 

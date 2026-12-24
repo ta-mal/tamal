@@ -5,7 +5,20 @@ no expected cash until the cashier receives it (`cash_in` with `from_staff_id`).
 from typing import Any
 from uuid import UUID
 
-from pos_documents import CASHIER, WAITER, at, cash, edit, event, line, order, payment, shift, uid
+from pos_documents import (
+    CASHIER,
+    WAITER,
+    at,
+    cash,
+    edit,
+    event,
+    line,
+    order,
+    payment,
+    reversal,
+    shift,
+    uid,
+)
 
 from tamal_contracts import pos as p
 
@@ -64,6 +77,39 @@ def hand_ins() -> list[tuple[Any, ...]]:
                      reason_code="waiter_hand_in", from_staff_id=OTHER),
                 cash(3, -4000, shift_id=S1, t=32, kind=p.CashMovementKind.correction,
                      reason_code="typo", corrects_id=uid(5, 2)),
+            ],
+            [],
+        ),
+        (
+            "hand_ins_refunded_after_receipt",
+            "The cashier received 300.00 of Pedro's cash and 120.00 of his sale was then "
+            "refunded: only what he still has in the shift is in the drawer's expected cash.",
+            S1, [shift(1)],
+            [
+                _sale(1, payment(1, 30000, method="cash", t=10, shift_id=S1, device=1), WAITER),
+                _closed(
+                    order(
+                        [line(2, 12000, device=2)],
+                        payments=[
+                            payment(
+                                2, 12000, method="cash", t=11, shift_id=S1, device=1
+                            ).model_copy(
+                                update={
+                                    "created_by": WAITER,
+                                    "at_table": True,
+                                    "reversal": reversal(12),
+                                }
+                            )
+                        ],
+                        id=uid(9, 2),
+                        folio="A-0002",
+                    ),
+                    22,
+                ),
+            ],
+            [
+                cash(1, 42000, shift_id=S1, t=30, kind=p.CashMovementKind.cash_in,
+                     reason_code="waiter_hand_in", from_staff_id=WAITER),
             ],
             [],
         ),
