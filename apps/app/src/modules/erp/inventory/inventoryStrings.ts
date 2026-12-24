@@ -6,6 +6,8 @@ const pl = (n: number, one: string, many: string) => `${num.format(n)} ${n === 1
 const short = (name: string) =>
   Array.from(name).length > 40 ? Array.from(name).slice(0, 39).join('').trimEnd() + '…' : name;
 
+const names = new Intl.ListFormat('es');
+
 /** "8 insumos y 2 recetas"; empty when there is nothing. */
 const imported = (ingredients: number, recipes: number) =>
   [
@@ -165,6 +167,11 @@ export const INVENTORY_ES = {
       n === 0 ? 'Todo listo para guardar' : `Falta corregir ${pl(n, 'fila', 'filas')}`,
     listas: (n: number) => `${pl(n, 'fila está lista', 'filas están listas')}.`,
     sinCambios: 'No hay cambios que guardar',
+    /** Up to three by name; of more, how many. */
+    seCambian: (dishes: readonly string[]) =>
+      dishes.length > 3
+        ? `Se cambian ${num.format(dishes.length)} recetas que ya tienes.`
+        : `Se ${dishes.length === 1 ? 'cambia la receta' : 'cambian las recetas'} de ${names.format(dishes.map(short))}.`,
     fila: (n: number) => `Fila ${n}`,
     filaReceta: (n: number) => `Recetas, fila ${n}`,
     sinNombre: 'Sin nombre',

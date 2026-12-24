@@ -1,5 +1,6 @@
-"""TM-186: ingredients and recipes from a spreadsheet, over the mock's storeroom. The rows stay
-text until they are saved, so the same check answers for the file and for what was corrected."""
+"""TM-186: ingredients and recipes from a spreadsheet, over the mock's storeroom. The template, the
+codes and the words are the API's (`mermia_api.ingestion.inventory_sheet`,
+`mermia_api.v1.ingredient_import`); `test_ingredient_import.py` runs both and compares them."""
 
 import io
 import re
@@ -9,7 +10,6 @@ from dataclasses import dataclass, field
 from decimal import Decimal
 from typing import Any
 from uuid import UUID, uuid4
-from zipfile import BadZipFile
 
 from openpyxl import Workbook, load_workbook
 from openpyxl.styles import Font
@@ -17,25 +17,58 @@ from openpyxl.worksheet.datavalidation import DataValidation
 
 from tamal_contracts import inventory as inv
 from tamal_contracts.catalog import MenuItem
-from tamal_contracts.common import ErrorCode
+from tamal_contracts.common import BaseUnit, ErrorCode
 from tamal_mock_api.inventory import Changes, InventoryState, _six
 from tamal_mock_api.kit import ApiError, not_found
 
 D = Decimal
 Code = inv.ImportProblemCode
-INGREDIENTS, RECIPES = "Insumos", "Recetas"
-# Each sheet's columns, in order: the field of the row and its title.
+INGREDIENTS, RECIPES, LISTS = "Insumos", "Recetas", "Listas"
+# Each sheet's columns, in order: the title and the field of the row.
 COLUMNS = {
     INGREDIENTS: {
-        "name": "Insumo",
-        "unit": "Se mide en",
-        "cost": "Costo sin IVA",
-        "min_qty": "Queda poco si hay menos de",
-        "yield_pct": "Se aprovecha ya limpio (%)",
+        "Insumo": "name",
+        "Se mide en": "unit",
+        "Costo sin IVA": "cost",
+        "Mínimo": "min_qty",
+        "Rendimiento %": "yield_pct",
     },
-    RECIPES: {"dish": "Platillo", "ingredient": "Insumo", "qty": "Cantidad", "unit": "Se mide en"},
+    RECIPES: {"Platillo": "dish", "Insumo": "ingredient", "Cantidad": "qty", "Unidad": "unit"},
 }
-EXAMPLES = [("Jitomate", "kg", 28, 2, 95), ("Aceite vegetal", "L", 45, 1), ("Huevo", "pza", 3, 30)]
+MOST = {INGREDIENTS: 1000, RECIPES: 5000}
+EXAMPLE = "Ejemplo:"
+_LAST_NOTE = (
+    "Unidades: kg (kilo), g (gramo), l (litro), ml (mililitro) o pza (pieza). Las filas que "
+    "empiezan con «Ejemplo:» no se importan: bórralas o escribe encima."
+)
+NOTES = {
+    INGREDIENTS: (
+        "Escribe un insumo por fila. El costo es por la unidad que elijas, sin IVA: si se mide en "
+        "kg, lo que cuesta un kilo.",
+        "Mínimo: con cuánto quieres que te avisemos; puede ir vacío. Rendimiento: cuánto "
+        "aprovechas después de limpiar, en porcentaje, como 90; vacío es 100.",
+        _LAST_NOTE,
+    ),
+    RECIPES: (
+        "Escribe una fila por cada insumo de cada platillo, repitiendo el nombre del platillo. La "
+        "cantidad es para una porción.",
+        "El platillo debe estar en tu menú, y el insumo en la hoja Insumos o ya dado de alta en "
+        "Tamal.",
+        _LAST_NOTE,
+    ),
+}
+EXAMPLES: dict[str, tuple[tuple[Any, ...], ...]] = {
+    INGREDIENTS: (
+        (f"{EXAMPLE} Jitomate", "kg", 22.5, 5, 90),
+        (f"{EXAMPLE} Aceite", "l", 38, 2, None),
+        (f"{EXAMPLE} Bolillo", "pza", 3, 20, None),
+    ),
+    RECIPES: (
+        (f"{EXAMPLE} Torta", "Jitomate", 60, "g"),
+        (f"{EXAMPLE} Torta", "Aceite", 10, "ml"),
+        (f"{EXAMPLE} Torta", "Bolillo", 1, "pza"),
+    ),
+}
 # What people write, with its base unit and how many of those it is.
 UNITS = {
     **dict.fromkeys(("kg", "kgs", "kilo", "kilos", "kilogramo", "kilogramos"), ("g", 1000)),
@@ -45,22 +78,24 @@ UNITS = {
     **dict.fromkeys(("pza", "pzas", "pz", "pieza", "piezas"), ("pza", 1)),
 }
 WIRE = {("g", 1000): "kg", ("g", 1): "g", ("ml", 1000): "l", ("ml", 1): "ml", ("pza", 1): "pza"}
-BIG = {"g": "kg", "ml": "L", "pza": "pza"}
-MOST = D(1_000_000_000)
+USUAL = {"g": ("kg", 1000), "ml": ("L", 1000), "pza": ("pza", 1)}
+TOO_MUCH = {"g": D(10) ** 6, "ml": D(10) ** 6, "pza": D(1000)}  # for one portion
+COST_ES = "Escribe un número, como 32.50."
+QTY_ES = "Escribe un número, como 0.5."
 
 
 def plain(text: str) -> str:
-    """Names are the same whatever their case, accents and outer spaces."""
-    flat = unicodedata.normalize("NFD", text)
-    return "".join(c for c in flat if not unicodedata.combining(c)).lower().strip()
+    """Names are the same whatever their case, accents, parentheses and spaces."""
+    flat = unicodedata.normalize("NFKD", text)
+    flat = "".join(c for c in flat if not unicodedata.combining(c)).lower()
+    return " ".join(re.sub(r"[()]", " ", flat).split())
 
 
-def number(text: str) -> Decimal | None:
-    """ "$1,500" is fifteen hundred, "12,5" is twelve and a half; None when it is no number."""
-    flat = re.sub(r"[$\s]", "", text)
-    if re.fullmatch(r"-?\d{1,3}(,\d{3})+(\.\d+)?", flat, re.ASCII):
+def number(text: str, around: str = "") -> Decimal | None:
+    """ "1,500" is fifteen hundred; None when it is no number. `around` ("$", "%") is taken off."""
+    flat = text.strip().strip(around + " ")
+    if re.fullmatch(r"-?[1-9]\d{0,2}(,\d{3})+(\.\d+)?", flat, re.ASCII):
         flat = flat.replace(",", "")
-    flat = flat.replace(",", ".")
     return D(flat) if re.fullmatch(r"-?(\d+\.?\d*|\.\d+)", flat, re.ASCII) else None
 
 
@@ -68,67 +103,111 @@ def _unit(text: str) -> tuple[str, int] | None:
     return UNITS.get(plain(text).rstrip("."))
 
 
+def _short(text: str) -> str:
+    flat = " ".join(text.split())
+    return flat if len(flat) <= 40 else flat[:39] + "…"
+
+
 # The file ------------------------------------------------------------------------------------
 
 
-def template() -> bytes:
+def template(dishes: Sequence[str]) -> bytes:
+    """`dishes`: the menu's names, for the dropdown."""
     book = Workbook()
     book.remove(book.worksheets[0])
     for title, columns in COLUMNS.items():
         sheet = book.create_sheet(title)
-        sheet.append(list(columns.values()))
-        for cell in sheet[1]:
+        sheet.append([f"Tamal · {title}"])
+        for note in NOTES[title]:
+            sheet.append([note])
+        sheet.append(list(columns))
+        for cell in sheet[5]:
             cell.font = Font(bold=True)
             sheet.column_dimensions[cell.column_letter].width = 28
-        units = "kg,L,pza" if title == INGREDIENTS else "kg,g,L,ml,pza"
-        allowed = DataValidation(type="list", formula1=f'"{units}"', allow_blank=True)
-        letter = "B" if title == INGREDIENTS else "D"
-        allowed.add(f"{letter}2:{letter}5001")
-        sheet.add_data_validation(allowed)
-    for example in EXAMPLES:
-        book[INGREDIENTS].append(example)
+        for example in EXAMPLES[title]:
+            sheet.append(example)
+        last = 5 + MOST[title]
+        lists = {"B" if title == INGREDIENTS else "D": '"kg,g,l,ml,pza"'}
+        if title == RECIPES:
+            lists |= {
+                "A": f"{LISTS}!$A$1:$A${len(dishes)}",
+                "B": f"{INGREDIENTS}!$A$6:$A${5 + MOST[INGREDIENTS]}",
+            }
+        for column, source in lists.items():
+            options = DataValidation(type="list", formula1=source, errorStyle="warning")
+            options.add(f"{column}6:{column}{last}")
+            sheet.add_data_validation(options)
+    menu = book.create_sheet(LISTS)
+    for dish in dishes:
+        menu.append([dish])
+    menu.sheet_state = "hidden"
     out = io.BytesIO()
     book.save(out)
     return out.getvalue()
 
 
-def _text(cell: Any) -> str:
-    whole = isinstance(cell, float) and cell.is_integer()
-    return "" if cell is None else str(int(cell) if whole else cell).strip()[:200]
+def _text(cell: Any, name: str) -> str:
+    """As the person sees it: 0.1 and not 0.1000000001, and a yield typed "80%" is 80."""
+    value = cell.value
+    if isinstance(value, int | float) and not isinstance(value, bool):
+        exact = D(f"{value:.15g}")
+        if name == "yield_pct" and "%" in (cell.number_format or ""):
+            exact *= 100
+        return f"{exact.normalize():f}"
+    return "" if value is None else " ".join(str(value).split())[:200]
+
+
+def _refused(message: str, message_es: str) -> ApiError:
+    return ApiError(422, ErrorCode.validation_error, message, message_es)
 
 
 def _not_the_template() -> ApiError:
-    return ApiError(
-        422, ErrorCode.validation_error, "not the template",
-        "Ese archivo no es la plantilla. Elige el Excel que descargaste.",
-    )  # fmt: skip
+    return _refused(
+        "not the template", "Ese archivo no es la plantilla. Elige el Excel que descargaste."
+    )
+
+
+def _rows(sheet: Any, title: str) -> list[dict[str, Any]]:
+    at: dict[str, int] = {}
+    rows = []
+    for n, line in enumerate(sheet.iter_rows(max_col=50), 1):
+        if not at:
+            titles = [plain(str(c.value or "")) for c in line]
+            if all(plain(t) in titles for t in COLUMNS[title]):
+                at = {name: titles.index(plain(t)) for t, name in COLUMNS[title].items()}
+            elif n == 10:
+                break
+            continue
+        got = {name: _text(line[i], name) if i < len(line) else "" for name, i in at.items()}
+        if any(got.values()) and not plain(next(iter(got.values()))).startswith(plain(EXAMPLE)):
+            rows.append({"row": n, **got})
+    if not at:
+        raise _not_the_template()
+    if len(rows) > MOST[title]:
+        raise _refused(
+            "too many rows",
+            f"La hoja «{title}» trae más de {MOST[title]:,} filas. Divídela en dos archivos.",
+        )
+    return rows
 
 
 def read(data: bytes) -> inv.ImportDraft:
     try:
         book = load_workbook(io.BytesIO(data), read_only=True, data_only=True)
-    except (BadZipFile, KeyError, ValueError, OSError) as error:
+        names = {plain(name): name for name in book.sheetnames}
+        found = {t: _rows(book[names[plain(t)]], t) for t in COLUMNS if plain(t) in names}
+    except ApiError:
+        raise
+    except Exception as error:  # zip, XML or openpyxl errors, also while the rows are read
         raise _not_the_template() from error
-    rows: dict[str, list[dict[str, Any]]] = {}
-    for title, columns in COLUMNS.items():
-        if title not in book.sheetnames:
-            raise _not_the_template()
-        lines = book[title].iter_rows(values_only=True)
-        heads = [plain(_text(c)) for c in next(lines, ())]
-        if [plain(c) for c in columns.values()] != heads[: len(columns)]:
-            raise _not_the_template()
-        rows[title] = [
-            {"row": n, **dict(zip(columns, texts, strict=False))}
-            for n, line in enumerate(lines, 2)
-            if any(texts := [_text(c) for c in line[: len(columns)]])
-        ]
-    if len(rows[INGREDIENTS]) > 1000 or len(rows[RECIPES]) > 5000:
-        raise ApiError(
-            422, ErrorCode.validation_error, "too many rows",
-            "El archivo es muy grande. Súbelo en partes de hasta 1,000 insumos.",
-        )  # fmt: skip
+    if not found:
+        raise _not_the_template()
+    if not any(found.values()):
+        raise _refused(
+            "no rows", "El archivo no trae insumos. Llena la plantilla y súbela otra vez."
+        )
     return inv.ImportDraft.model_validate(
-        {"ingredients": rows[INGREDIENTS], "recipes": rows[RECIPES]}
+        {"ingredients": found.get(INGREDIENTS, []), "recipes": found.get(RECIPES, [])}
     )
 
 
@@ -163,35 +242,38 @@ class _Problems:
             )
         )
 
-    def unit(self, row: Any, options: str) -> tuple[str, int] | None:
+    def unit(self, row: Any, base: str | None, name: str) -> tuple[str, int] | None:
+        """None when it is wrong; it measures what `base` does, if given."""
+        mine = self.sheet is inv.ImportSheet.ingredients
+        choose = "Elige kg, L o pza." if mine else "Elige g, ml, kg, L o pza."
         unit = _unit(row.unit)
         if not row.unit.strip():
-            self.add(row, "unit", Code.missing, f"Falta cómo se mide. Elige {options}.")
+            self.add(row, "unit", Code.missing, f"Falta cómo se mide. {choose}")
         elif unit is None:
-            say = f"“{row.unit}” no se puede usar. Elige {options}."
+            say = f"“{_short(row.unit)}” no se puede usar. {choose}"
             self.add(row, "unit", Code.unknown_unit, say)
-        return unit
-
-    def number(
-        self, row: Any, name: str, not_one: str, low: Decimal, most: Decimal, out: str
-    ) -> Decimal | None:
-        """None when it is empty or wrong; `low` itself is allowed."""
-        text = getattr(row, name)
-        value = number(text)
-        if not text.strip():
-            return None
-        if value is None:
-            self.add(row, name, Code.not_a_number, f"“{text}” {not_one}")
-        elif not low <= value <= most:
-            self.add(row, name, Code.out_of_range, out)
+        elif base is not None and unit[0] != base:
+            say = f"{_short(name)} se mide en {USUAL[base][0]}. Usa la misma medida."
+            self.add(row, "unit", Code.other_unit, say)
         else:
-            return value
+            return unit
         return None
+
+    def number(self, row: Any, name: str, not_one: str, around: str = "") -> Decimal | None:
+        text = getattr(row, name)
+        value = number(text, around)
+        if value is None:
+            self.add(row, name, Code.not_a_number, f"“{_short(text)}” no es {not_one}")
+        return value
+
+
+def _cents(cost: Decimal | None, base: str) -> Decimal | None:
+    """As the app shows it: per kg, L or pza, to the centavo."""
+    return None if cost is None else round(cost * USUAL[base][1], 2)
 
 
 def plan(held: InventoryState, menu: Sequence[MenuItem], draft: inv.ImportDraft) -> Plan:
     have = {plain(i.name): i for i in held.listed() if i.is_active}
-    dishes = {plain(m.name): m for m in menu if m.is_active}
     out = Plan(
         inv.ImportCheck(
             draft=draft, problems=[], existing=[],
@@ -202,7 +284,7 @@ def plan(held: InventoryState, menu: Sequence[MenuItem], draft: inv.ImportDraft)
     first: dict[str, int] = {}
     measured: dict[str, str | None] = {}  # what the file's own ingredients are measured in
     for row in draft.ingredients:
-        name, before = plain(row.name), len(problems.found)
+        name = plain(row.name)
         if name in first:
             say = f"Está repetido: ya viene en la fila {first[name]}."
             problems.add(row, "name", Code.repeated, say)
@@ -210,109 +292,187 @@ def plan(held: InventoryState, menu: Sequence[MenuItem], draft: inv.ImportDraft)
         if not name:
             problems.add(row, "name", Code.missing, "Falta el nombre.")
         elif len(row.name.strip()) > 120:
-            say = "El nombre es muy largo. Usa hasta 120 letras."
+            say = "El nombre es muy largo. Usa 120 letras o menos."
             problems.add(row, "name", Code.out_of_range, say)
-        if name:
+        else:
             first[name] = row.row
-        mine = have.get(name)
-        unit = problems.unit(row, "kg, L o pza")
-        if mine is not None and unit is not None and unit[0] != mine.base_unit:
-            say = f"{mine.name} se mide en {BIG[mine.base_unit]}. Usa la misma medida."
-            problems.add(row, "unit", Code.other_unit, say)
-        base, factor = unit or ("g", 1)
-        if name:
-            measured[name] = unit and base
-        cost = None
-        if mine is not None and mine.is_prepared and row.cost.strip():
-            say = f"{mine.name} es una preparación. Su costo sale de su receta."
-            problems.add(row, "cost", Code.not_allowed, say)
-        elif row.cost.strip():
-            cost = problems.number(
-                row, "cost", "no es un costo. Escribe un número, como 32.50.",
-                D("0.01"), MOST, "Escribe un costo mayor que 0, como 32.50.",
-            )  # fmt: skip
-        elif mine is None:  # one you have keeps the cost it has
-            say = "Falta el costo. Escribe un número, como 32.50."
-            problems.add(row, "cost", Code.missing, say)
-        low = problems.number(
-            row, "min_qty", "no es una cantidad. Escribe un número o déjalo vacío.",
-            D(0), MOST, "Escribe una cantidad de 0 o más, o déjala vacía.",
-        )  # fmt: skip
-        pct = problems.number(
-            row, "yield_pct", "no es un porcentaje. Escribe un número del 1 al 100.",
-            D(1), D(100), "Escribe un número del 1 al 100.",
-        )  # fmt: skip
-        if len(problems.found) > before:
-            continue
-        per_base = None if cost is None else _six(cost / factor)
-        if mine is None:
-            out.new[name] = inv.IngredientCreate(
-                name=row.name.strip(),
-                base_unit=base,  # type: ignore[arg-type]  # one of UNITS'
-                unit_cost=per_base,
-                yield_pct=None if pct is None else pct.quantize(D("0.0001")),
-            )
-            if low is not None:
-                out.minimums[name] = _six(low * factor)
-        elif per_base is not None:
-            each = 1 if mine.base_unit == "pza" else 1000
-            now = mine.current_cost
-            if now is not None and round(now * each, 2) == round(per_base * each, 2):
-                continue  # the same to the centavo
-            out.check.existing.append(
-                inv.ImportExisting(
-                    row=row.row,
-                    ingredient_id=mine.id,
-                    name=mine.name,
-                    base_unit=mine.base_unit,
-                    current_cost=now,
-                    file_cost=per_base,
-                )
-            )
-            if row.use_file_cost:
-                out.costs[mine.id] = per_base
+            if name in have:
+                _known(out, problems, row, have[name])
+                continue
+        measured[name] = _new(out, problems, row, name)
 
     lines = _Problems(inv.ImportSheet.recipes)
+    dishes: dict[str, list[MenuItem]] = {}
+    for item in menu:
+        if item.is_active:
+            dishes.setdefault(plain(item.name), []).append(item)
     seen: dict[tuple[str, str], int] = {}
     for line in draft.recipes:
         before = len(lines.found)
-        dish, used = dishes.get(plain(line.dish)), plain(line.ingredient)
+        same = dishes.get(plain(line.dish), [])
         if not line.dish.strip():
-            lines.add(line, "dish", Code.missing, "Falta el platillo. Elígelo de tu menú.")
-        elif dish is None:
-            say = f"“{line.dish}” no está en tu menú. Elige un platillo."
+            lines.add(line, "dish", Code.missing, "Falta el platillo.")
+        elif not same:
+            say = f"{_short(line.dish)} no está en tu menú. Elige un platillo."
             lines.add(line, "dish", Code.unknown_dish, say)
-        if not used:
-            lines.add(line, "ingredient", Code.missing, "Falta el insumo. Elígelo de la lista.")
-        elif used not in have and used not in measured:
-            say = f"“{line.ingredient}” no está en tus insumos. Elige uno."
-            lines.add(line, "ingredient", Code.unknown_ingredient, say)
-        elif dish is not None:
-            pair = (plain(line.dish), used)
-            if pair in seen:
-                say = f"Está repetido: ya viene en la fila {seen[pair]}."
-                lines.add(line, "ingredient", Code.repeated, say)
-                continue
-            seen[pair] = line.row
-        if not line.qty.strip():
-            lines.add(line, "qty", Code.missing, "Falta la cantidad. Escribe cuánto lleva.")
-        lines.number(
-            line, "qty", "no es una cantidad. Escribe un número, como 60.",
-            D("0.000001"), MOST, "Escribe una cantidad mayor que 0.",
-        )  # fmt: skip
-        unit = lines.unit(line, "kg, g, L, ml o pza")
-        base_unit = have[used].base_unit if used in have else measured.get(used)
-        if unit is not None and base_unit is not None and unit[0] != base_unit:
-            say = f"{line.ingredient.strip()} se mide en {BIG[base_unit]}. Usa la misma medida."
-            lines.add(line, "unit", Code.other_unit, say)
-        if len(lines.found) == before and dish is not None:
-            out.lines.setdefault(dish.id, []).append(line)
+        elif len(same) > 1:
+            say = f"Tienes {len(same)} platillos que se llaman {_short(line.dish)}. "
+            lines.add(line, "dish", Code.unknown_dish, say + "Cambia el nombre de uno.")
+        _line(lines, line, have, measured, seen)
+        if len(lines.found) == before:
+            out.lines.setdefault(same[0].id, []).append(line)
 
+    for id in [id for id, rows in out.lines.items() if _has(held, id, rows, have)]:
+        del out.lines[id]
     out.check.problems = [*problems.found, *lines.found]
     out.check.new_ingredients = len(out.new)
     out.check.changed_ingredients = len(out.costs)
     out.check.recipes = len(out.lines)
+    out.check.replaced_recipes = [
+        next(m.name for m in menu if m.id == id) for id in out.lines if id in held.recipes
+    ]
     return out
+
+
+def _known(
+    out: Plan, problems: _Problems, row: inv.IngredientImportRow, mine: inv.Ingredient
+) -> None:
+    """An ingredient you already have: only the cost of its row counts."""
+    if not row.cost.strip():
+        return
+    if mine.is_prepared:
+        say = f"{_short(mine.name)} es una preparación. Su costo sale de su receta: déjalo vacío."
+        problems.add(row, "cost", Code.not_allowed, say)
+        return
+    cost = _cost(problems, row, problems.unit(row, mine.base_unit, mine.name))
+    base, now = mine.base_unit, mine.current_cost
+    if cost is None or cost == now:
+        return
+    if _cents(cost, base) != _cents(now, base):  # else both read the same
+        out.check.existing.append(
+            inv.ImportExisting(
+                row=row.row,
+                ingredient_id=mine.id,
+                name=mine.name,
+                base_unit=base,
+                current_cost=now,
+                file_cost=cost,
+            )
+        )
+    if row.use_file_cost:
+        out.costs[mine.id] = cost
+
+
+def _cost(
+    problems: _Problems, row: inv.IngredientImportRow, unit: tuple[str, int] | None
+) -> Decimal | None:
+    """Per base unit."""
+    cost = problems.number(row, "cost", f"un costo. {COST_ES}", "$")
+    if cost is None or unit is None:
+        return None
+    per_base = _six(cost / unit[1])
+    if 0 < per_base * USUAL[unit[0]][1] <= 1_000_000:
+        return per_base
+    say = f"“{_short(row.cost)}” no es un costo. {COST_ES}"
+    if per_base > 0:
+        say = f"“{_short(row.cost)}” es mucho para un costo. Revisa el número."
+    problems.add(row, "cost", Code.out_of_range, say)
+    return None
+
+
+def _new(out: Plan, problems: _Problems, row: inv.IngredientImportRow, name: str) -> str | None:
+    """Answers its base unit, when it is known."""
+    before = len(problems.found)
+    unit = problems.unit(row, None, row.name)
+    cost = low = None
+    pct = D(100)
+    if row.cost.strip():
+        cost = _cost(problems, row, unit)
+    else:
+        problems.add(row, "cost", Code.missing, f"Falta el costo. {COST_ES}")
+    if row.min_qty.strip():
+        not_one = "una cantidad. Escribe un número o déjalo vacío."
+        least = problems.number(row, "min_qty", not_one)
+        if least is not None and unit is not None:
+            low = _six(least * unit[1])
+            if not 0 <= low < D(10) ** 12:
+                say = f"“{_short(row.min_qty)}” no es {not_one}"
+                problems.add(row, "min_qty", Code.out_of_range, say)
+    if row.yield_pct.strip():
+        not_one = "un rendimiento. Escribe el porcentaje, como 90, o déjalo vacío."
+        got = problems.number(row, "yield_pct", not_one, "%")
+        if got is not None and not 1 < got <= 100:  # 1 is a column of fractions
+            say = f"“{_short(row.yield_pct)}” no es {not_one}"
+            problems.add(row, "yield_pct", Code.out_of_range, say)
+        pct = got or pct
+    if len(problems.found) == before and unit is not None and 0 < len(name) <= 120:
+        out.new[name] = inv.IngredientCreate(
+            name=row.name.strip(),
+            base_unit=BaseUnit(unit[0]),
+            unit_cost=cost,
+            yield_pct=pct.quantize(D("0.0001")),
+        )
+        if low is not None:
+            out.minimums[name] = low
+    return unit and unit[0]
+
+
+def _line(
+    lines: _Problems,
+    line: inv.RecipeImportRow,
+    have: dict[str, inv.Ingredient],
+    measured: dict[str, str | None],
+    seen: dict[tuple[str, str], int],
+) -> None:
+    used = plain(line.ingredient)
+    base: str | None = None
+    pair = (plain(line.dish), used)
+    if not used:
+        lines.add(line, "ingredient", Code.missing, "Falta el insumo.")
+    elif pair[0] and pair in seen:
+        say = f"Está repetido: ya viene en la fila {seen[pair]}."
+        lines.add(line, "ingredient", Code.repeated, say)
+    elif used in have:
+        base = have[used].base_unit
+    elif used in measured:
+        base = measured[used]
+    else:
+        say = f"{_short(line.ingredient)} no está en tus insumos. Agrégalo o elige otro."
+        lines.add(line, "ingredient", Code.unknown_ingredient, say)
+    if used:
+        seen.setdefault(pair, line.row)
+    unit = lines.unit(line, base, line.ingredient)
+    if not line.qty.strip():
+        lines.add(line, "qty", Code.missing, f"Falta la cantidad. {QTY_ES}")
+        return
+    qty = lines.number(line, "qty", f"una cantidad. {QTY_ES}")
+    if qty is None:
+        return
+    if qty <= 0:
+        say = f"“{_short(line.qty)}” no es una cantidad. {QTY_ES}"
+        lines.add(line, "qty", Code.out_of_range, say)
+    elif unit is not None and not 0 < _six(qty * unit[1]) < TOO_MUCH[unit[0]]:
+        say = f"{_short(line.qty)} {_short(line.unit)} no parece de una porción. "
+        lines.add(line, "qty", Code.out_of_range, say + "Revisa la cantidad.")
+
+
+def _has(
+    held: InventoryState,
+    dish: UUID,
+    rows: Sequence[inv.RecipeImportRow],
+    have: dict[str, inv.Ingredient],
+) -> bool:
+    """The dish already has this very recipe."""
+    now = held.recipes.get(dish)
+    if now is None or now.yield_qty != 1 or any(x.yield_override_pct for x in now.lines):
+        return False
+    new = []
+    for r in rows:
+        unit, mine = _unit(r.unit), have.get(plain(r.ingredient))
+        if unit is None or mine is None:
+            return False
+        new.append((mine.id, _six((number(r.qty) or D(0)) * unit[1])))
+    return sorted(new) == sorted((x.ingredient_id, x.qty_base) for x in now.lines)
 
 
 # Save and undo -------------------------------------------------------------------------------
@@ -324,11 +484,14 @@ def save(
     if key is not None and key in held.import_keys:
         return held.import_keys[key]
     todo = plan(held, menu, body.draft)
-    if todo.check.problems:
-        raise ApiError(
-            422, ErrorCode.validation_error, "rows with problems",
-            "Todavía hay filas por corregir. No se guardó nada.",
-        )  # fmt: skip
+    if not body.draft.ingredients and not body.draft.recipes:
+        raise _refused("no rows", "No hay nada que importar.")
+    if n := len(todo.check.problems):
+        raise _refused(
+            "rows with problems",
+            f"{'Falta' if n == 1 else 'Faltan'} {n} {'dato' if n == 1 else 'datos'} por "
+            "corregir. No se guardó nada.",
+        )
     ingredients, recipes = dict(held.ingredients), dict(held.recipes)
     for name, new in todo.new.items():
         if name in todo.minimums:
@@ -402,7 +565,8 @@ def undo(held: InventoryState, id: UUID) -> None:
     ):
         raise ApiError(
             409, ErrorCode.conflict, "something of the import was used",
-            "Ya usaste algo de esta importación, por eso no se puede deshacer.",
+            "Ya usaste o cambiaste algo de esta importación (una venta, existencias, un costo o "
+            "una receta). Ya no se puede deshacer.",
         )  # fmt: skip
     _put_back(held.ingredients, ingredients)
     _put_back(held.recipes, recipes)

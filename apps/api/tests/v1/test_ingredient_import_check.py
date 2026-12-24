@@ -14,12 +14,13 @@ SALSA = Known(uuid4(), "Salsa", "ml", is_prepared=True)
 EMPTY = Known(uuid4(), "Adobo", "g", is_prepared=True, has_recipe=False)
 OLD = Known(uuid4(), "Viejo", "g", is_active=False)
 TWICE = [Known(uuid4(), "Queso", "g"), Known(uuid4(), "queso", "g")]
-TACO = Dish(uuid4(), [(LIMON.id, Decimal(10))])
+TACO = Dish(uuid4(), "Taco", [(LIMON.id, Decimal(10))], has_recipe=True)
 CATALOG = Catalog(
     ingredients={"limon": [LIMON], "salsa": [SALSA], "adobo": [EMPTY], "viejo": [OLD],
                  "queso": TWICE},
-    dishes={"taco": [TACO], "agua": [Dish(uuid4()), Dish(uuid4())],
-            "sope": [Dish(uuid4(), scheduled=True)], "torta": [Dish(uuid4())]},
+    dishes={"taco": [TACO], "agua": [Dish(uuid4(), "Agua"), Dish(uuid4(), "Agua")],
+            "sope": [Dish(uuid4(), "Sope", scheduled=True)], "torta": [Dish(uuid4(), "Torta")],
+            "mole": [Dish(uuid4(), "Mole", has_recipe=True)]},
 )  # fmt: skip
 
 
@@ -62,6 +63,9 @@ def wrong(answer: inv.ImportCheck) -> list[tuple[int, str, str]]:
         ({"min_qty": "-1"}, "min_qty", "out_of_range"),
         ({"min_qty": "999999999999"}, "min_qty", "out_of_range"),
         ({"yield_pct": "0.8"}, "yield_pct", "out_of_range"),  # 80 % written as a fraction
+        ({"yield_pct": "1"}, "yield_pct", "out_of_range"),  # 100 % written as a fraction
+        ({"cost": "1000001"}, "cost", "out_of_range"),
+        ({"cost": "1001", "unit": "g"}, "cost", "out_of_range"),
         ({"yield_pct": "101"}, "yield_pct", "out_of_range"),
         ({"name": "LIMON", "unit": "l"}, "unit", "other_unit"),
         ({"name": "Salsa", "unit": "l"}, "cost", "not_allowed"),
@@ -139,9 +143,26 @@ def test_an_ingredient_you_have_offers_its_cost_and_takes_it_only_if_told() -> N
     answer, doc = run([{**row, "use_file_cost": True}])
     assert doc.costs == [{"ingredient_id": str(LIMON.id), "unit_cost": "0.040000"}]
     assert (answer.changed_ingredients, len(answer.existing)) == (1, 1)
-    for same in ({"cost": "30"}, {"cost": "30.004"}, {"cost": "", "unit": ""}):
+    for same in ({"cost": "30"}, {"cost": "", "unit": ""}):
         answer, doc = run([{**row, "use_file_cost": True, **same}])
         assert (answer.problems, answer.existing, doc.costs) == ([], [], [])
+
+
+def test_a_difference_under_a_centavo_is_not_offered_but_is_taken_if_told() -> None:
+    row = one(name="limon", cost="30.004")
+    assert run([row])[0].existing == []
+    answer, doc = run([{**row, "use_file_cost": True}])
+    assert (answer.existing, answer.changed_ingredients) == ([], 1)
+    assert doc.costs == [{"ingredient_id": str(LIMON.id), "unit_cost": "0.030004"}]
+
+
+def test_a_recipe_that_would_be_replaced_is_named() -> None:
+    def replaced(dish: str, qty: str) -> list[str]:
+        return run(recipes=[line(dish=dish, qty=qty)])[0].replaced_recipes
+
+    assert replaced("TACO", "10") == [] and replaced("TACO", "11") == ["Taco"]
+    assert replaced("mole", "10") == ["Mole"]  # a recipe an import could not have written
+    assert replaced("torta", "10") == []
 
 
 def test_the_recipe_a_dish_already_has_is_not_counted() -> None:
@@ -153,7 +174,9 @@ def test_the_recipe_a_dish_already_has_is_not_counted() -> None:
 
 def test_the_approved_words() -> None:
     rows = [one(name="", unit="manojo", cost="caro", min_qty="x"), one(row=7, unit="", cost=""),
-            one(row=8, name="Limón", unit="pza"), one(row=9)]  # fmt: skip
+            one(row=8, name="Limón", unit="pza"), one(row=9),
+            one(row=10, name="Ajo", yield_pct="1"),
+            one(row=11, name="Res", cost="9999999")]  # fmt: skip
     assert [p.message_es for p in run(rows)[0].problems] == [
         "Falta el nombre.",
         "“manojo” no se puede usar. Elige kg, L o pza.",
@@ -163,6 +186,8 @@ def test_the_approved_words() -> None:
         "Falta el costo. Escribe un número, como 32.50.",
         "Limón se mide en kg. Usa la misma medida.",
         "Está repetido: ya viene en la fila 7.",
+        "“1” no es un rendimiento. Escribe el porcentaje, como 90, o déjalo vacío.",
+        "“9999999” es mucho para un costo. Revisa el número.",
     ]
 
 

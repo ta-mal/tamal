@@ -60,6 +60,34 @@ def test_the_template_has_the_sheets_the_units_and_the_menu() -> None:
     assert load_workbook(io.BytesIO(sheet.template([]))).sheetnames == ["Insumos", "Recetas"]
 
 
+def test_a_full_template_is_read() -> None:
+    """The most rows the contract takes, each with its own text, are far from the size limits."""
+    ingredients = [(f"Insumo número {n}", "kg", 10.5, 3, 90) for n in range(1000)]
+    recipes = [(f"Platillo número {n}", f"Insumo número {n % 1000}", 60, "g") for n in range(5000)]
+    draft = sheet.read(book(*ingredients, recipes=recipes))
+    assert (len(draft.ingredients), len(draft.recipes)) == (1000, 5000)
+
+
+def test_a_dish_name_with_control_characters_does_not_break_the_template() -> None:
+    wb = load_workbook(io.BytesIO(sheet.template(["Taco\x0bx", "Taco x", "\x00"])))
+    assert [c.value for c in wb["Listas"]["A"]] == ["Taco x"]
+
+
+def test_a_file_that_never_ends_is_stopped(monkeypatch: pytest.MonkeyPatch) -> None:
+    """openpyxl takes minutes to see that this number format is not a date."""
+    slow = b'<numFmts><numFmt numFmtId="0" formatCode="' + b"[" * 2_000_000 + b'"/></numFmts>'
+    data = _with("xl/styles.xml", b"<fonts", slow)
+    monkeypatch.setattr(sheet, "READ_SECONDS", 2)
+    with pytest.raises(ReportError, match="over 2 seconds"):
+        sheet.read(data)
+
+
+def test_a_second_file_does_not_queue_behind_a_slow_one(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(sheet, "WAIT_SECONDS", 0.01)
+    with sheet._one_at_a_time, pytest.raises(ReportError, match="another file"):
+        sheet.read(b"")
+
+
 def test_an_untouched_example_is_never_imported() -> None:
     with pytest.raises(ReportError, match="no trae insumos"):
         sheet.read(sheet.template(["Taco"]))
@@ -103,6 +131,16 @@ def _bomb() -> bytes:
     return out.getvalue()
 
 
+def _with(part: str, before: bytes, more: bytes) -> bytes:
+    """The template with `more` inside one of its parts."""
+    src, out = zipfile.ZipFile(io.BytesIO(sheet.template(["Taco"]))), io.BytesIO()
+    with zipfile.ZipFile(out, "w", zipfile.ZIP_DEFLATED) as z:
+        for name in src.namelist():
+            body = src.read(name)
+            z.writestr(name, body.replace(before, more + before) if name == part else body)
+    return out.getvalue()
+
+
 def _other() -> bytes:
     wb = Workbook()
     wb.create_sheet("Insumos").append(["Insumo", "Unidad base"])
@@ -114,7 +152,10 @@ def _other() -> bytes:
     [
         (b"hola", "no es la plantilla"),
         (b"\xd0\xcf\x11\xe0\xa1\xb1\x1a\xe1" + b"0" * 600, "no es la plantilla"),
-        (_bomb(), "no es la plantilla"),
+        (_bomb(), "plantilla nueva"),
+        # small once unzipped, but each tag is an object: 1 GB if these were loaded
+        (_with("xl/worksheets/sheet1.xml", b"</sheetData>", b"<c/>" * 500_000), "plantilla nueva"),
+        (_with("xl/styles.xml", b"</cellXfs>", b"<xf/>" * 150_000), "plantilla nueva"),
         (saved(Workbook()), "no es la plantilla"),
         (_other(), "no es la plantilla"),
         (book(), "no trae insumos"),

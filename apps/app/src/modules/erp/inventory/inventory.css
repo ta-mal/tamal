@@ -698,6 +698,11 @@
   min-height: 48px;
   margin-top: 10px;
 }
+/* the window was already open: it does not come up again */
+.inv-sheet .pos-sheet:has(.inv-state),
+.inv-sheet .pos-sheet:has(.inv-state)::backdrop {
+  animation: none;
+}
 .inv-state {
   display: flex;
   align-items: flex-start;
@@ -720,6 +725,17 @@
 .inv-state b {
   display: block;
   font-size: 17px;
+}
+.inv-replaced {
+  font-size: 15px;
+}
+.inv-replaced summary {
+  min-height: 44px;
+  align-content: center;
+  cursor: pointer;
+}
+.inv-replaced ul {
+  padding-left: 32px;
 }
 .inv-fixes > li {
   display: grid;

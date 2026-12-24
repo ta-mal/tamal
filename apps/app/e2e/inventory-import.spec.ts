@@ -8,16 +8,15 @@ import { navigation, signInDemo } from './shell-helpers';
 type Cells = readonly (string | number | null)[];
 const DISH = 'Tacos al pastor (orden de 3)';
 
-/** The template as a person fills it: the examples go, these rows stay (the first is row 2). */
+/** The template as a person fills it: below its three examples (the first is row 9). */
 function sheetFile(ingredients: readonly Cells[], recipes: readonly Cells[] = []): Buffer {
   const code = `
 import io, json, sys
 from openpyxl import load_workbook
 from tamal_mock_api.ingredient_import import template
-book = load_workbook(io.BytesIO(template()))
-book["Insumos"].delete_rows(2, 3)
+book = load_workbook(io.BytesIO(template([])))
 for title, rows in json.load(sys.stdin).items():
-    for n, row in enumerate(rows, 2):
+    for n, row in enumerate(rows, 9):
         for c, value in enumerate(row, 1):
             book[title].cell(n, c, value)
 book.save(sys.stdout.buffer)`;
@@ -118,29 +117,29 @@ for (const [size, width, height] of [
     await expect(
       box(page).getByText('3 filas están listas. Todavía no se guarda nada.'),
     ).toBeVisible();
-    await expect(card(page, 'Fila 2')).toHaveCount(0); // nothing to decide in it
+    await expect(card(page, 'Fila 9')).toHaveCount(0); // nothing to decide in it
     await look(page, `${size}-3errores`);
 
     // Guardar goes to the first one while something is wrong
     await guardar(page).click();
-    await expect(card(page, 'Fila 4').getByRole('radio', { name: 'kg' })).toBeFocused();
-    await card(page, 'Fila 4').getByRole('radio', { name: 'pza' }).check();
-    await expect(card(page, 'Fila 4').getByText('Corregida')).toBeVisible();
+    await expect(card(page, 'Fila 11').getByRole('radio', { name: 'kg' })).toBeFocused();
+    await card(page, 'Fila 11').getByRole('radio', { name: 'pza' }).check();
+    await expect(card(page, 'Fila 11').getByText('Corregida')).toBeVisible();
     await expect(box(page).getByText('Falta corregir 2 filas')).toBeVisible();
 
-    const cost = box(page).getByLabel('Costo sin IVA, Fila 6');
+    const cost = box(page).getByLabel('Costo sin IVA, Fila 13');
     await cost.fill('125');
     await cost.blur();
-    await expect(card(page, 'Fila 6').getByText('Corregida')).toBeVisible();
+    await expect(card(page, 'Fila 13').getByText('Corregida')).toBeVisible();
 
-    const twice = card(page, 'Fila 7');
-    await expect(twice.getByText('Está repetido: ya viene en la fila 3.')).toBeVisible();
+    const twice = card(page, 'Fila 14');
+    await expect(twice.getByText('Está repetido: ya viene en la fila 10.')).toBeVisible();
     await twice.getByRole('button', { name: 'Quitar fila', exact: true }).click();
     await expect(twice.getByText('No se va a importar')).toBeVisible();
     await expect(twice.getByRole('button', { name: 'Regresar fila' })).toBeFocused();
     await page.keyboard.press('Enter');
     await expect(box(page).getByText('Falta corregir 1 fila')).toBeVisible();
-    await twice.getByRole('button', { name: 'Quitar Fila 7' }).click();
+    await twice.getByRole('button', { name: 'Quitar Fila 14' }).click();
     await expect(box(page).getByText('Todo listo para guardar')).toBeVisible();
     await look(page, `${size}-4listo`);
 
@@ -186,16 +185,16 @@ test('an ingredient you have keeps its cost, or takes the one of the file', asyn
   );
   // what a preparation costs comes from its recipe: its cost is left empty
   await expect(guardar(page)).toHaveText('Guardar');
-  const prepared = box(page).getByLabel('Costo sin IVA, Fila 2');
+  const prepared = box(page).getByLabel('Costo sin IVA, Fila 9');
   await prepared.fill('');
   await prepared.blur();
-  await expect(card(page, 'Fila 2').getByText('Corregida')).toBeVisible();
-  await expect(card(page, 'Fila 3')).toContainText('Ya lo tienes');
-  await expect(card(page, 'Fila 3').getByRole('radio', { name: 'Dejar en $28.00' })).toBeChecked();
+  await expect(card(page, 'Fila 9').getByText('Corregida')).toBeVisible();
+  await expect(card(page, 'Fila 10')).toContainText('Ya lo tienes');
+  await expect(card(page, 'Fila 10').getByRole('radio', { name: 'Dejar en $28.00' })).toBeChecked();
   await expect(box(page).getByText('No hay cambios que guardar')).toBeVisible();
   await expect(guardar(page)).toHaveCount(0);
 
-  await card(page, 'Fila 3').getByRole('radio', { name: 'Cambiar a $31.00' }).check();
+  await card(page, 'Fila 10').getByRole('radio', { name: 'Cambiar a $31.00' }).check();
   await expect(guardar(page)).toHaveText('Guardar 1 insumo');
   await guardar(page).click();
   await expect(row(page, 'Jitomate')).toHaveText(/\$31\.00 por kg/);
@@ -218,19 +217,48 @@ test('recipes: the dish and the ingredient are chosen, the rest is written', asy
   );
   await expect(box(page).getByText('Falta corregir 2 filas')).toBeVisible();
   await look(page, 'phone-5recetas');
-  const first = card(page, 'Recetas, fila 2');
+  const first = card(page, 'Recetas, fila 9');
   await first.getByRole('searchbox', { name: 'Buscar platillo' }).fill('tacos al pastor');
   await first.getByRole('button', { name: DISH }).click();
   await expect(first.getByText('Corregida')).toBeVisible();
   await expect(first.getByRole('button', { name: /^Cambiar/ })).toBeFocused();
-  const second = card(page, 'Recetas, fila 3');
+  const second = card(page, 'Recetas, fila 10');
   await second.getByRole('searchbox', { name: 'Buscar insumo' }).fill('jitomate');
   await second.getByRole('searchbox', { name: 'Buscar insumo' }).press('Enter');
   await second.getByRole('radio', { name: 'g', exact: true }).check();
-  await second.getByLabel('Cantidad, Recetas, fila 3').fill('60');
+  await second.getByLabel('Cantidad, Recetas, fila 10').fill('60');
   // Enter saves with what is still being written: it is checked first
-  await second.getByLabel('Cantidad, Recetas, fila 3').press('Enter');
+  await second.getByLabel('Cantidad, Recetas, fila 10').press('Enter');
   await expect(page.getByText('1 insumo y 1 receta guardados')).toBeVisible();
+});
+
+test('it says which recipes change, and saves them', async ({ page }) => {
+  await openImport(page);
+  const four = ['Guacamole con totopos', 'Agua natural', 'Michelada', DISH];
+  const recipes = (qty: number, dishes = four) => dishes.map((d) => [d, 'Jitomate', qty, 'g']);
+  await upload(page, sheetFile([], recipes(60)));
+  const line = box(page).getByText(/^Se cambia/);
+  await guardar(page).click();
+  await expect(page.getByText('4 recetas guardadas')).toBeVisible();
+
+  const again = async (dishes: string[]) => {
+    await page.getByRole('button', { name: 'Importar', exact: true }).click();
+    await upload(page, sheetFile([], recipes(70, dishes)));
+  };
+  await again([DISH]);
+  await expect(line).toHaveText(`Se cambia la receta de ${DISH}.`);
+  await look(page, 'laptop-6cambia');
+  await box(page).getByRole('button', { name: 'Cerrar' }).click();
+  await box(page).getByRole('button', { name: 'Salir sin guardar' }).click();
+
+  await page.setViewportSize({ width: 390, height: 844 });
+  await again(four);
+  await expect(line).toHaveText('Se cambian 4 recetas que ya tienes.');
+  await line.click();
+  await expect(box(page).getByText('Michelada', { exact: true })).toBeVisible();
+  await look(page, 'phone-6cambian');
+  await guardar(page).click();
+  await expect(page.getByText('4 recetas guardadas').first()).toBeVisible();
 });
 
 test('without a connection the corrections stay, and a retry is the same import', async ({
@@ -238,7 +266,7 @@ test('without a connection the corrections stay, and a retry is the same import'
 }) => {
   await openImport(page);
   await upload(page, sheetFile([['Queso panela', 'kg', null]]));
-  const cost = box(page).getByLabel('Costo sin IVA, Fila 2');
+  const cost = box(page).getByLabel('Costo sin IVA, Fila 9');
   await page.route('**/import/check', (route) => route.abort());
   await cost.fill('125');
   await guardar(page).click();
@@ -269,7 +297,7 @@ test('without a connection the corrections stay, and a retry is the same import'
 test('a late answer never overwrites what was written after it', async ({ page }) => {
   await openImport(page);
   await upload(page, sheetFile([['Queso panela', 'kg', null]]));
-  const cost = box(page).getByLabel('Costo sin IVA, Fila 2');
+  const cost = box(page).getByLabel('Costo sin IVA, Fila 9');
   const held: (() => void)[] = [];
   await page.route('**/import/check', async (route) => {
     if (held.length === 0) await new Promise<void>((go) => held.push(go));
@@ -280,12 +308,12 @@ test('a late answer never overwrites what was written after it', async ({ page }
   await expect.poll(() => held.length).toBe(1);
   await cost.fill('125');
   await cost.blur();
-  await expect(card(page, 'Fila 2').getByText('Corregida')).toBeVisible();
+  await expect(card(page, 'Fila 9').getByText('Corregida')).toBeVisible();
   const late = page.waitForResponse('**/import/check');
   held[0]?.();
   await late;
   await expect(cost).toHaveValue('125');
-  await expect(card(page, 'Fila 2').getByText('Corregida')).toBeVisible();
+  await expect(card(page, 'Fila 9').getByText('Corregida')).toBeVisible();
 });
 
 test('the kitchen has no Importar', async ({ page }) => {

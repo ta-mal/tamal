@@ -185,6 +185,27 @@ def test_a_cost_not_asked_for_stays_and_a_changed_one_moves_the_other_dishes(m: 
     assert (m.of("Limón")["current_cost"], m.dish_cost(m.torta)) == ("0.03", 600)
 
 
+def test_the_check_names_the_recipes_it_would_replace(m: Import) -> None:
+    m.recipe(m.taco, m.limon, "5")
+    rows = [line(6, "taco", "Limón", "6"), line(7, "Torta", "Limón", "6")]
+
+    def replaced() -> Any:
+        body = {"ingredients": [], "recipes": rows}
+        return m.call("POST", f"{URL}/check", json=body).json()["replaced_recipes"]
+
+    assert replaced() == ["Taco"]
+    m.saved([], rows)
+    assert replaced() == []
+
+
+def test_a_menu_name_with_a_control_character(m: Import) -> None:
+    m.dish("Sope\x0bdoble")
+    got = m.call("GET", f"{URL}/template")
+    assert got.status_code == 200, got.text
+    assert "Sope doble" in [c.value for c in load_workbook(io.BytesIO(got.content))["Listas"]["A"]]
+    m.saved([], [line(6, "Sope doble", "Limón", "6")])
+
+
 def test_a_retry_with_the_same_key_imports_once(m: Import) -> None:
     first = m.save(*BOTH, key="k")
     assert m.save(*BOTH, key="k").json() == first.json()
@@ -258,7 +279,7 @@ def _other_dish(m: Import) -> Any:
     m.recipe(m.dish("Sope"), m.of("Jitomate")["id"], "3")
 
 
-def _sale(m: Import) -> Any:
+def _sale(m: Import, dish: UUID | None = None) -> Any:
     """A line of the dish, before the job takes it from stock."""
     order, check = uuid4(), uuid4()
     a, who = m.w.admin, (m.w.mine.tenant, m.w.loc)
@@ -275,7 +296,44 @@ def _sale(m: Import) -> Any:
              sent_at, gross, discount_total, net, tax)
            values (%s, %s, %s, %s, gen_random_uuid(), %s, 'Torta', 1, 100, 0.16, now(),
                    gen_random_uuid(), gen_random_uuid(), now(), 100, 0, 100, 14)""",
-        (*who, order, check, m.torta))  # fmt: skip
+        (*who, order, check, dish or m.torta))  # fmt: skip
+
+
+@pytest.mark.parametrize("prepared", [False, True])
+def test_a_dish_sold_with_an_imported_cost_keeps_the_import(m: Import, prepared: bool) -> None:
+    """Whether or not the job took the sale from stock yet, also through a preparation."""
+    sope, used = m.dish("Sope"), m.limon
+    if prepared:
+        used = str(m.w.one(
+            "insert into public.ingredient (tenant_id, name, base_unit, is_prepared)"
+            " values (%s, 'Salsa', 'g', true) returning id", m.w.mine.tenant))  # fmt: skip
+        made = m.w.one(
+            "insert into public.recipe (tenant_id, produces_ingredient_id, recipe_version,"
+            " yield_qty, status) values (%s, %s, 1, 100, 'confirmed') returning id",
+            m.w.mine.tenant, used)  # fmt: skip
+        m.w.admin.execute(
+            "insert into public.recipe_line (tenant_id, recipe_id, ingredient_id, qty, unit,"
+            " qty_base) values (%s, %s, %s, 100, 'g', 100)",
+            (m.w.mine.tenant, made, m.limon),
+        )
+    m.recipe(sope, used, "10")
+    made = m.saved([ing(6, "Limón", cost="40", use_file_cost=True)])
+    _sale(m, m.torta)  # does not use it
+    m.undo(made)
+    made = m.saved([ing(6, "Limón", cost="40", use_file_cost=True)])
+    _sale(m, sope)
+    m.undo(made, 409)
+
+
+def test_an_old_sale_changed_later_does_not_keep_the_import(m: Import) -> None:
+    _sale(m)
+    before = m.books()
+    made = m.saved(*BOTH)
+    m.w.admin.execute(
+        "update public.pos_order_line set updated_at = now() where menu_item_id = %s", (m.torta,)
+    )
+    m.undo(made)
+    assert m.books() == before
 
 
 @pytest.mark.parametrize(
